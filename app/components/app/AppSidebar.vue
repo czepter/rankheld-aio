@@ -1,0 +1,100 @@
+<script setup lang="ts">
+const route = useRoute()
+const localePath = useLocalePath()
+const { isAdmin } = useAuth()
+
+const projectId = computed(() => route.params.project as string | undefined)
+
+const inProject = computed(() => !!projectId.value)
+
+const projectBase = computed(() => `/project/${projectId.value}`)
+
+const projectNav = computed(() => [
+  { to: localePath(projectBase.value), label: 'Overview', icon: 'lucide:layout-dashboard', exact: true },
+  { to: localePath(`${projectBase.value}/queries`), label: 'Queries', icon: 'lucide:search' },
+  { to: localePath(`${projectBase.value}/pages`), label: 'Pages', icon: 'lucide:file-text' },
+  { to: localePath(`${projectBase.value}/cwv`), label: 'Core Web Vitals', icon: 'lucide:gauge' },
+  { to: localePath(`${projectBase.value}/sitemaps`), label: 'Sitemaps', icon: 'lucide:map' },
+])
+
+const globalNav = computed(() => [
+  { to: localePath('/dashboard'), label: 'Dashboard', icon: 'lucide:layout-grid', exact: true },
+])
+
+const bottomNav = computed(() => {
+  const items = [
+    { to: localePath('/account'), label: 'Settings', icon: 'lucide:settings' },
+  ]
+  if (isAdmin.value) {
+    items.push({ to: localePath('/admin'), label: 'Admin', icon: 'lucide:shield' })
+  }
+  return items
+})
+
+const isActive = (to: string, exact?: boolean) =>
+  exact ? route.path === to : route.path.startsWith(to)
+</script>
+
+<template>
+  <aside
+    class="border-r border-border bg-background flex flex-col py-3 overflow-y-auto"
+    style="position: sticky; top: 56px; height: calc(100vh - 56px); width: 240px;"
+  >
+    <!-- Project nav or global nav -->
+    <nav class="flex-1 flex flex-col">
+      <template v-if="inProject">
+        <p class="px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60">
+          Projekt
+        </p>
+        <NuxtLink
+          v-for="item in projectNav"
+          :key="item.to"
+          :to="item.to"
+          :class="[
+            'flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium transition-colors border-l-2',
+            isActive(item.to, item.exact)
+              ? 'border-primary text-primary bg-[rgb(250_255_105/0.08)]'
+              : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
+          ]"
+        >
+          <Icon :name="item.icon" class="size-4 shrink-0" :class="isActive(item.to, item.exact) ? 'opacity-100 text-primary' : 'opacity-60'" />
+          {{ item.label }}
+        </NuxtLink>
+      </template>
+      <template v-else>
+        <NuxtLink
+          v-for="item in globalNav"
+          :key="item.to"
+          :to="item.to"
+          :class="[
+            'flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium transition-colors border-l-2',
+            isActive(item.to, item.exact)
+              ? 'border-primary text-primary bg-[rgb(250_255_105/0.08)]'
+              : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
+          ]"
+        >
+          <Icon :name="item.icon" class="size-4 shrink-0" :class="isActive(item.to, item.exact) ? 'opacity-100 text-primary' : 'opacity-60'" />
+          {{ item.label }}
+        </NuxtLink>
+      </template>
+    </nav>
+
+    <!-- Divider + bottom nav -->
+    <div class="border-t border-border pt-2 mt-2">
+      <NuxtLink
+        v-for="item in bottomNav"
+        :key="item.to"
+        :to="item.to"
+        :class="[
+          'flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium transition-colors border-l-2',
+          isActive(item.to)
+            ? 'border-primary text-primary bg-[rgb(250_255_105/0.08)]'
+            : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
+        ]"
+      >
+        <Icon :name="item.icon" class="size-4 shrink-0 opacity-60" />
+        {{ item.label }}
+      </NuxtLink>
+    </div>
+  </aside>
+</template>
