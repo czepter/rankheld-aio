@@ -16,9 +16,14 @@ const route = useRoute();
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
 
-const redirect = computed(() =>
-  typeof route.query.redirect === "string" ? route.query.redirect : "/dashboard",
-);
+const redirect = computed(() => {
+  const raw = typeof route.query.redirect === "string" ? route.query.redirect : "";
+  // Only allow same-origin relative paths: starts with single '/' (not '//' which is protocol-relative)
+  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")) {
+    return raw;
+  }
+  return "/dashboard";
+});
 
 if (isAuthenticated.value) {
   await router.replace(redirect.value);
