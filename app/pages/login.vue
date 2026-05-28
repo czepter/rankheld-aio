@@ -1,0 +1,134 @@
+<script setup lang="ts">
+import { z } from "zod";
+
+definePageMeta({
+  title: "auth.login.title",
+  description: "auth.login.description",
+  layout: "auth",
+});
+
+z.config({ jitless: true });
+
+const { signIn, isAuthenticated } = useAuth();
+const router = useRouter();
+const localePath = useLocalePath();
+const route = useRoute();
+const { $toast } = useNuxtApp();
+const { t } = useI18n();
+
+const redirect = computed(() =>
+  typeof route.query.redirect === "string" ? route.query.redirect : "/dashboard",
+);
+
+if (isAuthenticated.value) {
+  await router.replace(redirect.value);
+}
+
+const schema = toTypedSchema(
+  z.object({
+    email: z.string().email(),
+    password: z.string().min(8),
+  }),
+);
+const { handleSubmit } = useForm({ validationSchema: schema });
+
+const loading = ref(false);
+
+const onSubmit = handleSubmit(async (values) => {
+  loading.value = true;
+  const result = await signIn.email({
+    email: values.email,
+    password: values.password,
+    callbackURL: redirect.value,
+  });
+  loading.value = false;
+
+  if (result.error) {
+    $toast.error(t("auth.errors.signInFailed"), {
+      description: result.error.message ?? t("auth.errors.generic"),
+    });
+    return;
+  }
+
+  await router.push(redirect.value);
+});
+</script>
+
+<template>
+  <div class="w-full max-w-[380px]">
+    <!-- Logo -->
+    <div class="flex items-center gap-2.5 mb-7">
+      <div class="w-7 h-7 bg-primary rounded-sm flex items-center justify-center shrink-0">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="6.5" cy="6.5" r="4" stroke="#151515" stroke-width="1.5" fill="none" />
+          <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="#151515" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+      </div>
+      <span class="text-sm font-bold tracking-tight text-foreground">rankheld</span>
+    </div>
+
+    <!-- Card -->
+    <div class="bg-card border border-border rounded-lg p-8">
+      <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
+        {{ $t("auth.login.heading") }}
+      </h1>
+      <p class="text-sm text-muted-foreground leading-relaxed mb-6">
+        {{ $t("auth.login.subheading") }}
+      </p>
+
+      <form id="login-form" class="flex flex-col gap-4" @submit="onSubmit">
+        <VeeField v-slot="{ field, errors }" name="email">
+          <Field :data-invalid="!!errors.length">
+            <FieldLabel for="login-email">
+              {{ $t("auth.fields.email") }}
+            </FieldLabel>
+            <Input
+              id="login-email"
+              type="email"
+              autocomplete="email"
+              :aria-invalid="!!errors.length"
+              :placeholder="$t('auth.placeholders.email')"
+              v-bind="field"
+            />
+            <FieldError v-if="errors.length" :errors />
+          </Field>
+        </VeeField>
+        <VeeField v-slot="{ field, errors }" name="password">
+          <Field :data-invalid="!!errors.length">
+            <div class="flex items-center justify-between">
+              <FieldLabel for="login-password">
+                {{ $t("auth.fields.password") }}
+              </FieldLabel>
+              <NuxtLink
+                :to="localePath('/forgot-password')"
+                class="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {{ $t("auth.login.forgot") }}
+              </NuxtLink>
+            </div>
+            <Input
+              id="login-password"
+              type="password"
+              autocomplete="current-password"
+              :aria-invalid="!!errors.length"
+              :placeholder="$t('auth.placeholders.password')"
+              v-bind="field"
+            />
+            <FieldError v-if="errors.length" :errors />
+          </Field>
+        </VeeField>
+
+        <Button type="submit" form="login-form" class="w-full mt-1" :loading>
+          {{ $t("auth.login.submit") }}
+        </Button>
+      </form>
+
+      <p class="mt-5 text-center text-[13px] text-muted-foreground">
+        {{ $t("auth.login.noAccount") }}
+        <NuxtLink :to="localePath('/register')" class="text-foreground font-medium hover:text-primary transition-colors ml-1">
+          {{ $t("auth.register.submit") }} →
+        </NuxtLink>
+      </p>
+    </div>
+  </div>
+</template>
