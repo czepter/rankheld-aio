@@ -68,7 +68,7 @@ const onSubmit = handleSubmit(async (values) => {
     </div>
 
     <!-- Card -->
-    <div class="bg-card border border-border rounded-lg p-8">
+    <div class="bg-card border border-border rounded-md p-8">
       <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
         {{ $t("auth.login.heading") }}
       </h1>
@@ -124,9 +124,9 @@ const onSubmit = handleSubmit(async (values) => {
       </form>
 
       <p class="mt-5 text-center text-[13px] text-muted-foreground">
-        {{ $t("auth.login.noAccount") }}
+        {{ $t("auth.register.haveAccount") }}
         <NuxtLink :to="localePath('/register')" class="text-foreground font-medium hover:text-primary transition-colors ml-1">
-          {{ $t("auth.register.submit") }} →
+          {{ $t("auth.login.noAccount") }} →
         </NuxtLink>
       </p>
     </div>

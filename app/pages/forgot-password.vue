@@ -72,7 +72,7 @@ const onSubmit = handleSubmit(async (values) => {
     </div>
 
     <!-- Card -->
-    <div class="bg-card border border-border rounded-lg p-8">
+    <div class="bg-card border border-border rounded-md p-8">
       <h1 class="text-[22px] font-bold tracking-tight text-foreground mb-1.5">
         {{ $t("auth.forgotPassword.heading") }}
       </h1>
