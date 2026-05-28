@@ -1,0 +1,98 @@
+@import "tw-animate-css";
+@import "tailwindcss";
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* semantic status colors */
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+}
+
+:root {
+  --radius: 0.5rem;
+  /* core */
+  --background: #000000;
+  --foreground: #ffffff;
+  /* card / surface */
+  --card: #141414;
+  --card-foreground: #ffffff;
+  /* popover */
+  --popover: #141414;
+  --popover-foreground: #ffffff;
+  /* primary = accent yellow */
+  --primary: #faff69;
+  --primary-foreground: #151515;
+  /* secondary = surface-2 */
+  --secondary: #1e1e1e;
+  --secondary-foreground: #ffffff;
+  /* muted */
+  --muted: #1e1e1e;
+  --muted-foreground: #a0a0a0;
+  /* accent (same as primary for shadcn components) */
+  --accent: #faff69;
+  --accent-foreground: #151515;
+  /* destructive */
+  --destructive: #f87171;
+  /* borders & inputs */
+  --border: rgb(65 65 65 / 0.8);
+  --input: #414141;
+  --ring: #faff69;
+  /* semantic */
+  --success: #4ade80;
+  --success-foreground: #052e16;
+  --warning: #fbbf24;
+  --warning-foreground: #451a03;
+  /* sidebar */
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #faff69;
+  --sidebar-primary-foreground: #151515;
+  --sidebar-accent: rgb(250 255 105 / 0.08);
+  --sidebar-accent-foreground: #faff69;
+  --sidebar-border: rgb(65 65 65 / 0.8);
+  --sidebar-ring: #faff69;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+}
