@@ -2,10 +2,12 @@
 import type { Project } from '~/data/projects'
 
 defineProps<{ project: Project }>()
+
+const localePath = useLocalePath()
 </script>
 
 <template>
-  <NuxtLink :to="`/project/${project.id}`" class="block border border-border rounded-md bg-card p-5 hover:border-primary transition-colors group">
+  <NuxtLink :to="localePath(`/project/${project.id}`)" class="block border border-border rounded-md bg-card p-5 hover:border-primary transition-colors group">
     <div class="flex items-start justify-between gap-3 mb-4">
       <div class="flex items-center gap-2">
         <span class="size-2 rounded-full bg-primary shrink-0" />

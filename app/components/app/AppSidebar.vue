@@ -44,7 +44,7 @@ const isActive = (to: string, exact?: boolean) =>
     <nav class="flex-1 flex flex-col">
       <template v-if="inProject">
         <p class="px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60">
-          Projekt
+          Project
         </p>
         <NuxtLink
           v-for="item in projectNav"

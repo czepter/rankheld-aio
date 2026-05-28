@@ -3,18 +3,12 @@ import { projects } from '~/data/projects'
 
 const route = useRoute()
 const localePath = useLocalePath()
-const { user, signOut } = useAuth()
-const router = useRouter()
+const { user } = useAuth()
 
 const projectId = computed(() => route.params.project as string | undefined)
 const currentProject = computed(() =>
   projectId.value ? projects.find(p => p.id === projectId.value) : null
 )
-
-const onSignOut = async () => {
-  await signOut()
-  await router.push(localePath('/login'))
-}
 
 const initials = computed(() => {
   const name = user.value?.name ?? user.value?.email ?? '?'
