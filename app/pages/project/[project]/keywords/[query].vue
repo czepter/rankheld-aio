@@ -39,7 +39,7 @@ const keyword = computed(() => queries.find(q => q.query === queryParam) ?? quer
     <!-- Top pages ranking for this keyword -->
     <div class="border border-border rounded-md bg-card overflow-hidden">
       <div class="px-5 py-3.5 border-b border-border">
-        <h2 class="text-sm font-semibold">Ranking pages</h2>
+        <h2 class="text-sm font-semibold">Top Pages</h2>
       </div>
       <table class="w-full text-sm">
         <thead>

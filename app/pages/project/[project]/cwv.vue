@@ -28,21 +28,21 @@ const overallStatus = computed(() => {
       <div class="border border-border rounded-md bg-card p-5">
         <p class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70 mb-3">LCP (avg)</p>
         <p class="text-2xl font-bold font-mono">
-          {{ (cwvData.reduce((s, e) => s + e.lcp, 0) / cwvData.length).toFixed(1) }}s
+          {{ cwvData.length > 0 ? (cwvData.reduce((s, e) => s + e.lcp, 0) / cwvData.length).toFixed(1) : '—' }}s
         </p>
         <p class="text-xs text-muted-foreground mt-1">Good: &lt; 2.5s</p>
       </div>
       <div class="border border-border rounded-md bg-card p-5">
         <p class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70 mb-3">INP (avg)</p>
         <p class="text-2xl font-bold font-mono">
-          {{ Math.round(cwvData.reduce((s, e) => s + e.inp, 0) / cwvData.length) }}ms
+          {{ cwvData.length > 0 ? Math.round(cwvData.reduce((s, e) => s + e.inp, 0) / cwvData.length) : '—' }}ms
         </p>
         <p class="text-xs text-muted-foreground mt-1">Good: &lt; 200ms</p>
       </div>
       <div class="border border-border rounded-md bg-card p-5">
         <p class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70 mb-3">CLS (avg)</p>
         <p class="text-2xl font-bold font-mono">
-          {{ (cwvData.reduce((s, e) => s + e.cls, 0) / cwvData.length).toFixed(2) }}
+          {{ cwvData.length > 0 ? (cwvData.reduce((s, e) => s + e.cls, 0) / cwvData.length).toFixed(2) : '—' }}
         </p>
         <p class="text-xs text-muted-foreground mt-1">Good: &lt; 0.1</p>
       </div>

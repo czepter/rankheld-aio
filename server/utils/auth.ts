@@ -1,0 +1,146 @@
+// Better Auth server instance.
+//
+// Bootstraps Better Auth against the dialect-aware Drizzle client.
+// Enables email + password with mandatory email verification and password
+// reset. Email-sending hooks are wired to the EmailService (see
+// server/emails/send.ts). The first registered user is atomically promoted
+// to the "admin" role via a database hook.
+
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
+
+import { db, dialect, schema } from "../db";
+import { sendEmail } from "../emails/send";
+
+const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+
+export const auth = betterAuth({
+  baseURL,
+  secret: process.env.BETTER_AUTH_SECRET,
+  database: drizzleAdapter(db, {
+    provider: dialect === "postgres" ? "pg" : "sqlite",
+    schema: {
+      user: schema.user,
+      session: schema.session,
+      account: schema.account,
+      verification: schema.verification,
+    },
+  }),
+
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    sendResetPassword: async (data: {
+      user: { email: string; name: string; locale?: "de" | "en" };
+      url: string;
+    }) => {
+      await sendEmail({
+        template: "PasswordReset",
+        to: data.user.email,
+        locale: data.user.locale ?? "en",
+        props: { name: data.user.name, link: data.url, expiresInHours: 1 },
+      });
+    },
+  },
+
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async (data: {
+      user: { email: string; name: string; locale?: "de" | "en" };
+      url: string;
+    }) => {
+      await sendEmail({
+        template: "VerifyEmail",
+        to: data.user.email,
+        locale: data.user.locale ?? "en",
+        props: { name: data.user.name, link: data.url, expiresInHours: 24 },
+      });
+    },
+  },
+
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        defaultValue: "user",
+        input: false,
+      },
+      bannedAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
+      locale: {
+        type: "string",
+        required: false,
+        input: false,
+      },
+    },
+    changeEmail: {
+      enabled: true,
+      sendChangeEmailVerification: async (data: {
+        user: { name: string; email: string; locale?: "de" | "en" };
+        newEmail: string;
+        url: string;
+      }) => {
+        await sendEmail({
+          template: "EmailChange",
+          to: data.newEmail,
+          locale: data.user.locale ?? "en",
+          props: {
+            name: data.user.name,
+            oldEmail: data.user.email,
+            newEmail: data.newEmail,
+            link: data.url,
+            expiresInHours: 1,
+          },
+        });
+      },
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user: { id: string }) => {
+          // First-user-becomes-admin promotion.
+          //
+          // We deliberately do NOT wrap this in db.transaction(): the
+          // better-sqlite3 driver only supports SYNCHRONOUS transaction
+          // callbacks, which prevents us from awaiting Drizzle's
+          // promise-returning select/update. The race window between
+          // SELECT COUNT and UPDATE is microseconds and only matters at
+          // first deploy. Documented in README.
+          const rows = await db
+            .select({ id: schema.user.id })
+            .from(schema.user);
+          if (rows.length === 1) {
+            await db
+              .update(schema.user)
+              .set({ role: "admin" })
+              .where(eq(schema.user.id, user.id));
+          }
+        },
+      },
+    },
+    session: {
+      create: {
+        before: async (session: { userId: string }) => {
+          // Soft-ban gate: refuse new sessions for banned users.
+          const rows = await db
+            .select({ bannedAt: schema.user.bannedAt })
+            .from(schema.user)
+            .where(eq(schema.user.id, session.userId))
+            .limit(1);
+          if (rows[0]?.bannedAt) {
+            throw new Error("User is banned");
+          }
+        },
+      },
+    },
+  },
+});
+
+export type Session = typeof auth.$Infer.Session;

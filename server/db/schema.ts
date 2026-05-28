@@ -1,0 +1,19 @@
+// Dialect-aware schema barrel.
+//
+// At runtime we re-export the schema for the active dialect so that
+// `import { user } from "~~/server/db/schema"` works in code that doesn't
+// need to know which DB is wired up. drizzle-kit imports the dialect-specific
+// files directly (configured in drizzle.config.ts).
+//
+// When schema changes, update BOTH ./schema.sqlite.ts AND ./schema.postgres.ts
+// to keep them in sync. There's no shared base for the columns themselves
+// because sqlite-core and pg-core use different table builders.
+
+const dialect = (process.env.DB_DIALECT ?? "sqlite") as "sqlite" | "postgres";
+
+export const schema =
+  dialect === "postgres"
+    ? await import("./schema.postgres")
+    : await import("./schema.sqlite");
+
+export const { user, session, account, verification } = schema;

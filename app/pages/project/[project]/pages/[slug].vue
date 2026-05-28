@@ -32,10 +32,10 @@ const topQueries = queries.slice(0, 10)
       <MetricCard label="Ø Position" :value="page!.position" />
     </div>
 
-    <!-- Queries for this page -->
+    <!-- Top queries -->
     <div class="border border-border rounded-md bg-card overflow-hidden">
       <div class="px-5 py-3.5 border-b border-border">
-        <h2 class="text-sm font-semibold">Queries for this page</h2>
+        <h2 class="text-sm font-semibold">Top Queries</h2>
       </div>
       <table class="w-full text-sm">
         <thead>

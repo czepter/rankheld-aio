@@ -1,0 +1,38 @@
+# Local dev services for the boilerplate.
+#
+# Mailpit: catches all outbound email from Nodemailer when SMTP_HOST=localhost
+# and SMTP_PORT=1025. Visit http://localhost:8025 to inspect rendered emails.
+#
+# Postgres: commented out by default — the boilerplate ships with SQLite.
+# Uncomment when DATABASE_URL points at postgres://... and set DB_DIALECT=postgres.
+
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: nuxt-boilerplate-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI
+    environment:
+      MP_MAX_MESSAGES: "5000"
+      MP_DATA_FILE: "/data/mailpit.db"
+    volumes:
+      - mailpit_data:/data
+
+  # postgres:
+  #   image: postgres:16-alpine
+  #   container_name: nuxt-boilerplate-postgres
+  #   restart: unless-stopped
+  #   ports:
+  #     - "5432:5432"
+  #   environment:
+  #     POSTGRES_USER: app
+  #     POSTGRES_PASSWORD: app
+  #     POSTGRES_DB: app
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  mailpit_data:
+  # postgres_data:

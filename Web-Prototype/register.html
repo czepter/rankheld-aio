@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konto erstellen — Search Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inconsolata:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #141414;
+      --surface-2: #1e1e1e;
+      --fg: #ffffff;
+      --fg-2: #a0a0a0;
+      --muted: #a0a0a0;
+      --border: rgba(65, 65, 65, 0.8);
+      --border-s: #414141;
+      --accent: #faff69;
+      --accent-on: #151515;
+      --font: "Inter", system-ui, -apple-system, sans-serif;
+      --mono: "Inconsolata", ui-monospace, monospace;
+      --r-sm: 4px;
+      --r-md: 8px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    /* Logo */
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 28px;
+      text-decoration: none;
+    }
+
+    .logo-mark {
+      width: 28px;
+      height: 28px;
+      background: var(--accent);
+      border-radius: var(--r-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .logo-mark svg {
+      display: block;
+    }
+
+    .logo-name {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+    }
+
+    /* Card */
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      padding: 32px;
+    }
+
+    .card-heading {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      margin-bottom: 6px;
+    }
+
+    .card-sub {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+
+    /* Form */
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    input[type="email"],
+    input[type="password"],
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-sm);
+      color: var(--fg);
+      font-family: var(--font);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 150ms, box-shadow 150ms;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    input[type="email"]::placeholder,
+    input[type="password"]::placeholder,
+    input[type="text"]::placeholder {
+      color: var(--muted);
+    }
+
+    input[type="email"]:focus,
+    input[type="password"]:focus,
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(250, 255, 105, 0.12);
+    }
+
+    /* Submit button */
+    .btn-primary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 10px 16px;
+      background: var(--accent);
+      border: none;
+      border-radius: var(--r-sm);
+      color: var(--accent-on);
+      font-family: var(--font);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 150ms, transform 150ms;
+      margin-top: 4px;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.99);
+    }
+
+    /* Disclaimer */
+    .disclaimer {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+      margin-top: 12px;
+    }
+
+    /* Footer */
+    .card-footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .card-footer a {
+      color: var(--fg);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 150ms;
+    }
+
+    .card-footer a:hover {
+      color: var(--accent);
+    }
+
+    @media (max-width: 440px) {
+      .card {
+        padding: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div data-od-id="auth-register">
+    <a href="#" class="logo" data-od-id="logo">
+      <div class="logo-mark">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="6.5" cy="6.5" r="4" stroke="#151515" stroke-width="1.5" fill="none"/>
+          <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="#151515" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="logo-name">Search Console</span>
+    </a>
+
+    <div class="card" data-od-id="register-card">
+      <h1 class="card-heading">Konto erstellen</h1>
+      <p class="card-sub">Starte kostenlos mit deiner ersten Property</p>
+
+      <form class="form" data-od-id="register-form" autocomplete="on" onsubmit="handleRegister(event)">
+        <div class="field" data-od-id="field-name">
+          <label for="name">Name</label>
+          <input
+            type="text"
+            id="name"
+            name="name"
+            placeholder="Vor- und Nachname"
+            autocomplete="name"
+            required
+          />
+        </div>
+
+        <div class="field" data-od-id="field-email">
+          <label for="email">E-Mail-Adresse</label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            placeholder="name@example.com"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="field" data-od-id="field-password">
+          <label for="password">Passwort</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Mindestens 8 Zeichen"
+            autocomplete="new-password"
+            minlength="8"
+            required
+          />
+        </div>
+
+        <div class="field" data-od-id="field-password-confirm">
+          <label for="password-confirm">Passwort bestätigen</label>
+          <input
+            type="password"
+            id="password-confirm"
+            name="password-confirm"
+            placeholder="Passwort wiederholen"
+            autocomplete="new-password"
+            minlength="8"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn-primary" data-od-id="register-submit">
+          Konto erstellen
+        </button>
+
+        <p class="disclaimer" data-od-id="register-disclaimer">
+          Mit der Registrierung stimmst du unseren Nutzungsbedingungen zu.
+        </p>
+      </form>
+
+      <p class="card-footer" data-od-id="register-footer">
+        Bereits ein Konto? <a href="login.html">Anmelden</a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    function handleRegister(e) {
+      e.preventDefault();
+      window.location.href = 'projects.html';
+    }
+  </script>
+</body>
+</html>

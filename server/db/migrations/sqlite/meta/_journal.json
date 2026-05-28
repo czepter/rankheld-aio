@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1779170187288,
+      "tag": "0000_productive_spencer_smythe",
+      "breakpoints": true
+    }
+  ]
+}

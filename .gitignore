@@ -1,0 +1,37 @@
+# Nuxt dev/build outputs
+.output
+.data
+.nuxt
+.nitro
+.cache
+dist
+
+# Node dependencies
+node_modules
+
+# Logs
+logs
+*.log
+
+# Misc
+.DS_Store
+.fleet
+.idea
+
+# Local env files
+.env
+.env.*
+!.env.example
+
+# Local database files
+local.db
+local.db-journal
+local.db-shm
+local.db-wal
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Local scratch files
+_mjml_check.mjs
