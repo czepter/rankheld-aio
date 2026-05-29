@@ -44,6 +44,18 @@ services:
     networks:
       - rankheld-network
 
+  browserless:
+    image: browserless/chrome:latest
+    container_name: nuxt-boilerplate-browserless
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - CONCURRENT=10
+      - TOKEN=browserless
+    networks:
+      - rankheld-network
+
   workers:
     build:
       context: .
