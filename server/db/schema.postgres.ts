@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   date,
   real,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { idColumns, timestamps } from "./helpers";
@@ -157,6 +158,7 @@ export const syncJobs = pgTable("sync_jobs", {
 export const projectsRelations = relations(projects, ({ many, one }) => ({
   gscProperties: many(projectGscProperties),
   syncJobs: many(syncJobs),
+  pages: many(pages),
   user: one(user, { fields: [projects.userId], references: [user.id] }),
 }));
 
@@ -339,5 +341,67 @@ export const gscDailyPageCountry = pgTable(
       table.page,
       table.country,
     ),
+  }),
+);
+
+// Pages table (discovered URLs within a project)
+export const pages = pgTable(
+  "pages",
+  {
+    ...idColumns,
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    lastSeenDate: date("last_seen_date"),
+    renderingMode: text("rendering_mode"),
+    statusCode: integer("status_code"),
+    lastStatusCheckAt: timestamp("last_status_check_at"),
+    ...timestamps,
+  },
+  (table) => ({
+    unique: uniqueIndex("pages_unique").on(table.projectId, table.url),
+    projectStatusCheckIdx: index("pages_project_status_check_idx").on(
+      table.projectId,
+      table.lastStatusCheckAt,
+    ),
+    projectRenderingIdx: index("pages_project_rendering_idx").on(
+      table.projectId,
+      table.renderingMode,
+    ),
+  }),
+);
+
+// Page state events hypertable (append-only time-series)
+export const pageStateEvents = pgTable(
+  "page_state_events",
+  {
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    timestamp: timestamp("timestamp", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    eventType: text("event_type").notNull(),
+    metadata: jsonb("metadata"),
+  },
+);
+
+// Relations for pages
+export const pagesRelations = relations(pages, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [pages.projectId],
+    references: [projects.id],
+  }),
+  stateEvents: many(pageStateEvents),
+}));
+
+export const pageStateEventsRelations = relations(
+  pageStateEvents,
+  ({ one }) => ({
+    page: one(pages, {
+      fields: [pageStateEvents.pageId],
+      references: [pages.id],
+    }),
   }),
 );

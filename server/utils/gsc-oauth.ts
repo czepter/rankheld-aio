@@ -42,7 +42,7 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
     throw new Error("Invalid state format");
   }
 
-  const [payloadB64, signature] = parts;
+  const [payloadB64, signature] = parts as [string, string];
 
   // Verify HMAC signature using constant-time comparison
   const expectedHmac = crypto.createHmac("sha256", secret);
@@ -50,14 +50,14 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
   const expectedSignature = expectedHmac.digest("hex");
 
   if (!crypto.timingSafeEqual(
-    Buffer.from(signature, "utf8"),
+    Buffer.from(signature as string, "utf8"),
     Buffer.from(expectedSignature, "utf8"),
   )) {
     throw new Error("State signature invalid");
   }
 
   // Parse and validate payload
-  const payload = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf-8"));
+  const payload = JSON.parse(Buffer.from(payloadB64 as string, "base64").toString("utf-8"));
 
   // Verify iat is recent (within 10 minutes)
   if (Date.now() - payload.iat > 600000) {
@@ -68,7 +68,9 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
 }
 
 export async function encryptToken(token: string): Promise<string> {
-  const key = Buffer.from(process.env.GSC_TOKEN_ENC_KEY || "", "hex");
+  const encKeyEnv = process.env.GSC_TOKEN_ENC_KEY;
+  if (!encKeyEnv) throw new Error("GSC_TOKEN_ENC_KEY not configured");
+  const key = Buffer.from(encKeyEnv, "hex");
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   let encrypted = cipher.update(token, "utf8", "hex");
@@ -78,8 +80,13 @@ export async function encryptToken(token: string): Promise<string> {
 }
 
 export async function decryptToken(encrypted: string): Promise<string> {
-  const key = Buffer.from(process.env.GSC_TOKEN_ENC_KEY || "", "hex");
+  const encKeyEnv = process.env.GSC_TOKEN_ENC_KEY;
+  if (!encKeyEnv) throw new Error("GSC_TOKEN_ENC_KEY not configured");
+  const key = Buffer.from(encKeyEnv, "hex");
   const [ivHex, authTagHex, ciphertext] = encrypted.split(":");
+  if (!ivHex || !authTagHex || !ciphertext) {
+    throw new Error("Invalid encrypted token format");
+  }
   const iv = Buffer.from(ivHex, "hex");
   const authTag = Buffer.from(authTagHex, "hex");
   const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);

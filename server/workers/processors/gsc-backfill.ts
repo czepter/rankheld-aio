@@ -3,10 +3,8 @@ import {
   gscDaily,
   gscDailyQuery,
   projectGscProperties,
-  syncJobs,
-  gscConnections,
 } from "#server/db/schema.postgres";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { GscClient } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import { Redis } from "ioredis";
@@ -14,7 +12,15 @@ import type { GscLevel } from "~/shared/types/gsc";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
-export async function processGscBackfill(job: any) {
+interface GscBackfillJob {
+  data: {
+    projectGscPropertyId: number;
+    level: string;
+  };
+  progress(percent: number): Promise<void>;
+}
+
+export async function processGscBackfill(job: GscBackfillJob) {
   const { projectGscPropertyId, level } = job.data;
   console.log(
     `[gscBackfill] Processing ${level} for property ${projectGscPropertyId}`,

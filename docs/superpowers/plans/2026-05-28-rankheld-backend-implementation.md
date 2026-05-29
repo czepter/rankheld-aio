@@ -182,7 +182,7 @@ git commit -m "feat: add core domain schema with id+cuid identity pattern"
 
 ---
 
-### P1.2: Create Drizzle migrations for P1 tables [BLOCKED: P1.1 prerequisite tasks not completed - schema definitions (projects, gscConnections, projectGscProperties, syncJobs tables) from P1.1 must exist in server/db/schema.postgres.ts before migration can be generated]
+### P1.2: Create Drizzle migrations for P1 tables
 
 **Files:**
 
@@ -321,7 +321,7 @@ git commit -m "feat: create gsc_daily and gsc_daily_query hypertables with compr
 
 ## P1 OAuth & Workers Setup
 
-### P1.4: Create GSC OAuth endpoints [BLOCKED: P1.4 requires gscConnections table definition in server/db/schema.postgres.ts, which should have been added in P1.1 Step 3 but was not completed. The gscConnections, projects, projectGscProperties, and syncJobs tables must be defined in the schema before P1.4 OAuth endpoints can work.]
+### P1.4: Create GSC OAuth endpoints
 
 **Files:**
 

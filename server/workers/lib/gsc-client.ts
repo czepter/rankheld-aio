@@ -1,7 +1,7 @@
-import { google, webmasters_v3 } from "googleapis";
+import { google } from "googleapis";
 import pLimit from "p-limit";
 import type { Redis } from "ioredis";
-import type { GscQueryRow, GscQueryResponse } from "~/shared/types/gsc";
+import type { GscQueryRow } from "~/shared/types/gsc";
 
 export class GscClientError extends Error {
   constructor(
@@ -13,8 +13,8 @@ export class GscClientError extends Error {
 }
 
 export class GscClient {
-  private oauth2Client: any;
-  private limiter: any;
+  private oauth2Client: InstanceType<typeof google.auth.OAuth2>;
+  private limiter: ReturnType<typeof pLimit>;
 
   constructor(
     private readonly accessToken: string,
@@ -84,23 +84,24 @@ export class GscClient {
       });
 
       return (response.data.rows || []) as GscQueryRow[];
-    } catch (error: any) {
-      if (error.code === 401) {
+    } catch (error) {
+      const err = error as { code?: number; message?: string };
+      if (err.code === 401) {
         throw new GscClientError(
           "Unauthorized: token may have expired",
           "AUTH_ERROR",
         );
       }
-      if (error.code === 403) {
+      if (err.code === 403) {
         throw new GscClientError(
           "Forbidden: quota exceeded or property not accessible",
           "QUOTA_ERROR",
         );
       }
-      if (error.code === 404) {
+      if (err.code === 404) {
         throw new GscClientError("Property not found", "PROPERTY_NOT_FOUND");
       }
-      throw new GscClientError(error.message, "QUERY_ERROR");
+      throw new GscClientError(err.message || "Unknown error", "QUERY_ERROR");
     }
   }
 

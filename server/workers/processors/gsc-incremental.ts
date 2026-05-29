@@ -1,0 +1,376 @@
+import { db } from "#server/db";
+import {
+  gscDaily,
+  gscDailyQuery,
+  gscDailyPage,
+  gscDailyQueryPage,
+  gscDailyCountry,
+  gscDailyQueryCountry,
+  gscDailyPageCountry,
+  projectGscProperties,
+} from "#server/db/schema.postgres";
+import { eq } from "drizzle-orm";
+import { GscClient } from "../lib/gsc-client";
+import { decryptToken } from "#server/utils/gsc-oauth";
+import { Redis } from "ioredis";
+import type { GscLevel } from "~/shared/types/gsc";
+import { queues } from "../queues";
+
+const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+
+const GSC_LEVELS: GscLevel[] = [
+  "daily",
+  "daily_query",
+  "daily_page",
+  "daily_query_page",
+  "daily_country",
+  "daily_query_country",
+  "daily_page_country",
+];
+
+interface GscIncrementalJob {
+  data: {
+    projectGscPropertyId: number;
+  };
+  progress(percent: number): Promise<void>;
+  id: string;
+}
+
+export async function processGscIncremental(job: GscIncrementalJob) {
+  const { projectGscPropertyId } = job.data;
+  console.log(
+    `[gscIncremental] Processing property ${projectGscPropertyId}`,
+  );
+
+  const lockKey = `gsc-incremental-lock:${projectGscPropertyId}`;
+
+  try {
+    // Try to acquire lock with 15 minute expiration
+    const lockAcquired = await redis.set(lockKey, job.id, "NX", "EX", 900);
+    if (!lockAcquired) {
+      console.log(
+        `[gscIncremental] Another sync in progress for property ${projectGscPropertyId}`,
+      );
+      return { status: "skipped", reason: "lock_exists" };
+    }
+
+    // Load property and connection
+    const property = await db.query.projectGscProperties.findFirst({
+      where: eq(projectGscProperties.id, projectGscPropertyId),
+      with: { gscConnection: true },
+    });
+
+    if (!property) throw new Error(`Property ${projectGscPropertyId} not found`);
+    if (!property.gscConnection)
+      throw new Error(`No GSC connection for property ${projectGscPropertyId}`);
+
+    const connection = property.gscConnection;
+    const accessToken = await decryptToken(connection.accessTokenEncrypted);
+    const refreshToken = await decryptToken(connection.refreshTokenEncrypted);
+    const client = new GscClient(
+      accessToken,
+      refreshToken,
+      redis,
+      connection.googleAccountEmail,
+    );
+
+    // Last 5 days of data
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - 5);
+
+    const startDateStr = startDate.toISOString().split("T")[0];
+    const endDateStr = endDate.toISOString().split("T")[0];
+
+    console.log(
+      `[gscIncremental] Fetching last 5 days (${startDateStr} to ${endDateStr}) for property ${projectGscPropertyId}`,
+    );
+
+    let totalRowsWritten = 0;
+
+    // Process each GSC level
+    for (const level of GSC_LEVELS) {
+      console.log(`[gscIncremental] Processing level: ${level}`);
+
+      let levelRowsWritten = 0;
+      let startRow = 0;
+      const pageSize = 25000;
+
+      while (true) {
+        const rows = await client.query(
+          property.propertyUrl,
+          level,
+          startDateStr,
+          endDateStr,
+          startRow,
+        );
+
+        if (rows.length === 0) break;
+
+        // Upsert into appropriate hypertable
+        switch (level) {
+          case "daily":
+            await db
+              .insert(gscDaily)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [gscDaily.projectGscPropertyId, gscDaily.date],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+
+          case "daily_query":
+            await db
+              .insert(gscDailyQuery)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  query: row.keys?.[1] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyQuery.projectGscPropertyId,
+                  gscDailyQuery.date,
+                  gscDailyQuery.query,
+                ],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+
+          case "daily_page":
+            await db
+              .insert(gscDailyPage)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  page: row.keys?.[1] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyPage.projectGscPropertyId,
+                  gscDailyPage.date,
+                  gscDailyPage.page,
+                ],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+
+          case "daily_query_page":
+            await db
+              .insert(gscDailyQueryPage)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  query: row.keys?.[1] || "",
+                  page: row.keys?.[2] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyQueryPage.projectGscPropertyId,
+                  gscDailyQueryPage.date,
+                  gscDailyQueryPage.query,
+                  gscDailyQueryPage.page,
+                ],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+
+          case "daily_country":
+            await db
+              .insert(gscDailyCountry)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  country: row.keys?.[1] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyCountry.projectGscPropertyId,
+                  gscDailyCountry.date,
+                  gscDailyCountry.country,
+                ],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+
+          case "daily_query_country":
+            await db
+              .insert(gscDailyQueryCountry)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  query: row.keys?.[1] || "",
+                  country: row.keys?.[2] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyQueryCountry.projectGscPropertyId,
+                  gscDailyQueryCountry.date,
+                  gscDailyQueryCountry.query,
+                  gscDailyQueryCountry.country,
+                ],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+
+          case "daily_page_country":
+            await db
+              .insert(gscDailyPageCountry)
+              .values(
+                rows.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  page: row.keys?.[1] || "",
+                  country: row.keys?.[2] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyPageCountry.projectGscPropertyId,
+                  gscDailyPageCountry.date,
+                  gscDailyPageCountry.page,
+                  gscDailyPageCountry.country,
+                ],
+                set: {
+                  clicks: db.raw(`EXCLUDED.clicks`),
+                  impressions: db.raw(`EXCLUDED.impressions`),
+                  ctr: db.raw(`EXCLUDED.ctr`),
+                  position: db.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+            break;
+        }
+
+        levelRowsWritten += rows.length;
+        startRow += rows.length;
+
+        // Update job progress
+        await job.progress(
+          Math.min((totalRowsWritten + levelRowsWritten) / 50000, 100),
+        );
+
+        if (rows.length < pageSize) break;
+      }
+
+      totalRowsWritten += levelRowsWritten;
+      console.log(
+        `[gscIncremental] Completed level ${level}: ${levelRowsWritten} rows`,
+      );
+    }
+
+    console.log(
+      `[gscIncremental] Completed property ${projectGscPropertyId}: ${totalRowsWritten} total rows`,
+    );
+
+    // Emit t2:derive job on successful completion
+    console.log(
+      `[gscIncremental] Emitting t2-derive job for property ${projectGscPropertyId}`,
+    );
+    await queues.t2Derive.add(
+      `t2-derive-${projectGscPropertyId}`,
+      { projectGscPropertyId },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        removeOnComplete: true,
+      },
+    );
+
+    return {
+      status: "success",
+      projectGscPropertyId,
+      totalRowsWritten,
+    };
+  } catch (error) {
+    console.error(
+      `[gscIncremental] Error processing property ${projectGscPropertyId}:`,
+      error,
+    );
+
+    // Retry with exponential backoff
+    throw error;
+  } finally {
+    // Release lock
+    await redis.del(lockKey);
+  }
+}

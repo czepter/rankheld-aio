@@ -9,6 +9,7 @@ export const queues = {
   gscBackfill: new Queue("gsc-backfill", { connection: redis }),
   gscIncremental: new Queue("gsc-incremental", { connection: redis }),
   pageDiscovery: new Queue("page-discovery", { connection: redis }),
+  renderingDetect: new Queue("rendering-detect", { connection: redis }),
   pageStatusCheck: new Queue("page-status-check", { connection: redis }),
   cwvScheduled: new Queue("cwv-scheduled", { connection: redis }),
   cwvOnDiscovery: new Queue("cwv-on-discovery", { connection: redis }),
