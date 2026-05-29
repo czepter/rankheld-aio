@@ -21,7 +21,7 @@ services:
       - mailpit_data:/data
 
   postgres:
-    image: postgres:16-alpine
+    image: timescale/timescaledb:latest-pg17
     container_name: nuxt-boilerplate-postgres
     restart: unless-stopped
     ports:

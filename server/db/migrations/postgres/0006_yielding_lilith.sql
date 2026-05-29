@@ -15,7 +15,7 @@ CREATE TABLE "page_snapshots" (
 	"volatility_score" real,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "page_snapshots_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 CREATE TABLE "project_snapshots" (
@@ -28,7 +28,7 @@ CREATE TABLE "project_snapshots" (
 	"snapshot_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "project_snapshots_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 CREATE TABLE "query_snapshots" (
@@ -45,7 +45,7 @@ CREATE TABLE "query_snapshots" (
 	"volatility_score" real,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "query_snapshots_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 CREATE TABLE "query_volatilities" (
@@ -60,7 +60,7 @@ CREATE TABLE "query_volatilities" (
 	"stability_score" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "query_volatilities_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 ALTER TABLE "page_snapshots" ADD CONSTRAINT "page_snapshots_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

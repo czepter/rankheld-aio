@@ -5,43 +5,50 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1780033556985,
-      "tag": "0000_cloudy_lethal_legion",
+      "when": 1780033556984,
+      "tag": "0000_setup_timescaledb",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1780033576020,
-      "tag": "0001_initial_projects_gsc",
+      "when": 1780033556985,
+      "tag": "0001_cloudy_lethal_legion",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1780045849484,
-      "tag": "0002_gsc_hypertables_p2",
+      "when": 1780033576020,
+      "tag": "0002_initial_projects_gsc",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1780046943996,
-      "tag": "0003_melted_unus",
+      "when": 1780045849484,
+      "tag": "0003_gsc_hypertables_p2",
       "breakpoints": true
     },
     {
       "idx": 4,
       "version": "7",
-      "when": 1780052371035,
-      "tag": "0004_great_gambit",
+      "when": 1780046943996,
+      "tag": "0004_melted_unus",
       "breakpoints": true
     },
     {
       "idx": 5,
       "version": "7",
+      "when": 1780052371035,
+      "tag": "0005_great_gambit",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
       "when": 1780057684364,
-      "tag": "0005_yielding_lilith",
+      "tag": "0006_yielding_lilith",
       "breakpoints": true
     }
   ]

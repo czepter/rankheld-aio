@@ -14,7 +14,7 @@ CREATE TABLE "cwv_runs" (
 	"report_url" text,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "cwv_runs_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 ALTER TABLE "cwv_runs" ADD CONSTRAINT "cwv_runs_page_id_pages_id_fk" FOREIGN KEY ("page_id") REFERENCES "public"."pages"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

@@ -81,7 +81,7 @@ export const verification = pgTable("verification", {
 
 // Projects
 export const projects = pgTable("projects", {
-  ...idColumns,
+  ...idColumns("projects"),
   userId: text("user_id")
     .notNull()
     .references(() => user.id),
@@ -96,7 +96,7 @@ export const projects = pgTable("projects", {
 
 // GSC OAuth connections (per-user)
 export const gscConnections = pgTable("gsc_connections", {
-  ...idColumns,
+  ...idColumns("gsc_connections"),
   userId: text("user_id")
     .notNull()
     .references(() => user.id),
@@ -112,7 +112,7 @@ export const gscConnections = pgTable("gsc_connections", {
 export const projectGscProperties = pgTable(
   "project_gsc_properties",
   {
-    ...idColumns,
+    ...idColumns("project_gsc_properties"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
@@ -136,7 +136,7 @@ export const projectGscProperties = pgTable(
 
 // Durable sync job state (companion to BullMQ)
 export const syncJobs = pgTable("sync_jobs", {
-  ...idColumns,
+  ...idColumns("sync_jobs"),
   projectId: integer("project_id").references(() => projects.id, {
     onDelete: "cascade",
   }),
@@ -349,7 +349,7 @@ export const gscDailyPageCountry = pgTable(
 export const pages = pgTable(
   "pages",
   {
-    ...idColumns,
+    ...idColumns("pages"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
@@ -409,7 +409,7 @@ export const pageStateEventsRelations = relations(
 export const cwvRuns = pgTable(
   "cwv_runs",
   {
-    ...idColumns,
+    ...idColumns("cwv_runs"),
     pageId: integer("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
@@ -463,7 +463,7 @@ export const cwvRunsRelations = relations(cwvRuns, ({ one }) => ({
 export const projectSnapshots = pgTable(
   "project_snapshots",
   {
-    ...idColumns,
+    ...idColumns("project_snapshots"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
@@ -487,7 +487,7 @@ export const projectSnapshots = pgTable(
 export const querySnapshots = pgTable(
   "query_snapshots",
   {
-    ...idColumns,
+    ...idColumns("query_snapshots"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
@@ -517,7 +517,7 @@ export const querySnapshots = pgTable(
 export const pageSnapshots = pgTable(
   "page_snapshots",
   {
-    ...idColumns,
+    ...idColumns("page_snapshots"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
@@ -552,7 +552,7 @@ export const pageSnapshots = pgTable(
 export const queryVolatilities = pgTable(
   "query_volatilities",
   {
-    ...idColumns,
+    ...idColumns("query_volatilities"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
