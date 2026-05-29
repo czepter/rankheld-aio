@@ -1,0 +1,106 @@
+import { Redis } from "ioredis";
+import type { ProjectEvent } from "#shared/types/events";
+
+const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
+  maxRetriesPerRequest: null,
+});
+
+/**
+ * Publish an event to a project's event stream channel
+ * Used by workers to send realtime progress updates to connected clients
+ */
+export async function publishProjectEvent(
+  projectId: number,
+  event: ProjectEvent
+): Promise<void> {
+  const channel = `projects:${projectId}:events`;
+  try {
+    await redis.publish(channel, JSON.stringify(event));
+  } catch (err) {
+    console.error(
+      `Failed to publish event to ${channel}:`,
+      err
+    );
+  }
+}
+
+/**
+ * Create a page discovery event
+ */
+export function createPageDiscoveryEvent(
+  countDiscovered: number,
+  countNew: number,
+  countUpdated: number
+): ProjectEvent {
+  return {
+    type: "page-discovery",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      count_discovered: countDiscovered,
+      count_new: countNew,
+      count_updated: countUpdated,
+    },
+  };
+}
+
+/**
+ * Create a CWV run event
+ */
+export function createCwvRunEvent(
+  pageUrl: string,
+  metrics: {
+    LCP: number;
+    FID: number;
+    CLS: number;
+    TTFB: number;
+    SI: number;
+  },
+  scores: {
+    performance: number;
+    accessibility: number;
+    best_practices: number;
+    seo: number;
+  }
+): ProjectEvent {
+  return {
+    type: "cwv-run",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      page_url: pageUrl,
+      metrics,
+      scores,
+    },
+  };
+}
+
+/**
+ * Create a progress event
+ */
+export function createProgressEvent(
+  task: string,
+  percentComplete: number,
+  etaSeconds: number
+): ProjectEvent {
+  return {
+    type: "progress",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      task,
+      percent_complete: percentComplete,
+      eta_seconds: etaSeconds,
+    },
+  };
+}
+
+/**
+ * Create an error event
+ */
+export function createErrorEvent(message: string): ProjectEvent {
+  return {
+    type: "error",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      message,
+    },
+  };
+}
