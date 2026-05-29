@@ -52,7 +52,7 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       - CONCURRENT=10
-      - TOKEN=${BROWSERLESS_TOKEN:-}
+      - TOKEN=${BROWSERLESS_TOKEN:-changeme-local-dev}
     networks:
       - rankheld-network
 
