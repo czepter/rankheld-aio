@@ -52,7 +52,7 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       - CONCURRENT=10
-      - TOKEN=browserless
+      - TOKEN=${BROWSERLESS_TOKEN:-}
     networks:
       - rankheld-network
 
