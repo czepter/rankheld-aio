@@ -918,7 +918,7 @@ git commit -m "feat: implement GscClient with rate limiting and error handling"
 - Create: `server/workers/processors/gsc-backfill.ts`
 - Modify: `server/workers/index.ts`
 
-- [ ] **Step 1: Implement backfill processor**
+- [x] **Step 1: Implement backfill processor**
 
 Create `server/workers/processors/gsc-backfill.ts`:
 
@@ -1060,7 +1060,7 @@ export async function processGscBackfill(job: any) {
 }
 ```
 
-- [ ] **Step 2: Register processor in workers/index.ts**
+- [x] **Step 2: Register processor in workers/index.ts**
 
 Modify `server/workers/index.ts`:
 
@@ -1087,7 +1087,7 @@ async function startWorkers() {
 startWorkers().catch(console.error);
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add server/workers/processors/gsc-backfill.ts server/workers/index.ts
