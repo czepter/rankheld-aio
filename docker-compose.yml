@@ -20,19 +20,49 @@ services:
     volumes:
       - mailpit_data:/data
 
-  # postgres:
-  #   image: postgres:16-alpine
-  #   container_name: nuxt-boilerplate-postgres
-  #   restart: unless-stopped
-  #   ports:
-  #     - "5432:5432"
-  #   environment:
-  #     POSTGRES_USER: app
-  #     POSTGRES_PASSWORD: app
-  #     POSTGRES_DB: app
-  #   volumes:
-  #     - postgres_data:/var/lib/postgresql/data
+  postgres:
+    image: postgres:16-alpine
+    container_name: nuxt-boilerplate-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - rankheld-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: nuxt-boilerplate-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - rankheld-network
+
+  workers:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: node .output/server/workers/index.mjs
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgres://app:app@postgres:5432/app
+      - NODE_ENV=development
+    networks:
+      - rankheld-network
 
 volumes:
   mailpit_data:
-  # postgres_data:
+  postgres_data:
+
+networks:
+  rankheld-network:
+    driver: bridge
