@@ -75,8 +75,10 @@ export function isPrivateIP(ip: string): boolean {
       const ipv4Part = ip.substring("::ffff:".length);
       const parts = ipv4Part.split(".");
       if (parts.length === 4) {
+        const a = Number(parts[0]);
         const b = Number(parts[1]);
-        if (b >= 16 && b <= 31) return true;
+        // Verify first octet is 172 and second is 16-31
+        if (a === 172 && b >= 16 && b <= 31) return true;
       }
     }
 
@@ -200,23 +202,34 @@ export async function validateAndFetchUrl(
       }
     )?.getReader?.()?.socket;
 
-  if (socket && socket.remoteAddress) {
-    const responseIp = socket.remoteAddress as string;
-
-    // Handle IPv6-mapped IPv4 addresses (e.g., "::ffff:1.2.3.4")
-    const normalizedResponseIp = responseIp.startsWith("::ffff:")
-      ? responseIp.substring("::ffff:".length)
-      : responseIp;
-
-    if (normalizedResponseIp !== pinnedIp) {
-      throw new UrlValidationError(
-        `DNS rebinding detected: URL validated for IP ${pinnedIp} but response came from ${normalizedResponseIp}`,
-        "DNS_REBINDING_DETECTED",
-      );
-    }
+  // Socket verification is MANDATORY for TOCTOU protection
+  if (!socket) {
+    throw new UrlValidationError(
+      "Unable to verify response socket - TOCTOU protection requires socket verification",
+      "SOCKET_VERIFICATION_FAILED",
+    );
   }
-  // Note: If socket is not available, we still return the response
-  // This can happen with some fetch implementations, but it's not a blocker
+
+  if (!socket.remoteAddress) {
+    throw new UrlValidationError(
+      "Unable to determine remote address from socket - TOCTOU protection requires valid remote address",
+      "SOCKET_VERIFICATION_FAILED",
+    );
+  }
+
+  const responseIp = socket.remoteAddress as string;
+
+  // Handle IPv6-mapped IPv4 addresses (e.g., "::ffff:1.2.3.4")
+  const normalizedResponseIp = responseIp.startsWith("::ffff:")
+    ? responseIp.substring("::ffff:".length)
+    : responseIp;
+
+  if (normalizedResponseIp !== pinnedIp) {
+    throw new UrlValidationError(
+      `DNS rebinding detected: URL validated for IP ${pinnedIp} but response came from ${normalizedResponseIp}`,
+      "DNS_REBINDING_DETECTED",
+    );
+  }
 
   return response;
 }
