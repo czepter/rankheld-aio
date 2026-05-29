@@ -16,21 +16,56 @@ export function getOAuthClient() {
   );
 }
 
-export function createOAuthStateJwt(
-  userId: string,
+export function createOAuthState(
   projectCuid: string,
-  csrfToken: string,
-) {
-  // Simple base64 encoding (in production, use proper JWT)
-  const payload = { userId, projectCuid, csrfToken, iat: Date.now() };
-  return Buffer.from(JSON.stringify(payload)).toString("base64");
+): string {
+  const secret = process.env.OAUTH_STATE_SECRET || "";
+  if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
+
+  const iat = Date.now();
+  const payload = { projectCuid, iat };
+  const payloadJson = JSON.stringify(payload);
+  const payloadB64 = Buffer.from(payloadJson).toString("base64");
+
+  // Sign the payload with HMAC-SHA256
+  const hmac = crypto.createHmac("sha256", secret);
+  hmac.update(payloadB64);
+  const signature = hmac.digest("hex");
+
+  // Return payload.signature for validation on callback
+  return `${payloadB64}.${signature}`;
 }
 
-export function verifyOAuthStateJwt(state: string) {
-  const payload = JSON.parse(Buffer.from(state, "base64").toString("utf-8"));
+export function verifyOAuthState(state: string): { projectCuid: string } {
+  const secret = process.env.OAUTH_STATE_SECRET || "";
+  if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
+
+  const [payloadB64, signature] = state.split(".");
+  if (!payloadB64 || !signature) {
+    throw new Error("Invalid state format");
+  }
+
+  // Verify HMAC signature using constant-time comparison
+  const expectedHmac = crypto.createHmac("sha256", secret);
+  expectedHmac.update(payloadB64);
+  const expectedSignature = expectedHmac.digest("hex");
+
+  if (!crypto.timingSafeEqual(
+    Buffer.from(signature),
+    Buffer.from(expectedSignature),
+  )) {
+    throw new Error("State signature invalid");
+  }
+
+  // Parse and validate payload
+  const payload = JSON.parse(Buffer.from(payloadB64, "base64").toString("utf-8"));
+
   // Verify iat is recent (within 10 minutes)
-  if (Date.now() - payload.iat > 600000) throw new Error("State token expired");
-  return payload;
+  if (Date.now() - payload.iat > 600000) {
+    throw new Error("State token expired");
+  }
+
+  return { projectCuid: payload.projectCuid };
 }
 
 export async function encryptToken(token: string): Promise<string> {
