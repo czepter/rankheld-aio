@@ -1,4 +1,4 @@
-export default defineNitroPlugin((nitroApp) => {
+export default defineNitroPlugin((_nitroApp) => {
   if (process.env.NODE_ENV !== "build") {
     // Defer worker startup to allow Nuxt to fully initialize
     setImmediate(async () => {

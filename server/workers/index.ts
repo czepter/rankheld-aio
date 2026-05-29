@@ -26,17 +26,25 @@ export async function startWorkers() {
 
   createWorker("page-status-check", processPageStatusCheck, 4);
 
-  createWorker("t2-derive", async (job) => {
-    console.log(`[t2Derive] Job ${job.id} received`, job.data);
-    // TODO: implement
-    return { status: "placeholder" };
-  }, 4);
+  createWorker(
+    "t2-derive",
+    async (job) => {
+      console.log(`[t2Derive] Job ${job.id} received`, job.data);
+      // TODO: implement
+      return { status: "placeholder" };
+    },
+    4,
+  );
 
-  createWorker("cache-warm", async (job) => {
-    console.log(`[cacheWarm] Job ${job.id} received`, job.data);
-    // TODO: implement
-    return { status: "placeholder" };
-  }, 4);
+  createWorker(
+    "cache-warm",
+    async (job) => {
+      console.log(`[cacheWarm] Job ${job.id} received`, job.data);
+      // TODO: implement
+      return { status: "placeholder" };
+    },
+    4,
+  );
 
   console.log("[Workers] All queue processors registered");
 

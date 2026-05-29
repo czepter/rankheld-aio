@@ -1,13 +1,13 @@
-import { projects } from '~/data/projects'
-import { queries } from '~/data/queries'
-import { pages } from '~/data/pages'
-import { cwvData } from '~/data/cwv'
-import { sitemaps } from '~/data/sitemaps'
+import { projects } from "~/data/projects";
+import { queries } from "~/data/queries";
+import { pages } from "~/data/pages";
+import { cwvData } from "~/data/cwv";
+import { sitemaps } from "~/data/sitemaps";
 
 export function useProjectData(projectId?: string) {
   const project = computed(() =>
-    projectId ? projects.find(p => p.id === projectId) ?? null : null
-  )
+    projectId ? (projects.find((p) => p.id === projectId) ?? null) : null,
+  );
 
   return {
     project,
@@ -16,5 +16,5 @@ export function useProjectData(projectId?: string) {
     pages,
     cwvData,
     sitemaps,
-  }
+  };
 }

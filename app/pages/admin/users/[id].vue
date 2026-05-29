@@ -125,28 +125,45 @@ const onDelete = async () => {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.profile.heading") }}</CardTitle>
-        <CardDescription>{{ $t("admin.user.profile.subheading") }}</CardDescription>
+        <CardDescription>{{
+          $t("admin.user.profile.subheading")
+        }}</CardDescription>
       </CardHeader>
       <CardContent>
         <form id="admin-user-form" @submit="onSave">
           <FieldGroup>
             <VeeField v-slot="{ field, errors }" name="name">
               <Field :data-invalid="!!errors.length">
-                <FieldLabel for="user-name">{{ $t("auth.fields.name") }}</FieldLabel>
-                <Input id="user-name" :aria-invalid="!!errors.length" v-bind="field" />
+                <FieldLabel for="user-name">{{
+                  $t("auth.fields.name")
+                }}</FieldLabel>
+                <Input
+                  id="user-name"
+                  :aria-invalid="!!errors.length"
+                  v-bind="field"
+                />
                 <FieldError v-if="errors.length" :errors />
               </Field>
             </VeeField>
             <VeeField v-slot="{ field, errors }" name="email">
               <Field :data-invalid="!!errors.length">
-                <FieldLabel for="user-email">{{ $t("auth.fields.email") }}</FieldLabel>
-                <Input id="user-email" type="email" :aria-invalid="!!errors.length" v-bind="field" />
+                <FieldLabel for="user-email">{{
+                  $t("auth.fields.email")
+                }}</FieldLabel>
+                <Input
+                  id="user-email"
+                  type="email"
+                  :aria-invalid="!!errors.length"
+                  v-bind="field"
+                />
                 <FieldError v-if="errors.length" :errors />
               </Field>
             </VeeField>
             <VeeField v-slot="{ field, errors, value }" name="role">
               <Field :data-invalid="!!errors.length">
-                <FieldLabel for="user-role">{{ $t("admin.users.cols.role") }}</FieldLabel>
+                <FieldLabel for="user-role">{{
+                  $t("admin.users.cols.role")
+                }}</FieldLabel>
                 <select
                   id="user-role"
                   class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
@@ -172,16 +189,26 @@ const onDelete = async () => {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.danger.heading") }}</CardTitle>
-        <CardDescription>{{ $t("admin.user.danger.subheading") }}</CardDescription>
+        <CardDescription>{{
+          $t("admin.user.danger.subheading")
+        }}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-3">
         <div class="flex items-center justify-between gap-4">
           <div>
             <p class="font-medium text-sm">
-              {{ data?.bannedAt ? $t("admin.user.unbanLabel") : $t("admin.user.banLabel") }}
+              {{
+                data?.bannedAt
+                  ? $t("admin.user.unbanLabel")
+                  : $t("admin.user.banLabel")
+              }}
             </p>
             <p class="text-xs text-muted-foreground">
-              {{ data?.bannedAt ? $t("admin.user.unbanHelp") : $t("admin.user.banHelp") }}
+              {{
+                data?.bannedAt
+                  ? $t("admin.user.unbanHelp")
+                  : $t("admin.user.banHelp")
+              }}
             </p>
           </div>
           <Button variant="outline" :loading="banning" @click="toggleBan">

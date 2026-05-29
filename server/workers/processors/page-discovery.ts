@@ -51,7 +51,10 @@ function extractRegistrableDomain(url: string): string | null {
 /**
  * Fetch a URL with timeout and error handling
  */
-async function fetchUrl(url: string, timeoutMs: number = 10000): Promise<string> {
+async function fetchUrl(
+  url: string,
+  timeoutMs: number = 10000,
+): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -143,9 +146,7 @@ async function fetchAllSitemapUrls(
         return [];
       }
       if (sitemapDomain !== allowedDomain) {
-        console.warn(
-          `[pageDiscovery] Rejecting sitemap URL: domain mismatch`,
-        );
+        console.warn(`[pageDiscovery] Rejecting sitemap URL: domain mismatch`);
         return [];
       }
     }
@@ -182,9 +183,14 @@ async function fetchAllSitemapUrls(
     return urls;
   } catch (error) {
     if (error instanceof UrlValidationError) {
-      console.warn(`[pageDiscovery] URL validation failed for ${sitemapUrl}: ${error.message}`);
+      console.warn(
+        `[pageDiscovery] URL validation failed for ${sitemapUrl}: ${error.message}`,
+      );
     } else {
-      console.error(`[pageDiscovery] Error fetching sitemap ${sitemapUrl}:`, error);
+      console.error(
+        `[pageDiscovery] Error fetching sitemap ${sitemapUrl}:`,
+        error,
+      );
     }
     return [];
   }
@@ -202,7 +208,9 @@ async function extractUrlsFromGscDailyPage(
       .from(gscDailyPage)
       .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId));
 
-    return gscPages.map((row) => row.page).filter((url) => url && typeof url === "string");
+    return gscPages
+      .map((row) => row.page)
+      .filter((url) => url && typeof url === "string");
   } catch (error) {
     console.error(
       `[pageDiscovery] Error extracting URLs from GSC daily page:`,
@@ -220,7 +228,8 @@ interface PageDiscoveryJob {
 }
 
 export async function processPageDiscovery(job: PageDiscoveryJob) {
-  const { projectGscPropertyId, discoverySources = ["gsc", "sitemap"] } = job.data;
+  const { projectGscPropertyId, discoverySources = ["gsc", "sitemap"] } =
+    job.data;
 
   console.log(
     `[pageDiscovery] Processing discovery for property ${projectGscPropertyId}`,
@@ -240,11 +249,15 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     const projectId = property.projectId;
     const allDiscoveredUrls: Set<string> = new Set();
     const sourcesProcessed: string[] = [];
-    const allowedRegistrableDomain = extractRegistrableDomain(property.propertyUrl);
+    const allowedRegistrableDomain = extractRegistrableDomain(
+      property.propertyUrl,
+    );
 
     // Reject property if domain extraction fails
     if (!allowedRegistrableDomain) {
-      throw new Error(`Invalid property URL: cannot extract registrable domain from ${property.propertyUrl}`);
+      throw new Error(
+        `Invalid property URL: cannot extract registrable domain from ${property.propertyUrl}`,
+      );
     }
 
     // Source 1: Extract URLs from GSC daily page data
@@ -270,9 +283,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           if (urlDomain === allowedRegistrableDomain) {
             allDiscoveredUrls.add(url);
           } else {
-            console.warn(
-              `[pageDiscovery] Rejecting GSC URL: domain mismatch`,
-            );
+            console.warn(`[pageDiscovery] Rejecting GSC URL: domain mismatch`);
           }
         } catch (error) {
           console.error(`[pageDiscovery] Error validating GSC URL:`, error);
@@ -324,7 +335,10 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
                 );
               }
             } catch (error) {
-              console.error(`[pageDiscovery] Error validating discovered URL:`, error);
+              console.error(
+                `[pageDiscovery] Error validating discovered URL:`,
+                error,
+              );
             }
           }
         } catch (error) {
@@ -384,10 +398,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           newPagesCreated++;
         }
       } catch (error) {
-        console.error(
-          `[pageDiscovery] Error processing URL ${url}:`,
-          error,
-        );
+        console.error(`[pageDiscovery] Error processing URL ${url}:`, error);
       }
     }
 

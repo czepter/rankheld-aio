@@ -58,13 +58,38 @@ const onSubmit = handleSubmit(async (values) => {
   <div class="w-full max-w-[380px]">
     <!-- Logo -->
     <div class="flex items-center gap-2.5 mb-7">
-      <div class="w-7 h-7 bg-primary rounded-sm flex items-center justify-center shrink-0">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="6.5" cy="6.5" r="4" stroke="#151515" stroke-width="1.5" fill="none" />
-          <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="#151515" stroke-width="1.5" stroke-linecap="round" />
+      <div
+        class="w-7 h-7 bg-primary rounded-sm flex items-center justify-center shrink-0"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="6.5"
+            cy="6.5"
+            r="4"
+            stroke="#151515"
+            stroke-width="1.5"
+            fill="none"
+          />
+          <line
+            x1="9.5"
+            y1="9.5"
+            x2="13"
+            y2="13"
+            stroke="#151515"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
       </div>
-      <span class="text-sm font-bold tracking-tight text-foreground">rankheld</span>
+      <span class="text-sm font-bold tracking-tight text-foreground"
+        >rankheld</span
+      >
     </div>
 
     <!-- Card -->
@@ -82,7 +107,12 @@ const onSubmit = handleSubmit(async (values) => {
         <p>{{ $t("auth.register.checkInbox") }}</p>
       </div>
 
-      <form v-else id="register-form" class="flex flex-col gap-4" @submit="onSubmit">
+      <form
+        v-else
+        id="register-form"
+        class="flex flex-col gap-4"
+        @submit="onSubmit"
+      >
         <VeeField v-slot="{ field, errors }" name="name">
           <Field :data-invalid="!!errors.length">
             <FieldLabel for="register-name">
@@ -141,7 +171,10 @@ const onSubmit = handleSubmit(async (values) => {
 
       <p class="mt-5 text-center text-[13px] text-muted-foreground">
         {{ $t("auth.register.haveAccount") }}
-        <NuxtLink :to="localePath('/login')" class="text-foreground font-medium hover:text-primary transition-colors ml-1">
+        <NuxtLink
+          :to="localePath('/login')"
+          class="text-foreground font-medium hover:text-primary transition-colors ml-1"
+        >
           {{ $t("auth.register.signIn") }} →
         </NuxtLink>
       </p>

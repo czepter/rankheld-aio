@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { processPageDiscovery } from "./page-discovery";
+// import { processPageDiscovery } from "./page-discovery";
 
 describe("processPageDiscovery", () => {
   it.skip("should discover pages from property sitemap", async () => {

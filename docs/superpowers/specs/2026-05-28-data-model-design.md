@@ -14,13 +14,16 @@ Status: Accepted
 Shared Drizzle helper (place in `server/db/helpers.ts`):
 
 ```ts
-import { bigserial, text } from 'drizzle-orm/pg-core'
-import { createId } from '@paralleldrive/cuid2'
+import { bigserial, text } from "drizzle-orm/pg-core";
+import { createId } from "@paralleldrive/cuid2";
 
 export const idColumns = {
-  id: bigserial('id', { mode: 'number' }).primaryKey(),
-  cuid: text('cuid').notNull().unique().$defaultFn(() => createId()),
-}
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  cuid: text("cuid")
+    .notNull()
+    .unique()
+    .$defaultFn(() => createId()),
+};
 ```
 
 ## 2. Core domain (transactional) tables
@@ -75,9 +78,19 @@ Hypertable on `capturedAt`, compress after 90d. Index on `(projectId, pageId, ca
 
 ```ts
 await db.transaction(async (tx) => {
-  await tx.insert(pageStateEvents).values({ projectId, pageId, statusCode, redirectChain, finalUrl, errorMessage })
-  await tx.update(pages).set({ statusCode, redirectChain, lastCheckedAt: new Date() }).where(eq(pages.id, pageId))
-})
+  await tx.insert(pageStateEvents).values({
+    projectId,
+    pageId,
+    statusCode,
+    redirectChain,
+    finalUrl,
+    errorMessage,
+  });
+  await tx
+    .update(pages)
+    .set({ statusCode, redirectChain, lastCheckedAt: new Date() })
+    .where(eq(pages.id, pageId));
+});
 ```
 
 ## 6. T2 bitemporal derived hypertables (per ADR-002)
@@ -93,6 +106,7 @@ await db.transaction(async (tx) => {
 All hypertables on `validForDate`, compress after 90d. No retention policy (T2 is forever).
 
 Time-travel query:
+
 ```sql
 SELECT * FROM project_snapshots
 WHERE project_id = $1 AND valid_for_date = $2 AND calculated_at <= $3
@@ -110,6 +124,7 @@ ORDER BY calculated_at DESC LIMIT 1;
 No `pgEnum`. All categorical columns are `text` with Zod enums in `shared/types/`.
 
 Enum-text columns:
+
 - `projects.cwvDeviceProfile`: 'mobile' | 'desktop' | 'both'
 - `projects.renderingMode`: 'auto' | 'static' | 'dynamic'
 - `pages.source`: 'gsc' | 'sitemap' | 'both'
@@ -133,6 +148,7 @@ Zod definitions in `shared/types/enums.ts`.
 ## 10. Storage size estimates
 
 Rough projections at 100 accounts × 10K queries × 1K pages × 16 months for the heaviest level (`gsc_daily_query_page`):
+
 - Daily row count: ~1M rows/day/property
 - Annual: ~365M rows/property; ~36B rows/100 properties
 - After columnar compression (10–20× ratio): 1.8–3.6B rows — within Timescale's reasonable range

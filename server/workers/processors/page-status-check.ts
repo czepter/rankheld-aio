@@ -78,7 +78,7 @@ async function fetchUrlWithRedirectTracking(
         let newUrl: string;
         try {
           newUrl = new URL(location, currentUrl).toString();
-        } catch (error) {
+        } catch {
           console.error(
             `[pageStatusCheck] Invalid redirect location: ${location}`,
           );
@@ -127,11 +127,12 @@ async function fetchUrlWithRedirectTracking(
       finalUrl: currentUrl,
       redirectCount,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const err = error as Error & { name?: string };
     console.error(`[pageStatusCheck] Error fetching URL ${url}:`, error);
 
     // Return a timeout or connection error status
-    if (error.name === "AbortError") {
+    if (err.name === "AbortError") {
       return {
         statusCode: 408, // Request Timeout
         finalUrl: url,
@@ -203,7 +204,9 @@ async function fetchUrlWithBrowserless(
       );
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as {
+      data?: { statusCode?: number; finalUrl?: string };
+    };
 
     // Extract status code from performance data
     const statusCode = data.data?.statusCode || 200;
@@ -213,14 +216,12 @@ async function fetchUrlWithBrowserless(
       statusCode,
       finalUrl,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const err = error as Error & { name?: string };
     // Do not log the URL in error messages to avoid token leakage
-    console.error(
-      `[pageStatusCheck] Browserless error:`,
-      error,
-    );
+    console.error(`[pageStatusCheck] Browserless error:`, error);
 
-    if (error.name === "AbortError") {
+    if (err.name === "AbortError") {
       return {
         statusCode: 408, // Request Timeout
         finalUrl: url,
@@ -240,11 +241,16 @@ async function fetchUrlWithBrowserless(
  * Resolve rendering mode per page
  * Use page-level override if set, otherwise use project-level default
  */
-async function resolveRenderingMode(
-  page: { id: number; projectId: number; renderingMode: string | null },
-): Promise<"static" | "dynamic"> {
+async function resolveRenderingMode(page: {
+  id: number;
+  projectId: number;
+  renderingMode: string | null;
+}): Promise<"static" | "dynamic"> {
   // Page-level override takes precedence
-  if (page.renderingMode && ["static", "dynamic"].includes(page.renderingMode)) {
+  if (
+    page.renderingMode &&
+    ["static", "dynamic"].includes(page.renderingMode)
+  ) {
     return page.renderingMode as "static" | "dynamic";
   }
 
@@ -264,12 +270,12 @@ async function resolveRenderingMode(
 /**
  * Main processor for page status checking
  */
-export async function processPageStatusCheck(job: any): Promise<StatusCheckResult> {
+export async function processPageStatusCheck(job: {
+  data: { pageId: number };
+}): Promise<StatusCheckResult> {
   const { pageId } = job.data;
 
-  console.log(
-    `[pageStatusCheck] Processing status check for page ${pageId}`,
-  );
+  console.log(`[pageStatusCheck] Processing status check for page ${pageId}`);
 
   try {
     // Load page with project
@@ -308,7 +314,7 @@ export async function processPageStatusCheck(job: any): Promise<StatusCheckResul
           const browserlessResult = await fetchUrlWithBrowserless(page.url);
           statusCode = browserlessResult.statusCode;
           finalUrl = browserlessResult.finalUrl;
-        } catch (error) {
+        } catch {
           console.error(
             `[pageStatusCheck] Browserless failed, falling back to static check`,
           );
@@ -370,11 +376,9 @@ export async function processPageStatusCheck(job: any): Promise<StatusCheckResul
       redirectCount: 0,
       timestamp: now,
     };
-  } catch (error: any) {
-    console.error(
-      `[pageStatusCheck] Error processing page ${pageId}:`,
-      error,
-    );
+  } catch (error: unknown) {
+    const err = error as Error;
+    console.error(`[pageStatusCheck] Error processing page ${pageId}:`, error);
 
     // Log error event
     try {
@@ -384,7 +388,7 @@ export async function processPageStatusCheck(job: any): Promise<StatusCheckResul
           pageId,
           eventType: "status_check_error",
           metadata: {
-            error: error.message,
+            error: err.message,
             timestamp: new Date().toISOString(),
           },
         })

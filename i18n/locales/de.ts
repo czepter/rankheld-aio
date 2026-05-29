@@ -97,8 +97,7 @@ export default {
       subheading:
         "Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zurücksetzen.",
       submit: "Link senden",
-      sent:
-        "Falls ein Konto mit dieser E-Mail existiert, ist ein Link unterwegs.",
+      sent: "Falls ein Konto mit dieser E-Mail existiert, ist ein Link unterwegs.",
       backToLogin: "Zurück zur Anmeldung",
     },
     resetPassword: {
@@ -107,10 +106,8 @@ export default {
       heading: "Passwort zurücksetzen",
       subheading: "Wähle ein neues Passwort für dein Konto.",
       submit: "Passwort aktualisieren",
-      success:
-        "Passwort aktualisiert. Du kannst dich jetzt anmelden.",
-      missingToken:
-        "Reset-Token fehlt oder ist ungültig.",
+      success: "Passwort aktualisiert. Du kannst dich jetzt anmelden.",
+      missingToken: "Reset-Token fehlt oder ist ungültig.",
     },
   },
   account: {
@@ -132,8 +129,7 @@ export default {
     },
     email: {
       heading: "E-Mail-Adresse",
-      subheading:
-        "Du musst die Änderung an der neuen Adresse bestätigen.",
+      subheading: "Du musst die Änderung an der neuen Adresse bestätigen.",
       newEmail: "Neue E-Mail",
       submit: "Bestätigung senden",
     },
@@ -211,8 +207,7 @@ export default {
       unbanHelp: "Erlaube diesem Benutzer wieder die Anmeldung.",
       unban: "Entsperren",
       deleteLabel: "Benutzer löschen",
-      deleteHelp:
-        "Entfernt den Benutzer, Sitzungen und Konten dauerhaft.",
+      deleteHelp: "Entfernt den Benutzer, Sitzungen und Konten dauerhaft.",
       delete: "Löschen",
     },
     settings: {

@@ -1,39 +1,50 @@
 <script setup lang="ts">
-import { projects } from '~/data/projects'
+import { projects } from "~/data/projects";
 
-const route = useRoute()
-const localePath = useLocalePath()
-const { user } = useAuth()
+const route = useRoute();
+const localePath = useLocalePath();
+const { user } = useAuth();
 
-const projectId = computed(() => route.params.project as string | undefined)
+const projectId = computed(() => route.params.project as string | undefined);
 const currentProject = computed(() =>
-  projectId.value ? projects.find(p => p.id === projectId.value) : null
-)
+  projectId.value ? projects.find((p) => p.id === projectId.value) : null,
+);
 
 const initials = computed(() => {
-  const name = user.value?.name ?? user.value?.email ?? '?'
-  return name.slice(0, 2).toUpperCase()
-})
+  const name = user.value?.name ?? user.value?.email ?? "?";
+  return name.slice(0, 2).toUpperCase();
+});
 </script>
 
 <template>
   <header
     class="sticky top-0 z-50 flex items-center gap-3 px-5 border-b border-border bg-background"
-    style="height: 56px;"
+    style="height: 56px"
   >
     <!-- Logo -->
-    <NuxtLink :to="localePath('/dashboard')" class="flex items-center gap-2 shrink-0 no-underline">
-      <span class="flex items-center justify-center rounded-sm bg-primary text-primary-foreground" style="width:28px;height:28px;">
+    <NuxtLink
+      :to="localePath('/dashboard')"
+      class="flex items-center gap-2 shrink-0 no-underline"
+    >
+      <span
+        class="flex items-center justify-center rounded-sm bg-primary text-primary-foreground"
+        style="width: 28px; height: 28px"
+      >
         <Icon name="lucide:bar-chart-2" class="size-4" />
       </span>
-      <span class="text-sm font-bold tracking-tight text-foreground">rankheld</span>
+      <span class="text-sm font-bold tracking-tight text-foreground"
+        >rankheld</span
+      >
     </NuxtLink>
 
     <!-- Separator + project breadcrumb -->
     <template v-if="currentProject">
       <span class="w-px h-4.5 bg-border shrink-0" />
       <span class="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <NuxtLink :to="localePath('/dashboard')" class="hover:text-primary transition-colors">
+        <NuxtLink
+          :to="localePath('/dashboard')"
+          class="hover:text-primary transition-colors"
+        >
           Projects
         </NuxtLink>
         <Icon name="lucide:chevron-right" class="size-3.5" />

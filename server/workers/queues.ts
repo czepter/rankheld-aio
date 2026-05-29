@@ -27,7 +27,7 @@ export const processorConfig = {
 
 export function createWorker(
   queueName: string,
-  processor: (job: any) => Promise<any>,
+  processor: (job: { data: unknown }) => Promise<unknown>,
   concurrency: number = 1,
 ) {
   return new Worker(queueName, processor, {

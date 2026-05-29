@@ -13,19 +13,13 @@
 import mjml2html from "mjml";
 import nodemailer, { type Transporter } from "nodemailer";
 
-import {
-  verifyEmail,
-  type VerifyEmailProps,
-} from "./templates/verifyEmail";
+import { verifyEmail, type VerifyEmailProps } from "./templates/verifyEmail";
 import {
   passwordReset,
   type PasswordResetProps,
 } from "./templates/passwordReset";
 import { welcome, type WelcomeProps } from "./templates/welcome";
-import {
-  emailChange,
-  type EmailChangeProps,
-} from "./templates/emailChange";
+import { emailChange, type EmailChangeProps } from "./templates/emailChange";
 import { emailStrings, type EmailLocale } from "./i18n";
 
 type TemplateMap = {

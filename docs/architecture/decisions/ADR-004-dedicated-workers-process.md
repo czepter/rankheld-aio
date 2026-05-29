@@ -1,6 +1,7 @@
 # ADR-004: Dedicated workers process, separate from Nuxt API server
 
 ## Status
+
 Accepted (2026-05-28)
 
 ## Context
@@ -22,25 +23,30 @@ Accepted (2026-05-28)
 ## Consequences
 
 ### Accepted
+
 - Independent scaling: heavy backfill periods scale workers without touching API replicas
 - Deployment safety: API restart does not kill in-flight workers
 - Memory profile separated (workers can be larger; API can be leaner)
 - Two docker services instead of one
 
 ### Forfeited
+
 - Slightly more complex local dev (two processes to watch)
 - Slightly more complex deployment manifest
 
 ### Mitigations
+
 - Shared codebase keeps types and schema authoritative across both processes
 - Single image + different CMD avoids drift between app and worker dependencies
 
 ## Alternatives Considered
+
 - **Workers inside Nitro process**: API latency contention, deploy-kills-jobs. Rejected.
 - **Separate codebase for workers**: Type drift, duplicate schema, painful PR scope. Rejected.
 - **Per-job-type worker containers**: Premature optimization; one container is fine until queue depth justifies the split. Deferred.
 
 ## Related
+
 - [../overview.md](../overview.md) — runtime topology
 - [../rollout.md](../rollout.md) — workers ship in P1
 - [../../superpowers/specs/2026-05-28-gsc-sync-design.md](../../superpowers/specs/2026-05-28-gsc-sync-design.md) — workers run all GSC backfill/incremental jobs

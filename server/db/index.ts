@@ -11,7 +11,10 @@
 // names) so consumer code reads the same regardless of dialect. When switching
 // to Postgres the runtime swap is real; only the TS hints stay SQLite-flavoured.
 
-import { drizzle as drizzleSqlite, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import {
+  drizzle as drizzleSqlite,
+  type BetterSQLite3Database,
+} from "drizzle-orm/better-sqlite3";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import Database from "better-sqlite3";
 import postgres from "postgres";
@@ -49,6 +52,6 @@ function buildClient(): BetterSQLite3Database<Schema> {
 
 export const db = buildClient();
 
-export const schema: Schema = (
-  dialect === "postgres" ? postgresSchema : sqliteSchema
-) as unknown as Schema;
+export const schema: Schema = (dialect === "postgres"
+  ? postgresSchema
+  : sqliteSchema) as unknown as Schema;

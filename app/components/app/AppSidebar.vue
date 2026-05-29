@@ -1,49 +1,86 @@
 <script setup lang="ts">
-const route = useRoute()
-const localePath = useLocalePath()
-const { isAdmin } = useAuth()
+const route = useRoute();
+const localePath = useLocalePath();
+const { isAdmin } = useAuth();
 
-const projectId = computed(() => route.params.project as string | undefined)
+const projectId = computed(() => route.params.project as string | undefined);
 
-const inProject = computed(() => !!projectId.value)
+const inProject = computed(() => !!projectId.value);
 
-const projectBase = computed(() => `/project/${projectId.value}`)
+const projectBase = computed(() => `/project/${projectId.value}`);
 
 const projectNav = computed(() => [
-  { to: localePath(projectBase.value), label: 'Overview', icon: 'lucide:layout-dashboard', exact: true },
-  { to: localePath(`${projectBase.value}/queries`), label: 'Queries', icon: 'lucide:search' },
-  { to: localePath(`${projectBase.value}/pages`), label: 'Pages', icon: 'lucide:file-text' },
-  { to: localePath(`${projectBase.value}/cwv`), label: 'Core Web Vitals', icon: 'lucide:gauge' },
-  { to: localePath(`${projectBase.value}/sitemaps`), label: 'Sitemaps', icon: 'lucide:map' },
-])
+  {
+    to: localePath(projectBase.value),
+    label: "Overview",
+    icon: "lucide:layout-dashboard",
+    exact: true,
+  },
+  {
+    to: localePath(`${projectBase.value}/queries`),
+    label: "Queries",
+    icon: "lucide:search",
+  },
+  {
+    to: localePath(`${projectBase.value}/pages`),
+    label: "Pages",
+    icon: "lucide:file-text",
+  },
+  {
+    to: localePath(`${projectBase.value}/cwv`),
+    label: "Core Web Vitals",
+    icon: "lucide:gauge",
+  },
+  {
+    to: localePath(`${projectBase.value}/sitemaps`),
+    label: "Sitemaps",
+    icon: "lucide:map",
+  },
+]);
 
 const globalNav = computed(() => [
-  { to: localePath('/dashboard'), label: 'Dashboard', icon: 'lucide:layout-grid', exact: true },
-])
+  {
+    to: localePath("/dashboard"),
+    label: "Dashboard",
+    icon: "lucide:layout-grid",
+    exact: true,
+  },
+]);
 
 const bottomNav = computed(() => {
   const items = [
-    { to: localePath('/account'), label: 'Settings', icon: 'lucide:settings' },
-  ]
+    { to: localePath("/account"), label: "Settings", icon: "lucide:settings" },
+  ];
   if (isAdmin.value) {
-    items.push({ to: localePath('/admin'), label: 'Admin', icon: 'lucide:shield' })
+    items.push({
+      to: localePath("/admin"),
+      label: "Admin",
+      icon: "lucide:shield",
+    });
   }
-  return items
-})
+  return items;
+});
 
 const isActive = (to: string, exact?: boolean) =>
-  exact ? route.path === to : route.path.startsWith(to)
+  exact ? route.path === to : route.path.startsWith(to);
 </script>
 
 <template>
   <aside
     class="border-r border-border bg-background flex flex-col py-3 overflow-y-auto"
-    style="position: sticky; top: 56px; height: calc(100vh - 56px); width: 240px;"
+    style="
+      position: sticky;
+      top: 56px;
+      height: calc(100vh - 56px);
+      width: 240px;
+    "
   >
     <!-- Project nav or global nav -->
     <nav class="flex-1 flex flex-col">
       <template v-if="inProject">
-        <p class="px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60">
+        <p
+          class="px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60"
+        >
           Project
         </p>
         <NuxtLink
@@ -57,7 +94,15 @@ const isActive = (to: string, exact?: boolean) =>
               : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
           ]"
         >
-          <Icon :name="item.icon" class="size-4 shrink-0" :class="isActive(item.to, item.exact) ? 'opacity-100 text-primary' : 'opacity-60'" />
+          <Icon
+            :name="item.icon"
+            class="size-4 shrink-0"
+            :class="
+              isActive(item.to, item.exact)
+                ? 'opacity-100 text-primary'
+                : 'opacity-60'
+            "
+          />
           {{ item.label }}
         </NuxtLink>
       </template>
@@ -73,7 +118,15 @@ const isActive = (to: string, exact?: boolean) =>
               : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
           ]"
         >
-          <Icon :name="item.icon" class="size-4 shrink-0" :class="isActive(item.to, item.exact) ? 'opacity-100 text-primary' : 'opacity-60'" />
+          <Icon
+            :name="item.icon"
+            class="size-4 shrink-0"
+            :class="
+              isActive(item.to, item.exact)
+                ? 'opacity-100 text-primary'
+                : 'opacity-60'
+            "
+          />
           {{ item.label }}
         </NuxtLink>
       </template>

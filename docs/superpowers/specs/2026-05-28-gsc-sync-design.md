@@ -6,6 +6,7 @@ Status: Accepted
 ## 1. OAuth flow (per-user)
 
 Sequence:
+
 1. User clicks "Connect Google Search Console" in project settings
 2. `GET /api/gsc/oauth/start?projectCuid=...` — builds google-auth-library URL with scopes `['https://www.googleapis.com/auth/webmasters.readonly']` + `state` parameter (signed JWT carrying `{ userId, projectCuid, csrfToken, nonce }`)
 3. Browser → Google consent screen
@@ -21,22 +22,28 @@ Sequence:
 Location: `server/workers/lib/gsc-client.ts`
 
 Wraps `googleapis` `webmasters.searchanalytics.query()` per level. Handles:
+
 - Pagination (rowLimit 25000, startRow increments)
 - Auto-refresh access token (decrypt, call oauth2Client.refreshAccessToken(), re-encrypt new token + expiry)
 - Rate-limit token bucket before every request
 - Error classification (GscQuotaError, GscAuthError, GscPropertyNotFoundError)
 
 Public surface:
+
 ```ts
 class GscClient {
-  async query(level: GscLevel, opts: { propertyUrl, startDate, endDate, startRow }): Promise<GscQueryResponse>
-  async listSites(): Promise<GscSite[]>
+  async query(
+    level: GscLevel,
+    opts: { propertyUrl; startDate; endDate; startRow },
+  ): Promise<GscQueryResponse>;
+  async listSites(): Promise<GscSite[]>;
 }
 ```
 
 ## 3. Backfill workflow
 
 Per `project_gsc_properties` creation:
+
 - Enqueue 7 `gsc:backfill` BullMQ jobs (one per level)
 - Each job carries: `{ projectGscPropertyId, level, dateRangeStart, dateRangeEnd }`
 - Job iterates date range in chunks:
@@ -53,6 +60,7 @@ Progress events: `publishProgress({ type: 'gsc:backfill:progress', ... })` after
 ## 4. Incremental workflow
 
 Cron: `0 2 * * *` (02:00 UTC daily). Per active `project_gsc_properties`:
+
 - For each of 7 levels, fetch `[today-5d, today-3d]` window with `dataState: 'all'`
 - Same upsert semantics as backfill
 - After all 7 levels complete: emit `t2:derive` job
@@ -93,12 +101,14 @@ Each worker step calls `publishProgress(...)` at start/checkpoint/completion per
 ## 9. Tests
 
 Unit (Vitest):
+
 - Pagination edge cases (exact 25K rows; response empty; partial last page)
 - Rate-limit Lua script: token-not-available, refill correctness
 - OAuth refresh on 401
 - Error classification
 
 Integration:
+
 - `nock`-mocked GSC API + real Postgres+Timescale + Redis container
 - Verify upsert behavior with adjusted values
 - Verify resumability after simulated mid-chunk crash
@@ -109,6 +119,7 @@ Integration:
 None.
 
 ## Related
+
 - [ADR-001](../../architecture/decisions/ADR-001-timescaledb-not-clickhouse.md)
 - [ADR-003](../../architecture/decisions/ADR-003-seven-hypertables-per-gsc-level.md)
 - [ADR-006](../../architecture/decisions/ADR-006-event-tables-for-time-travel.md)

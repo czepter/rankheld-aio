@@ -68,60 +68,56 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
         dates.push(d.toISOString().split("T")[0]);
       }
 
-      await db
-        .insert(gscDaily)
-        .values(
-          dates.map((date, idx) => ({
-            projectGscPropertyId: testGscPropertyId,
-            date,
-            clicks: 100 + idx * 10,
-            impressions: 1000 + idx * 100,
-            ctr: 0.1 + idx * 0.01,
-            position: 5.5 - idx * 0.1,
-          })),
-        );
+      await db.insert(gscDaily).values(
+        dates.map((date, idx) => ({
+          projectGscPropertyId: testGscPropertyId,
+          date,
+          clicks: 100 + idx * 10,
+          impressions: 1000 + idx * 100,
+          ctr: 0.1 + idx * 0.01,
+          position: 5.5 - idx * 0.1,
+        })),
+      );
 
       // Insert test GSC daily query data (top queries)
-      await db
-        .insert(gscDailyQuery)
-        .values([
-          {
-            projectGscPropertyId: testGscPropertyId,
-            date: dates[0],
-            query: "top query 1",
-            clicks: 500,
-            impressions: 5000,
-            ctr: 0.1,
-            position: 3.0,
-          },
-          {
-            projectGscPropertyId: testGscPropertyId,
-            date: dates[0],
-            query: "top query 2",
-            clicks: 300,
-            impressions: 3500,
-            ctr: 0.086,
-            position: 4.5,
-          },
-          {
-            projectGscPropertyId: testGscPropertyId,
-            date: dates[1],
-            query: "top query 3",
-            clicks: 200,
-            impressions: 2000,
-            ctr: 0.1,
-            position: 5.0,
-          },
-          {
-            projectGscPropertyId: testGscPropertyId,
-            date: dates[1],
-            query: "top query 1",
-            clicks: 450,
-            impressions: 4500,
-            ctr: 0.1,
-            position: 3.2,
-          },
-        ]);
+      await db.insert(gscDailyQuery).values([
+        {
+          projectGscPropertyId: testGscPropertyId,
+          date: dates[0],
+          query: "top query 1",
+          clicks: 500,
+          impressions: 5000,
+          ctr: 0.1,
+          position: 3.0,
+        },
+        {
+          projectGscPropertyId: testGscPropertyId,
+          date: dates[0],
+          query: "top query 2",
+          clicks: 300,
+          impressions: 3500,
+          ctr: 0.086,
+          position: 4.5,
+        },
+        {
+          projectGscPropertyId: testGscPropertyId,
+          date: dates[1],
+          query: "top query 3",
+          clicks: 200,
+          impressions: 2000,
+          ctr: 0.1,
+          position: 5.0,
+        },
+        {
+          projectGscPropertyId: testGscPropertyId,
+          date: dates[1],
+          query: "top query 1",
+          clicks: 450,
+          impressions: 4500,
+          ctr: 0.1,
+          position: 3.2,
+        },
+      ]);
     } catch (err) {
       console.error("Test setup error:", err);
     }
@@ -139,9 +135,7 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
       await db
         .delete(projectGscProperties)
         .where(eq(projectGscProperties.id, testGscPropertyId));
-      await db
-        .delete(projects)
-        .where(eq(projects.id, testProjectId));
+      await db.delete(projects).where(eq(projects.id, testProjectId));
     } catch (err) {
       console.error("Test cleanup error:", err);
     }
@@ -161,7 +155,8 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
   it("should calculate total clicks and impressions correctly from 30-day data", async () => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
+    // thirtyDaysAgoStr is not used in this test, but keeping for reference
+    // const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
 
     const dailyRows = await db
       .select()
@@ -263,8 +258,6 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
     expect(properties.length).toBe(0); // No properties for the other project
 
     // Cleanup
-    await db
-      .delete(projects)
-      .where(eq(projects.id, otherProjectId));
+    await db.delete(projects).where(eq(projects.id, otherProjectId));
   });
 });

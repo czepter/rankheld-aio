@@ -38,9 +38,7 @@ interface GscIncrementalJob {
 
 export async function processGscIncremental(job: GscIncrementalJob) {
   const { projectGscPropertyId } = job.data;
-  console.log(
-    `[gscIncremental] Processing property ${projectGscPropertyId}`,
-  );
+  console.log(`[gscIncremental] Processing property ${projectGscPropertyId}`);
 
   const lockKey = `gsc-incremental-lock:${projectGscPropertyId}`;
 
@@ -60,7 +58,8 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       with: { gscConnection: true },
     });
 
-    if (!property) throw new Error(`Property ${projectGscPropertyId} not found`);
+    if (!property)
+      throw new Error(`Property ${projectGscPropertyId} not found`);
     if (!property.gscConnection)
       throw new Error(`No GSC connection for property ${projectGscPropertyId}`);
 

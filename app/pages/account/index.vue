@@ -49,9 +49,7 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
 });
 
 // --- email change ------------------------------------------------------------
-const emailSchema = toTypedSchema(
-  z.object({ email: z.string().email() }),
-);
+const emailSchema = toTypedSchema(z.object({ email: z.string().email() }));
 const emailForm = useForm({ validationSchema: emailSchema });
 const emailLoading = ref(false);
 const submitEmail = emailForm.handleSubmit(async (values) => {
@@ -128,9 +126,13 @@ const onSignOut = async () => {
 
 <template>
   <div class="p-6 max-w-2xl">
-    <header class="flex items-center justify-between border-b border-border pb-5">
+    <header
+      class="flex items-center justify-between border-b border-border pb-5"
+    >
       <div>
-        <h1 class="text-lg font-bold tracking-tight">{{ $t("account.heading") }}</h1>
+        <h1 class="text-lg font-bold tracking-tight">
+          {{ $t("account.heading") }}
+        </h1>
         <p class="text-sm text-muted-foreground mt-0.5">
           {{ user?.email }}
         </p>
@@ -142,138 +144,150 @@ const onSignOut = async () => {
     </header>
 
     <div class="space-y-6">
-    <Card>
-      <CardHeader>
-        <CardTitle>{{ $t("account.profile.heading") }}</CardTitle>
-        <CardDescription>{{ $t("account.profile.subheading") }}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form id="account-profile-form" @submit="submitProfile">
-          <FieldGroup>
-            <VeeField v-slot="{ field, errors }" name="name">
-              <Field :data-invalid="!!errors.length">
-                <FieldLabel for="account-name">
-                  {{ $t("auth.fields.name") }}
-                </FieldLabel>
-                <Input
-                  id="account-name"
-                  :aria-invalid="!!errors.length"
-                  v-bind="field"
-                />
-                <FieldError v-if="errors.length" :errors />
-              </Field>
-            </VeeField>
-          </FieldGroup>
-        </form>
-      </CardContent>
-      <CardFooter>
-        <Button
-          type="submit"
-          form="account-profile-form"
-          :loading="profileLoading"
-        >
-          {{ $t("account.saveChanges") }}
-        </Button>
-      </CardFooter>
-    </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{{ $t("account.profile.heading") }}</CardTitle>
+          <CardDescription>{{
+            $t("account.profile.subheading")
+          }}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form id="account-profile-form" @submit="submitProfile">
+            <FieldGroup>
+              <VeeField v-slot="{ field, errors }" name="name">
+                <Field :data-invalid="!!errors.length">
+                  <FieldLabel for="account-name">
+                    {{ $t("auth.fields.name") }}
+                  </FieldLabel>
+                  <Input
+                    id="account-name"
+                    :aria-invalid="!!errors.length"
+                    v-bind="field"
+                  />
+                  <FieldError v-if="errors.length" :errors />
+                </Field>
+              </VeeField>
+            </FieldGroup>
+          </form>
+        </CardContent>
+        <CardFooter>
+          <Button
+            type="submit"
+            form="account-profile-form"
+            :loading="profileLoading"
+          >
+            {{ $t("account.saveChanges") }}
+          </Button>
+        </CardFooter>
+      </Card>
 
-    <Card>
-      <CardHeader>
-        <CardTitle>{{ $t("account.email.heading") }}</CardTitle>
-        <CardDescription>{{ $t("account.email.subheading") }}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form id="account-email-form" @submit="submitEmail">
-          <FieldGroup>
-            <VeeField v-slot="{ field, errors }" name="email">
-              <Field :data-invalid="!!errors.length">
-                <FieldLabel for="account-new-email">
-                  {{ $t("account.email.newEmail") }}
-                </FieldLabel>
-                <Input
-                  id="account-new-email"
-                  type="email"
-                  autocomplete="email"
-                  :aria-invalid="!!errors.length"
-                  v-bind="field"
-                />
-                <FieldError v-if="errors.length" :errors />
-              </Field>
-            </VeeField>
-          </FieldGroup>
-        </form>
-      </CardContent>
-      <CardFooter>
-        <Button type="submit" form="account-email-form" :loading="emailLoading">
-          {{ $t("account.email.submit") }}
-        </Button>
-      </CardFooter>
-    </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{{ $t("account.email.heading") }}</CardTitle>
+          <CardDescription>{{
+            $t("account.email.subheading")
+          }}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form id="account-email-form" @submit="submitEmail">
+            <FieldGroup>
+              <VeeField v-slot="{ field, errors }" name="email">
+                <Field :data-invalid="!!errors.length">
+                  <FieldLabel for="account-new-email">
+                    {{ $t("account.email.newEmail") }}
+                  </FieldLabel>
+                  <Input
+                    id="account-new-email"
+                    type="email"
+                    autocomplete="email"
+                    :aria-invalid="!!errors.length"
+                    v-bind="field"
+                  />
+                  <FieldError v-if="errors.length" :errors />
+                </Field>
+              </VeeField>
+            </FieldGroup>
+          </form>
+        </CardContent>
+        <CardFooter>
+          <Button
+            type="submit"
+            form="account-email-form"
+            :loading="emailLoading"
+          >
+            {{ $t("account.email.submit") }}
+          </Button>
+        </CardFooter>
+      </Card>
 
-    <Card>
-      <CardHeader>
-        <CardTitle>{{ $t("account.password.heading") }}</CardTitle>
-        <CardDescription>{{
-          $t("account.password.subheading")
-        }}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form id="account-password-form" @submit="submitPw">
-          <FieldGroup>
-            <VeeField v-slot="{ field, errors }" name="currentPassword">
-              <Field :data-invalid="!!errors.length">
-                <FieldLabel for="account-current-password">
-                  {{ $t("account.password.current") }}
-                </FieldLabel>
-                <Input
-                  id="account-current-password"
-                  type="password"
-                  autocomplete="current-password"
-                  :aria-invalid="!!errors.length"
-                  v-bind="field"
-                />
-                <FieldError v-if="errors.length" :errors />
-              </Field>
-            </VeeField>
-            <VeeField v-slot="{ field, errors }" name="newPassword">
-              <Field :data-invalid="!!errors.length">
-                <FieldLabel for="account-new-password">
-                  {{ $t("auth.fields.newPassword") }}
-                </FieldLabel>
-                <Input
-                  id="account-new-password"
-                  type="password"
-                  autocomplete="new-password"
-                  :aria-invalid="!!errors.length"
-                  v-bind="field"
-                />
-                <FieldError v-if="errors.length" :errors />
-              </Field>
-            </VeeField>
-            <VeeField v-slot="{ field, errors }" name="confirm">
-              <Field :data-invalid="!!errors.length">
-                <FieldLabel for="account-confirm-password">
-                  {{ $t("auth.fields.confirmPassword") }}
-                </FieldLabel>
-                <Input
-                  id="account-confirm-password"
-                  type="password"
-                  autocomplete="new-password"
-                  :aria-invalid="!!errors.length"
-                  v-bind="field"
-                />
-                <FieldError v-if="errors.length" :errors />
-              </Field>
-            </VeeField>
-          </FieldGroup>
-        </form>
-      </CardContent>
-      <CardFooter>
-        <Button type="submit" form="account-password-form" :loading="pwLoading">
-          {{ $t("account.password.submit") }}
-        </Button>
-      </CardFooter>
-    </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{{ $t("account.password.heading") }}</CardTitle>
+          <CardDescription>{{
+            $t("account.password.subheading")
+          }}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form id="account-password-form" @submit="submitPw">
+            <FieldGroup>
+              <VeeField v-slot="{ field, errors }" name="currentPassword">
+                <Field :data-invalid="!!errors.length">
+                  <FieldLabel for="account-current-password">
+                    {{ $t("account.password.current") }}
+                  </FieldLabel>
+                  <Input
+                    id="account-current-password"
+                    type="password"
+                    autocomplete="current-password"
+                    :aria-invalid="!!errors.length"
+                    v-bind="field"
+                  />
+                  <FieldError v-if="errors.length" :errors />
+                </Field>
+              </VeeField>
+              <VeeField v-slot="{ field, errors }" name="newPassword">
+                <Field :data-invalid="!!errors.length">
+                  <FieldLabel for="account-new-password">
+                    {{ $t("auth.fields.newPassword") }}
+                  </FieldLabel>
+                  <Input
+                    id="account-new-password"
+                    type="password"
+                    autocomplete="new-password"
+                    :aria-invalid="!!errors.length"
+                    v-bind="field"
+                  />
+                  <FieldError v-if="errors.length" :errors />
+                </Field>
+              </VeeField>
+              <VeeField v-slot="{ field, errors }" name="confirm">
+                <Field :data-invalid="!!errors.length">
+                  <FieldLabel for="account-confirm-password">
+                    {{ $t("auth.fields.confirmPassword") }}
+                  </FieldLabel>
+                  <Input
+                    id="account-confirm-password"
+                    type="password"
+                    autocomplete="new-password"
+                    :aria-invalid="!!errors.length"
+                    v-bind="field"
+                  />
+                  <FieldError v-if="errors.length" :errors />
+                </Field>
+              </VeeField>
+            </FieldGroup>
+          </form>
+        </CardContent>
+        <CardFooter>
+          <Button
+            type="submit"
+            form="account-password-form"
+            :loading="pwLoading"
+          >
+            {{ $t("account.password.submit") }}
+          </Button>
+        </CardFooter>
+      </Card>
     </div>
   </div>
 </template>

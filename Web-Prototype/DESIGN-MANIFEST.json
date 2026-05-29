@@ -133,9 +133,7 @@
     ]
   },
   "tokens": {
-    "source": [
-      "index.html"
-    ],
+    "source": ["index.html"],
     "required": [
       "background",
       "surface",
@@ -152,9 +150,7 @@
     "note": "Extract/freeze tokens before framework implementation so coding tools do not substitute default theme colors or typography."
   },
   "interactions": {
-    "source": [
-      "index.html"
-    ],
+    "source": ["index.html"],
     "requiredStates": [
       "default",
       "hover",

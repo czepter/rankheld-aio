@@ -1,6 +1,7 @@
 # ADR-003: Seven dedicated hypertables for the GSC detail levels
 
 ## Status
+
 Accepted (2026-05-28)
 
 ## Context
@@ -27,24 +28,29 @@ Accepted (2026-05-28)
 ## Consequences
 
 ### Accepted
+
 - Lean per-table schemas; smaller indexes; faster scans for specific levels
 - Independent compression and retention policies per level (the heaviest level can compress earlier)
 - Direct mapping from GSC API responses (one dim combo → one table)
 
 ### Forfeited
+
 - Seven table migrations to coordinate
 - Cross-level analysis queries must UNION ALL or JOIN
 
 ### Mitigations
+
 - Schema pattern is consistent across all 7 — generated via a shared Drizzle helper
 - Drizzle migration generation per table is mechanical, not error-prone
 - Most queries target a single level anyway (dashboard top-queries → `gsc_daily_query`)
 
 ## Alternatives Considered
+
 - **Single wide fact table with `level` discriminator**: Wider rows, larger indexes, every query must filter by `level` (easy to forget). Rejected.
 - **3 hypertables grouped by dimensionality**: Compromise that adds a `dim` column inside the 1dim and 2dim tables; less intuitive queries. Rejected.
 
 ## Related
+
 - [ADR-001](./ADR-001-timescaledb-not-clickhouse.md) — TimescaleDB choice
 - [../../superpowers/specs/2026-05-28-data-model-design.md](../../superpowers/specs/2026-05-28-data-model-design.md) — full schemas
 - [../../superpowers/specs/2026-05-28-gsc-sync-design.md](../../superpowers/specs/2026-05-28-gsc-sync-design.md) — fetching strategy per level

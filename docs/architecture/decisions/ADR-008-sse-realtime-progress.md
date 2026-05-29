@@ -1,6 +1,7 @@
 # ADR-008: Server-Sent Events + Redis Pub/Sub for realtime sync progress
 
 ## Status
+
 Accepted (2026-05-28)
 
 ## Context
@@ -23,25 +24,30 @@ Accepted (2026-05-28)
 ## Consequences
 
 ### Accepted
+
 - Browsers handle reconnection natively (`EventSource` retries automatically)
 - One additional Redis role (Pub/Sub) — reuses the existing Redis instance (see ADR-005)
 - Throttling caps event volume at predictable rates (≤event-type-count/sec per project)
 
 ### Forfeited
+
 - No client→server messaging on the same channel (SSE is one-way) — "cancel sync" etc. must use separate REST endpoints
 - A brief client disconnect can miss intermediate events (mitigated by snapshot rehydration on reconnect)
 
 ### Mitigations
+
 - Snapshot hash provides exact current state on reconnect — clients never end up in an unknown sync state
 - Fallback polling: if no SSE event arrives in 30s, client polls `/api/projects/{cuid}/sync-state` every 5s
 - TTL on snapshot hash (7 days) prevents indefinite memory growth
 
 ## Alternatives Considered
+
 - **WebSocket**: Bidirectional; overkill for one-way progress streams; cookie auth on WS handshake is fiddly; manual reconnection logic. Rejected for v1.
 - **Long polling**: High latency between updates; many more HTTP requests; no clean way to fan out to multiple workers. Rejected.
 - **Postgres LISTEN/NOTIFY**: Fragile under high publish volume; not designed as a primary pub/sub layer. Rejected.
 
 ## Related
+
 - [ADR-004](./ADR-004-dedicated-workers-process.md) — separate processes need a bridge
 - [ADR-005](./ADR-005-redis-triple-role.md) — adds the Pub/Sub role to Redis
 - [../../superpowers/specs/2026-05-28-realtime-events-design.md](../../superpowers/specs/2026-05-28-realtime-events-design.md) — full event taxonomy and protocol

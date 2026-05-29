@@ -1,10 +1,10 @@
 import { db } from "#server/db";
 import { projects, pages } from "#server/db/schema.postgres";
-import { eq, and } from "drizzle-orm";
-import { Redis } from "ioredis";
+import { eq } from "drizzle-orm";
+// import { Redis } from "ioredis";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+// const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
 interface RenderingSignals {
   staticDomSize: number;
@@ -50,9 +50,7 @@ async function fetchUrl(
           `[renderingDetect] URL validation failed: ${error.message}`,
         );
       } else {
-        console.warn(
-          `[renderingDetect] URL validation failed`,
-        );
+        console.warn(`[renderingDetect] URL validation failed`);
       }
       throw error;
     }
@@ -83,7 +81,7 @@ async function fetchUrl(
 
     if (useBrowserless && process.env.BROWSERLESS_API_KEY) {
       // Browserless returns JSON with data.content
-      const json = await response.json();
+      const json = (await response.json()) as { data?: { html?: string } };
       content = json.data?.html || "";
     } else {
       content = await response.text();
@@ -161,15 +159,17 @@ async function analyzeUrl(url: string): Promise<RenderingSignals> {
     const dynamicText = extractTextContent(dynamicContent);
 
     // Calculate content change percentage
-    const staticWords = staticText.split(/\s+/).length;
-    const dynamicWords = dynamicText.split(/\s+/).length;
+    // const staticWords = staticText.split(/\s+/).length;
+    // const dynamicWords = dynamicText.split(/\s+/).length;
     const contentChanged = staticText !== dynamicText;
-    const domChangePercentage = staticDomSize > 0
-      ? Math.abs(dynamicDomSize - staticDomSize) / staticDomSize * 100
-      : 0;
+    const domChangePercentage =
+      staticDomSize > 0
+        ? (Math.abs(dynamicDomSize - staticDomSize) / staticDomSize) * 100
+        : 0;
 
     // Detect signs of hydration
-    const hasHydration = staticContent.toLowerCase().includes("hydrate") ||
+    const hasHydration =
+      staticContent.toLowerCase().includes("hydrate") ||
       dynamicContent.toLowerCase().includes("__nuxt") ||
       dynamicContent.toLowerCase().includes("__next") ||
       dynamicContent.toLowerCase().includes("react-root");
@@ -227,9 +227,10 @@ async function sampleProjectUrls(
 /**
  * Detect rendering mode based on collected signals
  */
-function detectRenderingMode(
-  signals: RenderingSignals[],
-): { mode: "static" | "dynamic" | "auto"; confidence: number } {
+function detectRenderingMode(signals: RenderingSignals[]): {
+  mode: "static" | "dynamic" | "auto";
+  confidence: number;
+} {
   if (signals.length === 0) {
     return { mode: "auto", confidence: 0 };
   }
@@ -280,12 +281,14 @@ function detectRenderingMode(
 /**
  * Main rendering detection processor
  */
-export async function processRenderingDetection(
-  job: any,
-): Promise<RenderingDetectionResult> {
+export async function processRenderingDetection(job: {
+  data: { projectId: number };
+}): Promise<RenderingDetectionResult> {
   const { projectId } = job.data;
 
-  console.log(`[renderingDetect] Processing rendering detection for project ${projectId}`);
+  console.log(
+    `[renderingDetect] Processing rendering detection for project ${projectId}`,
+  );
 
   try {
     // Load project
@@ -320,13 +323,11 @@ export async function processRenderingDetection(
 
     // Validate URLs before analysis (pins IPs for TOCTOU protection)
     const validatedUrls: string[] = [];
-    let validationsAdded = 0;
 
     for (const url of sampledUrls) {
       try {
         await validateUrl(url);
         validatedUrls.push(url);
-        validationsAdded++;
       } catch (validationError) {
         if (validationError instanceof UrlValidationError) {
           console.warn(
@@ -378,7 +379,7 @@ export async function processRenderingDetection(
       sampledUrls,
       detectionTimestamp,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error(
       `[renderingDetect] Error processing project ${projectId}:`,
       error,

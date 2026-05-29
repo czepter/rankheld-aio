@@ -1,5 +1,4 @@
 import { lookup } from "node:dns/promises";
-import { createConnection } from "node:net";
 
 /**
  * Custom error types for URL validation failures
@@ -113,10 +112,7 @@ export async function validateUrl(urlString: string): Promise<ValidatedUrl> {
   try {
     parsedUrl = new URL(urlString);
   } catch {
-    throw new UrlValidationError(
-      "Invalid URL format",
-      "INVALID_URL",
-    );
+    throw new UrlValidationError("Invalid URL format", "INVALID_URL");
   }
 
   const scheme = parsedUrl.protocol.toLowerCase();
@@ -130,10 +126,7 @@ export async function validateUrl(urlString: string): Promise<ValidatedUrl> {
   // Check 2: URL is parseable (already done above)
   const hostname = parsedUrl.hostname;
   if (!hostname) {
-    throw new UrlValidationError(
-      "No hostname found in URL",
-      "NO_HOSTNAME",
-    );
+    throw new UrlValidationError("No hostname found in URL", "NO_HOSTNAME");
   }
 
   // Check 3: Resolve hostname via DNS lookup with all results
@@ -199,11 +192,16 @@ export async function validateAndFetchUrl(
 
   // Verify response came from the pinned IP address
   // Access the underlying socket to check remote address
-  const socket = (response as any).socket ||
-    (response.body as any)?.getReader?.()?.socket;
+  const socket =
+    (response as unknown as { socket?: { remoteAddress?: string } }).socket ||
+    (
+      response.body as unknown as {
+        getReader?: () => { socket?: { remoteAddress?: string } };
+      }
+    )?.getReader?.()?.socket;
 
   if (socket && socket.remoteAddress) {
-    const responseIp = socket.remoteAddress;
+    const responseIp = socket.remoteAddress as string;
 
     // Handle IPv6-mapped IPv4 addresses (e.g., "::ffff:1.2.3.4")
     const normalizedResponseIp = responseIp.startsWith("::ffff:")

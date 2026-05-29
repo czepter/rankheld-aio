@@ -1,6 +1,7 @@
 # ADR-007: Adaptive rendering detection — raw HTTP for static sites, Browserless for dynamic
 
 ## Status
+
 Accepted (2026-05-28)
 
 ## Context
@@ -21,29 +22,34 @@ Accepted (2026-05-28)
   - Decision rule: ≥3/5 static signals → `'static'`; ≥3/5 dynamic → `'dynamic'`; mixed → leave `'auto'` (continues using Browserless safely)
   - Updates `projects.renderingDetectedAt` for observability
 - Status-check dispatcher resolves rendering mode per page: per-page override > project setting > safe fallback (Browserless when `'auto'` and detection inconclusive)
-- **Lighthouse runs always use Browserless** regardless of mode — accurate CWV measurement *is* the JS render
+- **Lighthouse runs always use Browserless** regardless of mode — accurate CWV measurement _is_ the JS render
 
 ## Consequences
 
 ### Accepted
+
 - ~95% reduction in Browserless time for status checks on static-mode projects
 - Faster status-check pipeline (sub-second per page) for the majority case
 - Two-level setting allows per-page override for mixed-mode sites (SSG marketing + CSR app)
 
 ### Forfeited
+
 - Risk of misclassifying a CSR site as static and missing a JS-driven redirect → silent data quality bug
 - Detection adds a worker and sampling overhead at project create
 
 ### Mitigations
+
 - Conservative default: `'auto'` falls back to Browserless when uncertain (false positives over silent misses)
 - Suspicion check (P3+): if raw fetch returns 200 with empty body / no title / very small HTML, upgrade `pages.renderingMode = 'dynamic'` for next cycle
 - Weekly drift detection catches stack migrations (Next.js Pages → App Router with CSR, etc.)
 
 ## Alternatives Considered
+
 - **Always Browserless**: 10–100× wasted compute for the majority static-mode case. Rejected.
 - **Always raw fetch**: Broken for CSR sites; misses JS redirects. Rejected.
 - **Per-page detection at every check**: Doubles the cost (fetch with both methods every time). Rejected.
 
 ## Related
+
 - [ADR-004](./ADR-004-dedicated-workers-process.md) — the worker that runs detection
 - [../../superpowers/specs/2026-05-28-cwv-browserless-design.md](../../superpowers/specs/2026-05-28-cwv-browserless-design.md) — status-check dispatcher and detection job

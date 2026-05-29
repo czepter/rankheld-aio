@@ -6,6 +6,7 @@ Status: Accepted
 ## 1. Browserless deployment
 
 Docker-compose service:
+
 ```yaml
 browserless:
   image: ghcr.io/browserless/chromium:latest
@@ -22,6 +23,7 @@ Concurrency: `MAX_CONCURRENT_SESSIONS=2` is the Browserless cap; workers limit v
 ## 2. Page discovery pipeline
 
 **From GSC** — post-sync hook on `gsc:incremental` completion:
+
 ```sql
 SELECT DISTINCT page_url FROM gsc_daily_page WHERE project_gsc_property_id IN (...)
   AND date > now() - INTERVAL '7 days'
@@ -31,6 +33,7 @@ UNION SELECT DISTINCT page_url FROM gsc_daily_query_page WHERE ...
 For each URL not in `pages` for this project: enqueue `page:status-check`.
 
 **From sitemap** — daily cron 06:00 UTC, `page:discovery` job:
+
 - Fetch every `sitemaps.url` (via undici, likely static)
 - Parse with `fast-xml-parser`; recurse into sitemap-index if found
 - Update `sitemap_fetch_events` with result
@@ -50,31 +53,56 @@ Worker `page:status-check` per URL:
    - Else (`'auto'`) → Browserless (safe fallback)
 
 2. **Raw fetch path** (`undici`):
+
 ```ts
 async function rawFetchWithChain(url: string) {
-  const chain = []
-  let current = url
+  const chain = [];
+  let current = url;
   for (let hop = 0; hop < 10; hop++) {
-    const res = await undici.request(current, { method: 'GET', maxRedirections: 0 })
-    chain.push({ url: current, status: res.statusCode })
+    const res = await undici.request(current, {
+      method: "GET",
+      maxRedirections: 0,
+    });
+    chain.push({ url: current, status: res.statusCode });
     if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-      current = new URL(res.headers.location, current).toString()
-      continue
+      current = new URL(res.headers.location, current).toString();
+      continue;
     }
-    return { finalUrl: current, statusCode: res.statusCode, redirectChain: chain.slice(0, -1).map(h => h.url), body: await res.body.text() }
+    return {
+      finalUrl: current,
+      statusCode: res.statusCode,
+      redirectChain: chain.slice(0, -1).map((h) => h.url),
+      body: await res.body.text(),
+    };
   }
-  throw new Error('redirect-loop')
+  throw new Error("redirect-loop");
 }
 ```
 
 3. **Browserless path**: puppeteer-core, capture `request.redirectChain()`, `response.status()`.
 
 4. **Dual-write** (single transaction):
+
 ```ts
-await db.transaction(async tx => {
-  await tx.insert(pageStateEvents).values({ projectId, pageId, capturedAt, statusCode, redirectChain, finalUrl })
-  await tx.update(pages).set({ statusCode, redirectChain, lastCheckedAt: capturedAt, url: finalUrl }).where(eq(pages.id, pageId))
-})
+await db.transaction(async (tx) => {
+  await tx.insert(pageStateEvents).values({
+    projectId,
+    pageId,
+    capturedAt,
+    statusCode,
+    redirectChain,
+    finalUrl,
+  });
+  await tx
+    .update(pages)
+    .set({
+      statusCode,
+      redirectChain,
+      lastCheckedAt: capturedAt,
+      url: finalUrl,
+    })
+    .where(eq(pages.id, pageId));
+});
 ```
 
 5. **Suspicion check (P3+)**: if raw fetch returned 200 with <1KB body OR no `<title>` tag: upgrade `pages.renderingMode = 'dynamic'`.
@@ -84,6 +112,7 @@ await db.transaction(async tx => {
 ## 4. Rendering detection (per ADR-007)
 
 Worker `project:rendering-detect`:
+
 - Triggered: on project create, on `rootUrl` change, weekly cron (Sundays 05:00 UTC)
 - Sample 3–5 URLs
 - Fetch with both `undici` and Browserless `/content`
@@ -97,22 +126,24 @@ Worker `project:rendering-detect`:
 **Always uses Browserless** regardless of rendering mode.
 
 Two queues:
+
 - `cwv:on-discovery` — high priority, newly discovered 2xx pages
 - `cwv:scheduled` — low priority, monthly cron 04:00 UTC
 
 Job logic:
+
 ```ts
-const result = await fetch('http://browserless:3000/performance?token=...', {
-  method: 'POST',
+const result = await fetch("http://browserless:3000/performance?token=...", {
+  method: "POST",
   body: JSON.stringify({
     url,
     options: {
-      onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'],
-      formFactor: project.cwvDeviceProfile === 'desktop' ? 'desktop' : 'mobile',
+      onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
+      formFactor: project.cwvDeviceProfile === "desktop" ? "desktop" : "mobile",
     },
   }),
-})
-const lighthouse = await result.json()
+});
+const lighthouse = await result.json();
 ```
 
 If `cwvDeviceProfile = 'both'`: two runs (mobile + desktop), two `cwv_runs` rows.
@@ -141,12 +172,14 @@ Adaptive rendering saves ~65% of total status-check compute on average (70% of s
 ## 9. Tests
 
 Unit (Vitest):
+
 - Lighthouse JSON → cwv_runs extraction
 - Redirect-chain accumulation (max 10 hops)
 - Rendering-mode dispatch logic
 - Detector signal scoring
 
 Integration:
+
 - Real Browserless container + static HTML test site + CSR test site
 - Verify detector classifies each correctly
 - Verify dual-write atomicity
@@ -157,6 +190,7 @@ Integration:
 None.
 
 ## Related
+
 - [ADR-006](../../architecture/decisions/ADR-006-event-tables-for-time-travel.md)
 - [ADR-007](../../architecture/decisions/ADR-007-adaptive-rendering-detection.md)
 - [Data model spec](./2026-05-28-data-model-design.md)

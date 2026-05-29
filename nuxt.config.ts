@@ -118,8 +118,7 @@ export default defineNuxtConfig({
             {
               title: "Admin Layout",
               href: "/layouts/admin",
-              description:
-                "Persistent left sidebar + top bar for admin pages.",
+              description: "Persistent left sidebar + top bar for admin pages.",
             },
           ],
         },

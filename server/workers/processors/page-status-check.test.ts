@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { processPageStatusCheck } from "./page-status-check";
+// import { processPageStatusCheck } from "./page-status-check";
 
 describe("processPageStatusCheck", () => {
   it.skip("should check page status code and final URL", async () => {

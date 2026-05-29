@@ -373,19 +373,16 @@ export const pages = pgTable(
 );
 
 // Page state events hypertable (append-only time-series)
-export const pageStateEvents = pgTable(
-  "page_state_events",
-  {
-    pageId: integer("page_id")
-      .notNull()
-      .references(() => pages.id, { onDelete: "cascade" }),
-    timestamp: timestamp("timestamp", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    eventType: text("event_type").notNull(),
-    metadata: jsonb("metadata"),
-  },
-);
+export const pageStateEvents = pgTable("page_state_events", {
+  pageId: integer("page_id")
+    .notNull()
+    .references(() => pages.id, { onDelete: "cascade" }),
+  timestamp: timestamp("timestamp", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  eventType: text("event_type").notNull(),
+  metadata: jsonb("metadata"),
+});
 
 // Relations for pages
 export const pagesRelations = relations(pages, ({ one, many }) => ({

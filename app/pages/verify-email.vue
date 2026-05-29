@@ -41,13 +41,38 @@ onMounted(async () => {
   <div class="w-full max-w-[380px]">
     <!-- Logo -->
     <div class="flex items-center gap-2.5 mb-7">
-      <div class="w-7 h-7 bg-primary rounded-sm flex items-center justify-center shrink-0">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="6.5" cy="6.5" r="4" stroke="#151515" stroke-width="1.5" fill="none" />
-          <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="#151515" stroke-width="1.5" stroke-linecap="round" />
+      <div
+        class="w-7 h-7 bg-primary rounded-sm flex items-center justify-center shrink-0"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="6.5"
+            cy="6.5"
+            r="4"
+            stroke="#151515"
+            stroke-width="1.5"
+            fill="none"
+          />
+          <line
+            x1="9.5"
+            y1="9.5"
+            x2="13"
+            y2="13"
+            stroke="#151515"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
         </svg>
       </div>
-      <span class="text-sm font-bold tracking-tight text-foreground">rankheld</span>
+      <span class="text-sm font-bold tracking-tight text-foreground"
+        >rankheld</span
+      >
     </div>
 
     <!-- Card -->
@@ -60,7 +85,10 @@ onMounted(async () => {
       </p>
 
       <div class="text-sm mb-6">
-        <div v-if="state === 'verifying' || state === 'idle'" class="flex items-center gap-2 text-muted-foreground">
+        <div
+          v-if="state === 'verifying' || state === 'idle'"
+          class="flex items-center gap-2 text-muted-foreground"
+        >
           <Spinner />
           <span>{{ $t("auth.verifyEmail.verifying") }}</span>
         </div>

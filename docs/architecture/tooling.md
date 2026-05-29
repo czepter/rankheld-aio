@@ -4,19 +4,19 @@ Pinned versions and rationale for new dependencies introduced in v2. Audience: a
 
 ## Runtime stack additions
 
-| Library | Version | Role | Why chosen |
-|---|---|---|---|
-| `googleapis` | latest 4.x | GSC API client | Google's official Node SDK; handles OAuth refresh, retries, pagination |
-| `google-auth-library` | 9.x | OAuth flow primitives | Usually bundled by googleapis; explicitly listed for visibility |
-| `@paralleldrive/cuid2` | 2.x | CUID generation | Collision-resistant, URL-safe, ~24 chars; successor to cuid v1 |
-| `bullmq` | 5.x | Job queue | Active maintenance; supports priorities, cron, idempotency keys |
-| `ioredis` | 5.x | Redis client | BullMQ's preferred driver; pipelines, Lua scripting, Pub/Sub |
-| `postgres` | 3.x | Postgres driver | Lighter and faster than `pg`; works with Drizzle |
-| `undici` | 6.x | Raw HTTP for static-rendered status checks | Node-native; supports `redirect: 'manual'` for hop-by-hop redirect chain capture |
-| `puppeteer-core` | 22.x | Worker→Browserless WebSocket | No bundled Chromium (uses self-hosted Browserless service) |
-| `fast-xml-parser` | 4.x | Sitemap XML parsing | Streaming-capable; tolerant to malformed XML |
-| `p-limit` | 5.x | Concurrency control inside workers | Same pattern v1 used; documented in prior memory |
-| `jose` | 5.x | JWT for OAuth state | CSRF protection on `/api/gsc/oauth/callback` |
+| Library                | Version    | Role                                       | Why chosen                                                                       |
+| ---------------------- | ---------- | ------------------------------------------ | -------------------------------------------------------------------------------- |
+| `googleapis`           | latest 4.x | GSC API client                             | Google's official Node SDK; handles OAuth refresh, retries, pagination           |
+| `google-auth-library`  | 9.x        | OAuth flow primitives                      | Usually bundled by googleapis; explicitly listed for visibility                  |
+| `@paralleldrive/cuid2` | 2.x        | CUID generation                            | Collision-resistant, URL-safe, ~24 chars; successor to cuid v1                   |
+| `bullmq`               | 5.x        | Job queue                                  | Active maintenance; supports priorities, cron, idempotency keys                  |
+| `ioredis`              | 5.x        | Redis client                               | BullMQ's preferred driver; pipelines, Lua scripting, Pub/Sub                     |
+| `postgres`             | 3.x        | Postgres driver                            | Lighter and faster than `pg`; works with Drizzle                                 |
+| `undici`               | 6.x        | Raw HTTP for static-rendered status checks | Node-native; supports `redirect: 'manual'` for hop-by-hop redirect chain capture |
+| `puppeteer-core`       | 22.x       | Worker→Browserless WebSocket               | No bundled Chromium (uses self-hosted Browserless service)                       |
+| `fast-xml-parser`      | 4.x        | Sitemap XML parsing                        | Streaming-capable; tolerant to malformed XML                                     |
+| `p-limit`              | 5.x        | Concurrency control inside workers         | Same pattern v1 used; documented in prior memory                                 |
+| `jose`                 | 5.x        | JWT for OAuth state                        | CSRF protection on `/api/gsc/oauth/callback`                                     |
 
 **Encryption at rest:** Use Node's built-in `crypto` module with AES-256-GCM for OAuth tokens. No external library needed.
 
@@ -41,12 +41,12 @@ These are already pinned and need not be revisited unless version constraints co
 
 ## Docker images
 
-| Image | Tag | Service in compose | Notes |
-|---|---|---|---|
-| `timescale/timescaledb` | `latest-pg16` | postgres | Drop-in for postgres:16-alpine |
-| `redis` | `7-alpine` | redis | — |
-| `ghcr.io/browserless/chromium` | `latest` | browserless | env: `MAX_CONCURRENT_SESSIONS`, `TOKEN` |
-| `axllent/mailpit` | `latest` | mailpit | Already present in dev |
+| Image                          | Tag           | Service in compose | Notes                                   |
+| ------------------------------ | ------------- | ------------------ | --------------------------------------- |
+| `timescale/timescaledb`        | `latest-pg16` | postgres           | Drop-in for postgres:16-alpine          |
+| `redis`                        | `7-alpine`    | redis              | —                                       |
+| `ghcr.io/browserless/chromium` | `latest`      | browserless        | env: `MAX_CONCURRENT_SESSIONS`, `TOKEN` |
+| `axllent/mailpit`              | `latest`      | mailpit            | Already present in dev                  |
 
 ## Dev tooling
 

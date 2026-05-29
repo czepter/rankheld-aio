@@ -1,1521 +1,3342 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Performance – Search Console</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inconsolata:wght@400;700&display=swap" rel="stylesheet" />
-  <style>
-:root {
-  --bg: #000000;
-  --surface: #141414;
-  --surface-2: #1e1e1e;
-  --fg: #ffffff;
-  --fg-2: #a0a0a0;
-  --muted: #a0a0a0;
-  --border: rgba(65, 65, 65, 0.8);
-  --border-s: #414141;
-  --border-soft: #343434;
-  --accent: #faff69;
-  --accent-on: #151515;
-  --accent-soft: rgba(250, 255, 105, 0.08);
-  --success-tx: #4ade80;
-  --success-soft: rgba(74, 222, 128, 0.1);
-  --success-bd: rgba(74, 222, 128, 0.25);
-  --warn-tx: #fbbf24;
-  --warn-soft: rgba(251, 191, 36, 0.1);
-  --warn-bd: rgba(251, 191, 36, 0.25);
-  --danger-tx: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.1);
-  --danger-bd: rgba(248, 113, 113, 0.25);
-  --font: "Inter", system-ui, -apple-system, sans-serif;
-  --mono: "Inconsolata", ui-monospace, "JetBrains Mono", monospace;
-  --r-sm: 4px;
-  --r-md: 8px;
-  --r-pill: 9999px;
-  --sw: 240px;
-  --th: 56px;
-}
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { -webkit-font-smoothing: antialiased; }
-body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.5; min-height: 100vh; }
-.app { display: grid; grid-template-rows: var(--th) 1fr; grid-template-columns: var(--sw) 1fr; grid-template-areas: "topbar topbar" "sidebar main"; min-height: 100vh; }
-.topbar { grid-area: topbar; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
-.logo-wrap { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: -0.02em; text-decoration: none; color: var(--fg); flex-shrink: 0; }
-.logo-mark { width: 28px; height: 28px; background: var(--accent); border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.logo-mark svg { color: var(--accent-on); }
-.topbar-sep { width: 1px; height: 18px; background: var(--border-s); flex-shrink: 0; }
-.prop-sel { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; color: var(--fg); cursor: pointer; transition: border-color 150ms; white-space: nowrap; }
-.prop-sel:hover { border-color: var(--accent); }
-.prop-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.topbar-r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.icon-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--fg-2); cursor: pointer; }
-.icon-btn:hover { background: var(--surface); border-color: var(--border); color: var(--fg); }
-.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border-s); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--fg-2); cursor: pointer; }
-.menu-btn { display: none; background: none; border: none; color: var(--fg-2); cursor: pointer; padding: 4px; }
-.sidebar { grid-area: sidebar; background: var(--bg); border-right: 1px solid var(--border); padding: 12px 0; overflow-y: auto; position: sticky; top: var(--th); height: calc(100vh - var(--th)); }
-.sidebar-lbl { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); padding: 8px 16px 4px; opacity: 0.6; }
-.nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: var(--fg-2); text-decoration: none; border-left: 2px solid transparent; transition: background 100ms, color 100ms; }
-.nav-item:hover { background: var(--surface); color: var(--fg); }
-.nav-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); }
-.nav-item svg { flex-shrink: 0; width: 16px; height: 16px; opacity: 0.6; }
-.nav-item.active svg { opacity: 1; color: var(--accent); }
-.nav-sep { height: 1px; background: var(--border-soft); margin: 8px 16px; }
-.app-main { grid-area: main; overflow-y: auto; min-height: calc(100vh - var(--th)); }
-.page-hd { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); gap: 16px; flex-wrap: wrap; }
-.page-hd-l { display: flex; flex-direction: column; gap: 2px; }
-.breadcrumb { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
-.breadcrumb a { color: var(--muted); text-decoration: none; }
-.breadcrumb a:hover { color: var(--accent); }
-.page-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-.page-hd-r { display: flex; gap: 8px; align-items: center; }
-.tab-bar { display: flex; border-bottom: 1px solid var(--border); padding: 0 24px; overflow-x: auto; }
-.tab { padding: 11px 16px; font-size: 13px; font-weight: 500; color: var(--fg-2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; transition: color 150ms, border-color 150ms; text-decoration: none; display: block; }
-.tab:hover { color: var(--fg); }
-.tab.active { color: var(--fg); border-bottom-color: var(--accent); }
-.content { padding: 24px; }
-.card { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
-.card-hd { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.card-title { font-size: 13px; font-weight: 600; }
-.card-body { padding: 20px; }
-.metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; margin-bottom: 20px; background: var(--border-s); gap: 1px; }
-.metric-cell { background: var(--bg); padding: 18px 20px; cursor: pointer; border-bottom: 3px solid transparent; transition: background 150ms; }
-.metric-cell:hover { background: var(--surface); }
-.metric-cell.active { background: var(--surface); border-bottom-color: var(--accent); }
-.metric-lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-.metric-val { font-family: var(--mono); font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
-.metric-delta { font-size: 12px; font-family: var(--mono); display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
-.up { color: #4ade80; }
-.down { color: #f87171; }
-.tbl-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-thead th { padding: 10px 16px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
-thead th:hover { color: var(--fg); }
-th.r, td.r { text-align: right; }
-td.r { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-tbody td { padding: 10px 16px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
-tbody tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: var(--surface); }
-.bar-track { height: 4px; background: var(--border-s); border-radius: 2px; overflow: hidden; min-width: 60px; }
-.bar-fill { height: 100%; background: var(--accent); border-radius: 2px; }
-.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; white-space: nowrap; }
-.badge-ok { background: var(--success-soft); color: var(--success-tx); border: 1px solid var(--success-bd); }
-.badge-warn { background: var(--warn-soft); color: var(--warn-tx); border: 1px solid var(--warn-bd); }
-.badge-err { background: var(--danger-soft); color: var(--danger-tx); border: 1px solid var(--danger-bd); }
-.badge-muted { background: rgba(160,160,160,0.1); color: var(--muted); border: 1px solid rgba(160,160,160,0.2); }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font-size: 13px; font-weight: 600; font-family: var(--font); border-radius: var(--r-sm); cursor: pointer; border: 1px solid transparent; transition: background 150ms, border-color 150ms; text-decoration: none; white-space: nowrap; }
-.btn-primary { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
-.btn-primary:hover { background: #fff; border-color: #fff; }
-.btn-dark { background: var(--surface); color: var(--fg); border-color: var(--border-s); }
-.btn-dark:hover { background: var(--surface-2); border-color: #666; }
-.btn-ghost { background: transparent; color: var(--fg-2); border-color: var(--border-s); }
-.btn-ghost:hover { background: var(--surface); color: var(--fg); }
-.btn-sm { padding: 4px 10px; font-size: 12px; }
-.filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
-.filter-chip { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12px; color: var(--fg); cursor: pointer; transition: border-color 150ms; }
-.filter-chip:hover { border-color: var(--accent); }
-.filter-chip-lbl { color: var(--muted); font-size: 11px; margin-right: 2px; }
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-@media (max-width: 768px) {
-  .app { grid-template-columns: 1fr; grid-template-areas: "topbar" "main"; }
-  .sidebar { display: none; position: fixed; top: var(--th); left: 0; bottom: 0; width: var(--sw); z-index: 90; border-right: 1px solid var(--border); }
-  .sidebar.open { display: block; }
-  .menu-btn { display: flex; }
-  .metric-grid { grid-template-columns: 1fr 1fr; }
-  .content { padding: 16px; }
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .page-hd { padding: 12px 16px; }
-  .tab-bar { padding: 0 16px; }
-}
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Performance – Search Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inconsolata:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #000000;
+        --surface: #141414;
+        --surface-2: #1e1e1e;
+        --fg: #ffffff;
+        --fg-2: #a0a0a0;
+        --muted: #a0a0a0;
+        --border: rgba(65, 65, 65, 0.8);
+        --border-s: #414141;
+        --border-soft: #343434;
+        --accent: #faff69;
+        --accent-on: #151515;
+        --accent-soft: rgba(250, 255, 105, 0.08);
+        --success-tx: #4ade80;
+        --success-soft: rgba(74, 222, 128, 0.1);
+        --success-bd: rgba(74, 222, 128, 0.25);
+        --warn-tx: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.1);
+        --warn-bd: rgba(251, 191, 36, 0.25);
+        --danger-tx: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.1);
+        --danger-bd: rgba(248, 113, 113, 0.25);
+        --font: "Inter", system-ui, -apple-system, sans-serif;
+        --mono: "Inconsolata", ui-monospace, "JetBrains Mono", monospace;
+        --r-sm: 4px;
+        --r-md: 8px;
+        --r-pill: 9999px;
+        --sw: 240px;
+        --th: 56px;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 14px;
+        line-height: 1.5;
+        min-height: 100vh;
+      }
+      .app {
+        display: grid;
+        grid-template-rows: var(--th) 1fr;
+        grid-template-columns: var(--sw) 1fr;
+        grid-template-areas: "topbar topbar" "sidebar main";
+        min-height: 100vh;
+      }
+      .topbar {
+        grid-area: topbar;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 20px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 100;
+      }
+      .logo-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 14px;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+        color: var(--fg);
+        flex-shrink: 0;
+      }
+      .logo-mark {
+        width: 28px;
+        height: 28px;
+        background: var(--accent);
+        border-radius: var(--r-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .logo-mark svg {
+        color: var(--accent-on);
+      }
+      .topbar-sep {
+        width: 1px;
+        height: 18px;
+        background: var(--border-s);
+        flex-shrink: 0;
+      }
+      .prop-sel {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        font-size: 13px;
+        color: var(--fg);
+        cursor: pointer;
+        transition: border-color 150ms;
+        white-space: nowrap;
+      }
+      .prop-sel:hover {
+        border-color: var(--accent);
+      }
+      .prop-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .topbar-r {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .icon-btn {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: var(--r-sm);
+        color: var(--fg-2);
+        cursor: pointer;
+      }
+      .icon-btn:hover {
+        background: var(--surface);
+        border-color: var(--border);
+        color: var(--fg);
+      }
+      .avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--surface);
+        border: 1px solid var(--border-s);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--fg-2);
+        cursor: pointer;
+      }
+      .menu-btn {
+        display: none;
+        background: none;
+        border: none;
+        color: var(--fg-2);
+        cursor: pointer;
+        padding: 4px;
+      }
+      .sidebar {
+        grid-area: sidebar;
+        background: var(--bg);
+        border-right: 1px solid var(--border);
+        padding: 12px 0;
+        overflow-y: auto;
+        position: sticky;
+        top: var(--th);
+        height: calc(100vh - var(--th));
+      }
+      .sidebar-lbl {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding: 8px 16px 4px;
+        opacity: 0.6;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fg-2);
+        text-decoration: none;
+        border-left: 2px solid transparent;
+        transition:
+          background 100ms,
+          color 100ms;
+      }
+      .nav-item:hover {
+        background: var(--surface);
+        color: var(--fg);
+      }
+      .nav-item.active {
+        color: var(--accent);
+        border-left-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .nav-item svg {
+        flex-shrink: 0;
+        width: 16px;
+        height: 16px;
+        opacity: 0.6;
+      }
+      .nav-item.active svg {
+        opacity: 1;
+        color: var(--accent);
+      }
+      .nav-sep {
+        height: 1px;
+        background: var(--border-soft);
+        margin: 8px 16px;
+      }
+      .app-main {
+        grid-area: main;
+        overflow-y: auto;
+        min-height: calc(100vh - var(--th));
+      }
+      .page-hd {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 24px;
+        border-bottom: 1px solid var(--border);
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .page-hd-l {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .breadcrumb {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .breadcrumb a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .breadcrumb a:hover {
+        color: var(--accent);
+      }
+      .page-title {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .page-hd-r {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .tab-bar {
+        display: flex;
+        border-bottom: 1px solid var(--border);
+        padding: 0 24px;
+        overflow-x: auto;
+      }
+      .tab {
+        padding: 11px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fg-2);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+        white-space: nowrap;
+        transition:
+          color 150ms,
+          border-color 150ms;
+        text-decoration: none;
+        display: block;
+      }
+      .tab:hover {
+        color: var(--fg);
+      }
+      .tab.active {
+        color: var(--fg);
+        border-bottom-color: var(--accent);
+      }
+      .content {
+        padding: 24px;
+      }
+      .card {
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        overflow: hidden;
+      }
+      .card-hd {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .card-title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .card-body {
+        padding: 20px;
+      }
+      .metric-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        overflow: hidden;
+        margin-bottom: 20px;
+        background: var(--border-s);
+        gap: 1px;
+      }
+      .metric-cell {
+        background: var(--bg);
+        padding: 18px 20px;
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        transition: background 150ms;
+      }
+      .metric-cell:hover {
+        background: var(--surface);
+      }
+      .metric-cell.active {
+        background: var(--surface);
+        border-bottom-color: var(--accent);
+      }
+      .metric-lbl {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .metric-val {
+        font-family: var(--mono);
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        margin-bottom: 5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric-delta {
+        font-size: 12px;
+        font-family: var(--mono);
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .up {
+        color: #4ade80;
+      }
+      .down {
+        color: #f87171;
+      }
+      .tbl-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      thead th {
+        padding: 10px 16px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: var(--muted);
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+      }
+      thead th:hover {
+        color: var(--fg);
+      }
+      th.r,
+      td.r {
+        text-align: right;
+      }
+      td.r {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      tbody td {
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-soft);
+        vertical-align: middle;
+      }
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+      tbody tr:hover td {
+        background: var(--surface);
+      }
+      .bar-track {
+        height: 4px;
+        background: var(--border-s);
+        border-radius: 2px;
+        overflow: hidden;
+        min-width: 60px;
+      }
+      .bar-fill {
+        height: 100%;
+        background: var(--accent);
+        border-radius: 2px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: var(--r-pill);
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .badge-ok {
+        background: var(--success-soft);
+        color: var(--success-tx);
+        border: 1px solid var(--success-bd);
+      }
+      .badge-warn {
+        background: var(--warn-soft);
+        color: var(--warn-tx);
+        border: 1px solid var(--warn-bd);
+      }
+      .badge-err {
+        background: var(--danger-soft);
+        color: var(--danger-tx);
+        border: 1px solid var(--danger-bd);
+      }
+      .badge-muted {
+        background: rgba(160, 160, 160, 0.1);
+        color: var(--muted);
+        border: 1px solid rgba(160, 160, 160, 0.2);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: var(--font);
+        border-radius: var(--r-sm);
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition:
+          background 150ms,
+          border-color 150ms;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-on);
+        border-color: var(--accent);
+      }
+      .btn-primary:hover {
+        background: #fff;
+        border-color: #fff;
+      }
+      .btn-dark {
+        background: var(--surface);
+        color: var(--fg);
+        border-color: var(--border-s);
+      }
+      .btn-dark:hover {
+        background: var(--surface-2);
+        border-color: #666;
+      }
+      .btn-ghost {
+        background: transparent;
+        color: var(--fg-2);
+        border-color: var(--border-s);
+      }
+      .btn-ghost:hover {
+        background: var(--surface);
+        color: var(--fg);
+      }
+      .btn-sm {
+        padding: 4px 10px;
+        font-size: 12px;
+      }
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+      .filter-chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        font-size: 12px;
+        color: var(--fg);
+        cursor: pointer;
+        transition: border-color 150ms;
+      }
+      .filter-chip:hover {
+        border-color: var(--accent);
+      }
+      .filter-chip-lbl {
+        color: var(--muted);
+        font-size: 11px;
+        margin-right: 2px;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 768px) {
+        .app {
+          grid-template-columns: 1fr;
+          grid-template-areas: "topbar" "main";
+        }
+        .sidebar {
+          display: none;
+          position: fixed;
+          top: var(--th);
+          left: 0;
+          bottom: 0;
+          width: var(--sw);
+          z-index: 90;
+          border-right: 1px solid var(--border);
+        }
+        .sidebar.open {
+          display: block;
+        }
+        .menu-btn {
+          display: flex;
+        }
+        .metric-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+        .content {
+          padding: 16px;
+        }
+        .grid-2,
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .page-hd {
+          padding: 12px 16px;
+        }
+        .tab-bar {
+          padding: 0 16px;
+        }
+      }
 
-/* Chart styles */
-.chart-wrap { position: relative; width: 100%; }
-.chart-svg { display: block; width: 100%; overflow: visible; }
-.chart-tooltip {
-  position: absolute;
-  background: var(--surface-2);
-  border: 1px solid var(--border-s);
-  border-radius: var(--r-sm);
-  padding: 8px 12px;
-  font-size: 12px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 100ms;
-  white-space: nowrap;
-  z-index: 10;
-}
-.chart-tooltip.visible { opacity: 1; }
-.chart-tooltip-date { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
-.chart-tooltip-val { font-family: var(--mono); font-weight: 700; font-size: 14px; }
+      /* Chart styles */
+      .chart-wrap {
+        position: relative;
+        width: 100%;
+      }
+      .chart-svg {
+        display: block;
+        width: 100%;
+        overflow: visible;
+      }
+      .chart-tooltip {
+        position: absolute;
+        background: var(--surface-2);
+        border: 1px solid var(--border-s);
+        border-radius: var(--r-sm);
+        padding: 8px 12px;
+        font-size: 12px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 100ms;
+        white-space: nowrap;
+        z-index: 10;
+      }
+      .chart-tooltip.visible {
+        opacity: 1;
+      }
+      .chart-tooltip-date {
+        color: var(--muted);
+        font-size: 11px;
+        margin-bottom: 2px;
+      }
+      .chart-tooltip-val {
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 14px;
+      }
 
-/* 2×2 table grid */
-.tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 1024px) { .tables-grid { grid-template-columns: 1fr; } }
+      /* 2×2 table grid */
+      .tables-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      @media (max-width: 1024px) {
+        .tables-grid {
+          grid-template-columns: 1fr;
+        }
+      }
 
-/* Page link style */
-.link-cell a { color: var(--fg); text-decoration: none; font-family: var(--mono); font-size: 12px; }
-.link-cell a:hover { color: var(--accent); }
-.query-link { color: var(--fg); text-decoration: none; }
-.query-link:hover { color: var(--accent); }
+      /* Page link style */
+      .link-cell a {
+        color: var(--fg);
+        text-decoration: none;
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .link-cell a:hover {
+        color: var(--accent);
+      }
+      .query-link {
+        color: var(--fg);
+        text-decoration: none;
+      }
+      .query-link:hover {
+        color: var(--accent);
+      }
 
-/* Trending sections */
-.trending-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-@media (max-width: 1024px) { .trending-grid { grid-template-columns: 1fr; } }
-.mini-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 20px; }
-.mini-tab { padding: 9px 14px; font-size: 12px; font-weight: 500; color: var(--fg-2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color 150ms, border-color 150ms; background: none; border-top: none; border-left: none; border-right: none; font-family: var(--font); }
-.mini-tab:hover { color: var(--fg); }
-.mini-tab.active { color: var(--fg); border-bottom-color: var(--accent); }
-.trend-icon { display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.trend-up { color: var(--success-tx); }
-.trend-down { color: var(--danger-tx); }
-.trend-new { color: var(--muted); background: rgba(160,160,160,0.08); border: 1px solid rgba(160,160,160,0.2); padding: 2px 7px; border-radius: 9999px; font-size: 10px; font-weight: 600; font-family: var(--mono); white-space: nowrap; }
-.page-thumb-cell { display: flex; flex-direction: column; gap: 2px; }
-.page-thumb-title { font-size: 13px; color: var(--fg); line-height: 1.3; }
-.page-thumb-url { font-family: var(--mono); font-size: 11px; color: var(--muted); text-decoration: none; }
-.page-thumb-url:hover { color: var(--accent); }
-.more-link { font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; transition: color 150ms; }
-.more-link:hover { color: var(--accent); }
+      /* Trending sections */
+      .trending-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      @media (max-width: 1024px) {
+        .trending-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .mini-tabs {
+        display: flex;
+        border-bottom: 1px solid var(--border);
+        padding: 0 20px;
+      }
+      .mini-tab {
+        padding: 9px 14px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--fg-2);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+        transition:
+          color 150ms,
+          border-color 150ms;
+        background: none;
+        border-top: none;
+        border-left: none;
+        border-right: none;
+        font-family: var(--font);
+      }
+      .mini-tab:hover {
+        color: var(--fg);
+      }
+      .mini-tab.active {
+        color: var(--fg);
+        border-bottom-color: var(--accent);
+      }
+      .trend-icon {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-family: var(--mono);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .trend-up {
+        color: var(--success-tx);
+      }
+      .trend-down {
+        color: var(--danger-tx);
+      }
+      .trend-new {
+        color: var(--muted);
+        background: rgba(160, 160, 160, 0.08);
+        border: 1px solid rgba(160, 160, 160, 0.2);
+        padding: 2px 7px;
+        border-radius: 9999px;
+        font-size: 10px;
+        font-weight: 600;
+        font-family: var(--mono);
+        white-space: nowrap;
+      }
+      .page-thumb-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .page-thumb-title {
+        font-size: 13px;
+        color: var(--fg);
+        line-height: 1.3;
+      }
+      .page-thumb-url {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .page-thumb-url:hover {
+        color: var(--accent);
+      }
+      .more-link {
+        font-size: 12px;
+        color: var(--muted);
+        text-decoration: none;
+        white-space: nowrap;
+        transition: color 150ms;
+      }
+      .more-link:hover {
+        color: var(--accent);
+      }
 
-/* Sub-nav items under a sidebar section */
-.nav-sub { padding-left: 32px; font-size: 12px; border-left: 2px solid transparent; }
-.nav-sub.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); }
+      /* Sub-nav items under a sidebar section */
+      .nav-sub {
+        padding-left: 32px;
+        font-size: 12px;
+        border-left: 2px solid transparent;
+      }
+      .nav-sub.active {
+        color: var(--accent);
+        border-left-color: var(--accent);
+        background: var(--accent-soft);
+      }
 
-/* ── Annotation system ──────────────────────────────────────────────── */
-.annot-toggle-btn {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 10px; font-size: 11px; font-weight: 600;
-  font-family: var(--font); border-radius: var(--r-sm);
-  background: transparent; color: var(--fg-2);
-  border: 1px solid var(--border-s); cursor: pointer;
-  transition: background 150ms, border-color 150ms, color 150ms;
-  white-space: nowrap;
-}
-.annot-toggle-btn:hover { background: var(--surface); color: var(--fg); border-color: #666; }
-.annot-toggle-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.annot-mode-hint {
-  position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%);
-  background: var(--surface-2); border: 1px solid var(--accent);
-  color: var(--accent); font-size: 10px; font-weight: 700;
-  padding: 4px 14px; border-radius: var(--r-pill);
-  white-space: nowrap; pointer-events: none; opacity: 0;
-  transition: opacity 200ms; z-index: 25;
-  letter-spacing: 0.6px; text-transform: uppercase;
-}
-.annot-mode-hint.visible { opacity: 1; }
-.annot-form {
-  position: absolute; z-index: 50;
-  background: var(--surface-2); border: 1px solid var(--border-s);
-  border-radius: var(--r-md); padding: 14px 16px; width: 260px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.6);
-  display: none;
-}
-.annot-form.visible { display: block; }
-.annot-form-hd { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
-.annot-form-title-lbl { font-size: 12px; font-weight: 700; color: var(--fg); margin-bottom: 2px; }
-.annot-form-date-val { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-.annot-x-btn {
-  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
-  background: none; border: none; color: var(--muted); cursor: pointer;
-  border-radius: 2px; flex-shrink: 0; font-size: 15px; line-height: 1;
-}
-.annot-x-btn:hover { color: var(--fg); background: var(--surface); }
-.annot-field { margin-bottom: 9px; }
-.annot-field label {
-  display: block; font-size: 10px; font-weight: 700; color: var(--muted);
-  margin-bottom: 3px; letter-spacing: 0.5px; text-transform: uppercase;
-}
-.annot-field input, .annot-field textarea, .annot-field select {
-  width: 100%; background: var(--bg); border: 1px solid var(--border-s);
-  border-radius: var(--r-sm); color: var(--fg); font-family: var(--font);
-  font-size: 12px; padding: 5px 8px; outline: none; transition: border-color 150ms;
-}
-.annot-field input:focus, .annot-field textarea:focus, .annot-field select:focus { border-color: var(--accent); }
-.annot-field textarea { resize: none; height: 52px; line-height: 1.4; }
-.annot-field select {
-  appearance: none; -webkit-appearance: none; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' stroke='%23a0a0a0' stroke-width='1.3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 8px center; padding-right: 24px;
-}
-.annot-scope-row { display: none; }
-.annot-scope-row.visible { display: block; }
-.annot-form-actions { display: flex; gap: 6px; margin-top: 12px; }
-.annot-popover {
-  position: absolute; z-index: 50;
-  background: var(--surface-2); border: 1px solid var(--border-s);
-  border-radius: var(--r-md); padding: 14px 16px; width: 240px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.6);
-  display: none;
-}
-.annot-popover.visible { display: block; }
-.annot-pop-hd { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.annot-pop-num {
-  width: 18px; height: 18px; border-radius: 50%;
-  background: var(--accent); color: var(--accent-on);
-  font-size: 10px; font-weight: 700; display: flex; align-items: center;
-  justify-content: center; flex-shrink: 0; margin-top: 1px;
-}
-.annot-pop-title-txt { font-size: 13px; font-weight: 600; line-height: 1.3; flex: 1; }
-.annot-pop-date { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 7px; }
-.annot-pop-scope {
-  font-size: 11px; color: var(--fg-2); padding: 4px 8px;
-  background: var(--bg); border: 1px solid var(--border-s);
-  border-radius: var(--r-sm); margin-bottom: 8px;
-  word-break: break-all; line-height: 1.4;
-}
-.annot-pop-note { font-size: 12px; color: var(--fg-2); line-height: 1.5; margin-bottom: 10px; }
-.annot-pop-footer { display: flex; justify-content: flex-end; }
-.annot-del-btn {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 10px; font-size: 11px; font-weight: 600;
-  font-family: var(--font); border-radius: var(--r-sm); cursor: pointer;
-  background: var(--danger-soft); color: var(--danger-tx);
-  border: 1px solid var(--danger-bd); transition: background 150ms;
-}
-.annot-del-btn:hover { background: rgba(248,113,113,0.22); }
-  </style>
-</head>
-<body>
-<div class="app">
-
-  <!-- Topbar -->
-  <header class="topbar">
-    <button class="menu-btn" onclick="document.querySelector('.sidebar').classList.toggle('open')">
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-    </button>
-    <a href="projects.html" class="logo-wrap">
-      <div class="logo-mark">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 10L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      </div>
-      Search Console
-    </a>
-    <div class="topbar-sep"></div>
-    <div class="prop-sel">
-      <div class="prop-dot"></div>
-      50mm-freunde.de
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-    </div>
-    <div class="topbar-r">
-      <button class="icon-btn"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4M8 5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-      <div class="avatar">CZ</div>
-    </div>
-  </header>
-
-  <!-- Sidebar -->
-  <nav class="sidebar">
-    <div class="sidebar-lbl">Überblick</div>
-    <a href="projects.html" class="nav-item">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>
-      Properties
-    </a>
-    <div class="nav-sep"></div>
-    <div class="sidebar-lbl">Analyse</div>
-    <a href="dashboard.html" class="nav-item active">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polyline points="1,13 5,7 9,10 15,3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Performance
-    </a>
-    <a href="queries.html" class="nav-item nav-sub">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 4h10M2 7h7M2 10h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-      Suchanfragen
-    </a>
-    <a href="pages.html" class="nav-item nav-sub">
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2" y="1" width="10" height="12" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M4 4h6M4 7h6M4 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-      Seiten
-    </a>
-    <a href="sitemaps.html" class="nav-item">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="6" y="1" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="12" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="12" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="12" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4v3M8 7H3v2M8 7h5v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      Sitemaps
-    </a>
-    <a href="cwv.html" class="nav-item">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2.5 11A6.5 6.5 0 0 1 8 2a6.5 6.5 0 0 1 5.5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 8L6 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      Core Web Vitals
-    </a>
-  </nav>
-
-  <!-- Main content -->
-  <main class="app-main" data-od-id="performance-dashboard">
-
-    <!-- Page header -->
-    <div class="page-hd">
-      <div class="page-hd-l">
-        <div class="page-title">Performance</div>
-      </div>
-      <div class="page-hd-r">
-        <button class="btn btn-ghost">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 10V12H12V10M7 2V9M4 6L7 9L10 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Daten exportieren
+      /* ── Annotation system ──────────────────────────────────────────────── */
+      .annot-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        font-family: var(--font);
+        border-radius: var(--r-sm);
+        background: transparent;
+        color: var(--fg-2);
+        border: 1px solid var(--border-s);
+        cursor: pointer;
+        transition:
+          background 150ms,
+          border-color 150ms,
+          color 150ms;
+        white-space: nowrap;
+      }
+      .annot-toggle-btn:hover {
+        background: var(--surface);
+        color: var(--fg);
+        border-color: #666;
+      }
+      .annot-toggle-btn.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .annot-mode-hint {
+        position: absolute;
+        bottom: 44px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--surface-2);
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        font-size: 10px;
+        font-weight: 700;
+        padding: 4px 14px;
+        border-radius: var(--r-pill);
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 200ms;
+        z-index: 25;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+      }
+      .annot-mode-hint.visible {
+        opacity: 1;
+      }
+      .annot-form {
+        position: absolute;
+        z-index: 50;
+        background: var(--surface-2);
+        border: 1px solid var(--border-s);
+        border-radius: var(--r-md);
+        padding: 14px 16px;
+        width: 260px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+        display: none;
+      }
+      .annot-form.visible {
+        display: block;
+      }
+      .annot-form-hd {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .annot-form-title-lbl {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--fg);
+        margin-bottom: 2px;
+      }
+      .annot-form-date-val {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .annot-x-btn {
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        color: var(--muted);
+        cursor: pointer;
+        border-radius: 2px;
+        flex-shrink: 0;
+        font-size: 15px;
+        line-height: 1;
+      }
+      .annot-x-btn:hover {
+        color: var(--fg);
+        background: var(--surface);
+      }
+      .annot-field {
+        margin-bottom: 9px;
+      }
+      .annot-field label {
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--muted);
+        margin-bottom: 3px;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+      .annot-field input,
+      .annot-field textarea,
+      .annot-field select {
+        width: 100%;
+        background: var(--bg);
+        border: 1px solid var(--border-s);
+        border-radius: var(--r-sm);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 12px;
+        padding: 5px 8px;
+        outline: none;
+        transition: border-color 150ms;
+      }
+      .annot-field input:focus,
+      .annot-field textarea:focus,
+      .annot-field select:focus {
+        border-color: var(--accent);
+      }
+      .annot-field textarea {
+        resize: none;
+        height: 52px;
+        line-height: 1.4;
+      }
+      .annot-field select {
+        appearance: none;
+        -webkit-appearance: none;
+        cursor: pointer;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' stroke='%23a0a0a0' stroke-width='1.3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+        padding-right: 24px;
+      }
+      .annot-scope-row {
+        display: none;
+      }
+      .annot-scope-row.visible {
+        display: block;
+      }
+      .annot-form-actions {
+        display: flex;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .annot-popover {
+        position: absolute;
+        z-index: 50;
+        background: var(--surface-2);
+        border: 1px solid var(--border-s);
+        border-radius: var(--r-md);
+        padding: 14px 16px;
+        width: 240px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+        display: none;
+      }
+      .annot-popover.visible {
+        display: block;
+      }
+      .annot-pop-hd {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .annot-pop-num {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--accent-on);
+        font-size: 10px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+      .annot-pop-title-txt {
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.3;
+        flex: 1;
+      }
+      .annot-pop-date {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        margin-bottom: 7px;
+      }
+      .annot-pop-scope {
+        font-size: 11px;
+        color: var(--fg-2);
+        padding: 4px 8px;
+        background: var(--bg);
+        border: 1px solid var(--border-s);
+        border-radius: var(--r-sm);
+        margin-bottom: 8px;
+        word-break: break-all;
+        line-height: 1.4;
+      }
+      .annot-pop-note {
+        font-size: 12px;
+        color: var(--fg-2);
+        line-height: 1.5;
+        margin-bottom: 10px;
+      }
+      .annot-pop-footer {
+        display: flex;
+        justify-content: flex-end;
+      }
+      .annot-del-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        font-family: var(--font);
+        border-radius: var(--r-sm);
+        cursor: pointer;
+        background: var(--danger-soft);
+        color: var(--danger-tx);
+        border: 1px solid var(--danger-bd);
+        transition: background 150ms;
+      }
+      .annot-del-btn:hover {
+        background: rgba(248, 113, 113, 0.22);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- Topbar -->
+      <header class="topbar">
+        <button
+          class="menu-btn"
+          onclick="document.querySelector('.sidebar').classList.toggle('open')"
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path
+              d="M2 4h14M2 9h14M2 14h14"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
         </button>
-      </div>
-    </div>
-
-    <!-- Tab bar -->
-    <div class="tab-bar">
-      <a href="dashboard.html" class="tab active">Übersicht</a>
-      <a href="queries.html" class="tab">Suchanfragen</a>
-      <a href="pages.html" class="tab">Seiten</a>
-      <span class="tab" style="cursor:default;">Geräte</span>
-      <span class="tab" style="cursor:default;">Länder</span>
-    </div>
-
-    <!-- Content -->
-    <div class="content">
-
-      <!-- Filter bar -->
-      <div class="filter-bar">
-        <div class="filter-chip">
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="2" width="11" height="10" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M1 5h11M4 1v2M9 1v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-          <span class="filter-chip-lbl">Zeitraum:</span>
-          Letzte 3 Monate
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-        </div>
-        <div class="filter-chip">
-          <span class="filter-chip-lbl">Suchtyp:</span>
-          Web
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-        </div>
-        <div class="filter-chip">
-          <span class="filter-chip-lbl">Land:</span>
-          Alle Länder
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-        </div>
-        <div class="filter-chip">
-          <span class="filter-chip-lbl">Gerät:</span>
-          Alle Geräte
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-        </div>
-      </div>
-
-      <!-- Metric grid -->
-      <div class="metric-grid">
-        <div class="metric-cell active" id="mc-klicks" data-metric="klicks" data-color="#faff69" onclick="selectMetric(this)">
-          <div class="metric-lbl">Klicks</div>
-          <div class="metric-val">12.450</div>
-          <div class="metric-delta up">
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 8V2M2 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            +18%
+        <a href="projects.html" class="logo-wrap">
+          <div class="logo-mark">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle
+                cx="6.5"
+                cy="6.5"
+                r="4.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path
+                d="M10 10L14 14"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
           </div>
+          Search Console
+        </a>
+        <div class="topbar-sep"></div>
+        <div class="prop-sel">
+          <div class="prop-dot"></div>
+          50mm-freunde.de
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path
+              d="M2 4l4 4 4-4"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
         </div>
-        <div class="metric-cell" id="mc-impressions" data-metric="impressions" data-color="#60a5fa" onclick="selectMetric(this)">
-          <div class="metric-lbl">Impressions</div>
-          <div class="metric-val">284.300</div>
-          <div class="metric-delta up">
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 8V2M2 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            +12%
-          </div>
+        <div class="topbar-r">
+          <button class="icon-btn">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path
+                d="M8 7v4M8 5v.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+          <div class="avatar">CZ</div>
         </div>
-        <div class="metric-cell" id="mc-ctr" data-metric="ctr" data-color="#a78bfa" onclick="selectMetric(this)">
-          <div class="metric-lbl">Ø CTR</div>
-          <div class="metric-val">4,4%</div>
-          <div class="metric-delta up">
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 8V2M2 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            +0,3pp
-          </div>
-        </div>
-        <div class="metric-cell" id="mc-position" data-metric="position" data-color="#fb923c" onclick="selectMetric(this)">
-          <div class="metric-lbl">Ø Position</div>
-          <div class="metric-val">18,3</div>
-          <div class="metric-delta up">
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 8V2M2 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            −1,2
-          </div>
-        </div>
-      </div>
+      </header>
 
-      <!-- Chart card -->
-      <div class="card" style="margin-bottom: 20px;">
-        <div class="card-hd">
-          <span class="card-title" id="chart-title">Suchklicks</span>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size: 12px; color: var(--muted);">1. Mrz – 28. Mai 2025</span>
-            <button class="annot-toggle-btn" id="annot-toggle-btn" onclick="toggleAnnotMode()">
-              <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-              Annotation
+      <!-- Sidebar -->
+      <nav class="sidebar">
+        <div class="sidebar-lbl">Überblick</div>
+        <a href="projects.html" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle
+              cx="8"
+              cy="8"
+              r="5.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <circle cx="8" cy="8" r="2" fill="currentColor" />
+          </svg>
+          Properties
+        </a>
+        <div class="nav-sep"></div>
+        <div class="sidebar-lbl">Analyse</div>
+        <a href="dashboard.html" class="nav-item active">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <polyline
+              points="1,13 5,7 9,10 15,3"
+              stroke="currentColor"
+              stroke-width="1.5"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Performance
+        </a>
+        <a href="queries.html" class="nav-item nav-sub">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path
+              d="M2 4h10M2 7h7M2 10h5"
+              stroke="currentColor"
+              stroke-width="1.3"
+              stroke-linecap="round"
+            />
+          </svg>
+          Suchanfragen
+        </a>
+        <a href="pages.html" class="nav-item nav-sub">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <rect
+              x="2"
+              y="1"
+              width="10"
+              height="12"
+              rx="1"
+              stroke="currentColor"
+              stroke-width="1.3"
+            />
+            <path
+              d="M4 4h6M4 7h6M4 10h4"
+              stroke="currentColor"
+              stroke-width="1.3"
+              stroke-linecap="round"
+            />
+          </svg>
+          Seiten
+        </a>
+        <a href="sitemaps.html" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect
+              x="6"
+              y="1"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="1"
+              y="12"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="6"
+              y="12"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="11"
+              y="12"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <path
+              d="M8 4v3M8 7H3v2M8 7h5v2"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          Sitemaps
+        </a>
+        <a href="cwv.html" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path
+              d="M2.5 11A6.5 6.5 0 0 1 8 2a6.5 6.5 0 0 1 5.5 9"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+            <path
+              d="M8 8L6 5.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          Core Web Vitals
+        </a>
+      </nav>
+
+      <!-- Main content -->
+      <main class="app-main" data-od-id="performance-dashboard">
+        <!-- Page header -->
+        <div class="page-hd">
+          <div class="page-hd-l">
+            <div class="page-title">Performance</div>
+          </div>
+          <div class="page-hd-r">
+            <button class="btn btn-ghost">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path
+                  d="M2 10V12H12V10M7 2V9M4 6L7 9L10 6"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              Daten exportieren
             </button>
           </div>
         </div>
-        <div class="card-body" style="padding: 20px 20px 8px;">
-          <div class="chart-wrap" id="chart-wrap">
-            <svg class="chart-svg" id="chart-svg" height="260"></svg>
-            <div class="chart-tooltip" id="chart-tooltip">
-              <div class="chart-tooltip-date" id="tooltip-date"></div>
-              <div class="chart-tooltip-val" id="tooltip-val"></div>
+
+        <!-- Tab bar -->
+        <div class="tab-bar">
+          <a href="dashboard.html" class="tab active">Übersicht</a>
+          <a href="queries.html" class="tab">Suchanfragen</a>
+          <a href="pages.html" class="tab">Seiten</a>
+          <span class="tab" style="cursor: default">Geräte</span>
+          <span class="tab" style="cursor: default">Länder</span>
+        </div>
+
+        <!-- Content -->
+        <div class="content">
+          <!-- Filter bar -->
+          <div class="filter-bar">
+            <div class="filter-chip">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <rect
+                  x="1"
+                  y="2"
+                  width="11"
+                  height="10"
+                  rx="1"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                />
+                <path
+                  d="M1 5h11M4 1v2M9 1v2"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span class="filter-chip-lbl">Zeitraum:</span>
+              Letzte 3 Monate
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <path
+                  d="M2 3.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
+              </svg>
             </div>
-            <!-- Annotation mode hint -->
-            <div class="annot-mode-hint" id="annot-hint">Klick auf den Chart zum Platzieren</div>
-            <!-- Annotation creation form -->
-            <div class="annot-form" id="annot-form">
-              <div class="annot-form-hd">
-                <div>
-                  <div class="annot-form-title-lbl">Optimierung notieren</div>
-                  <div class="annot-form-date-val" id="annot-form-date-val"></div>
-                </div>
-                <button class="annot-x-btn" onclick="closeAnnotForm()">×</button>
-              </div>
-              <div class="annot-field">
-                <label>Titel</label>
-                <input type="text" id="annot-title-inp" placeholder="z.B. H1 + Meta überarbeitet" maxlength="80">
-              </div>
-              <div class="annot-field">
-                <label>Bereich</label>
-                <select id="annot-scope-sel" onchange="onAnnotScopeChange(this)">
-                  <option value="allgemein">Allgemein</option>
-                  <option value="page">Seite</option>
-                  <option value="query">Suchanfrage</option>
-                </select>
-              </div>
-              <div class="annot-field annot-scope-row" id="annot-scope-row">
-                <label id="annot-scope-lbl">Seite / Pfad</label>
-                <input type="text" id="annot-scope-val" placeholder="/pfad/ oder keyword">
-              </div>
-              <div class="annot-field">
-                <label>Notiz <span style="opacity:0.5;font-weight:400;text-transform:none;">(optional)</span></label>
-                <textarea id="annot-note-inp" placeholder="Was wurde geändert?"></textarea>
-              </div>
-              <div class="annot-form-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveAnnotation()">Speichern</button>
-                <button class="btn btn-ghost btn-sm" onclick="closeAnnotForm()">Abbrechen</button>
+            <div class="filter-chip">
+              <span class="filter-chip-lbl">Suchtyp:</span>
+              Web
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <path
+                  d="M2 3.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+            <div class="filter-chip">
+              <span class="filter-chip-lbl">Land:</span>
+              Alle Länder
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <path
+                  d="M2 3.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+            <div class="filter-chip">
+              <span class="filter-chip-lbl">Gerät:</span>
+              Alle Geräte
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <path
+                  d="M2 3.5l3 3 3-3"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Metric grid -->
+          <div class="metric-grid">
+            <div
+              class="metric-cell active"
+              id="mc-klicks"
+              data-metric="klicks"
+              data-color="#faff69"
+              onclick="selectMetric(this)"
+            >
+              <div class="metric-lbl">Klicks</div>
+              <div class="metric-val">12.450</div>
+              <div class="metric-delta up">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path
+                    d="M5 8V2M2 5l3-3 3 3"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                +18%
               </div>
             </div>
-            <!-- Annotation view popover -->
-            <div class="annot-popover" id="annot-popover">
-              <div class="annot-pop-hd">
-                <div class="annot-pop-num" id="annot-pop-num">1</div>
-                <div class="annot-pop-title-txt" id="annot-pop-title"></div>
-                <button class="annot-x-btn" onclick="closeAnnotPopover()">×</button>
+            <div
+              class="metric-cell"
+              id="mc-impressions"
+              data-metric="impressions"
+              data-color="#60a5fa"
+              onclick="selectMetric(this)"
+            >
+              <div class="metric-lbl">Impressions</div>
+              <div class="metric-val">284.300</div>
+              <div class="metric-delta up">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path
+                    d="M5 8V2M2 5l3-3 3 3"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                +12%
               </div>
-              <div class="annot-pop-date" id="annot-pop-date"></div>
-              <div class="annot-pop-scope" id="annot-pop-scope"></div>
-              <div class="annot-pop-note" id="annot-pop-note"></div>
-              <div class="annot-pop-footer">
-                <button class="annot-del-btn" onclick="deleteAnnotation()">
-                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1.5 3h8M4 3V1.5h3V3M4.5 5v3.5M6.5 5v3.5M2.5 3l.4 5.5h5.2l.4-5.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  Löschen
+            </div>
+            <div
+              class="metric-cell"
+              id="mc-ctr"
+              data-metric="ctr"
+              data-color="#a78bfa"
+              onclick="selectMetric(this)"
+            >
+              <div class="metric-lbl">Ø CTR</div>
+              <div class="metric-val">4,4%</div>
+              <div class="metric-delta up">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path
+                    d="M5 8V2M2 5l3-3 3 3"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                +0,3pp
+              </div>
+            </div>
+            <div
+              class="metric-cell"
+              id="mc-position"
+              data-metric="position"
+              data-color="#fb923c"
+              onclick="selectMetric(this)"
+            >
+              <div class="metric-lbl">Ø Position</div>
+              <div class="metric-val">18,3</div>
+              <div class="metric-delta up">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path
+                    d="M5 8V2M2 5l3-3 3 3"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                −1,2
+              </div>
+            </div>
+          </div>
+
+          <!-- Chart card -->
+          <div class="card" style="margin-bottom: 20px">
+            <div class="card-hd">
+              <span class="card-title" id="chart-title">Suchklicks</span>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span style="font-size: 12px; color: var(--muted)"
+                  >1. Mrz – 28. Mai 2025</span
+                >
+                <button
+                  class="annot-toggle-btn"
+                  id="annot-toggle-btn"
+                  onclick="toggleAnnotMode()"
+                >
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                    <path
+                      d="M5.5 1v9M1 5.5h9"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  Annotation
                 </button>
               </div>
             </div>
+            <div class="card-body" style="padding: 20px 20px 8px">
+              <div class="chart-wrap" id="chart-wrap">
+                <svg class="chart-svg" id="chart-svg" height="260"></svg>
+                <div class="chart-tooltip" id="chart-tooltip">
+                  <div class="chart-tooltip-date" id="tooltip-date"></div>
+                  <div class="chart-tooltip-val" id="tooltip-val"></div>
+                </div>
+                <!-- Annotation mode hint -->
+                <div class="annot-mode-hint" id="annot-hint">
+                  Klick auf den Chart zum Platzieren
+                </div>
+                <!-- Annotation creation form -->
+                <div class="annot-form" id="annot-form">
+                  <div class="annot-form-hd">
+                    <div>
+                      <div class="annot-form-title-lbl">
+                        Optimierung notieren
+                      </div>
+                      <div
+                        class="annot-form-date-val"
+                        id="annot-form-date-val"
+                      ></div>
+                    </div>
+                    <button class="annot-x-btn" onclick="closeAnnotForm()">
+                      ×
+                    </button>
+                  </div>
+                  <div class="annot-field">
+                    <label>Titel</label>
+                    <input
+                      type="text"
+                      id="annot-title-inp"
+                      placeholder="z.B. H1 + Meta überarbeitet"
+                      maxlength="80"
+                    />
+                  </div>
+                  <div class="annot-field">
+                    <label>Bereich</label>
+                    <select
+                      id="annot-scope-sel"
+                      onchange="onAnnotScopeChange(this)"
+                    >
+                      <option value="allgemein">Allgemein</option>
+                      <option value="page">Seite</option>
+                      <option value="query">Suchanfrage</option>
+                    </select>
+                  </div>
+                  <div class="annot-field annot-scope-row" id="annot-scope-row">
+                    <label id="annot-scope-lbl">Seite / Pfad</label>
+                    <input
+                      type="text"
+                      id="annot-scope-val"
+                      placeholder="/pfad/ oder keyword"
+                    />
+                  </div>
+                  <div class="annot-field">
+                    <label
+                      >Notiz
+                      <span
+                        style="
+                          opacity: 0.5;
+                          font-weight: 400;
+                          text-transform: none;
+                        "
+                        >(optional)</span
+                      ></label
+                    >
+                    <textarea
+                      id="annot-note-inp"
+                      placeholder="Was wurde geändert?"
+                    ></textarea>
+                  </div>
+                  <div class="annot-form-actions">
+                    <button
+                      class="btn btn-primary btn-sm"
+                      onclick="saveAnnotation()"
+                    >
+                      Speichern
+                    </button>
+                    <button
+                      class="btn btn-ghost btn-sm"
+                      onclick="closeAnnotForm()"
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
+                </div>
+                <!-- Annotation view popover -->
+                <div class="annot-popover" id="annot-popover">
+                  <div class="annot-pop-hd">
+                    <div class="annot-pop-num" id="annot-pop-num">1</div>
+                    <div class="annot-pop-title-txt" id="annot-pop-title"></div>
+                    <button class="annot-x-btn" onclick="closeAnnotPopover()">
+                      ×
+                    </button>
+                  </div>
+                  <div class="annot-pop-date" id="annot-pop-date"></div>
+                  <div class="annot-pop-scope" id="annot-pop-scope"></div>
+                  <div class="annot-pop-note" id="annot-pop-note"></div>
+                  <div class="annot-pop-footer">
+                    <button class="annot-del-btn" onclick="deleteAnnotation()">
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 11 11"
+                        fill="none"
+                      >
+                        <path
+                          d="M1.5 3h8M4 3V1.5h3V3M4.5 5v3.5M6.5 5v3.5M2.5 3l.4 5.5h5.2l.4-5.5"
+                          stroke="currentColor"
+                          stroke-width="1.3"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                      Löschen
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
+
+          <!-- Trending Queries & Pages -->
+          <div class="trending-grid">
+            <!-- Trending Queries -->
+            <div class="card" data-od-id="trending-queries">
+              <div
+                class="card-hd"
+                style="padding-bottom: 0; border-bottom: none"
+              >
+                <span class="card-title">Suchanfragen mit Trend</span>
+                <a href="keyword-detail.html" class="more-link"
+                  >Mehr anzeigen →</a
+                >
+              </div>
+              <div class="mini-tabs" id="qt-tabs">
+                <button
+                  class="mini-tab active"
+                  onclick="switchTrendTab(this, 'qt-top')"
+                >
+                  Top
+                </button>
+                <button
+                  class="mini-tab"
+                  onclick="switchTrendTab(this, 'qt-up')"
+                >
+                  Aufwärtstrend
+                </button>
+                <button
+                  class="mini-tab"
+                  onclick="switchTrendTab(this, 'qt-down')"
+                >
+                  Abwärtstrend
+                </button>
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Suchanfrage</th>
+                      <th class="r">Trend</th>
+                      <th class="r">Klicks ↓</th>
+                    </tr>
+                  </thead>
+                  <tbody id="qt-top">
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >50mm objektiv test</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +18%</span
+                        >
+                      </td>
+                      <td class="r">340</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >kamera gebraucht kaufen</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +12%</span
+                        >
+                      </td>
+                      <td class="r">280</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >portrait fotografie tipps</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +9%</span
+                        >
+                      </td>
+                      <td class="r">195</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >nikon d850 erfahrungen</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-down"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 1v6M1 4l3 3 3-3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          −3%</span
+                        >
+                      </td>
+                      <td class="r">180</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >sigma 50mm art erfahrung</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +22%</span
+                        >
+                      </td>
+                      <td class="r">128</td>
+                    </tr>
+                  </tbody>
+                  <tbody id="qt-up" style="display: none">
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >hochzeitsfotos jena</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +800%</span
+                        >
+                      </td>
+                      <td class="r">9</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >kreuzgewölbe schöngleina hochzeit</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +200%</span
+                        >
+                      </td>
+                      <td class="r">3</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >babybauch shooting thüringen</a
+                        >
+                      </td>
+                      <td class="r"><span class="trend-new">Vorher 0</span></td>
+                      <td class="r">3</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >steinbruch jena fotoshooting</a
+                        >
+                      </td>
+                      <td class="r"><span class="trend-new">Vorher 0</span></td>
+                      <td class="r">2</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >familienfotos jena umgebung</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +150%</span
+                        >
+                      </td>
+                      <td class="r">2</td>
+                    </tr>
+                  </tbody>
+                  <tbody id="qt-down" style="display: none">
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >nikon d850 erfahrungen</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-down"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 1v6M1 4l3 3 3-3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          −50%</span
+                        >
+                      </td>
+                      <td class="r">1</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >hochzeit 50 personen</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-down"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 1v6M1 4l3 3 3-3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          −30%</span
+                        >
+                      </td>
+                      <td class="r">1</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >fotografie forum deutsch</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-down"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 1v6M1 4l3 3 3-3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          −15%</span
+                        >
+                      </td>
+                      <td class="r">115</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Trending Pages -->
+            <div class="card" data-od-id="trending-pages">
+              <div
+                class="card-hd"
+                style="padding-bottom: 0; border-bottom: none"
+              >
+                <span class="card-title">Seiten mit Trend</span>
+                <a href="page-detail.html" class="more-link">Mehr anzeigen →</a>
+              </div>
+              <div class="mini-tabs" id="pt-tabs">
+                <button
+                  class="mini-tab active"
+                  onclick="switchTrendTab(this, 'pt-top')"
+                >
+                  Top
+                </button>
+                <button
+                  class="mini-tab"
+                  onclick="switchTrendTab(this, 'pt-up')"
+                >
+                  Aufwärtstrend
+                </button>
+                <button
+                  class="mini-tab"
+                  onclick="switchTrendTab(this, 'pt-down')"
+                >
+                  Abwärtstrend
+                </button>
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Seite</th>
+                      <th class="r">Trend</th>
+                      <th class="r">Klicks ↓</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pt-top">
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Hochzeits- &amp; Familienfotografen aus Jena</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +75%</span
+                        >
+                      </td>
+                      <td class="r">21</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Hochzeitslocations in Thüringen</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/hochzeitslocations/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +800%</span
+                        >
+                      </td>
+                      <td class="r">9</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Babybauchooting Thüringen – Jena, Erfurt,
+                          Weimar</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/babybauch/</a
+                        >
+                      </td>
+                      <td class="r"><span class="trend-new">Vorher 0</span></td>
+                      <td class="r">3</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Hochzeit im Kreuzgewölbe Schöngleina</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/story/hochzeit-kreuzgewoelbe/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +200%</span
+                        >
+                      </td>
+                      <td class="r">3</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Freie Trauung im Oberschloss Kranichfeld</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/story/kranichfeld-hohenfelden/</a
+                        >
+                      </td>
+                      <td class="r"><span class="trend-new">Vorher 0</span></td>
+                      <td class="r">3</td>
+                    </tr>
+                  </tbody>
+                  <tbody id="pt-up" style="display: none">
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Hochzeitslocations in Thüringen</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/hochzeitslocations/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +800%</span
+                        >
+                      </td>
+                      <td class="r">9</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Hochzeit im Kreuzgewölbe Schöngleina</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/story/hochzeit-kreuzgewoelbe/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-up"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 7V1M1 4l3-3 3 3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          +200%</span
+                        >
+                      </td>
+                      <td class="r">3</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Babybauchooting Thüringen</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/babybauch/</a
+                        >
+                      </td>
+                      <td class="r"><span class="trend-new">Vorher 0</span></td>
+                      <td class="r">3</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Freie Trauung im Oberschloss Kranichfeld</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/story/kranichfeld-hohenfelden/</a
+                        >
+                      </td>
+                      <td class="r"><span class="trend-new">Vorher 0</span></td>
+                      <td class="r">3</td>
+                    </tr>
+                  </tbody>
+                  <tbody id="pt-down" style="display: none">
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title">Fotografie-Forum</span>
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/forum/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-down"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 1v6M1 4l3 3 3-3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          −22%</span
+                        >
+                      </td>
+                      <td class="r">312</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title">Galerie</span>
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >50mm-freunde.de/galerie/</a
+                        >
+                      </td>
+                      <td class="r">
+                        <span class="trend-icon trend-down"
+                          ><svg
+                            width="8"
+                            height="8"
+                            viewBox="0 0 8 8"
+                            fill="none"
+                          >
+                            <path
+                              d="M4 1v6M1 4l3 3 3-3"
+                              stroke="currentColor"
+                              stroke-width="1.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            />
+                          </svg>
+                          −8%</span
+                        >
+                      </td>
+                      <td class="r">623</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <!-- /.trending-grid -->
+
+          <!-- 2×2 table grid -->
+          <div class="tables-grid">
+            <!-- Suchanfragen -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">Suchanfragen</span>
+                <span
+                  style="
+                    font-size: 11px;
+                    color: var(--muted);
+                    font-family: var(--mono);
+                  "
+                  >Top 10 · nach Klicks</span
+                >
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Suchanfrage</th>
+                      <th class="r">Klicks ↓</th>
+                      <th class="r">CTR</th>
+                      <th class="r">Pos.</th>
+                      <th style="width: 72px"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >50mm objektiv test</a
+                        >
+                      </td>
+                      <td class="r">340</td>
+                      <td class="r">8,1%</td>
+                      <td class="r">3,2</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 100%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >kamera gebraucht kaufen</a
+                        >
+                      </td>
+                      <td class="r">280</td>
+                      <td class="r">3,1%</td>
+                      <td class="r">6,8</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 82%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >portrait fotografie tipps</a
+                        >
+                      </td>
+                      <td class="r">195</td>
+                      <td class="r">3,8%</td>
+                      <td class="r">7,1</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 57%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >nikon d850 erfahrungen</a
+                        >
+                      </td>
+                      <td class="r">180</td>
+                      <td class="r">5,5%</td>
+                      <td class="r">4,9</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 53%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >canon ef 50mm f1.4</a
+                        >
+                      </td>
+                      <td class="r">165</td>
+                      <td class="r">3,4%</td>
+                      <td class="r">8,2</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 49%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >fotografie komposition</a
+                        >
+                      </td>
+                      <td class="r">158</td>
+                      <td class="r">3,8%</td>
+                      <td class="r">9,1</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 46%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >kamera einstellungen portrait</a
+                        >
+                      </td>
+                      <td class="r">142</td>
+                      <td class="r">3,7%</td>
+                      <td class="r">8,8</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 42%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >sigma 50mm art erfahrung</a
+                        >
+                      </td>
+                      <td class="r">128</td>
+                      <td class="r">6,1%</td>
+                      <td class="r">5,3</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 38%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >fotografie forum deutsch</a
+                        >
+                      </td>
+                      <td class="r">115</td>
+                      <td class="r">2,1%</td>
+                      <td class="r">12,4</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 34%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <a class="query-link" href="keyword-detail.html"
+                          >bokeh effekt kamera</a
+                        >
+                      </td>
+                      <td class="r">98</td>
+                      <td class="r">3,2%</td>
+                      <td class="r">11,2</td>
+                      <td>
+                        <div class="bar-track">
+                          <div class="bar-fill" style="width: 29%"></div>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Seiten -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">Seiten</span>
+                <span
+                  style="
+                    font-size: 11px;
+                    color: var(--muted);
+                    font-family: var(--mono);
+                  "
+                  >Top 5 · nach Klicks</span
+                >
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Seite</th>
+                      <th class="r">Klicks ↓</th>
+                      <th class="r">Impressions</th>
+                      <th class="r">CTR</th>
+                      <th class="r">Pos.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >50mm Objektiv Test-Sammlung</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >/forum/objektive/50mm-test-sammlung/</a
+                        >
+                      </td>
+                      <td class="r">1.842</td>
+                      <td class="r">28.400</td>
+                      <td class="r">6,5%</td>
+                      <td class="r">5,1</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Ratgeber Portraitfotografie</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >/ratgeber/portraitfotografie/</a
+                        >
+                      </td>
+                      <td class="r">1.230</td>
+                      <td class="r">22.100</td>
+                      <td class="r">5,6%</td>
+                      <td class="r">6,8</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title">Nikon Kamera-Forum</span>
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >/forum/kameras/nikon/</a
+                        >
+                      </td>
+                      <td class="r">890</td>
+                      <td class="r">19.300</td>
+                      <td class="r">4,6%</td>
+                      <td class="r">8,2</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Kameraeinstellungen richtig anpassen</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >/ratgeber/kameraeinstellungen/</a
+                        >
+                      </td>
+                      <td class="r">756</td>
+                      <td class="r">15.600</td>
+                      <td class="r">4,8%</td>
+                      <td class="r">7,4</td>
+                    </tr>
+                    <tr>
+                      <td class="page-thumb-cell">
+                        <span class="page-thumb-title"
+                          >Galerie – Unsere besten Fotos</span
+                        >
+                        <a class="page-thumb-url" href="page-detail.html"
+                          >/galerie/</a
+                        >
+                      </td>
+                      <td class="r">623</td>
+                      <td class="r">18.900</td>
+                      <td class="r">3,3%</td>
+                      <td class="r">11,2</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Länder -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">Länder</span>
+                <span
+                  style="
+                    font-size: 11px;
+                    color: var(--muted);
+                    font-family: var(--mono);
+                  "
+                  >Top 5 · nach Klicks</span
+                >
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Land</th>
+                      <th class="r">Klicks ↓</th>
+                      <th class="r">Impressions</th>
+                      <th class="r">CTR</th>
+                      <th class="r">Pos.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Deutschland</td>
+                      <td class="r">9.840</td>
+                      <td class="r">218.400</td>
+                      <td class="r">4,5%</td>
+                      <td class="r">16,2</td>
+                    </tr>
+                    <tr>
+                      <td>Österreich</td>
+                      <td class="r">1.230</td>
+                      <td class="r">29.100</td>
+                      <td class="r">4,2%</td>
+                      <td class="r">19,8</td>
+                    </tr>
+                    <tr>
+                      <td>Schweiz</td>
+                      <td class="r">890</td>
+                      <td class="r">22.400</td>
+                      <td class="r">4,0%</td>
+                      <td class="r">21,3</td>
+                    </tr>
+                    <tr>
+                      <td>USA</td>
+                      <td class="r">312</td>
+                      <td class="r">10.200</td>
+                      <td class="r">3,1%</td>
+                      <td class="r">28,4</td>
+                    </tr>
+                    <tr>
+                      <td>Frankreich</td>
+                      <td class="r">178</td>
+                      <td class="r">4.200</td>
+                      <td class="r">4,2%</td>
+                      <td class="r">24,1</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Geräte -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">Geräte</span>
+                <span
+                  style="
+                    font-size: 11px;
+                    color: var(--muted);
+                    font-family: var(--mono);
+                  "
+                  >Alle · nach Klicks</span
+                >
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Gerät</th>
+                      <th class="r">Klicks ↓</th>
+                      <th class="r">Impressions</th>
+                      <th class="r">CTR</th>
+                      <th class="r">Pos.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Mobile</td>
+                      <td class="r">7.420</td>
+                      <td class="r">168.300</td>
+                      <td class="r">4,4%</td>
+                      <td class="r">18,9</td>
+                    </tr>
+                    <tr>
+                      <td>Desktop</td>
+                      <td class="r">4.580</td>
+                      <td class="r">101.400</td>
+                      <td class="r">4,5%</td>
+                      <td class="r">17,1</td>
+                    </tr>
+                    <tr>
+                      <td>Tablet</td>
+                      <td class="r">450</td>
+                      <td class="r">14.600</td>
+                      <td class="r">3,1%</td>
+                      <td class="r">22,4</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <!-- /.tables-grid -->
         </div>
-      </div>
+        <!-- /.content -->
+      </main>
+    </div>
 
-      <!-- Trending Queries & Pages -->
-      <div class="trending-grid">
+    <script>
+      (function () {
+        "use strict";
 
-        <!-- Trending Queries -->
-        <div class="card" data-od-id="trending-queries">
-          <div class="card-hd" style="padding-bottom: 0; border-bottom: none;">
-            <span class="card-title">Suchanfragen mit Trend</span>
-            <a href="keyword-detail.html" class="more-link">Mehr anzeigen →</a>
-          </div>
-          <div class="mini-tabs" id="qt-tabs">
-            <button class="mini-tab active" onclick="switchTrendTab(this, 'qt-top')">Top</button>
-            <button class="mini-tab" onclick="switchTrendTab(this, 'qt-up')">Aufwärtstrend</button>
-            <button class="mini-tab" onclick="switchTrendTab(this, 'qt-down')">Abwärtstrend</button>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Suchanfrage</th>
-                  <th class="r">Trend</th>
-                  <th class="r">Klicks ↓</th>
-                </tr>
-              </thead>
-              <tbody id="qt-top">
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">50mm objektiv test</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +18%</span></td>
-                  <td class="r">340</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">kamera gebraucht kaufen</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +12%</span></td>
-                  <td class="r">280</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">portrait fotografie tipps</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +9%</span></td>
-                  <td class="r">195</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">nikon d850 erfahrungen</a></td>
-                  <td class="r"><span class="trend-icon trend-down"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1v6M1 4l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> −3%</span></td>
-                  <td class="r">180</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">sigma 50mm art erfahrung</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +22%</span></td>
-                  <td class="r">128</td>
-                </tr>
-              </tbody>
-              <tbody id="qt-up" style="display:none">
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">hochzeitsfotos jena</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +800%</span></td>
-                  <td class="r">9</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">kreuzgewölbe schöngleina hochzeit</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +200%</span></td>
-                  <td class="r">3</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">babybauch shooting thüringen</a></td>
-                  <td class="r"><span class="trend-new">Vorher 0</span></td>
-                  <td class="r">3</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">steinbruch jena fotoshooting</a></td>
-                  <td class="r"><span class="trend-new">Vorher 0</span></td>
-                  <td class="r">2</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">familienfotos jena umgebung</a></td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +150%</span></td>
-                  <td class="r">2</td>
-                </tr>
-              </tbody>
-              <tbody id="qt-down" style="display:none">
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">nikon d850 erfahrungen</a></td>
-                  <td class="r"><span class="trend-icon trend-down"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1v6M1 4l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> −50%</span></td>
-                  <td class="r">1</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">hochzeit 50 personen</a></td>
-                  <td class="r"><span class="trend-icon trend-down"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1v6M1 4l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> −30%</span></td>
-                  <td class="r">1</td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">fotografie forum deutsch</a></td>
-                  <td class="r"><span class="trend-icon trend-down"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1v6M1 4l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> −15%</span></td>
-                  <td class="r">115</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        // ─── SVG namespace helper ─────────────────────────────────────────────────
+        const NS = "http://www.w3.org/2000/svg";
 
-        <!-- Trending Pages -->
-        <div class="card" data-od-id="trending-pages">
-          <div class="card-hd" style="padding-bottom: 0; border-bottom: none;">
-            <span class="card-title">Seiten mit Trend</span>
-            <a href="page-detail.html" class="more-link">Mehr anzeigen →</a>
-          </div>
-          <div class="mini-tabs" id="pt-tabs">
-            <button class="mini-tab active" onclick="switchTrendTab(this, 'pt-top')">Top</button>
-            <button class="mini-tab" onclick="switchTrendTab(this, 'pt-up')">Aufwärtstrend</button>
-            <button class="mini-tab" onclick="switchTrendTab(this, 'pt-down')">Abwärtstrend</button>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Seite</th>
-                  <th class="r">Trend</th>
-                  <th class="r">Klicks ↓</th>
-                </tr>
-              </thead>
-              <tbody id="pt-top">
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Hochzeits- &amp; Familienfotografen aus Jena</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +75%</span></td>
-                  <td class="r">21</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Hochzeitslocations in Thüringen</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/hochzeitslocations/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +800%</span></td>
-                  <td class="r">9</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Babybauchooting Thüringen – Jena, Erfurt, Weimar</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/babybauch/</a>
-                  </td>
-                  <td class="r"><span class="trend-new">Vorher 0</span></td>
-                  <td class="r">3</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Hochzeit im Kreuzgewölbe Schöngleina</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/story/hochzeit-kreuzgewoelbe/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +200%</span></td>
-                  <td class="r">3</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Freie Trauung im Oberschloss Kranichfeld</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/story/kranichfeld-hohenfelden/</a>
-                  </td>
-                  <td class="r"><span class="trend-new">Vorher 0</span></td>
-                  <td class="r">3</td>
-                </tr>
-              </tbody>
-              <tbody id="pt-up" style="display:none">
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Hochzeitslocations in Thüringen</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/hochzeitslocations/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +800%</span></td>
-                  <td class="r">9</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Hochzeit im Kreuzgewölbe Schöngleina</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/story/hochzeit-kreuzgewoelbe/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-up"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 7V1M1 4l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> +200%</span></td>
-                  <td class="r">3</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Babybauchooting Thüringen</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/babybauch/</a>
-                  </td>
-                  <td class="r"><span class="trend-new">Vorher 0</span></td>
-                  <td class="r">3</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Freie Trauung im Oberschloss Kranichfeld</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/story/kranichfeld-hohenfelden/</a>
-                  </td>
-                  <td class="r"><span class="trend-new">Vorher 0</span></td>
-                  <td class="r">3</td>
-                </tr>
-              </tbody>
-              <tbody id="pt-down" style="display:none">
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Fotografie-Forum</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/forum/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-down"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1v6M1 4l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> −22%</span></td>
-                  <td class="r">312</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Galerie</span>
-                    <a class="page-thumb-url" href="page-detail.html">50mm-freunde.de/galerie/</a>
-                  </td>
-                  <td class="r"><span class="trend-icon trend-down"><svg width="8" height="8" viewBox="0 0 8 8" fill="none"><path d="M4 1v6M1 4l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> −8%</span></td>
-                  <td class="r">623</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        function svgEl(tag, attrs) {
+          const el = document.createElementNS(NS, tag);
+          if (attrs) {
+            Object.keys(attrs).forEach((k) => el.setAttribute(k, attrs[k]));
+          }
+          return el;
+        }
 
-      </div><!-- /.trending-grid -->
+        // ─── Data ─────────────────────────────────────────────────────────────────
+        const rawData = [
+          108, 115, 102, 118, 125, 113, 121, 109, 134, 128, 119, 142, 138, 125,
+          147, 132, 156, 144, 129, 161, 138, 153, 148, 165, 142, 158, 169, 152,
+          173, 161, 147, 178, 164, 155, 183, 171, 159, 188, 176, 163, 192, 180,
+          167, 196, 185, 172, 204, 190, 178, 208, 197, 183, 212, 200, 188, 218,
+          205, 193, 222, 209, 196, 226, 213, 201, 230, 217, 205, 234, 220, 208,
+          238, 224, 212, 242, 228, 215, 246, 232, 219, 250, 236, 223, 254, 240,
+          228, 258, 244, 231, 262, 248,
+        ];
 
-      <!-- 2×2 table grid -->
-      <div class="tables-grid">
+        const startDate = new Date(2025, 2, 1);
 
-        <!-- Suchanfragen -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">Suchanfragen</span>
-            <span style="font-size:11px;color:var(--muted);font-family:var(--mono);">Top 10 · nach Klicks</span>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Suchanfrage</th>
-                  <th class="r">Klicks ↓</th>
-                  <th class="r">CTR</th>
-                  <th class="r">Pos.</th>
-                  <th style="width:72px;"></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">50mm objektiv test</a></td>
-                  <td class="r">340</td>
-                  <td class="r">8,1%</td>
-                  <td class="r">3,2</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">kamera gebraucht kaufen</a></td>
-                  <td class="r">280</td>
-                  <td class="r">3,1%</td>
-                  <td class="r">6,8</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:82%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">portrait fotografie tipps</a></td>
-                  <td class="r">195</td>
-                  <td class="r">3,8%</td>
-                  <td class="r">7,1</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:57%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">nikon d850 erfahrungen</a></td>
-                  <td class="r">180</td>
-                  <td class="r">5,5%</td>
-                  <td class="r">4,9</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:53%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">canon ef 50mm f1.4</a></td>
-                  <td class="r">165</td>
-                  <td class="r">3,4%</td>
-                  <td class="r">8,2</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:49%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">fotografie komposition</a></td>
-                  <td class="r">158</td>
-                  <td class="r">3,8%</td>
-                  <td class="r">9,1</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:46%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">kamera einstellungen portrait</a></td>
-                  <td class="r">142</td>
-                  <td class="r">3,7%</td>
-                  <td class="r">8,8</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:42%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">sigma 50mm art erfahrung</a></td>
-                  <td class="r">128</td>
-                  <td class="r">6,1%</td>
-                  <td class="r">5,3</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:38%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">fotografie forum deutsch</a></td>
-                  <td class="r">115</td>
-                  <td class="r">2,1%</td>
-                  <td class="r">12,4</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:34%"></div></div></td>
-                </tr>
-                <tr>
-                  <td><a class="query-link" href="keyword-detail.html">bokeh effekt kamera</a></td>
-                  <td class="r">98</td>
-                  <td class="r">3,2%</td>
-                  <td class="r">11,2</td>
-                  <td><div class="bar-track"><div class="bar-fill" style="width:29%"></div></div></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        function getDateForIndex(i) {
+          const d = new Date(startDate);
+          d.setDate(d.getDate() + i);
+          return d;
+        }
 
-        <!-- Seiten -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">Seiten</span>
-            <span style="font-size:11px;color:var(--muted);font-family:var(--mono);">Top 5 · nach Klicks</span>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Seite</th>
-                  <th class="r">Klicks ↓</th>
-                  <th class="r">Impressions</th>
-                  <th class="r">CTR</th>
-                  <th class="r">Pos.</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">50mm Objektiv Test-Sammlung</span>
-                    <a class="page-thumb-url" href="page-detail.html">/forum/objektive/50mm-test-sammlung/</a>
-                  </td>
-                  <td class="r">1.842</td>
-                  <td class="r">28.400</td>
-                  <td class="r">6,5%</td>
-                  <td class="r">5,1</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Ratgeber Portraitfotografie</span>
-                    <a class="page-thumb-url" href="page-detail.html">/ratgeber/portraitfotografie/</a>
-                  </td>
-                  <td class="r">1.230</td>
-                  <td class="r">22.100</td>
-                  <td class="r">5,6%</td>
-                  <td class="r">6,8</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Nikon Kamera-Forum</span>
-                    <a class="page-thumb-url" href="page-detail.html">/forum/kameras/nikon/</a>
-                  </td>
-                  <td class="r">890</td>
-                  <td class="r">19.300</td>
-                  <td class="r">4,6%</td>
-                  <td class="r">8,2</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Kameraeinstellungen richtig anpassen</span>
-                    <a class="page-thumb-url" href="page-detail.html">/ratgeber/kameraeinstellungen/</a>
-                  </td>
-                  <td class="r">756</td>
-                  <td class="r">15.600</td>
-                  <td class="r">4,8%</td>
-                  <td class="r">7,4</td>
-                </tr>
-                <tr>
-                  <td class="page-thumb-cell">
-                    <span class="page-thumb-title">Galerie – Unsere besten Fotos</span>
-                    <a class="page-thumb-url" href="page-detail.html">/galerie/</a>
-                  </td>
-                  <td class="r">623</td>
-                  <td class="r">18.900</td>
-                  <td class="r">3,3%</td>
-                  <td class="r">11,2</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        function formatDate(d) {
+          const months = [
+            "Jan",
+            "Feb",
+            "Mrz",
+            "Apr",
+            "Mai",
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep",
+            "Okt",
+            "Nov",
+            "Dez",
+          ];
+          return (
+            d.getDate() + ". " + months[d.getMonth()] + " " + d.getFullYear()
+          );
+        }
 
-        <!-- Länder -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">Länder</span>
-            <span style="font-size:11px;color:var(--muted);font-family:var(--mono);">Top 5 · nach Klicks</span>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Land</th>
-                  <th class="r">Klicks ↓</th>
-                  <th class="r">Impressions</th>
-                  <th class="r">CTR</th>
-                  <th class="r">Pos.</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Deutschland</td>
-                  <td class="r">9.840</td>
-                  <td class="r">218.400</td>
-                  <td class="r">4,5%</td>
-                  <td class="r">16,2</td>
-                </tr>
-                <tr>
-                  <td>Österreich</td>
-                  <td class="r">1.230</td>
-                  <td class="r">29.100</td>
-                  <td class="r">4,2%</td>
-                  <td class="r">19,8</td>
-                </tr>
-                <tr>
-                  <td>Schweiz</td>
-                  <td class="r">890</td>
-                  <td class="r">22.400</td>
-                  <td class="r">4,0%</td>
-                  <td class="r">21,3</td>
-                </tr>
-                <tr>
-                  <td>USA</td>
-                  <td class="r">312</td>
-                  <td class="r">10.200</td>
-                  <td class="r">3,1%</td>
-                  <td class="r">28,4</td>
-                </tr>
-                <tr>
-                  <td>Frankreich</td>
-                  <td class="r">178</td>
-                  <td class="r">4.200</td>
-                  <td class="r">4,2%</td>
-                  <td class="r">24,1</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        const metricLabels = {
+          klicks: "Suchklicks",
+          impressions: "Impressions",
+          ctr: "Ø CTR",
+          position: "Ø Position",
+        };
 
-        <!-- Geräte -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">Geräte</span>
-            <span style="font-size:11px;color:var(--muted);font-family:var(--mono);">Alle · nach Klicks</span>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Gerät</th>
-                  <th class="r">Klicks ↓</th>
-                  <th class="r">Impressions</th>
-                  <th class="r">CTR</th>
-                  <th class="r">Pos.</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Mobile</td>
-                  <td class="r">7.420</td>
-                  <td class="r">168.300</td>
-                  <td class="r">4,4%</td>
-                  <td class="r">18,9</td>
-                </tr>
-                <tr>
-                  <td>Desktop</td>
-                  <td class="r">4.580</td>
-                  <td class="r">101.400</td>
-                  <td class="r">4,5%</td>
-                  <td class="r">17,1</td>
-                </tr>
-                <tr>
-                  <td>Tablet</td>
-                  <td class="r">450</td>
-                  <td class="r">14.600</td>
-                  <td class="r">3,1%</td>
-                  <td class="r">22,4</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        let currentColor = "#faff69";
+        let activeCrosshair = null;
 
-      </div><!-- /.tables-grid -->
+        // ─── Annotation state ─────────────────────────────────────────────────────
+        let annotMode = false;
+        let annotFormState = { dateIndex: -1, svgX: 0 };
+        let openAnnotId = null;
+        let annotations = [];
+        const ANNOT_KEY = "sc_annots_50mm";
 
-    </div><!-- /.content -->
-  </main>
-</div>
+        function getDefaultAnnotations() {
+          return [
+            {
+              id: 1,
+              dateIndex: 22,
+              title: "SEO: 50mm Objektiv Test-Seite",
+              scope: "page",
+              scopeValue: "/forum/objektive/50mm-test-sammlung/",
+              note: "Title, Meta-Description und H1 überarbeitet.",
+            },
+            {
+              id: 2,
+              dateIndex: 51,
+              title: "Content-Update: Portraitfotografie",
+              scope: "query",
+              scopeValue: "portrait fotografie tipps",
+              note: "Artikel um 800 Wörter erweitert, FAQ-Sektion hinzugefügt.",
+            },
+            {
+              id: 3,
+              dateIndex: 74,
+              title: "Neue Seite: Hochzeitslocations",
+              scope: "page",
+              scopeValue: "/hochzeitslocations/",
+              note: "Neue Seite mit 12 Thüringen-Locations live.",
+            },
+          ];
+        }
 
-<script>
-(function() {
-  'use strict';
+        function loadAnnotations() {
+          try {
+            var stored = localStorage.getItem(ANNOT_KEY);
+            annotations = stored ? JSON.parse(stored) : getDefaultAnnotations();
+          } catch (e) {
+            annotations = getDefaultAnnotations();
+          }
+        }
 
-  // ─── SVG namespace helper ─────────────────────────────────────────────────
-  const NS = 'http://www.w3.org/2000/svg';
+        function persistAnnotations() {
+          try {
+            localStorage.setItem(ANNOT_KEY, JSON.stringify(annotations));
+          } catch (e) {}
+        }
 
-  function svgEl(tag, attrs) {
-    const el = document.createElementNS(NS, tag);
-    if (attrs) {
-      Object.keys(attrs).forEach(k => el.setAttribute(k, attrs[k]));
-    }
-    return el;
-  }
+        // ─── Chart rendering ───────────────────────────────────────────────────────
+        function buildChart(color) {
+          const wrap = document.getElementById("chart-wrap");
+          const svg = document.getElementById("chart-svg");
 
-  // ─── Data ─────────────────────────────────────────────────────────────────
-  const rawData = [
-    108,115,102,118,125,113,121,109,134,128,
-    119,142,138,125,147,132,156,144,129,161,
-    138,153,148,165,142,158,169,152,173,161,
-    147,178,164,155,183,171,159,188,176,163,
-    192,180,167,196,185,172,204,190,178,208,
-    197,183,212,200,188,218,205,193,222,209,
-    196,226,213,201,230,217,205,234,220,208,
-    238,224,212,242,228,215,246,232,219,250,
-    236,223,254,240,228,258,244,231,262,248
-  ];
+          // Clear previous content
+          while (svg.firstChild) {
+            svg.removeChild(svg.firstChild);
+          }
 
-  const startDate = new Date(2025, 2, 1);
+          const W = wrap.clientWidth || 800;
+          const H = 260;
+          const padTop = 20,
+            padRight = 20,
+            padBottom = 60,
+            padLeft = 50;
+          const chartW = W - padLeft - padRight;
+          const chartH = H - padTop - padBottom;
+          const minVal = 0;
+          const maxVal = 300;
+          const yTicks = [0, 50, 100, 150, 200, 250];
+          const n = rawData.length;
 
-  function getDateForIndex(i) {
-    const d = new Date(startDate);
-    d.setDate(d.getDate() + i);
-    return d;
-  }
+          svg.setAttribute("width", W);
+          svg.setAttribute("height", H);
+          svg.setAttribute("viewBox", "0 0 " + W + " " + H);
 
-  function formatDate(d) {
-    const months = ['Jan','Feb','Mrz','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
-    return d.getDate() + '. ' + months[d.getMonth()] + ' ' + d.getFullYear();
-  }
+          const xScale = function (i) {
+            return padLeft + (i / (n - 1)) * chartW;
+          };
+          const yScale = function (v) {
+            return (
+              padTop + chartH - ((v - minVal) / (maxVal - minVal)) * chartH
+            );
+          };
 
-  const metricLabels = {
-    klicks: 'Suchklicks',
-    impressions: 'Impressions',
-    ctr: 'Ø CTR',
-    position: 'Ø Position'
-  };
+          // ── Defs (gradient + clip) ──
+          const defs = svgEl("defs");
 
-  let currentColor = '#faff69';
-  let activeCrosshair = null;
+          const grad = svgEl("linearGradient", {
+            id: "areaGrad",
+            x1: "0",
+            y1: "0",
+            x2: "0",
+            y2: "1",
+          });
+          const stop1 = svgEl("stop", {
+            offset: "0%",
+            "stop-color": color,
+            "stop-opacity": "0.15",
+          });
+          const stop2 = svgEl("stop", {
+            offset: "100%",
+            "stop-color": color,
+            "stop-opacity": "0",
+          });
+          grad.appendChild(stop1);
+          grad.appendChild(stop2);
 
-  // ─── Annotation state ─────────────────────────────────────────────────────
-  let annotMode = false;
-  let annotFormState = { dateIndex: -1, svgX: 0 };
-  let openAnnotId = null;
-  let annotations = [];
-  const ANNOT_KEY = 'sc_annots_50mm';
+          const clip = svgEl("clipPath", { id: "chartClip" });
+          const clipRect = svgEl("rect", {
+            x: padLeft,
+            y: padTop,
+            width: chartW,
+            height: chartH,
+          });
+          clip.appendChild(clipRect);
 
-  function getDefaultAnnotations() {
-    return [
-      { id: 1, dateIndex: 22, title: 'SEO: 50mm Objektiv Test-Seite', scope: 'page', scopeValue: '/forum/objektive/50mm-test-sammlung/', note: 'Title, Meta-Description und H1 überarbeitet.' },
-      { id: 2, dateIndex: 51, title: 'Content-Update: Portraitfotografie', scope: 'query', scopeValue: 'portrait fotografie tipps', note: 'Artikel um 800 Wörter erweitert, FAQ-Sektion hinzugefügt.' },
-      { id: 3, dateIndex: 74, title: 'Neue Seite: Hochzeitslocations', scope: 'page', scopeValue: '/hochzeitslocations/', note: 'Neue Seite mit 12 Thüringen-Locations live.' }
-    ];
-  }
+          defs.appendChild(grad);
+          defs.appendChild(clip);
+          svg.appendChild(defs);
 
-  function loadAnnotations() {
-    try {
-      var stored = localStorage.getItem(ANNOT_KEY);
-      annotations = stored ? JSON.parse(stored) : getDefaultAnnotations();
-    } catch(e) { annotations = getDefaultAnnotations(); }
-  }
+          // ── Gridlines + Y labels ──
+          yTicks.forEach(function (tick) {
+            const y = yScale(tick);
+            const line = svgEl("line", {
+              x1: padLeft,
+              y1: y,
+              x2: W - padRight,
+              y2: y,
+              stroke: "#343434",
+              "stroke-width": "1",
+            });
+            svg.appendChild(line);
 
-  function persistAnnotations() {
-    try { localStorage.setItem(ANNOT_KEY, JSON.stringify(annotations)); } catch(e) {}
-  }
+            const label = svgEl("text", {
+              x: padLeft - 8,
+              y: y + 4,
+              "text-anchor": "end",
+              "font-family": "Inconsolata, monospace",
+              "font-size": "11",
+              fill: "#a0a0a0",
+            });
+            label.textContent = tick.toString();
+            svg.appendChild(label);
+          });
 
-  // ─── Chart rendering ───────────────────────────────────────────────────────
-  function buildChart(color) {
-    const wrap = document.getElementById('chart-wrap');
-    const svg = document.getElementById('chart-svg');
+          // ── X axis month labels ──
+          const monthMarkers = [
+            { idx: 0, label: "Mär" },
+            { idx: 31, label: "Apr" },
+            { idx: 61, label: "Mai" },
+          ];
+          monthMarkers.forEach(function (m) {
+            if (m.idx < n) {
+              const x = xScale(m.idx);
+              const lbl = svgEl("text", {
+                x: x,
+                y: H - 10,
+                "text-anchor": "middle",
+                "font-family": "Inter, sans-serif",
+                "font-size": "11",
+                fill: "#a0a0a0",
+              });
+              lbl.textContent = m.label;
+              svg.appendChild(lbl);
+            }
+          });
 
-    // Clear previous content
-    while (svg.firstChild) {
-      svg.removeChild(svg.firstChild);
-    }
+          // ── Smooth path builder (cubic bezier) ──
+          function smoothPath(pts) {
+            if (pts.length < 2) return "";
+            var d = "M " + pts[0].x + " " + pts[0].y;
+            for (var i = 1; i < pts.length; i++) {
+              var prev = pts[i - 1];
+              var curr = pts[i];
+              var cpx = (prev.x + curr.x) / 2;
+              d +=
+                " C " +
+                cpx +
+                " " +
+                prev.y +
+                ", " +
+                cpx +
+                " " +
+                curr.y +
+                ", " +
+                curr.x +
+                " " +
+                curr.y;
+            }
+            return d;
+          }
 
-    const W = wrap.clientWidth || 800;
-    const H = 260;
-    const padTop = 20, padRight = 20, padBottom = 60, padLeft = 50;
-    const chartW = W - padLeft - padRight;
-    const chartH = H - padTop - padBottom;
-    const minVal = 0;
-    const maxVal = 300;
-    const yTicks = [0, 50, 100, 150, 200, 250];
-    const n = rawData.length;
+          const points = rawData.map(function (v, i) {
+            return { x: xScale(i), y: yScale(v) };
+          });
+          const linePath = smoothPath(points);
+          const firstPt = points[0];
+          const lastPt = points[points.length - 1];
+          const bottomY = yScale(0);
+          const areaPath =
+            linePath +
+            " L " +
+            lastPt.x +
+            " " +
+            bottomY +
+            " L " +
+            firstPt.x +
+            " " +
+            bottomY +
+            " Z";
 
-    svg.setAttribute('width', W);
-    svg.setAttribute('height', H);
-    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+          // ── Chart group (clipped) ──
+          const chartGroup = svgEl("g", { "clip-path": "url(#chartClip)" });
 
-    const xScale = function(i) { return padLeft + (i / (n - 1)) * chartW; };
-    const yScale = function(v) { return padTop + chartH - ((v - minVal) / (maxVal - minVal)) * chartH; };
+          const area = svgEl("path", {
+            d: areaPath,
+            fill: "url(#areaGrad)",
+          });
+          chartGroup.appendChild(area);
 
-    // ── Defs (gradient + clip) ──
-    const defs = svgEl('defs');
+          const line = svgEl("path", {
+            d: linePath,
+            fill: "none",
+            stroke: color,
+            "stroke-width": "2",
+            "stroke-linejoin": "round",
+          });
+          chartGroup.appendChild(line);
+          svg.appendChild(chartGroup);
 
-    const grad = svgEl('linearGradient', {
-      id: 'areaGrad', x1: '0', y1: '0', x2: '0', y2: '1'
-    });
-    const stop1 = svgEl('stop', { offset: '0%', 'stop-color': color, 'stop-opacity': '0.15' });
-    const stop2 = svgEl('stop', { offset: '100%', 'stop-color': color, 'stop-opacity': '0' });
-    grad.appendChild(stop1);
-    grad.appendChild(stop2);
+          // ── Crosshair ──
+          const crosshair = svgEl("line", {
+            id: "crosshair",
+            x1: "0",
+            y1: padTop,
+            x2: "0",
+            y2: padTop + chartH,
+            stroke: "#414141",
+            "stroke-width": "1",
+            "stroke-dasharray": "4 3",
+          });
+          crosshair.style.opacity = "0";
+          crosshair.style.pointerEvents = "none";
+          svg.appendChild(crosshair);
+          activeCrosshair = crosshair;
 
-    const clip = svgEl('clipPath', { id: 'chartClip' });
-    const clipRect = svgEl('rect', {
-      x: padLeft, y: padTop, width: chartW, height: chartH
-    });
-    clip.appendChild(clipRect);
+          // ── Hit area ──
+          const hitArea = svgEl("rect", {
+            x: padLeft,
+            y: padTop,
+            width: chartW,
+            height: chartH,
+            fill: "transparent",
+          });
+          hitArea.style.cursor = annotMode ? "cell" : "crosshair";
+          svg.appendChild(hitArea);
 
-    defs.appendChild(grad);
-    defs.appendChild(clip);
-    svg.appendChild(defs);
+          // ── Tooltip elements ──
+          const tooltip = document.getElementById("chart-tooltip");
+          const tooltipDate = document.getElementById("tooltip-date");
+          const tooltipVal = document.getElementById("tooltip-val");
 
-    // ── Gridlines + Y labels ──
-    yTicks.forEach(function(tick) {
-      const y = yScale(tick);
-      const line = svgEl('line', {
-        x1: padLeft, y1: y, x2: W - padRight, y2: y,
-        stroke: '#343434', 'stroke-width': '1'
-      });
-      svg.appendChild(line);
+          hitArea.addEventListener("mousemove", function (e) {
+            var rect = svg.getBoundingClientRect();
+            var mouseX = e.clientX - rect.left;
+            var relX = mouseX - padLeft;
+            var idx = Math.round((relX / chartW) * (n - 1));
+            var clampedIdx = Math.max(0, Math.min(n - 1, idx));
 
-      const label = svgEl('text', {
-        x: padLeft - 8, y: y + 4,
-        'text-anchor': 'end',
-        'font-family': 'Inconsolata, monospace',
-        'font-size': '11',
-        fill: '#a0a0a0'
-      });
-      label.textContent = tick.toString();
-      svg.appendChild(label);
-    });
+            var px = xScale(clampedIdx);
+            var py = yScale(rawData[clampedIdx]);
 
-    // ── X axis month labels ──
-    const monthMarkers = [
-      { idx: 0, label: 'Mär' },
-      { idx: 31, label: 'Apr' },
-      { idx: 61, label: 'Mai' }
-    ];
-    monthMarkers.forEach(function(m) {
-      if (m.idx < n) {
-        const x = xScale(m.idx);
-        const lbl = svgEl('text', {
-          x: x, y: H - 10,
-          'text-anchor': 'middle',
-          'font-family': 'Inter, sans-serif',
-          'font-size': '11',
-          fill: '#a0a0a0'
+            crosshair.setAttribute("x1", px);
+            crosshair.setAttribute("x2", px);
+            crosshair.style.opacity = "1";
+
+            tooltipDate.textContent = formatDate(getDateForIndex(clampedIdx));
+            tooltipVal.textContent =
+              rawData[clampedIdx].toLocaleString("de-DE");
+            tooltipVal.style.color = color;
+            tooltip.classList.add("visible");
+
+            var tipW = tooltip.offsetWidth || 130;
+            var tipH = tooltip.offsetHeight || 52;
+            var tipLeft = px + 12;
+            var tipTop = py - tipH / 2;
+
+            if (tipLeft + tipW > W - 10) {
+              tipLeft = px - tipW - 12;
+            }
+            if (tipTop < 0) {
+              tipTop = 4;
+            }
+            if (tipTop + tipH > H) {
+              tipTop = H - tipH - 4;
+            }
+
+            tooltip.style.left = tipLeft + "px";
+            tooltip.style.top = tipTop + "px";
+          });
+
+          hitArea.addEventListener("mouseleave", function () {
+            crosshair.style.opacity = "0";
+            tooltip.classList.remove("visible");
+          });
+
+          // ── Annotation mode: click to place ──
+          hitArea.addEventListener("click", function (e) {
+            if (!annotMode) return;
+            var svgRect2 = svg.getBoundingClientRect();
+            var relX = e.clientX - svgRect2.left - padLeft;
+            var idx = Math.max(
+              0,
+              Math.min(n - 1, Math.round((relX / chartW) * (n - 1))),
+            );
+            var px = xScale(idx);
+            var wrapEl = document.getElementById("chart-wrap");
+            var wrapRect2 = wrapEl.getBoundingClientRect();
+            openAnnotFormFn(
+              e.clientX - wrapRect2.left,
+              e.clientY - wrapRect2.top,
+              idx,
+              px,
+            );
+          });
+
+          // ── Render existing annotation markers ──
+          renderAnnotMarkers(svg, padTop, chartH, xScale, H, n);
+        }
+
+        // ─── Annotation marker rendering ─────────────────────────────────────────
+        function renderAnnotMarkers(svg, padTop, chartH, xScale, H, n) {
+          annotations.forEach(function (a, i) {
+            if (a.dateIndex < 0 || a.dateIndex >= n) return;
+            var cx = xScale(a.dateIndex);
+            var baseY = padTop + chartH;
+            var markerY = baseY + 24;
+            var r = 8;
+            var g = svgEl("g");
+            g.style.cursor = "pointer";
+
+            // Dashed stem from chart baseline to circle
+            g.appendChild(
+              svgEl("line", {
+                x1: String(cx),
+                y1: String(baseY + 2),
+                x2: String(cx),
+                y2: String(markerY - r - 1),
+                stroke: "#faff69",
+                "stroke-width": "1",
+                "stroke-dasharray": "2 2",
+                opacity: "0.4",
+              }),
+            );
+
+            // Circle
+            var circle = svgEl("circle", {
+              cx: String(cx),
+              cy: String(markerY),
+              r: String(r),
+              fill: "#faff69",
+            });
+            g.appendChild(circle);
+
+            // Number
+            var num = svgEl("text", {
+              x: String(cx),
+              y: String(markerY + 3.5),
+              "text-anchor": "middle",
+              "font-family": "Inter, sans-serif",
+              "font-size": "9",
+              "font-weight": "700",
+              fill: "#151515",
+              "pointer-events": "none",
+            });
+            num.textContent = String(i + 1);
+            g.appendChild(num);
+
+            g.addEventListener("mouseenter", function () {
+              circle.setAttribute("opacity", "0.75");
+            });
+            g.addEventListener("mouseleave", function () {
+              circle.removeAttribute("opacity");
+            });
+
+            (function (annot, markerNum, markerCX, markerCY) {
+              g.addEventListener("click", function (e) {
+                e.stopPropagation();
+                if (annotMode) return;
+                var wrapEl = document.getElementById("chart-wrap");
+                var wrapRect = wrapEl.getBoundingClientRect();
+                var svgRect = svg.getBoundingClientRect();
+                var popX = svgRect.left - wrapRect.left + markerCX;
+                var popY = svgRect.top - wrapRect.top + markerCY;
+                openAnnotPopoverFn(annot, markerNum, popX, popY);
+              });
+            })(a, i + 1, cx, markerY);
+
+            svg.appendChild(g);
+          });
+        }
+
+        // ─── Metric switching ──────────────────────────────────────────────────────
+        window.selectMetric = function (cell) {
+          document.querySelectorAll(".metric-cell").forEach(function (c) {
+            c.classList.remove("active");
+            c.style.borderBottomColor = "";
+          });
+          cell.classList.add("active");
+
+          var color = cell.getAttribute("data-color");
+          var metric = cell.getAttribute("data-metric");
+          currentColor = color;
+          cell.style.borderBottomColor = color;
+
+          var titleEl = document.getElementById("chart-title");
+          titleEl.textContent = metricLabels[metric] || "Suchklicks";
+
+          buildChart(color);
+        };
+
+        // ─── Trend tab switching ───────────────────────────────────────────────────
+        window.switchTrendTab = function (btn, tabId) {
+          var card = btn.closest(".card");
+          // Deactivate all tabs in this card
+          card.querySelectorAll(".mini-tab").forEach(function (t) {
+            t.classList.remove("active");
+          });
+          btn.classList.add("active");
+          // Determine prefix (qt- or pt-)
+          var prefix = tabId.substring(0, 3);
+          var suffixes = ["top", "up", "down"];
+          suffixes.forEach(function (s) {
+            var tbody = document.getElementById(prefix + s);
+            if (tbody) {
+              tbody.style.display = prefix + s === tabId ? "" : "none";
+            }
+          });
+        };
+
+        // ─── Annotation public API ───────────────────────────────────────────────
+
+        window.toggleAnnotMode = function () {
+          annotMode = !annotMode;
+          var btn = document.getElementById("annot-toggle-btn");
+          var hint = document.getElementById("annot-hint");
+          if (annotMode) {
+            btn.classList.add("active");
+            hint.classList.add("visible");
+            closeAnnotPopoverFn();
+          } else {
+            btn.classList.remove("active");
+            hint.classList.remove("visible");
+            closeAnnotFormFn();
+          }
+          buildChart(currentColor);
+        };
+
+        function openAnnotPopoverFn(annot, num, popX, popY) {
+          openAnnotId = annot.id;
+          document.getElementById("annot-pop-num").textContent = String(num);
+          document.getElementById("annot-pop-title").textContent = annot.title;
+          document.getElementById("annot-pop-date").textContent = formatDate(
+            getDateForIndex(annot.dateIndex),
+          );
+
+          var scopeEl = document.getElementById("annot-pop-scope");
+          if (annot.scope !== "allgemein" && annot.scopeValue) {
+            scopeEl.textContent =
+              (annot.scope === "page" ? "Seite: " : "Anfrage: ") +
+              annot.scopeValue;
+            scopeEl.style.display = "";
+          } else {
+            scopeEl.style.display = "none";
+          }
+
+          var noteEl = document.getElementById("annot-pop-note");
+          if (annot.note) {
+            noteEl.textContent = annot.note;
+            noteEl.style.display = "";
+          } else {
+            noteEl.style.display = "none";
+          }
+
+          var wrapEl = document.getElementById("chart-wrap");
+          var wrapW = wrapEl.clientWidth;
+          var wrapH = wrapEl.offsetHeight;
+          var popW = 240,
+            popH = 180;
+          var left = popX + 12,
+            top = popY - 60;
+          if (left + popW > wrapW - 8) {
+            left = popX - popW - 12;
+          }
+          if (left < 4) {
+            left = 4;
+          }
+          if (top < 4) {
+            top = 4;
+          }
+          if (top + popH > wrapH) {
+            top = wrapH - popH - 4;
+          }
+
+          var pop = document.getElementById("annot-popover");
+          pop.style.left = left + "px";
+          pop.style.top = top + "px";
+          pop.classList.add("visible");
+          closeAnnotFormFn();
+        }
+
+        function closeAnnotPopoverFn() {
+          var pop = document.getElementById("annot-popover");
+          if (pop) {
+            pop.classList.remove("visible");
+          }
+          openAnnotId = null;
+        }
+        window.closeAnnotPopover = closeAnnotPopoverFn;
+
+        function openAnnotFormFn(x, y, dateIndex, svgX) {
+          annotFormState = { dateIndex: dateIndex, svgX: svgX };
+          document.getElementById("annot-form-date-val").textContent =
+            formatDate(getDateForIndex(dateIndex));
+          var titleEl = document.getElementById("annot-title-inp");
+          titleEl.value = "";
+          document.getElementById("annot-note-inp").value = "";
+          var scopeSel = document.getElementById("annot-scope-sel");
+          scopeSel.value = "allgemein";
+          document.getElementById("annot-scope-val").value = "";
+          document
+            .getElementById("annot-scope-row")
+            .classList.remove("visible");
+
+          var wrapEl = document.getElementById("chart-wrap");
+          var wrapW = wrapEl.clientWidth;
+          var wrapH = wrapEl.offsetHeight;
+          var formW = 260,
+            formH = 264;
+          var left = x + 12,
+            top = y - 40;
+          if (left + formW > wrapW - 8) {
+            left = x - formW - 12;
+          }
+          if (left < 4) {
+            left = 4;
+          }
+          if (top < 4) {
+            top = 4;
+          }
+          if (top + formH > wrapH) {
+            top = wrapH - formH - 4;
+          }
+
+          var form = document.getElementById("annot-form");
+          form.style.left = left + "px";
+          form.style.top = top + "px";
+          form.classList.add("visible");
+          closeAnnotPopoverFn();
+          setTimeout(function () {
+            titleEl.focus();
+          }, 30);
+        }
+        window.openAnnotForm = openAnnotFormFn;
+
+        function closeAnnotFormFn() {
+          var form = document.getElementById("annot-form");
+          if (form) {
+            form.classList.remove("visible");
+          }
+        }
+        window.closeAnnotForm = closeAnnotFormFn;
+
+        window.onAnnotScopeChange = function (sel) {
+          var row = document.getElementById("annot-scope-row");
+          var lbl = document.getElementById("annot-scope-lbl");
+          if (sel.value === "allgemein") {
+            row.classList.remove("visible");
+          } else {
+            row.classList.add("visible");
+            lbl.textContent =
+              sel.value === "page" ? "Seite / Pfad" : "Suchanfrage";
+            document.getElementById("annot-scope-val").placeholder =
+              sel.value === "page" ? "/pfad/" : "keyword";
+          }
+        };
+
+        window.saveAnnotation = function () {
+          var title = document.getElementById("annot-title-inp").value.trim();
+          if (!title) {
+            document.getElementById("annot-title-inp").focus();
+            return;
+          }
+          var scope = document.getElementById("annot-scope-sel").value;
+          var scopeVal =
+            scope !== "allgemein"
+              ? document.getElementById("annot-scope-val").value.trim()
+              : "";
+          var note = document.getElementById("annot-note-inp").value.trim();
+          var maxId = annotations.reduce(function (m, a) {
+            return Math.max(m, a.id);
+          }, 0);
+          annotations.push({
+            id: maxId + 1,
+            dateIndex: annotFormState.dateIndex,
+            title: title,
+            scope: scope,
+            scopeValue: scopeVal,
+            note: note,
+          });
+          persistAnnotations();
+          closeAnnotFormFn();
+          buildChart(currentColor);
+        };
+
+        window.deleteAnnotation = function () {
+          if (openAnnotId === null) return;
+          annotations = annotations.filter(function (a) {
+            return a.id !== openAnnotId;
+          });
+          persistAnnotations();
+          openAnnotId = null;
+          closeAnnotPopoverFn();
+          buildChart(currentColor);
+        };
+
+        // ─── Init ──────────────────────────────────────────────────────────────────
+        function init() {
+          loadAnnotations();
+          buildChart(currentColor);
+        }
+
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", init);
+        } else {
+          init();
+        }
+
+        window.addEventListener("resize", function () {
+          buildChart(currentColor);
         });
-        lbl.textContent = m.label;
-        svg.appendChild(lbl);
-      }
-    });
-
-    // ── Smooth path builder (cubic bezier) ──
-    function smoothPath(pts) {
-      if (pts.length < 2) return '';
-      var d = 'M ' + pts[0].x + ' ' + pts[0].y;
-      for (var i = 1; i < pts.length; i++) {
-        var prev = pts[i - 1];
-        var curr = pts[i];
-        var cpx = (prev.x + curr.x) / 2;
-        d += ' C ' + cpx + ' ' + prev.y + ', ' + cpx + ' ' + curr.y + ', ' + curr.x + ' ' + curr.y;
-      }
-      return d;
-    }
-
-    const points = rawData.map(function(v, i) {
-      return { x: xScale(i), y: yScale(v) };
-    });
-    const linePath = smoothPath(points);
-    const firstPt = points[0];
-    const lastPt = points[points.length - 1];
-    const bottomY = yScale(0);
-    const areaPath = linePath + ' L ' + lastPt.x + ' ' + bottomY + ' L ' + firstPt.x + ' ' + bottomY + ' Z';
-
-    // ── Chart group (clipped) ──
-    const chartGroup = svgEl('g', { 'clip-path': 'url(#chartClip)' });
-
-    const area = svgEl('path', {
-      d: areaPath,
-      fill: 'url(#areaGrad)'
-    });
-    chartGroup.appendChild(area);
-
-    const line = svgEl('path', {
-      d: linePath,
-      fill: 'none',
-      stroke: color,
-      'stroke-width': '2',
-      'stroke-linejoin': 'round'
-    });
-    chartGroup.appendChild(line);
-    svg.appendChild(chartGroup);
-
-    // ── Crosshair ──
-    const crosshair = svgEl('line', {
-      id: 'crosshair',
-      x1: '0', y1: padTop, x2: '0', y2: padTop + chartH,
-      stroke: '#414141',
-      'stroke-width': '1',
-      'stroke-dasharray': '4 3'
-    });
-    crosshair.style.opacity = '0';
-    crosshair.style.pointerEvents = 'none';
-    svg.appendChild(crosshair);
-    activeCrosshair = crosshair;
-
-    // ── Hit area ──
-    const hitArea = svgEl('rect', {
-      x: padLeft, y: padTop,
-      width: chartW, height: chartH,
-      fill: 'transparent'
-    });
-    hitArea.style.cursor = annotMode ? 'cell' : 'crosshair';
-    svg.appendChild(hitArea);
-
-    // ── Tooltip elements ──
-    const tooltip = document.getElementById('chart-tooltip');
-    const tooltipDate = document.getElementById('tooltip-date');
-    const tooltipVal = document.getElementById('tooltip-val');
-
-    hitArea.addEventListener('mousemove', function(e) {
-      var rect = svg.getBoundingClientRect();
-      var mouseX = e.clientX - rect.left;
-      var relX = mouseX - padLeft;
-      var idx = Math.round((relX / chartW) * (n - 1));
-      var clampedIdx = Math.max(0, Math.min(n - 1, idx));
-
-      var px = xScale(clampedIdx);
-      var py = yScale(rawData[clampedIdx]);
-
-      crosshair.setAttribute('x1', px);
-      crosshair.setAttribute('x2', px);
-      crosshair.style.opacity = '1';
-
-      tooltipDate.textContent = formatDate(getDateForIndex(clampedIdx));
-      tooltipVal.textContent = rawData[clampedIdx].toLocaleString('de-DE');
-      tooltipVal.style.color = color;
-      tooltip.classList.add('visible');
-
-      var tipW = tooltip.offsetWidth || 130;
-      var tipH = tooltip.offsetHeight || 52;
-      var tipLeft = px + 12;
-      var tipTop = py - tipH / 2;
-
-      if (tipLeft + tipW > W - 10) { tipLeft = px - tipW - 12; }
-      if (tipTop < 0) { tipTop = 4; }
-      if (tipTop + tipH > H) { tipTop = H - tipH - 4; }
-
-      tooltip.style.left = tipLeft + 'px';
-      tooltip.style.top = tipTop + 'px';
-    });
-
-    hitArea.addEventListener('mouseleave', function() {
-      crosshair.style.opacity = '0';
-      tooltip.classList.remove('visible');
-    });
-
-    // ── Annotation mode: click to place ──
-    hitArea.addEventListener('click', function(e) {
-      if (!annotMode) return;
-      var svgRect2 = svg.getBoundingClientRect();
-      var relX = e.clientX - svgRect2.left - padLeft;
-      var idx = Math.max(0, Math.min(n - 1, Math.round((relX / chartW) * (n - 1))));
-      var px = xScale(idx);
-      var wrapEl = document.getElementById('chart-wrap');
-      var wrapRect2 = wrapEl.getBoundingClientRect();
-      openAnnotFormFn(e.clientX - wrapRect2.left, e.clientY - wrapRect2.top, idx, px);
-    });
-
-    // ── Render existing annotation markers ──
-    renderAnnotMarkers(svg, padTop, chartH, xScale, H, n);
-  }
-
-  // ─── Annotation marker rendering ─────────────────────────────────────────
-  function renderAnnotMarkers(svg, padTop, chartH, xScale, H, n) {
-    annotations.forEach(function(a, i) {
-      if (a.dateIndex < 0 || a.dateIndex >= n) return;
-      var cx = xScale(a.dateIndex);
-      var baseY = padTop + chartH;
-      var markerY = baseY + 24;
-      var r = 8;
-      var g = svgEl('g');
-      g.style.cursor = 'pointer';
-
-      // Dashed stem from chart baseline to circle
-      g.appendChild(svgEl('line', {
-        x1: String(cx), y1: String(baseY + 2),
-        x2: String(cx), y2: String(markerY - r - 1),
-        stroke: '#faff69', 'stroke-width': '1',
-        'stroke-dasharray': '2 2', opacity: '0.4'
-      }));
-
-      // Circle
-      var circle = svgEl('circle', {
-        cx: String(cx), cy: String(markerY), r: String(r), fill: '#faff69'
-      });
-      g.appendChild(circle);
-
-      // Number
-      var num = svgEl('text', {
-        x: String(cx), y: String(markerY + 3.5),
-        'text-anchor': 'middle',
-        'font-family': 'Inter, sans-serif',
-        'font-size': '9', 'font-weight': '700',
-        fill: '#151515', 'pointer-events': 'none'
-      });
-      num.textContent = String(i + 1);
-      g.appendChild(num);
-
-      g.addEventListener('mouseenter', function() { circle.setAttribute('opacity', '0.75'); });
-      g.addEventListener('mouseleave', function() { circle.removeAttribute('opacity'); });
-
-      (function(annot, markerNum, markerCX, markerCY) {
-        g.addEventListener('click', function(e) {
-          e.stopPropagation();
-          if (annotMode) return;
-          var wrapEl = document.getElementById('chart-wrap');
-          var wrapRect = wrapEl.getBoundingClientRect();
-          var svgRect = svg.getBoundingClientRect();
-          var popX = svgRect.left - wrapRect.left + markerCX;
-          var popY = svgRect.top - wrapRect.top + markerCY;
-          openAnnotPopoverFn(annot, markerNum, popX, popY);
-        });
-      }(a, i + 1, cx, markerY));
-
-      svg.appendChild(g);
-    });
-  }
-
-  // ─── Metric switching ──────────────────────────────────────────────────────
-  window.selectMetric = function(cell) {
-    document.querySelectorAll('.metric-cell').forEach(function(c) {
-      c.classList.remove('active');
-      c.style.borderBottomColor = '';
-    });
-    cell.classList.add('active');
-
-    var color = cell.getAttribute('data-color');
-    var metric = cell.getAttribute('data-metric');
-    currentColor = color;
-    cell.style.borderBottomColor = color;
-
-    var titleEl = document.getElementById('chart-title');
-    titleEl.textContent = metricLabels[metric] || 'Suchklicks';
-
-    buildChart(color);
-  };
-
-  // ─── Trend tab switching ───────────────────────────────────────────────────
-  window.switchTrendTab = function(btn, tabId) {
-    var card = btn.closest('.card');
-    // Deactivate all tabs in this card
-    card.querySelectorAll('.mini-tab').forEach(function(t) { t.classList.remove('active'); });
-    btn.classList.add('active');
-    // Determine prefix (qt- or pt-)
-    var prefix = tabId.substring(0, 3);
-    var suffixes = ['top', 'up', 'down'];
-    suffixes.forEach(function(s) {
-      var tbody = document.getElementById(prefix + s);
-      if (tbody) { tbody.style.display = (prefix + s === tabId) ? '' : 'none'; }
-    });
-  };
-
-  // ─── Annotation public API ───────────────────────────────────────────────
-
-  window.toggleAnnotMode = function() {
-    annotMode = !annotMode;
-    var btn = document.getElementById('annot-toggle-btn');
-    var hint = document.getElementById('annot-hint');
-    if (annotMode) {
-      btn.classList.add('active');
-      hint.classList.add('visible');
-      closeAnnotPopoverFn();
-    } else {
-      btn.classList.remove('active');
-      hint.classList.remove('visible');
-      closeAnnotFormFn();
-    }
-    buildChart(currentColor);
-  };
-
-  function openAnnotPopoverFn(annot, num, popX, popY) {
-    openAnnotId = annot.id;
-    document.getElementById('annot-pop-num').textContent = String(num);
-    document.getElementById('annot-pop-title').textContent = annot.title;
-    document.getElementById('annot-pop-date').textContent = formatDate(getDateForIndex(annot.dateIndex));
-
-    var scopeEl = document.getElementById('annot-pop-scope');
-    if (annot.scope !== 'allgemein' && annot.scopeValue) {
-      scopeEl.textContent = (annot.scope === 'page' ? 'Seite: ' : 'Anfrage: ') + annot.scopeValue;
-      scopeEl.style.display = '';
-    } else { scopeEl.style.display = 'none'; }
-
-    var noteEl = document.getElementById('annot-pop-note');
-    if (annot.note) { noteEl.textContent = annot.note; noteEl.style.display = ''; }
-    else { noteEl.style.display = 'none'; }
-
-    var wrapEl = document.getElementById('chart-wrap');
-    var wrapW = wrapEl.clientWidth;
-    var wrapH = wrapEl.offsetHeight;
-    var popW = 240, popH = 180;
-    var left = popX + 12, top = popY - 60;
-    if (left + popW > wrapW - 8) { left = popX - popW - 12; }
-    if (left < 4) { left = 4; }
-    if (top < 4) { top = 4; }
-    if (top + popH > wrapH) { top = wrapH - popH - 4; }
-
-    var pop = document.getElementById('annot-popover');
-    pop.style.left = left + 'px';
-    pop.style.top = top + 'px';
-    pop.classList.add('visible');
-    closeAnnotFormFn();
-  }
-
-  function closeAnnotPopoverFn() {
-    var pop = document.getElementById('annot-popover');
-    if (pop) { pop.classList.remove('visible'); }
-    openAnnotId = null;
-  }
-  window.closeAnnotPopover = closeAnnotPopoverFn;
-
-  function openAnnotFormFn(x, y, dateIndex, svgX) {
-    annotFormState = { dateIndex: dateIndex, svgX: svgX };
-    document.getElementById('annot-form-date-val').textContent = formatDate(getDateForIndex(dateIndex));
-    var titleEl = document.getElementById('annot-title-inp');
-    titleEl.value = '';
-    document.getElementById('annot-note-inp').value = '';
-    var scopeSel = document.getElementById('annot-scope-sel');
-    scopeSel.value = 'allgemein';
-    document.getElementById('annot-scope-val').value = '';
-    document.getElementById('annot-scope-row').classList.remove('visible');
-
-    var wrapEl = document.getElementById('chart-wrap');
-    var wrapW = wrapEl.clientWidth;
-    var wrapH = wrapEl.offsetHeight;
-    var formW = 260, formH = 264;
-    var left = x + 12, top = y - 40;
-    if (left + formW > wrapW - 8) { left = x - formW - 12; }
-    if (left < 4) { left = 4; }
-    if (top < 4) { top = 4; }
-    if (top + formH > wrapH) { top = wrapH - formH - 4; }
-
-    var form = document.getElementById('annot-form');
-    form.style.left = left + 'px';
-    form.style.top = top + 'px';
-    form.classList.add('visible');
-    closeAnnotPopoverFn();
-    setTimeout(function() { titleEl.focus(); }, 30);
-  }
-  window.openAnnotForm = openAnnotFormFn;
-
-  function closeAnnotFormFn() {
-    var form = document.getElementById('annot-form');
-    if (form) { form.classList.remove('visible'); }
-  }
-  window.closeAnnotForm = closeAnnotFormFn;
-
-  window.onAnnotScopeChange = function(sel) {
-    var row = document.getElementById('annot-scope-row');
-    var lbl = document.getElementById('annot-scope-lbl');
-    if (sel.value === 'allgemein') {
-      row.classList.remove('visible');
-    } else {
-      row.classList.add('visible');
-      lbl.textContent = sel.value === 'page' ? 'Seite / Pfad' : 'Suchanfrage';
-      document.getElementById('annot-scope-val').placeholder = sel.value === 'page' ? '/pfad/' : 'keyword';
-    }
-  };
-
-  window.saveAnnotation = function() {
-    var title = document.getElementById('annot-title-inp').value.trim();
-    if (!title) { document.getElementById('annot-title-inp').focus(); return; }
-    var scope = document.getElementById('annot-scope-sel').value;
-    var scopeVal = scope !== 'allgemein' ? document.getElementById('annot-scope-val').value.trim() : '';
-    var note = document.getElementById('annot-note-inp').value.trim();
-    var maxId = annotations.reduce(function(m, a) { return Math.max(m, a.id); }, 0);
-    annotations.push({ id: maxId + 1, dateIndex: annotFormState.dateIndex, title: title, scope: scope, scopeValue: scopeVal, note: note });
-    persistAnnotations();
-    closeAnnotFormFn();
-    buildChart(currentColor);
-  };
-
-  window.deleteAnnotation = function() {
-    if (openAnnotId === null) return;
-    annotations = annotations.filter(function(a) { return a.id !== openAnnotId; });
-    persistAnnotations();
-    openAnnotId = null;
-    closeAnnotPopoverFn();
-    buildChart(currentColor);
-  };
-
-  // ─── Init ──────────────────────────────────────────────────────────────────
-  function init() {
-    loadAnnotations();
-    buildChart(currentColor);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
-
-  window.addEventListener('resize', function() {
-    buildChart(currentColor);
-  });
-
-}());
-</script>
-</body>
+      })();
+    </script>
+  </body>
 </html>

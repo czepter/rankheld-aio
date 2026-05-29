@@ -1,12 +1,13 @@
 # ADR-006: Event hypertables for time-travel on observation streams
 
 ## Status
+
 Accepted (2026-05-28)
 
 ## Context
 
-- ADR-002 establishes bitemporal derivations (T2) for *computed* state with time-travel
-- But several *observed* streams in v2 are current-state-only as initially designed:
+- ADR-002 establishes bitemporal derivations (T2) for _computed_ state with time-travel
+- But several _observed_ streams in v2 are current-state-only as initially designed:
   - `pages.statusCode`, `pages.redirectChain` overwrite on every status check — history erased
   - `sitemaps.fetchStatus`, `sitemaps.urlCount` overwrite on every fetch
   - Result: questions like "when did URL X start returning 404", "which URLs disappeared from this sitemap last month" become unanswerable
@@ -25,23 +26,28 @@ Accepted (2026-05-28)
 ## Consequences
 
 ### Accepted
+
 - Full audit trail of page/sitemap observation history
 - Killer SEO query: "URLs that disappeared from our sitemap in the last 30 days" becomes a one-line WHERE clause
 - Storage overhead is small relative to GSC T1 (status checks fire ~monthly per page)
 
 ### Forfeited
+
 - Dual-write coordination: both writes must succeed atomically
 - A small per-write overhead (~one extra INSERT per status check)
 
 ### Mitigations
+
 - Dual-write is wrapped in a single transaction in the worker code path; failure of either rolls back both
 - Index pattern (project_id, page_id, captured_at DESC) keeps "latest event" lookups fast even before compression
 
 ## Alternatives Considered
+
 - **Postgres triggers writing change-log tables**: More implicit, harder to test, fights against Drizzle's mental model. Rejected.
 - **JSONB history column on `pages`**: Unbounded row growth, hard to query, no compression benefit. Rejected.
 - **Skip entirely**: Loses audit capability that is genuinely useful for SEO analysis. Rejected.
 
 ## Related
+
 - [ADR-002](./ADR-002-bitemporal-t2-over-caggs.md) — bitemporal pattern for computed derivations
 - [../../superpowers/specs/2026-05-28-data-model-design.md](../../superpowers/specs/2026-05-28-data-model-design.md) — event hypertable schemas

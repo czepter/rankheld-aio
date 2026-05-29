@@ -1,6 +1,7 @@
 # ADR-001: TimescaleDB, not ClickHouse
 
 ## Status
+
 Accepted (2026-05-28)
 
 ## Context
@@ -21,25 +22,30 @@ Accepted (2026-05-28)
 ## Consequences
 
 ### Accepted
+
 - 10–20× scan speedup over plain Postgres for time-range queries (less than ClickHouse's projected 20× but sufficient)
 - 10–20× space reduction via columnar compression after compress_after policy fires
 - One database stack: Drizzle ORM, same migrations, same Node driver, same operator skill set
 
 ### Forfeited
+
 - ClickHouse's full columnar speed for very large cross-tenant aggregations
 - The "dedicated analytical DB" architecture split that lets OLTP and OLAP scale independently
 
 ### Mitigations
+
 - T2 bitemporal pre-derivations land hot aggregates in Postgres ahead of read time (see ADR-002)
 - T3 Redis cache absorbs dashboard read latency (see ADR-005)
 - ClickHouse escape hatch documented in the rollout doc — invoked only if observed scan times exceed SLOs at production scale
 
 ## Alternatives Considered
+
 - **Plain Postgres**: v1 proved this hits a ceiling at the target scale. Rejected.
 - **ClickHouse**: 6–8 weeks of migration work, second stack to operate, Drizzle ORM has no first-class support. Rejected for v1; remains an escape hatch.
 - **DuckDB**: Embedded analytical engine, not suited for multi-tenant OLTP+OLAP at this scale. Rejected.
 
 ## Related
+
 - [ADR-002](./ADR-002-bitemporal-t2-over-caggs.md) — bitemporal derivation pattern that compensates for Timescale's lack of ClickHouse-tier scan speed
 - [../overview.md](../overview.md) — 3-tier persistence model
 - [../../superpowers/specs/2026-05-28-data-model-design.md](../../superpowers/specs/2026-05-28-data-model-design.md) — table list

@@ -8,14 +8,16 @@ export const emailStrings = {
   de: {
     common: {
       hi: "Hallo {name}",
-      ignoreIfNotYou: "Falls du das nicht warst, kannst du diese E-Mail ignorieren.",
+      ignoreIfNotYou:
+        "Falls du das nicht warst, kannst du diese E-Mail ignorieren.",
       regards: "Viele Grüße",
       teamSignoff: "Dein Team",
     },
     verifyEmail: {
       subject: "Bitte bestätige deine E-Mail-Adresse",
       heading: "E-Mail bestätigen",
-      intro: "Klicke auf den Button unten, um deine E-Mail-Adresse zu bestätigen.",
+      intro:
+        "Klicke auf den Button unten, um deine E-Mail-Adresse zu bestätigen.",
       cta: "E-Mail bestätigen",
       expires: "Dieser Link läuft in {hours} Stunden ab.",
     },
@@ -81,7 +83,5 @@ export const emailStrings = {
 } satisfies Record<EmailLocale, Record<string, Record<string, string>>>;
 
 export function fmt(template: string, vars: Record<string, string | number>) {
-  return template.replace(/\{(\w+)\}/g, (_, k) =>
-    String(vars[k] ?? `{${k}}`),
-  );
+  return template.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`));
 }

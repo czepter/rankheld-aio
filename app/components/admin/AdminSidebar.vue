@@ -30,7 +30,9 @@ const isActive = (to: string, exact?: boolean) =>
   <aside
     class="w-56 shrink-0 border-r bg-card/40 backdrop-blur-sm py-6 flex flex-col gap-1 sticky top-0 self-start"
   >
-    <p class="px-4 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+    <p
+      class="px-4 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+    >
       {{ $t("admin.nav.heading") }}
     </p>
     <nav class="flex flex-col gap-0.5 px-2">

@@ -74,8 +74,7 @@ export default {
       submit: "Create account",
       verifySent:
         "We sent you a verification email. Click the link to activate your account.",
-      checkInbox:
-        "Check your inbox (and spam folder) for an email from us.",
+      checkInbox: "Check your inbox (and spam folder) for an email from us.",
       haveAccount: "Already have an account?",
       signIn: "Sign in",
     },
@@ -93,11 +92,9 @@ export default {
       title: "Forgot password",
       description: "Reset your password",
       heading: "Forgot your password?",
-      subheading:
-        "Enter your email and we'll send you a reset link.",
+      subheading: "Enter your email and we'll send you a reset link.",
       submit: "Send reset link",
-      sent:
-        "If an account exists for that email, a reset link is on its way.",
+      sent: "If an account exists for that email, a reset link is on its way.",
       backToLogin: "Back to sign in",
     },
     resetPassword: {
@@ -118,8 +115,7 @@ export default {
     saveChanges: "Save changes",
     profileSaved: "Profile saved",
     updateFailed: "Update failed",
-    emailChangeSent:
-      "We sent a confirmation link to the new address.",
+    emailChangeSent: "We sent a confirmation link to the new address.",
     emailChangeFailed: "Email change failed",
     passwordChanged: "Password changed",
     passwordChangeFailed: "Password change failed",
@@ -129,15 +125,13 @@ export default {
     },
     email: {
       heading: "Email address",
-      subheading:
-        "You'll need to confirm the change at the new address.",
+      subheading: "You'll need to confirm the change at the new address.",
       newEmail: "New email",
       submit: "Send confirmation",
     },
     password: {
       heading: "Password",
-      subheading:
-        "Changing your password signs out all other sessions.",
+      subheading: "Changing your password signs out all other sessions.",
       current: "Current password",
       submit: "Update password",
     },
@@ -189,8 +183,7 @@ export default {
       banFailed: "Ban failed",
       deleted: "User deleted",
       deleteFailed: "Delete failed",
-      confirmDelete:
-        "Delete this user permanently? This cannot be undone.",
+      confirmDelete: "Delete this user permanently? This cannot be undone.",
       save: "Save",
       profile: {
         heading: "Profile",

@@ -3,6 +3,7 @@
 This document is the entry point for understanding the v2 backend architecture: Google Search Console sync, Core Web Vitals measurement via self-hosted Browserless, and the data persistence and caching layers that support fast dashboards at scale.
 
 The architecture is organized as:
+
 1. **Vision** — what's in scope, what's out
 2. **Capability matrix** — which features require which data sources
 3. **Runtime topology** — the 5 docker-compose services
@@ -16,6 +17,7 @@ For detailed decisions on architecture, consult the ADRs in `./decisions/`. For 
 ## Vision and non-goals
 
 **In scope (v2):**
+
 - Per-user GSC OAuth and full 7-detail-level data sync (property×date with all combinations of query/page/country)
 - Page discovery from GSC + sitemap with redirect-chain resolution and adaptive rendering detection
 - Self-hosted Browserless for Lighthouse runs (CWV + Performance/Accessibility/Best-Practices/SEO scores) on all 2xx pages, monthly + on first identification
@@ -25,6 +27,7 @@ For detailed decisions on architecture, consult the ADRs in `./decisions/`. For 
 - i18n (de/en), self-hostable, OSS-only dependencies
 
 **Out of scope (v2):**
+
 - Third-party rank tracking (Dataforseo, etc.)
 - SERP scraping in P1
 - Multi-tenant RBAC beyond user/admin
@@ -32,14 +35,14 @@ For detailed decisions on architecture, consult the ADRs in `./decisions/`. For 
 
 ## Capability matrix
 
-| Capability | Requires GSC | Requires sitemap | Requires CWV | Notes |
-|---|---|---|---|---|
-| Top queries dashboard | yes | no | no | needs project_gsc_property |
-| Top pages dashboard | yes (or sitemap-only project) | optional | no | sitemap-only projects show pages but no click data |
-| Page list + per-page detail | optional | optional | optional | pages discoverable from any source |
-| CWV per page | no | optional (or GSC) | yes | needs at least one of GSC/sitemap to populate `pages` |
-| Sitemap audit (URL membership over time) | no | yes | no | sitemap-only project supported |
-| GSC vs CWV correlation views | yes | optional | yes | requires both data sources |
+| Capability                               | Requires GSC                  | Requires sitemap  | Requires CWV | Notes                                                 |
+| ---------------------------------------- | ----------------------------- | ----------------- | ------------ | ----------------------------------------------------- |
+| Top queries dashboard                    | yes                           | no                | no           | needs project_gsc_property                            |
+| Top pages dashboard                      | yes (or sitemap-only project) | optional          | no           | sitemap-only projects show pages but no click data    |
+| Page list + per-page detail              | optional                      | optional          | optional     | pages discoverable from any source                    |
+| CWV per page                             | no                            | optional (or GSC) | yes          | needs at least one of GSC/sitemap to populate `pages` |
+| Sitemap audit (URL membership over time) | no                            | yes               | no           | sitemap-only project supported                        |
+| GSC vs CWV correlation views             | yes                           | optional          | yes          | requires both data sources                            |
 
 Reflects the "projects independent from GSC properties" decision — a project can run with sitemap+CWV only, GSC-only, or both.
 
@@ -79,6 +82,7 @@ Reflects the "projects independent from GSC properties" decision — a project c
 ```
 
 **5 docker-compose services:**
+
 1. **app** — Nuxt 4 (Vue 3 + TypeScript), Nitro server, API endpoints, SSE event stream
 2. **workers** — Same image as `app`, different CMD: boots BullMQ queue runners for long-running jobs
 3. **postgres** — `timescale/timescaledb:latest-pg16`, drop-in Postgres with time-series extensions
@@ -89,22 +93,25 @@ Plus **mailpit** (dev-only, already in compose).
 
 ## The 3-tier persistence model
 
-| Tier | Storage | Lifetime | Role | Examples |
-|---|---|---|---|---|
-| **T1 (Raw)** | TimescaleDB hypertables, append/upsert | Forever (with compression) | Raw facts as fetched from sources | `gsc_daily_*` (7 tables), `cwv_runs`, `page_state_events`, `sitemap_*_events` |
-| **T2 (Derived)** | TimescaleDB hypertables, append-only | Forever (history preserved) | Bitemporal derived state with `validForDate` + `calculatedAt` | `project_snapshots`, `query_snapshots`, `page_snapshots`, `query_volatilities` |
-| **T3 (Cache)** | Redis (in-memory, TTL) | 5 min–7 days | Hot-path dashboard reads + idempotency + queue + events | `project:{cuid}:overview`, `bull:*`, `sync:*`, `events:*` |
+| Tier             | Storage                                | Lifetime                    | Role                                                          | Examples                                                                       |
+| ---------------- | -------------------------------------- | --------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **T1 (Raw)**     | TimescaleDB hypertables, append/upsert | Forever (with compression)  | Raw facts as fetched from sources                             | `gsc_daily_*` (7 tables), `cwv_runs`, `page_state_events`, `sitemap_*_events`  |
+| **T2 (Derived)** | TimescaleDB hypertables, append-only   | Forever (history preserved) | Bitemporal derived state with `validForDate` + `calculatedAt` | `project_snapshots`, `query_snapshots`, `page_snapshots`, `query_volatilities` |
+| **T3 (Cache)**   | Redis (in-memory, TTL)                 | 5 min–7 days                | Hot-path dashboard reads + idempotency + queue + events       | `project:{cuid}:overview`, `bull:*`, `sync:*`, `events:*`                      |
 
 **Query trace example:** Render dashboard for project X:
+
 1. API endpoint checks `project:{cuid}:overview` in Redis (T3)
 2. Cache hit → return cached KPIs (5ms)
 3. Cache miss → query T2 `project_snapshots` for latest snapshot (500ms), SET cache, return
 
 **Time-travel query example:** What was the dashboard on 2026-04-01?
+
 - Read T2 with `SELECT * FROM project_snapshots WHERE project_id = X AND valid_for_date = '2026-04-01' AND calculated_at <= '2026-04-02 00:00:00' ORDER BY calculated_at DESC LIMIT 1`
 - Returns the snapshot as it was calculated on or before that date
 
 **Compression strategy:**
+
 - T1 and T2 hypertables compress after 30–90 days (configurable per table)
 - `compress_segmentby = 'project_gsc_property_id'` ensures per-tenant scans stay fast after compression
 
@@ -120,11 +127,15 @@ See [ADR-001](./decisions/ADR-001-timescaledb-not-clickhouse.md), [ADR-002](./de
 - **CUID generation:** `@paralleldrive/cuid2`
 
 Example Drizzle helper:
+
 ```ts
 export const idColumns = {
-  id: bigserial('id', { mode: 'number' }).primaryKey(),
-  cuid: text('cuid').notNull().unique().$defaultFn(() => createId()),
-}
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  cuid: text("cuid")
+    .notNull()
+    .unique()
+    .$defaultFn(() => createId()),
+};
 ```
 
 ## Cross-cutting concerns
@@ -136,6 +147,7 @@ export const idColumns = {
 **Observability:** Structured logging on all worker steps; planned metrics `sse_connections_active`, `events_published_total`, queue depth, GSC quota usage
 
 **Failure modes:**
+
 - Redis down → cache miss falls through to T2 (slower but correct)
 - Browserless down → status-check jobs retry
 - GSC quota exhausted → backoff + alert
@@ -155,6 +167,7 @@ Five phases — see [rollout.md](./rollout.md) for details:
 ## Related documents
 
 ### Architecture Decision Records (`./decisions/`)
+
 - [ADR-001](./decisions/ADR-001-timescaledb-not-clickhouse.md) — TimescaleDB choice
 - [ADR-002](./decisions/ADR-002-bitemporal-t2-over-caggs.md) — Bitemporal T2 over CAggs
 - [ADR-003](./decisions/ADR-003-seven-hypertables-per-gsc-level.md) — Seven hypertables per GSC level
@@ -165,6 +178,7 @@ Five phases — see [rollout.md](./rollout.md) for details:
 - [ADR-008](./decisions/ADR-008-sse-realtime-progress.md) — SSE realtime progress
 
 ### Subsystem specs (`../superpowers/specs/`)
+
 - [Data model](../superpowers/specs/2026-05-28-data-model-design.md)
 - [GSC sync](../superpowers/specs/2026-05-28-gsc-sync-design.md)
 - [CWV & Browserless](../superpowers/specs/2026-05-28-cwv-browserless-design.md)
@@ -172,5 +186,6 @@ Five phases — see [rollout.md](./rollout.md) for details:
 - [Realtime events](../superpowers/specs/2026-05-28-realtime-events-design.md)
 
 ### Implementation guidance
+
 - [Tooling and libraries](./tooling.md)
 - [Phased rollout](./rollout.md)

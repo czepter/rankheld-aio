@@ -28,7 +28,12 @@ export default defineEventHandler(async (event) => {
   const projectRows = await db
     .select()
     .from(projects)
-    .where(and(eq(projects.cuid, cuid as string), eq(projects.userId, session.user!.id)))
+    .where(
+      and(
+        eq(projects.cuid, cuid as string),
+        eq(projects.userId, session.user!.id),
+      ),
+    )
     .limit(1)
     .execute();
 
@@ -47,7 +52,7 @@ export default defineEventHandler(async (event) => {
     .where(eq(projectGscProperties.projectId, project!.id))
     .execute();
 
-  const propertyIds = propertyRows.map((p: any) => p.id);
+  const propertyIds = propertyRows.map((p: { id: number }) => p.id);
 
   if (propertyIds.length === 0) {
     return {
@@ -67,12 +72,15 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDaily.projectGscPropertyId, propertyIds),
-        gte(gscDaily.date, thirtyDaysAgoStr as any),
+        gte(gscDaily.date, thirtyDaysAgoStr as string),
       ),
     )
     .execute();
 
-  const totalClicks = dailyRows.reduce((sum: number, row) => sum + (row.clicks || 0), 0);
+  const totalClicks = dailyRows.reduce(
+    (sum: number, row) => sum + (row.clicks || 0),
+    0,
+  );
   const totalImpressions = dailyRows.reduce(
     (sum: number, row) => sum + (row.impressions || 0),
     0,
@@ -80,7 +88,8 @@ export default defineEventHandler(async (event) => {
   const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
   const avgPosition =
     dailyRows.length > 0
-      ? dailyRows.reduce((sum: number, row) => sum + (row.position || 0), 0) / dailyRows.length
+      ? dailyRows.reduce((sum: number, row) => sum + (row.position || 0), 0) /
+        dailyRows.length
       : 0;
 
   // Top queries from gsc_daily_query (last 30 days) — scoped to this project's properties
@@ -91,7 +100,7 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-        gte(gscDailyQuery.date, thirtyDaysAgoStr as any),
+        gte(gscDailyQuery.date, thirtyDaysAgoStr as string),
       ),
     )
     .execute();

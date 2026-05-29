@@ -121,14 +121,20 @@ export async function scheduleWeeklyRenderingDetection() {
           }
         }
       } catch (error) {
-        console.error("[Cron] Error in weekly rendering detection trigger:", error);
+        console.error(
+          "[Cron] Error in weekly rendering detection trigger:",
+          error,
+        );
       }
     });
 
     console.log("[Cron] Weekly rendering detection schedule activated");
     return cron;
   } catch (error) {
-    console.error("[Cron] Failed to schedule weekly rendering detection:", error);
+    console.error(
+      "[Cron] Failed to schedule weekly rendering detection:",
+      error,
+    );
     throw error;
   }
 }

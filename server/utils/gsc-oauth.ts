@@ -13,9 +13,7 @@ export function getOAuthClient() {
   );
 }
 
-export function createOAuthState(
-  projectCuid: string,
-): string {
+export function createOAuthState(projectCuid: string): string {
   const secret = process.env.OAUTH_STATE_SECRET || "";
   if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
 
@@ -49,15 +47,19 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
   expectedHmac.update(payloadB64);
   const expectedSignature = expectedHmac.digest("hex");
 
-  if (!crypto.timingSafeEqual(
-    Buffer.from(signature as string, "utf8"),
-    Buffer.from(expectedSignature, "utf8"),
-  )) {
+  if (
+    !crypto.timingSafeEqual(
+      Buffer.from(signature as string, "utf8"),
+      Buffer.from(expectedSignature, "utf8"),
+    )
+  ) {
     throw new Error("State signature invalid");
   }
 
   // Parse and validate payload
-  const payload = JSON.parse(Buffer.from(payloadB64 as string, "base64").toString("utf-8"));
+  const payload = JSON.parse(
+    Buffer.from(payloadB64 as string, "base64").toString("utf-8"),
+  );
 
   // Verify iat is recent (within 10 minutes)
   if (Date.now() - payload.iat > 600000) {

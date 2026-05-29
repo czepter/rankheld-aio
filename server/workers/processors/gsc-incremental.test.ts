@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { processGscIncremental } from "./gsc-incremental";
+// import { processGscIncremental } from "./gsc-incremental";
 
 describe("processGscIncremental", () => {
   it.skip("should process GSC incremental data for a property", async () => {

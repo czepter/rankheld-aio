@@ -54,24 +54,28 @@
   - P1.7: P1.7 requires gscDaily and gscDailyQuery table schemas (P1.3) and GscClient class (P1.6) which are not in the current working tree
 
 ## Wave 8
+
 - Completed: 0 tasks
   - (none)
 - Blocked: 1 tasks
   - P1.11: P1.3 hypertable schemas (gscDaily, gscDailyQuery) are missing from server/db/schema.postgres.ts - prerequisite task not complete. Dev server fails to start due to missing table definitions referenced in P1.8/P1.9 endpoints.
 
 ## Wave 9
+
 - Completed: 1 tasks
   - P1.7 (c1267a7)
 - Blocked: 0 tasks
   - (none)
 
 ## Wave 10
+
 - Completed: 0 tasks
   - (none)
 - Blocked: 1 tasks
   - P1.11: P1.4 OAuth endpoints not implemented - blocks Steps 4-5 of P1.11 verification checklist. Infrastructure setup complete: database created with all P1 tables, migrations applied successfully, dev server running without errors. Fixed BullMQ queue name compatibility issue (colons→hyphens) and installed googleapis dependency.
 
 ## Wave 11
+
 - Completed: 6 tasks
   - P1.11.1 (2187ada), P1.11.2 (no-sha), P1.11.3 (fbdc083), P1.11.4 (e4b73ba), P1.11.5 (aac5893), P1.11.6 (200c505)
 - Blocked: 0 tasks

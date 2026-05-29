@@ -1,5 +1,5 @@
 {
-	"dependencies": {
-		"ioredis": "5.10.1"
-	}
+  "dependencies": {
+    "ioredis": "5.10.1"
+  }
 }

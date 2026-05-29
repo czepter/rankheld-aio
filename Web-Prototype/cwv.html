@@ -1,536 +1,1285 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Core Web Vitals — Search Console</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inconsolata:wght@400;700&display=swap" rel="stylesheet">
-  <style>
-:root {
-  --bg: #000000;
-  --surface: #141414;
-  --surface-2: #1e1e1e;
-  --fg: #ffffff;
-  --fg-2: #a0a0a0;
-  --muted: #a0a0a0;
-  --border: rgba(65, 65, 65, 0.8);
-  --border-s: #414141;
-  --border-soft: #343434;
-  --accent: #faff69;
-  --accent-on: #151515;
-  --accent-soft: rgba(250, 255, 105, 0.08);
-  --success-tx: #4ade80;
-  --success-soft: rgba(74, 222, 128, 0.1);
-  --success-bd: rgba(74, 222, 128, 0.25);
-  --warn-tx: #fbbf24;
-  --warn-soft: rgba(251, 191, 36, 0.1);
-  --warn-bd: rgba(251, 191, 36, 0.25);
-  --danger-tx: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.1);
-  --danger-bd: rgba(248, 113, 113, 0.25);
-  --font: "Inter", system-ui, -apple-system, sans-serif;
-  --mono: "Inconsolata", ui-monospace, "JetBrains Mono", monospace;
-  --r-sm: 4px;
-  --r-md: 8px;
-  --r-pill: 9999px;
-  --sw: 240px;
-  --th: 56px;
-}
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { -webkit-font-smoothing: antialiased; }
-body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.5; min-height: 100vh; }
-.app { display: grid; grid-template-rows: var(--th) 1fr; grid-template-columns: var(--sw) 1fr; grid-template-areas: "topbar topbar" "sidebar main"; min-height: 100vh; }
-.topbar { grid-area: topbar; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
-.logo-wrap { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: -0.02em; text-decoration: none; color: var(--fg); flex-shrink: 0; }
-.logo-mark { width: 28px; height: 28px; background: var(--accent); border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.logo-mark svg { color: var(--accent-on); }
-.topbar-sep { width: 1px; height: 18px; background: var(--border-s); flex-shrink: 0; }
-.prop-sel { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; color: var(--fg); cursor: pointer; transition: border-color 150ms; white-space: nowrap; }
-.prop-sel:hover { border-color: var(--accent); }
-.prop-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.topbar-r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.icon-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--fg-2); cursor: pointer; }
-.icon-btn:hover { background: var(--surface); border-color: var(--border); color: var(--fg); }
-.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border-s); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--fg-2); cursor: pointer; }
-.menu-btn { display: none; background: none; border: none; color: var(--fg-2); cursor: pointer; padding: 4px; }
-.sidebar { grid-area: sidebar; background: var(--bg); border-right: 1px solid var(--border); padding: 12px 0; overflow-y: auto; position: sticky; top: var(--th); height: calc(100vh - var(--th)); }
-.sidebar-lbl { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); padding: 8px 16px 4px; opacity: 0.6; }
-.nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; font-weight: 500; color: var(--fg-2); text-decoration: none; border-left: 2px solid transparent; transition: background 100ms, color 100ms; }
-.nav-item:hover { background: var(--surface); color: var(--fg); }
-.nav-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); }
-.nav-item svg { flex-shrink: 0; width: 16px; height: 16px; opacity: 0.6; }
-.nav-item.active svg { opacity: 1; color: var(--accent); }
-.nav-sep { height: 1px; background: var(--border-soft); margin: 8px 16px; }
-.app-main { grid-area: main; overflow-y: auto; min-height: calc(100vh - var(--th)); }
-.page-hd { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); gap: 16px; flex-wrap: wrap; }
-.page-hd-l { display: flex; flex-direction: column; gap: 2px; }
-.breadcrumb { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
-.breadcrumb a { color: var(--muted); text-decoration: none; }
-.breadcrumb a:hover { color: var(--accent); }
-.page-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-.page-hd-r { display: flex; gap: 8px; align-items: center; }
-.tab-bar { display: flex; border-bottom: 1px solid var(--border); padding: 0 24px; overflow-x: auto; }
-.tab { padding: 11px 16px; font-size: 13px; font-weight: 500; color: var(--fg-2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; transition: color 150ms, border-color 150ms; text-decoration: none; display: block; }
-.tab:hover { color: var(--fg); }
-.tab.active { color: var(--fg); border-bottom-color: var(--accent); }
-.content { padding: 24px; }
-.card { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
-.card-hd { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.card-title { font-size: 13px; font-weight: 600; }
-.card-body { padding: 20px; }
-.metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; margin-bottom: 20px; background: var(--border-s); gap: 1px; }
-.metric-cell { background: var(--bg); padding: 18px 20px; cursor: pointer; border-bottom: 3px solid transparent; transition: background 150ms; }
-.metric-cell:hover { background: var(--surface); }
-.metric-cell.active { background: var(--surface); border-bottom-color: var(--accent); }
-.metric-lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-.metric-val { font-family: var(--mono); font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
-.metric-delta { font-size: 12px; font-family: var(--mono); display: flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
-.up { color: #4ade80; }
-.down { color: #f87171; }
-.tbl-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-thead th { padding: 10px 16px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
-thead th:hover { color: var(--fg); }
-th.r, td.r { text-align: right; }
-td.r { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-tbody td { padding: 10px 16px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
-tbody tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: var(--surface); }
-.bar-track { height: 4px; background: var(--border-s); border-radius: 2px; overflow: hidden; min-width: 60px; }
-.bar-fill { height: 100%; background: var(--accent); border-radius: 2px; }
-.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; white-space: nowrap; }
-.badge-ok { background: var(--success-soft); color: var(--success-tx); border: 1px solid var(--success-bd); }
-.badge-warn { background: var(--warn-soft); color: var(--warn-tx); border: 1px solid var(--warn-bd); }
-.badge-err { background: var(--danger-soft); color: var(--danger-tx); border: 1px solid var(--danger-bd); }
-.badge-muted { background: rgba(160,160,160,0.1); color: var(--muted); border: 1px solid rgba(160,160,160,0.2); }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font-size: 13px; font-weight: 600; font-family: var(--font); border-radius: var(--r-sm); cursor: pointer; border: 1px solid transparent; transition: background 150ms, border-color 150ms; text-decoration: none; white-space: nowrap; }
-.btn-primary { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
-.btn-primary:hover { background: #fff; border-color: #fff; }
-.btn-dark { background: var(--surface); color: var(--fg); border-color: var(--border-s); }
-.btn-dark:hover { background: var(--surface-2); border-color: #666; }
-.btn-ghost { background: transparent; color: var(--fg-2); border-color: var(--border-s); }
-.btn-ghost:hover { background: var(--surface); color: var(--fg); }
-.btn-sm { padding: 4px 10px; font-size: 12px; }
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-@media (max-width: 768px) {
-  .app { grid-template-columns: 1fr; grid-template-areas: "topbar" "main"; }
-  .sidebar { display: none; position: fixed; top: var(--th); left: 0; bottom: 0; width: var(--sw); z-index: 90; border-right: 1px solid var(--border); }
-  .sidebar.open { display: block; }
-  .menu-btn { display: flex; }
-  .metric-grid { grid-template-columns: 1fr 1fr; }
-  .content { padding: 16px; }
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .page-hd { padding: 12px 16px; }
-  .tab-bar { padding: 0 16px; }
-}
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Core Web Vitals — Search Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inconsolata:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #000000;
+        --surface: #141414;
+        --surface-2: #1e1e1e;
+        --fg: #ffffff;
+        --fg-2: #a0a0a0;
+        --muted: #a0a0a0;
+        --border: rgba(65, 65, 65, 0.8);
+        --border-s: #414141;
+        --border-soft: #343434;
+        --accent: #faff69;
+        --accent-on: #151515;
+        --accent-soft: rgba(250, 255, 105, 0.08);
+        --success-tx: #4ade80;
+        --success-soft: rgba(74, 222, 128, 0.1);
+        --success-bd: rgba(74, 222, 128, 0.25);
+        --warn-tx: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.1);
+        --warn-bd: rgba(251, 191, 36, 0.25);
+        --danger-tx: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.1);
+        --danger-bd: rgba(248, 113, 113, 0.25);
+        --font: "Inter", system-ui, -apple-system, sans-serif;
+        --mono: "Inconsolata", ui-monospace, "JetBrains Mono", monospace;
+        --r-sm: 4px;
+        --r-md: 8px;
+        --r-pill: 9999px;
+        --sw: 240px;
+        --th: 56px;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 14px;
+        line-height: 1.5;
+        min-height: 100vh;
+      }
+      .app {
+        display: grid;
+        grid-template-rows: var(--th) 1fr;
+        grid-template-columns: var(--sw) 1fr;
+        grid-template-areas: "topbar topbar" "sidebar main";
+        min-height: 100vh;
+      }
+      .topbar {
+        grid-area: topbar;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 20px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 100;
+      }
+      .logo-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 14px;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+        color: var(--fg);
+        flex-shrink: 0;
+      }
+      .logo-mark {
+        width: 28px;
+        height: 28px;
+        background: var(--accent);
+        border-radius: var(--r-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .logo-mark svg {
+        color: var(--accent-on);
+      }
+      .topbar-sep {
+        width: 1px;
+        height: 18px;
+        background: var(--border-s);
+        flex-shrink: 0;
+      }
+      .prop-sel {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        font-size: 13px;
+        color: var(--fg);
+        cursor: pointer;
+        transition: border-color 150ms;
+        white-space: nowrap;
+      }
+      .prop-sel:hover {
+        border-color: var(--accent);
+      }
+      .prop-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .topbar-r {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .icon-btn {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: var(--r-sm);
+        color: var(--fg-2);
+        cursor: pointer;
+      }
+      .icon-btn:hover {
+        background: var(--surface);
+        border-color: var(--border);
+        color: var(--fg);
+      }
+      .avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--surface);
+        border: 1px solid var(--border-s);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--fg-2);
+        cursor: pointer;
+      }
+      .menu-btn {
+        display: none;
+        background: none;
+        border: none;
+        color: var(--fg-2);
+        cursor: pointer;
+        padding: 4px;
+      }
+      .sidebar {
+        grid-area: sidebar;
+        background: var(--bg);
+        border-right: 1px solid var(--border);
+        padding: 12px 0;
+        overflow-y: auto;
+        position: sticky;
+        top: var(--th);
+        height: calc(100vh - var(--th));
+      }
+      .sidebar-lbl {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding: 8px 16px 4px;
+        opacity: 0.6;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fg-2);
+        text-decoration: none;
+        border-left: 2px solid transparent;
+        transition:
+          background 100ms,
+          color 100ms;
+      }
+      .nav-item:hover {
+        background: var(--surface);
+        color: var(--fg);
+      }
+      .nav-item.active {
+        color: var(--accent);
+        border-left-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .nav-item svg {
+        flex-shrink: 0;
+        width: 16px;
+        height: 16px;
+        opacity: 0.6;
+      }
+      .nav-item.active svg {
+        opacity: 1;
+        color: var(--accent);
+      }
+      .nav-sep {
+        height: 1px;
+        background: var(--border-soft);
+        margin: 8px 16px;
+      }
+      .app-main {
+        grid-area: main;
+        overflow-y: auto;
+        min-height: calc(100vh - var(--th));
+      }
+      .page-hd {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 24px;
+        border-bottom: 1px solid var(--border);
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .page-hd-l {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .breadcrumb {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .breadcrumb a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .breadcrumb a:hover {
+        color: var(--accent);
+      }
+      .page-title {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .page-hd-r {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .tab-bar {
+        display: flex;
+        border-bottom: 1px solid var(--border);
+        padding: 0 24px;
+        overflow-x: auto;
+      }
+      .tab {
+        padding: 11px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fg-2);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+        white-space: nowrap;
+        transition:
+          color 150ms,
+          border-color 150ms;
+        text-decoration: none;
+        display: block;
+      }
+      .tab:hover {
+        color: var(--fg);
+      }
+      .tab.active {
+        color: var(--fg);
+        border-bottom-color: var(--accent);
+      }
+      .content {
+        padding: 24px;
+      }
+      .card {
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        overflow: hidden;
+      }
+      .card-hd {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .card-title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .card-body {
+        padding: 20px;
+      }
+      .metric-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        overflow: hidden;
+        margin-bottom: 20px;
+        background: var(--border-s);
+        gap: 1px;
+      }
+      .metric-cell {
+        background: var(--bg);
+        padding: 18px 20px;
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        transition: background 150ms;
+      }
+      .metric-cell:hover {
+        background: var(--surface);
+      }
+      .metric-cell.active {
+        background: var(--surface);
+        border-bottom-color: var(--accent);
+      }
+      .metric-lbl {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .metric-val {
+        font-family: var(--mono);
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        margin-bottom: 5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric-delta {
+        font-size: 12px;
+        font-family: var(--mono);
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .up {
+        color: #4ade80;
+      }
+      .down {
+        color: #f87171;
+      }
+      .tbl-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      thead th {
+        padding: 10px 16px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: var(--muted);
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+      }
+      thead th:hover {
+        color: var(--fg);
+      }
+      th.r,
+      td.r {
+        text-align: right;
+      }
+      td.r {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      tbody td {
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-soft);
+        vertical-align: middle;
+      }
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+      tbody tr:hover td {
+        background: var(--surface);
+      }
+      .bar-track {
+        height: 4px;
+        background: var(--border-s);
+        border-radius: 2px;
+        overflow: hidden;
+        min-width: 60px;
+      }
+      .bar-fill {
+        height: 100%;
+        background: var(--accent);
+        border-radius: 2px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: var(--r-pill);
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .badge-ok {
+        background: var(--success-soft);
+        color: var(--success-tx);
+        border: 1px solid var(--success-bd);
+      }
+      .badge-warn {
+        background: var(--warn-soft);
+        color: var(--warn-tx);
+        border: 1px solid var(--warn-bd);
+      }
+      .badge-err {
+        background: var(--danger-soft);
+        color: var(--danger-tx);
+        border: 1px solid var(--danger-bd);
+      }
+      .badge-muted {
+        background: rgba(160, 160, 160, 0.1);
+        color: var(--muted);
+        border: 1px solid rgba(160, 160, 160, 0.2);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: var(--font);
+        border-radius: var(--r-sm);
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition:
+          background 150ms,
+          border-color 150ms;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-on);
+        border-color: var(--accent);
+      }
+      .btn-primary:hover {
+        background: #fff;
+        border-color: #fff;
+      }
+      .btn-dark {
+        background: var(--surface);
+        color: var(--fg);
+        border-color: var(--border-s);
+      }
+      .btn-dark:hover {
+        background: var(--surface-2);
+        border-color: #666;
+      }
+      .btn-ghost {
+        background: transparent;
+        color: var(--fg-2);
+        border-color: var(--border-s);
+      }
+      .btn-ghost:hover {
+        background: var(--surface);
+        color: var(--fg);
+      }
+      .btn-sm {
+        padding: 4px 10px;
+        font-size: 12px;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 768px) {
+        .app {
+          grid-template-columns: 1fr;
+          grid-template-areas: "topbar" "main";
+        }
+        .sidebar {
+          display: none;
+          position: fixed;
+          top: var(--th);
+          left: 0;
+          bottom: 0;
+          width: var(--sw);
+          z-index: 90;
+          border-right: 1px solid var(--border);
+        }
+        .sidebar.open {
+          display: block;
+        }
+        .menu-btn {
+          display: flex;
+        }
+        .metric-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+        .content {
+          padding: 16px;
+        }
+        .grid-2,
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .page-hd {
+          padding: 12px 16px;
+        }
+        .tab-bar {
+          padding: 0 16px;
+        }
+      }
 
-/* CWV-specific styles */
-.cwv-big-val {
-  font-family: var(--mono);
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  margin-bottom: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.cwv-desc {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 16px;
-  line-height: 1.4;
-}
-.dist-bar {
-  display: flex;
-  height: 8px;
-  border-radius: 4px;
-  overflow: hidden;
-  gap: 2px;
-  margin-bottom: 10px;
-}
-.dist-seg-ok { background: #4ade80; }
-.dist-seg-warn { background: #fbbf24; }
-.dist-seg-err { background: #f87171; }
-.dist-labels {
-  display: flex;
-  gap: 0;
-  margin-bottom: 14px;
-}
-.dist-label {
-  font-size: 11px;
-  color: var(--muted);
-  flex: 1;
-}
-.dist-label.right { text-align: right; }
-.dist-label.center { text-align: center; }
-.cwv-legend {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.legend-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.url-summary {
-  display: flex;
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  overflow: hidden;
-  margin-bottom: 20px;
-  background: var(--border-s);
-}
-.url-summary-cell {
-  flex: 1;
-  padding: 14px 20px;
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.url-summary-cell + .url-summary-cell {
-  border-left: 1px solid var(--border-s);
-}
-.url-summary-num {
-  font-family: var(--mono);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.url-summary-lbl {
-  font-size: 11px;
-  color: var(--muted);
-}
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border-s);
-  border-radius: var(--r-pill);
-  font-size: 12px;
-  color: var(--fg-2);
-  cursor: pointer;
-}
-.filter-chip:hover { border-color: var(--accent); color: var(--fg); }
-  </style>
-</head>
-<body>
-<div class="app">
+      /* CWV-specific styles */
+      .cwv-big-val {
+        font-family: var(--mono);
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        margin-bottom: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+      .cwv-desc {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 16px;
+        line-height: 1.4;
+      }
+      .dist-bar {
+        display: flex;
+        height: 8px;
+        border-radius: 4px;
+        overflow: hidden;
+        gap: 2px;
+        margin-bottom: 10px;
+      }
+      .dist-seg-ok {
+        background: #4ade80;
+      }
+      .dist-seg-warn {
+        background: #fbbf24;
+      }
+      .dist-seg-err {
+        background: #f87171;
+      }
+      .dist-labels {
+        display: flex;
+        gap: 0;
+        margin-bottom: 14px;
+      }
+      .dist-label {
+        font-size: 11px;
+        color: var(--muted);
+        flex: 1;
+      }
+      .dist-label.right {
+        text-align: right;
+      }
+      .dist-label.center {
+        text-align: center;
+      }
+      .cwv-legend {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .legend-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .url-summary {
+        display: flex;
+        gap: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        overflow: hidden;
+        margin-bottom: 20px;
+        background: var(--border-s);
+      }
+      .url-summary-cell {
+        flex: 1;
+        padding: 14px 20px;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .url-summary-cell + .url-summary-cell {
+        border-left: 1px solid var(--border-s);
+      }
+      .url-summary-num {
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      .url-summary-lbl {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .filter-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px;
+        background: var(--surface);
+        border: 1px solid var(--border-s);
+        border-radius: var(--r-pill);
+        font-size: 12px;
+        color: var(--fg-2);
+        cursor: pointer;
+      }
+      .filter-chip:hover {
+        border-color: var(--accent);
+        color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <button
+          class="menu-btn"
+          onclick="document.querySelector('.sidebar').classList.toggle('open')"
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <path
+              d="M2 4h14M2 9h14M2 14h14"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+        <a href="projects.html" class="logo-wrap">
+          <div class="logo-mark">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle
+                cx="6.5"
+                cy="6.5"
+                r="4.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path
+                d="M10 10L14 14"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          Search Console
+        </a>
+        <div class="topbar-sep"></div>
+        <div class="prop-sel">
+          <div class="prop-dot"></div>
+          50mm-freunde.de
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path
+              d="M2 4l4 4 4-4"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <div class="topbar-r">
+          <button class="icon-btn">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path
+                d="M8 7v4M8 5v.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+          <div class="avatar">CZ</div>
+        </div>
+      </header>
 
-  <header class="topbar">
-    <button class="menu-btn" onclick="document.querySelector('.sidebar').classList.toggle('open')">
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-    </button>
-    <a href="projects.html" class="logo-wrap">
-      <div class="logo-mark">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 10L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      </div>
-      Search Console
-    </a>
-    <div class="topbar-sep"></div>
-    <div class="prop-sel">
-      <div class="prop-dot"></div>
-      50mm-freunde.de
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <nav class="sidebar">
+        <div class="sidebar-lbl">Überblick</div>
+        <a href="projects.html" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle
+              cx="8"
+              cy="8"
+              r="5.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <circle cx="8" cy="8" r="2" fill="currentColor" />
+          </svg>
+          Properties
+        </a>
+        <div class="nav-sep"></div>
+        <div class="sidebar-lbl">Analyse</div>
+        <a href="dashboard.html" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <polyline
+              points="1,13 5,7 9,10 15,3"
+              stroke="currentColor"
+              stroke-width="1.5"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Performance
+        </a>
+        <a href="sitemaps.html" class="nav-item">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect
+              x="6"
+              y="1"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="1"
+              y="12"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="6"
+              y="12"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="11"
+              y="12"
+              width="4"
+              height="3"
+              rx="0.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <path
+              d="M8 4v3M8 7H3v2M8 7h5v2"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          Sitemaps
+        </a>
+        <a href="cwv.html" class="nav-item active">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path
+              d="M2.5 11A6.5 6.5 0 0 1 8 2a6.5 6.5 0 0 1 5.5 9"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+            <path
+              d="M8 8L6 5.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          Core Web Vitals
+        </a>
+      </nav>
+
+      <main class="app-main">
+        <div class="page-hd">
+          <div class="page-hd-l">
+            <div class="breadcrumb">
+              <span>50mm-freunde.de</span>
+            </div>
+            <h1 class="page-title">Core Web Vitals</h1>
+          </div>
+        </div>
+
+        <!-- Monatliche Cadence-Info -->
+        <div
+          style="
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 9px 24px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+            color: var(--muted);
+          "
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 13 13"
+            fill="none"
+            style="flex-shrink: 0; color: var(--warn-tx); opacity: 0.8"
+          >
+            <circle
+              cx="6.5"
+              cy="6.5"
+              r="5.75"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <rect
+              x="6"
+              y="3.5"
+              width="1"
+              height="3.5"
+              rx="0.5"
+              fill="currentColor"
+            />
+            <rect
+              x="6"
+              y="8.5"
+              width="1"
+              height="1"
+              rx="0.5"
+              fill="currentColor"
+            />
+          </svg>
+          <span
+            >Daten werden
+            <b style="color: var(--fg-2); font-weight: 600">monatlich</b>
+            aktualisiert (eigenes CrUX-Scraping) &nbsp;·&nbsp; Letzte
+            Aktualisierung:
+            <b style="color: var(--fg-2); font-weight: 600">01. Mai 2026</b>
+            &nbsp;·&nbsp; Nächste:
+            <b style="color: var(--fg-2); font-weight: 600"
+              >~01. Jun 2026</b
+            ></span
+          >
+        </div>
+
+        <div class="tab-bar">
+          <span class="tab active" data-tab="overview" onclick="switchTab(this)"
+            >Überblick</span
+          >
+          <span class="tab" data-tab="mobile" onclick="switchTab(this)"
+            >Mobile</span
+          >
+          <span class="tab" data-tab="desktop" onclick="switchTab(this)"
+            >Desktop</span
+          >
+        </div>
+
+        <div class="content" data-od-id="cwv-overview">
+          <!-- 3-metric summary row -->
+          <div class="grid-3" style="margin-bottom: 20px">
+            <!-- LCP -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">LCP</span>
+                <span class="badge badge-ok">Gut</span>
+              </div>
+              <div class="card-body">
+                <div class="cwv-big-val">2.1s</div>
+                <div class="cwv-desc">
+                  Largest Contentful Paint — Messung über 90 Tage
+                </div>
+                <div class="dist-bar">
+                  <div class="dist-seg-ok" style="flex: 68"></div>
+                  <div class="dist-seg-warn" style="flex: 22"></div>
+                  <div class="dist-seg-err" style="flex: 10"></div>
+                </div>
+                <div class="dist-labels">
+                  <div class="dist-label">68%</div>
+                  <div class="dist-label center">22%</div>
+                  <div class="dist-label right">10%</div>
+                </div>
+                <div class="cwv-legend">
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #4ade80"></div>
+                    Gut
+                  </div>
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #fbbf24"></div>
+                    Verbesserungsbedarf
+                  </div>
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #f87171"></div>
+                    Schlecht
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- INP -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">INP</span>
+                <span class="badge badge-ok">Gut</span>
+              </div>
+              <div class="card-body">
+                <div class="cwv-big-val">142ms</div>
+                <div class="cwv-desc">
+                  Interaction to Next Paint — Median aller Messwerte
+                </div>
+                <div class="dist-bar">
+                  <div class="dist-seg-ok" style="flex: 74"></div>
+                  <div class="dist-seg-warn" style="flex: 18"></div>
+                  <div class="dist-seg-err" style="flex: 8"></div>
+                </div>
+                <div class="dist-labels">
+                  <div class="dist-label">74%</div>
+                  <div class="dist-label center">18%</div>
+                  <div class="dist-label right">8%</div>
+                </div>
+                <div class="cwv-legend">
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #4ade80"></div>
+                    Gut
+                  </div>
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #fbbf24"></div>
+                    Verbesserungsbedarf
+                  </div>
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #f87171"></div>
+                    Schlecht
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CLS -->
+            <div class="card">
+              <div class="card-hd">
+                <span class="card-title">CLS</span>
+                <span class="badge badge-warn">Verbesserungsbedarf</span>
+              </div>
+              <div class="card-body">
+                <div class="cwv-big-val">0.14</div>
+                <div class="cwv-desc">
+                  Cumulative Layout Shift — 90-Tage-Median
+                </div>
+                <div class="dist-bar">
+                  <div class="dist-seg-ok" style="flex: 42"></div>
+                  <div class="dist-seg-warn" style="flex: 38"></div>
+                  <div class="dist-seg-err" style="flex: 20"></div>
+                </div>
+                <div class="dist-labels">
+                  <div class="dist-label">42%</div>
+                  <div class="dist-label center">38%</div>
+                  <div class="dist-label right">20%</div>
+                </div>
+                <div class="cwv-legend">
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #4ade80"></div>
+                    Gut
+                  </div>
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #fbbf24"></div>
+                    Verbesserungsbedarf
+                  </div>
+                  <div class="legend-item">
+                    <div class="legend-dot" style="background: #f87171"></div>
+                    Schlecht
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- URL-Status card -->
+          <div class="card">
+            <div class="card-hd">
+              <span class="card-title">URL-Status nach Core Web Vitals</span>
+              <div class="filter-chip">
+                Alle URLs
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path
+                    d="M2 3.5l3 3 3-3"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+            </div>
+            <div class="card-body" style="padding-bottom: 0">
+              <div class="url-summary">
+                <div class="url-summary-cell">
+                  <div class="url-summary-num" style="color: var(--success-tx)">
+                    342
+                  </div>
+                  <div class="url-summary-lbl">Gut</div>
+                </div>
+                <div class="url-summary-cell">
+                  <div class="url-summary-num" style="color: var(--warn-tx)">
+                    78
+                  </div>
+                  <div class="url-summary-lbl">Verbesserungsbedarf</div>
+                </div>
+                <div class="url-summary-cell">
+                  <div class="url-summary-num" style="color: var(--danger-tx)">
+                    12
+                  </div>
+                  <div class="url-summary-lbl">Schlecht</div>
+                </div>
+                <div class="url-summary-cell">
+                  <div class="url-summary-num" style="color: var(--fg-2)">
+                    432
+                  </div>
+                  <div class="url-summary-lbl">Gesamt</div>
+                </div>
+              </div>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>URL</th>
+                    <th class="r">LCP</th>
+                    <th class="r">INP</th>
+                    <th class="r">CLS</th>
+                    <th>Status</th>
+                    <th>Gerät</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /forum/objektive/
+                    </td>
+                    <td class="r">1.8s</td>
+                    <td class="r">115ms</td>
+                    <td class="r">0.08</td>
+                    <td><span class="badge badge-ok">Gut</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /forum/kameras/nikon/
+                    </td>
+                    <td class="r">2.3s</td>
+                    <td class="r">168ms</td>
+                    <td class="r">0.11</td>
+                    <td><span class="badge badge-ok">Gut</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /ratgeber/portraitfotografie/
+                    </td>
+                    <td class="r">3.1s</td>
+                    <td class="r">142ms</td>
+                    <td class="r">0.19</td>
+                    <td><span class="badge badge-warn">Verbess.</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /forum/allgemein/
+                    </td>
+                    <td class="r">2.0s</td>
+                    <td class="r">121ms</td>
+                    <td class="r">0.09</td>
+                    <td><span class="badge badge-ok">Gut</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /forum/objektive/50mm-test-sammlung/
+                    </td>
+                    <td class="r">1.9s</td>
+                    <td class="r">135ms</td>
+                    <td class="r">0.07</td>
+                    <td><span class="badge badge-ok">Gut</span></td>
+                    <td style="color: var(--muted); font-size: 12px">
+                      Desktop
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /galerie/
+                    </td>
+                    <td class="r">4.2s</td>
+                    <td class="r">198ms</td>
+                    <td class="r">0.28</td>
+                    <td><span class="badge badge-err">Schlecht</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /ratgeber/kameraeinstellungen/
+                    </td>
+                    <td class="r">2.8s</td>
+                    <td class="r">155ms</td>
+                    <td class="r">0.16</td>
+                    <td><span class="badge badge-warn">Verbess.</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /marktplatz/
+                    </td>
+                    <td class="r">3.4s</td>
+                    <td class="r">188ms</td>
+                    <td class="r">0.22</td>
+                    <td><span class="badge badge-warn">Verbess.</span></td>
+                    <td style="color: var(--muted); font-size: 12px">Mobile</td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /forum/blitze/
+                    </td>
+                    <td class="r">2.1s</td>
+                    <td class="r">128ms</td>
+                    <td class="r">0.10</td>
+                    <td><span class="badge badge-ok">Gut</span></td>
+                    <td style="color: var(--muted); font-size: 12px">
+                      Desktop
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        font-family: var(--mono);
+                        font-size: 12px;
+                        color: var(--fg-2);
+                      "
+                    >
+                      /ratgeber/bokeh/
+                    </td>
+                    <td class="r">2.4s</td>
+                    <td class="r">144ms</td>
+                    <td class="r">0.13</td>
+                    <td><span class="badge badge-ok">Gut</span></td>
+                    <td style="color: var(--muted); font-size: 12px">
+                      Desktop
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
-    <div class="topbar-r">
-      <button class="icon-btn"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4M8 5v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-      <div class="avatar">CZ</div>
-    </div>
-  </header>
 
-  <nav class="sidebar">
-    <div class="sidebar-lbl">Überblick</div>
-    <a href="projects.html" class="nav-item">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>
-      Properties
-    </a>
-    <div class="nav-sep"></div>
-    <div class="sidebar-lbl">Analyse</div>
-    <a href="dashboard.html" class="nav-item">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><polyline points="1,13 5,7 9,10 15,3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Performance
-    </a>
-    <a href="sitemaps.html" class="nav-item">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="6" y="1" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="12" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="12" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="12" width="4" height="3" rx="0.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4v3M8 7H3v2M8 7h5v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      Sitemaps
-    </a>
-    <a href="cwv.html" class="nav-item active">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2.5 11A6.5 6.5 0 0 1 8 2a6.5 6.5 0 0 1 5.5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 8L6 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      Core Web Vitals
-    </a>
-  </nav>
-
-  <main class="app-main">
-
-    <div class="page-hd">
-      <div class="page-hd-l">
-        <div class="breadcrumb">
-          <span>50mm-freunde.de</span>
-        </div>
-        <h1 class="page-title">Core Web Vitals</h1>
-      </div>
-    </div>
-
-    <!-- Monatliche Cadence-Info -->
-    <div style="display:flex;align-items:center;gap:12px;padding:9px 24px;background:var(--surface);border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);">
-      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0;color:var(--warn-tx);opacity:0.8;">
-        <circle cx="6.5" cy="6.5" r="5.75" stroke="currentColor" stroke-width="1.5"/>
-        <rect x="6" y="3.5" width="1" height="3.5" rx="0.5" fill="currentColor"/>
-        <rect x="6" y="8.5" width="1" height="1" rx="0.5" fill="currentColor"/>
-      </svg>
-      <span>Daten werden <b style="color:var(--fg-2);font-weight:600;">monatlich</b> aktualisiert (eigenes CrUX-Scraping) &nbsp;·&nbsp; Letzte Aktualisierung: <b style="color:var(--fg-2);font-weight:600;">01. Mai 2026</b> &nbsp;·&nbsp; Nächste: <b style="color:var(--fg-2);font-weight:600;">~01. Jun 2026</b></span>
-    </div>
-
-    <div class="tab-bar">
-      <span class="tab active" data-tab="overview" onclick="switchTab(this)">Überblick</span>
-      <span class="tab" data-tab="mobile" onclick="switchTab(this)">Mobile</span>
-      <span class="tab" data-tab="desktop" onclick="switchTab(this)">Desktop</span>
-    </div>
-
-    <div class="content" data-od-id="cwv-overview">
-
-      <!-- 3-metric summary row -->
-      <div class="grid-3" style="margin-bottom: 20px;">
-
-        <!-- LCP -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">LCP</span>
-            <span class="badge badge-ok">Gut</span>
-          </div>
-          <div class="card-body">
-            <div class="cwv-big-val">2.1s</div>
-            <div class="cwv-desc">Largest Contentful Paint — Messung über 90 Tage</div>
-            <div class="dist-bar">
-              <div class="dist-seg-ok" style="flex: 68"></div>
-              <div class="dist-seg-warn" style="flex: 22"></div>
-              <div class="dist-seg-err" style="flex: 10"></div>
-            </div>
-            <div class="dist-labels">
-              <div class="dist-label">68%</div>
-              <div class="dist-label center">22%</div>
-              <div class="dist-label right">10%</div>
-            </div>
-            <div class="cwv-legend">
-              <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Gut</div>
-              <div class="legend-item"><div class="legend-dot" style="background:#fbbf24"></div>Verbesserungsbedarf</div>
-              <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div>Schlecht</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- INP -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">INP</span>
-            <span class="badge badge-ok">Gut</span>
-          </div>
-          <div class="card-body">
-            <div class="cwv-big-val">142ms</div>
-            <div class="cwv-desc">Interaction to Next Paint — Median aller Messwerte</div>
-            <div class="dist-bar">
-              <div class="dist-seg-ok" style="flex: 74"></div>
-              <div class="dist-seg-warn" style="flex: 18"></div>
-              <div class="dist-seg-err" style="flex: 8"></div>
-            </div>
-            <div class="dist-labels">
-              <div class="dist-label">74%</div>
-              <div class="dist-label center">18%</div>
-              <div class="dist-label right">8%</div>
-            </div>
-            <div class="cwv-legend">
-              <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Gut</div>
-              <div class="legend-item"><div class="legend-dot" style="background:#fbbf24"></div>Verbesserungsbedarf</div>
-              <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div>Schlecht</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- CLS -->
-        <div class="card">
-          <div class="card-hd">
-            <span class="card-title">CLS</span>
-            <span class="badge badge-warn">Verbesserungsbedarf</span>
-          </div>
-          <div class="card-body">
-            <div class="cwv-big-val">0.14</div>
-            <div class="cwv-desc">Cumulative Layout Shift — 90-Tage-Median</div>
-            <div class="dist-bar">
-              <div class="dist-seg-ok" style="flex: 42"></div>
-              <div class="dist-seg-warn" style="flex: 38"></div>
-              <div class="dist-seg-err" style="flex: 20"></div>
-            </div>
-            <div class="dist-labels">
-              <div class="dist-label">42%</div>
-              <div class="dist-label center">38%</div>
-              <div class="dist-label right">20%</div>
-            </div>
-            <div class="cwv-legend">
-              <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Gut</div>
-              <div class="legend-item"><div class="legend-dot" style="background:#fbbf24"></div>Verbesserungsbedarf</div>
-              <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div>Schlecht</div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- URL-Status card -->
-      <div class="card">
-        <div class="card-hd">
-          <span class="card-title">URL-Status nach Core Web Vitals</span>
-          <div class="filter-chip">
-            Alle URLs
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </div>
-        </div>
-        <div class="card-body" style="padding-bottom: 0;">
-
-          <div class="url-summary">
-            <div class="url-summary-cell">
-              <div class="url-summary-num" style="color: var(--success-tx);">342</div>
-              <div class="url-summary-lbl">Gut</div>
-            </div>
-            <div class="url-summary-cell">
-              <div class="url-summary-num" style="color: var(--warn-tx);">78</div>
-              <div class="url-summary-lbl">Verbesserungsbedarf</div>
-            </div>
-            <div class="url-summary-cell">
-              <div class="url-summary-num" style="color: var(--danger-tx);">12</div>
-              <div class="url-summary-lbl">Schlecht</div>
-            </div>
-            <div class="url-summary-cell">
-              <div class="url-summary-num" style="color: var(--fg-2);">432</div>
-              <div class="url-summary-lbl">Gesamt</div>
-            </div>
-          </div>
-
-        </div>
-        <div class="tbl-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>URL</th>
-                <th class="r">LCP</th>
-                <th class="r">INP</th>
-                <th class="r">CLS</th>
-                <th>Status</th>
-                <th>Gerät</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/forum/objektive/</td>
-                <td class="r">1.8s</td>
-                <td class="r">115ms</td>
-                <td class="r">0.08</td>
-                <td><span class="badge badge-ok">Gut</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/forum/kameras/nikon/</td>
-                <td class="r">2.3s</td>
-                <td class="r">168ms</td>
-                <td class="r">0.11</td>
-                <td><span class="badge badge-ok">Gut</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/ratgeber/portraitfotografie/</td>
-                <td class="r">3.1s</td>
-                <td class="r">142ms</td>
-                <td class="r">0.19</td>
-                <td><span class="badge badge-warn">Verbess.</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/forum/allgemein/</td>
-                <td class="r">2.0s</td>
-                <td class="r">121ms</td>
-                <td class="r">0.09</td>
-                <td><span class="badge badge-ok">Gut</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/forum/objektive/50mm-test-sammlung/</td>
-                <td class="r">1.9s</td>
-                <td class="r">135ms</td>
-                <td class="r">0.07</td>
-                <td><span class="badge badge-ok">Gut</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Desktop</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/galerie/</td>
-                <td class="r">4.2s</td>
-                <td class="r">198ms</td>
-                <td class="r">0.28</td>
-                <td><span class="badge badge-err">Schlecht</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/ratgeber/kameraeinstellungen/</td>
-                <td class="r">2.8s</td>
-                <td class="r">155ms</td>
-                <td class="r">0.16</td>
-                <td><span class="badge badge-warn">Verbess.</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/marktplatz/</td>
-                <td class="r">3.4s</td>
-                <td class="r">188ms</td>
-                <td class="r">0.22</td>
-                <td><span class="badge badge-warn">Verbess.</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Mobile</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/forum/blitze/</td>
-                <td class="r">2.1s</td>
-                <td class="r">128ms</td>
-                <td class="r">0.10</td>
-                <td><span class="badge badge-ok">Gut</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Desktop</td>
-              </tr>
-              <tr>
-                <td style="font-family: var(--mono); font-size: 12px; color: var(--fg-2);">/ratgeber/bokeh/</td>
-                <td class="r">2.4s</td>
-                <td class="r">144ms</td>
-                <td class="r">0.13</td>
-                <td><span class="badge badge-ok">Gut</span></td>
-                <td style="color: var(--muted); font-size: 12px;">Desktop</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-    </div>
-  </main>
-</div>
-
-<script>
-function switchTab(el) {
-  document.querySelectorAll('.tab-bar .tab').forEach(t => t.classList.remove('active'));
-  el.classList.add('active');
-}
-</script>
-</body>
+    <script>
+      function switchTab(el) {
+        document
+          .querySelectorAll(".tab-bar .tab")
+          .forEach((t) => t.classList.remove("active"));
+        el.classList.add("active");
+      }
+    </script>
+  </body>
 </html>

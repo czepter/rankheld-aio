@@ -1,1067 +1,1449 @@
 <!doctype html>
 <html lang="de">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Search Console — Prototype Overview</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=Inconsolata:wght@400;600&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #000000;
-      --surface: #141414;
-      --surface-2: #1e1e1e;
-      --fg: #ffffff;
-      --fg-2: #a0a0a0;
-      --muted: #a0a0a0;
-      --border: rgba(65, 65, 65, 0.8);
-      --border-s: #414141;
-      --accent: #faff69;
-      --accent-on: #151515;
-      --accent-soft: rgba(250, 255, 105, 0.08);
-      --success-tx: #4ade80;
-      --success-soft: rgba(74, 222, 128, 0.1);
-      --success-bd: rgba(74, 222, 128, 0.25);
-      --font: "Inter", system-ui, -apple-system, sans-serif;
-      --mono: "Inconsolata", ui-monospace, monospace;
-      --r-sm: 4px;
-      --r-md: 8px;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { -webkit-font-smoothing: antialiased; }
-    body {
-      background: var(--bg);
-      color: var(--fg);
-      font-family: var(--font);
-      font-size: 14px;
-      line-height: 1.5;
-      min-height: 100vh;
-    }
-
-    /* ── Header ───────────────────────────────────── */
-    .site-header {
-      border-bottom: 1px solid var(--border);
-      padding: 0 40px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 56px;
-    }
-
-    .logo-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      text-decoration: none;
-      color: var(--fg);
-    }
-
-    .logo-mark {
-      width: 28px;
-      height: 28px;
-      background: var(--accent);
-      border-radius: var(--r-sm);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .logo-mark svg { color: var(--accent-on); }
-
-    .logo-name {
-      font-size: 14px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-
-    .header-meta {
-      font-size: 12px;
-      color: var(--muted);
-      font-family: var(--mono);
-    }
-
-    /* ── Hero ─────────────────────────────────────── */
-    .hero {
-      padding: 64px 40px 48px;
-      max-width: 1200px;
-      margin: 0 auto;
-    }
-
-    .hero-eyebrow {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.4px;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 12px;
-    }
-
-    .hero-title {
-      font-size: 48px;
-      font-weight: 900;
-      letter-spacing: -0.03em;
-      line-height: 1.0;
-      margin-bottom: 16px;
-      color: var(--fg);
-    }
-
-    .hero-sub {
-      font-size: 16px;
-      color: var(--fg-2);
-      max-width: 560px;
-      line-height: 1.6;
-      margin-bottom: 32px;
-    }
-
-    .hero-badges {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 9999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--surface);
-      border: 1px solid var(--border-s);
-      color: var(--fg-2);
-    }
-
-    .badge-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--success-tx);
-    }
-
-    /* ── Stats Bar ────────────────────────────────── */
-    .stats-bar {
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      padding: 20px 40px;
-      display: flex;
-      gap: 48px;
-      overflow-x: auto;
-    }
-
-    .stat-item { flex-shrink: 0; }
-
-    .stat-val {
-      font-family: var(--mono);
-      font-size: 28px;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      color: var(--fg);
-      font-variant-numeric: tabular-nums;
-      line-height: 1;
-      margin-bottom: 4px;
-    }
-
-    .stat-lbl {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .stat-sep {
-      width: 1px;
-      background: var(--border-s);
-      flex-shrink: 0;
-    }
-
-    /* ── Screen Grid ──────────────────────────────── */
-    .screens-section {
-      padding: 40px;
-      max-width: 1200px;
-      margin: 0 auto;
-    }
-
-    .section-hd {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin-bottom: 24px;
-    }
-
-    .section-title {
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 1.2px;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-
-    .section-count {
-      font-family: var(--mono);
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    /* Auth screens */
-    .screen-group {
-      margin-bottom: 40px;
-    }
-
-    .screen-group-label {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 1.2px;
-      text-transform: uppercase;
-      color: var(--muted);
-      opacity: 0.6;
-      margin-bottom: 12px;
-    }
-
-    .screen-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 16px;
-    }
-
-    .screen-grid-wide {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-      gap: 16px;
-    }
-
-    .screen-card {
-      display: flex;
-      flex-direction: column;
-      border: 1px solid var(--border);
-      border-radius: var(--r-md);
-      overflow: hidden;
-      text-decoration: none;
-      color: var(--fg);
-      transition: border-color 150ms, transform 100ms;
-      background: var(--bg);
-    }
-
-    .screen-card:hover {
-      border-color: var(--accent);
-      transform: translateY(-1px);
-    }
-
-    /* Wireframe preview area */
-    .screen-preview {
-      height: 160px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      overflow: hidden;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .preview-topbar {
-      height: 24px;
-      background: var(--bg);
-      border-bottom: 1px solid var(--border-s);
-      display: flex;
-      align-items: center;
-      padding: 0 10px;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-
-    .preview-logo-dot {
-      width: 12px;
-      height: 12px;
-      background: var(--accent);
-      border-radius: 2px;
-      flex-shrink: 0;
-    }
-
-    .preview-prop {
-      height: 8px;
-      width: 80px;
-      background: var(--border-s);
-      border-radius: 2px;
-      margin-left: 4px;
-    }
-
-    .preview-body {
-      display: flex;
-      flex: 1;
-      overflow: hidden;
-    }
-
-    .preview-sidebar {
-      width: 44px;
-      background: var(--bg);
-      border-right: 1px solid var(--border-s);
-      padding: 6px 0;
-      flex-shrink: 0;
-    }
-
-    .preview-nav-item {
-      height: 6px;
-      margin: 4px 6px;
-      background: var(--border-s);
-      border-radius: 2px;
-    }
-
-    .preview-nav-item.active {
-      background: var(--accent);
-      opacity: 0.7;
-    }
-
-    .preview-content {
-      flex: 1;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      overflow: hidden;
-    }
-
-    .preview-metrics {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 3px;
-      margin-bottom: 3px;
-    }
-
-    .preview-metric {
-      height: 28px;
-      background: var(--bg);
-      border: 1px solid var(--border-s);
-      border-radius: 2px;
-    }
-
-    .preview-metric.active-metric {
-      border-bottom: 2px solid var(--accent);
-    }
-
-    .preview-chart {
-      height: 40px;
-      background: var(--bg);
-      border: 1px solid var(--border-s);
-      border-radius: 2px;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .preview-chart-line {
-      position: absolute;
-      bottom: 8px;
-      left: 0;
-      right: 0;
-      height: 1.5px;
-      background: linear-gradient(90deg, transparent, var(--accent) 20%, var(--accent) 80%, transparent);
-      clip-path: polygon(0% 70%, 10% 50%, 20% 60%, 30% 30%, 40% 45%, 50% 20%, 60% 35%, 70% 15%, 80% 25%, 90% 10%, 100% 5%);
-      opacity: 0.8;
-    }
-
-    .preview-table-row {
-      height: 7px;
-      background: var(--border-s);
-      border-radius: 1px;
-      opacity: 0.6;
-    }
-
-    /* Auth preview (centered card) */
-    .preview-auth {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex: 1;
-      padding: 12px;
-    }
-
-    .preview-auth-card {
-      width: 120px;
-      background: var(--bg);
-      border: 1px solid var(--border-s);
-      border-radius: 4px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .preview-auth-logo {
-      width: 20px;
-      height: 20px;
-      background: var(--accent);
-      border-radius: 2px;
-      margin: 0 auto 4px;
-    }
-
-    .preview-auth-line {
-      height: 5px;
-      background: var(--border-s);
-      border-radius: 2px;
-    }
-
-    .preview-auth-btn {
-      height: 14px;
-      background: var(--accent);
-      opacity: 0.8;
-      border-radius: 2px;
-      margin-top: 4px;
-    }
-
-    /* Project list preview */
-    .preview-project-row {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 0;
-      border-bottom: 1px solid var(--border-s);
-    }
-
-    .preview-project-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent);
-      flex-shrink: 0;
-    }
-
-    .preview-project-line {
-      flex: 1;
-      height: 5px;
-      background: var(--border-s);
-      border-radius: 2px;
-    }
-
-    .preview-project-badge {
-      width: 24px;
-      height: 8px;
-      background: var(--success-soft);
-      border-radius: 2px;
-    }
-
-    /* CWV gauge preview */
-    .preview-gauges {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 3px;
-    }
-
-    .preview-gauge {
-      background: var(--bg);
-      border: 1px solid var(--border-s);
-      border-radius: 2px;
-      height: 32px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      padding: 4px;
-    }
-
-    .preview-gauge-bar {
-      width: 100%;
-      height: 4px;
-      background: var(--border-s);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-
-    .preview-gauge-fill {
-      height: 100%;
-      border-radius: 2px;
-    }
-
-    /* Screen info */
-    .screen-info {
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .screen-name {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--fg);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .screen-num {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--muted);
-      background: var(--surface);
-      border: 1px solid var(--border-s);
-      border-radius: 3px;
-      padding: 1px 5px;
-    }
-
-    .screen-desc {
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.4;
-    }
-
-    .screen-link {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--muted);
-      opacity: 0.6;
-      margin-top: 2px;
-    }
-
-    /* ── Footer ───────────────────────────────────── */
-    .site-footer {
-      border-top: 1px solid var(--border);
-      padding: 20px 40px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .footer-links {
-      display: flex;
-      gap: 20px;
-    }
-
-    .footer-links a {
-      color: var(--muted);
-      text-decoration: none;
-      transition: color 150ms;
-    }
-
-    .footer-links a:hover { color: var(--accent); }
-
-    /* ── Responsive ──────────────────────────────── */
-    @media (max-width: 768px) {
-      .hero { padding: 40px 20px 32px; }
-      .hero-title { font-size: 32px; }
-      .stats-bar { padding: 16px 20px; gap: 24px; }
-      .screens-section { padding: 24px 20px; }
-      .screen-grid, .screen-grid-wide { grid-template-columns: 1fr; }
-      .site-header { padding: 0 20px; }
-      .header-meta { display: none; }
-      .site-footer { padding: 16px 20px; flex-direction: column; gap: 12px; }
-    }
-  </style>
-</head>
-<body>
-  <!-- Header -->
-  <header class="site-header" data-od-id="site-header">
-    <div class="logo-wrap">
-      <div class="logo-mark">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M10 10L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Search Console — Prototype Overview</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=Inconsolata:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #000000;
+        --surface: #141414;
+        --surface-2: #1e1e1e;
+        --fg: #ffffff;
+        --fg-2: #a0a0a0;
+        --muted: #a0a0a0;
+        --border: rgba(65, 65, 65, 0.8);
+        --border-s: #414141;
+        --accent: #faff69;
+        --accent-on: #151515;
+        --accent-soft: rgba(250, 255, 105, 0.08);
+        --success-tx: #4ade80;
+        --success-soft: rgba(74, 222, 128, 0.1);
+        --success-bd: rgba(74, 222, 128, 0.25);
+        --font: "Inter", system-ui, -apple-system, sans-serif;
+        --mono: "Inconsolata", ui-monospace, monospace;
+        --r-sm: 4px;
+        --r-md: 8px;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 14px;
+        line-height: 1.5;
+        min-height: 100vh;
+      }
+
+      /* ── Header ───────────────────────────────────── */
+      .site-header {
+        border-bottom: 1px solid var(--border);
+        padding: 0 40px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 56px;
+      }
+
+      .logo-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--fg);
+      }
+
+      .logo-mark {
+        width: 28px;
+        height: 28px;
+        background: var(--accent);
+        border-radius: var(--r-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .logo-mark svg {
+        color: var(--accent-on);
+      }
+
+      .logo-name {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .header-meta {
+        font-size: 12px;
+        color: var(--muted);
+        font-family: var(--mono);
+      }
+
+      /* ── Hero ─────────────────────────────────────── */
+      .hero {
+        padding: 64px 40px 48px;
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+
+      .hero-eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 12px;
+      }
+
+      .hero-title {
+        font-size: 48px;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        margin-bottom: 16px;
+        color: var(--fg);
+      }
+
+      .hero-sub {
+        font-size: 16px;
+        color: var(--fg-2);
+        max-width: 560px;
+        line-height: 1.6;
+        margin-bottom: 32px;
+      }
+
+      .hero-badges {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--surface);
+        border: 1px solid var(--border-s);
+        color: var(--fg-2);
+      }
+
+      .badge-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--success-tx);
+      }
+
+      /* ── Stats Bar ────────────────────────────────── */
+      .stats-bar {
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        padding: 20px 40px;
+        display: flex;
+        gap: 48px;
+        overflow-x: auto;
+      }
+
+      .stat-item {
+        flex-shrink: 0;
+      }
+
+      .stat-val {
+        font-family: var(--mono);
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: var(--fg);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        margin-bottom: 4px;
+      }
+
+      .stat-lbl {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .stat-sep {
+        width: 1px;
+        background: var(--border-s);
+        flex-shrink: 0;
+      }
+
+      /* ── Screen Grid ──────────────────────────────── */
+      .screens-section {
+        padding: 40px;
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+
+      .section-hd {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+
+      .section-title {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .section-count {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* Auth screens */
+      .screen-group {
+        margin-bottom: 40px;
+      }
+
+      .screen-group-label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+        color: var(--muted);
+        opacity: 0.6;
+        margin-bottom: 12px;
+      }
+
+      .screen-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 16px;
+      }
+
+      .screen-grid-wide {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+        gap: 16px;
+      }
+
+      .screen-card {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        overflow: hidden;
+        text-decoration: none;
+        color: var(--fg);
+        transition:
+          border-color 150ms,
+          transform 100ms;
+        background: var(--bg);
+      }
+
+      .screen-card:hover {
+        border-color: var(--accent);
+        transform: translateY(-1px);
+      }
+
+      /* Wireframe preview area */
+      .screen-preview {
+        height: 160px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .preview-topbar {
+        height: 24px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--border-s);
+        display: flex;
+        align-items: center;
+        padding: 0 10px;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .preview-logo-dot {
+        width: 12px;
+        height: 12px;
+        background: var(--accent);
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      .preview-prop {
+        height: 8px;
+        width: 80px;
+        background: var(--border-s);
+        border-radius: 2px;
+        margin-left: 4px;
+      }
+
+      .preview-body {
+        display: flex;
+        flex: 1;
+        overflow: hidden;
+      }
+
+      .preview-sidebar {
+        width: 44px;
+        background: var(--bg);
+        border-right: 1px solid var(--border-s);
+        padding: 6px 0;
+        flex-shrink: 0;
+      }
+
+      .preview-nav-item {
+        height: 6px;
+        margin: 4px 6px;
+        background: var(--border-s);
+        border-radius: 2px;
+      }
+
+      .preview-nav-item.active {
+        background: var(--accent);
+        opacity: 0.7;
+      }
+
+      .preview-content {
+        flex: 1;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        overflow: hidden;
+      }
+
+      .preview-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 3px;
+        margin-bottom: 3px;
+      }
+
+      .preview-metric {
+        height: 28px;
+        background: var(--bg);
+        border: 1px solid var(--border-s);
+        border-radius: 2px;
+      }
+
+      .preview-metric.active-metric {
+        border-bottom: 2px solid var(--accent);
+      }
+
+      .preview-chart {
+        height: 40px;
+        background: var(--bg);
+        border: 1px solid var(--border-s);
+        border-radius: 2px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .preview-chart-line {
+        position: absolute;
+        bottom: 8px;
+        left: 0;
+        right: 0;
+        height: 1.5px;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--accent) 20%,
+          var(--accent) 80%,
+          transparent
+        );
+        clip-path: polygon(
+          0% 70%,
+          10% 50%,
+          20% 60%,
+          30% 30%,
+          40% 45%,
+          50% 20%,
+          60% 35%,
+          70% 15%,
+          80% 25%,
+          90% 10%,
+          100% 5%
+        );
+        opacity: 0.8;
+      }
+
+      .preview-table-row {
+        height: 7px;
+        background: var(--border-s);
+        border-radius: 1px;
+        opacity: 0.6;
+      }
+
+      /* Auth preview (centered card) */
+      .preview-auth {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 1;
+        padding: 12px;
+      }
+
+      .preview-auth-card {
+        width: 120px;
+        background: var(--bg);
+        border: 1px solid var(--border-s);
+        border-radius: 4px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .preview-auth-logo {
+        width: 20px;
+        height: 20px;
+        background: var(--accent);
+        border-radius: 2px;
+        margin: 0 auto 4px;
+      }
+
+      .preview-auth-line {
+        height: 5px;
+        background: var(--border-s);
+        border-radius: 2px;
+      }
+
+      .preview-auth-btn {
+        height: 14px;
+        background: var(--accent);
+        opacity: 0.8;
+        border-radius: 2px;
+        margin-top: 4px;
+      }
+
+      /* Project list preview */
+      .preview-project-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 0;
+        border-bottom: 1px solid var(--border-s);
+      }
+
+      .preview-project-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent);
+        flex-shrink: 0;
+      }
+
+      .preview-project-line {
+        flex: 1;
+        height: 5px;
+        background: var(--border-s);
+        border-radius: 2px;
+      }
+
+      .preview-project-badge {
+        width: 24px;
+        height: 8px;
+        background: var(--success-soft);
+        border-radius: 2px;
+      }
+
+      /* CWV gauge preview */
+      .preview-gauges {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3px;
+      }
+
+      .preview-gauge {
+        background: var(--bg);
+        border: 1px solid var(--border-s);
+        border-radius: 2px;
+        height: 32px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 4px;
+      }
+
+      .preview-gauge-bar {
+        width: 100%;
+        height: 4px;
+        background: var(--border-s);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+
+      .preview-gauge-fill {
+        height: 100%;
+        border-radius: 2px;
+      }
+
+      /* Screen info */
+      .screen-info {
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .screen-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--fg);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .screen-num {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        background: var(--surface);
+        border: 1px solid var(--border-s);
+        border-radius: 3px;
+        padding: 1px 5px;
+      }
+
+      .screen-desc {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.4;
+      }
+
+      .screen-link {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        opacity: 0.6;
+        margin-top: 2px;
+      }
+
+      /* ── Footer ───────────────────────────────────── */
+      .site-footer {
+        border-top: 1px solid var(--border);
+        padding: 20px 40px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .footer-links {
+        display: flex;
+        gap: 20px;
+      }
+
+      .footer-links a {
+        color: var(--muted);
+        text-decoration: none;
+        transition: color 150ms;
+      }
+
+      .footer-links a:hover {
+        color: var(--accent);
+      }
+
+      /* ── Responsive ──────────────────────────────── */
+      @media (max-width: 768px) {
+        .hero {
+          padding: 40px 20px 32px;
+        }
+        .hero-title {
+          font-size: 32px;
+        }
+        .stats-bar {
+          padding: 16px 20px;
+          gap: 24px;
+        }
+        .screens-section {
+          padding: 24px 20px;
+        }
+        .screen-grid,
+        .screen-grid-wide {
+          grid-template-columns: 1fr;
+        }
+        .site-header {
+          padding: 0 20px;
+        }
+        .header-meta {
+          display: none;
+        }
+        .site-footer {
+          padding: 16px 20px;
+          flex-direction: column;
+          gap: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Header -->
+    <header class="site-header" data-od-id="site-header">
+      <div class="logo-wrap">
+        <div class="logo-mark">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle
+              cx="6.5"
+              cy="6.5"
+              r="4.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <path
+              d="M10 10L14 14"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <span class="logo-name">Search Console</span>
       </div>
-      <span class="logo-name">Search Console</span>
-    </div>
-    <span class="header-meta">Prototype · 50mm-freunde.de · 9 Screens</span>
-  </header>
+      <span class="header-meta">Prototype · 50mm-freunde.de · 9 Screens</span>
+    </header>
 
-  <!-- Hero -->
-  <section class="hero" data-od-id="hero">
-    <p class="hero-eyebrow">Google Search Console — Klon</p>
-    <h1 class="hero-title">Search Console<br>für 50mm-freunde.de</h1>
-    <p class="hero-sub">Ein vollständiger Prototyp mit allen zentralen GSC-Bereichen: Performance, Index-Abdeckung, Sitemaps und Core Web Vitals — im ClickHouse-Design-System.</p>
-    <div class="hero-badges">
-      <span class="badge">
-        <span class="badge-dot"></span>
-        ClickHouse Design System
-      </span>
-      <span class="badge">9 Screens</span>
-      <span class="badge">Responsive Web</span>
-      <span class="badge">Echte Dummy-Daten</span>
-    </div>
-  </section>
-
-  <!-- Stats Bar -->
-  <div class="stats-bar" data-od-id="stats-bar">
-    <div class="stat-item">
-      <div class="stat-val">12.450</div>
-      <div class="stat-lbl">Klicks (90 Tage)</div>
-    </div>
-    <div class="stat-sep"></div>
-    <div class="stat-item">
-      <div class="stat-val">284.300</div>
-      <div class="stat-lbl">Impressions</div>
-    </div>
-    <div class="stat-sep"></div>
-    <div class="stat-item">
-      <div class="stat-val">4,4%</div>
-      <div class="stat-lbl">Ø CTR</div>
-    </div>
-    <div class="stat-sep"></div>
-    <div class="stat-item">
-      <div class="stat-val">18,3</div>
-      <div class="stat-lbl">Ø Position</div>
-    </div>
-    <div class="stat-sep"></div>
-    <div class="stat-item">
-      <div class="stat-val">1.842</div>
-      <div class="stat-lbl">Indexierte Seiten</div>
-    </div>
-    <div class="stat-sep"></div>
-    <div class="stat-item">
-      <div class="stat-val">5.347</div>
-      <div class="stat-lbl">Sitemap-URLs</div>
-    </div>
-  </div>
-
-  <!-- Screens -->
-  <section class="screens-section" data-od-id="screen-gallery">
-    <div class="section-hd">
-      <span class="section-title">Alle Screens</span>
-      <span class="section-count">9 Dateien</span>
-    </div>
-
-    <!-- Auth Screens -->
-    <div class="screen-group">
-      <div class="screen-group-label">Authentifizierung</div>
-      <div class="screen-grid">
-
-        <!-- Login -->
-        <a href="login.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-            </div>
-            <div class="preview-auth">
-              <div class="preview-auth-card">
-                <div class="preview-auth-logo"></div>
-                <div class="preview-auth-line" style="width:70%; margin: 0 auto;"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-btn"></div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Anmelden
-              <span class="screen-num">01</span>
-            </div>
-            <div class="screen-desc">Login mit E-Mail/Passwort oder Google-Account</div>
-            <div class="screen-link">login.html</div>
-          </div>
-        </a>
-
-        <!-- Register -->
-        <a href="register.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-            </div>
-            <div class="preview-auth">
-              <div class="preview-auth-card">
-                <div class="preview-auth-logo"></div>
-                <div class="preview-auth-line" style="width:80%; margin: 0 auto;"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-line" style="opacity:0.4"></div>
-                <div class="preview-auth-btn"></div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Registrieren
-              <span class="screen-num">02</span>
-            </div>
-            <div class="screen-desc">Konto erstellen mit Name, E-Mail und Passwort</div>
-            <div class="screen-link">register.html</div>
-          </div>
-        </a>
-
+    <!-- Hero -->
+    <section class="hero" data-od-id="hero">
+      <p class="hero-eyebrow">Google Search Console — Klon</p>
+      <h1 class="hero-title">Search Console<br />für 50mm-freunde.de</h1>
+      <p class="hero-sub">
+        Ein vollständiger Prototyp mit allen zentralen GSC-Bereichen:
+        Performance, Index-Abdeckung, Sitemaps und Core Web Vitals — im
+        ClickHouse-Design-System.
+      </p>
+      <div class="hero-badges">
+        <span class="badge">
+          <span class="badge-dot"></span>
+          ClickHouse Design System
+        </span>
+        <span class="badge">9 Screens</span>
+        <span class="badge">Responsive Web</span>
+        <span class="badge">Echte Dummy-Daten</span>
       </div>
-    </div>
+    </section>
 
-    <!-- App Screens -->
-    <div class="screen-group">
-      <div class="screen-group-label">App · Hauptscreens</div>
-      <div class="screen-grid-wide">
-
-        <!-- Projects -->
-        <a href="projects.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div style="height:6px; width:90px; background:var(--border-s); border-radius:2px; margin-bottom:6px;"></div>
-                <div style="height:7px; width:100%; background:var(--border-s); border-radius:2px; opacity:0.3;"></div>
-                <div class="preview-project-row">
-                  <div class="preview-project-dot"></div>
-                  <div class="preview-project-line"></div>
-                  <div class="preview-project-badge"></div>
-                </div>
-                <div class="preview-project-row">
-                  <div class="preview-project-dot" style="background:var(--warn-tx, #fbbf24);"></div>
-                  <div class="preview-project-line"></div>
-                  <div class="preview-project-badge" style="background:var(--warn-soft); opacity:0.6;"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Properties
-              <span class="screen-num">03</span>
-            </div>
-            <div class="screen-desc">Übersicht aller verknüpften Domains und deren Verifizierungsstatus</div>
-            <div class="screen-link">projects.html</div>
-          </div>
-        </a>
-
-        <!-- Dashboard -->
-        <a href="dashboard.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div class="preview-metrics">
-                  <div class="preview-metric active-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                </div>
-                <div class="preview-chart">
-                  <div class="preview-chart-line"></div>
-                </div>
-                <div class="preview-table-row"></div>
-                <div class="preview-table-row"></div>
-                <div class="preview-table-row" style="opacity:0.4"></div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Performance Dashboard
-              <span class="screen-num">04</span>
-            </div>
-            <div class="screen-desc">Klicks, Impressions, CTR und Position — interaktiver Chart + Daten-Tabs</div>
-            <div class="screen-link">dashboard.html</div>
-          </div>
-        </a>
-
-        <!-- Queries Overview -->
-        <a href="queries.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div class="preview-metrics">
-                  <div class="preview-metric active-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:3px; margin-top:4px;">
-                  <div style="height:7px; background:var(--border-s); border-radius:1px;"></div>
-                  <div style="height:7px; background:var(--border-s); border-radius:1px; opacity:0.8;"></div>
-                  <div style="height:7px; background:var(--border-s); border-radius:1px; opacity:0.6;"></div>
-                  <div style="height:7px; background:var(--border-s); border-radius:1px; opacity:0.4;"></div>
-                  <div style="height:7px; background:var(--border-s); border-radius:1px; opacity:0.3;"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Suchanfragen-Übersicht
-              <span class="screen-num">04b</span>
-            </div>
-            <div class="screen-desc">Alle 41 Queries sortierbar, filterbar, mit Trend-Spalte und Pagination</div>
-            <div class="screen-link">queries.html</div>
-          </div>
-        </a>
-
-        <!-- Pages Overview -->
-        <a href="pages.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div class="preview-metrics">
-                  <div class="preview-metric active-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:3px; margin-top:4px;">
-                  <div style="height:9px; background:var(--border-s); border-radius:1px;"></div>
-                  <div style="height:9px; background:var(--border-s); border-radius:1px; opacity:0.7;"></div>
-                  <div style="height:9px; background:var(--border-s); border-radius:1px; opacity:0.5;"></div>
-                  <div style="height:9px; background:var(--border-s); border-radius:1px; opacity:0.35;"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Seiten-Übersicht
-              <span class="screen-num">04c</span>
-            </div>
-            <div class="screen-desc">Alle 26 Seiten mit Titel + Pfad, Klick-Balken, Trend und Pagination</div>
-            <div class="screen-link">pages.html</div>
-          </div>
-        </a>
-
-        <!-- Sitemaps -->
-        <a href="sitemaps.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div style="height:6px; width:70px; background:var(--border-s); border-radius:2px; margin-bottom:5px;"></div>
-                <div style="display:flex; flex-direction:column; gap:4px;">
-                  <div style="display:flex; gap:3px; align-items:center;">
-                    <div style="flex:1; height:6px; background:var(--border-s); border-radius:2px;"></div>
-                    <div style="width:18px; height:6px; background:var(--success-soft); border-radius:2px;"></div>
-                    <div style="width:16px; height:6px; background:var(--border-s); border-radius:2px;"></div>
-                  </div>
-                  <div style="display:flex; gap:3px; align-items:center;">
-                    <div style="flex:1; height:6px; background:var(--border-s); border-radius:2px; opacity:0.6;"></div>
-                    <div style="width:18px; height:6px; background:var(--success-soft); border-radius:2px;"></div>
-                    <div style="width:16px; height:6px; background:var(--border-s); border-radius:2px; opacity:0.4;"></div>
-                  </div>
-                  <div style="display:flex; gap:3px; align-items:center;">
-                    <div style="flex:1; height:6px; background:var(--border-s); border-radius:2px; opacity:0.5;"></div>
-                    <div style="width:18px; height:6px; background:var(--warn-soft); border-radius:2px;"></div>
-                    <div style="width:16px; height:6px; background:var(--border-s); border-radius:2px; opacity:0.3;"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Sitemaps
-              <span class="screen-num">05</span>
-            </div>
-            <div class="screen-desc">Eingereichte Sitemaps mit Status, URL-Zahl und Abruf-Funktion</div>
-            <div class="screen-link">sitemaps.html</div>
-          </div>
-        </a>
-
-        <!-- CWV -->
-        <a href="cwv.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-              </div>
-              <div class="preview-content">
-                <div class="preview-gauges">
-                  <div class="preview-gauge">
-                    <div class="preview-gauge-bar">
-                      <div class="preview-gauge-fill" style="width:68%; background:var(--success-tx); opacity:0.7;"></div>
-                    </div>
-                    <div class="preview-gauge-bar" style="margin-top:2px;">
-                      <div class="preview-gauge-fill" style="width:22%; background:var(--warn-tx); opacity:0.7;"></div>
-                    </div>
-                  </div>
-                  <div class="preview-gauge">
-                    <div class="preview-gauge-bar">
-                      <div class="preview-gauge-fill" style="width:74%; background:var(--success-tx); opacity:0.7;"></div>
-                    </div>
-                    <div class="preview-gauge-bar" style="margin-top:2px;">
-                      <div class="preview-gauge-fill" style="width:18%; background:var(--warn-tx); opacity:0.7;"></div>
-                    </div>
-                  </div>
-                  <div class="preview-gauge">
-                    <div class="preview-gauge-bar">
-                      <div class="preview-gauge-fill" style="width:42%; background:var(--success-tx); opacity:0.7;"></div>
-                    </div>
-                    <div class="preview-gauge-bar" style="margin-top:2px;">
-                      <div class="preview-gauge-fill" style="width:38%; background:var(--warn-tx); opacity:0.7;"></div>
-                    </div>
-                  </div>
-                </div>
-                <div class="preview-table-row" style="margin-top:6px;"></div>
-                <div class="preview-table-row"></div>
-                <div class="preview-table-row" style="opacity:0.5;"></div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Core Web Vitals
-              <span class="screen-num">06</span>
-            </div>
-            <div class="screen-desc">LCP, INP und CLS mit Verteilungsbalken und URL-Statusliste</div>
-            <div class="screen-link">cwv.html</div>
-          </div>
-        </a>
-
+    <!-- Stats Bar -->
+    <div class="stats-bar" data-od-id="stats-bar">
+      <div class="stat-item">
+        <div class="stat-val">12.450</div>
+        <div class="stat-lbl">Klicks (90 Tage)</div>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat-item">
+        <div class="stat-val">284.300</div>
+        <div class="stat-lbl">Impressions</div>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat-item">
+        <div class="stat-val">4,4%</div>
+        <div class="stat-lbl">Ø CTR</div>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat-item">
+        <div class="stat-val">18,3</div>
+        <div class="stat-lbl">Ø Position</div>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat-item">
+        <div class="stat-val">1.842</div>
+        <div class="stat-lbl">Indexierte Seiten</div>
+      </div>
+      <div class="stat-sep"></div>
+      <div class="stat-item">
+        <div class="stat-val">5.347</div>
+        <div class="stat-lbl">Sitemap-URLs</div>
       </div>
     </div>
 
-    <!-- Drilldown Screens -->
-    <div class="screen-group">
-      <div class="screen-group-label">Drilldowns</div>
-      <div class="screen-grid">
-
-        <!-- Keyword Detail -->
-        <a href="keyword-detail.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div class="preview-metrics" style="grid-template-columns:repeat(4,1fr); margin-bottom:4px;">
-                  <div class="preview-metric active-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                </div>
-                <div class="preview-chart">
-                  <div class="preview-chart-line"></div>
-                </div>
-                <div class="preview-table-row"></div>
-                <div class="preview-table-row" style="opacity:0.6;"></div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Suchanfrage-Detail
-              <span class="screen-num">07</span>
-            </div>
-            <div class="screen-desc">Drilldown für „50mm objektiv test" — Trend + rankende Seiten</div>
-            <div class="screen-link">keyword-detail.html</div>
-          </div>
-        </a>
-
-        <!-- Page Detail -->
-        <a href="page-detail.html" class="screen-card">
-          <div class="screen-preview">
-            <div class="preview-topbar">
-              <div class="preview-logo-dot"></div>
-              <div class="preview-prop"></div>
-            </div>
-            <div class="preview-body">
-              <div class="preview-sidebar">
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item active"></div>
-                <div class="preview-nav-item"></div>
-                <div class="preview-nav-item"></div>
-              </div>
-              <div class="preview-content">
-                <div class="preview-metrics" style="grid-template-columns:repeat(4,1fr); margin-bottom:4px;">
-                  <div class="preview-metric active-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                  <div class="preview-metric"></div>
-                </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-bottom:4px;">
-                  <div style="background:var(--bg); border:1px solid var(--border-s); border-radius:2px; height:30px; padding:4px; display:flex; flex-direction:column; gap:3px;">
-                    <div style="width:30px; height:6px; background:var(--success-soft); border-radius:2px;"></div>
-                    <div style="width:100%; height:4px; background:var(--border-s); border-radius:2px; opacity:0.5;"></div>
-                  </div>
-                  <div style="background:var(--bg); border:1px solid var(--border-s); border-radius:2px; height:30px; padding:4px; display:flex; flex-direction:column; gap:3px;">
-                    <div style="width:20px; height:6px; background:var(--success-soft); border-radius:2px;"></div>
-                    <div style="width:100%; height:4px; background:var(--border-s); border-radius:2px; opacity:0.5;"></div>
-                  </div>
-                </div>
-                <div class="preview-table-row"></div>
-                <div class="preview-table-row" style="opacity:0.6;"></div>
-              </div>
-            </div>
-          </div>
-          <div class="screen-info">
-            <div class="screen-name">
-              Seiten-Detail
-              <span class="screen-num">08</span>
-            </div>
-            <div class="screen-desc">URL-Analyse mit Coverage-Status, CWV und rankenden Suchanfragen</div>
-            <div class="screen-link">page-detail.html</div>
-          </div>
-        </a>
-
+    <!-- Screens -->
+    <section class="screens-section" data-od-id="screen-gallery">
+      <div class="section-hd">
+        <span class="section-title">Alle Screens</span>
+        <span class="section-count">9 Dateien</span>
       </div>
-    </div>
 
-  </section>
+      <!-- Auth Screens -->
+      <div class="screen-group">
+        <div class="screen-group-label">Authentifizierung</div>
+        <div class="screen-grid">
+          <!-- Login -->
+          <a href="login.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+              </div>
+              <div class="preview-auth">
+                <div class="preview-auth-card">
+                  <div class="preview-auth-logo"></div>
+                  <div
+                    class="preview-auth-line"
+                    style="width: 70%; margin: 0 auto"
+                  ></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-btn"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Anmelden
+                <span class="screen-num">01</span>
+              </div>
+              <div class="screen-desc">
+                Login mit E-Mail/Passwort oder Google-Account
+              </div>
+              <div class="screen-link">login.html</div>
+            </div>
+          </a>
 
-  <!-- Footer -->
-  <footer class="site-footer" data-od-id="site-footer">
-    <span>Search Console Prototype · 50mm-freunde.de · ClickHouse Design System</span>
-    <div class="footer-links">
-      <a href="login.html">Login</a>
-      <a href="projects.html">Properties</a>
-      <a href="dashboard.html">Dashboard</a>
-      <a href="cwv.html">Core Web Vitals</a>
-    </div>
-  </footer>
+          <!-- Register -->
+          <a href="register.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+              </div>
+              <div class="preview-auth">
+                <div class="preview-auth-card">
+                  <div class="preview-auth-logo"></div>
+                  <div
+                    class="preview-auth-line"
+                    style="width: 80%; margin: 0 auto"
+                  ></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-line" style="opacity: 0.4"></div>
+                  <div class="preview-auth-btn"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Registrieren
+                <span class="screen-num">02</span>
+              </div>
+              <div class="screen-desc">
+                Konto erstellen mit Name, E-Mail und Passwort
+              </div>
+              <div class="screen-link">register.html</div>
+            </div>
+          </a>
+        </div>
+      </div>
 
-</body>
+      <!-- App Screens -->
+      <div class="screen-group">
+        <div class="screen-group-label">App · Hauptscreens</div>
+        <div class="screen-grid-wide">
+          <!-- Projects -->
+          <a href="projects.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div
+                    style="
+                      height: 6px;
+                      width: 90px;
+                      background: var(--border-s);
+                      border-radius: 2px;
+                      margin-bottom: 6px;
+                    "
+                  ></div>
+                  <div
+                    style="
+                      height: 7px;
+                      width: 100%;
+                      background: var(--border-s);
+                      border-radius: 2px;
+                      opacity: 0.3;
+                    "
+                  ></div>
+                  <div class="preview-project-row">
+                    <div class="preview-project-dot"></div>
+                    <div class="preview-project-line"></div>
+                    <div class="preview-project-badge"></div>
+                  </div>
+                  <div class="preview-project-row">
+                    <div
+                      class="preview-project-dot"
+                      style="background: var(--warn-tx, #fbbf24)"
+                    ></div>
+                    <div class="preview-project-line"></div>
+                    <div
+                      class="preview-project-badge"
+                      style="background: var(--warn-soft); opacity: 0.6"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Properties
+                <span class="screen-num">03</span>
+              </div>
+              <div class="screen-desc">
+                Übersicht aller verknüpften Domains und deren
+                Verifizierungsstatus
+              </div>
+              <div class="screen-link">projects.html</div>
+            </div>
+          </a>
+
+          <!-- Dashboard -->
+          <a href="dashboard.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div class="preview-metrics">
+                    <div class="preview-metric active-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                  </div>
+                  <div class="preview-chart">
+                    <div class="preview-chart-line"></div>
+                  </div>
+                  <div class="preview-table-row"></div>
+                  <div class="preview-table-row"></div>
+                  <div class="preview-table-row" style="opacity: 0.4"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Performance Dashboard
+                <span class="screen-num">04</span>
+              </div>
+              <div class="screen-desc">
+                Klicks, Impressions, CTR und Position — interaktiver Chart +
+                Daten-Tabs
+              </div>
+              <div class="screen-link">dashboard.html</div>
+            </div>
+          </a>
+
+          <!-- Queries Overview -->
+          <a href="queries.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div class="preview-metrics">
+                    <div class="preview-metric active-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                  </div>
+                  <div
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 3px;
+                      margin-top: 4px;
+                    "
+                  >
+                    <div
+                      style="
+                        height: 7px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 7px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.8;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 7px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.6;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 7px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.4;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 7px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.3;
+                      "
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Suchanfragen-Übersicht
+                <span class="screen-num">04b</span>
+              </div>
+              <div class="screen-desc">
+                Alle 41 Queries sortierbar, filterbar, mit Trend-Spalte und
+                Pagination
+              </div>
+              <div class="screen-link">queries.html</div>
+            </div>
+          </a>
+
+          <!-- Pages Overview -->
+          <a href="pages.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div class="preview-metrics">
+                    <div class="preview-metric active-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                  </div>
+                  <div
+                    style="
+                      display: flex;
+                      flex-direction: column;
+                      gap: 3px;
+                      margin-top: 4px;
+                    "
+                  >
+                    <div
+                      style="
+                        height: 9px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 9px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.7;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 9px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.5;
+                      "
+                    ></div>
+                    <div
+                      style="
+                        height: 9px;
+                        background: var(--border-s);
+                        border-radius: 1px;
+                        opacity: 0.35;
+                      "
+                    ></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Seiten-Übersicht
+                <span class="screen-num">04c</span>
+              </div>
+              <div class="screen-desc">
+                Alle 26 Seiten mit Titel + Pfad, Klick-Balken, Trend und
+                Pagination
+              </div>
+              <div class="screen-link">pages.html</div>
+            </div>
+          </a>
+
+          <!-- Sitemaps -->
+          <a href="sitemaps.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div
+                    style="
+                      height: 6px;
+                      width: 70px;
+                      background: var(--border-s);
+                      border-radius: 2px;
+                      margin-bottom: 5px;
+                    "
+                  ></div>
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <div style="display: flex; gap: 3px; align-items: center">
+                      <div
+                        style="
+                          flex: 1;
+                          height: 6px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 18px;
+                          height: 6px;
+                          background: var(--success-soft);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 16px;
+                          height: 6px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                    </div>
+                    <div style="display: flex; gap: 3px; align-items: center">
+                      <div
+                        style="
+                          flex: 1;
+                          height: 6px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                          opacity: 0.6;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 18px;
+                          height: 6px;
+                          background: var(--success-soft);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 16px;
+                          height: 6px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                          opacity: 0.4;
+                        "
+                      ></div>
+                    </div>
+                    <div style="display: flex; gap: 3px; align-items: center">
+                      <div
+                        style="
+                          flex: 1;
+                          height: 6px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                          opacity: 0.5;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 18px;
+                          height: 6px;
+                          background: var(--warn-soft);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 16px;
+                          height: 6px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                          opacity: 0.3;
+                        "
+                      ></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Sitemaps
+                <span class="screen-num">05</span>
+              </div>
+              <div class="screen-desc">
+                Eingereichte Sitemaps mit Status, URL-Zahl und Abruf-Funktion
+              </div>
+              <div class="screen-link">sitemaps.html</div>
+            </div>
+          </a>
+
+          <!-- CWV -->
+          <a href="cwv.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                </div>
+                <div class="preview-content">
+                  <div class="preview-gauges">
+                    <div class="preview-gauge">
+                      <div class="preview-gauge-bar">
+                        <div
+                          class="preview-gauge-fill"
+                          style="
+                            width: 68%;
+                            background: var(--success-tx);
+                            opacity: 0.7;
+                          "
+                        ></div>
+                      </div>
+                      <div class="preview-gauge-bar" style="margin-top: 2px">
+                        <div
+                          class="preview-gauge-fill"
+                          style="
+                            width: 22%;
+                            background: var(--warn-tx);
+                            opacity: 0.7;
+                          "
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="preview-gauge">
+                      <div class="preview-gauge-bar">
+                        <div
+                          class="preview-gauge-fill"
+                          style="
+                            width: 74%;
+                            background: var(--success-tx);
+                            opacity: 0.7;
+                          "
+                        ></div>
+                      </div>
+                      <div class="preview-gauge-bar" style="margin-top: 2px">
+                        <div
+                          class="preview-gauge-fill"
+                          style="
+                            width: 18%;
+                            background: var(--warn-tx);
+                            opacity: 0.7;
+                          "
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="preview-gauge">
+                      <div class="preview-gauge-bar">
+                        <div
+                          class="preview-gauge-fill"
+                          style="
+                            width: 42%;
+                            background: var(--success-tx);
+                            opacity: 0.7;
+                          "
+                        ></div>
+                      </div>
+                      <div class="preview-gauge-bar" style="margin-top: 2px">
+                        <div
+                          class="preview-gauge-fill"
+                          style="
+                            width: 38%;
+                            background: var(--warn-tx);
+                            opacity: 0.7;
+                          "
+                        ></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="preview-table-row" style="margin-top: 6px"></div>
+                  <div class="preview-table-row"></div>
+                  <div class="preview-table-row" style="opacity: 0.5"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Core Web Vitals
+                <span class="screen-num">06</span>
+              </div>
+              <div class="screen-desc">
+                LCP, INP und CLS mit Verteilungsbalken und URL-Statusliste
+              </div>
+              <div class="screen-link">cwv.html</div>
+            </div>
+          </a>
+        </div>
+      </div>
+
+      <!-- Drilldown Screens -->
+      <div class="screen-group">
+        <div class="screen-group-label">Drilldowns</div>
+        <div class="screen-grid">
+          <!-- Keyword Detail -->
+          <a href="keyword-detail.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div
+                    class="preview-metrics"
+                    style="
+                      grid-template-columns: repeat(4, 1fr);
+                      margin-bottom: 4px;
+                    "
+                  >
+                    <div class="preview-metric active-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                  </div>
+                  <div class="preview-chart">
+                    <div class="preview-chart-line"></div>
+                  </div>
+                  <div class="preview-table-row"></div>
+                  <div class="preview-table-row" style="opacity: 0.6"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Suchanfrage-Detail
+                <span class="screen-num">07</span>
+              </div>
+              <div class="screen-desc">
+                Drilldown für „50mm objektiv test" — Trend + rankende Seiten
+              </div>
+              <div class="screen-link">keyword-detail.html</div>
+            </div>
+          </a>
+
+          <!-- Page Detail -->
+          <a href="page-detail.html" class="screen-card">
+            <div class="screen-preview">
+              <div class="preview-topbar">
+                <div class="preview-logo-dot"></div>
+                <div class="preview-prop"></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-sidebar">
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item active"></div>
+                  <div class="preview-nav-item"></div>
+                  <div class="preview-nav-item"></div>
+                </div>
+                <div class="preview-content">
+                  <div
+                    class="preview-metrics"
+                    style="
+                      grid-template-columns: repeat(4, 1fr);
+                      margin-bottom: 4px;
+                    "
+                  >
+                    <div class="preview-metric active-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                    <div class="preview-metric"></div>
+                  </div>
+                  <div
+                    style="
+                      display: grid;
+                      grid-template-columns: 1fr 1fr;
+                      gap: 3px;
+                      margin-bottom: 4px;
+                    "
+                  >
+                    <div
+                      style="
+                        background: var(--bg);
+                        border: 1px solid var(--border-s);
+                        border-radius: 2px;
+                        height: 30px;
+                        padding: 4px;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 3px;
+                      "
+                    >
+                      <div
+                        style="
+                          width: 30px;
+                          height: 6px;
+                          background: var(--success-soft);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 100%;
+                          height: 4px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                          opacity: 0.5;
+                        "
+                      ></div>
+                    </div>
+                    <div
+                      style="
+                        background: var(--bg);
+                        border: 1px solid var(--border-s);
+                        border-radius: 2px;
+                        height: 30px;
+                        padding: 4px;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 3px;
+                      "
+                    >
+                      <div
+                        style="
+                          width: 20px;
+                          height: 6px;
+                          background: var(--success-soft);
+                          border-radius: 2px;
+                        "
+                      ></div>
+                      <div
+                        style="
+                          width: 100%;
+                          height: 4px;
+                          background: var(--border-s);
+                          border-radius: 2px;
+                          opacity: 0.5;
+                        "
+                      ></div>
+                    </div>
+                  </div>
+                  <div class="preview-table-row"></div>
+                  <div class="preview-table-row" style="opacity: 0.6"></div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-info">
+              <div class="screen-name">
+                Seiten-Detail
+                <span class="screen-num">08</span>
+              </div>
+              <div class="screen-desc">
+                URL-Analyse mit Coverage-Status, CWV und rankenden Suchanfragen
+              </div>
+              <div class="screen-link">page-detail.html</div>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="site-footer" data-od-id="site-footer">
+      <span
+        >Search Console Prototype · 50mm-freunde.de · ClickHouse Design
+        System</span
+      >
+      <div class="footer-links">
+        <a href="login.html">Login</a>
+        <a href="projects.html">Properties</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="cwv.html">Core Web Vitals</a>
+      </div>
+    </footer>
+  </body>
 </html>

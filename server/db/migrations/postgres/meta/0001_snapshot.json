@@ -93,12 +93,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -182,12 +178,8 @@
           "name": "gsc_connections_user_id_user_id_fk",
           "tableFrom": "gsc_connections",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -197,9 +189,7 @@
         "projects_cuid_unique": {
           "name": "projects_cuid_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cuid"
-          ]
+          "columns": ["cuid"]
         }
       },
       "policies": {},
@@ -282,12 +272,8 @@
           "name": "gsc_daily_project_gsc_property_id_project_gsc_properties_id_fk",
           "tableFrom": "gsc_daily",
           "tableTo": "project_gsc_properties",
-          "columnsFrom": [
-            "project_gsc_property_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_gsc_property_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -386,12 +372,8 @@
           "name": "gsc_daily_query_project_gsc_property_id_project_gsc_properties_id_fk",
           "tableFrom": "gsc_daily_query",
           "tableTo": "project_gsc_properties",
-          "columnsFrom": [
-            "project_gsc_property_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_gsc_property_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -504,12 +486,8 @@
           "name": "project_gsc_properties_project_id_projects_id_fk",
           "tableFrom": "project_gsc_properties",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -517,12 +495,8 @@
           "name": "project_gsc_properties_gsc_connection_id_gsc_connections_id_fk",
           "tableFrom": "project_gsc_properties",
           "tableTo": "gsc_connections",
-          "columnsFrom": [
-            "gsc_connection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["gsc_connection_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -532,9 +506,7 @@
         "projects_cuid_unique": {
           "name": "projects_cuid_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cuid"
-          ]
+          "columns": ["cuid"]
         }
       },
       "policies": {},
@@ -623,12 +595,8 @@
           "name": "projects_user_id_user_id_fk",
           "tableFrom": "projects",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -638,9 +606,7 @@
         "projects_cuid_unique": {
           "name": "projects_cuid_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cuid"
-          ]
+          "columns": ["cuid"]
         }
       },
       "policies": {},
@@ -706,12 +672,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -721,9 +683,7 @@
         "session_token_unique": {
           "name": "session_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -821,12 +781,8 @@
           "name": "sync_jobs_project_id_projects_id_fk",
           "tableFrom": "sync_jobs",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -834,12 +790,8 @@
           "name": "sync_jobs_project_gsc_property_id_project_gsc_properties_id_fk",
           "tableFrom": "sync_jobs",
           "tableTo": "project_gsc_properties",
-          "columnsFrom": [
-            "project_gsc_property_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_gsc_property_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -849,9 +801,7 @@
         "projects_cuid_unique": {
           "name": "projects_cuid_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cuid"
-          ]
+          "columns": ["cuid"]
         }
       },
       "policies": {},
@@ -934,9 +884,7 @@
         "user_email_unique": {
           "name": "user_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},

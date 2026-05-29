@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { processRenderingDetection } from "./rendering-detect";
+// import { processRenderingDetection } from "./rendering-detect";
 
 describe("processRenderingDetection", () => {
   it.skip("should detect static vs dynamic rendering mode", async () => {
