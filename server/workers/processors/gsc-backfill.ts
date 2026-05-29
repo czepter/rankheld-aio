@@ -32,9 +32,10 @@ export async function processGscBackfill(job: any) {
 
   const connection = property.gscConnection;
   const accessToken = await decryptToken(connection.accessTokenEncrypted);
+  const refreshToken = await decryptToken(connection.refreshTokenEncrypted);
   const client = new GscClient(
     accessToken,
-    connection.refreshTokenEncrypted,
+    refreshToken,
     redis,
     connection.googleAccountEmail,
   );
