@@ -1,14 +1,14 @@
-import { db } from "~/server/db";
+import { db } from "#server/db";
 import {
   gscDaily,
   gscDailyQuery,
   projectGscProperties,
   syncJobs,
   gscConnections,
-} from "~/server/db/schema.postgres";
+} from "#server/db/schema.postgres";
 import { eq, and } from "drizzle-orm";
 import { GscClient } from "../lib/gsc-client";
-import { decryptToken } from "~/server/utils/gsc-oauth";
+import { decryptToken } from "#server/utils/gsc-oauth";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 

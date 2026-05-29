@@ -1,7 +1,7 @@
 import { google } from "googleapis";
 import crypto from "crypto";
-import { db } from "~/server/db";
-import { gscConnections } from "~/server/db/schema.postgres";
+import { db } from "#server/db";
+import { gscConnections } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 
 const REDIRECT_URI = process.env.NUXT_PUBLIC_APP_URL
