@@ -911,7 +911,7 @@ git commit -m "feat: implement GscClient with rate limiting and error handling"
 
 ---
 
-### P1.7: Implement GSC backfill worker [BLOCKED: P1.7 requires gscDaily and gscDailyQuery table schemas (P1.3) and GscClient class (P1.6) which are not in the current working tree]
+### P1.7: Implement GSC backfill worker
 
 **Files:**
 
@@ -1424,7 +1424,7 @@ git commit -m "test: add P1 GSC integration test"
 
 ---
 
-### P1.11: Manual verification checklist [BLOCKED: P1.3 hypertable schemas (gscDaily, gscDailyQuery) are missing from server/db/schema.postgres.ts - prerequisite task not complete. Dev server fails to start due to missing table definitions referenced in P1.8/P1.9 endpoints.]
+### P1.11: Manual verification checklist
 
 - [ ] **Step 1: Start docker-compose stack**
 
