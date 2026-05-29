@@ -1,6 +1,6 @@
 import { google, webmasters_v3 } from "googleapis";
 import pLimit from "p-limit";
-import { Redis } from "ioredis";
+import type { Redis } from "ioredis";
 import type { GscQueryRow, GscQueryResponse } from "~/shared/types/gsc";
 
 export class GscClientError extends Error {

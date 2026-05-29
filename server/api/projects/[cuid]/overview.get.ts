@@ -2,6 +2,7 @@ import { db } from "#server/db";
 import {
   projects,
   gscDaily,
+  gscDailyQuery,
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, and, gte, inArray } from "drizzle-orm";
@@ -42,7 +43,7 @@ export default defineEventHandler(async (event) => {
       .from(projectGscProperties)
       .where(eq(projectGscProperties.projectId, project.id))
       .execute()
-  ).map((p: { id: number }) => p.id);
+  ).map((p: any) => p.id);
 
   if (propertyIds.length === 0) {
     return {
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDaily.projectGscPropertyId, propertyIds),
-        gte(gscDaily.date, thirtyDaysAgoStr),
+        gte(gscDaily.date, thirtyDaysAgoStr as any),
       ),
     )
     .execute();
@@ -79,15 +80,42 @@ export default defineEventHandler(async (event) => {
       : 0;
 
   // Top queries from gsc_daily_query (last 30 days) — scoped to this project's properties
-  const topQueries = await db.sql`
-    SELECT query, SUM(clicks) as clicks, SUM(impressions) as impressions, AVG(ctr) as ctr, AVG(position) as position
-    FROM gsc_daily_query
-    WHERE project_gsc_property_id = ANY(${propertyIds})
-      AND date >= ${thirtyDaysAgoStr}
-    GROUP BY query
-    ORDER BY SUM(clicks) DESC
-    LIMIT 10
-  `.execute();
+  // Aggregate query data in-memory to work with both SQLite and Postgres dialects
+  const allQueryRows = await db
+    .select()
+    .from(gscDailyQuery)
+    .where(
+      and(
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+        gte(gscDailyQuery.date, thirtyDaysAgoStr as any),
+      ),
+    )
+    .execute();
+
+  // Group by query and aggregate
+  const queryMap = new Map<string, TopQuery>();
+  allQueryRows.forEach((row) => {
+    if (queryMap.has(row.query)) {
+      const existing = queryMap.get(row.query)!;
+      existing.clicks += row.clicks;
+      existing.impressions += row.impressions;
+      existing.ctr = (existing.ctr + row.ctr) / 2; // Average CTR
+      existing.position = (existing.position + row.position) / 2; // Average position
+    } else {
+      queryMap.set(row.query, {
+        query: row.query,
+        clicks: row.clicks,
+        impressions: row.impressions,
+        ctr: row.ctr,
+        position: row.position,
+      });
+    }
+  });
+
+  // Sort by clicks descending and take top 10
+  const topQueries = Array.from(queryMap.values())
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, 10);
 
   return {
     projectCuid: cuid,

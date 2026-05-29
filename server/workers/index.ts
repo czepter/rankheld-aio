@@ -1,7 +1,7 @@
 import { queues } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
 
-async function startWorkers() {
+export async function startWorkers() {
   console.log("[Workers] Starting BullMQ queue runners...");
 
   queues.gscBackfill.process(processGscBackfill);
@@ -38,5 +38,3 @@ async function startWorkers() {
 
   console.log("[Workers] All queue processors registered");
 }
-
-startWorkers().catch(console.error);
