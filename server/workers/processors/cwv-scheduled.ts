@@ -2,6 +2,7 @@ import { db } from "#server/db";
 import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import { publishProjectEvent } from "#server/utils/events";
 
 interface BrowserlessPerformanceResponse {
   data?: {
@@ -242,6 +243,23 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           `[cwvScheduled] CWV metrics: LCP=${metrics.lcp}, FID=${metrics.fid}, CLS=${metrics.cls}, INP=${metrics.inp}, Performance=${scores.performanceScore}`,
         );
 
+        // Publish CwvRunEvent for this page
+        await publishProjectEvent(projectId, {
+          type: "cwv-run",
+          timestamp: new Date().toISOString(),
+          metadata: {
+            page_url: page.url,
+            metrics,
+            scores: {
+              performance: scores.performanceScore,
+              accessibility: scores.accessibilityScore,
+              best_practices: scores.bestPracticesScore,
+              seo: scores.seoScore,
+              pwa: scores.pwaScore,
+            },
+          },
+        });
+
         cwvRunResults.push({
           pageId: page.id,
           pageUrl: page.url,
@@ -280,6 +298,32 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         error,
       );
     }
+
+    // Calculate average performance score for summary event
+    const successfulRuns = cwvRunResults.filter(
+      (
+        r,
+      ): r is (typeof cwvRunResults)[0] & {
+        scores: (typeof cwvRunResults)[0]["scores"];
+      } => !("error" in r) && "scores" in r,
+    );
+    const avgPerformanceScore =
+      successfulRuns.length > 0
+        ? successfulRuns.reduce(
+            (sum, r) => sum + (r.scores?.performanceScore || 0),
+            0,
+          ) / successfulRuns.length
+        : null;
+
+    // Publish summary event after all runs complete
+    await publishProjectEvent(projectId, {
+      type: "cwv-scheduled-complete",
+      timestamp: new Date().toISOString(),
+      metadata: {
+        pages_sampled: sampledPages.length,
+        avg_performance_score: avgPerformanceScore,
+      },
+    });
 
     return {
       status: "success",

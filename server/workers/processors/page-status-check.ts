@@ -2,6 +2,11 @@ import { db } from "#server/db";
 import { pages, projects, pageStateEvents } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import {
+  publishProjectEvent,
+  createPageStatusCheckProgressEvent,
+  createPageStatusCheckCompleteEvent,
+} from "#server/utils/events";
 
 interface RedirectChain {
   statusCode: number;
@@ -9,12 +14,11 @@ interface RedirectChain {
   redirectCount: number;
 }
 
-interface StatusCheckResult {
+interface ProcessPageStatusCheckParams {
   pageId: number;
-  statusCode: number;
-  finalUrl: string;
-  redirectCount: number;
-  timestamp: Date;
+  projectId?: number;
+  index?: number;
+  total?: number;
 }
 
 /**
@@ -271,9 +275,9 @@ async function resolveRenderingMode(page: {
  * Main processor for page status checking
  */
 export async function processPageStatusCheck(job: {
-  data: { pageId: number };
-}): Promise<StatusCheckResult> {
-  const { pageId } = job.data;
+  data: ProcessPageStatusCheckParams;
+}): Promise<{ success: boolean }> {
+  const { pageId, projectId, index, total } = job.data;
 
   console.log(`[pageStatusCheck] Processing status check for page ${pageId}`);
 
@@ -288,7 +292,20 @@ export async function processPageStatusCheck(job: {
       throw new Error(`Page ${pageId} not found`);
     }
 
+    const effectiveProjectId = projectId ?? page.projectId;
+
     console.log(`[pageStatusCheck] Checking page: ${page.url}`);
+
+    // Emit progress event if tracking multiple pages
+    if (index !== undefined && total !== undefined) {
+      const progressEvent = createPageStatusCheckProgressEvent(
+        pageId,
+        page.url,
+        index,
+        total,
+      );
+      await publishProjectEvent(effectiveProjectId, progressEvent);
+    }
 
     // Resolve rendering mode
     const renderingMode = await resolveRenderingMode(page);
@@ -369,12 +386,18 @@ export async function processPageStatusCheck(job: {
       `[pageStatusCheck] Recorded status_changed event for page ${pageId}`,
     );
 
-    return {
+    // Emit completion event with summary
+    const completeEvent = createPageStatusCheckCompleteEvent(
       pageId,
+      page.url,
       statusCode,
       finalUrl,
-      redirectCount: 0,
-      timestamp: now,
+      renderingMode,
+    );
+    await publishProjectEvent(effectiveProjectId, completeEvent);
+
+    return {
+      success: true,
     };
   } catch (error: unknown) {
     const err = error as Error;

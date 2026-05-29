@@ -7,6 +7,11 @@ import {
 import { eq } from "drizzle-orm";
 import { GscClient } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
+import {
+  publishProjectEvent,
+  createProgressEvent,
+  createGscBackfillCompleteEvent,
+} from "#server/utils/events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 
@@ -16,12 +21,13 @@ interface GscBackfillJob {
   data: {
     projectGscPropertyId: number;
     level: string;
+    projectId: number;
   };
   progress(percent: number): Promise<void>;
 }
 
 export async function processGscBackfill(job: GscBackfillJob) {
-  const { projectGscPropertyId, level } = job.data;
+  const { projectGscPropertyId, level, projectId } = job.data;
   console.log(
     `[gscBackfill] Processing ${level} for property ${projectGscPropertyId}`,
   );
@@ -61,8 +67,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
 
   // Paginate through results
   let allRows = 0;
+  let pageCount = 0;
   let startRow = 0;
   const pageSize = 25000;
+  const startTime = Date.now();
 
   while (true) {
     const rows = await client.query(
@@ -129,14 +137,44 @@ export async function processGscBackfill(job: GscBackfillJob) {
     }
 
     allRows += rows.length;
+    pageCount += 1;
     startRow += rows.length;
 
+    // Emit progress event every 10 batches
+    if (pageCount % 10 === 0) {
+      const elapsedSeconds = (Date.now() - startTime) / 1000;
+      const percentComplete = Math.min((allRows / 250000) * 100, 100);
+      const rowsPerSecond = allRows / elapsedSeconds;
+      const remainingRows = Math.max(0, 250000 - allRows);
+      const etaSeconds =
+        remainingRows > 0 ? Math.ceil(remainingRows / rowsPerSecond) : 0;
+
+      const progressEvent = createProgressEvent(
+        "gsc-backfill",
+        percentComplete,
+        etaSeconds,
+      );
+      await publishProjectEvent(projectId, progressEvent);
+      console.log(
+        `[gscBackfill] Progress: ${percentComplete.toFixed(1)}% complete, ETA: ${etaSeconds}s`,
+      );
+    }
+
     // Update progress
-    await job.progress(Math.min(startRow / 250000, 100)); // Estimate 100% at 250K rows
+    await job.progress(Math.min(allRows / 250000, 100)); // Estimate 100% at 250K rows
 
     if (rows.length < pageSize) break;
   }
 
   console.log(`[gscBackfill] Completed ${level}: ${allRows} rows`);
-  return { level, rowsWritten: allRows };
+
+  // Emit completion event
+  const completionEvent = createGscBackfillCompleteEvent(
+    pageCount,
+    allRows,
+    level,
+  );
+  await publishProjectEvent(projectId, completionEvent);
+
+  return { success: true };
 }

@@ -3,6 +3,11 @@ import { projects, pages } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 // import { Redis } from "ioredis";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import {
+  publishProjectEvent,
+  createRenderingDetectProgressEvent,
+  createRenderingDetectCompleteEvent,
+} from "#server/utils/events";
 
 // const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
@@ -22,6 +27,7 @@ interface RenderingDetectionResult {
   signals: RenderingSignals[];
   sampledUrls: string[];
   detectionTimestamp: Date;
+  success: boolean;
 }
 
 /**
@@ -314,6 +320,7 @@ export async function processRenderingDetection(job: {
         signals: [],
         sampledUrls: [],
         detectionTimestamp: new Date(),
+        success: true,
       };
     }
 
@@ -345,8 +352,16 @@ export async function processRenderingDetection(job: {
     // Analyze each validated URL
     const signals: RenderingSignals[] = [];
 
-    for (const url of validatedUrls) {
+    for (let i = 0; i < validatedUrls.length; i++) {
+      const url = validatedUrls[i];
       console.log(`[renderingDetect] Analyzing URL: ${url}`);
+
+      // Emit progress event for each URL
+      await publishProjectEvent(
+        projectId,
+        createRenderingDetectProgressEvent(url, i + 1, validatedUrls.length),
+      );
+
       const signal = await analyzeUrl(url);
       signals.push(signal);
     }
@@ -371,6 +386,12 @@ export async function processRenderingDetection(job: {
       `[renderingDetect] Detected rendering mode '${mode}' (confidence: ${(confidence * 100).toFixed(1)}%) for project ${projectId}`,
     );
 
+    // Emit completion event with summary
+    await publishProjectEvent(
+      projectId,
+      createRenderingDetectCompleteEvent(mode, signals.length),
+    );
+
     return {
       projectId,
       detectedMode: mode,
@@ -378,6 +399,7 @@ export async function processRenderingDetection(job: {
       signals,
       sampledUrls,
       detectionTimestamp,
+      success: true,
     };
   } catch (error: unknown) {
     console.error(

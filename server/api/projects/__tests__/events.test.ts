@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { db } from "#server/db";
 import { projects } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";

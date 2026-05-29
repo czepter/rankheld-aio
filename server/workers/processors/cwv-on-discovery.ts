@@ -2,6 +2,7 @@ import { db } from "#server/db";
 import { cwvRuns, pages } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import { publishProjectEvent } from "#server/utils/events";
 
 interface BrowserlessPerformanceResponse {
   data?: {
@@ -193,6 +194,23 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     console.log(
       `[cwvOnDiscovery] CWV metrics: LCP=${metrics.lcp}, FID=${metrics.fid}, CLS=${metrics.cls}, INP=${metrics.inp}, Performance=${scores.performanceScore}`,
     );
+
+    // Publish CwvRunEvent
+    await publishProjectEvent(projectId, {
+      type: "cwv-run",
+      timestamp: new Date().toISOString(),
+      metadata: {
+        page_url: pageUrl,
+        metrics,
+        scores: {
+          performance: scores.performanceScore,
+          accessibility: scores.accessibilityScore,
+          best_practices: scores.bestPracticesScore,
+          seo: scores.seoScore,
+          pwa: scores.pwaScore,
+        },
+      },
+    });
 
     return {
       status: "success",

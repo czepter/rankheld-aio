@@ -10,6 +10,10 @@ import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import { getDomain } from "tldts";
+import {
+  publishProjectEvent,
+  createPageDiscoveryEvent,
+} from "#server/utils/events";
 
 /**
  * Extract registrable domain from URL using Public Suffix List
@@ -476,12 +480,30 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       }
     }
 
+    // Publish page discovery event to realtime stream
+    try {
+      const discoveryEvent = createPageDiscoveryEvent(
+        urlsToProcess.length,
+        newPagesCreated,
+        existingPagesUpdated,
+      );
+      await publishProjectEvent(projectId, discoveryEvent);
+      console.log(
+        `[pageDiscovery] Published discovery event for project ${projectId}`,
+      );
+    } catch (error) {
+      console.error(
+        `[pageDiscovery] Failed to publish discovery event:`,
+        error,
+      );
+    }
+
     console.log(
       `[pageDiscovery] Completed discovery for property ${projectGscPropertyId}`,
     );
 
     return {
-      status: "success",
+      success: true,
       projectGscPropertyId,
       urlsDiscovered: urlsToProcess.length,
       newPagesCreated,

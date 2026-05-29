@@ -63,11 +63,9 @@ export default defineEventHandler(async (event) => {
     if (!isConnected) return;
 
     try {
-      event.node.res.write(
-        `data: ${JSON.stringify(eventData)}\n\n`
-      );
+      event.node.res.write(`data: ${JSON.stringify(eventData)}\n\n`);
       resetIdleTimer();
-    } catch (err) {
+    } catch {
       isConnected = false;
       pubsub.disconnect();
     }
@@ -84,7 +82,7 @@ export default defineEventHandler(async (event) => {
 
   resetIdleTimer();
 
-  await pubsub.subscribe(channel, (err, count) => {
+  await pubsub.subscribe(channel, (err) => {
     if (err) {
       console.error(`Failed to subscribe to ${channel}:`, err);
     }

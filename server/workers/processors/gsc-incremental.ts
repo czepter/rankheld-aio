@@ -12,6 +12,7 @@ import {
 import { eq } from "drizzle-orm";
 import { GscClient } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
+import { publishProjectEvent, createProgressEvent } from "#server/utils/events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
@@ -31,13 +32,14 @@ const GSC_LEVELS: GscLevel[] = [
 interface GscIncrementalJob {
   data: {
     projectGscPropertyId: number;
+    projectId: number;
   };
   progress(percent: number): Promise<void>;
   id: string;
 }
 
 export async function processGscIncremental(job: GscIncrementalJob) {
-  const { projectGscPropertyId } = job.data;
+  const { projectGscPropertyId, projectId } = job.data;
   console.log(`[gscIncremental] Processing property ${projectGscPropertyId}`);
 
   const lockKey = `gsc-incremental-lock:${projectGscPropertyId}`;
@@ -324,8 +326,16 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         startRow += rows.length;
 
         // Update job progress
-        await job.progress(
-          Math.min((totalRowsWritten + levelRowsWritten) / 50000, 100),
+        const percentComplete = Math.min(
+          (totalRowsWritten + levelRowsWritten) / 50000,
+          100,
+        );
+        await job.progress(percentComplete);
+
+        // Emit progress event
+        await publishProjectEvent(
+          projectId,
+          createProgressEvent("gsc-incremental", percentComplete, 0),
         );
 
         if (rows.length < pageSize) break;
@@ -341,6 +351,16 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       `[gscIncremental] Completed property ${projectGscPropertyId}: ${totalRowsWritten} total rows`,
     );
 
+    // Emit completion event with summary
+    await publishProjectEvent(projectId, {
+      type: "gsc-incremental-complete",
+      timestamp: new Date().toISOString(),
+      metadata: {
+        rows_written: totalRowsWritten,
+        property_id: projectGscPropertyId,
+      },
+    });
+
     // Emit t2:derive job on successful completion
     console.log(
       `[gscIncremental] Emitting t2-derive job for property ${projectGscPropertyId}`,
@@ -355,11 +375,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       },
     );
 
-    return {
-      status: "success",
-      projectGscPropertyId,
-      totalRowsWritten,
-    };
+    return { success: true };
   } catch (error) {
     console.error(
       `[gscIncremental] Error processing property ${projectGscPropertyId}:`,
