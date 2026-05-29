@@ -1104,7 +1104,7 @@ git commit -m "feat: implement GSC backfill worker with pagination and upsert"
 
 - Create: `server/api/projects/[cuid]/gsc-connect.post.ts`
 
-- [ ] **Step 1: Implement endpoint**
+- [x] **Step 1: Implement endpoint**
 
 Create `server/api/projects/[cuid]/gsc-connect.post.ts`:
 
@@ -1188,7 +1188,7 @@ export default defineEventHandler(async (event) => {
 });
 ```
 
-- [ ] **Step 2: Commit**
+- [x] **Step 2: Commit**
 
 ```bash
 git add server/api/projects/[cuid]/gsc-connect.post.ts
@@ -1203,7 +1203,7 @@ git commit -m "feat: add API endpoint to connect GSC property and queue backfill
 
 - Create: `server/api/projects/[cuid]/overview.get.ts`
 
-- [ ] **Step 1: Implement endpoint**
+- [x] **Step 1: Implement endpoint**
 
 Create `server/api/projects/[cuid]/overview.get.ts`:
 
@@ -1275,7 +1275,7 @@ export default defineEventHandler(async (event) => {
 });
 ```
 
-- [ ] **Step 2: Test endpoint (manual)**
+- [x] **Step 2: Test endpoint (manual)**
 
 Once the server is running with real GSC data, call:
 
@@ -1285,7 +1285,7 @@ curl http://localhost:3000/api/projects/{project-cuid}/overview
 
 Expected: Returns JSON with clicks, impressions, ctr, position, topQueries array
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add server/api/projects/[cuid]/overview.get.ts
