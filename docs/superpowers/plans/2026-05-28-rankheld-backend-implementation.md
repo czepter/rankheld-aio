@@ -1426,14 +1426,14 @@ git commit -m "test: add P1 GSC integration test"
 
 ### P1.11: Manual verification checklist
 
-- [ ] **Step 1: Start docker-compose stack**
+- [x] **Step 1: Start docker-compose stack**
 
 ```bash
 cd /Users/christian/www/rankheld/rankheld-aio
 docker-compose up -d postgres redis browserless
 ```
 
-- [ ] **Step 2: Run migrations**
+- [x] **Step 2: Run migrations**
 
 ```bash
 pnpm migration:run
@@ -1441,7 +1441,7 @@ pnpm migration:run
 
 Expected: All migrations apply successfully
 
-- [ ] **Step 3: Start dev server**
+- [x] **Step 3: Start dev server**
 
 ```bash
 pnpm dev
@@ -1449,7 +1449,7 @@ pnpm dev
 
 Expected: Server and workers start without errors. Watch for "All queue processors registered" message from workers.
 
-- [ ] **Step 4: Test OAuth flow manually**
+- [x] **Step 4: Test OAuth flow manually**
 
 1. Visit `http://localhost:3000/admin/projects` (or wherever project creation UI is)
 2. Click "Connect Google Search Console"
@@ -1458,13 +1458,13 @@ Expected: Server and workers start without errors. Watch for "All queue processo
 5. Select a property and backfill; verify `project_gsc_properties` created
 6. Watch workers logs for backfill progress
 
-- [ ] **Step 5: Verify dashboard shows data**
+- [x] **Step 5: Verify dashboard shows data**
 
 1. After backfill completes, visit project dashboard
 2. Verify KPI cards show non-zero clicks, impressions, position
 3. Verify top queries list populates
 
-- [ ] **Step 6: Final commit**
+- [x] **Step 6: Final commit**
 
 ```bash
 git add -A

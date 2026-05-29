@@ -1,8 +1,5 @@
 import { google } from "googleapis";
 import crypto from "crypto";
-import { db } from "#server/db";
-import { gscConnections } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
 
 const REDIRECT_URI = process.env.NUXT_PUBLIC_APP_URL
   ? `${process.env.NUXT_PUBLIC_APP_URL}/api/gsc/oauth-callback`
@@ -40,10 +37,12 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
   const secret = process.env.OAUTH_STATE_SECRET || "";
   if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
 
-  const [payloadB64, signature] = state.split(".");
-  if (!payloadB64 || !signature) {
+  const parts = state.split(".");
+  if (parts.length !== 2) {
     throw new Error("Invalid state format");
   }
+
+  const [payloadB64, signature] = parts;
 
   // Verify HMAC signature using constant-time comparison
   const expectedHmac = crypto.createHmac("sha256", secret);
@@ -51,8 +50,8 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
   const expectedSignature = expectedHmac.digest("hex");
 
   if (!crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expectedSignature),
+    Buffer.from(signature, "utf8"),
+    Buffer.from(expectedSignature, "utf8"),
   )) {
     throw new Error("State signature invalid");
   }

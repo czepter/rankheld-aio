@@ -7,6 +7,7 @@
     "lint": "eslint . --fix && prettier --write --list-different .",
     "lint:fix": "npm run lint",
     "typecheck": "cd app && nuxi typecheck",
+    "test": "vitest",
     "postinstall": "nuxt prepare",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
