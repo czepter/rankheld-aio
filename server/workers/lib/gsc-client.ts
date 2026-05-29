@@ -2,7 +2,10 @@ import { google } from "googleapis";
 import pLimit from "p-limit";
 import type { Redis } from "ioredis";
 import type { GscQueryRow } from "~/shared/types/gsc";
-import { getRateLimiter, type RateLimitResult } from "#server/utils/rate-limiter";
+import {
+  getRateLimiter,
+  type RateLimitResult,
+} from "#server/utils/rate-limiter";
 
 export class GscClientError extends Error {
   constructor(
@@ -46,7 +49,9 @@ export class GscClient {
     const now = Math.floor(Date.now() / 1000);
     try {
       await this.redis.set(key, now.toString());
-      console.log(`[GscClient] Recorded sync timestamp for property ${propertyId}`);
+      console.log(
+        `[GscClient] Recorded sync timestamp for property ${propertyId}`,
+      );
     } catch (error) {
       console.error(
         `[GscClient] Failed to record sync timestamp for property ${propertyId}:`,
@@ -92,7 +97,8 @@ export class GscClient {
     const rateLimitResult = await this.checkRateLimit();
 
     if (!rateLimitResult.allowed) {
-      const waitSeconds = rateLimitResult.resetAt - Math.floor(Date.now() / 1000);
+      const waitSeconds =
+        rateLimitResult.resetAt - Math.floor(Date.now() / 1000);
       throw new GscClientError(
         `Rate limit exceeded: ${rateLimitResult.remaining} tokens remaining, reset in ${waitSeconds}s`,
         "RATE_LIMIT",
@@ -167,7 +173,10 @@ export class GscClient {
         3600, // 1 hour window
       );
     } catch (error) {
-      console.error(`[GscClient] Rate limit check failed for ${this.userEmail}:`, error);
+      console.error(
+        `[GscClient] Rate limit check failed for ${this.userEmail}:`,
+        error,
+      );
       // On error, treat as rate-limited to avoid quota exhaustion
       throw new GscClientError(
         "Rate limit check failed: could not verify quota",

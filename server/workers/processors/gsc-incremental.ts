@@ -12,7 +12,11 @@ import {
 import { eq } from "drizzle-orm";
 import { GscClient, GscClientError } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
-import { publishProjectEvent, createProgressEvent, createErrorEvent } from "#server/utils/events";
+import {
+  publishProjectEvent,
+  createProgressEvent,
+  createErrorEvent,
+} from "#server/utils/events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";

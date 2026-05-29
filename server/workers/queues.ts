@@ -31,20 +31,25 @@ export const processorConfig = {
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 
+interface JobWithId {
+  data: unknown;
+  id?: string;
+}
+
 /**
  * Wrap processor with metrics recording
  */
 function createMetricsWrapper(
   queueName: string,
-  processor: (job: { data: unknown }) => Promise<unknown>,
+  processor: (job: JobWithId) => Promise<unknown>,
 ) {
-  return async (job: { data: unknown }) => {
+  return async (job: JobWithId) => {
     const startTime = Date.now();
 
     try {
       // Record job start
       await recordWorkerStart(queueName);
-      logWorkerEvent(queueName, "start", { jobId: (job as any).id });
+      logWorkerEvent(queueName, "start", { jobId: job.id });
 
       // Execute processor
       const result = await processor(job);
@@ -53,7 +58,7 @@ function createMetricsWrapper(
       const durationMs = Date.now() - startTime;
       await recordWorkerComplete(queueName, durationMs);
       logWorkerEvent(queueName, "complete", {
-        jobId: (job as any).id,
+        jobId: job.id,
         durationMs,
       });
 
@@ -63,7 +68,7 @@ function createMetricsWrapper(
       const durationMs = Date.now() - startTime;
       await recordWorkerFailure(queueName);
       logWorkerEvent(queueName, "failure", {
-        jobId: (job as any).id,
+        jobId: job.id,
         durationMs,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -75,7 +80,7 @@ function createMetricsWrapper(
 
 export function createWorker(
   queueName: string,
-  processor: (job: { data: unknown }) => Promise<unknown>,
+  processor: (job: JobWithId) => Promise<unknown>,
   concurrency: number = 1,
 ) {
   const wrappedProcessor = createMetricsWrapper(queueName, processor);

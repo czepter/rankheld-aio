@@ -169,9 +169,6 @@ export function createGscRateLimitErrorEvent(
     timestamp: new Date().toISOString(),
     metadata: {
       message: `GSC rate limit exceeded: ${remaining} tokens remaining, reset in ${resetAt - Math.floor(Date.now() / 1000)}s`,
-      error_code: "GSC_RATE_LIMIT",
-      remaining_tokens: remaining,
-      reset_at: resetAt,
     },
   };
 }

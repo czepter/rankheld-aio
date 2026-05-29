@@ -12,7 +12,6 @@ import {
   createProgressEvent,
   createGscBackfillCompleteEvent,
   createErrorEvent,
-  createGscRateLimitErrorEvent,
 } from "#server/utils/events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
@@ -41,7 +40,8 @@ export async function processGscBackfill(job: GscBackfillJob) {
       with: { gscConnection: true },
     });
 
-    if (!property) throw new Error(`Property ${projectGscPropertyId} not found`);
+    if (!property)
+      throw new Error(`Property ${projectGscPropertyId} not found`);
     if (!property.gscConnection)
       throw new Error(`No GSC connection for property ${projectGscPropertyId}`);
 
@@ -186,7 +186,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
 
     // Handle rate limit errors specifically
     if (err instanceof GscClientError && err.code === "RATE_LIMIT") {
-      console.error(`[gscBackfill] Rate limit exceeded for property ${projectGscPropertyId}:`, err.message);
+      console.error(
+        `[gscBackfill] Rate limit exceeded for property ${projectGscPropertyId}:`,
+        err.message,
+      );
 
       // Publish rate limit error event
       const errorEvent = createErrorEvent(

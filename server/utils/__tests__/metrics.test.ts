@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   recordWorkerStart,
   recordWorkerComplete,
@@ -73,7 +73,8 @@ describe("Metrics System", () => {
     it("should have correct cache hit ratio calculation", async () => {
       const metrics = await getMetricsSnapshot();
 
-      const total = metrics.cacheMetrics.hitCount + metrics.cacheMetrics.missCount;
+      const total =
+        metrics.cacheMetrics.hitCount + metrics.cacheMetrics.missCount;
       if (total > 0) {
         const expectedRatio = metrics.cacheMetrics.hitCount / total;
         expect(metrics.cacheMetrics.hitRatio).toBe(expectedRatio);

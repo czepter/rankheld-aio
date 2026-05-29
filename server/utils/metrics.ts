@@ -1,5 +1,5 @@
 import { Redis } from "ioredis";
-import { Queue, Worker } from "bullmq";
+import { Queue } from "bullmq";
 
 /**
  * Observability and metrics tracking system
@@ -59,7 +59,10 @@ export async function recordWorkerStart(queueName: string): Promise<void> {
     // Set expiration: keep metrics for 30 days
     await redis.expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(`[Metrics] Failed to record worker start for ${queueName}:`, err);
+    console.error(
+      `[Metrics] Failed to record worker start for ${queueName}:`,
+      err,
+    );
   }
 }
 
@@ -98,7 +101,10 @@ export async function recordWorkerFailure(queueName: string): Promise<void> {
     await redis.incr(key);
     await redis.expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(`[Metrics] Failed to record worker failure for ${queueName}:`, err);
+    console.error(
+      `[Metrics] Failed to record worker failure for ${queueName}:`,
+      err,
+    );
   }
 }
 
@@ -172,7 +178,10 @@ export async function recordCacheMiss(cacheKey: string): Promise<void> {
     await redis.incr(key);
     await redis.expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(`[Metrics] Failed to record cache miss for ${cacheKey}:`, err);
+    console.error(
+      `[Metrics] Failed to record cache miss for ${cacheKey}:`,
+      err,
+    );
   }
 }
 
@@ -200,13 +209,11 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
       const numValue = parseInt(value ?? "0", 10);
 
       if (key.includes(":workers:")) {
-        const match = key.match(/workers:([^:]+):(started|completed|failed|duration_ms)/);
+        const match = key.match(
+          /workers:([^:]+):(started|completed|failed|duration_ms)/,
+        );
         if (match) {
-          const [, queueName, metricType] = match as [
-            string,
-            string,
-            string,
-          ];
+          const [, queueName, metricType] = match as [string, string, string];
           if (!queueMetrics[queueName]) {
             queueMetrics[queueName] = {
               depth: 0,
@@ -255,7 +262,10 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
           }
           await queue.close();
         } catch (err) {
-          console.warn(`[Metrics] Could not get depth for queue ${queueName}:`, err);
+          console.warn(
+            `[Metrics] Could not get depth for queue ${queueName}:`,
+            err,
+          );
         }
       }
     } catch (err) {

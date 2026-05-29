@@ -1,9 +1,5 @@
 import { Redis } from "ioredis";
-import {
-  recordCacheHit,
-  recordCacheMiss,
-  logCacheOperation,
-} from "./metrics";
+import { recordCacheHit, recordCacheMiss, logCacheOperation } from "./metrics";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,

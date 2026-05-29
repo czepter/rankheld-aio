@@ -69,7 +69,8 @@ export class RateLimiter {
    */
   async initialize(): Promise<void> {
     try {
-      this.scriptSha = await this.redis.script("LOAD", RATE_LIMIT_SCRIPT);
+      const sha = await this.redis.script("LOAD", RATE_LIMIT_SCRIPT);
+      this.scriptSha = String(sha);
       console.log(
         `[RateLimiter] Lua script loaded with SHA: ${this.scriptSha}`,
       );
@@ -124,10 +125,7 @@ export class RateLimiter {
       throw new Error("Invalid script response");
     } catch (error) {
       // If script not found, reload and retry once
-      if (
-        error instanceof Error &&
-        error.message.includes("NOSCRIPT")
-      ) {
+      if (error instanceof Error && error.message.includes("NOSCRIPT")) {
         await this.initialize();
         return this.checkRateLimit(userId, tokensRequested, rate, window);
       }
@@ -157,8 +155,14 @@ export class RateLimiter {
       let lastRefillAt = now;
 
       if (bucket && Object.keys(bucket).length > 0) {
-        tokensRemaining = parseInt(bucket.tokens_remaining || rate, 10);
-        lastRefillAt = parseInt(bucket.last_refill_at || now, 10);
+        tokensRemaining = parseInt(
+          String(bucket.tokens_remaining) || String(rate),
+          10,
+        );
+        lastRefillAt = parseInt(
+          String(bucket.last_refill_at) || String(now),
+          10,
+        );
       }
 
       // Calculate refill based on elapsed time
