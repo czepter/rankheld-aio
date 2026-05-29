@@ -220,3 +220,124 @@ export const gscDailyQuery = pgTable(
     ),
   }),
 );
+
+export const gscDailyPage = pgTable(
+  "gsc_daily_page",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    page: text("page").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_page_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.page,
+    ),
+  }),
+);
+
+export const gscDailyQueryPage = pgTable(
+  "gsc_daily_query_page",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    query: text("query").notNull(),
+    page: text("page").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_query_page_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.query,
+      table.page,
+    ),
+  }),
+);
+
+export const gscDailyCountry = pgTable(
+  "gsc_daily_country",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    country: text("country").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_country_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.country,
+    ),
+  }),
+);
+
+export const gscDailyQueryCountry = pgTable(
+  "gsc_daily_query_country",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    query: text("query").notNull(),
+    country: text("country").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_query_country_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.query,
+      table.country,
+    ),
+  }),
+);
+
+export const gscDailyPageCountry = pgTable(
+  "gsc_daily_page_country",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    page: text("page").notNull(),
+    country: text("country").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_page_country_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.page,
+      table.country,
+    ),
+  }),
+);
