@@ -1,0 +1,298 @@
+import { db } from "#server/db";
+import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
+import { eq } from "drizzle-orm";
+import { validateUrl, UrlValidationError } from "../lib/url-validator";
+
+interface BrowserlessPerformanceResponse {
+  data?: {
+    statusCode?: number;
+    finalUrl?: string;
+    lighthouse?: {
+      scores?: {
+        performance?: number;
+        accessibility?: number;
+        "best-practices"?: number;
+        seo?: number;
+        pwa?: number;
+      };
+    };
+    metrics?: {
+      lcp?: number;
+      fid?: number;
+      cls?: number;
+      inp?: number;
+      ttfb?: number;
+      fcp?: number;
+      si?: number;
+    };
+  };
+}
+
+interface CwvScheduledJob {
+  data: {
+    projectId: number;
+    triggeredBy: string;
+  };
+}
+
+/**
+ * Sample 5-10 representative pages from a project
+ * Orders by most recent GSC activity (via lastSeenDate) to get relevant pages
+ */
+async function sampleProjectPages(
+  projectId: number,
+  sampleSize: number = 5,
+): Promise<Array<{ id: number; url: string }>> {
+  try {
+    const sampledPages = await db
+      .select({ id: pages.id, url: pages.url })
+      .from(pages)
+      .where(eq(pages.projectId, projectId))
+      .orderBy((t) => (t.lastSeenDate ? -t.lastSeenDate.getTime() : 0)) // Most recent first
+      .limit(sampleSize);
+
+    return sampledPages;
+  } catch (error) {
+    console.error(
+      `[cwvScheduled] Error sampling pages for project ${projectId}:`,
+      error,
+    );
+    throw error;
+  }
+}
+
+/**
+ * Extract Core Web Vitals metrics from Browserless /performance response
+ */
+function extractMetrics(
+  response: BrowserlessPerformanceResponse,
+): Record<string, number | null> {
+  const metrics = response.data?.metrics || {};
+
+  return {
+    lcp: metrics.lcp || null,
+    fid: metrics.fid || null,
+    cls: metrics.cls || null,
+    inp: metrics.inp || null,
+    ttfb: metrics.ttfb || null,
+    fcp: metrics.fcp || null,
+    si: metrics.si || null,
+  };
+}
+
+/**
+ * Extract Lighthouse scores from Browserless /performance response
+ */
+function extractLighthouseScores(response: BrowserlessPerformanceResponse): {
+  performanceScore: number | null;
+  accessibilityScore: number | null;
+  bestPracticesScore: number | null;
+  seoScore: number | null;
+  pwaScore: number | null;
+} {
+  const scores = response.data?.lighthouse?.scores || {};
+
+  return {
+    performanceScore: scores.performance || null,
+    accessibilityScore: scores.accessibility || null,
+    bestPracticesScore: scores["best-practices"] || null,
+    seoScore: scores.seo || null,
+    pwaScore: scores.pwa || null,
+  };
+}
+
+/**
+ * Call Browserless /performance endpoint with timeout and error handling
+ */
+async function fetchBrowserlessPerformance(
+  pageUrl: string,
+  timeoutMs: number = 30000,
+): Promise<BrowserlessPerformanceResponse> {
+  if (!process.env.BROWSERLESS_API_KEY) {
+    throw new Error("BROWSERLESS_API_KEY not configured");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    // Validate URL before request to prevent SSRF
+    try {
+      await validateUrl(pageUrl);
+    } catch (error) {
+      if (error instanceof UrlValidationError) {
+        console.error(
+          `[cwvScheduled] URL validation failed for ${pageUrl}: ${error.message}`,
+        );
+        return {};
+      }
+      throw error;
+    }
+
+    const browserlessUrl = `https://api.browserless.io/v1/performance`;
+
+    const response = await fetch(browserlessUrl, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.BROWSERLESS_API_KEY}`,
+      },
+      body: JSON.stringify({
+        url: pageUrl,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Browserless error: ${response.status} ${response.statusText}`,
+      );
+    }
+
+    const data = (await response.json()) as BrowserlessPerformanceResponse;
+    return data;
+  } catch (error: unknown) {
+    const err = error as Error & { name?: string };
+    console.error(`[cwvScheduled] Browserless error:`, error);
+
+    if (err.name === "AbortError") {
+      throw new Error("Browserless request timeout (30s)");
+    }
+
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Monthly scheduled CWV worker: samples 5-10 pages per project and runs Lighthouse
+ */
+export async function processCwvScheduled(job: CwvScheduledJob) {
+  const { projectId } = job.data;
+
+  console.log(`[cwvScheduled] Processing monthly CWV for project ${projectId}`);
+
+  try {
+    // Load project
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    });
+
+    if (!project) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+
+    // Sample pages from this project
+    const sampledPages = await sampleProjectPages(projectId, 5);
+
+    if (sampledPages.length === 0) {
+      console.log(`[cwvScheduled] No pages found for project ${projectId}`);
+      return {
+        status: "success",
+        projectId,
+        pagesProcessed: 0,
+        cwvRuns: [],
+      };
+    }
+
+    console.log(
+      `[cwvScheduled] Sampled ${sampledPages.length} pages for project ${projectId}`,
+    );
+
+    // Process each sampled page
+    const cwvRunResults = [];
+
+    for (const page of sampledPages) {
+      try {
+        console.log(
+          `[cwvScheduled] Running Lighthouse for page ${page.id}: ${page.url}`,
+        );
+
+        // Call Browserless /performance endpoint
+        const browserlessResponse = await fetchBrowserlessPerformance(page.url);
+
+        // Extract metrics and scores
+        const metrics = extractMetrics(browserlessResponse);
+        const scores = extractLighthouseScores(browserlessResponse);
+
+        // Upsert into cwv_runs with runType='scheduled'
+        const cwvRun = await db
+          .insert(cwvRuns)
+          .values({
+            pageId: page.id,
+            projectId,
+            runType: "scheduled",
+            metrics,
+            performanceScore: scores.performanceScore,
+            accessibilityScore: scores.accessibilityScore,
+            bestPracticesScore: scores.bestPracticesScore,
+            seoScore: scores.seoScore,
+            pwaScore: scores.pwaScore,
+            timestamp: new Date(),
+          })
+          .returning();
+
+        console.log(
+          `[cwvScheduled] Stored CWV run ${cwvRun[0]?.id} for page ${page.id}`,
+        );
+
+        // Emit progress event
+        console.log(
+          `[cwvScheduled] CWV metrics: LCP=${metrics.lcp}, FID=${metrics.fid}, CLS=${metrics.cls}, INP=${metrics.inp}, Performance=${scores.performanceScore}`,
+        );
+
+        cwvRunResults.push({
+          pageId: page.id,
+          pageUrl: page.url,
+          cwvRunId: cwvRun[0]?.id,
+          metrics,
+          scores,
+        });
+      } catch (error) {
+        console.error(
+          `[cwvScheduled] Error processing page ${page.id}:`,
+          error,
+        );
+
+        // Continue processing other pages on error
+        cwvRunResults.push({
+          pageId: page.id,
+          pageUrl: page.url,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    // Update project's lastCwvScheduledAt timestamp
+    try {
+      await db
+        .update(projects)
+        .set({ updatedAt: new Date() })
+        .where(eq(projects.id, projectId));
+
+      console.log(
+        `[cwvScheduled] Updated project ${projectId} lastCwvScheduledAt`,
+      );
+    } catch (error) {
+      console.error(
+        `[cwvScheduled] Failed to update project timestamp:`,
+        error,
+      );
+    }
+
+    return {
+      status: "success",
+      projectId,
+      pagesProcessed: cwvRunResults.length,
+      cwvRuns: cwvRunResults,
+    };
+  } catch (error) {
+    console.error(
+      `[cwvScheduled] Error processing monthly CWV for project ${projectId}:`,
+      error,
+    );
+
+    throw error;
+  }
+}

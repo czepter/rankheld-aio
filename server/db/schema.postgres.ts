@@ -159,6 +159,7 @@ export const projectsRelations = relations(projects, ({ many, one }) => ({
   gscProperties: many(projectGscProperties),
   syncJobs: many(syncJobs),
   pages: many(pages),
+  cwvRuns: many(cwvRuns),
   user: one(user, { fields: [projects.userId], references: [user.id] }),
 }));
 
@@ -391,6 +392,7 @@ export const pagesRelations = relations(pages, ({ one, many }) => ({
     references: [projects.id],
   }),
   stateEvents: many(pageStateEvents),
+  cwvRuns: many(cwvRuns),
 }));
 
 export const pageStateEventsRelations = relations(
@@ -402,3 +404,55 @@ export const pageStateEventsRelations = relations(
     }),
   }),
 );
+
+// CWV (Core Web Vitals) runs hypertable (append-only time-series)
+export const cwvRuns = pgTable(
+  "cwv_runs",
+  {
+    ...idColumns,
+    pageId: integer("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    timestamp: timestamp("timestamp", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    runType: text("run_type").notNull(), // 'scheduled' | 'on-discovery'
+    metrics: jsonb("metrics"), // Lighthouse results (LCP, FID, CLS, INP, TTFB, FCP, SI)
+    performanceScore: integer("performance_score"), // 0-100
+    accessibilityScore: integer("accessibility_score"), // 0-100
+    bestPracticesScore: integer("best_practices_score"), // 0-100
+    seoScore: integer("seo_score"), // 0-100
+    pwaScore: integer("pwa_score"), // 0-100
+    reportUrl: text("report_url"), // Browserless report storage URL
+    ...timestamps,
+  },
+  (table) => ({
+    projectTimestampIdx: index("cwv_runs_project_timestamp_idx").on(
+      table.projectId,
+      table.timestamp.desc(),
+    ),
+    pageTimestampIdx: index("cwv_runs_page_timestamp_idx").on(
+      table.pageId,
+      table.timestamp.desc(),
+    ),
+    runTypeTimestampIdx: index("cwv_runs_run_type_timestamp_idx").on(
+      table.runType,
+      table.timestamp.desc(),
+    ),
+  }),
+);
+
+// Relations for cwv_runs
+export const cwvRunsRelations = relations(cwvRuns, ({ one }) => ({
+  page: one(pages, {
+    fields: [cwvRuns.pageId],
+    references: [pages.id],
+  }),
+  project: one(projects, {
+    fields: [cwvRuns.projectId],
+    references: [projects.id],
+  }),
+}));

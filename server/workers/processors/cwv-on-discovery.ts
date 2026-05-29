@@ -1,5 +1,5 @@
 import { db } from "#server/db";
-import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
+import { cwvRuns, pages } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 
@@ -145,9 +145,7 @@ async function fetchBrowserlessPerformance(
 export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
   const { pageId, pageUrl } = job.data;
 
-  console.log(
-    `[cwvOnDiscovery] Processing CWV for page ${pageId}: ${pageUrl}`,
-  );
+  console.log(`[cwvOnDiscovery] Processing CWV for page ${pageId}: ${pageUrl}`);
 
   try {
     // Load page with project info

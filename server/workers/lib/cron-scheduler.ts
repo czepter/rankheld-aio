@@ -140,6 +140,66 @@ export async function scheduleWeeklyRenderingDetection() {
 }
 
 /**
+ * Schedule a cron job to trigger CWV scheduled runs for all projects monthly on 1st at 3 AM UTC
+ */
+export async function scheduleMonthlyCloudCwv() {
+  try {
+    console.log(
+      "[Cron] Setting up monthly Cloud CWV schedule (1st of month 3 AM UTC)",
+    );
+
+    // Schedule for 1st of month at 3 AM UTC
+    const cron = cronSchedule("0 3 1 * *", async () => {
+      console.log("[Cron] Monthly Cloud CWV trigger fired");
+
+      try {
+        // Get all projects
+        const allProjects = await db.query.projects.findMany();
+
+        console.log(
+          `[Cron] Triggering monthly CWV runs for ${allProjects.length} projects`,
+        );
+
+        // Queue a scheduled CWV job for each project
+        for (const project of allProjects) {
+          try {
+            await queues.cwvScheduled.add(
+              `cwv-scheduled-cron-${project.id}-${Date.now()}`,
+              {
+                projectId: project.id,
+                triggeredBy: "monthly-cron",
+              },
+              {
+                attempts: 2,
+                backoff: { type: "exponential", delay: 5000 },
+                removeOnComplete: true,
+              },
+            );
+
+            console.log(
+              `[Cron] Queued monthly CWV run for project ${project.id}`,
+            );
+          } catch (error) {
+            console.error(
+              `[Cron] Failed to queue monthly CWV for project ${project.id}:`,
+              error,
+            );
+          }
+        }
+      } catch (error) {
+        console.error("[Cron] Error in monthly Cloud CWV trigger:", error);
+      }
+    });
+
+    console.log("[Cron] Monthly Cloud CWV schedule activated");
+    return cron;
+  } catch (error) {
+    console.error("[Cron] Failed to schedule monthly Cloud CWV:", error);
+    throw error;
+  }
+}
+
+/**
  * Stop a cron job
  */
 export function stopCronJob(cron: CronSchedule) {

@@ -1537,6 +1537,22 @@ Each gets schema definition, unique constraint, hypertable DDL, indexes, compres
 
 ---
 
+# Phase 2 Status: COMPLETE ✓
+
+All P2.1-P2.6 tasks implemented and security-hardened:
+
+- P2.1: 5 GSC hypertables (gsc_daily_page, gsc_daily_query_page, gsc_daily_country, gsc_daily_query_country, gsc_daily_page_country) with TimescaleDB compression
+- P2.2: Incremental sync worker (gsc-incremental) with Redis idempotency and 7-level upserts
+- P2.3: Pages table + page_state_events hypertable with event tracking
+- P2.4: Page discovery processor with GSC extraction, sitemap parsing, daily cron (2 AM UTC)
+- P2.5: Rendering detection worker with Browserless sampling, weekly cron (Sunday 3 AM)
+- P2.6: Adaptive status-check worker with redirect chain tracking and Browserless fallback
+- Security: URL validator with DNS rebinding TOCTOU protection, SSRF hardening, Public Suffix List domain validation, Browserless token in Authorization header
+
+Commits: 4ae1134 (Phase 2 main), 5f8928f (cleanup), 9b7a3c1 (TOCTOU fix)
+
+---
+
 # Phase 3: CWV Runtime + Realtime Progress
 
 Goal: Browserless integration, Lighthouse runs (monthly + on-discovery), SSE realtime progress.

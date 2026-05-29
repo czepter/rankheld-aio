@@ -6,9 +6,11 @@ import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
 import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
+import { processCwvScheduled } from "./processors/cwv-scheduled";
 import {
   scheduleDailyPageDiscovery,
   scheduleWeeklyRenderingDetection,
+  scheduleMonthlyCloudCwv,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -28,6 +30,8 @@ export async function startWorkers() {
   createWorker("page-status-check", processPageStatusCheck, 4);
 
   createWorker("cwv-on-discovery", processCwvOnDiscovery, 4);
+
+  createWorker("cwv-scheduled", processCwvScheduled, 4);
 
   createWorker(
     "t2-derive",
@@ -57,6 +61,8 @@ export async function startWorkers() {
     cronJobs.push(pageDiscoveryCron);
     const renderingDetectCron = await scheduleWeeklyRenderingDetection();
     cronJobs.push(renderingDetectCron);
+    const cwvScheduledCron = await scheduleMonthlyCloudCwv();
+    cronJobs.push(cwvScheduledCron);
     console.log("[Workers] Cron schedules registered");
   } catch (error) {
     console.error("[Workers] Failed to set up cron schedules:", error);
