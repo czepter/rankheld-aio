@@ -7,6 +7,8 @@ import {
   integer,
   jsonb,
   uniqueIndex,
+  date,
+  real,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { idColumns, timestamps } from "./helpers";
@@ -170,5 +172,51 @@ export const projectGscPropertiesRelations = relations(
       references: [gscConnections.id],
     }),
     syncJobs: many(syncJobs),
+  }),
+);
+
+// GSC T1 raw hypertables (7 tables, P1 adds 2)
+
+export const gscDaily = pgTable(
+  "gsc_daily",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+    ),
+  }),
+);
+
+export const gscDailyQuery = pgTable(
+  "gsc_daily_query",
+  {
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    query: text("query").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("gsc_daily_query_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.query,
+    ),
   }),
 );

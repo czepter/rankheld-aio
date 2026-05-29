@@ -1,14 +1,10 @@
 import { queues } from "./queues";
+import { processGscBackfill } from "./processors/gsc-backfill";
 
 async function startWorkers() {
   console.log("[Workers] Starting BullMQ queue runners...");
 
-  // Placeholder processors (will be implemented in later tasks)
-  queues.gscBackfill.process(async (job) => {
-    console.log(`[gscBackfill] Job ${job.id} received`, job.data);
-    // TODO: implement
-    return { status: "placeholder" };
-  });
+  queues.gscBackfill.process(processGscBackfill);
 
   queues.gscIncremental.process(async (job) => {
     console.log(`[gscIncremental] Job ${job.id} received`, job.data);
