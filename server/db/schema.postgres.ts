@@ -4,7 +4,12 @@ import {
   boolean,
   timestamp,
   varchar,
+  integer,
+  jsonb,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { idColumns, timestamps } from "./helpers";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -70,3 +75,100 @@ export const verification = pgTable("verification", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
+
+// Projects
+export const projects = pgTable("projects", {
+  ...idColumns,
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id),
+  name: text("name").notNull(),
+  rootUrl: text("root_url").notNull(),
+  cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
+  cwvEnabled: boolean("cwv_enabled").notNull().default(true),
+  renderingMode: text("rendering_mode").notNull().default("auto"),
+  renderingDetectedAt: timestamp("rendering_detected_at"),
+  ...timestamps,
+});
+
+// GSC OAuth connections (per-user)
+export const gscConnections = pgTable("gsc_connections", {
+  ...idColumns,
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id),
+  googleAccountEmail: text("google_account_email").notNull(),
+  accessTokenEncrypted: text("access_token_encrypted").notNull(),
+  refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+  scopes: text("scopes").array().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  ...timestamps,
+});
+
+// GSC Properties attached to projects
+export const projectGscProperties = pgTable(
+  "project_gsc_properties",
+  {
+    ...idColumns,
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    gscConnectionId: integer("gsc_connection_id").references(
+      () => gscConnections.id,
+    ),
+    propertyUrl: text("property_url").notNull(),
+    propertyType: text("property_type").notNull(),
+    backfillMonths: integer("backfill_months").notNull().default(3),
+    lastSyncAt: timestamp("last_sync_at"),
+    lastSyncStatus: text("last_sync_status"),
+    ...timestamps,
+  },
+  (table) => ({
+    uq: uniqueIndex("project_gsc_properties_unique").on(
+      table.projectId,
+      table.propertyUrl,
+    ),
+  }),
+);
+
+// Durable sync job state (companion to BullMQ)
+export const syncJobs = pgTable("sync_jobs", {
+  ...idColumns,
+  projectId: integer("project_id").references(() => projects.id, {
+    onDelete: "cascade",
+  }),
+  projectGscPropertyId: integer("project_gsc_property_id").references(
+    () => projectGscProperties.id,
+    { onDelete: "cascade" },
+  ),
+  kind: text("kind").notNull(),
+  status: text("status").notNull(),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  errorMessage: text("error_message"),
+  payload: jsonb("payload"),
+  bullJobId: text("bull_job_id"),
+  ...timestamps,
+});
+
+// Relations
+export const projectsRelations = relations(projects, ({ many, one }) => ({
+  gscProperties: many(projectGscProperties),
+  syncJobs: many(syncJobs),
+  user: one(user, { fields: [projects.userId], references: [user.id] }),
+}));
+
+export const projectGscPropertiesRelations = relations(
+  projectGscProperties,
+  ({ one, many }) => ({
+    project: one(projects, {
+      fields: [projectGscProperties.projectId],
+      references: [projects.id],
+    }),
+    gscConnection: one(gscConnections, {
+      fields: [projectGscProperties.gscConnectionId],
+      references: [gscConnections.id],
+    }),
+    syncJobs: many(syncJobs),
+  }),
+);
