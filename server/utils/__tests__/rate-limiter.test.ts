@@ -1,0 +1,151 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { RateLimiter } from "../rate-limiter";
+import { Redis } from "ioredis";
+
+describe("RateLimiter", () => {
+  let redis: Redis;
+  let rateLimiter: RateLimiter;
+
+  beforeEach(async () => {
+    redis = new Redis({
+      host: "localhost",
+      port: 6379,
+      db: 15, // Use test database
+    });
+
+    // Flush the test database
+    await redis.flushdb();
+
+    rateLimiter = new RateLimiter(redis);
+    await rateLimiter.initialize();
+  });
+
+  afterEach(async () => {
+    await redis.flushdb();
+    await redis.quit();
+  });
+
+  it("should allow requests within rate limit", async () => {
+    const result = await rateLimiter.checkRateLimit("user1", 1, 10, 60);
+    expect(result.allowed).toBe(true);
+    expect(result.remaining).toBe(9);
+    expect(result.resetAt).toBeGreaterThan(0);
+  });
+
+  it("should reject requests exceeding rate limit", async () => {
+    const rate = 3;
+    const window = 60;
+
+    // First 3 requests should pass
+    for (let i = 0; i < 3; i++) {
+      const result = await rateLimiter.checkRateLimit("user2", 1, rate, window);
+      expect(result.allowed).toBe(true);
+    }
+
+    // 4th request should fail
+    const result = await rateLimiter.checkRateLimit("user2", 1, rate, window);
+    expect(result.allowed).toBe(false);
+    expect(result.remaining).toBe(0);
+  });
+
+  it("should consume multiple tokens in single request", async () => {
+    const result = await rateLimiter.checkRateLimit("user3", 5, 10, 60);
+    expect(result.allowed).toBe(true);
+    expect(result.remaining).toBe(5);
+
+    // Next request asking for 6 tokens should fail
+    const result2 = await rateLimiter.checkRateLimit("user3", 6, 10, 60);
+    expect(result2.allowed).toBe(false);
+  });
+
+  it("should refill tokens over time", async () => {
+    const window = 2; // 2 second window for testing
+    const rate = 10;
+
+    // Consume all tokens
+    for (let i = 0; i < 10; i++) {
+      await rateLimiter.checkRateLimit("user4", 1, rate, window);
+    }
+
+    // Should be rate limited
+    let result = await rateLimiter.checkRateLimit("user4", 1, rate, window);
+    expect(result.allowed).toBe(false);
+
+    // Wait for partial refill
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    // Should allow some requests now (50% refill)
+    result = await rateLimiter.checkRateLimit("user4", 1, rate, window);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("should return current status without modifying state", async () => {
+    // Check initial status
+    let status = await rateLimiter.getStatus("user5", 10, 60);
+    expect(status.remaining).toBe(10);
+
+    // Consume some tokens
+    await rateLimiter.checkRateLimit("user5", 3, 10, 60);
+
+    // Status should reflect consumed tokens
+    status = await rateLimiter.getStatus("user5", 10, 60);
+    expect(status.remaining).toBe(7);
+  });
+
+  it("should reset rate limit for a user", async () => {
+    // Consume all tokens
+    const rate = 5;
+    for (let i = 0; i < 5; i++) {
+      await rateLimiter.checkRateLimit("user6", 1, rate, 60);
+    }
+
+    // Should be rate limited
+    let result = await rateLimiter.checkRateLimit("user6", 1, rate, 60);
+    expect(result.allowed).toBe(false);
+
+    // Reset
+    await rateLimiter.reset("user6");
+
+    // Should be allowed again
+    result = await rateLimiter.checkRateLimit("user6", 1, rate, 60);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("should handle independent users separately", async () => {
+    const rate = 2;
+
+    // User A uses all tokens
+    for (let i = 0; i < 2; i++) {
+      await rateLimiter.checkRateLimit("userA", 1, rate, 60);
+    }
+
+    // User B should be unaffected
+    const result = await rateLimiter.checkRateLimit("userB", 1, rate, 60);
+    expect(result.allowed).toBe(true);
+    expect(result.remaining).toBe(1);
+
+    // User A should still be rate limited
+    const resultA = await rateLimiter.checkRateLimit("userA", 1, rate, 60);
+    expect(resultA.allowed).toBe(false);
+  });
+
+  it("should persist state across multiple checks", async () => {
+    const rate = 5;
+
+    // First check
+    const result1 = await rateLimiter.checkRateLimit("user7", 2, rate, 60);
+    expect(result1.remaining).toBe(3);
+
+    // Second check
+    const result2 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
+    expect(result2.remaining).toBe(2);
+
+    // Third check
+    const result3 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
+    expect(result3.remaining).toBe(1);
+
+    // Fourth check should fail
+    const result4 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
+    expect(result4.allowed).toBe(false);
+  });
+});

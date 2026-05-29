@@ -8,6 +8,7 @@ import { processPageStatusCheck } from "./processors/page-status-check";
 import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
 import { processCwvScheduled } from "./processors/cwv-scheduled";
 import { processT2Derive } from "./processors/t2-derive";
+import { processCacheWarm } from "./processors/cache-warm";
 import {
   scheduleDailyPageDiscovery,
   scheduleWeeklyRenderingDetection,
@@ -37,15 +38,7 @@ export async function startWorkers() {
 
   createWorker("t2-derive", processT2Derive, 4);
 
-  createWorker(
-    "cache-warm",
-    async (job) => {
-      console.log(`[cacheWarm] Job ${job.id} received`, job.data);
-      // TODO: implement
-      return { status: "placeholder" };
-    },
-    4,
-  );
+  createWorker("cache-warm", processCacheWarm, 4);
 
   console.log("[Workers] All queue processors registered");
 

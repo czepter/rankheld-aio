@@ -1,0 +1,212 @@
+import { Redis } from "ioredis";
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  resetAt: number;
+}
+
+/**
+ * Rate limiter using Redis with token bucket algorithm.
+ * Prevents GSC API quota exhaustion using Lua script for atomic operations.
+ *
+ * Implementation:
+ * - Token bucket algorithm: refills at fixed intervals
+ * - Atomic operations via Lua EVALSHA
+ * - Per-user rate limits to prevent quota exhaustion
+ * - Returns { allowed, remaining, resetAt } for caller to handle backoff
+ *
+ * Default: 1000 requests per 3600 seconds (1 req/3.6 sec)
+ * Suitable for GSC API: ~1 million quota/month = ~385 req/day = 16 req/hour
+ */
+
+// Lua script for atomic token bucket check-and-decrement
+const RATE_LIMIT_SCRIPT = `
+local key = KEYS[1]
+local tokens_requested = tonumber(ARGV[1])
+local rate = tonumber(ARGV[2])
+local window = tonumber(ARGV[3])
+local now = tonumber(ARGV[4])
+
+local bucket = redis.call('HGETALL', key)
+local tokens_remaining = rate
+local last_refill_at = now
+
+if #bucket > 0 then
+  tokens_remaining = tonumber(bucket[2])
+  last_refill_at = tonumber(bucket[4])
+end
+
+-- Calculate refill based on elapsed time
+local elapsed = math.max(0, now - last_refill_at)
+local refill_amount = (elapsed / window) * rate
+tokens_remaining = math.min(rate, tokens_remaining + refill_amount)
+
+-- Check if we have enough tokens
+if tokens_remaining >= tokens_requested then
+  tokens_remaining = tokens_remaining - tokens_requested
+  redis.call('HSET', key, 'tokens_remaining', tokens_remaining, 'last_refill_at', now)
+  redis.call('EXPIRE', key, window)
+  return { 1, math.floor(tokens_remaining), now + window }
+else
+  -- Update last refill but don't deduct tokens
+  redis.call('HSET', key, 'tokens_remaining', tokens_remaining, 'last_refill_at', now)
+  redis.call('EXPIRE', key, window)
+  return { 0, math.floor(tokens_remaining), now + window }
+end
+`;
+
+export class RateLimiter {
+  private redis: Redis;
+  private scriptSha: string | null = null;
+
+  constructor(redis: Redis) {
+    this.redis = redis;
+  }
+
+  /**
+   * Initialize the rate limiter by loading the Lua script
+   */
+  async initialize(): Promise<void> {
+    try {
+      this.scriptSha = await this.redis.script("LOAD", RATE_LIMIT_SCRIPT);
+      console.log(
+        `[RateLimiter] Lua script loaded with SHA: ${this.scriptSha}`,
+      );
+    } catch (error) {
+      console.error("[RateLimiter] Failed to load Lua script:", error);
+      throw new Error("Failed to initialize rate limiter");
+    }
+  }
+
+  /**
+   * Check rate limit and decrement tokens atomically
+   *
+   * @param userId Unique identifier (email, user ID, property ID)
+   * @param tokensRequested Number of tokens to consume (default 1)
+   * @param rate Total tokens per window (default 1000)
+   * @param window Time window in seconds (default 3600)
+   * @returns Result with allowed flag, remaining tokens, and reset time
+   */
+  async checkRateLimit(
+    userId: string,
+    tokensRequested: number = 1,
+    rate: number = 1000,
+    window: number = 3600,
+  ): Promise<RateLimitResult> {
+    if (!this.scriptSha) {
+      throw new Error("Rate limiter not initialized");
+    }
+
+    const key = `gsc:rate-limit:${userId}`;
+    const now = Math.floor(Date.now() / 1000);
+
+    try {
+      const result = await this.redis.evalsha(
+        this.scriptSha,
+        1,
+        key,
+        tokensRequested.toString(),
+        rate.toString(),
+        window.toString(),
+        now.toString(),
+      );
+
+      if (Array.isArray(result) && result.length === 3) {
+        const [allowed, remaining, resetAt] = result;
+        return {
+          allowed: allowed === 1,
+          remaining: remaining as number,
+          resetAt: resetAt as number,
+        };
+      }
+
+      throw new Error("Invalid script response");
+    } catch (error) {
+      // If script not found, reload and retry once
+      if (
+        error instanceof Error &&
+        error.message.includes("NOSCRIPT")
+      ) {
+        await this.initialize();
+        return this.checkRateLimit(userId, tokensRequested, rate, window);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Get current rate limit status without modifying state
+   *
+   * @param userId Unique identifier
+   * @param rate Total tokens per window (default 1000)
+   * @param window Time window in seconds (default 3600)
+   * @returns Current status
+   */
+  async getStatus(
+    userId: string,
+    rate: number = 1000,
+    window: number = 3600,
+  ): Promise<RateLimitResult> {
+    const key = `gsc:rate-limit:${userId}`;
+    const now = Math.floor(Date.now() / 1000);
+
+    try {
+      const bucket = await this.redis.hgetall(key);
+      let tokensRemaining = rate;
+      let lastRefillAt = now;
+
+      if (bucket && Object.keys(bucket).length > 0) {
+        tokensRemaining = parseInt(bucket.tokens_remaining || rate, 10);
+        lastRefillAt = parseInt(bucket.last_refill_at || now, 10);
+      }
+
+      // Calculate refill based on elapsed time
+      const elapsed = Math.max(0, now - lastRefillAt);
+      const refillAmount = (elapsed / window) * rate;
+      tokensRemaining = Math.min(rate, tokensRemaining + refillAmount);
+
+      return {
+        allowed: true,
+        remaining: Math.floor(tokensRemaining),
+        resetAt: now + window,
+      };
+    } catch (error) {
+      console.error(`[RateLimiter] Failed to get status for ${userId}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Reset rate limit for a user (admin only)
+   *
+   * @param userId Unique identifier
+   */
+  async reset(userId: string): Promise<void> {
+    const key = `gsc:rate-limit:${userId}`;
+    try {
+      await this.redis.del(key);
+      console.log(`[RateLimiter] Reset rate limit for ${userId}`);
+    } catch (error) {
+      console.error(
+        `[RateLimiter] Failed to reset rate limit for ${userId}:`,
+        error,
+      );
+      throw error;
+    }
+  }
+}
+
+/**
+ * Export a singleton instance for use across the application
+ */
+let rateLimiterInstance: RateLimiter | null = null;
+
+export async function getRateLimiter(): Promise<RateLimiter> {
+  if (!rateLimiterInstance) {
+    const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+    rateLimiterInstance = new RateLimiter(redis);
+    await rateLimiterInstance.initialize();
+  }
+  return rateLimiterInstance;
+}

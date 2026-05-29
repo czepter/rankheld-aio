@@ -1,5 +1,11 @@
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
+import {
+  recordWorkerStart,
+  recordWorkerComplete,
+  recordWorkerFailure,
+  logWorkerEvent,
+} from "#server/utils/metrics";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
@@ -25,12 +31,56 @@ export const processorConfig = {
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 
+/**
+ * Wrap processor with metrics recording
+ */
+function createMetricsWrapper(
+  queueName: string,
+  processor: (job: { data: unknown }) => Promise<unknown>,
+) {
+  return async (job: { data: unknown }) => {
+    const startTime = Date.now();
+
+    try {
+      // Record job start
+      await recordWorkerStart(queueName);
+      logWorkerEvent(queueName, "start", { jobId: (job as any).id });
+
+      // Execute processor
+      const result = await processor(job);
+
+      // Record completion
+      const durationMs = Date.now() - startTime;
+      await recordWorkerComplete(queueName, durationMs);
+      logWorkerEvent(queueName, "complete", {
+        jobId: (job as any).id,
+        durationMs,
+      });
+
+      return result;
+    } catch (error) {
+      // Record failure
+      const durationMs = Date.now() - startTime;
+      await recordWorkerFailure(queueName);
+      logWorkerEvent(queueName, "failure", {
+        jobId: (job as any).id,
+        durationMs,
+        error: error instanceof Error ? error.message : String(error),
+      });
+
+      throw error;
+    }
+  };
+}
+
 export function createWorker(
   queueName: string,
   processor: (job: { data: unknown }) => Promise<unknown>,
   concurrency: number = 1,
 ) {
-  return new Worker(queueName, processor, {
+  const wrappedProcessor = createMetricsWrapper(queueName, processor);
+
+  return new Worker(queueName, wrappedProcessor, {
     connection: redis,
     concurrency,
   });

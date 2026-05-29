@@ -13,6 +13,7 @@ import {
 } from "#server/db/schema.postgres";
 import { and, eq, gte, lte, desc, sql } from "drizzle-orm";
 import { publishProjectEvent } from "#server/utils/events";
+import { queues } from "../queues";
 
 interface T2DeriveJob {
   data: {
@@ -781,6 +782,13 @@ export async function processT2Derive(job: T2DeriveJob) {
     });
 
     console.log(`[t2Derive] T2 derivation complete for project ${projectId}`);
+
+    // Emit cache-warm job to pre-populate Redis
+    console.log(`[t2Derive] Emitting cache-warm job for project ${projectId}`);
+    await queues.cacheWarm.add(`cache-warm-${projectId}`, {
+      projectId,
+      triggeredBy: "t2-derive",
+    });
 
     return {
       status: "success",

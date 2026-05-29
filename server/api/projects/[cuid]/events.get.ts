@@ -5,6 +5,11 @@ import { eq, and } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { Redis } from "ioredis";
 import type { ProjectEvent } from "#shared/types/events";
+import {
+  recordSseConnection,
+  recordSseDisconnect,
+  logSseEvent,
+} from "#server/utils/metrics";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
@@ -47,6 +52,10 @@ export default defineEventHandler(async (event) => {
   const pubsub = redis.duplicate();
   const channel = `projects:${project!.id}:events`;
 
+  // Record SSE connection
+  await recordSseConnection(project!.id);
+  logSseEvent("connect", project!.id, { userId: session.user!.id });
+
   let isConnected = true;
   const idleTimeout = 5 * 60 * 1000; // 5 minutes
   let timeoutHandle: NodeJS.Timeout | null = null;
@@ -71,10 +80,13 @@ export default defineEventHandler(async (event) => {
     }
   };
 
-  const handleClose = () => {
+  const handleClose = async () => {
     isConnected = false;
     if (timeoutHandle) clearTimeout(timeoutHandle);
     pubsub.disconnect();
+    // Record SSE disconnection
+    await recordSseDisconnect(project!.id);
+    logSseEvent("disconnect", project!.id, { userId: session.user!.id });
   };
 
   event.node.res.on("close", handleClose);

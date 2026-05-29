@@ -10,9 +10,9 @@ import {
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
-import { GscClient } from "../lib/gsc-client";
+import { GscClient, GscClientError } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
-import { publishProjectEvent, createProgressEvent } from "#server/utils/events";
+import { publishProjectEvent, createProgressEvent, createErrorEvent } from "#server/utils/events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
@@ -104,6 +104,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
           startDateStr,
           endDateStr,
           startRow,
+          property.id,
         );
 
         if (rows.length === 0) break;
@@ -377,10 +378,50 @@ export async function processGscIncremental(job: GscIncrementalJob) {
 
     return { success: true };
   } catch (error) {
+    const err = error as { message?: string; code?: string };
+
+    // Handle rate limit errors specifically
+    if (err instanceof GscClientError && err.code === "RATE_LIMIT") {
+      console.error(
+        `[gscIncremental] Rate limit exceeded for property ${projectGscPropertyId}:`,
+        err.message,
+      );
+
+      // Publish rate limit error event
+      const errorEvent = createErrorEvent(
+        `GSC rate limit exceeded: ${err.message}. Sync paused.`,
+      );
+      await publishProjectEvent(projectId, errorEvent);
+
+      // Re-throw with backoff signal
+      throw new Error(`RATE_LIMIT: ${err.message}`);
+    }
+
+    // Handle other GSC client errors
+    if (err instanceof GscClientError) {
+      console.error(
+        `[gscIncremental] GSC client error for property ${projectGscPropertyId}:`,
+        err.code,
+        err.message,
+      );
+
+      const errorEvent = createErrorEvent(
+        `GSC error (${err.code}): ${err.message}`,
+      );
+      await publishProjectEvent(projectId, errorEvent);
+
+      throw err;
+    }
+
     console.error(
       `[gscIncremental] Error processing property ${projectGscPropertyId}:`,
       error,
     );
+
+    const errorEvent = createErrorEvent(
+      `Incremental sync failed: ${err?.message || "Unknown error"}`,
+    );
+    await publishProjectEvent(projectId, errorEvent);
 
     // Retry with exponential backoff
     throw error;

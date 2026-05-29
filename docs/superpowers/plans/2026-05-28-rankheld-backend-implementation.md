@@ -1604,6 +1604,19 @@ Estimated: ~12-15 detailed tasks.
 
 ---
 
+# Phase 4 Status: COMPLETE ✓
+
+All P4.1-P4.6 tasks implemented:
+- P4.1-P4.3: 4 T2 hypertables (project_snapshots, query_snapshots, page_snapshots, query_volatilities) with TimescaleDB compression and proper indexing
+- P4.4-P4.6: T2 derivation processor (t2-derive) aggregates T1 raw data → T2 snapshots monthly, calculates trend analysis (positive/negative/stable) and volatility scores (0-100)
+- Monthly cron trigger: 1st of month at 00:00 UTC
+- Processor handles 4 concurrent derivation jobs per project
+- Full TypeScript type safety, error handling, and progress event publishing
+
+Dashboard now supports "vs 30d ago" comparisons via T2 snapshots. 3-tier persistence complete (T1 raw → T2 derived → T3 cache).
+
+---
+
 # Phase 5: Caching + Hardening
 
 Goal: Redis cache warming, idempotency, rate limiting, observability.
