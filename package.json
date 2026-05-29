@@ -12,6 +12,7 @@
     "dev": "nuxt dev -o",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
+    "migration:run": "tsx server/db/migrate.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

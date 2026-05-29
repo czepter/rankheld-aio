@@ -9,7 +9,7 @@ CREATE TABLE "gsc_connections" (
 	"expires_at" timestamp NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "gsc_connections_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 CREATE TABLE "gsc_daily" (
@@ -45,7 +45,7 @@ CREATE TABLE "project_gsc_properties" (
 	"last_sync_status" text,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "project_gsc_properties_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 CREATE TABLE "projects" (
@@ -77,7 +77,7 @@ CREATE TABLE "sync_jobs" (
 	"bull_job_id" text,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
-	CONSTRAINT "projects_cuid_unique" UNIQUE("cuid")
+	CONSTRAINT "sync_jobs_cuid_unique" UNIQUE("cuid")
 );
 --> statement-breakpoint
 ALTER TABLE "gsc_connections" ADD CONSTRAINT "gsc_connections_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
