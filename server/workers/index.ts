@@ -5,6 +5,7 @@ import { processGscIncremental } from "./processors/gsc-incremental";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
+import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
 import {
   scheduleDailyPageDiscovery,
   scheduleWeeklyRenderingDetection,
@@ -25,6 +26,8 @@ export async function startWorkers() {
   createWorker("rendering-detect", processRenderingDetection, 4);
 
   createWorker("page-status-check", processPageStatusCheck, 4);
+
+  createWorker("cwv-on-discovery", processCwvOnDiscovery, 4);
 
   createWorker(
     "t2-derive",

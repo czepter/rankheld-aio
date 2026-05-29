@@ -454,10 +454,23 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
               removeOnComplete: true,
             },
           );
+
+          // Emit cwv-on-discovery job if CWV is enabled for project
+          if (page.project?.cwvEnabled) {
+            await queues.cwvOnDiscovery.add(
+              `cwv-on-discovery-${page.id}`,
+              { pageId: page.id, pageUrl: url },
+              {
+                attempts: 3,
+                backoff: { type: "exponential", delay: 2000 },
+                removeOnComplete: true,
+              },
+            );
+          }
         }
       } catch (error) {
         console.error(
-          `[pageDiscovery] Error emitting status check for ${url}:`,
+          `[pageDiscovery] Error emitting status check/cwv for ${url}:`,
           error,
         );
       }
