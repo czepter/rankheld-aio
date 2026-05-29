@@ -4,7 +4,9 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "lint:fix": "eslint . --fix && prettier --write --list-different . && nuxi typecheck",
+    "lint": "eslint . --fix && prettier --write --list-different .",
+    "lint:fix": "npm run lint && cd app && nuxi typecheck",
+    "typecheck": "cd app && nuxi typecheck",
     "postinstall": "nuxt prepare",
     "generate": "nuxt generate",
     "preview": "nuxt preview",

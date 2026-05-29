@@ -911,7 +911,7 @@ git commit -m "feat: implement GscClient with rate limiting and error handling"
 
 ---
 
-### P1.7: Implement GSC backfill worker
+### P1.7: Implement GSC backfill worker [BLOCKED: P1.7 requires gscDaily and gscDailyQuery table schemas (P1.3) and GscClient class (P1.6) which are not in the current working tree]
 
 **Files:**
 

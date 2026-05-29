@@ -1,12 +1,19 @@
-import { db } from "~/server/db";
+import { db } from "../../db/index";
 import {
   projects,
   gscDaily,
-  gscDailyQuery,
   projectGscProperties,
-} from "~/server/db/schema.postgres";
+} from "../../db/schema.postgres";
 import { eq, and, gte, inArray } from "drizzle-orm";
-import { auth } from "~/server/utils/auth";
+import { auth } from "../../utils/auth";
+
+type TopQuery = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -35,7 +42,7 @@ export default defineEventHandler(async (event) => {
       .from(projectGscProperties)
       .where(eq(projectGscProperties.projectId, project.id))
       .execute()
-  ).map((p) => p.id);
+  ).map((p: { id: number }) => p.id);
 
   if (propertyIds.length === 0) {
     return {
@@ -60,15 +67,15 @@ export default defineEventHandler(async (event) => {
     )
     .execute();
 
-  const totalClicks = dailyRows.reduce((sum: number, row: any) => sum + row.clicks, 0);
+  const totalClicks = dailyRows.reduce((sum: number, row) => sum + (row.clicks || 0), 0);
   const totalImpressions = dailyRows.reduce(
-    (sum: number, row: any) => sum + row.impressions,
+    (sum: number, row) => sum + (row.impressions || 0),
     0,
   );
   const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
   const avgPosition =
     dailyRows.length > 0
-      ? dailyRows.reduce((sum: number, row: any) => sum + row.position, 0) / dailyRows.length
+      ? dailyRows.reduce((sum: number, row) => sum + (row.position || 0), 0) / dailyRows.length
       : 0;
 
   // Top queries from gsc_daily_query (last 30 days) — scoped to this project's properties
@@ -89,7 +96,7 @@ export default defineEventHandler(async (event) => {
     totalImpressions,
     avgCtr: Math.round(avgCtr * 10000) / 10000,
     avgPosition: Math.round(avgPosition * 100) / 100,
-    topQueries: topQueries.map((q: any) => ({
+    topQueries: topQueries.map((q: TopQuery) => ({
       query: q.query,
       clicks: q.clicks,
       impressions: q.impressions,

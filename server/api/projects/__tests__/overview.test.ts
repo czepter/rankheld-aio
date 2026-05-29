@@ -1,17 +1,16 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { db } from "~/server/db";
+import { describe, it, expect, beforeAll } from "vitest";
+import { db } from "../../db/index";
 import {
   projects,
   projectGscProperties,
   gscConnections,
   gscDaily,
   gscDailyQuery,
-} from "~/server/db/schema.postgres";
-import { user } from "~/server/db/schema.postgres";
+} from "../../db/schema.postgres";
 
 describe("GET /api/projects/[cuid]/overview", () => {
-  let testUserId = "test-user-123";
-  let testProjectCuid = "test-proj-xyz";
+  const testUserId = "test-user-123";
+  const testProjectCuid = "test-proj-xyz";
   let testProjectId: number;
   let testGscPropertyId: number;
 
@@ -29,7 +28,7 @@ describe("GET /api/projects/[cuid]/overview", () => {
         rootUrl: "https://example.com",
       })
       .returning()
-      .catch(() => null);
+      .catch((_err: Error) => null);
 
     if (projectResult && projectResult.length > 0) {
       testProjectId = projectResult[0].id;
@@ -47,7 +46,7 @@ describe("GET /api/projects/[cuid]/overview", () => {
           expiresAt: new Date(Date.now() + 86400000),
         })
         .returning()
-        .catch(() => null);
+        .catch((_err: Error) => null);
 
       if (connResult && connResult.length > 0) {
         // Create test GSC property
@@ -62,7 +61,7 @@ describe("GET /api/projects/[cuid]/overview", () => {
             backfillMonths: 3,
           })
           .returning()
-          .catch(() => null);
+          .catch((_err: Error) => null);
 
         if (propResult && propResult.length > 0) {
           testGscPropertyId = propResult[0].id;
@@ -88,7 +87,7 @@ describe("GET /api/projects/[cuid]/overview", () => {
                 position: 4.8,
               },
             ])
-            .catch(() => null);
+            .catch((_err: Error) => null);
 
           // Insert test GSC daily query data
           await db
@@ -113,7 +112,7 @@ describe("GET /api/projects/[cuid]/overview", () => {
                 position: 4.5,
               },
             ])
-            .catch(() => null);
+            .catch((_err: Error) => null);
         }
       }
     }
