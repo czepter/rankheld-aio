@@ -1,7 +1,9 @@
-import { Queue } from "bullmq";
+import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
+  maxRetriesPerRequest: null,
+});
 
 export const queues = {
   gscBackfill: new Queue("gsc-backfill", { connection: redis }),
@@ -21,3 +23,14 @@ export const processorConfig = {
   t2Derive: { concurrency: 4, name: "t2-derive-processor" },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
+
+export function createWorker(
+  queueName: string,
+  processor: (job: any) => Promise<any>,
+  concurrency: number = 1,
+) {
+  return new Worker(queueName, processor, {
+    connection: redis,
+    concurrency,
+  });
+}
