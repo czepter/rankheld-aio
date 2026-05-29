@@ -4,7 +4,7 @@ import {
   gscDaily,
   gscDailyQuery,
   projectGscProperties,
-} from "#server/db/schema.postgres";
+} from "~~/server/db/schema.postgres";
 import { eq, and, gte, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 
@@ -25,11 +25,15 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event);
 
-  const project = await db.query.projects.findFirst({
-    where: and(eq(projects.cuid, cuid), eq(projects.userId, session.user!.id)),
-  });
+  const projectRows = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.cuid, cuid as string), eq(projects.userId, session.user!.id)))
+    .limit(1)
+    .execute();
 
-  if (!project) throw createError({ statusCode: 404 });
+  if (projectRows.length === 0) throw createError({ statusCode: 404 });
+  const project = projectRows[0];
 
   // Query last 30 days of gsc_daily
   const thirtyDaysAgo = new Date();
@@ -37,13 +41,13 @@ export default defineEventHandler(async (event) => {
   const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
 
   // Get property IDs for this project to prevent IDOR
-  const propertyIds = (
-    await db
-      .select({ id: projectGscProperties.id })
-      .from(projectGscProperties)
-      .where(eq(projectGscProperties.projectId, project.id))
-      .execute()
-  ).map((p: any) => p.id);
+  const propertyRows = await db
+    .select()
+    .from(projectGscProperties)
+    .where(eq(projectGscProperties.projectId, project!.id))
+    .execute();
+
+  const propertyIds = propertyRows.map((p: any) => p.id);
 
   if (propertyIds.length === 0) {
     return {
