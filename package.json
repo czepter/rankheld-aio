@@ -5,7 +5,7 @@
   "packageManager": "pnpm@9.15.0",
   "scripts": {
     "lint": "eslint . --fix && prettier --write --list-different .",
-    "lint:fix": "npm run lint && cd app && nuxi typecheck",
+    "lint:fix": "npm run lint",
     "typecheck": "cd app && nuxi typecheck",
     "postinstall": "nuxt prepare",
     "generate": "nuxt generate",
