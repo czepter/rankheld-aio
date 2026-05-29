@@ -12,6 +12,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
+import { createId } from "@paralleldrive/cuid2";
 import { idColumns, timestamps } from "./helpers";
 
 export const user = pgTable("user", {
@@ -231,7 +232,10 @@ export const gscDailyPage = pgTable(
       .notNull()
       .references(() => projectGscProperties.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
-    page: text("page").notNull(),
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     clicks: integer("clicks").notNull(),
     impressions: integer("impressions").notNull(),
     ctr: real("ctr").notNull(),
@@ -242,7 +246,7 @@ export const gscDailyPage = pgTable(
     unique: uniqueIndex("gsc_daily_page_unique").on(
       table.projectGscPropertyId,
       table.date,
-      table.page,
+      table.pageUrl,
     ),
   }),
 );
@@ -255,7 +259,10 @@ export const gscDailyQueryPage = pgTable(
       .references(() => projectGscProperties.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
     query: text("query").notNull(),
-    page: text("page").notNull(),
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     clicks: integer("clicks").notNull(),
     impressions: integer("impressions").notNull(),
     ctr: real("ctr").notNull(),
@@ -267,7 +274,7 @@ export const gscDailyQueryPage = pgTable(
       table.projectGscPropertyId,
       table.date,
       table.query,
-      table.page,
+      table.pageUrl,
     ),
   }),
 );
@@ -327,7 +334,10 @@ export const gscDailyPageCountry = pgTable(
       .notNull()
       .references(() => projectGscProperties.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
-    page: text("page").notNull(),
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     country: text("country").notNull(),
     clicks: integer("clicks").notNull(),
     impressions: integer("impressions").notNull(),
@@ -339,7 +349,7 @@ export const gscDailyPageCountry = pgTable(
     unique: uniqueIndex("gsc_daily_page_country_unique").on(
       table.projectGscPropertyId,
       table.date,
-      table.page,
+      table.pageUrl,
       table.country,
     ),
   }),
@@ -378,11 +388,16 @@ export const pageStateEvents = pgTable("page_state_events", {
   pageId: integer("page_id")
     .notNull()
     .references(() => pages.id, { onDelete: "cascade" }),
-  timestamp: timestamp("timestamp", { withTimezone: true })
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  capturedAt: timestamp("captured_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-  eventType: text("event_type").notNull(),
-  metadata: jsonb("metadata"),
+  statusCode: integer("status_code"),
+  redirectChain: jsonb("redirect_chain"),
+  finalUrl: text("final_url"),
+  errorMessage: text("error_message"),
 });
 
 // Relations for pages
@@ -402,6 +417,10 @@ export const pageStateEventsRelations = relations(
       fields: [pageStateEvents.pageId],
       references: [pages.id],
     }),
+    project: one(projects, {
+      fields: [pageStateEvents.projectId],
+      references: [projects.id],
+    }),
   }),
 );
 
@@ -409,38 +428,38 @@ export const pageStateEventsRelations = relations(
 export const cwvRuns = pgTable(
   "cwv_runs",
   {
-    ...idColumns("cwv_runs"),
+    cuid: text("cuid")
+      .notNull()
+      .$defaultFn(() => createId()),
     pageId: integer("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    timestamp: timestamp("timestamp", { withTimezone: true })
+    capturedAt: timestamp("captured_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    runType: text("run_type").notNull(), // 'scheduled' | 'on-discovery'
-    metrics: jsonb("metrics"), // Lighthouse results (LCP, FID, CLS, INP, TTFB, FCP, SI)
-    performanceScore: integer("performance_score"), // 0-100
-    accessibilityScore: integer("accessibility_score"), // 0-100
-    bestPracticesScore: integer("best_practices_score"), // 0-100
-    seoScore: integer("seo_score"), // 0-100
-    pwaScore: integer("pwa_score"), // 0-100
-    reportUrl: text("report_url"), // Browserless report storage URL
-    ...timestamps,
+    device: text("device").notNull().default("mobile"),
+    lcp: real("lcp"),
+    fid: real("fid"),
+    inp: real("inp"),
+    cls: real("cls"),
+    fcp: real("fcp"),
+    performanceScore: integer("performance_score"),
+    accessibilityScore: integer("accessibility_score"),
+    bestPracticesScore: integer("best_practices_score"),
+    seoScore: integer("seo_score"),
+    lighthouseVersion: text("lighthouse_version"),
+    runDurationMs: integer("run_duration_ms"),
+    errorMessage: text("error_message"),
+    rawJsonUrl: text("raw_json_url"),
   },
   (table) => ({
-    projectTimestampIdx: index("cwv_runs_project_timestamp_idx").on(
+    projectPageCapturedIdx: index("cwv_runs_project_page_captured_idx").on(
       table.projectId,
-      table.timestamp.desc(),
-    ),
-    pageTimestampIdx: index("cwv_runs_page_timestamp_idx").on(
       table.pageId,
-      table.timestamp.desc(),
-    ),
-    runTypeTimestampIdx: index("cwv_runs_run_type_timestamp_idx").on(
-      table.runType,
-      table.timestamp.desc(),
+      table.capturedAt.desc(),
     ),
   }),
 );
@@ -463,22 +482,21 @@ export const cwvRunsRelations = relations(cwvRuns, ({ one }) => ({
 export const projectSnapshots = pgTable(
   "project_snapshots",
   {
-    ...idColumns("project_snapshots"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    date: date("date").notNull(),
-    metrics: jsonb("metrics").notNull(), // { clicks, impressions, ctr, position, avg_lcp, avg_fid, avg_cls, performance_score }
-    vs30dAgo: jsonb("vs_30d_ago"), // { delta_clicks, delta_ctr, delta_performance }
-    snapshotAt: timestamp("snapshot_at", { withTimezone: true })
+    validForDate: date("valid_for_date").notNull(),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    ...timestamps,
+    metrics: jsonb("metrics").notNull(),
+    vs30dAgo: jsonb("vs_30d_ago"),
   },
   (table) => ({
-    projectDateIdx: index("project_snapshots_project_date_idx").on(
+    projectDateCalcIdx: index("project_snapshots_project_date_calc_idx").on(
       table.projectId,
-      table.date.desc(),
+      table.validForDate.desc(),
+      table.calculatedAt.desc(),
     ),
   }),
 );
@@ -487,28 +505,27 @@ export const projectSnapshots = pgTable(
 export const querySnapshots = pgTable(
   "query_snapshots",
   {
-    ...idColumns("query_snapshots"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    date: date("date").notNull(),
     query: text("query").notNull(),
+    validForDate: date("valid_for_date").notNull(),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     clicks: integer("clicks").notNull(),
     impressions: integer("impressions").notNull(),
     ctr: real("ctr").notNull(),
     position: real("position").notNull(),
-    trend30d: text("trend_30d").notNull().default("stable"), // 'positive', 'negative', 'stable'
-    volatilityScore: real("volatility_score"), // 0-100
-    ...timestamps,
   },
   (table) => ({
     projectDateIdx: index("query_snapshots_project_date_idx").on(
       table.projectId,
-      table.date.desc(),
+      table.validForDate.desc(),
     ),
     queryDateIdx: index("query_snapshots_query_date_idx").on(
       table.query,
-      table.date.desc(),
+      table.validForDate.desc(),
     ),
   }),
 );
@@ -517,14 +534,16 @@ export const querySnapshots = pgTable(
 export const pageSnapshots = pgTable(
   "page_snapshots",
   {
-    ...idColumns("page_snapshots"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     pageId: integer("page_id").references(() => pages.id, {
       onDelete: "cascade",
     }),
-    date: date("date").notNull(),
+    validForDate: date("valid_for_date").notNull(),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     clicks: integer("clicks").notNull(),
     impressions: integer("impressions").notNull(),
     ctr: real("ctr").notNull(),
@@ -532,18 +551,15 @@ export const pageSnapshots = pgTable(
     statusCode: integer("status_code"),
     renderingMode: text("rendering_mode"),
     avgCwvScore: integer("avg_cwv_score"),
-    trend30d: text("trend_30d").notNull().default("stable"), // 'positive', 'negative', 'stable'
-    volatilityScore: real("volatility_score"), // 0-100
-    ...timestamps,
   },
   (table) => ({
     projectDateIdx: index("page_snapshots_project_date_idx").on(
       table.projectId,
-      table.date.desc(),
+      table.validForDate.desc(),
     ),
     pageDateIdx: index("page_snapshots_page_date_idx").on(
       table.pageId,
-      table.date.desc(),
+      table.validForDate.desc(),
     ),
   }),
 );
@@ -552,65 +568,81 @@ export const pageSnapshots = pgTable(
 export const queryVolatilities = pgTable(
   "query_volatilities",
   {
-    ...idColumns("query_volatilities"),
     projectId: integer("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    date: date("date").notNull(),
     query: text("query").notNull(),
-    positionChanges30d: integer("position_changes_30d"), // count of days with position change
-    clickVariance: real("click_variance"), // variance of clicks over 30d
-    impressionVariance: real("impression_variance"), // variance of impressions over 30d
-    stabilityScore: integer("stability_score").notNull().default(0), // 0-100, higher = more stable
-    ...timestamps,
+    windowDays: integer("window_days").notNull().default(30),
+    validForDate: date("valid_for_date").notNull(),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    positionDelta: real("position_delta"),
+    clicksDelta: real("clicks_delta"),
+    impressionsDelta: real("impressions_delta"),
+    volatilityScore: real("volatility_score"),
   },
   (table) => ({
     projectDateIdx: index("query_volatilities_project_date_idx").on(
       table.projectId,
-      table.date.desc(),
+      table.validForDate.desc(),
     ),
     queryDateIdx: index("query_volatilities_query_date_idx").on(
       table.query,
-      table.date.desc(),
+      table.validForDate.desc(),
     ),
   }),
 );
 
-// Relations for snapshots
-export const projectSnapshotsRelations = relations(
-  projectSnapshots,
-  ({ one }) => ({
-    project: one(projects, {
-      fields: [projectSnapshots.projectId],
-      references: [projects.id],
-    }),
+// Sitemap event hypertables (append-only time-series)
+
+export const sitemapFetchEvents = pgTable(
+  "sitemap_fetch_events",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sitemapId: text("sitemap_id").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    fetchStatus: text("fetch_status").notNull(),
+    urlCount: integer("url_count"),
+    newUrls: integer("new_urls"),
+    removedUrls: integer("removed_urls"),
+    errorMessage: text("error_message"),
+  },
+  (table) => ({
+    projectSitemapIdx: index("sitemap_fetch_events_project_sitemap_idx").on(
+      table.projectId,
+      table.sitemapId,
+      table.capturedAt.desc(),
+    ),
   }),
 );
 
-export const querySnapshotsRelations = relations(querySnapshots, ({ one }) => ({
-  project: one(projects, {
-    fields: [querySnapshots.projectId],
-    references: [projects.id],
-  }),
-}));
-
-export const pageSnapshotsRelations = relations(pageSnapshots, ({ one }) => ({
-  project: one(projects, {
-    fields: [pageSnapshots.projectId],
-    references: [projects.id],
-  }),
-  page: one(pages, {
-    fields: [pageSnapshots.pageId],
-    references: [pages.id],
-  }),
-}));
-
-export const queryVolatilitiesRelations = relations(
-  queryVolatilities,
-  ({ one }) => ({
-    project: one(projects, {
-      fields: [queryVolatilities.projectId],
-      references: [projects.id],
-    }),
+export const sitemapUrlMembershipEvents = pgTable(
+  "sitemap_url_membership_events",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sitemapId: text("sitemap_id").notNull(),
+    pageUrl: text("page_url").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    event: text("event").notNull(),
+  },
+  (table) => ({
+    projectSitemapIdx: index(
+      "sitemap_url_membership_project_sitemap_idx",
+    ).on(table.projectId, table.sitemapId, table.capturedAt.desc()),
+    projectUrlIdx: index("sitemap_url_membership_project_url_idx").on(
+      table.projectId,
+      table.pageUrl,
+      table.capturedAt.desc(),
+    ),
   }),
 );
+

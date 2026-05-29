@@ -281,6 +281,8 @@ export async function processPageStatusCheck(job: {
 
   console.log(`[pageStatusCheck] Processing status check for page ${pageId}`);
 
+  let effectiveProjectId: number | undefined = projectId;
+
   try {
     // Load page with project
     const page = await db.query.pages.findFirst({
@@ -292,7 +294,7 @@ export async function processPageStatusCheck(job: {
       throw new Error(`Page ${pageId} not found`);
     }
 
-    const effectiveProjectId = projectId ?? page.projectId;
+    effectiveProjectId = projectId ?? page.projectId;
 
     console.log(`[pageStatusCheck] Checking page: ${page.url}`);
 
@@ -372,13 +374,9 @@ export async function processPageStatusCheck(job: {
       .insert(pageStateEvents)
       .values({
         pageId,
-        eventType: "status_changed",
-        metadata: {
-          statusCode,
-          finalUrl,
-          timestamp: now.toISOString(),
-          renderingMode,
-        },
+        projectId: effectiveProjectId,
+        statusCode,
+        finalUrl,
       })
       .execute();
 
@@ -405,17 +403,16 @@ export async function processPageStatusCheck(job: {
 
     // Log error event
     try {
-      await db
-        .insert(pageStateEvents)
-        .values({
-          pageId,
-          eventType: "status_check_error",
-          metadata: {
-            error: err.message,
-            timestamp: new Date().toISOString(),
-          },
-        })
-        .execute();
+      if (effectiveProjectId !== undefined) {
+        await db
+          .insert(pageStateEvents)
+          .values({
+            pageId,
+            projectId: effectiveProjectId,
+            errorMessage: err.message,
+          })
+          .execute();
+      }
     } catch (eventError) {
       console.error(
         `[pageStatusCheck] Failed to record error event:`,

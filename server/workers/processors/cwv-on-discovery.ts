@@ -169,25 +169,27 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     const metrics = extractMetrics(browserlessResponse);
     const scores = extractLighthouseScores(browserlessResponse);
 
-    // Upsert into cwv_runs with runType='on-discovery'
+    // Upsert into cwv_runs
     const cwvRun = await db
       .insert(cwvRuns)
       .values({
         pageId,
         projectId,
-        runType: "on-discovery",
-        metrics,
+        device: "mobile",
+        lcp: metrics.lcp ?? null,
+        fid: metrics.fid ?? null,
+        inp: metrics.inp ?? null,
+        cls: metrics.cls ?? null,
+        fcp: metrics.fcp ?? null,
         performanceScore: scores.performanceScore,
         accessibilityScore: scores.accessibilityScore,
         bestPracticesScore: scores.bestPracticesScore,
         seoScore: scores.seoScore,
-        pwaScore: scores.pwaScore,
-        timestamp: new Date(),
       })
       .returning();
 
     console.log(
-      `[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.id} for page ${pageId}`,
+      `[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.cuid} for page ${pageId}`,
     );
 
     // Emit progress event with metrics
@@ -216,7 +218,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       status: "success",
       pageId,
       pageUrl,
-      cwvRunId: cwvRun[0]?.id,
+      cwvRunId: cwvRun[0]?.cuid,
       metrics,
       scores,
     };

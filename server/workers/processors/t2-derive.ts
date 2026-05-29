@@ -98,22 +98,18 @@ async function calculateProjectCwvAverages(
 
   const result = await db
     .select({
-      avgLcp:
-        sql<number>`COALESCE(AVG((${cwvRuns.metrics} ->> 'lcp')::float), null)`.mapWith(
-          (val) => (val ? parseFloat(val) : undefined),
-        ),
-      avgFid:
-        sql<number>`COALESCE(AVG((${cwvRuns.metrics} ->> 'fid')::float), null)`.mapWith(
-          (val) => (val ? parseFloat(val) : undefined),
-        ),
-      avgCls:
-        sql<number>`COALESCE(AVG((${cwvRuns.metrics} ->> 'cls')::float), null)`.mapWith(
-          (val) => (val ? parseFloat(val) : undefined),
-        ),
-      avgInp:
-        sql<number>`COALESCE(AVG((${cwvRuns.metrics} ->> 'inp')::float), null)`.mapWith(
-          (val) => (val ? parseFloat(val) : undefined),
-        ),
+      avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith(
+        (val) => (val ? parseFloat(val) : undefined),
+      ),
+      avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith(
+        (val) => (val ? parseFloat(val) : undefined),
+      ),
+      avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith(
+        (val) => (val ? parseFloat(val) : undefined),
+      ),
+      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith(
+        (val) => (val ? parseFloat(val) : undefined),
+      ),
       avgPerformanceScore:
         sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
           (val) => (val ? parseInt(val) : undefined),
@@ -123,8 +119,8 @@ async function calculateProjectCwvAverages(
     .where(
       and(
         eq(cwvRuns.projectId, projectId),
-        gte(cwvRuns.timestamp, thirtyDaysAgo),
-        lte(cwvRuns.timestamp, beforeDate),
+        gte(cwvRuns.capturedAt, thirtyDaysAgo),
+        lte(cwvRuns.capturedAt, beforeDate),
       ),
     );
 
@@ -171,8 +167,8 @@ async function calculateVs30dAgoDeltas(
       cwvRuns,
       and(
         eq(cwvRuns.projectId, projectGscProperties.projectId),
-        gte(cwvRuns.timestamp, sixtyDaysAgo),
-        lte(cwvRuns.timestamp, thirtyDaysAgo),
+        gte(cwvRuns.capturedAt, sixtyDaysAgo),
+        lte(cwvRuns.capturedAt, thirtyDaysAgo),
       ),
     )
     .where(
@@ -296,7 +292,7 @@ async function getTopPages(
 
   const result = await db
     .select({
-      page: gscDailyPage.page,
+      page: gscDailyPage.pageUrl,
       clicks: sql<number>`SUM(${gscDailyPage.clicks})`.mapWith(Number),
       impressions: sql<number>`SUM(${gscDailyPage.impressions})`.mapWith(
         Number,
@@ -312,7 +308,7 @@ async function getTopPages(
         lte(gscDailyPage.date, beforeDate),
       ),
     )
-    .groupBy(gscDailyPage.page)
+    .groupBy(gscDailyPage.pageUrl)
     .orderBy((t) => desc(t.clicks))
     .limit(limit);
 
@@ -425,7 +421,7 @@ async function getPageDailyValues(
     .where(
       and(
         sql`${gscDailyPage.projectGscPropertyId} = ANY(${propertyIds})`,
-        eq(gscDailyPage.page, page),
+        eq(gscDailyPage.pageUrl, page),
         gte(gscDailyPage.date, startDate),
         lte(gscDailyPage.date, beforeDate),
       ),
@@ -523,7 +519,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(projectSnapshots.projectId, projectId),
-          eq(projectSnapshots.date, beforeDate),
+          eq(projectSnapshots.validForDate, beforeDate),
         ),
       );
 
@@ -531,7 +527,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       .insert(projectSnapshots)
       .values({
         projectId,
-        date: beforeDate,
+        validForDate: beforeDate,
         metrics: {
           clicks: projectAggs.clicks,
           impressions: projectAggs.impressions,
@@ -549,12 +545,11 @@ export async function processT2Derive(job: T2DeriveJob) {
           delta_performance: deltas.deltaPerformance,
           change_percent: deltas.changePercent,
         },
-        snapshotAt: new Date(),
       })
       .returning();
 
     console.log(
-      `[t2Derive] Upserted project_snapshot ${projectSnapshot[0]?.id}`,
+      `[t2Derive] Upserted project_snapshot for project ${projectSnapshot[0]?.projectId}`,
     );
 
     // Emit progress event
@@ -579,42 +574,19 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(querySnapshots.projectId, projectId),
-          eq(querySnapshots.date, beforeDate),
+          eq(querySnapshots.validForDate, beforeDate),
         ),
       );
 
     for (const queryData of topQueries) {
-      const dailyValues = await getQueryDailyValues(
-        projectId,
-        queryData.query,
-        beforeDate,
-      );
-      const volatilityScore = calculateVolatilityScore(dailyValues);
-
-      // Calculate trend by comparing first 10 days to last 10 days
-      const first10 =
-        dailyValues.length > 10
-          ? dailyValues.slice(0, 10).reduce((a, b) => a + b, 0) / 10
-          : dailyValues[0] || 0;
-      const last10 =
-        dailyValues.length > 10
-          ? dailyValues.slice(-10).reduce((a, b) => a + b, 0) / 10
-          : dailyValues[dailyValues.length - 1] || 0;
-
-      const trendChangePercent =
-        first10 > 0 ? ((last10 - first10) / first10) * 100 : 0;
-      const trend = calculateTrend(trendChangePercent);
-
       await db.insert(querySnapshots).values({
         projectId,
-        date: beforeDate,
+        validForDate: beforeDate,
         query: queryData.query,
         clicks: queryData.clicks,
         impressions: queryData.impressions,
         ctr: queryData.ctr,
         position: queryData.position,
-        trend30d: trend,
-        volatilityScore,
       });
 
       querySnapshotsInserted++;
@@ -646,42 +618,19 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(pageSnapshots.projectId, projectId),
-          eq(pageSnapshots.date, beforeDate),
+          eq(pageSnapshots.validForDate, beforeDate),
         ),
       );
 
     for (const pageData of topPages) {
-      const dailyValues = await getPageDailyValues(
-        projectId,
-        pageData.page,
-        beforeDate,
-      );
-      const volatilityScore = calculateVolatilityScore(dailyValues);
-
-      // Calculate trend by comparing first 10 days to last 10 days
-      const first10 =
-        dailyValues.length > 10
-          ? dailyValues.slice(0, 10).reduce((a, b) => a + b, 0) / 10
-          : dailyValues[0] || 0;
-      const last10 =
-        dailyValues.length > 10
-          ? dailyValues.slice(-10).reduce((a, b) => a + b, 0) / 10
-          : dailyValues[dailyValues.length - 1] || 0;
-
-      const trendChangePercent =
-        first10 > 0 ? ((last10 - first10) / first10) * 100 : 0;
-      const trend = calculateTrend(trendChangePercent);
-
       await db.insert(pageSnapshots).values({
         projectId,
         pageId: null,
-        date: beforeDate,
+        validForDate: beforeDate,
         clicks: pageData.clicks,
         impressions: pageData.impressions,
         ctr: pageData.ctr,
         position: pageData.position,
-        trend30d: trend,
-        volatilityScore,
       });
 
       pageSnapshotsInserted++;
@@ -710,7 +659,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(queryVolatilities.projectId, projectId),
-          eq(queryVolatilities.date, beforeDate),
+          eq(queryVolatilities.validForDate, beforeDate),
         ),
       );
 
@@ -725,6 +674,7 @@ export async function processT2Derive(job: T2DeriveJob) {
         queryData.query,
         beforeDate,
       );
+      const volatilityScore = calculateVolatilityScore(dailyValues);
 
       // Calculate variance
       const clickVariance =
@@ -736,20 +686,15 @@ export async function processT2Derive(job: T2DeriveJob) {
             }, 0) / dailyValues.length
           : 0;
 
-      // Stability score: lower position changes and click variance = higher stability
-      const stabilityScore = Math.max(
-        0,
-        100 - (positionChanges * 5 + clickVariance / 10), // Normalize both factors
-      );
-
       await db.insert(queryVolatilities).values({
         projectId,
-        date: beforeDate,
+        validForDate: beforeDate,
         query: queryData.query,
-        positionChanges30d: positionChanges,
-        clickVariance,
-        impressionVariance: 0,
-        stabilityScore: Math.round(stabilityScore),
+        windowDays: 30,
+        positionDelta: positionChanges,
+        clicksDelta: clickVariance,
+        impressionsDelta: 0,
+        volatilityScore,
       });
 
       queryVolatilitiesInserted++;
@@ -793,7 +738,7 @@ export async function processT2Derive(job: T2DeriveJob) {
     return {
       status: "success",
       projectId,
-      projectSnapshotId: projectSnapshot[0]?.id,
+      projectSnapshotProjectId: projectSnapshot[0]?.projectId,
       querySnapshotsCount: querySnapshotsInserted,
       pageSnapshotsCount: pageSnapshotsInserted,
       queryVolatilitiesCount: queryVolatilitiesInserted,

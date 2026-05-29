@@ -91,3 +91,25 @@ ALTER TABLE "sync_jobs" ADD CONSTRAINT "sync_jobs_project_gsc_property_id_projec
 CREATE UNIQUE INDEX "gsc_daily_unique" ON "gsc_daily" USING btree ("project_gsc_property_id","date");--> statement-breakpoint
 CREATE UNIQUE INDEX "gsc_daily_query_unique" ON "gsc_daily_query" USING btree ("project_gsc_property_id","date","query");--> statement-breakpoint
 CREATE UNIQUE INDEX "project_gsc_properties_unique" ON "project_gsc_properties" USING btree ("project_id","property_url");
+--> statement-breakpoint
+
+-- T1 raw hypertables: gsc_daily and gsc_daily_query
+SELECT create_hypertable('gsc_daily', 'date', chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE);
+--> statement-breakpoint
+ALTER TABLE gsc_daily SET (
+  timescaledb.compress,
+  timescaledb.compress_segmentby = 'project_gsc_property_id',
+  timescaledb.compress_orderby = 'date DESC'
+);
+--> statement-breakpoint
+SELECT add_compression_policy('gsc_daily', INTERVAL '30 days', if_not_exists => TRUE);
+--> statement-breakpoint
+SELECT create_hypertable('gsc_daily_query', 'date', chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE);
+--> statement-breakpoint
+ALTER TABLE gsc_daily_query SET (
+  timescaledb.compress,
+  timescaledb.compress_segmentby = 'project_gsc_property_id',
+  timescaledb.compress_orderby = 'date DESC, query'
+);
+--> statement-breakpoint
+SELECT add_compression_policy('gsc_daily_query', INTERVAL '30 days', if_not_exists => TRUE);

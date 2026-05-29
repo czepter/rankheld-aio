@@ -177,7 +177,8 @@ export async function processGscIncremental(job: GscIncrementalJob) {
                 rows.map((row) => ({
                   projectGscPropertyId: property.id,
                   date: row.keys?.[0] || "",
-                  page: row.keys?.[1] || "",
+                  pageUrl: row.keys?.[1] || "",
+                  pageId: null,
                   clicks: row.clicks,
                   impressions: row.impressions,
                   ctr: row.ctr,
@@ -188,7 +189,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
                 target: [
                   gscDailyPage.projectGscPropertyId,
                   gscDailyPage.date,
-                  gscDailyPage.page,
+                  gscDailyPage.pageUrl,
                 ],
                 set: {
                   clicks: db.raw(`EXCLUDED.clicks`),
@@ -208,7 +209,8 @@ export async function processGscIncremental(job: GscIncrementalJob) {
                   projectGscPropertyId: property.id,
                   date: row.keys?.[0] || "",
                   query: row.keys?.[1] || "",
-                  page: row.keys?.[2] || "",
+                  pageUrl: row.keys?.[2] || "",
+                  pageId: null,
                   clicks: row.clicks,
                   impressions: row.impressions,
                   ctr: row.ctr,
@@ -220,7 +222,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
                   gscDailyQueryPage.projectGscPropertyId,
                   gscDailyQueryPage.date,
                   gscDailyQueryPage.query,
-                  gscDailyQueryPage.page,
+                  gscDailyQueryPage.pageUrl,
                 ],
                 set: {
                   clicks: db.raw(`EXCLUDED.clicks`),
@@ -301,7 +303,8 @@ export async function processGscIncremental(job: GscIncrementalJob) {
                 rows.map((row) => ({
                   projectGscPropertyId: property.id,
                   date: row.keys?.[0] || "",
-                  page: row.keys?.[1] || "",
+                  pageUrl: row.keys?.[1] || "",
+                  pageId: null,
                   country: row.keys?.[2] || "",
                   clicks: row.clicks,
                   impressions: row.impressions,
@@ -313,7 +316,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
                 target: [
                   gscDailyPageCountry.projectGscPropertyId,
                   gscDailyPageCountry.date,
-                  gscDailyPageCountry.page,
+                  gscDailyPageCountry.pageUrl,
                   gscDailyPageCountry.country,
                 ],
                 set: {

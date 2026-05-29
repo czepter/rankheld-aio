@@ -50,6 +50,13 @@
       "when": 1780057684364,
       "tag": "0006_yielding_lilith",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1748476800000,
+      "tag": "0007_sitemap_events",
+      "breakpoints": true
     }
   ]
 }

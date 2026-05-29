@@ -217,25 +217,27 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         const metrics = extractMetrics(browserlessResponse);
         const scores = extractLighthouseScores(browserlessResponse);
 
-        // Upsert into cwv_runs with runType='scheduled'
+        // Upsert into cwv_runs
         const cwvRun = await db
           .insert(cwvRuns)
           .values({
             pageId: page.id,
             projectId,
-            runType: "scheduled",
-            metrics,
+            device: "mobile",
+            lcp: metrics.lcp ?? null,
+            fid: metrics.fid ?? null,
+            inp: metrics.inp ?? null,
+            cls: metrics.cls ?? null,
+            fcp: metrics.fcp ?? null,
             performanceScore: scores.performanceScore,
             accessibilityScore: scores.accessibilityScore,
             bestPracticesScore: scores.bestPracticesScore,
             seoScore: scores.seoScore,
-            pwaScore: scores.pwaScore,
-            timestamp: new Date(),
           })
           .returning();
 
         console.log(
-          `[cwvScheduled] Stored CWV run ${cwvRun[0]?.id} for page ${page.id}`,
+          `[cwvScheduled] Stored CWV run ${cwvRun[0]?.cuid} for page ${page.id}`,
         );
 
         // Emit progress event
@@ -263,7 +265,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         cwvRunResults.push({
           pageId: page.id,
           pageUrl: page.url,
-          cwvRunId: cwvRun[0]?.id,
+          cwvRunId: cwvRun[0]?.cuid,
           metrics,
           scores,
         });

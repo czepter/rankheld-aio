@@ -208,12 +208,12 @@ async function extractUrlsFromGscDailyPage(
 ): Promise<string[]> {
   try {
     const gscPages = await db
-      .selectDistinct({ page: gscDailyPage.page })
+      .selectDistinct({ pageUrl: gscDailyPage.pageUrl })
       .from(gscDailyPage)
       .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId));
 
     return gscPages
-      .map((row) => row.page)
+      .map((row) => row.pageUrl)
       .filter((url) => url && typeof url === "string");
   } catch (error) {
     console.error(
@@ -422,11 +422,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           .insert(pageStateEvents)
           .values({
             pageId,
-            eventType: "discovery",
-            metadata: {
-              sources: sourcesProcessed,
-              discoveredAt: new Date().toISOString(),
-            },
+            projectId,
           })
           .execute();
       } catch {
