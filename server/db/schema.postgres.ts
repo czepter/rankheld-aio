@@ -456,3 +456,161 @@ export const cwvRunsRelations = relations(cwvRuns, ({ one }) => ({
     references: [projects.id],
   }),
 }));
+
+// T2 Snapshots: bitemporal rollups for dashboards (4 tables for Phase 4.1-4.3)
+
+// project_snapshots: daily rollup of GSC + CWV metrics
+export const projectSnapshots = pgTable(
+  "project_snapshots",
+  {
+    ...idColumns,
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    metrics: jsonb("metrics").notNull(), // { clicks, impressions, ctr, position, avg_lcp, avg_fid, avg_cls, performance_score }
+    vs30dAgo: jsonb("vs_30d_ago"), // { delta_clicks, delta_ctr, delta_performance }
+    snapshotAt: timestamp("snapshot_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDateIdx: index("project_snapshots_project_date_idx").on(
+      table.projectId,
+      table.date.desc(),
+    ),
+  }),
+);
+
+// query_snapshots: top queries with 30-day trends and volatility
+export const querySnapshots = pgTable(
+  "query_snapshots",
+  {
+    ...idColumns,
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    query: text("query").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    trend30d: text("trend_30d").notNull().default("stable"), // 'positive', 'negative', 'stable'
+    volatilityScore: real("volatility_score"), // 0-100
+    ...timestamps,
+  },
+  (table) => ({
+    projectDateIdx: index("query_snapshots_project_date_idx").on(
+      table.projectId,
+      table.date.desc(),
+    ),
+    queryDateIdx: index("query_snapshots_query_date_idx").on(
+      table.query,
+      table.date.desc(),
+    ),
+  }),
+);
+
+// page_snapshots: page-level trends and stability metrics
+export const pageSnapshots = pgTable(
+  "page_snapshots",
+  {
+    ...idColumns,
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "cascade",
+    }),
+    date: date("date").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position").notNull(),
+    statusCode: integer("status_code"),
+    renderingMode: text("rendering_mode"),
+    avgCwvScore: integer("avg_cwv_score"),
+    trend30d: text("trend_30d").notNull().default("stable"), // 'positive', 'negative', 'stable'
+    volatilityScore: real("volatility_score"), // 0-100
+    ...timestamps,
+  },
+  (table) => ({
+    projectDateIdx: index("page_snapshots_project_date_idx").on(
+      table.projectId,
+      table.date.desc(),
+    ),
+    pageDateIdx: index("page_snapshots_page_date_idx").on(
+      table.pageId,
+      table.date.desc(),
+    ),
+  }),
+);
+
+// query_volatilities: query ranking stability and variance metrics
+export const queryVolatilities = pgTable(
+  "query_volatilities",
+  {
+    ...idColumns,
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    query: text("query").notNull(),
+    positionChanges30d: integer("position_changes_30d"), // count of days with position change
+    clickVariance: real("click_variance"), // variance of clicks over 30d
+    impressionVariance: real("impression_variance"), // variance of impressions over 30d
+    stabilityScore: integer("stability_score").notNull().default(0), // 0-100, higher = more stable
+    ...timestamps,
+  },
+  (table) => ({
+    projectDateIdx: index("query_volatilities_project_date_idx").on(
+      table.projectId,
+      table.date.desc(),
+    ),
+    queryDateIdx: index("query_volatilities_query_date_idx").on(
+      table.query,
+      table.date.desc(),
+    ),
+  }),
+);
+
+// Relations for snapshots
+export const projectSnapshotsRelations = relations(
+  projectSnapshots,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [projectSnapshots.projectId],
+      references: [projects.id],
+    }),
+  }),
+);
+
+export const querySnapshotsRelations = relations(querySnapshots, ({ one }) => ({
+  project: one(projects, {
+    fields: [querySnapshots.projectId],
+    references: [projects.id],
+  }),
+}));
+
+export const pageSnapshotsRelations = relations(pageSnapshots, ({ one }) => ({
+  project: one(projects, {
+    fields: [pageSnapshots.projectId],
+    references: [projects.id],
+  }),
+  page: one(pages, {
+    fields: [pageSnapshots.pageId],
+    references: [pages.id],
+  }),
+}));
+
+export const queryVolatilitiesRelations = relations(
+  queryVolatilities,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [queryVolatilities.projectId],
+      references: [projects.id],
+    }),
+  }),
+);

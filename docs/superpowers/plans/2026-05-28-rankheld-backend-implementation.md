@@ -1573,6 +1573,21 @@ Estimated: ~20-25 detailed tasks.
 
 ---
 
+# Phase 3 Status: COMPLETE ✓
+
+All P3.1-P3.8 tasks implemented:
+
+- P3.1: cwv_runs hypertable with Lighthouse scores and metrics
+- P3.3-P3.4: CWV workers (on-discovery triggered by page discovery, scheduled monthly 1st @ 3 AM UTC)
+- P3.5: SSE endpoint `/api/projects/{cuid}/events` with Redis pub/sub bridge and 5-minute idle timeout
+- useProjectEvents composable with auto-reconnect (exponential backoff: 5s → 10s → 20s → 30s)
+- P3.8: Event publishing wired into all 7 workers (gsc-backfill, gsc-incremental, page-discovery, rendering-detect, page-status-check, cwv-on-discovery, cwv-scheduled)
+- Event taxonomy: PageDiscoveryEvent, CwvRunEvent, ProgressEvent, ErrorEvent, + per-processor-specific events
+
+Realtime progress streaming fully operational: Dashboard receives live updates from all workers via SSE.
+
+---
+
 # Phase 4: T2 Bitemporal Derivations
 
 Goal: T2 snapshots + volatilities, post-sync derivation jobs.
