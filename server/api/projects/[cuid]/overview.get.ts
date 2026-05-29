@@ -1,11 +1,11 @@
-import { db } from "../../db/index";
+import { db } from "#server/db";
 import {
   projects,
   gscDaily,
   projectGscProperties,
-} from "../../db/schema.postgres";
+} from "#server/db/schema.postgres";
 import { eq, and, gte, inArray } from "drizzle-orm";
-import { auth } from "../../utils/auth";
+import { auth } from "#server/utils/auth";
 
 type TopQuery = {
   query: string;

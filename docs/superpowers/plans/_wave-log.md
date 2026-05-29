@@ -52,3 +52,9 @@
   - (none)
 - Blocked: 1 tasks
   - P1.7: P1.7 requires gscDaily and gscDailyQuery table schemas (P1.3) and GscClient class (P1.6) which are not in the current working tree
+
+## Wave 8
+- Completed: 0 tasks
+  - (none)
+- Blocked: 1 tasks
+  - P1.11: P1.3 hypertable schemas (gscDaily, gscDailyQuery) are missing from server/db/schema.postgres.ts - prerequisite task not complete. Dev server fails to start due to missing table definitions referenced in P1.8/P1.9 endpoints.

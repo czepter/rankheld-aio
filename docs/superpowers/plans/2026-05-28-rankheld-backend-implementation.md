@@ -1424,7 +1424,7 @@ git commit -m "test: add P1 GSC integration test"
 
 ---
 
-### P1.11: Manual verification checklist
+### P1.11: Manual verification checklist [BLOCKED: P1.3 hypertable schemas (gscDaily, gscDailyQuery) are missing from server/db/schema.postgres.ts - prerequisite task not complete. Dev server fails to start due to missing table definitions referenced in P1.8/P1.9 endpoints.]
 
 - [ ] **Step 1: Start docker-compose stack**
 
