@@ -1,144 +1,216 @@
 <script setup lang="ts">
+import type { CwvStatus } from "~/composables/useProjectData";
+
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
+const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const { cwvData } = await useProjectData(projectId);
 
-const overallStatus = computed(() => {
-  const poor = cwvData.value.filter(
-    (e) =>
-      e.lcpStatus === "poor" ||
-      e.inpStatus === "poor" ||
-      e.clsStatus === "poor",
-  ).length;
-  const ni = cwvData.value.filter(
-    (e) =>
-      e.lcpStatus === "needs-improvement" ||
-      e.inpStatus === "needs-improvement" ||
-      e.clsStatus === "needs-improvement",
-  ).length;
-  if (poor > 0) return "poor";
-  if (ni > 0) return "needs-improvement";
+const crumbs = computed(() => [
+  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Core Web Vitals" },
+]);
+
+const cwvTabs = [
+  {
+    label: "Übersicht",
+    to: localePath(`/project/${projectId}/cwv`),
+    active: true,
+  },
+  {
+    label: "Mobile",
+    to: localePath(`/project/${projectId}/cwv?device=mobile`),
+  },
+  {
+    label: "Desktop",
+    to: localePath(`/project/${projectId}/cwv?device=desktop`),
+  },
+];
+
+type StatusMetric = "lcpStatus" | "inpStatus" | "clsStatus";
+
+function countStatus(metric: StatusMetric) {
+  return {
+    good: cwvData.value.filter((row) => row[metric] === "good").length,
+    needsImprovement: cwvData.value.filter(
+      (row) => row[metric] === "needs-improvement",
+    ).length,
+    poor: cwvData.value.filter((row) => row[metric] === "poor").length,
+  };
+}
+
+const lcpDistribution = computed(() => countStatus("lcpStatus"));
+const inpDistribution = computed(() => countStatus("inpStatus"));
+const clsDistribution = computed(() => countStatus("clsStatus"));
+
+const metricStatus = (distribution: {
+  good: number;
+  needsImprovement: number;
+  poor: number;
+}): CwvStatus => {
+  if (distribution.poor > 0) return "poor";
+  if (distribution.needsImprovement > 0) return "needs-improvement";
   return "good";
+};
+
+const average = (metric: "lcp" | "inp" | "cls") => {
+  if (cwvData.value.length === 0) return null;
+
+  return (
+    cwvData.value.reduce((sum, row) => sum + row[metric], 0) /
+    cwvData.value.length
+  );
+};
+
+const averageLcp = computed(() => {
+  const value = average("lcp");
+  return value === null ? "—" : `${value.toFixed(1)}s`;
+});
+
+const averageInp = computed(() => {
+  const value = average("inp");
+  return value === null ? "—" : `${Math.round(value)}ms`;
+});
+
+const averageCls = computed(() => {
+  const value = average("cls");
+  return value === null ? "—" : value.toFixed(2);
 });
 </script>
 
 <template>
-  <div class="p-6">
-    <div
-      class="flex items-center justify-between mb-6 pb-5 border-b border-border"
-    >
-      <div class="flex items-center gap-3">
-        <h1 class="text-lg font-bold tracking-tight">Core Web Vitals</h1>
-        <CwvBadge :status="overallStatus" />
-      </div>
-    </div>
+  <div class="prototype-screen">
+    <PrototypePageHeader title="Core Web Vitals" :crumbs="crumbs" />
+    <PrototypeTabs :tabs="cwvTabs" />
 
-    <!-- Summary cards -->
-    <div class="grid grid-cols-3 gap-4 mb-8">
-      <div class="border border-border rounded-md bg-card p-5">
-        <p
-          class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70 mb-3"
-        >
-          LCP (avg)
+    <section class="prototype-content space-y-4">
+      <div
+        class="prototype-card flex items-start gap-2 p-3 text-sm text-muted-foreground"
+      >
+        <Icon
+          name="lucide:info"
+          class="mt-0.5 size-4 shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <p>
+          Daten werden monatlich aktualisiert (eigenes CWV-Scraping) · Letzte
+          Aktualisierung: 01. Mai 2026
         </p>
-        <p class="text-2xl font-bold font-mono">
-          {{
-            cwvData.length > 0
-              ? (
-                  cwvData.reduce((s, e) => s + e.lcp, 0) / cwvData.length
-                ).toFixed(1)
-              : "—"
-          }}s
-        </p>
-        <p class="text-xs text-muted-foreground mt-1">Good: &lt; 2.5s</p>
       </div>
-      <div class="border border-border rounded-md bg-card p-5">
-        <p
-          class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70 mb-3"
-        >
-          INP (avg)
-        </p>
-        <p class="text-2xl font-bold font-mono">
-          {{
-            cwvData.length > 0
-              ? Math.round(
-                  cwvData.reduce((s, e) => s + e.inp, 0) / cwvData.length,
-                )
-              : "—"
-          }}ms
-        </p>
-        <p class="text-xs text-muted-foreground mt-1">Good: &lt; 200ms</p>
-      </div>
-      <div class="border border-border rounded-md bg-card p-5">
-        <p
-          class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70 mb-3"
-        >
-          CLS (avg)
-        </p>
-        <p class="text-2xl font-bold font-mono">
-          {{
-            cwvData.length > 0
-              ? (
-                  cwvData.reduce((s, e) => s + e.cls, 0) / cwvData.length
-                ).toFixed(2)
-              : "—"
-          }}
-        </p>
-        <p class="text-xs text-muted-foreground mt-1">Good: &lt; 0.1</p>
-      </div>
-    </div>
 
-    <!-- Per-URL table -->
-    <div class="border border-border rounded-md bg-card overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-border">
-        <h2 class="text-sm font-semibold">Per-URL Breakdown</h2>
+      <div class="grid gap-4 lg:grid-cols-3">
+        <div class="prototype-card p-4">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <p
+              class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              LCP
+            </p>
+            <CwvBadge
+              v-if="cwvData.length"
+              :status="metricStatus(lcpDistribution)"
+            />
+          </div>
+          <p class="font-mono text-2xl font-bold">{{ averageLcp }}</p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Largest Contentful Paint
+          </p>
+          <PrototypeDistributionBar v-bind="lcpDistribution" class="mt-4" />
+        </div>
+
+        <div class="prototype-card p-4">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <p
+              class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              INP
+            </p>
+            <CwvBadge
+              v-if="cwvData.length"
+              :status="metricStatus(inpDistribution)"
+            />
+          </div>
+          <p class="font-mono text-2xl font-bold">{{ averageInp }}</p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Interaction to Next Paint
+          </p>
+          <PrototypeDistributionBar v-bind="inpDistribution" class="mt-4" />
+        </div>
+
+        <div class="prototype-card p-4">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <p
+              class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              CLS
+            </p>
+            <CwvBadge
+              v-if="cwvData.length"
+              :status="metricStatus(clsDistribution)"
+            />
+          </div>
+          <p class="font-mono text-2xl font-bold">{{ averageCls }}</p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Cumulative Layout Shift
+          </p>
+          <PrototypeDistributionBar v-bind="clsDistribution" class="mt-4" />
+        </div>
       </div>
-      <table class="w-full text-sm">
-        <thead>
-          <tr
-            class="border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider bg-secondary/30"
-          >
-            <th class="text-left px-5 py-3 font-medium">URL</th>
-            <th class="text-right px-5 py-3 font-medium">LCP</th>
-            <th class="text-center px-5 py-3 font-medium">Status</th>
-            <th class="text-right px-5 py-3 font-medium">INP</th>
-            <th class="text-center px-5 py-3 font-medium">Status</th>
-            <th class="text-right px-5 py-3 font-medium">CLS</th>
-            <th class="text-center px-5 py-3 font-medium">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="entry in cwvData"
-            :key="entry.url"
-            class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors"
-          >
-            <td class="px-5 py-2.5 font-mono text-[13px] text-primary/80">
-              {{ entry.url }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ entry.lcp }}s
-            </td>
-            <td class="px-5 py-2.5 text-center">
-              <CwvBadge :status="entry.lcpStatus" />
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ entry.inp }}ms
-            </td>
-            <td class="px-5 py-2.5 text-center">
-              <CwvBadge :status="entry.inpStatus" />
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ entry.cls }}
-            </td>
-            <td class="px-5 py-2.5 text-center">
-              <CwvBadge :status="entry.clsStatus" />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+
+      <div class="prototype-card overflow-hidden">
+        <div
+          class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
+        >
+          <h2 class="text-sm font-semibold">URL-Status nach Core Web Vitals</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="prototype-table w-full min-w-[880px]">
+            <thead>
+              <tr>
+                <th>URL</th>
+                <th class="text-right">LCP</th>
+                <th>Status</th>
+                <th class="text-right">INP</th>
+                <th>Status</th>
+                <th class="text-right">CLS</th>
+                <th>Status</th>
+                <th>Gerät</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="entry in cwvData"
+                :key="entry.url"
+                class="transition-colors hover:bg-secondary/40"
+              >
+                <td class="font-mono text-muted-foreground">
+                  {{ entry.url }}
+                </td>
+                <td class="text-right font-mono">{{ entry.lcp }}s</td>
+                <td>
+                  <CwvBadge :status="entry.lcpStatus" />
+                </td>
+                <td class="text-right font-mono">{{ entry.inp }}ms</td>
+                <td>
+                  <CwvBadge :status="entry.inpStatus" />
+                </td>
+                <td class="text-right font-mono">{{ entry.cls }}</td>
+                <td>
+                  <CwvBadge :status="entry.clsStatus" />
+                </td>
+                <td class="text-muted-foreground">Mobil</td>
+              </tr>
+              <tr v-if="cwvData.length === 0">
+                <td colspan="8" class="text-center text-muted-foreground">
+                  Keine Core-Web-Vitals-Daten vorhanden.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
