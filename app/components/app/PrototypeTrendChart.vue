@@ -1,8 +1,13 @@
 <script setup lang="ts">
-const values = [31, 36, 34, 43, 40, 47, 53, 49, 57, 62, 59, 68];
-const width = 360;
-const height = 120;
-const padding = 12;
+const values = [
+  112, 116, 109, 121, 118, 126, 132, 124, 139, 133, 146, 141, 152, 148, 158,
+  151, 164, 160, 172, 166, 178, 171, 184, 179, 191, 185, 197, 190, 204, 197,
+  211, 204, 218, 209, 224, 216, 231, 222, 238, 229, 244, 236, 251, 242, 258,
+  247, 265, 255, 272, 260,
+];
+const width = 920;
+const height = 260;
+const padding = 28;
 const minValue = Math.min(...values);
 const maxValue = Math.max(...values);
 const range = maxValue - minValue || 1;
@@ -20,32 +25,49 @@ const points = values
 </script>
 
 <template>
-  <div class="border border-border bg-card px-3 py-2">
-    <svg
-      class="h-[120px] w-full"
-      :viewBox="`0 0 ${width} ${height}`"
-      role="img"
-      aria-label="Trend chart"
-    >
-      <line
-        v-for="y in [24, 48, 72, 96]"
-        :key="y"
-        :x1="padding"
-        :x2="width - padding"
-        :y1="y"
-        :y2="y"
-        stroke="currentColor"
-        class="text-border"
-        stroke-width="1"
-      />
-      <polyline
-        :points="points"
-        fill="none"
-        stroke="#faff69"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="2.5"
-      />
-    </svg>
+  <div class="prototype-card overflow-hidden">
+    <div class="flex items-center justify-between border-b border-border px-4 py-3">
+      <h2 class="text-sm font-semibold">Suchklicks</h2>
+      <div class="flex items-center gap-2 text-xs text-muted-foreground">
+        <span>1. Mrz - 28. Mai 2025</span>
+        <Button variant="outline" size="sm" class="h-7 text-xs">
+          <Icon name="lucide:plus" class="size-3" aria-hidden="true" />
+          Annotation
+        </Button>
+      </div>
+    </div>
+    <div class="px-5 pb-2 pt-5">
+      <svg
+        class="h-[260px] w-full"
+        :viewBox="`0 0 ${width} ${height}`"
+        role="img"
+        aria-label="Trend chart"
+      >
+        <line
+          v-for="y in [48, 88, 128, 168, 208]"
+          :key="y"
+          :x1="padding"
+          :x2="width - padding"
+          :y1="y"
+          :y2="y"
+          stroke="currentColor"
+          class="text-border"
+          stroke-width="1"
+        />
+        <polyline
+          :points="points"
+          fill="none"
+          stroke="#faff69"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.5"
+        />
+      </svg>
+      <div class="-mt-4 grid grid-cols-3 px-7 font-mono text-[11px] text-muted-foreground">
+        <span>Mär</span>
+        <span class="text-center">Apr</span>
+        <span class="text-right">Mai</span>
+      </div>
+    </div>
   </div>
 </template>
