@@ -1,162 +1,180 @@
 <script setup lang="ts">
+import {
+  displayUrl,
+  formatInt,
+  formatPct,
+  formatPosition,
+} from "~/utils/prototype-format";
+
 definePageMeta({
   middleware: "auth",
   layout: "app",
 });
 
 const route = useRoute();
+const localePath = useLocalePath();
 const projectId = route.params.project as string;
-const { project, queries, pages } = await useProjectData(projectId);
+const { project, queries, pages, performanceSummary } =
+  await useProjectData(projectId);
 
 if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
 }
+
+const crumbs = computed(() => [
+  { label: "Properties", to: localePath("/dashboard") },
+  { label: project.value?.domain ?? projectId },
+]);
+
+const performanceTabs = [
+  { label: "Übersicht", to: localePath(`/project/${projectId}`), active: true },
+  { label: "Suchanfragen", to: localePath(`/project/${projectId}/queries`) },
+  { label: "Seiten", to: localePath(`/project/${projectId}/pages`) },
+  { label: "Geräte" },
+  { label: "Länder" },
+];
+
+const queryColumns = [
+  { key: "query", label: "Suchanfrage" },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Pos.", align: "right" as const },
+];
+
+const pageColumns = [
+  { key: "page", label: "Seite" },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressionen", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Pos.", align: "right" as const },
+];
+
+const topQueryRows = computed(() =>
+  queries.value.slice(0, 8).map((query) => ({
+    query: query.query,
+    clicks: formatInt(query.clicks),
+    ctr: formatPct(query.ctr),
+    position: formatPosition(query.position),
+    to: localePath(
+      `/project/${projectId}/keywords/${encodeURIComponent(query.query)}`,
+    ),
+  })),
+);
+
+const topPageRows = computed(() =>
+  pages.value.slice(0, 8).map((page) => ({
+    page: displayUrl(page.url),
+    clicks: formatInt(page.clicks),
+    impressions: formatInt(page.impressions),
+    ctr: formatPct(page.ctr),
+    position: formatPosition(page.position),
+    to: localePath(
+      `/project/${projectId}/pages/${encodeURIComponent(page.url)}`,
+    ),
+  })),
+);
+
+const rowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" ? row.to : undefined;
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- Page header -->
-    <div class="mb-6 pb-5 border-b border-border">
-      <div class="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-        <NuxtLink to="/dashboard" class="hover:text-primary transition-colors"
-          >Projects</NuxtLink
-        >
-        <Icon name="lucide:chevron-right" class="size-3" />
-        <span class="text-foreground">{{ project?.domain }}</span>
+  <div class="prototype-screen">
+    <PrototypePageHeader title="Performance" :crumbs="crumbs" />
+    <PrototypeTabs :tabs="performanceTabs" />
+
+    <section class="prototype-content space-y-4">
+      <PrototypeToolbar>
+        <template #filters>
+          <Button variant="outline" size="sm" class="text-xs">
+            Zeitraum: Letzte 3 Monate
+          </Button>
+          <Button variant="outline" size="sm" class="text-xs">
+            Suchtyp: Web
+          </Button>
+          <Button variant="outline" size="sm" class="text-xs">
+            Land: Alle Länder
+          </Button>
+          <Button variant="outline" size="sm" class="text-xs">
+            Gerät: Alle Geräte
+          </Button>
+        </template>
+
+        <template #actions>
+          <Button variant="outline">Daten exportieren</Button>
+        </template>
+      </PrototypeToolbar>
+
+      <div
+        class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
+      >
+        <MetricCard
+          label="Klicks"
+          :value="formatInt(performanceSummary.clicks)"
+          :change="performanceSummary.clicksDelta"
+          tone="success"
+        />
+        <MetricCard
+          label="Impressionen"
+          :value="formatInt(performanceSummary.impressions)"
+          :change="performanceSummary.impressionsDelta"
+          tone="success"
+        />
+        <MetricCard
+          label="CTR"
+          :value="formatPct(performanceSummary.ctr)"
+          :change="performanceSummary.ctrDelta"
+          tone="success"
+        />
+        <MetricCard
+          label="Ø Position"
+          :value="formatPosition(performanceSummary.position)"
+          :change="performanceSummary.positionDelta"
+          tone="success"
+        />
       </div>
-      <h1 class="text-lg font-bold tracking-tight font-mono">
-        {{ project?.domain }}
-      </h1>
-    </div>
 
-    <!-- KPI grid -->
-    <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-      <MetricCard
-        label="Total Clicks"
-        :value="project!.clicks.toLocaleString('de-DE')"
-        :change="312"
-      />
-      <MetricCard
-        label="Impressions"
-        :value="project!.impressions.toLocaleString('de-DE')"
-        :change="4200"
-      />
-      <MetricCard
-        label="Ø Position"
-        :value="project!.avgPosition"
-        :change="-1.3"
-      />
-      <MetricCard
-        label="CTR"
-        :value="project!.avgCtr"
-        unit="%"
-        :change="0.24"
-      />
-    </div>
+      <PrototypeTrendChart />
 
-    <!-- Top queries and pages -->
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <div class="border border-border rounded-md bg-card overflow-hidden">
-        <div
-          class="flex items-center justify-between px-5 py-3.5 border-b border-border"
-        >
-          <h2 class="text-sm font-semibold">Top Queries</h2>
-          <NuxtLink
-            :to="`/project/${projectId}/queries`"
-            class="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
           >
-            View all <Icon name="lucide:arrow-right" class="size-3" />
-          </NuxtLink>
+            <h2 class="text-sm font-semibold">Top Suchanfragen</h2>
+            <NuxtLink
+              :to="localePath(`/project/${projectId}/queries`)"
+              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+            >
+              Mehr anzeigen
+            </NuxtLink>
+          </div>
+          <PrototypeDataTable
+            :columns="queryColumns"
+            :rows="topQueryRows"
+            :row-to="rowDestination"
+          />
         </div>
-        <table class="w-full text-sm">
-          <thead>
-            <tr
-              class="border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider"
-            >
-              <th class="text-left px-5 py-2 font-medium">Query</th>
-              <th class="text-right px-5 py-2 font-medium">Clicks</th>
-              <th class="text-right px-5 py-2 font-medium">Pos.</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="q in queries.slice(0, 8)"
-              :key="q.query"
-              class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors cursor-pointer"
-              @click="
-                navigateTo(
-                  `/project/${projectId}/keywords/${encodeURIComponent(q.query)}`,
-                )
-              "
-            >
-              <td
-                class="px-5 py-2.5 text-[13px] font-mono truncate max-w-[200px]"
-              >
-                {{ q.query }}
-              </td>
-              <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-                {{ q.clicks }}
-              </td>
-              <td
-                class="px-5 py-2.5 text-right font-mono text-[13px] text-muted-foreground"
-              >
-                {{ q.position }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
 
-      <div class="border border-border rounded-md bg-card overflow-hidden">
-        <div
-          class="flex items-center justify-between px-5 py-3.5 border-b border-border"
-        >
-          <h2 class="text-sm font-semibold">Top Pages</h2>
-          <NuxtLink
-            :to="`/project/${projectId}/pages`"
-            class="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
           >
-            View all <Icon name="lucide:arrow-right" class="size-3" />
-          </NuxtLink>
+            <h2 class="text-sm font-semibold">Top Seiten</h2>
+            <NuxtLink
+              :to="localePath(`/project/${projectId}/pages`)"
+              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+            >
+              Mehr anzeigen
+            </NuxtLink>
+          </div>
+          <PrototypeDataTable
+            :columns="pageColumns"
+            :rows="topPageRows"
+            :row-to="rowDestination"
+          />
         </div>
-        <table class="w-full text-sm">
-          <thead>
-            <tr
-              class="border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider"
-            >
-              <th class="text-left px-5 py-2 font-medium">Page</th>
-              <th class="text-right px-5 py-2 font-medium">Clicks</th>
-              <th class="text-right px-5 py-2 font-medium">CTR</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="p in pages.slice(0, 8)"
-              :key="p.url"
-              class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors cursor-pointer"
-              @click="
-                navigateTo(
-                  `/project/${projectId}/pages/${encodeURIComponent(p.url)}`,
-                )
-              "
-            >
-              <td
-                class="px-5 py-2.5 text-[13px] font-mono truncate max-w-[200px]"
-              >
-                {{ p.url }}
-              </td>
-              <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-                {{ p.clicks }}
-              </td>
-              <td
-                class="px-5 py-2.5 text-right font-mono text-[13px] text-muted-foreground"
-              >
-                {{ p.ctr }}%
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </div>
-    </div>
+    </section>
   </div>
 </template>

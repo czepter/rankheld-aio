@@ -55,8 +55,7 @@ export async function useProjectData(projectId?: string) {
 
   const { data: projectsData } = await useAsyncData(
     "project-data:projects",
-    () =>
-      $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
+    () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
     {
       default: () => ({ projects: [] }),
     },
@@ -65,9 +64,21 @@ export async function useProjectData(projectId?: string) {
   const projects = computed(() => projectsData.value.projects);
 
   if (!projectId) {
+    const performanceSummary = computed(() => ({
+      clicks: 0,
+      impressions: 0,
+      ctr: 0,
+      position: 0,
+      clicksDelta: "+8,4 %",
+      impressionsDelta: "+12,1 %",
+      ctrDelta: "+0,8 %",
+      positionDelta: "-1,2",
+    }));
+
     return {
       project: computed(() => null as ProjectSummary | null),
       projects,
+      performanceSummary,
       queries: computed(() => [] as QueryRow[]),
       pages: computed(() => [] as PageRow[]),
       cwvData: computed(() => [] as CwvRow[]),
@@ -119,9 +130,24 @@ export async function useProjectData(projectId?: string) {
     () => projects.value.find((item) => item.id === projectId) ?? null,
   );
 
+  const performanceSummary = computed(() => {
+    const current = project.value;
+    return {
+      clicks: current?.clicks ?? 0,
+      impressions: current?.impressions ?? 0,
+      ctr: current?.avgCtr ?? 0,
+      position: current?.avgPosition ?? 0,
+      clicksDelta: "+8,4 %",
+      impressionsDelta: "+12,1 %",
+      ctrDelta: "+0,8 %",
+      positionDelta: "-1,2",
+    };
+  });
+
   return {
     project,
     projects,
+    performanceSummary,
     queries: computed(() => queriesResult.data.value.queries),
     pages: computed(() => pagesResult.data.value.pages),
     cwvData: computed(() => cwvResult.data.value.cwvData),

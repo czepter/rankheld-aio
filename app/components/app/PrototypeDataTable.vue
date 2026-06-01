@@ -6,10 +6,12 @@ type Column = {
 };
 
 type CellValue = string | number;
+type DataRow = Record<string, CellValue>;
 
-defineProps<{
+const props = defineProps<{
   columns: Column[];
-  rows: Array<Record<string, CellValue>>;
+  rows: DataRow[];
+  rowTo?: (row: DataRow) => string | undefined;
 }>();
 
 const alignmentClass = (align: Column["align"] = "left") => {
@@ -25,6 +27,29 @@ const alignmentClass = (align: Column["align"] = "left") => {
 const isUrlLike = (value: CellValue | undefined) =>
   typeof value === "string" &&
   /^(https?:\/\/|www\.|[\w.-]+\.[a-z]{2,})(\/|$)/i.test(value);
+
+const destinationForRow = (row: DataRow) => props.rowTo?.(row);
+
+const navigateToRow = async (row: DataRow) => {
+  const destination = destinationForRow(row);
+
+  if (destination) {
+    await navigateTo(destination);
+  }
+};
+
+const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+
+  if (!destinationForRow(row)) {
+    return;
+  }
+
+  event.preventDefault();
+  await navigateToRow(row);
+};
 </script>
 
 <template>
@@ -46,7 +71,14 @@ const isUrlLike = (value: CellValue | undefined) =>
       <tr
         v-for="(row, rowIndex) in rows"
         :key="rowIndex"
-        class="border-b border-border last:border-0 hover:bg-secondary/40"
+        :class="[
+          'border-b border-border last:border-0 hover:bg-secondary/40',
+          destinationForRow(row) ? 'cursor-pointer' : '',
+        ]"
+        :role="destinationForRow(row) ? 'link' : undefined"
+        :tabindex="destinationForRow(row) ? 0 : undefined"
+        @click="navigateToRow(row)"
+        @keydown="handleRowKeydown($event, row)"
       >
         <td
           v-for="column in columns"
