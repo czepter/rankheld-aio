@@ -1,108 +1,260 @@
 <script setup lang="ts">
+import type { PageRow, QueryRow } from "~/composables/useProjectData";
+import {
+  displayUrl,
+  formatInt,
+  formatPct,
+  formatPosition,
+} from "~/utils/prototype-format";
+
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
+const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const queryParam = decodeURIComponent(route.params.query as string);
 
-const { queries, pages } = await useProjectData(projectId);
+const { queries } = await useProjectData(projectId);
+
 const keyword = computed(
   () => queries.value.find((q) => q.query === queryParam) ?? null,
 );
+
+const title = computed(() =>
+  keyword.value ? `"${keyword.value.query}"` : `"${queryParam}"`,
+);
+
+const crumbs = computed(() => [
+  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Suchanfragen", to: localePath(`/project/${projectId}/queries`) },
+  { label: queryParam },
+]);
+
+const backPath = computed(() => localePath(`/project/${projectId}/queries`));
+
+const rankedPages = computed(() => [] as PageRow[]);
+
+const relatedQueries = computed(() => [] as QueryRow[]);
+
+const pageCoverage = computed(() => ({
+  pages: "—",
+  bestPosition: "—",
+  top3: "—",
+  top10: "—",
+}));
+
+const pagePath = (url: string) =>
+  localePath(`/project/${projectId}/pages/${encodeURIComponent(url)}`);
+
+const keywordPath = (query: string) =>
+  localePath(`/project/${projectId}/keywords/${encodeURIComponent(query)}`);
+
+const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- Breadcrumb -->
-    <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-4">
-      <NuxtLink
-        :to="`/project/${projectId}/queries`"
-        class="hover:text-primary transition-colors"
-        >Queries</NuxtLink
-      >
-      <Icon name="lucide:chevron-right" class="size-3" />
-      <span class="font-mono text-foreground">{{ keyword?.query }}</span>
-    </div>
+  <div class="prototype-screen">
+    <PrototypePageHeader :title="title" :crumbs="crumbs" />
 
-    <div class="flex items-center gap-3 mb-6 pb-5 border-b border-border">
-      <h1 class="text-lg font-bold tracking-tight font-mono">
-        "{{ keyword?.query }}"
-      </h1>
-      <span
-        v-if="keyword && keyword.change !== 0"
-        :class="[
-          'text-xs font-medium px-2 py-0.5 rounded-sm border',
-          keyword.change >= 0
-            ? 'text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]'
-            : 'text-destructive bg-[rgba(248,113,113,0.1)] border-[rgba(248,113,113,0.25)]',
-        ]"
-      >
-        {{ keyword.change >= 0 ? "+" : "" }}{{ keyword.change }} pos.
-      </span>
-    </div>
-
-    <!-- KPI cards -->
-    <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-      <MetricCard
-        label="Clicks"
-        :value="keyword?.clicks ?? 0"
-        :change="(keyword?.change ?? 0) > 0 ? 12 : -5"
-      />
-      <MetricCard
-        label="Impressions"
-        :value="(keyword?.impressions ?? 0).toLocaleString('de-DE')"
-      />
-      <MetricCard label="CTR" :value="keyword?.ctr ?? 0" unit="%" />
-      <MetricCard
-        label="Ø Position"
-        :value="keyword?.position ?? 0"
-        :change="keyword?.change ?? 0"
-      />
-    </div>
-
-    <!-- Top pages ranking for this keyword -->
-    <div class="border border-border rounded-md bg-card overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-border">
-        <h2 class="text-sm font-semibold">Top Pages</h2>
+    <section class="prototype-content space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <NuxtLink
+          :to="backPath"
+          class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+        >
+          <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />
+          Zurück
+        </NuxtLink>
+        <span class="text-xs text-muted-foreground">
+          Zeitraum: Letzte 90 Tage
+        </span>
       </div>
-      <table class="w-full text-sm">
-        <thead>
-          <tr
-            class="border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider bg-secondary/30"
+
+      <template v-if="keyword">
+        <div
+          class="grid gap-0 overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <MetricCard label="Klicks" :value="formatInt(keyword.clicks)" />
+          <MetricCard
+            label="Impressions"
+            :value="formatInt(keyword.impressions)"
+          />
+          <MetricCard label="CTR" :value="formatPct(keyword.ctr)" />
+          <MetricCard
+            label="Position"
+            :value="formatPosition(keyword.position)"
+            :change="formatTrend(keyword.change)"
+            :tone="keyword.change >= 0 ? 'danger' : 'success'"
+          />
+          <MetricCard label="Seiten" :value="pageCoverage.pages" />
+          <MetricCard label="Beste Pos." :value="pageCoverage.bestPosition" />
+          <MetricCard label="Top 3 Seiten" :value="pageCoverage.top3" />
+          <MetricCard label="Top 10 Seiten" :value="pageCoverage.top10" />
+        </div>
+
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div class="space-y-4">
+            <div class="prototype-card overflow-hidden">
+              <div
+                class="flex items-center justify-between border-b border-border px-4 py-3"
+              >
+                <h2 class="text-sm font-semibold">Klicks — 90 Tage</h2>
+                <span class="text-xs text-muted-foreground">Websuche</span>
+              </div>
+              <div class="p-6 text-sm text-muted-foreground">
+                Keine query-spezifischen Verlaufsdaten verfügbar.
+              </div>
+            </div>
+
+            <div class="prototype-card overflow-hidden">
+              <div
+                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
+              >
+                <h2 class="text-sm font-semibold">
+                  Seiten, die für diese Suchanfrage ranken
+                </h2>
+                <span class="text-xs text-muted-foreground">
+                  {{ formatInt(rankedPages.length) }} Seiten
+                </span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="prototype-table w-full min-w-[760px]">
+                  <thead>
+                    <tr>
+                      <th>Seite</th>
+                      <th class="text-right">Klicks</th>
+                      <th class="text-right">Impressions</th>
+                      <th class="text-right">CTR</th>
+                      <th class="text-right">Pos.</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="pageRow in rankedPages"
+                      :key="pageRow.url"
+                      class="transition-colors hover:bg-secondary/40"
+                    >
+                      <td class="max-w-xs font-mono">
+                        <NuxtLink
+                          :to="pagePath(pageRow.url)"
+                          :title="pageRow.url"
+                          class="block truncate text-foreground transition-colors hover:text-primary"
+                        >
+                          {{ displayUrl(pageRow.url) }}
+                        </NuxtLink>
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ formatInt(pageRow.clicks) }}
+                      </td>
+                      <td class="text-right font-mono text-muted-foreground">
+                        {{ formatInt(pageRow.impressions) }}
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ formatPct(pageRow.ctr) }}
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ formatPosition(pageRow.position) }}
+                      </td>
+                      <td>
+                        <span
+                          class="inline-flex rounded-sm border border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] px-2 py-0.5 text-xs font-medium text-success"
+                        >
+                          Aktiv
+                        </span>
+                      </td>
+                    </tr>
+                    <tr v-if="rankedPages.length === 0">
+                      <td
+                        colspan="6"
+                        class="py-8 text-center text-sm text-muted-foreground"
+                      >
+                        Keine query-spezifischen Seitendaten verfügbar.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <aside class="space-y-4">
+            <div class="prototype-card overflow-hidden">
+              <div
+                class="flex items-center justify-between border-b border-border px-4 py-3"
+              >
+                <h2 class="text-sm font-semibold">Suchanfragen-Info</h2>
+                <span
+                  class="inline-flex rounded-sm border border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] px-2 py-0.5 text-xs font-medium text-success"
+                >
+                  Daten vorhanden
+                </span>
+              </div>
+              <dl class="divide-y divide-border px-4 text-xs">
+                <div class="flex justify-between gap-4 py-3">
+                  <dt class="text-muted-foreground">Suchanfrage</dt>
+                  <dd class="max-w-[180px] truncate font-mono">
+                    {{ keyword.query }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-4 py-3">
+                  <dt class="text-muted-foreground">Beste Seite</dt>
+                  <dd class="max-w-[180px] truncate font-mono">
+                    Nicht verfügbar
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-4 py-3">
+                  <dt class="text-muted-foreground">Letzte Daten</dt>
+                  <dd class="font-mono">Nicht verfügbar</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="prototype-card overflow-hidden">
+              <div class="border-b border-border px-4 py-3">
+                <h2 class="text-sm font-semibold">Verwandte Anfragen</h2>
+              </div>
+              <div class="divide-y divide-border">
+                <NuxtLink
+                  v-for="queryRow in relatedQueries"
+                  :key="queryRow.query"
+                  :to="keywordPath(queryRow.query)"
+                  class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-secondary/40"
+                >
+                  <span class="truncate font-mono text-foreground">
+                    {{ queryRow.query }}
+                  </span>
+                  <span class="shrink-0 font-mono text-muted-foreground">
+                    Pos. {{ formatPosition(queryRow.position) }}
+                  </span>
+                </NuxtLink>
+                <p
+                  v-if="relatedQueries.length === 0"
+                  class="px-4 py-6 text-sm text-muted-foreground"
+                >
+                  Keine verwandten Anfragen verfügbar.
+                </p>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </template>
+
+      <div v-else class="prototype-card p-6">
+        <div class="max-w-xl">
+          <h2 class="text-base font-semibold">Suchanfrage nicht gefunden</h2>
+          <p class="mt-2 text-sm text-muted-foreground">
+            Für "{{ queryParam }}" liegen in diesem Projekt aktuell keine
+            Performance-Daten vor.
+          </p>
+          <NuxtLink
+            :to="backPath"
+            class="mt-4 inline-flex text-sm font-medium text-primary"
           >
-            <th class="text-left px-5 py-3 font-medium">Page</th>
-            <th class="text-right px-5 py-3 font-medium">Clicks</th>
-            <th class="text-right px-5 py-3 font-medium">Impressions</th>
-            <th class="text-right px-5 py-3 font-medium">CTR</th>
-            <th class="text-right px-5 py-3 font-medium">Position</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="p in pages.slice(0, 8)"
-            :key="p.url"
-            class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors"
-          >
-            <td class="px-5 py-2.5 font-mono text-[13px] text-primary/80">
-              {{ p.url }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ p.clicks }}
-            </td>
-            <td
-              class="px-5 py-2.5 text-right font-mono text-[13px] text-muted-foreground"
-            >
-              {{ p.impressions.toLocaleString("de-DE") }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ p.ctr }}%
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ p.position }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            Zurück zu Suchanfragen
+          </NuxtLink>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
