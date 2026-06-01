@@ -2,34 +2,55 @@
 defineProps<{
   label: string;
   value: string | number;
-  change?: number;
+  change?: string | number;
+  tone?: "default" | "success" | "danger" | "warning";
   unit?: string;
 }>();
+
+const toneClasses = {
+  default: "text-muted-foreground",
+  success: "text-success",
+  danger: "text-destructive",
+  warning: "text-warning",
+};
+
+const changeTone = (
+  change: string | number | undefined,
+  tone: "default" | "success" | "danger" | "warning" = "default",
+) => {
+  if (tone !== "default") {
+    return toneClasses[tone];
+  }
+
+  if (typeof change === "number") {
+    return change >= 0 ? toneClasses.success : toneClasses.danger;
+  }
+
+  return toneClasses.default;
+};
+
+const displayChange = (change: string | number) =>
+  typeof change === "number" && change >= 0 ? `+${change}` : change;
 </script>
 
 <template>
-  <div class="border border-border rounded-md bg-card p-5 flex flex-col gap-3">
+  <div class="flex flex-col gap-2 border border-border bg-card px-4 py-3">
     <p
-      class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground opacity-70"
+      class="text-[11px] font-semibold uppercase text-muted-foreground opacity-70"
     >
       {{ label }}
     </p>
-    <p class="text-2xl font-bold tracking-tight text-foreground font-mono">
+    <p class="font-mono text-2xl font-bold tracking-tight text-foreground">
       {{ value
       }}<span
         v-if="unit"
-        class="text-sm font-normal text-muted-foreground ml-1"
+        class="ml-1 text-sm font-normal text-muted-foreground"
         >{{ unit }}</span
       >
     </p>
-    <div v-if="change !== undefined" class="flex items-center gap-1 text-xs">
-      <Icon
-        :name="change >= 0 ? 'lucide:trending-up' : 'lucide:trending-down'"
-        class="size-3.5"
-        :class="change >= 0 ? 'text-success' : 'text-destructive'"
-      />
-      <span :class="change >= 0 ? 'text-success' : 'text-destructive'">
-        {{ change >= 0 ? "+" : "" }}{{ change }}
+    <div v-if="change !== undefined" class="text-xs">
+      <span :class="changeTone(change, tone)">
+        {{ displayChange(change) }}
       </span>
     </div>
   </div>

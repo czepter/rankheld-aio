@@ -3,17 +3,17 @@ defineProps<{ status: "good" | "needs-improvement" | "poor" }>();
 
 const config = {
   good: {
-    label: "Good",
+    label: "Gut",
     classes:
       "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]",
   },
   "needs-improvement": {
-    label: "Needs Improvement",
+    label: "Verbesserung nötig",
     classes:
       "text-warning bg-[rgba(251,191,36,0.1)] border-[rgba(251,191,36,0.25)]",
   },
   poor: {
-    label: "Poor",
+    label: "Schlecht",
     classes:
       "text-destructive bg-[rgba(248,113,113,0.1)] border-[rgba(248,113,113,0.25)]",
   },
