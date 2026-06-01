@@ -3144,9 +3144,9 @@ pnpm dev
 
 Navigate to:
 
-- `http://localhost:3000/` → redirects to `/login` (unauthenticated) or `/dashboard` (authenticated)
-- `http://localhost:3000/login` → centered dark card, logo visible
-- `http://localhost:3000/register` → same card style
+- `http://localhost:9999/` → redirects to `/login` (unauthenticated) or `/dashboard` (authenticated)
+- `http://localhost:9999/login` → centered dark card, logo visible
+- `http://localhost:9999/register` → same card style
 - After login: `/dashboard` → properties grid, dark sidebar visible
 - `/project/rankheld-com` → KPI cards, top queries table
 - `/project/rankheld-com/queries` → filterable table

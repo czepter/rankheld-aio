@@ -7,7 +7,7 @@
 import { createAuthClient } from "better-auth/vue";
 
 const baseURL = import.meta.server
-  ? process.env.BETTER_AUTH_URL || "http://localhost:3000"
+  ? process.env.BETTER_AUTH_URL || "http://localhost:9999"
   : undefined;
 
 export const authClient = createAuthClient(baseURL ? { baseURL } : undefined);

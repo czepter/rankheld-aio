@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { db, dialect, schema } from "../db";
 import { sendEmail } from "../emails/send";
 
-const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 
 export const auth = betterAuth({
   baseURL,

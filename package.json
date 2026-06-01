@@ -13,7 +13,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "build": "nuxt build",
-    "dev": "nuxt dev -o",
+    "dev": "nuxt dev --host 127.0.0.1 --port 9999",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
     "migration:run": "tsx server/db/migrate.ts",

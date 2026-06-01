@@ -385,7 +385,7 @@ import { eq } from "drizzle-orm";
 
 const REDIRECT_URI = process.env.NUXT_PUBLIC_APP_URL
   ? `${process.env.NUXT_PUBLIC_APP_URL}/api/gsc/oauth-callback`
-  : "http://localhost:3000/api/gsc/oauth-callback";
+  : "http://localhost:9999/api/gsc/oauth-callback";
 
 export function getOAuthClient() {
   return new google.auth.OAuth2(
@@ -1280,7 +1280,7 @@ export default defineEventHandler(async (event) => {
 Once the server is running with real GSC data, call:
 
 ```bash
-curl http://localhost:3000/api/projects/{project-cuid}/overview
+curl http://localhost:9999/api/projects/{project-cuid}/overview
 ```
 
 Expected: Returns JSON with clicks, impressions, ctr, position, topQueries array
@@ -1451,7 +1451,7 @@ Expected: Server and workers start without errors. Watch for "All queue processo
 
 - [x] **Step 4: Test OAuth flow manually**
 
-1. Visit `http://localhost:3000/admin/projects` (or wherever project creation UI is)
+1. Visit `http://localhost:9999/admin/projects` (or wherever project creation UI is)
 2. Click "Connect Google Search Console"
 3. Complete OAuth flow with a test Google account that has GSC properties
 4. Verify `gsc_connections` row created in Postgres
