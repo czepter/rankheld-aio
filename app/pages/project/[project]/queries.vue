@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { formatInt, formatPct, formatPosition } from "~/utils/prototype-format";
+
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
+const localePath = useLocalePath();
 const projectId = route.params.project as string;
-const { queries } = await useProjectData(projectId);
+const { queries, performanceSummary } = await useProjectData(projectId);
 
 const search = ref("");
 
@@ -14,79 +17,191 @@ const filtered = computed(() =>
       )
     : queries.value,
 );
+
+const crumbs = computed(() => [
+  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Suchanfragen" },
+]);
+
+const performanceTabsWithQueriesActive = [
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
+  {
+    label: "Suchanfragen",
+    to: localePath(`/project/${projectId}/queries`),
+    active: true,
+  },
+  { label: "Seiten", to: localePath(`/project/${projectId}/pages`) },
+  { label: "Geräte" },
+  { label: "Länder" },
+];
+
+const keywordPath = (query: string) =>
+  localePath(`/project/${projectId}/keywords/${encodeURIComponent(query)}`);
+
+const trendClass = (change: number) =>
+  change >= 0 ? "text-success" : "text-destructive";
+
+const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 </script>
 
 <template>
-  <div class="p-6">
-    <div
-      class="flex items-center justify-between mb-6 pb-5 border-b border-border"
-    >
-      <h1 class="text-lg font-bold tracking-tight">Queries</h1>
-      <div class="relative">
-        <Icon
-          name="lucide:search"
-          class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground"
+  <div class="prototype-screen">
+    <PrototypePageHeader title="Suchanfragen" :crumbs="crumbs" />
+    <PrototypeTabs :tabs="performanceTabsWithQueriesActive" />
+
+    <section class="prototype-content space-y-4">
+      <div
+        class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
+      >
+        <MetricCard
+          label="Klicks"
+          :value="formatInt(performanceSummary.clicks)"
+          :change="performanceSummary.clicksDelta"
+          tone="success"
         />
-        <input
-          v-model="search"
-          type="text"
-          placeholder="Filter queries…"
-          class="pl-8 pr-3 py-1.5 text-sm bg-secondary border border-border rounded-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary w-60"
+        <MetricCard
+          label="Impressionen"
+          :value="formatInt(performanceSummary.impressions)"
+          :change="performanceSummary.impressionsDelta"
+          tone="success"
+        />
+        <MetricCard
+          label="CTR"
+          :value="formatPct(performanceSummary.ctr)"
+          :change="performanceSummary.ctrDelta"
+          tone="success"
+        />
+        <MetricCard
+          label="Ø Position"
+          :value="formatPosition(performanceSummary.position)"
+          :change="performanceSummary.positionDelta"
+          tone="success"
         />
       </div>
-    </div>
 
-    <div class="border border-border rounded-md bg-card overflow-hidden">
-      <table class="w-full text-sm">
-        <thead>
-          <tr
-            class="border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider bg-secondary/30"
-          >
-            <th class="text-left px-5 py-3 font-medium">Query</th>
-            <th class="text-right px-5 py-3 font-medium">Clicks</th>
-            <th class="text-right px-5 py-3 font-medium">Impressions</th>
-            <th class="text-right px-5 py-3 font-medium">CTR</th>
-            <th class="text-right px-5 py-3 font-medium">Position</th>
-            <th class="text-right px-5 py-3 font-medium">Change</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="q in filtered"
-            :key="q.query"
-            class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors cursor-pointer"
-            @click="
-              navigateTo(
-                `/project/${projectId}/keywords/${encodeURIComponent(q.query)}`,
-              )
-            "
-          >
-            <td class="px-5 py-2.5 font-mono text-[13px] max-w-xs">
-              {{ q.query }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ q.clicks }}
-            </td>
-            <td
-              class="px-5 py-2.5 text-right font-mono text-[13px] text-muted-foreground"
+      <PrototypeToolbar>
+        <template #filters>
+          <Button variant="outline" size="sm" class="text-xs">
+            Zeitraum: Letzte 3 Monate
+          </Button>
+          <Button variant="outline" size="sm" class="text-xs">
+            Gerät: Alle Geräte
+          </Button>
+          <Button variant="outline" size="sm" class="text-xs">
+            Land: Alle Länder
+          </Button>
+          <Button variant="outline" size="sm" class="text-xs">
+            Suchtyp: Web
+          </Button>
+          <div class="relative">
+            <label for="query-search" class="sr-only">
+              Suchanfrage filtern
+            </label>
+            <Icon
+              name="lucide:search"
+              class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              id="query-search"
+              v-model="search"
+              type="search"
+              placeholder="Suchanfrage filtern"
+              class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+        </template>
+
+        <template #actions>
+          <Button variant="outline">Export</Button>
+          <Button variant="outline">Spalten</Button>
+        </template>
+      </PrototypeToolbar>
+
+      <div class="prototype-card overflow-hidden">
+        <table class="w-full text-sm">
+          <thead>
+            <tr
+              class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
             >
-              {{ q.impressions.toLocaleString("de-DE") }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ q.ctr }}%
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ q.position }}
-            </td>
-            <td
-              class="px-5 py-2.5 text-right font-mono text-[13px]"
-              :class="q.change >= 0 ? 'text-success' : 'text-destructive'"
+              <th class="px-4 py-2 text-left font-medium">Suchanfrage</th>
+              <th class="px-4 py-2 text-right font-medium">Klicks</th>
+              <th class="px-4 py-2 text-right font-medium">Impressionen</th>
+              <th class="px-4 py-2 text-right font-medium">CTR</th>
+              <th class="px-4 py-2 text-right font-medium">Ø Position</th>
+              <th class="px-4 py-2 text-right font-medium">Trend</th>
+              <th class="px-4 py-2 text-right font-medium">Seiten</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="q in filtered"
+              :key="q.query"
+              class="border-b border-border transition-colors last:border-0 hover:bg-secondary/40"
             >
-              {{ q.change >= 0 ? "+" : "" }}{{ q.change }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+              <td class="max-w-xs font-mono text-[13px]">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
+                >
+                  {{ q.query }}
+                </NuxtLink>
+              </td>
+              <td class="text-right font-mono text-[13px]">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
+                >
+                  {{ formatInt(q.clicks) }}
+                </NuxtLink>
+              </td>
+              <td class="text-right font-mono text-[13px]">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
+                >
+                  {{ formatInt(q.impressions) }}
+                </NuxtLink>
+              </td>
+              <td class="text-right font-mono text-[13px]">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
+                >
+                  {{ formatPct(q.ctr) }}
+                </NuxtLink>
+              </td>
+              <td class="text-right font-mono text-[13px]">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
+                >
+                  {{ formatPosition(q.position) }}
+                </NuxtLink>
+              </td>
+              <td class="text-right font-mono text-[13px]">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  :class="[
+                    'block px-4 py-2 transition-colors hover:text-primary',
+                    trendClass(q.change),
+                  ]"
+                >
+                  {{ formatTrend(q.change) }}
+                </NuxtLink>
+              </td>
+              <td class="text-right text-[13px] font-medium">
+                <NuxtLink
+                  :to="keywordPath(q.query)"
+                  class="block px-4 py-2 text-primary"
+                >
+                  Kontext
+                </NuxtLink>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </template>
