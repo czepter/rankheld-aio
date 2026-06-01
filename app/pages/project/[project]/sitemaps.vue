@@ -17,7 +17,7 @@ const crumbs = computed(() => [
 const statusConfig: Record<SitemapStatus, { label: string; classes: string }> =
   {
     ok: {
-      label: "OK",
+      label: "Erfolg",
       classes:
         "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]",
     },
@@ -33,7 +33,7 @@ const statusConfig: Record<SitemapStatus, { label: string; classes: string }> =
     },
   };
 
-const lastReadAt = () => "Nicht verfügbar";
+const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
 </script>
 
 <template>
@@ -96,7 +96,7 @@ const lastReadAt = () => "Nicht verfügbar";
                   {{ s.submitted }}
                 </td>
                 <td class="text-muted-foreground">
-                  {{ lastReadAt() }}
+                  {{ lastReadAt(s.lastRead) }}
                 </td>
                 <td class="text-right font-mono">
                   {{ formatInt(s.discovered) }}

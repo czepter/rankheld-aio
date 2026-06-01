@@ -18,6 +18,10 @@ const filtered = computed(() =>
     : queries.value,
 );
 
+const maxVisibleClicks = computed(() =>
+  Math.max(...filtered.value.map((query) => query.clicks), 0),
+);
+
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
   { label: "Suchanfragen" },
@@ -42,6 +46,11 @@ const trendClass = (change: number) =>
   change >= 0 ? "text-success" : "text-destructive";
 
 const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+
+const clickBarWidth = (clicks: number) =>
+  maxVisibleClicks.value > 0
+    ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
+    : "0%";
 </script>
 
 <template>
@@ -152,7 +161,15 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                   :to="keywordPath(q.query)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
-                  {{ formatInt(q.clicks) }}
+                  <span class="block tabular-nums">{{ formatInt(q.clicks) }}</span>
+                  <span
+                    class="mt-1 block h-[3px] min-w-12 overflow-hidden rounded-sm bg-border"
+                  >
+                    <span
+                      class="block h-full rounded-sm bg-primary"
+                      :style="{ width: clickBarWidth(q.clicks) }"
+                    />
+                  </span>
                 </NuxtLink>
               </td>
               <td class="text-right font-mono text-[13px]">

@@ -18,9 +18,15 @@ const search = ref("");
 const filtered = computed(() =>
   search.value
     ? pages.value.filter((p) =>
-        p.url.toLowerCase().includes(search.value.toLowerCase()),
+        `${p.title ?? ""} ${p.url}`
+          .toLowerCase()
+          .includes(search.value.toLowerCase()),
       )
     : pages.value,
+);
+
+const maxVisibleClicks = computed(() =>
+  Math.max(...filtered.value.map((page) => page.clicks), 0),
 );
 
 const crumbs = computed(() => [
@@ -85,6 +91,13 @@ const trendClass = (change: number) =>
   change >= 0 ? "text-success" : "text-destructive";
 
 const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+
+const pageTitle = (url: string, title?: string) => title ?? displayUrl(url);
+
+const clickBarWidth = (clicks: number) =>
+  maxVisibleClicks.value > 0
+    ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
+    : "0%";
 </script>
 
 <template>
@@ -185,9 +198,16 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                 <NuxtLink
                   :to="pagePath(p.url)"
                   :title="p.url"
-                  class="block truncate px-4 py-2 text-foreground transition-colors hover:text-primary"
+                  class="block px-4 py-2 transition-colors hover:text-primary"
                 >
-                  {{ displayUrl(p.url) }}
+                  <span class="block truncate font-sans text-[13px] text-foreground">
+                    {{ pageTitle(p.url, p.title) }}
+                  </span>
+                  <span
+                    class="block truncate text-[11px] text-muted-foreground"
+                  >
+                    {{ p.url }}
+                  </span>
                 </NuxtLink>
               </td>
               <td class="text-right font-mono text-[13px]">
@@ -195,7 +215,15 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                   :to="pagePath(p.url)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
-                  {{ formatInt(p.clicks) }}
+                  <span class="block tabular-nums">{{ formatInt(p.clicks) }}</span>
+                  <span
+                    class="mt-1 block h-1 min-w-[60px] overflow-hidden rounded-sm bg-border"
+                  >
+                    <span
+                      class="block h-full rounded-sm bg-primary"
+                      :style="{ width: clickBarWidth(p.clicks) }"
+                    />
+                  </span>
                 </NuxtLink>
               </td>
               <td class="text-right font-mono text-[13px]">

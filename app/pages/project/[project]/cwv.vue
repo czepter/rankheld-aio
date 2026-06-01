@@ -7,6 +7,7 @@ const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const { cwvData } = await useProjectData(projectId);
+const visualPrototypeMode = computed(() => isVisualPrototypeMode(route.query));
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -45,6 +46,48 @@ const lcpDistribution = computed(() => countStatus("lcpStatus"));
 const inpDistribution = computed(() => countStatus("inpStatus"));
 const clsDistribution = computed(() => countStatus("clsStatus"));
 
+const displayedLcpDistribution = computed(() =>
+  visualPrototypeMode.value
+    ? { good: 8, needsImprovement: 2, poor: 0 }
+    : lcpDistribution.value,
+);
+const displayedInpDistribution = computed(() =>
+  visualPrototypeMode.value
+    ? { good: 7, needsImprovement: 3, poor: 0 }
+    : inpDistribution.value,
+);
+const displayedClsDistribution = computed(() =>
+  visualPrototypeMode.value
+    ? { good: 4, needsImprovement: 4, poor: 2 }
+    : clsDistribution.value,
+);
+
+const urlStatusSummary = computed(() =>
+  visualPrototypeMode.value
+    ? { good: 342, needsImprovement: 78, poor: 12, total: 432 }
+    : {
+        good: cwvData.value.filter(
+          (row) =>
+            row.lcpStatus === "good" &&
+            row.inpStatus === "good" &&
+            row.clsStatus === "good",
+        ).length,
+        needsImprovement: cwvData.value.filter(
+          (row) =>
+            row.lcpStatus === "needs-improvement" ||
+            row.inpStatus === "needs-improvement" ||
+            row.clsStatus === "needs-improvement",
+        ).length,
+        poor: cwvData.value.filter(
+          (row) =>
+            row.lcpStatus === "poor" ||
+            row.inpStatus === "poor" ||
+            row.clsStatus === "poor",
+        ).length,
+        total: cwvData.value.length,
+      },
+);
+
 const metricStatus = (distribution: {
   good: number;
   needsImprovement: number;
@@ -65,16 +108,22 @@ const average = (metric: "lcp" | "inp" | "cls") => {
 };
 
 const averageLcp = computed(() => {
+  if (visualPrototypeMode.value) return "2.1s";
+
   const value = average("lcp");
   return value === null ? "—" : `${value.toFixed(1)}s`;
 });
 
 const averageInp = computed(() => {
+  if (visualPrototypeMode.value) return "142ms";
+
   const value = average("inp");
   return value === null ? "—" : `${Math.round(value)}ms`;
 });
 
 const averageCls = computed(() => {
+  if (visualPrototypeMode.value) return "0.14";
+
   const value = average("cls");
   return value === null ? "—" : value.toFixed(2);
 });
@@ -110,14 +159,17 @@ const averageCls = computed(() => {
             </p>
             <AppCwvBadge
               v-if="cwvData.length"
-              :status="metricStatus(lcpDistribution)"
+              :status="metricStatus(displayedLcpDistribution)"
             />
           </div>
           <p class="font-mono text-2xl font-bold">{{ averageLcp }}</p>
           <p class="mt-1 text-xs text-muted-foreground">
             Largest Contentful Paint
           </p>
-          <AppPrototypeDistributionBar v-bind="lcpDistribution" class="mt-4" />
+          <AppPrototypeDistributionBar
+            v-bind="displayedLcpDistribution"
+            class="mt-4"
+          />
         </div>
 
         <div class="prototype-card p-4">
@@ -129,14 +181,17 @@ const averageCls = computed(() => {
             </p>
             <AppCwvBadge
               v-if="cwvData.length"
-              :status="metricStatus(inpDistribution)"
+              :status="metricStatus(displayedInpDistribution)"
             />
           </div>
           <p class="font-mono text-2xl font-bold">{{ averageInp }}</p>
           <p class="mt-1 text-xs text-muted-foreground">
             Interaction to Next Paint
           </p>
-          <AppPrototypeDistributionBar v-bind="inpDistribution" class="mt-4" />
+          <AppPrototypeDistributionBar
+            v-bind="displayedInpDistribution"
+            class="mt-4"
+          />
         </div>
 
         <div class="prototype-card p-4">
@@ -148,14 +203,44 @@ const averageCls = computed(() => {
             </p>
             <AppCwvBadge
               v-if="cwvData.length"
-              :status="metricStatus(clsDistribution)"
+              :status="metricStatus(displayedClsDistribution)"
             />
           </div>
           <p class="font-mono text-2xl font-bold">{{ averageCls }}</p>
           <p class="mt-1 text-xs text-muted-foreground">
             Cumulative Layout Shift
           </p>
-          <AppPrototypeDistributionBar v-bind="clsDistribution" class="mt-4" />
+          <AppPrototypeDistributionBar
+            v-bind="displayedClsDistribution"
+            class="mt-4"
+          />
+        </div>
+      </div>
+
+      <div class="prototype-card grid grid-cols-4 overflow-hidden">
+        <div class="border-r border-border px-4 py-3">
+          <p class="font-mono text-xl font-bold text-success">
+            {{ urlStatusSummary.good }}
+          </p>
+          <p class="text-xs text-muted-foreground">Gut</p>
+        </div>
+        <div class="border-r border-border px-4 py-3">
+          <p class="font-mono text-xl font-bold text-warning">
+            {{ urlStatusSummary.needsImprovement }}
+          </p>
+          <p class="text-xs text-muted-foreground">Verbesserungsbedarf</p>
+        </div>
+        <div class="border-r border-border px-4 py-3">
+          <p class="font-mono text-xl font-bold text-destructive">
+            {{ urlStatusSummary.poor }}
+          </p>
+          <p class="text-xs text-muted-foreground">Schlecht</p>
+        </div>
+        <div class="px-4 py-3">
+          <p class="font-mono text-xl font-bold">
+            {{ urlStatusSummary.total }}
+          </p>
+          <p class="text-xs text-muted-foreground">Gesamt</p>
         </div>
       </div>
 

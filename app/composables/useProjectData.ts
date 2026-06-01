@@ -28,6 +28,7 @@ export type QueryRow = {
 };
 
 export type PageRow = {
+  title?: string;
   url: string;
   clicks: number;
   impressions: number;
@@ -52,6 +53,7 @@ export type SitemapStatus = "ok" | "warn" | "error";
 export type SitemapRow = {
   url: string;
   submitted: string;
+  lastRead?: string;
   discovered: number;
   indexed: number;
   status: SitemapStatus;
