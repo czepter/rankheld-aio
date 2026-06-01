@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import PropertyCard from "~/components/app/PropertyCard.vue";
+import { formatInt } from "~/utils/prototype-format";
 
 definePageMeta({
   middleware: "auth",
@@ -7,36 +7,123 @@ definePageMeta({
 });
 
 const { projects } = await useProjectData();
+
+const search = ref("");
+const localePath = useLocalePath();
+
+const filteredProjects = computed(() => {
+  const query = search.value.trim().toLowerCase();
+
+  if (!query) {
+    return projects.value;
+  }
+
+  return projects.value.filter((project) =>
+    project.domain.toLowerCase().includes(query),
+  );
+});
+
+const formatVerifiedAt = (value: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+
+  if (!match) {
+    return value;
+  }
+
+  const [, year, month, day] = match;
+
+  return `${day}.${month}.${year}`;
+};
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- Page header -->
-    <div
-      class="flex items-center justify-between mb-6 pb-5 border-b border-border"
-    >
-      <div>
-        <h1 class="text-lg font-bold tracking-tight">Projects</h1>
-        <p class="text-sm text-muted-foreground mt-0.5">
-          {{ projects.length }} properties
-        </p>
-      </div>
-      <Button
-        class="bg-primary text-primary-foreground hover:bg-primary/90 text-xs"
-        size="sm"
-      >
-        <Icon name="lucide:plus" class="size-3.5 mr-1" />
-        Add property
-      </Button>
-    </div>
+  <div class="prototype-screen">
+    <PrototypePageHeader title="Properties" />
 
-    <!-- Properties grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-      <PropertyCard
-        v-for="project in projects"
-        :key="project.id"
-        :project="project"
-      />
+    <div class="prototype-content">
+      <div
+        class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div class="relative w-full sm:max-w-xs">
+          <Icon
+            name="lucide:search"
+            class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            v-model="search"
+            type="text"
+            aria-label="Domain suchen"
+            placeholder="Domain suchen"
+            class="h-9 w-full rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <Button size="sm" class="text-xs">
+          <Icon name="lucide:plus" class="mr-1 size-3.5" aria-hidden="true" />
+          Property hinzufügen
+        </Button>
+      </div>
+
+      <div class="prototype-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="prototype-table w-full">
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th>Typ</th>
+                <th>Status</th>
+                <th class="text-right">Klicks (30 Tage)</th>
+                <th class="text-right">Impressionen (30 Tage)</th>
+                <th>Zuletzt gecrawlt</th>
+                <th class="text-right">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="project in filteredProjects"
+                :key="project.id"
+                class="transition-colors hover:bg-secondary/40"
+              >
+                <td class="font-mono text-primary/90">
+                  {{ project.domain }}
+                </td>
+                <td>
+                  <span
+                    class="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                  >
+                    Domain
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="inline-flex items-center rounded-full border border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] px-2 py-0.5 text-xs font-medium text-success"
+                  >
+                    Verifiziert
+                  </span>
+                </td>
+                <td class="text-right font-mono">
+                  {{ formatInt(project.clicks) }}
+                </td>
+                <td class="text-right font-mono text-muted-foreground">
+                  {{ formatInt(project.impressions) }}
+                </td>
+                <td class="text-muted-foreground">
+                  {{ formatVerifiedAt(project.verifiedAt) }}
+                </td>
+                <td class="text-right">
+                  <NuxtLink
+                    :to="localePath(`/project/${project.id}`)"
+                    class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+                  >
+                    Öffnen
+                  </NuxtLink>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </template>
