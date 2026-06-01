@@ -93,9 +93,9 @@ const onSubmit = handleSubmit(async (values) => {
           />
         </svg>
       </div>
-      <span class="text-sm font-bold tracking-tight text-foreground"
-        >rankheld</span
-      >
+      <span class="text-sm font-bold tracking-tight text-foreground">
+        Search Console
+      </span>
     </div>
 
     <!-- Card -->

@@ -44,12 +44,14 @@ export default {
       email: "Your email address",
       password: "Your password",
       newPassword: "Choose a strong password",
+      confirmPassword: "Repeat password",
     },
     errors: {
       generic: "Something went wrong. Please try again.",
       signInFailed: "Sign-in failed",
       signUpFailed: "Sign-up failed",
       resetFailed: "Password reset failed",
+      passwordMismatch: "Passwords do not match.",
     },
     userMenu: {
       account: "Account",

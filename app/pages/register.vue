@@ -20,11 +20,17 @@ if (isAuthenticated.value) {
 }
 
 const schema = toTypedSchema(
-  z.object({
-    name: z.string().min(2).max(64),
-    email: z.string().email(),
-    password: z.string().min(8).max(128),
-  }),
+  z
+    .object({
+      name: z.string().min(2).max(64),
+      email: z.string().email(),
+      password: z.string().min(8).max(128),
+      confirmPassword: z.string().min(8).max(128),
+    })
+    .refine((values) => values.password === values.confirmPassword, {
+      path: ["confirmPassword"],
+      message: t("auth.errors.passwordMismatch"),
+    }),
 );
 const { handleSubmit } = useForm({ validationSchema: schema });
 const loading = ref(false);
@@ -87,9 +93,9 @@ const onSubmit = handleSubmit(async (values) => {
           />
         </svg>
       </div>
-      <span class="text-sm font-bold tracking-tight text-foreground"
-        >rankheld</span
-      >
+      <span class="text-sm font-bold tracking-tight text-foreground">
+        Search Console
+      </span>
     </div>
 
     <!-- Card -->
@@ -160,6 +166,22 @@ const onSubmit = handleSubmit(async (values) => {
             <FieldDescription>
               {{ $t("auth.fields.passwordHint") }}
             </FieldDescription>
+            <FieldError v-if="errors.length" :errors />
+          </Field>
+        </VeeField>
+        <VeeField v-slot="{ field, errors }" name="confirmPassword">
+          <Field :data-invalid="!!errors.length">
+            <FieldLabel for="register-password-confirm">
+              {{ $t("auth.fields.confirmPassword") }}
+            </FieldLabel>
+            <Input
+              id="register-password-confirm"
+              type="password"
+              autocomplete="new-password"
+              :aria-invalid="!!errors.length"
+              :placeholder="$t('auth.placeholders.confirmPassword')"
+              v-bind="field"
+            />
             <FieldError v-if="errors.length" :errors />
           </Field>
         </VeeField>
