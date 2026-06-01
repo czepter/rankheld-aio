@@ -266,6 +266,11 @@ async function resolveRenderingMode(page: {
   if (project?.renderingMode === "dynamic") {
     return "dynamic";
   }
+  if (project?.renderingMode === "auto") {
+    // Prefer dynamic checks for unknown rendering mode; fallback logic handles
+    // missing Browserless configuration.
+    return "dynamic";
+  }
 
   // Default to static
   return "static";

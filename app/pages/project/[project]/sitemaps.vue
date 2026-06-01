@@ -3,7 +3,7 @@ definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const projectId = route.params.project as string;
-const { sitemaps } = useProjectData(projectId);
+const { sitemaps } = await useProjectData(projectId);
 
 const statusConfig = {
   ok: {

@@ -3,6 +3,8 @@ import {
   pages,
   pageStateEvents,
   gscDailyPage,
+  gscDailyQueryPage,
+  gscDailyPageCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, and } from "drizzle-orm";
@@ -25,6 +27,19 @@ import {
  */
 function extractRegistrableDomain(url: string): string | null {
   try {
+    if (url.startsWith("sc-domain:")) {
+      const domain = url.slice("sc-domain:".length).trim().toLowerCase();
+      return domain || null;
+    }
+
+    // Support bare domains (e.g. "example.com").
+    if (!url.includes("://")) {
+      const normalized = url.trim().toLowerCase();
+      if (!normalized) return null;
+      const domain = getDomain(normalized, { extractHostname: false });
+      return domain || normalized;
+    }
+
     const parsedUrl = new URL(url);
     const hostname = parsedUrl.hostname;
 
@@ -50,6 +65,22 @@ function extractRegistrableDomain(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+function buildSitemapBaseUrl(
+  propertyUrl: string,
+  propertyType: string,
+  projectRootUrl?: string,
+): string {
+  if (
+    propertyType === "domain" ||
+    propertyUrl.startsWith("sc-domain:") ||
+    !propertyUrl.includes("://")
+  ) {
+    return projectRootUrl || propertyUrl;
+  }
+
+  return propertyUrl;
 }
 
 /**
@@ -251,6 +282,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     }
 
     const projectId = property.projectId;
+    const cwvEnabled = property.project?.cwvEnabled ?? true;
     const allDiscoveredUrls: Set<string> = new Set();
     const sourcesProcessed: string[] = [];
     const allowedRegistrableDomain = extractRegistrableDomain(
@@ -300,10 +332,16 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     if (discoverySources.includes("sitemap")) {
       console.log(`[pageDiscovery] Fetching sitemaps for property...`);
 
+      const sitemapBaseUrl = buildSitemapBaseUrl(
+        property.propertyUrl,
+        property.propertyType,
+        property.project?.rootUrl,
+      ).replace(/\/+$/, "");
+
       // Try common sitemap locations
       const sitemapUrls = [
-        `${property.propertyUrl}/sitemap.xml`,
-        `${property.propertyUrl}/sitemap_index.xml`,
+        `${sitemapBaseUrl}/sitemap.xml`,
+        `${sitemapBaseUrl}/sitemap_index.xml`,
       ];
 
       for (const sitemapUrl of sitemapUrls) {
@@ -410,6 +448,48 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       `[pageDiscovery] Created ${newPagesCreated} new pages, updated ${existingPagesUpdated} existing`,
     );
 
+    // Link discovered pages back into GSC page-level tables for downstream analysis.
+    for (const url of urlsToProcess) {
+      const page = await db.query.pages.findFirst({
+        where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
+      });
+
+      if (!page) continue;
+
+      await db
+        .update(gscDailyPage)
+        .set({ pageId: page.id })
+        .where(
+          and(
+            eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
+            eq(gscDailyPage.pageUrl, url),
+          ),
+        )
+        .execute();
+
+      await db
+        .update(gscDailyQueryPage)
+        .set({ pageId: page.id })
+        .where(
+          and(
+            eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
+            eq(gscDailyQueryPage.pageUrl, url),
+          ),
+        )
+        .execute();
+
+      await db
+        .update(gscDailyPageCountry)
+        .set({ pageId: page.id })
+        .where(
+          and(
+            eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
+            eq(gscDailyPageCountry.pageUrl, url),
+          ),
+        )
+        .execute();
+    }
+
     // Record discovery event in page_state_events
     const discoveryPageIds = await db
       .selectDistinct({ id: pages.id })
@@ -456,7 +536,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           );
 
           // Emit cwv-on-discovery job if CWV is enabled for project
-          if (page.project?.cwvEnabled) {
+          if (cwvEnabled) {
             await queues.cwvOnDiscovery.add(
               `cwv-on-discovery-${page.id}`,
               { pageId: page.id, pageUrl: url },
@@ -504,7 +584,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       urlsDiscovered: urlsToProcess.length,
       newPagesCreated,
       existingPagesUpdated,
-      sourcesSources: sourcesProcessed,
+      sourcesProcessed,
     };
   } catch (error) {
     console.error(

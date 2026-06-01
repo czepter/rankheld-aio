@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { projects } from "~/data/projects";
-
 const route = useRoute();
 const localePath = useLocalePath();
 const { user } = useAuth();
+const { projects } = await useProjectData();
 
 const projectId = computed(() => route.params.project as string | undefined);
 const currentProject = computed(() =>
-  projectId.value ? projects.find((p) => p.id === projectId.value) : null,
+  projectId.value
+    ? projects.value.find((p) => p.id === projectId.value) ?? null
+    : null,
 );
 
 const initials = computed(() => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Project } from "~/data/projects";
+import type { ProjectSummary } from "~/composables/useProjectData";
 
-defineProps<{ project: Project }>();
+defineProps<{ project: ProjectSummary }>();
 
 const localePath = useLocalePath();
 </script>

@@ -6,7 +6,7 @@ definePageMeta({
 
 const route = useRoute();
 const projectId = route.params.project as string;
-const { project, queries, pages } = useProjectData(projectId);
+const { project, queries, pages } = await useProjectData(projectId);
 
 if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
@@ -136,7 +136,7 @@ if (!project.value) {
               class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors cursor-pointer"
               @click="
                 navigateTo(
-                  `/project/${projectId}/pages/${encodeURIComponent(p.url.replace(/^\//, ''))}`,
+                  `/project/${projectId}/pages/${encodeURIComponent(p.url)}`,
                 )
               "
             >

@@ -3,15 +3,15 @@ definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const projectId = route.params.project as string;
-const { pages } = useProjectData(projectId);
+const { pages } = await useProjectData(projectId);
 
 const search = ref("");
 const filtered = computed(() =>
   search.value
-    ? pages.filter((p) =>
+    ? pages.value.filter((p) =>
         p.url.toLowerCase().includes(search.value.toLowerCase()),
       )
-    : pages,
+    : pages.value,
 );
 </script>
 
@@ -54,10 +54,10 @@ const filtered = computed(() =>
             :key="p.url"
             class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors cursor-pointer"
             @click="
-              navigateTo(
-                `/project/${projectId}/pages/${encodeURIComponent(p.url.replace(/^\//, ''))}`,
-              )
-            "
+                navigateTo(
+                  `/project/${projectId}/pages/${encodeURIComponent(p.url)}`,
+                )
+              "
           >
             <td
               class="px-5 py-2.5 font-mono text-[13px] text-primary/80 hover:text-primary max-w-xs truncate"

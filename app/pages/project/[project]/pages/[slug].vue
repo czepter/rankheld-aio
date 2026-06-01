@@ -4,13 +4,28 @@ definePageMeta({ middleware: "auth", layout: "app" });
 const route = useRoute();
 const projectId = route.params.project as string;
 const slug = route.params.slug as string;
-const decodedUrl = "/" + decodeURIComponent(slug);
+const decodedSlug = decodeURIComponent(slug);
 
-const { pages, queries } = useProjectData(projectId);
+const { pages, queries } = await useProjectData(projectId);
+const candidateUrls = computed(() => {
+  if (
+    decodedSlug.startsWith("http://") ||
+    decodedSlug.startsWith("https://")
+  ) {
+    return [decodedSlug];
+  }
+
+  if (decodedSlug.startsWith("/")) {
+    return [decodedSlug];
+  }
+
+  return [`/${decodedSlug}`, decodedSlug];
+});
+
 const page = computed(
-  () => pages.find((p) => p.url === decodedUrl) ?? pages[0],
+  () => pages.value.find((p) => candidateUrls.value.includes(p.url)) ?? null,
 );
-const topQueries = queries.slice(0, 10);
+const topQueries = computed(() => queries.value.slice(0, 10));
 </script>
 
 <template>
@@ -36,13 +51,13 @@ const topQueries = queries.slice(0, 10);
 
     <!-- KPI cards -->
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-      <MetricCard label="Clicks" :value="page!.clicks" />
+      <MetricCard label="Clicks" :value="page?.clicks ?? 0" />
       <MetricCard
         label="Impressions"
-        :value="page!.impressions.toLocaleString('de-DE')"
+        :value="(page?.impressions ?? 0).toLocaleString('de-DE')"
       />
-      <MetricCard label="CTR" :value="page!.ctr" unit="%" />
-      <MetricCard label="Ø Position" :value="page!.position" />
+      <MetricCard label="CTR" :value="page?.ctr ?? 0" unit="%" />
+      <MetricCard label="Ø Position" :value="page?.position ?? 0" />
     </div>
 
     <!-- Top queries -->

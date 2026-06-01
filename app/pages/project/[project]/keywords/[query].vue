@@ -5,9 +5,9 @@ const route = useRoute();
 const projectId = route.params.project as string;
 const queryParam = decodeURIComponent(route.params.query as string);
 
-const { queries, pages } = useProjectData(projectId);
+const { queries, pages } = await useProjectData(projectId);
 const keyword = computed(
-  () => queries.find((q) => q.query === queryParam) ?? queries[0],
+  () => queries.value.find((q) => q.query === queryParam) ?? null,
 );
 </script>
 
@@ -45,18 +45,18 @@ const keyword = computed(
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
       <MetricCard
         label="Clicks"
-        :value="keyword!.clicks"
-        :change="keyword!.change > 0 ? 12 : -5"
+        :value="keyword?.clicks ?? 0"
+        :change="(keyword?.change ?? 0) > 0 ? 12 : -5"
       />
       <MetricCard
         label="Impressions"
-        :value="keyword!.impressions.toLocaleString('de-DE')"
+        :value="(keyword?.impressions ?? 0).toLocaleString('de-DE')"
       />
-      <MetricCard label="CTR" :value="keyword!.ctr" unit="%" />
+      <MetricCard label="CTR" :value="keyword?.ctr ?? 0" unit="%" />
       <MetricCard
         label="Ø Position"
-        :value="keyword!.position"
-        :change="keyword!.change"
+        :value="keyword?.position ?? 0"
+        :change="keyword?.change ?? 0"
       />
     </div>
 

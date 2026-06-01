@@ -3,16 +3,16 @@ definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const projectId = route.params.project as string;
-const { queries } = useProjectData(projectId);
+const { queries } = await useProjectData(projectId);
 
 const search = ref("");
 
 const filtered = computed(() =>
   search.value
-    ? queries.filter((q) =>
+    ? queries.value.filter((q) =>
         q.query.toLowerCase().includes(search.value.toLowerCase()),
       )
-    : queries,
+    : queries.value,
 );
 </script>
 

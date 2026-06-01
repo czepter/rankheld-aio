@@ -3,6 +3,7 @@ import {
   projects,
   gscDaily,
   gscDailyQuery,
+  gscDailyPage,
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, and, gte, inArray } from "drizzle-orm";
@@ -10,6 +11,14 @@ import { auth } from "#server/utils/auth";
 
 type TopQuery = {
   query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
+
+type TopPage = {
+  pageUrl: string;
   clicks: number;
   impressions: number;
   ctr: number;
@@ -63,6 +72,7 @@ export default defineEventHandler(async (event) => {
       avgCtr: 0,
       avgPosition: 0,
       topQueries: [],
+      topPages: [],
     };
   }
 
@@ -130,6 +140,41 @@ export default defineEventHandler(async (event) => {
     .sort((a, b) => b.clicks - a.clicks)
     .slice(0, 10);
 
+  // Top pages from gsc_daily_page (last 30 days) — scoped to this project's properties
+  const allPageRows = await db
+    .select()
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        gte(gscDailyPage.date, thirtyDaysAgoStr as string),
+      ),
+    )
+    .execute();
+
+  const pageMap = new Map<string, TopPage>();
+  allPageRows.forEach((row) => {
+    if (pageMap.has(row.pageUrl)) {
+      const existing = pageMap.get(row.pageUrl)!;
+      existing.clicks += row.clicks;
+      existing.impressions += row.impressions;
+      existing.ctr = (existing.ctr + row.ctr) / 2;
+      existing.position = (existing.position + row.position) / 2;
+    } else {
+      pageMap.set(row.pageUrl, {
+        pageUrl: row.pageUrl,
+        clicks: row.clicks,
+        impressions: row.impressions,
+        ctr: row.ctr,
+        position: row.position,
+      });
+    }
+  });
+
+  const topPages = Array.from(pageMap.values())
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, 10);
+
   return {
     projectCuid: cuid,
     period: "30d",
@@ -143,6 +188,13 @@ export default defineEventHandler(async (event) => {
       impressions: q.impressions,
       ctr: Math.round(q.ctr * 10000) / 10000,
       position: Math.round(q.position * 100) / 100,
+    })),
+    topPages: topPages.map((p: TopPage) => ({
+      url: p.pageUrl,
+      clicks: p.clicks,
+      impressions: p.impressions,
+      ctr: Math.round(p.ctr * 10000) / 10000,
+      position: Math.round(p.position * 100) / 100,
     })),
   };
 });

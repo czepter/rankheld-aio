@@ -113,13 +113,13 @@ export class GscClient {
 
       // Map level to dimensions
       const dimensionMap = {
-        daily: [],
-        daily_query: ["query"],
-        daily_page: ["page"],
-        daily_query_page: ["query", "page"],
-        daily_country: ["country"],
-        daily_query_country: ["query", "country"],
-        daily_page_country: ["page", "country"],
+        daily: ["date"],
+        daily_query: ["date", "query"],
+        daily_page: ["date", "page"],
+        daily_query_page: ["date", "query", "page"],
+        daily_country: ["date", "country"],
+        daily_query_country: ["date", "query", "country"],
+        daily_page_country: ["date", "page", "country"],
       };
 
       const response = await webmasters.searchanalytics.query({

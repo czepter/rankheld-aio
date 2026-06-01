@@ -3,16 +3,16 @@ definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const projectId = route.params.project as string;
-const { cwvData } = useProjectData(projectId);
+const { cwvData } = await useProjectData(projectId);
 
 const overallStatus = computed(() => {
-  const poor = cwvData.filter(
+  const poor = cwvData.value.filter(
     (e) =>
       e.lcpStatus === "poor" ||
       e.inpStatus === "poor" ||
       e.clsStatus === "poor",
   ).length;
-  const ni = cwvData.filter(
+  const ni = cwvData.value.filter(
     (e) =>
       e.lcpStatus === "needs-improvement" ||
       e.inpStatus === "needs-improvement" ||

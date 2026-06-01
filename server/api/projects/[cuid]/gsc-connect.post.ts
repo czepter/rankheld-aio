@@ -76,14 +76,23 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // Enqueue 2 backfill jobs for P1 (gsc:daily and gsc:daily_query)
-  const levels: GscLevel[] = ["daily", "daily_query"];
+  // Enqueue all 7 GSC backfill levels for full coverage.
+  const levels: GscLevel[] = [
+    "daily",
+    "daily_query",
+    "daily_page",
+    "daily_query_page",
+    "daily_country",
+    "daily_query_country",
+    "daily_page_country",
+  ];
 
   for (const level of levels) {
     await queues.gscBackfill.add(
       `${gscProperty.id}-${level}`,
       {
         projectGscPropertyId: gscProperty.id,
+        projectId: project.id,
         level,
       },
       {
@@ -97,6 +106,6 @@ export default defineEventHandler(async (event) => {
   return {
     gscPropertyId: gscProperty.id,
     gscPropertyCuid: gscProperty.cuid,
-    message: "Backfill queued for 2 levels (daily, daily_query)",
+    message: `Backfill queued for ${levels.length} levels`,
   };
 });

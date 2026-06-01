@@ -2,6 +2,11 @@ import { db } from "#server/db";
 import {
   gscDaily,
   gscDailyQuery,
+  gscDailyPage,
+  gscDailyQueryPage,
+  gscDailyCountry,
+  gscDailyQueryCountry,
+  gscDailyPageCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
@@ -15,13 +20,23 @@ import {
 } from "#server/utils/events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
+import { queues } from "../queues";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+const GSC_LEVELS = new Set<GscLevel>([
+  "daily",
+  "daily_query",
+  "daily_page",
+  "daily_query_page",
+  "daily_country",
+  "daily_query_country",
+  "daily_page_country",
+]);
 
 interface GscBackfillJob {
   data: {
     projectGscPropertyId: number;
-    level: string;
+    level: GscLevel;
     projectId: number;
   };
   progress(percent: number): Promise<void>;
@@ -34,6 +49,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
   );
 
   try {
+    if (!GSC_LEVELS.has(level)) {
+      throw new Error(`Unsupported GSC level: ${level}`);
+    }
+
     // Load property and connection
     const property = await db.query.projectGscProperties.findFirst({
       where: eq(projectGscProperties.id, projectGscPropertyId),
@@ -78,7 +97,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
     while (true) {
       const rows = await client.query(
         property.propertyUrl,
-        level as GscLevel,
+        level,
         startDateStr,
         endDateStr,
         startRow,
@@ -87,57 +106,214 @@ export async function processGscBackfill(job: GscBackfillJob) {
       if (rows.length === 0) break;
 
       // Upsert into appropriate hypertable
-      if (level === "daily") {
-        await db
-          .insert(gscDaily)
-          .values(
-            rows.map((row) => ({
-              projectGscPropertyId: property.id,
-              date: row.keys?.[0] || "",
-              clicks: row.clicks,
-              impressions: row.impressions,
-              ctr: row.ctr,
-              position: row.position,
-            })),
-          )
-          .onConflictDoUpdate({
-            target: [gscDaily.projectGscPropertyId, gscDaily.date],
-            set: {
-              clicks: rows[0].clicks,
-              impressions: rows[0].impressions,
-              ctr: rows[0].ctr,
-              position: rows[0].position,
-            },
-          })
-          .execute();
-      } else if (level === "daily_query") {
-        await db
-          .insert(gscDailyQuery)
-          .values(
-            rows.map((row) => ({
-              projectGscPropertyId: property.id,
-              date: row.keys?.[0] || "",
-              query: row.keys?.[1] || "",
-              clicks: row.clicks,
-              impressions: row.impressions,
-              ctr: row.ctr,
-              position: row.position,
-            })),
-          )
-          .onConflictDoUpdate({
-            target: [
-              gscDailyQuery.projectGscPropertyId,
-              gscDailyQuery.date,
-              gscDailyQuery.query,
-            ],
-            set: {
-              clicks: rows[0].clicks,
-              impressions: rows[0].impressions,
-              ctr: rows[0].ctr,
-              position: rows[0].position,
-            },
-          })
-          .execute();
+      switch (level) {
+        case "daily":
+          await db
+            .insert(gscDaily)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [gscDaily.projectGscPropertyId, gscDaily.date],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
+        case "daily_query":
+          await db
+            .insert(gscDailyQuery)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                query: row.keys?.[1] || "",
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [
+                gscDailyQuery.projectGscPropertyId,
+                gscDailyQuery.date,
+                gscDailyQuery.query,
+              ],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
+        case "daily_page":
+          await db
+            .insert(gscDailyPage)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                pageUrl: row.keys?.[1] || "",
+                pageId: null,
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [
+                gscDailyPage.projectGscPropertyId,
+                gscDailyPage.date,
+                gscDailyPage.pageUrl,
+              ],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
+        case "daily_query_page":
+          await db
+            .insert(gscDailyQueryPage)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                query: row.keys?.[1] || "",
+                pageUrl: row.keys?.[2] || "",
+                pageId: null,
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [
+                gscDailyQueryPage.projectGscPropertyId,
+                gscDailyQueryPage.date,
+                gscDailyQueryPage.query,
+                gscDailyQueryPage.pageUrl,
+              ],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
+        case "daily_country":
+          await db
+            .insert(gscDailyCountry)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                country: row.keys?.[1] || "",
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [
+                gscDailyCountry.projectGscPropertyId,
+                gscDailyCountry.date,
+                gscDailyCountry.country,
+              ],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
+        case "daily_query_country":
+          await db
+            .insert(gscDailyQueryCountry)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                query: row.keys?.[1] || "",
+                country: row.keys?.[2] || "",
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [
+                gscDailyQueryCountry.projectGscPropertyId,
+                gscDailyQueryCountry.date,
+                gscDailyQueryCountry.query,
+                gscDailyQueryCountry.country,
+              ],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
+        case "daily_page_country":
+          await db
+            .insert(gscDailyPageCountry)
+            .values(
+              rows.map((row) => ({
+                projectGscPropertyId: property.id,
+                date: row.keys?.[0] || "",
+                pageUrl: row.keys?.[1] || "",
+                pageId: null,
+                country: row.keys?.[2] || "",
+                clicks: row.clicks,
+                impressions: row.impressions,
+                ctr: row.ctr,
+                position: row.position,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [
+                gscDailyPageCountry.projectGscPropertyId,
+                gscDailyPageCountry.date,
+                gscDailyPageCountry.pageUrl,
+                gscDailyPageCountry.country,
+              ],
+              set: {
+                clicks: db.raw(`EXCLUDED.clicks`),
+                impressions: db.raw(`EXCLUDED.impressions`),
+                ctr: db.raw(`EXCLUDED.ctr`),
+                position: db.raw(`EXCLUDED.position`),
+              },
+            })
+            .execute();
+          break;
       }
 
       allRows += rows.length;
@@ -179,6 +355,23 @@ export async function processGscBackfill(job: GscBackfillJob) {
       level,
     );
     await publishProjectEvent(projectId, completionEvent);
+
+    // Kick off page discovery once page-level data exists after initial backfill.
+    if (level === "daily_page") {
+      await queues.pageDiscovery.add(
+        `page-discovery-on-backfill-${projectGscPropertyId}`,
+        {
+          projectGscPropertyId,
+          discoverySources: ["gsc", "sitemap"],
+          triggeredBy: "gsc-backfill",
+        },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+    }
 
     return { success: true };
   } catch (error) {

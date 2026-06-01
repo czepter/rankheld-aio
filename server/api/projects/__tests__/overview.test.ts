@@ -6,6 +6,7 @@ import {
   gscConnections,
   gscDaily,
   gscDailyQuery,
+  gscDailyPage,
 } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 
@@ -118,6 +119,28 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
           position: 3.2,
         },
       ]);
+
+      // Insert test GSC daily page data (top pages)
+      await db.insert(gscDailyPage).values([
+        {
+          projectGscPropertyId: testGscPropertyId,
+          date: dates[0]!,
+          pageUrl: "https://example.com/top-page",
+          clicks: 410,
+          impressions: 3200,
+          ctr: 0.128,
+          position: 2.9,
+        },
+        {
+          projectGscPropertyId: testGscPropertyId,
+          date: dates[1]!,
+          pageUrl: "https://example.com/top-page",
+          clicks: 300,
+          impressions: 2900,
+          ctr: 0.103,
+          position: 3.1,
+        },
+      ]);
     } catch (err) {
       console.error("Test setup error:", err);
     }
@@ -132,6 +155,9 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
       await db
         .delete(gscDailyQuery)
         .where(eq(gscDailyQuery.projectGscPropertyId, testGscPropertyId));
+      await db
+        .delete(gscDailyPage)
+        .where(eq(gscDailyPage.projectGscPropertyId, testGscPropertyId));
       await db
         .delete(projectGscProperties)
         .where(eq(projectGscProperties.id, testGscPropertyId));
@@ -232,6 +258,17 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
       expect(q.ctr).toBeDefined();
       expect(q.position).toBeDefined();
     });
+  });
+
+  it("should return top pages from gsc_daily_page", async () => {
+    const pageData = await db
+      .select()
+      .from(gscDailyPage)
+      .where(eq(gscDailyPage.projectGscPropertyId, testGscPropertyId));
+
+    expect(pageData.length).toBeGreaterThan(0);
+    expect(pageData[0]!.pageUrl).toBeDefined();
+    expect(pageData[0]!.clicks).toBeGreaterThan(0);
   });
 
   it("should scope data to only this project's GSC properties (no IDOR)", async () => {

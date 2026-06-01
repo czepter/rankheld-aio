@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import PropertyCard from "~/components/app/PropertyCard.vue";
+
 definePageMeta({
   middleware: "auth",
   layout: "app",
 });
 
-const { projects } = useProjectData();
+const { projects } = await useProjectData();
 </script>
 
 <template>
@@ -30,7 +32,11 @@ const { projects } = useProjectData();
 
     <!-- Properties grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-      <PropertyCard v-for="project in projects" :key="project.id" :project />
+      <PropertyCard
+        v-for="project in projects"
+        :key="project.id"
+        :project="project"
+      />
     </div>
   </div>
 </template>
