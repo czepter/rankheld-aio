@@ -18,6 +18,9 @@ const baseUrl = (process.env.NUXT_BASE_URL || "http://localhost:9999").replace(
   /\/$/,
   "",
 );
+const visualPrototypeBypass =
+  process.env.NUXT_PUBLIC_VISUAL_PROTOTYPE_BYPASS === "1" ||
+  process.env.NUXT_PUBLIC_VISUAL_PROTOTYPE_BYPASS === "true";
 
 async function main() {
   await ensureChromeExecutable(chromeBin);
@@ -34,7 +37,7 @@ async function main() {
 
     const prototypePath = path.join(repoRoot, entry.prototype);
     const prototypeUrl = pathToFileURL(prototypePath).href;
-    const appUrl = `${baseUrl}${entry.route}`;
+    const appUrl = withVisualPrototypeBypass(`${baseUrl}${entry.route}`);
     const prototypeOutput = path.join(outputDir, `${entry.name}-prototype.png`);
     const appOutput = path.join(outputDir, `${entry.name}-app.png`);
     const metricsOutput = path.join(outputDir, `${entry.name}-metrics.json`);
@@ -120,6 +123,14 @@ async function assertAppRouteReachable(url, name) {
   }
 }
 
+function withVisualPrototypeBypass(url) {
+  if (!visualPrototypeBypass) return url;
+
+  const nextUrl = new URL(url);
+  nextUrl.searchParams.set("visual-prototype", "1");
+  return nextUrl.toString();
+}
+
 async function renderScreenshot({ name, url, outputPath, width, height }) {
   const userDataDir = path.join(
     outputDir,
@@ -146,6 +157,8 @@ async function renderScreenshot({ name, url, outputPath, width, height }) {
 
   let child;
   let exited = false;
+  let closeError;
+  let screenshotReady = false;
   const closePromise = new Promise((resolve, reject) => {
     child = spawn(chromeBin, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -163,26 +176,32 @@ async function renderScreenshot({ name, url, outputPath, width, height }) {
     });
     child.on("close", (code, signal) => {
       exited = true;
-      if (code === 0) {
+      if (code === 0 || screenshotReady) {
         resolve({ code, signal, stdout, stderr });
         return;
       }
-      reject(
-        new Error(
-          `Chrome failed while rendering ${name} (${url}) with exit code ${code ?? signal}.\n${stderr.trim()}`,
-        ),
+      closeError = new Error(
+        `Chrome failed while rendering ${name} (${url}) with exit code ${code ?? signal}.\n${stderr.trim()}`,
       );
+      reject(closeError);
     });
   });
 
   try {
-    await Promise.race([
-      closePromise,
-      delay(20000).then(() => {
+    const result = await Promise.race([
+      waitForScreenshot(outputPath, width, height, 30000).then(
+        () => "screenshot",
+      ),
+      closePromise.then(() => "closed"),
+      delay(30000).then(() => {
         throw new Error(`Timed out while rendering ${name} (${url}).`);
       }),
     ]);
-    await waitForScreenshot(outputPath, width, height, 5000);
+    if (result === "closed") {
+      await waitForScreenshot(outputPath, width, height, 5000);
+    } else {
+      screenshotReady = true;
+    }
   } finally {
     if (child && !exited) {
       child.kill("SIGTERM");
@@ -195,6 +214,8 @@ async function renderScreenshot({ name, url, outputPath, width, height }) {
   }
 
   await rm(userDataDir, { recursive: true, force: true });
+
+  if (closeError && !screenshotReady) throw closeError;
 }
 
 async function waitForScreenshot(

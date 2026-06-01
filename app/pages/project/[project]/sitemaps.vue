@@ -38,7 +38,7 @@ const lastReadAt = () => "Nicht verfügbar";
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader title="Sitemaps" :crumbs="crumbs" />
+    <AppPrototypePageHeader title="Sitemaps" :crumbs="crumbs" />
 
     <section class="prototype-content space-y-4">
       <div class="prototype-card p-4">

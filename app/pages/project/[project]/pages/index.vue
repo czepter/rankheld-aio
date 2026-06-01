@@ -89,32 +89,32 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader title="Seiten" :crumbs="crumbs" />
-    <PrototypeTabs :tabs="performanceTabsWithPagesActive" />
+    <AppPrototypePageHeader title="Seiten" :crumbs="crumbs" />
+    <AppPrototypeTabs :tabs="performanceTabsWithPagesActive" />
 
     <section class="prototype-content space-y-4">
       <div
         class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
       >
-        <MetricCard
+        <AppMetricCard
           label="Klicks"
           :value="formatInt(performanceSummary.clicks)"
           :change="performanceSummary.clicksDelta"
           tone="success"
         />
-        <MetricCard
+        <AppMetricCard
           label="Impressionen"
           :value="formatInt(performanceSummary.impressions)"
           :change="performanceSummary.impressionsDelta"
           tone="success"
         />
-        <MetricCard
+        <AppMetricCard
           label="CTR"
           :value="formatPct(performanceSummary.ctr)"
           :change="performanceSummary.ctrDelta"
           tone="success"
         />
-        <MetricCard
+        <AppMetricCard
           label="Ø Position"
           :value="formatPosition(performanceSummary.position)"
           :change="performanceSummary.positionDelta"
@@ -122,7 +122,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
         />
       </div>
 
-      <PrototypeToolbar>
+      <AppPrototypeToolbar>
         <template #filters>
           <Button variant="outline" size="sm" class="text-xs">
             Zeitraum: Letzte 3 Monate
@@ -157,7 +157,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
           <Button variant="outline">Export</Button>
           <Button variant="outline">Spalten</Button>
         </template>
-      </PrototypeToolbar>
+      </AppPrototypeToolbar>
 
       <div class="prototype-card overflow-hidden">
         <table class="w-full text-sm">
@@ -228,7 +228,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                   class="block px-4 py-2"
                   :aria-label="`Core Web Vitals fuer ${displayUrl(p.url)}: ${cwvStatusLabel(cwvStatusForUrl(p.url))}`"
                 >
-                  <CwvBadge :status="cwvStatusForUrl(p.url)" />
+                  <AppCwvBadge :status="cwvStatusForUrl(p.url)" />
                 </NuxtLink>
               </td>
               <td class="text-right font-mono text-[13px]">

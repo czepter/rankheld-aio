@@ -82,8 +82,8 @@ const averageCls = computed(() => {
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader title="Core Web Vitals" :crumbs="crumbs" />
-    <PrototypeTabs :tabs="cwvTabs" />
+    <AppPrototypePageHeader title="Core Web Vitals" :crumbs="crumbs" />
+    <AppPrototypeTabs :tabs="cwvTabs" />
 
     <section class="prototype-content space-y-4">
       <div
@@ -108,7 +108,7 @@ const averageCls = computed(() => {
             >
               LCP
             </p>
-            <CwvBadge
+            <AppCwvBadge
               v-if="cwvData.length"
               :status="metricStatus(lcpDistribution)"
             />
@@ -117,7 +117,7 @@ const averageCls = computed(() => {
           <p class="mt-1 text-xs text-muted-foreground">
             Largest Contentful Paint
           </p>
-          <PrototypeDistributionBar v-bind="lcpDistribution" class="mt-4" />
+          <AppPrototypeDistributionBar v-bind="lcpDistribution" class="mt-4" />
         </div>
 
         <div class="prototype-card p-4">
@@ -127,7 +127,7 @@ const averageCls = computed(() => {
             >
               INP
             </p>
-            <CwvBadge
+            <AppCwvBadge
               v-if="cwvData.length"
               :status="metricStatus(inpDistribution)"
             />
@@ -136,7 +136,7 @@ const averageCls = computed(() => {
           <p class="mt-1 text-xs text-muted-foreground">
             Interaction to Next Paint
           </p>
-          <PrototypeDistributionBar v-bind="inpDistribution" class="mt-4" />
+          <AppPrototypeDistributionBar v-bind="inpDistribution" class="mt-4" />
         </div>
 
         <div class="prototype-card p-4">
@@ -146,7 +146,7 @@ const averageCls = computed(() => {
             >
               CLS
             </p>
-            <CwvBadge
+            <AppCwvBadge
               v-if="cwvData.length"
               :status="metricStatus(clsDistribution)"
             />
@@ -155,7 +155,7 @@ const averageCls = computed(() => {
           <p class="mt-1 text-xs text-muted-foreground">
             Cumulative Layout Shift
           </p>
-          <PrototypeDistributionBar v-bind="clsDistribution" class="mt-4" />
+          <AppPrototypeDistributionBar v-bind="clsDistribution" class="mt-4" />
         </div>
       </div>
 
@@ -190,15 +190,15 @@ const averageCls = computed(() => {
                 </td>
                 <td class="text-right font-mono">{{ entry.lcp }}s</td>
                 <td>
-                  <CwvBadge :status="entry.lcpStatus" />
+                  <AppCwvBadge :status="entry.lcpStatus" />
                 </td>
                 <td class="text-right font-mono">{{ entry.inp }}ms</td>
                 <td>
-                  <CwvBadge :status="entry.inpStatus" />
+                  <AppCwvBadge :status="entry.inpStatus" />
                 </td>
                 <td class="text-right font-mono">{{ entry.cls }}</td>
                 <td>
-                  <CwvBadge :status="entry.clsStatus" />
+                  <AppCwvBadge :status="entry.clsStatus" />
                 </td>
                 <td class="text-muted-foreground">Mobil</td>
               </tr>

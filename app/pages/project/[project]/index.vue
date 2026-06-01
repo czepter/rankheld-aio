@@ -21,11 +21,6 @@ if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
 }
 
-const crumbs = computed(() => [
-  { label: "Properties", to: localePath("/dashboard") },
-  { label: project.value?.domain ?? projectId },
-]);
-
 const performanceTabs = [
   { label: "Übersicht", to: localePath(`/project/${projectId}`), active: true },
   { label: "Suchanfragen", to: localePath(`/project/${projectId}/queries`) },
@@ -80,11 +75,11 @@ const rowDestination = (row: Record<string, string | number>) =>
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader title="Performance" :crumbs="crumbs" />
-    <PrototypeTabs :tabs="performanceTabs" />
+    <AppPrototypePageHeader title="Performance" />
+    <AppPrototypeTabs :tabs="performanceTabs" />
 
     <section class="prototype-content space-y-4">
-      <PrototypeToolbar>
+      <AppPrototypeToolbar>
         <template #filters>
           <Button variant="outline" size="sm" class="text-xs">
             Zeitraum: Letzte 3 Monate
@@ -103,30 +98,30 @@ const rowDestination = (row: Record<string, string | number>) =>
         <template #actions>
           <Button variant="outline">Daten exportieren</Button>
         </template>
-      </PrototypeToolbar>
+      </AppPrototypeToolbar>
 
       <div
         class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
       >
-        <MetricCard
+        <AppMetricCard
           label="Klicks"
           :value="formatInt(performanceSummary.clicks)"
           :change="performanceSummary.clicksDelta"
           tone="success"
         />
-        <MetricCard
+        <AppMetricCard
           label="Impressionen"
           :value="formatInt(performanceSummary.impressions)"
           :change="performanceSummary.impressionsDelta"
           tone="success"
         />
-        <MetricCard
+        <AppMetricCard
           label="CTR"
           :value="formatPct(performanceSummary.ctr)"
           :change="performanceSummary.ctrDelta"
           tone="success"
         />
-        <MetricCard
+        <AppMetricCard
           label="Ø Position"
           :value="formatPosition(performanceSummary.position)"
           :change="performanceSummary.positionDelta"
@@ -134,7 +129,7 @@ const rowDestination = (row: Record<string, string | number>) =>
         />
       </div>
 
-      <PrototypeTrendChart />
+      <AppPrototypeTrendChart />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div class="prototype-card overflow-hidden">
@@ -149,7 +144,7 @@ const rowDestination = (row: Record<string, string | number>) =>
               Mehr anzeigen
             </NuxtLink>
           </div>
-          <PrototypeDataTable
+          <AppPrototypeDataTable
             :columns="queryColumns"
             :rows="topQueryRows"
             :row-to="rowDestination"
@@ -168,7 +163,7 @@ const rowDestination = (row: Record<string, string | number>) =>
               Mehr anzeigen
             </NuxtLink>
           </div>
-          <PrototypeDataTable
+          <AppPrototypeDataTable
             :columns="pageColumns"
             :rows="topPageRows"
             :row-to="rowDestination"

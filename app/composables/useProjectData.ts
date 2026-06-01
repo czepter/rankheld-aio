@@ -1,3 +1,9 @@
+import { cwvData as prototypeCwvData } from "~/data/cwv";
+import { pages as prototypePages } from "~/data/pages";
+import { projects as prototypeProjects } from "~/data/projects";
+import { queries as prototypeQueries } from "~/data/queries";
+import { sitemaps as prototypeSitemaps } from "~/data/sitemaps";
+
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -7,6 +13,9 @@ export type ProjectSummary = {
   avgPosition: number;
   avgCtr: number;
   verifiedAt: string;
+  propertyType?: string;
+  status?: "verified" | "pending";
+  actionLabel?: string;
 };
 
 export type QueryRow = {
@@ -49,6 +58,53 @@ export type SitemapRow = {
 };
 
 export async function useProjectData(projectId?: string) {
+  if (isVisualPrototypeMode(useRoute().query)) {
+    const route = useRoute();
+    const projects = computed<ProjectSummary[]>(() => prototypeProjects);
+    const project = computed(
+      () => projects.value.find((item) => item.id === projectId) ?? null,
+    );
+    const performanceSummary = computed(() => {
+      if (
+        route.path.endsWith("/queries") ||
+        route.path.endsWith("/pages")
+      ) {
+        return {
+          clicks: 18432,
+          impressions: 284100,
+          ctr: 6.48,
+          position: 3.2,
+          clicksDelta: "+125",
+          impressionsDelta: "+8 %",
+          ctrDelta: "-1,2 %",
+          positionDelta: "+4,4",
+        };
+      }
+
+      const current = project.value;
+      return {
+        clicks: current?.clicks ?? 0,
+        impressions: current?.impressions ?? 0,
+        ctr: current?.avgCtr ?? 0,
+        position: current?.avgPosition ?? 0,
+        clicksDelta: "+8,4 %",
+        impressionsDelta: "+12,1 %",
+        ctrDelta: "+0,8 %",
+        positionDelta: "-1,2",
+      };
+    });
+
+    return {
+      project,
+      projects,
+      performanceSummary,
+      queries: computed<QueryRow[]>(() => prototypeQueries),
+      pages: computed<PageRow[]>(() => prototypePages),
+      cwvData: computed<CwvRow[]>(() => prototypeCwvData),
+      sitemaps: computed<SitemapRow[]>(() => prototypeSitemaps),
+    };
+  }
+
   const fetchOptions = import.meta.server
     ? { headers: useRequestHeaders(["cookie"]) }
     : undefined;

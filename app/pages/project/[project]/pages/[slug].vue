@@ -117,7 +117,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader :title="pageTitle" :crumbs="crumbs" />
+    <AppPrototypePageHeader :title="pageTitle" :crumbs="crumbs" />
 
     <section class="prototype-content space-y-4">
       <div class="flex items-center justify-between gap-3">
@@ -137,17 +137,17 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
         <div
           class="grid gap-0 overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4"
         >
-          <MetricCard label="Klicks" :value="formatInt(page.clicks)" />
-          <MetricCard
+          <AppMetricCard label="Klicks" :value="formatInt(page.clicks)" />
+          <AppMetricCard
             label="Impressions"
             :value="formatInt(page.impressions)"
           />
-          <MetricCard label="CTR" :value="formatPct(page.ctr)" />
-          <MetricCard label="Position" :value="formatPosition(page.position)" />
-          <MetricCard label="Queries" :value="queryCoverage.queries" />
-          <MetricCard label="Top 1" :value="queryCoverage.top1" />
-          <MetricCard label="Top 3" :value="queryCoverage.top3" />
-          <MetricCard label="Top 10" :value="queryCoverage.top10" />
+          <AppMetricCard label="CTR" :value="formatPct(page.ctr)" />
+          <AppMetricCard label="Position" :value="formatPosition(page.position)" />
+          <AppMetricCard label="Queries" :value="queryCoverage.queries" />
+          <AppMetricCard label="Top 1" :value="queryCoverage.top1" />
+          <AppMetricCard label="Top 3" :value="queryCoverage.top3" />
+          <AppMetricCard label="Top 10" :value="queryCoverage.top10" />
         </div>
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -169,7 +169,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                 class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
               >
                 <h2 class="text-sm font-semibold">Core Web Vitals</h2>
-                <CwvBadge v-if="cwvSummaryStatus" :status="cwvSummaryStatus" />
+                <AppCwvBadge v-if="cwvSummaryStatus" :status="cwvSummaryStatus" />
                 <span
                   v-else
                   class="inline-flex rounded-sm border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
@@ -185,7 +185,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                     class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
                   >
                     <span>LCP</span>
-                    <CwvBadge
+                    <AppCwvBadge
                       v-if="selectedCwv"
                       :status="selectedCwv.lcpStatus"
                     />
@@ -204,7 +204,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                     class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
                   >
                     <span>INP</span>
-                    <CwvBadge
+                    <AppCwvBadge
                       v-if="selectedCwv"
                       :status="selectedCwv.inpStatus"
                     />
@@ -221,7 +221,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                     class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
                   >
                     <span>CLS</span>
-                    <CwvBadge
+                    <AppCwvBadge
                       v-if="selectedCwv"
                       :status="selectedCwv.clsStatus"
                     />

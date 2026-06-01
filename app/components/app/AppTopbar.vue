@@ -11,6 +11,8 @@ const currentProject = computed(() =>
     : null,
 );
 
+const selectedProject = computed(() => currentProject.value ?? projects.value[0]);
+
 const initials = computed(() => {
   const name = user.value?.name ?? user.value?.email ?? "?";
   return name.slice(0, 2).toUpperCase();
@@ -38,23 +40,20 @@ const initials = computed(() => {
       >
     </NuxtLink>
 
-    <!-- Separator + project breadcrumb -->
-    <template v-if="currentProject">
+    <!-- Separator + project selector -->
+    <template v-if="selectedProject">
       <span class="w-px h-4.5 bg-border shrink-0" />
-      <span class="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <NuxtLink
-          :to="localePath('/dashboard')"
-          class="hover:text-primary transition-colors"
-        >
-          Properties
-        </NuxtLink>
-        <Icon name="lucide:chevron-right" class="size-3.5" />
-        <span
-          class="rounded-sm border border-border bg-card px-2 py-1 font-mono text-xs text-foreground"
-        >
-          {{ currentProject?.name ?? currentProject?.domain }}
-        </span>
-      </span>
+      <button
+        type="button"
+        class="inline-flex h-7 items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 font-mono text-xs text-foreground transition-colors hover:border-primary/50"
+      >
+        <span>{{ selectedProject.name ?? selectedProject.domain }}</span>
+        <Icon
+          name="lucide:chevron-down"
+          class="size-3 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </button>
     </template>
 
     <!-- Spacer -->

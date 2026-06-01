@@ -45,6 +45,7 @@ export default defineNuxtConfig({
     databaseUrl: "",
     public: {
       betterAuthUrl: "",
+      visualPrototypeBypass: false,
     },
   },
   aiReady: {

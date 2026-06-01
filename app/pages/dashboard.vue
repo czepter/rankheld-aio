@@ -34,11 +34,28 @@ const formatVerifiedAt = (value: string) => {
 
   return `${day}.${month}.${year}`;
 };
+
+const formatProjectMetric = (
+  project: (typeof projects.value)[number],
+  key: "clicks" | "impressions",
+) => (project.status === "pending" ? "—" : formatInt(project[key]));
+
+const projectStatus = (project: (typeof projects.value)[number]) =>
+  project.status === "pending"
+    ? {
+        label: "Ausstehend",
+        class:
+          "border-yellow-500/30 bg-yellow-500/10 text-yellow-300",
+      }
+    : {
+        label: "Verifiziert",
+        class: "border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] text-success",
+      };
 </script>
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader title="Properties" />
+    <AppPrototypePageHeader title="Properties" />
 
     <div class="prototype-content">
       <div
@@ -92,21 +109,22 @@ const formatVerifiedAt = (value: string) => {
                   <span
                     class="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
                   >
-                    Domain
+                    {{ project.propertyType ?? "Domain" }}
                   </span>
                 </td>
                 <td>
                   <span
-                    class="inline-flex items-center rounded-full border border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] px-2 py-0.5 text-xs font-medium text-success"
+                    class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium"
+                    :class="projectStatus(project).class"
                   >
-                    Verifiziert
+                    {{ projectStatus(project).label }}
                   </span>
                 </td>
                 <td class="text-right font-mono">
-                  {{ formatInt(project.clicks) }}
+                  {{ formatProjectMetric(project, "clicks") }}
                 </td>
                 <td class="text-right font-mono text-muted-foreground">
-                  {{ formatInt(project.impressions) }}
+                  {{ formatProjectMetric(project, "impressions") }}
                 </td>
                 <td class="text-muted-foreground">
                   {{ formatVerifiedAt(project.verifiedAt) }}
@@ -116,7 +134,7 @@ const formatVerifiedAt = (value: string) => {
                     :to="localePath(`/project/${project.id}`)"
                     class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
                   >
-                    Öffnen
+                    {{ project.actionLabel ?? "Öffnen" }}
                   </NuxtLink>
                 </td>
               </tr>

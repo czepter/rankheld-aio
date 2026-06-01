@@ -54,7 +54,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 
 <template>
   <div class="prototype-screen">
-    <PrototypePageHeader :title="title" :crumbs="crumbs" />
+    <AppPrototypePageHeader :title="title" :crumbs="crumbs" />
 
     <section class="prototype-content space-y-4">
       <div class="flex items-center justify-between gap-3">
@@ -74,22 +74,22 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
         <div
           class="grid gap-0 overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4"
         >
-          <MetricCard label="Klicks" :value="formatInt(keyword.clicks)" />
-          <MetricCard
+          <AppMetricCard label="Klicks" :value="formatInt(keyword.clicks)" />
+          <AppMetricCard
             label="Impressions"
             :value="formatInt(keyword.impressions)"
           />
-          <MetricCard label="CTR" :value="formatPct(keyword.ctr)" />
-          <MetricCard
+          <AppMetricCard label="CTR" :value="formatPct(keyword.ctr)" />
+          <AppMetricCard
             label="Position"
             :value="formatPosition(keyword.position)"
             :change="formatTrend(keyword.change)"
             :tone="keyword.change >= 0 ? 'danger' : 'success'"
           />
-          <MetricCard label="Seiten" :value="pageCoverage.pages" />
-          <MetricCard label="Beste Pos." :value="pageCoverage.bestPosition" />
-          <MetricCard label="Top 3 Seiten" :value="pageCoverage.top3" />
-          <MetricCard label="Top 10 Seiten" :value="pageCoverage.top10" />
+          <AppMetricCard label="Seiten" :value="pageCoverage.pages" />
+          <AppMetricCard label="Beste Pos." :value="pageCoverage.bestPosition" />
+          <AppMetricCard label="Top 3 Seiten" :value="pageCoverage.top3" />
+          <AppMetricCard label="Top 10 Seiten" :value="pageCoverage.top10" />
         </div>
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">

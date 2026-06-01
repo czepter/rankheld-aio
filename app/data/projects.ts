@@ -7,47 +7,36 @@ export interface Project {
   avgPosition: number;
   avgCtr: number;
   verifiedAt: string;
+  propertyType?: string;
+  status?: "verified" | "pending";
+  actionLabel?: string;
 }
 
 export const projects: Project[] = [
   {
     id: "rankheld-com",
-    name: "rankheld.com",
-    domain: "https://rankheld.com",
-    clicks: 12430,
-    impressions: 284000,
-    avgPosition: 14.2,
-    avgCtr: 4.37,
-    verifiedAt: "2025-03-01",
+    name: "50mm-freunde.de",
+    domain: "https://www.50mm-freunde.de/",
+    clicks: 12450,
+    impressions: 284300,
+    avgPosition: 18.3,
+    avgCtr: 4.4,
+    verifiedAt: "Heute, 03:42",
+    propertyType: "Domain",
+    status: "verified",
+    actionLabel: "Öffnen",
   },
   {
     id: "blog-rankheld-com",
-    name: "blog.rankheld.com",
-    domain: "https://blog.rankheld.com",
-    clicks: 3840,
-    impressions: 98200,
-    avgPosition: 22.7,
-    avgCtr: 3.91,
-    verifiedAt: "2025-04-15",
-  },
-  {
-    id: "docs-rankheld-com",
-    name: "docs.rankheld.com",
-    domain: "https://docs.rankheld.com",
-    clicks: 920,
-    impressions: 31400,
-    avgPosition: 9.4,
-    avgCtr: 2.93,
-    verifiedAt: "2025-05-02",
-  },
-  {
-    id: "app-rankheld-com",
-    name: "app.rankheld.com",
-    domain: "https://app.rankheld.com",
-    clicks: 540,
-    impressions: 12600,
-    avgPosition: 6.1,
-    avgCtr: 4.28,
-    verifiedAt: "2025-05-10",
+    name: "blog.50mm-freunde.de",
+    domain: "https://blog.50mm-freunde.de/",
+    clicks: 0,
+    impressions: 0,
+    avgPosition: 0,
+    avgCtr: 0,
+    verifiedAt: "—",
+    propertyType: "URL-Präfix",
+    status: "pending",
+    actionLabel: "Verifizieren",
   },
 ];
