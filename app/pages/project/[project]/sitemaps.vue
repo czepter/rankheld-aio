@@ -1,90 +1,148 @@
 <script setup lang="ts">
+import type { SitemapStatus } from "~/composables/useProjectData";
+import { formatInt } from "~/utils/prototype-format";
+
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
+const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const { sitemaps } = await useProjectData(projectId);
 
-const statusConfig = {
-  ok: {
-    label: "OK",
-    classes:
-      "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]",
-  },
-  warn: {
-    label: "Warning",
-    classes:
-      "text-warning bg-[rgba(251,191,36,0.1)] border-[rgba(251,191,36,0.25)]",
-  },
-  error: {
-    label: "Error",
-    classes:
-      "text-destructive bg-[rgba(248,113,113,0.1)] border-[rgba(248,113,113,0.25)]",
-  },
-};
+const crumbs = computed(() => [
+  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Sitemaps" },
+]);
+
+const statusConfig: Record<SitemapStatus, { label: string; classes: string }> =
+  {
+    ok: {
+      label: "OK",
+      classes:
+        "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]",
+    },
+    warn: {
+      label: "Warnung",
+      classes:
+        "text-warning bg-[rgba(251,191,36,0.1)] border-[rgba(251,191,36,0.25)]",
+    },
+    error: {
+      label: "Fehler",
+      classes:
+        "text-destructive bg-[rgba(248,113,113,0.1)] border-[rgba(248,113,113,0.25)]",
+    },
+  };
+
+const lastReadAt = () => "Nicht verfügbar";
 </script>
 
 <template>
-  <div class="p-6">
-    <div
-      class="flex items-center justify-between mb-6 pb-5 border-b border-border"
-    >
-      <h1 class="text-lg font-bold tracking-tight">Sitemaps</h1>
-      <Button
-        class="bg-primary text-primary-foreground hover:bg-primary/90 text-xs"
-        size="sm"
-      >
-        <Icon name="lucide:plus" class="size-3.5 mr-1" />
-        Submit sitemap
-      </Button>
-    </div>
+  <div class="prototype-screen">
+    <PrototypePageHeader title="Sitemaps" :crumbs="crumbs" />
 
-    <div class="border border-border rounded-md bg-card overflow-hidden">
-      <table class="w-full text-sm">
-        <thead>
-          <tr
-            class="border-b border-border text-[11px] text-muted-foreground uppercase tracking-wider bg-secondary/30"
-          >
-            <th class="text-left px-5 py-3 font-medium">URL</th>
-            <th class="text-right px-5 py-3 font-medium">Submitted</th>
-            <th class="text-right px-5 py-3 font-medium">Discovered</th>
-            <th class="text-right px-5 py-3 font-medium">Indexed</th>
-            <th class="text-center px-5 py-3 font-medium">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="s in sitemaps"
-            :key="s.url"
-            class="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors"
-          >
-            <td class="px-5 py-2.5 font-mono text-[13px] text-primary/80">
-              {{ s.url }}
-            </td>
-            <td
-              class="px-5 py-2.5 text-right text-[13px] text-muted-foreground"
-            >
-              {{ s.submitted }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ s.discovered }}
-            </td>
-            <td class="px-5 py-2.5 text-right font-mono text-[13px]">
-              {{ s.indexed }}
-            </td>
-            <td class="px-5 py-2.5 text-center">
-              <span
-                :class="[
-                  'inline-flex items-center px-2 py-0.5 rounded-sm border text-xs font-medium',
-                  statusConfig[s.status].classes,
-                ]"
+    <section class="prototype-content space-y-4">
+      <div class="prototype-card p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Sitemap einreichen</h2>
+          <Button size="sm" variant="outline" disabled>Schließen</Button>
+        </div>
+        <label
+          for="sitemap-url"
+          class="mb-1 block text-[11px] uppercase tracking-wider text-muted-foreground"
+        >
+          Sitemap-URL
+        </label>
+        <div class="flex gap-2">
+          <input
+            id="sitemap-url"
+            class="flex-1 rounded-sm border border-border bg-secondary px-3 py-2 font-mono text-sm"
+            value="https://www.50mm-freunde.de/"
+            readonly
+          />
+          <Button class="bg-primary text-primary-foreground" disabled>
+            Einreichen
+          </Button>
+        </div>
+      </div>
+
+      <div class="prototype-card overflow-hidden">
+        <div class="border-b border-border px-4 py-3">
+          <h2 class="text-sm font-semibold">Eingereichte Sitemaps</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="prototype-table w-full">
+            <thead>
+              <tr>
+                <th>Sitemap</th>
+                <th>Typ</th>
+                <th>Eingereicht</th>
+                <th>Zuletzt gelesen</th>
+                <th class="text-right">Entdeckte URLs</th>
+                <th>Status</th>
+                <th class="text-right">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="s in sitemaps"
+                :key="s.url"
+                class="transition-colors hover:bg-secondary/40"
               >
-                {{ statusConfig[s.status].label }}
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+                <td class="font-mono text-primary/90">
+                  {{ s.url }}
+                </td>
+                <td class="text-muted-foreground">Sitemap</td>
+                <td class="text-muted-foreground">
+                  {{ s.submitted }}
+                </td>
+                <td class="text-muted-foreground">
+                  {{ lastReadAt() }}
+                </td>
+                <td class="text-right font-mono">
+                  {{ formatInt(s.discovered) }}
+                </td>
+                <td>
+                  <span
+                    :class="[
+                      'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+                      statusConfig[s.status].classes,
+                    ]"
+                  >
+                    {{ statusConfig[s.status].label }}
+                  </span>
+                </td>
+                <td class="text-right">
+                  <Button variant="outline" size="sm" class="text-xs" disabled>
+                    Neu abrufen
+                  </Button>
+                </td>
+              </tr>
+              <tr v-if="!sitemaps.length">
+                <td
+                  colspan="7"
+                  class="text-center text-sm text-muted-foreground"
+                >
+                  Keine Sitemaps eingereicht.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
+          class="border-t border-border px-4 py-2 text-xs text-muted-foreground"
+        >
+          {{ formatInt(sitemaps.length) }} Sitemaps eingereicht ·
+          {{
+            formatInt(
+              sitemaps.reduce(
+                (total, sitemap) => total + sitemap.discovered,
+                0,
+              ),
+            )
+          }}
+          URLs insgesamt entdeckt
+        </div>
+      </div>
+    </section>
   </div>
 </template>
