@@ -1,0 +1,44 @@
+[
+  {
+    "name": "dashboard",
+    "prototype": "Web-Prototype/projects.html",
+    "route": "/dashboard",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "name": "project-overview",
+    "prototype": "Web-Prototype/dashboard.html",
+    "route": "/project/rankheld-com",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "name": "project-queries",
+    "prototype": "Web-Prototype/queries.html",
+    "route": "/project/rankheld-com/queries",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "name": "project-pages",
+    "prototype": "Web-Prototype/pages.html",
+    "route": "/project/rankheld-com/pages",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "name": "project-sitemaps",
+    "prototype": "Web-Prototype/sitemaps.html",
+    "route": "/project/rankheld-com/sitemaps",
+    "width": 1280,
+    "height": 720
+  },
+  {
+    "name": "project-cwv",
+    "prototype": "Web-Prototype/cwv.html",
+    "route": "/project/rankheld-com/cwv",
+    "width": 1280,
+    "height": 739
+  }
+]

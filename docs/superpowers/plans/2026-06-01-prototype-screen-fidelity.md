@@ -148,6 +148,8 @@ Create `scripts/visual/prototype-route-map.json`:
 
 Create `scripts/visual/render-visual-comparison.mjs` with this behavior:
 
+The script must fail before screenshot capture if the app base URL is unreachable or a mapped route redirects to `/login`; otherwise Chrome can capture a browser error/login page and produce misleading metrics.
+
 ```js
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
@@ -158,7 +160,7 @@ const root = process.cwd();
 const map = JSON.parse(
   await readFile(path.join(root, "scripts/visual/prototype-route-map.json"), "utf8"),
 );
-const baseUrl = process.env.NUXT_BASE_URL ?? "http://localhost:3000";
+const baseUrl = process.env.NUXT_BASE_URL ?? "http://localhost:9999";
 const chrome =
   process.env.CHROME_BIN ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -235,7 +237,7 @@ In `package.json`, add:
 Run Nuxt in one terminal:
 
 ```bash
-rtk pnpm dev --host 127.0.0.1 --port 3000
+rtk pnpm dev --host 127.0.0.1 --port 9999
 ```
 
 Run the visual script in another terminal:
@@ -1086,8 +1088,8 @@ Expected: command exits 0.
 Run Nuxt and open:
 
 ```txt
-http://localhost:3000/project/rankheld-com/keywords/rankheld%20seo%20dashboard
-http://localhost:3000/project/rankheld-com/pages/https%3A%2F%2Frankheld.com%2F
+http://localhost:9999/project/rankheld-com/keywords/rankheld%20seo%20dashboard
+http://localhost:9999/project/rankheld-com/pages/https%3A%2F%2Frankheld.com%2F
 ```
 
 Expected: both detail pages use the same prototype chrome, KPI strips, dense cards, and table treatment.
@@ -1119,8 +1121,8 @@ Web-Prototype/register.html
 Then compare with:
 
 ```txt
-http://localhost:3000/login
-http://localhost:3000/register
+http://localhost:9999/login
+http://localhost:9999/register
 ```
 
 - [ ] **Step 2: Align auth card geometry if needed**
@@ -1182,7 +1184,7 @@ Expected: command exits 0.
 Start app:
 
 ```bash
-rtk pnpm dev --host 127.0.0.1 --port 3000
+rtk pnpm dev --host 127.0.0.1 --port 9999
 ```
 
 Run:

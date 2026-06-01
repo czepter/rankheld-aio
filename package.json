@@ -6,6 +6,7 @@
   "scripts": {
     "lint": "eslint . --fix && prettier --write --list-different .",
     "lint:fix": "npm run lint",
+    "visual:prototype": "node scripts/visual/render-visual-comparison.mjs",
     "typecheck": "cd app && nuxi typecheck",
     "test": "vitest",
     "postinstall": "nuxt prepare",
@@ -85,6 +86,7 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^10.4.0",
     "prettier": "^3.8.3",
+    "sharp": "^0.34.5",
     "tailwindcss": "^4.3.0",
     "tsx": "^4.19.2",
     "typescript": "^6.0.3",
