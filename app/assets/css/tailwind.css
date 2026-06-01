@@ -102,3 +102,25 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+@layer components {
+  .prototype-screen {
+    @apply min-h-[calc(100vh-56px)] bg-background text-foreground;
+  }
+
+  .prototype-content {
+    @apply px-6 py-5;
+  }
+
+  .prototype-card {
+    @apply rounded-md border border-border bg-card;
+  }
+
+  .prototype-table th {
+    @apply border-b border-border px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground;
+  }
+
+  .prototype-table td {
+    @apply border-b border-border px-4 py-2 text-[13px];
+  }
+}

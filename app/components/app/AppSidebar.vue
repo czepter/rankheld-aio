@@ -3,46 +3,63 @@ const route = useRoute();
 const localePath = useLocalePath();
 const { isAdmin } = useAuth();
 
+type NavItem = {
+  to: string;
+  label: string;
+  icon: string;
+  exact?: boolean;
+};
+
 const projectId = computed(() => route.params.project as string | undefined);
 
 const inProject = computed(() => !!projectId.value);
 
 const projectBase = computed(() => `/project/${projectId.value}`);
 
-const projectNav = computed(() => [
+const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
   {
-    to: localePath(projectBase.value),
-    label: "Overview",
-    icon: "lucide:layout-dashboard",
-    exact: true,
+    label: "ÜBERBLICK",
+    items: [
+      {
+        to: localePath(projectBase.value),
+        label: "Performance",
+        icon: "lucide:chart-line",
+        exact: true,
+      },
+    ],
   },
   {
-    to: localePath(`${projectBase.value}/queries`),
-    label: "Queries",
-    icon: "lucide:search",
-  },
-  {
-    to: localePath(`${projectBase.value}/pages`),
-    label: "Pages",
-    icon: "lucide:file-text",
-  },
-  {
-    to: localePath(`${projectBase.value}/cwv`),
-    label: "Core Web Vitals",
-    icon: "lucide:gauge",
-  },
-  {
-    to: localePath(`${projectBase.value}/sitemaps`),
-    label: "Sitemaps",
-    icon: "lucide:map",
+    label: "ANALYSE",
+    items: [
+      {
+        to: localePath(`${projectBase.value}/queries`),
+        label: "Suchanfragen",
+        icon: "lucide:search",
+      },
+      {
+        to: localePath(`${projectBase.value}/pages`),
+        label: "Seiten",
+        icon: "lucide:file-text",
+      },
+      {
+        to: localePath(`${projectBase.value}/sitemaps`),
+        label: "Sitemaps",
+        icon: "lucide:map",
+      },
+      {
+        to: localePath(`${projectBase.value}/cwv`),
+        label: "Core Web Vitals",
+        icon: "lucide:gauge",
+      },
+    ],
   },
 ]);
 
 const globalNav = computed(() => [
   {
     to: localePath("/dashboard"),
-    label: "Dashboard",
-    icon: "lucide:layout-grid",
+    label: "Properties",
+    icon: "lucide:panel-left",
     exact: true,
   },
 ]);
@@ -78,33 +95,35 @@ const isActive = (to: string, exact?: boolean) =>
     <!-- Project nav or global nav -->
     <nav class="flex-1 flex flex-col">
       <template v-if="inProject">
-        <p
-          class="px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60"
-        >
-          Project
-        </p>
-        <NuxtLink
-          v-for="item in projectNav"
-          :key="item.to"
-          :to="item.to"
-          :class="[
-            'flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium transition-colors border-l-2',
-            isActive(item.to, item.exact)
-              ? 'border-primary text-primary bg-[rgb(250_255_105/0.08)]'
-              : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
-          ]"
-        >
-          <Icon
-            :name="item.icon"
-            class="size-4 shrink-0"
-            :class="
+        <div v-for="group in projectNavGroups" :key="group.label" class="pb-2">
+          <p
+            class="px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60"
+          >
+            {{ group.label }}
+          </p>
+          <NuxtLink
+            v-for="item in group.items"
+            :key="item.to"
+            :to="item.to"
+            :class="[
+              'flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium transition-colors border-l-2',
               isActive(item.to, item.exact)
-                ? 'opacity-100 text-primary'
-                : 'opacity-60'
-            "
-          />
-          {{ item.label }}
-        </NuxtLink>
+                ? 'border-primary text-primary bg-[rgb(250_255_105/0.08)]'
+                : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
+            ]"
+          >
+            <Icon
+              :name="item.icon"
+              class="size-4 shrink-0"
+              :class="
+                isActive(item.to, item.exact)
+                  ? 'opacity-100 text-primary'
+                  : 'opacity-60'
+              "
+            />
+            {{ item.label }}
+          </NuxtLink>
+        </div>
       </template>
       <template v-else>
         <NuxtLink

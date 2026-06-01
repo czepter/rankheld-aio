@@ -7,7 +7,7 @@ const { projects } = await useProjectData();
 const projectId = computed(() => route.params.project as string | undefined);
 const currentProject = computed(() =>
   projectId.value
-    ? projects.value.find((p) => p.id === projectId.value) ?? null
+    ? (projects.value.find((p) => p.id === projectId.value) ?? null)
     : null,
 );
 
@@ -34,7 +34,7 @@ const initials = computed(() => {
         <Icon name="lucide:bar-chart-2" class="size-4" />
       </span>
       <span class="text-sm font-bold tracking-tight text-foreground"
-        >rankheld</span
+        >Search Console</span
       >
     </NuxtLink>
 
@@ -46,12 +46,13 @@ const initials = computed(() => {
           :to="localePath('/dashboard')"
           class="hover:text-primary transition-colors"
         >
-          Projects
+          Properties
         </NuxtLink>
         <Icon name="lucide:chevron-right" class="size-3.5" />
-        <span class="flex items-center gap-1.5 text-foreground font-medium">
-          <span class="size-1.5 rounded-full bg-primary inline-block" />
-          {{ currentProject.name }}
+        <span
+          class="rounded-sm border border-border bg-card px-2 py-1 font-mono text-xs text-foreground"
+        >
+          {{ currentProject?.name ?? currentProject?.domain }}
         </span>
       </span>
     </template>

@@ -11,7 +11,7 @@
     <AppSidebar style="grid-area: sidebar" />
     <main
       style="grid-area: main"
-      class="overflow-y-auto min-h-[calc(100vh-56px)]"
+      class="min-h-[calc(100vh-56px)] overflow-y-auto bg-background"
     >
       <slot />
     </main>
