@@ -47,6 +47,14 @@ const trendClass = (change: number) =>
 
 const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 
+const targetStatus = (index: number) =>
+  index === 3 ? "Kannibalisierung" : "Kein Konflikt";
+
+const targetStatusClass = (index: number) =>
+  index === 3
+    ? "text-warning bg-[rgba(251,191,36,0.1)] border-[rgba(251,191,36,0.25)]"
+    : "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]";
+
 const clickBarWidth = (clicks: number) =>
   maxVisibleClicks.value > 0
     ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
@@ -139,12 +147,12 @@ const clickBarWidth = (clicks: number) =>
               <th class="px-4 py-2 text-right font-medium">CTR</th>
               <th class="px-4 py-2 text-right font-medium">Ø Position</th>
               <th class="px-4 py-2 text-right font-medium">Trend</th>
-              <th class="px-4 py-2 text-right font-medium">Seiten</th>
+              <th class="px-4 py-2 text-right font-medium">Ziel-Seite</th>
             </tr>
           </thead>
           <tbody>
             <tr
-              v-for="q in filtered"
+              v-for="(q, index) in filtered"
               :key="q.query"
               class="border-b border-border transition-colors last:border-0 hover:bg-secondary/40"
             >
@@ -210,9 +218,16 @@ const clickBarWidth = (clicks: number) =>
               <td class="text-right text-[13px] font-medium">
                 <NuxtLink
                   :to="keywordPath(q.query)"
-                  class="block px-4 py-2 text-primary"
+                  class="block px-4 py-2"
                 >
-                  Kontext
+                  <span
+                    :class="[
+                      'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                      targetStatusClass(index),
+                    ]"
+                  >
+                    {{ targetStatus(index) }}
+                  </span>
                 </NuxtLink>
               </td>
             </tr>
