@@ -107,6 +107,19 @@ export default {
       failure: "Verification failed",
       goLogin: "Back to sign in",
     },
+    verifyEmailPending: {
+      title: "Confirm your email",
+      description: "Verify your email to continue",
+      heading: "Check your inbox",
+      subheading:
+        "We sent a verification link to {email}. Click it to finish signing in.",
+      sending: "Sending verification email…",
+      sent: "Verification email sent.",
+      failure: "Could not send the email",
+      resend: "Resend email",
+      throttled: "Already sent — check your inbox or try again shortly.",
+      signOut: "Use a different account",
+    },
     forgotPassword: {
       title: "Forgot password",
       description: "Reset your password",

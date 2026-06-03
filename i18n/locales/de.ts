@@ -110,6 +110,20 @@ export default {
       failure: "Bestätigung fehlgeschlagen",
       goLogin: "Zurück zur Anmeldung",
     },
+    verifyEmailPending: {
+      title: "E-Mail bestätigen",
+      description: "Bestätige deine E-Mail, um fortzufahren",
+      heading: "Prüfe dein Postfach",
+      subheading:
+        "Wir haben einen Bestätigungslink an {email} gesendet. Klicke ihn an, um die Anmeldung abzuschließen.",
+      sending: "Bestätigungs-E-Mail wird gesendet …",
+      sent: "Bestätigungs-E-Mail gesendet.",
+      failure: "E-Mail konnte nicht gesendet werden",
+      resend: "E-Mail erneut senden",
+      throttled:
+        "Bereits gesendet – prüfe dein Postfach oder versuche es gleich erneut.",
+      signOut: "Anderes Konto verwenden",
+    },
     forgotPassword: {
       title: "Passwort vergessen",
       description: "Passwort zurücksetzen",

@@ -20,6 +20,18 @@ export default defineNuxtRouteMiddleware(async (to) => {
     );
   }
 
+  // Email-verification gate: a session can exist for an unverified user (soft
+  // gate — distinct from Better Auth's hard `requireEmailVerification` block).
+  // Hold continuation until the address is confirmed. The pending page does the
+  // actual resend (once, throttled), so this middleware only redirects — it
+  // never sends, avoiding the SSR+hydration double-fire.
+  const pendingPath = localePath("/verify-email-pending");
+  if (!data.user?.emailVerified) {
+    return to.path === pendingPath ? undefined : navigateTo(pendingPath);
+  }
+  // Already verified but still parked on the pending page → move along.
+  if (to.path === pendingPath) return navigateTo(localePath("/dashboard"));
+
   // First-run onboarding: send users with no projects to the wizard. Skip when
   // already heading there (avoids a redirect loop) — the wizard creates the
   // first project itself, after which this check no longer fires.
