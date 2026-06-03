@@ -383,9 +383,9 @@ import { db } from "~/server/db";
 import { gscConnections } from "~/server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 
-const REDIRECT_URI = process.env.NUXT_PUBLIC_APP_URL
-  ? `${process.env.NUXT_PUBLIC_APP_URL}/api/gsc/oauth-callback`
-  : "http://localhost:9999/api/gsc/oauth-callback";
+const REDIRECT_URI = `${
+  process.env.BETTER_AUTH_URL ?? "http://localhost:9999"
+}/api/gsc/oauth-callback`;
 
 export function getOAuthClient() {
   return new google.auth.OAuth2(
@@ -754,7 +754,7 @@ export class GscClient {
     this.oauth2Client = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
-      `${process.env.NUXT_PUBLIC_APP_URL}/api/gsc/oauth-callback`,
+      `${process.env.BETTER_AUTH_URL ?? "http://localhost:9999"}/api/gsc/oauth-callback`,
     );
 
     this.oauth2Client.setCredentials({

@@ -7,17 +7,38 @@ import {
   gscDaily,
   gscDailyQuery,
   gscDailyPage,
+  user,
 } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 
 describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () => {
   const testUserId = "test-user-kpi-verify";
+  const otherUserId = "other-user";
   const testProjectCuid = "test-proj-kpi-verify";
   let testProjectId: number;
   let testGscPropertyId: number;
+  let testGscConnectionId: number;
 
   beforeAll(async () => {
     try {
+      await db
+        .insert(user)
+        .values([
+          {
+            id: testUserId,
+            name: "KPI Verification Test User",
+            email: "test-user-kpi-verify@example.com",
+            emailVerified: true,
+          },
+          {
+            id: otherUserId,
+            name: "Other Test User",
+            email: "other-user@example.com",
+            emailVerified: true,
+          },
+        ])
+        .onConflictDoNothing();
+
       // Create test project
       const projectResult = await db
         .insert(projects)
@@ -44,6 +65,8 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
           expiresAt: new Date(Date.now() + 86400000),
         })
         .returning();
+
+      testGscConnectionId = connResult[0].id;
 
       // Create test GSC property
       const propResult = await db
@@ -149,19 +172,30 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
   afterAll(async () => {
     try {
       // Cleanup test data
-      await db
-        .delete(gscDaily)
-        .where(eq(gscDaily.projectGscPropertyId, testGscPropertyId));
-      await db
-        .delete(gscDailyQuery)
-        .where(eq(gscDailyQuery.projectGscPropertyId, testGscPropertyId));
-      await db
-        .delete(gscDailyPage)
-        .where(eq(gscDailyPage.projectGscPropertyId, testGscPropertyId));
-      await db
-        .delete(projectGscProperties)
-        .where(eq(projectGscProperties.id, testGscPropertyId));
-      await db.delete(projects).where(eq(projects.id, testProjectId));
+      if (testGscPropertyId) {
+        await db
+          .delete(gscDaily)
+          .where(eq(gscDaily.projectGscPropertyId, testGscPropertyId));
+        await db
+          .delete(gscDailyQuery)
+          .where(eq(gscDailyQuery.projectGscPropertyId, testGscPropertyId));
+        await db
+          .delete(gscDailyPage)
+          .where(eq(gscDailyPage.projectGscPropertyId, testGscPropertyId));
+        await db
+          .delete(projectGscProperties)
+          .where(eq(projectGscProperties.id, testGscPropertyId));
+      }
+      if (testGscConnectionId) {
+        await db
+          .delete(gscConnections)
+          .where(eq(gscConnections.id, testGscConnectionId));
+      }
+      if (testProjectId) {
+        await db.delete(projects).where(eq(projects.id, testProjectId));
+      }
+      await db.delete(user).where(eq(user.id, testUserId));
+      await db.delete(user).where(eq(user.id, otherUserId));
     } catch (err) {
       console.error("Test cleanup error:", err);
     }
@@ -277,7 +311,7 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
       .insert(projects)
       .values({
         cuid: "test-proj-other",
-        userId: "other-user",
+        userId: otherUserId,
         name: "Other User Project",
         rootUrl: "https://other.com",
       })

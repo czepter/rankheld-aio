@@ -12,10 +12,24 @@ export default defineNuxtRouteMiddleware(async (to) => {
     fetchOptions: headers ? { headers } : undefined,
   });
 
+  const localePath = useLocalePath();
+
   if (!data?.session) {
-    const locale = useLocalePath();
     return navigateTo(
-      `${locale("/login")}?redirect=${encodeURIComponent(to.fullPath)}`,
+      `${localePath("/login")}?redirect=${encodeURIComponent(to.fullPath)}`,
     );
+  }
+
+  // First-run onboarding: send users with no projects to the wizard. Skip when
+  // already heading there (avoids a redirect loop) — the wizard creates the
+  // first project itself, after which this check no longer fires.
+  const onboardingPath = localePath("/onboarding");
+  if (to.path === onboardingPath) return;
+
+  const { count } = await $fetch<{ count: number }>("/api/projects/count", {
+    headers,
+  });
+  if (count === 0) {
+    return navigateTo(onboardingPath);
   }
 });

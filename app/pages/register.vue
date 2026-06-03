@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { deriveName } from "~/utils/derive-name";
+
 definePageMeta({
   title: "auth.register.title",
   description: "auth.register.description",
@@ -20,17 +22,10 @@ if (isAuthenticated.value) {
 }
 
 const schema = toTypedSchema(
-  z
-    .object({
-      name: z.string().min(2).max(64),
-      email: z.string().email(),
-      password: z.string().min(8).max(128),
-      confirmPassword: z.string().min(8).max(128),
-    })
-    .refine((values) => values.password === values.confirmPassword, {
-      path: ["confirmPassword"],
-      message: t("auth.errors.passwordMismatch"),
-    }),
+  z.object({
+    email: z.string().email(),
+    password: z.string().min(8).max(128),
+  }),
 );
 const { handleSubmit } = useForm({ validationSchema: schema });
 const loading = ref(false);
@@ -39,10 +34,9 @@ const submitted = ref(false);
 const onSubmit = handleSubmit(async (values) => {
   loading.value = true;
   const result = await signUp.email({
-    name: values.name,
+    name: deriveName(values.email),
     email: values.email,
     password: values.password,
-    // @ts-expect-error custom field added via Better Auth additionalFields
     locale: locale.value,
     callbackURL: localePath("/dashboard"),
   });
@@ -119,21 +113,6 @@ const onSubmit = handleSubmit(async (values) => {
         class="flex flex-col gap-4"
         @submit="onSubmit"
       >
-        <VeeField v-slot="{ field, errors }" name="name">
-          <Field :data-invalid="!!errors.length">
-            <FieldLabel for="register-name">
-              {{ $t("auth.fields.name") }}
-            </FieldLabel>
-            <Input
-              id="register-name"
-              autocomplete="name"
-              :aria-invalid="!!errors.length"
-              :placeholder="$t('auth.placeholders.name')"
-              v-bind="field"
-            />
-            <FieldError v-if="errors.length" :errors />
-          </Field>
-        </VeeField>
         <VeeField v-slot="{ field, errors }" name="email">
           <Field :data-invalid="!!errors.length">
             <FieldLabel for="register-email">
@@ -169,23 +148,6 @@ const onSubmit = handleSubmit(async (values) => {
             <FieldError v-if="errors.length" :errors />
           </Field>
         </VeeField>
-        <VeeField v-slot="{ field, errors }" name="confirmPassword">
-          <Field :data-invalid="!!errors.length">
-            <FieldLabel for="register-password-confirm">
-              {{ $t("auth.fields.confirmPassword") }}
-            </FieldLabel>
-            <Input
-              id="register-password-confirm"
-              type="password"
-              autocomplete="new-password"
-              :aria-invalid="!!errors.length"
-              :placeholder="$t('auth.placeholders.confirmPassword')"
-              v-bind="field"
-            />
-            <FieldError v-if="errors.length" :errors />
-          </Field>
-        </VeeField>
-
         <Button type="submit" form="register-form" class="w-full mt-1" :loading>
           {{ $t("auth.register.submit") }}
         </Button>

@@ -1,9 +1,8 @@
 import { google } from "googleapis";
 import crypto from "crypto";
 
-const REDIRECT_URI = process.env.NUXT_PUBLIC_APP_URL
-  ? `${process.env.NUXT_PUBLIC_APP_URL}/api/gsc/oauth-callback`
-  : "http://localhost:9999/api/gsc/oauth-callback";
+const APP_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+const REDIRECT_URI = `${APP_URL}/api/gsc/oauth-callback`;
 
 export function getOAuthClient() {
   return new google.auth.OAuth2(

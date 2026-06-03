@@ -80,6 +80,23 @@ export default {
       haveAccount: "Already have an account?",
       signIn: "Sign in",
     },
+    onboarding: {
+      title: "Get started",
+      heading: "Set up your first property",
+      subheading: "Add a website and connect Google Search Console to start.",
+      step1: "Property",
+      step2: "Connect Google",
+      step3: "Select property",
+      urlLabel: "Website URL",
+      urlPlaceholder: "https://example.com",
+      nameLabel: "Name (optional)",
+      namePlaceholder: "e.g. My blog",
+      continue: "Continue",
+      connectExplainer:
+        "Connect your Google Search Console account so we can sync this property's performance data.",
+      connectCta: "Connect Google Search Console",
+      createFailed: "Could not create the property",
+    },
     verifyEmail: {
       title: "Verify email",
       description: "Confirm your email address",

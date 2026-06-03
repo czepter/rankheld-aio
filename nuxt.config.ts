@@ -282,7 +282,7 @@ export default defineNuxtConfig({
     cron: true,
   },
   i18n: {
-    baseUrl: process.env.NUXT_PUBLIC_APP_URL,
+    baseUrl: process.env.BETTER_AUTH_URL,
     defaultLocale: "de",
     locales: [
       {

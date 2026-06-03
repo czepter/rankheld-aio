@@ -144,8 +144,13 @@ describe("RateLimiter", () => {
     const result3 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
     expect(result3.remaining).toBe(1);
 
-    // Fourth check should fail
+    // Fourth check should still fit exactly into the remaining token.
     const result4 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
-    expect(result4.allowed).toBe(false);
+    expect(result4.allowed).toBe(true);
+    expect(result4.remaining).toBe(0);
+
+    // Fifth check should fail.
+    const result5 = await rateLimiter.checkRateLimit("user7", 1, rate, 60);
+    expect(result5.allowed).toBe(false);
   });
 });
