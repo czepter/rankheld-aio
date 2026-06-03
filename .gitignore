@@ -35,3 +35,6 @@ local.db-wal
 
 # Local scratch files
 _mjml_check.mjs
+client_secret_*
+# Local scratch / render artifacts
+.tmp/

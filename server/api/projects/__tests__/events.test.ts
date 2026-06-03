@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { projects, user } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 
 describe("GET /api/projects/[cuid]/events - SSE endpoint", () => {
@@ -10,6 +10,16 @@ describe("GET /api/projects/[cuid]/events - SSE endpoint", () => {
 
   beforeAll(async () => {
     try {
+      await db
+        .insert(user)
+        .values({
+          id: testUserId,
+          name: "SSE Test User",
+          email: "test-user-sse@example.com",
+          emailVerified: true,
+        })
+        .onConflictDoNothing();
+
       const projectResult = await db
         .insert(projects)
         .values({
@@ -28,7 +38,10 @@ describe("GET /api/projects/[cuid]/events - SSE endpoint", () => {
 
   afterAll(async () => {
     try {
-      await db.delete(projects).where(eq(projects.id, testProjectId));
+      if (testProjectId) {
+        await db.delete(projects).where(eq(projects.id, testProjectId));
+      }
+      await db.delete(user).where(eq(user.id, testUserId));
     } catch (err) {
       console.error("Test cleanup error:", err);
     }

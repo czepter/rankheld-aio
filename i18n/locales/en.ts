@@ -80,6 +80,23 @@ export default {
       haveAccount: "Already have an account?",
       signIn: "Sign in",
     },
+    onboarding: {
+      title: "Get started",
+      heading: "Set up your first property",
+      subheading: "Add a website and connect Google Search Console to start.",
+      step1: "Property",
+      step2: "Connect Google",
+      step3: "Select property",
+      urlLabel: "Website URL",
+      urlPlaceholder: "https://example.com",
+      nameLabel: "Name (optional)",
+      namePlaceholder: "e.g. My blog",
+      continue: "Continue",
+      connectExplainer:
+        "Connect your Google Search Console account so we can sync this property's performance data.",
+      connectCta: "Connect Google Search Console",
+      createFailed: "Could not create the property",
+    },
     verifyEmail: {
       title: "Verify email",
       description: "Confirm your email address",
@@ -89,6 +106,19 @@ export default {
       success: "Email verified. Redirecting…",
       failure: "Verification failed",
       goLogin: "Back to sign in",
+    },
+    verifyEmailPending: {
+      title: "Confirm your email",
+      description: "Verify your email to continue",
+      heading: "Check your inbox",
+      subheading:
+        "We sent a verification link to {email}. Click it to finish signing in.",
+      sending: "Sending verification email…",
+      sent: "Verification email sent.",
+      failure: "Could not send the email",
+      resend: "Resend email",
+      throttled: "Already sent — check your inbox or try again shortly.",
+      signOut: "Use a different account",
     },
     forgotPassword: {
       title: "Forgot password",

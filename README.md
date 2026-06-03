@@ -86,15 +86,13 @@ Register a second account in incognito to verify it gets `role: user` and is den
 ## Configuration reference (.env)
 
 ```env
-NUXT_PUBLIC_APP_URL=http://localhost:9999    # i18n base + SEO
+BETTER_AUTH_URL=http://localhost:9999        # canonical app URL, auth callbacks, OAuth redirects
 OG_IMAGE_SECRET=…                            # signs OG image URLs (optional in dev)
 
 DATABASE_URL=file:./local.db                 # or postgres://user:pass@host:5432/db
 DB_DIALECT=sqlite                            # or "postgres" — used by drizzle-kit CLI
 
 BETTER_AUTH_SECRET=…                         # session/cookie signing
-BETTER_AUTH_URL=http://localhost:9999        # canonical app URL
-
 SMTP_HOST=localhost                          # Mailpit in dev
 SMTP_PORT=1025
 SMTP_USER=

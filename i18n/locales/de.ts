@@ -82,6 +82,24 @@ export default {
       haveAccount: "Bereits ein Konto?",
       signIn: "Anmelden",
     },
+    onboarding: {
+      title: "Erste Schritte",
+      heading: "Richte deine erste Property ein",
+      subheading:
+        "Füge eine Website hinzu und verbinde die Google Search Console.",
+      step1: "Property",
+      step2: "Google verbinden",
+      step3: "Property wählen",
+      urlLabel: "Website-URL",
+      urlPlaceholder: "https://example.com",
+      nameLabel: "Name (optional)",
+      namePlaceholder: "z. B. Mein Blog",
+      continue: "Weiter",
+      connectExplainer:
+        "Verbinde dein Google-Search-Console-Konto, damit wir die Performance-Daten dieser Property synchronisieren können.",
+      connectCta: "Google Search Console verbinden",
+      createFailed: "Property konnte nicht erstellt werden",
+    },
     verifyEmail: {
       title: "E-Mail bestätigen",
       description: "Bestätige deine E-Mail-Adresse",
@@ -91,6 +109,20 @@ export default {
       success: "E-Mail bestätigt. Weiterleitung …",
       failure: "Bestätigung fehlgeschlagen",
       goLogin: "Zurück zur Anmeldung",
+    },
+    verifyEmailPending: {
+      title: "E-Mail bestätigen",
+      description: "Bestätige deine E-Mail, um fortzufahren",
+      heading: "Prüfe dein Postfach",
+      subheading:
+        "Wir haben einen Bestätigungslink an {email} gesendet. Klicke ihn an, um die Anmeldung abzuschließen.",
+      sending: "Bestätigungs-E-Mail wird gesendet …",
+      sent: "Bestätigungs-E-Mail gesendet.",
+      failure: "E-Mail konnte nicht gesendet werden",
+      resend: "E-Mail erneut senden",
+      throttled:
+        "Bereits gesendet – prüfe dein Postfach oder versuche es gleich erneut.",
+      signOut: "Anderes Konto verwenden",
     },
     forgotPassword: {
       title: "Passwort vergessen",

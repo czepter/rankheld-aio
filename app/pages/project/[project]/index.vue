@@ -14,6 +14,9 @@ definePageMeta({
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
+const gscStatus = computed(() =>
+  typeof route.query.gsc === "string" ? route.query.gsc : "",
+);
 const { project, queries, pages, performanceSummary } =
   await useProjectData(projectId);
 
@@ -96,9 +99,30 @@ const rowDestination = (row: Record<string, string | number>) =>
         </template>
 
         <template #actions>
+          <NuxtLink
+            :to="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}`"
+            class="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90"
+          >
+            <Icon name="lucide:link" class="size-4" aria-hidden="true" />
+            GSC verbinden
+          </NuxtLink>
           <Button variant="outline">Daten exportieren</Button>
         </template>
       </AppPrototypeToolbar>
+
+      <div
+        v-if="gscStatus"
+        class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground"
+      >
+        <span v-if="gscStatus === 'missing-refresh-token'">
+          Google hat keinen Refresh Token geliefert. Bitte starte die Verbindung
+          erneut.
+        </span>
+        <span v-else-if="gscStatus === 'connected'">
+          GSC-Property verbunden. Der Sync läuft im Hintergrund.
+        </span>
+        <span v-else> GSC-Status: {{ gscStatus }} </span>
+      </div>
 
       <div
         class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"

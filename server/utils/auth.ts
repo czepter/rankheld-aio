@@ -14,6 +14,9 @@ import { db, dialect, schema } from "../db";
 import { sendEmail } from "../emails/send";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+const requireEmailVerification =
+  process.env.AUTH_REQUIRE_EMAIL_VERIFICATION === "true" ||
+  (process.env.NODE_ENV === "production" && !!process.env.SMTP_HOST);
 
 export const auth = betterAuth({
   baseURL,
@@ -30,7 +33,7 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: true,
+    requireEmailVerification,
     sendResetPassword: async (data: {
       user: { email: string; name: string; locale?: "de" | "en" };
       url: string;
@@ -45,7 +48,7 @@ export const auth = betterAuth({
   },
 
   emailVerification: {
-    sendOnSignUp: true,
+    sendOnSignUp: requireEmailVerification,
     autoSignInAfterVerification: true,
     sendVerificationEmail: async (data: {
       user: { email: string; name: string; locale?: "de" | "en" };
@@ -75,7 +78,7 @@ export const auth = betterAuth({
       locale: {
         type: "string",
         required: false,
-        input: false,
+        input: true,
       },
     },
     changeEmail: {

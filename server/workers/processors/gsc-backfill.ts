@@ -9,7 +9,7 @@ import {
   gscDailyPageCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { GscClient, GscClientError } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import {
@@ -123,10 +123,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
             .onConflictDoUpdate({
               target: [gscDaily.projectGscPropertyId, gscDaily.date],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();
@@ -152,10 +152,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
                 gscDailyQuery.query,
               ],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();
@@ -182,10 +182,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
                 gscDailyPage.pageUrl,
               ],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();
@@ -214,10 +214,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
                 gscDailyQueryPage.pageUrl,
               ],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();
@@ -243,10 +243,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
                 gscDailyCountry.country,
               ],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();
@@ -274,10 +274,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
                 gscDailyQueryCountry.country,
               ],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();
@@ -306,10 +306,10 @@ export async function processGscBackfill(job: GscBackfillJob) {
                 gscDailyPageCountry.country,
               ],
               set: {
-                clicks: db.raw(`EXCLUDED.clicks`),
-                impressions: db.raw(`EXCLUDED.impressions`),
-                ctr: db.raw(`EXCLUDED.ctr`),
-                position: db.raw(`EXCLUDED.position`),
+                clicks: sql.raw(`EXCLUDED.clicks`),
+                impressions: sql.raw(`EXCLUDED.impressions`),
+                ctr: sql.raw(`EXCLUDED.ctr`),
+                position: sql.raw(`EXCLUDED.position`),
               },
             })
             .execute();

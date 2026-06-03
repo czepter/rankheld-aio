@@ -5,11 +5,13 @@ import {
   projectGscProperties,
   gscConnections,
 } from "~~/server/db/schema.postgres";
-import { queues } from "~~/server/workers/queues";
 import { eq, and } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { auth } from "~~/server/utils/auth";
-import type { GscLevel } from "~~/shared/types/gsc";
+import {
+  enqueueGscBackfill,
+  GSC_BACKFILL_LEVELS,
+} from "~~/server/utils/gsc-sync";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -55,18 +57,40 @@ export default defineEventHandler(async (event) => {
   if (!connection)
     throw createError({ statusCode: 404, message: "GSC connection not found" });
 
-  // Create project_gsc_properties record
-  const insertResult = await db
-    .insert(projectGscProperties)
-    .values({
-      cuid: createId(),
-      projectId: project.id,
-      gscConnectionId: connection.id,
-      propertyUrl,
-      propertyType,
-      backfillMonths: backfillMonths || 3,
-    })
-    .returning();
+  const existingRows = await db
+    .select()
+    .from(projectGscProperties)
+    .where(
+      and(
+        eq(projectGscProperties.projectId, project.id),
+        eq(projectGscProperties.propertyUrl, propertyUrl),
+      ),
+    )
+    .limit(1);
+
+  const insertResult = existingRows[0]
+    ? await db
+        .update(projectGscProperties)
+        .set({
+          gscConnectionId: connection.id,
+          propertyType,
+          backfillMonths: backfillMonths || existingRows[0].backfillMonths || 3,
+          lastSyncStatus: "queued",
+        })
+        .where(eq(projectGscProperties.id, existingRows[0].id))
+        .returning()
+    : await db
+        .insert(projectGscProperties)
+        .values({
+          cuid: createId(),
+          projectId: project.id,
+          gscConnectionId: connection.id,
+          propertyUrl,
+          propertyType,
+          backfillMonths: backfillMonths || 3,
+          lastSyncStatus: "queued",
+        })
+        .returning();
 
   const gscProperty = insertResult[0];
   if (!gscProperty) {
@@ -76,36 +100,14 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // Enqueue all 7 GSC backfill levels for full coverage.
-  const levels: GscLevel[] = [
-    "daily",
-    "daily_query",
-    "daily_page",
-    "daily_query_page",
-    "daily_country",
-    "daily_query_country",
-    "daily_page_country",
-  ];
-
-  for (const level of levels) {
-    await queues.gscBackfill.add(
-      `${gscProperty.id}-${level}`,
-      {
-        projectGscPropertyId: gscProperty.id,
-        projectId: project.id,
-        level,
-      },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        priority: 10,
-      },
-    );
-  }
+  await enqueueGscBackfill({
+    projectGscPropertyId: gscProperty.id,
+    projectId: project.id,
+  });
 
   return {
     gscPropertyId: gscProperty.id,
     gscPropertyCuid: gscProperty.cuid,
-    message: `Backfill queued for ${levels.length} levels`,
+    message: `Backfill queued for ${GSC_BACKFILL_LEVELS.length} levels`,
   };
 });

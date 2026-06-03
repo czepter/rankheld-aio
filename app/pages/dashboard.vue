@@ -10,6 +10,12 @@ const { projects } = await useProjectData();
 
 const search = ref("");
 const localePath = useLocalePath();
+const router = useRouter();
+const { $toast } = useNuxtApp();
+const showCreateForm = ref(false);
+const createLoading = ref(false);
+const newProjectUrl = ref("");
+const newProjectName = ref("");
 
 const filteredProjects = computed(() => {
   const query = search.value.trim().toLowerCase();
@@ -44,13 +50,34 @@ const projectStatus = (project: (typeof projects.value)[number]) =>
   project.status === "pending"
     ? {
         label: "Ausstehend",
-        class:
-          "border-yellow-500/30 bg-yellow-500/10 text-yellow-300",
+        class: "border-yellow-500/30 bg-yellow-500/10 text-yellow-300",
       }
     : {
         label: "Verifiziert",
-        class: "border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] text-success",
+        class:
+          "border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] text-success",
       };
+
+const createProject = async () => {
+  createLoading.value = true;
+  try {
+    const result = await $fetch<{ project: { id: string } }>("/api/projects", {
+      method: "POST",
+      body: {
+        rootUrl: newProjectUrl.value,
+        name: newProjectName.value || undefined,
+      },
+    });
+    await router.push(localePath(`/project/${result.project.id}`));
+  } catch (error) {
+    $toast.error("Property konnte nicht erstellt werden", {
+      description:
+        error instanceof Error ? error.message : "Bitte prüfe die Domain.",
+    });
+  } finally {
+    createLoading.value = false;
+  }
+};
 </script>
 
 <template>
@@ -76,11 +103,36 @@ const projectStatus = (project: (typeof projects.value)[number]) =>
           />
         </div>
 
-        <Button size="sm" class="text-xs">
+        <Button
+          size="sm"
+          class="text-xs"
+          @click="showCreateForm = !showCreateForm"
+        >
           <Icon name="lucide:plus" class="mr-1 size-3.5" aria-hidden="true" />
           Property hinzufügen
         </Button>
       </div>
+
+      <form
+        v-if="showCreateForm"
+        class="mb-4 grid gap-3 rounded-md border border-border bg-card p-4 md:grid-cols-[1fr_1fr_auto]"
+        @submit.prevent="createProject"
+      >
+        <Input
+          v-model="newProjectUrl"
+          type="text"
+          placeholder="https://example.com"
+          required
+          aria-label="Property URL"
+        />
+        <Input
+          v-model="newProjectName"
+          type="text"
+          placeholder="Name optional"
+          aria-label="Property Name"
+        />
+        <Button type="submit" :loading="createLoading"> Erstellen </Button>
+      </form>
 
       <div class="prototype-card overflow-hidden">
         <div class="overflow-x-auto">
