@@ -38,7 +38,7 @@ interface GscIncrementalJob {
     projectGscPropertyId: number;
     projectId: number;
   };
-  progress(percent: number): Promise<void>;
+  updateProgress(progress: number): Promise<void>;
   id: string;
 }
 
@@ -338,7 +338,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
           (totalRowsWritten + levelRowsWritten) / 50000,
           100,
         );
-        await job.progress(percentComplete);
+        await job.updateProgress(percentComplete);
 
         // Emit progress event
         await publishProjectEvent(

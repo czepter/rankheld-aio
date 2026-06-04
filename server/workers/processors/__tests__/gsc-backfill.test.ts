@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { chunkRowsForInsert, processGscBackfill } from "../gsc-backfill";
+import {
+  chunkRowsForInsert,
+  processGscBackfill,
+  updateJobProgress,
+} from "../gsc-backfill";
 
 describe("processGscBackfill", () => {
   it("rejects unsupported GSC levels before loading a property", async () => {
@@ -34,5 +38,15 @@ describe("processGscBackfill", () => {
     expect(Math.max(...chunks.map((chunk) => chunk.length * 8))).toBeLessThan(
       65_535,
     );
+  });
+
+  it("updates BullMQ job progress through updateProgress", async () => {
+    const job = {
+      updateProgress: vi.fn(async () => undefined),
+    };
+
+    await updateJobProgress(job, 0.42);
+
+    expect(job.updateProgress).toHaveBeenCalledWith(0.42);
   });
 });

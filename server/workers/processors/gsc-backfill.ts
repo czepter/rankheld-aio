@@ -81,7 +81,14 @@ interface GscBackfillJob {
     level: GscLevel;
     projectId: number;
   };
-  progress(percent: number): Promise<void>;
+  updateProgress(progress: number): Promise<void>;
+}
+
+export async function updateJobProgress(
+  job: Pick<GscBackfillJob, "updateProgress">,
+  progress: number,
+) {
+  await job.updateProgress(progress);
 }
 
 export async function processGscBackfill(job: GscBackfillJob) {
@@ -415,7 +422,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
       }
 
       // Update progress
-      await job.progress(Math.min(allRows / 250000, 100)); // Estimate 100% at 250K rows
+      await updateJobProgress(job, Math.min(allRows / 250000, 100)); // Estimate 100% at 250K rows
 
       if (rows.length < pageSize) break;
     }
