@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const { projectCuid } = verifyOAuthState(state);
+  const { projectCuid, onboarding, returnTo } = verifyOAuthState(state);
   const projectRows = await db
     .select()
     .from(projects)
@@ -55,10 +55,11 @@ export default defineEventHandler(async (event) => {
   oauthClient.setCredentials(tokens);
 
   if (!tokens.access_token || !tokens.refresh_token) {
-    return sendRedirect(
-      event,
-      appRedirect(`/project/${project.cuid}?gsc=missing-refresh-token`),
-    );
+    const missingRefreshPath =
+      returnTo === "settings-syncs"
+        ? `/project/${project.cuid}/settings/syncs?gsc=missing-refresh-token`
+        : `/project/${project.cuid}?gsc=missing-refresh-token`;
+    return sendRedirect(event, appRedirect(missingRefreshPath));
   }
 
   const connectionRows = await db
@@ -85,7 +86,9 @@ export default defineEventHandler(async (event) => {
   return sendRedirect(
     event,
     appRedirect(
-      `/project/${project.cuid}/gsc-select?connectionId=${connection.id}`,
+      `/project/${project.cuid}/gsc-select?connectionId=${connection.id}${
+        onboarding ? "&onboarding=1" : ""
+      }${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`,
     ),
   );
 });

@@ -128,7 +128,10 @@ export const projectGscProperties = pgTable(
     ...timestamps,
   },
   (table) => ({
-    uq: uniqueIndex("project_gsc_properties_unique").on(
+    projectUniqueIdx: uniqueIndex("project_gsc_properties_project_unique").on(
+      table.projectId,
+    ),
+    propertyUniqueIdx: uniqueIndex("project_gsc_properties_unique").on(
       table.projectId,
       table.propertyUrl,
     ),
@@ -155,10 +158,39 @@ export const syncJobs = pgTable("sync_jobs", {
   ...timestamps,
 });
 
+export const syncEvents = pgTable(
+  "sync_events",
+  {
+    ...idColumns("sync_events"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    projectGscPropertyId: integer("project_gsc_property_id").references(
+      () => projectGscProperties.id,
+      { onDelete: "set null" },
+    ),
+    syncJobId: integer("sync_job_id").references(() => syncJobs.id, {
+      onDelete: "set null",
+    }),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    metadata: jsonb("metadata"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    projectIdIdx: index("sync_events_project_id_idx").on(
+      table.projectId,
+      table.id.desc(),
+    ),
+  }),
+);
+
 // Relations
 export const projectsRelations = relations(projects, ({ many, one }) => ({
   gscProperties: many(projectGscProperties),
   syncJobs: many(syncJobs),
+  syncEvents: many(syncEvents),
   pages: many(pages),
   cwvRuns: many(cwvRuns),
   user: one(user, { fields: [projects.userId], references: [user.id] }),
@@ -176,6 +208,7 @@ export const projectGscPropertiesRelations = relations(
       references: [gscConnections.id],
     }),
     syncJobs: many(syncJobs),
+    syncEvents: many(syncEvents),
   }),
 );
 
@@ -635,9 +668,11 @@ export const sitemapUrlMembershipEvents = pgTable(
     event: text("event").notNull(),
   },
   (table) => ({
-    projectSitemapIdx: index(
-      "sitemap_url_membership_project_sitemap_idx",
-    ).on(table.projectId, table.sitemapId, table.capturedAt.desc()),
+    projectSitemapIdx: index("sitemap_url_membership_project_sitemap_idx").on(
+      table.projectId,
+      table.sitemapId,
+      table.capturedAt.desc(),
+    ),
     projectUrlIdx: index("sitemap_url_membership_project_url_idx").on(
       table.projectId,
       table.pageUrl,
@@ -645,4 +680,3 @@ export const sitemapUrlMembershipEvents = pgTable(
     ),
   }),
 );
-

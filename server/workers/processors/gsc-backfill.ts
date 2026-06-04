@@ -8,6 +8,7 @@ import {
   gscDailyQueryCountry,
   gscDailyPageCountry,
   projectGscProperties,
+  syncJobs,
 } from "#server/db/schema.postgres";
 import { eq, sql } from "drizzle-orm";
 import { GscClient, GscClientError } from "../lib/gsc-client";
@@ -32,6 +33,47 @@ const GSC_LEVELS = new Set<GscLevel>([
   "daily_query_country",
   "daily_page_country",
 ]);
+const POSTGRES_INSERT_PARAMETER_BUDGET = 60_000;
+
+export function chunkRowsForInsert<T>(
+  rows: T[],
+  parametersPerRow: number,
+): T[][] {
+  if (parametersPerRow < 1) {
+    throw new Error("parametersPerRow must be greater than 0");
+  }
+
+  const maxRowsPerInsert = Math.max(
+    1,
+    Math.floor(POSTGRES_INSERT_PARAMETER_BUDGET / parametersPerRow),
+  );
+  const chunks: T[][] = [];
+
+  for (let index = 0; index < rows.length; index += maxRowsPerInsert) {
+    chunks.push(rows.slice(index, index + maxRowsPerInsert));
+  }
+
+  return chunks;
+}
+
+async function updateBackfillJobStatus(
+  projectGscPropertyId: number,
+  level: GscLevel,
+  values: Partial<typeof syncJobs.$inferInsert>,
+) {
+  await db
+    .update(syncJobs)
+    .set(values)
+    .where(
+      sql`${syncJobs.id} = (
+        select max(${syncJobs.id})
+        from ${syncJobs}
+        where ${syncJobs.projectGscPropertyId} = ${projectGscPropertyId}
+          and ${syncJobs.kind} = ${`gsc-backfill:${level}`}
+      )`,
+    )
+    .execute();
+}
 
 interface GscBackfillJob {
   data: {
@@ -52,6 +94,12 @@ export async function processGscBackfill(job: GscBackfillJob) {
     if (!GSC_LEVELS.has(level)) {
       throw new Error(`Unsupported GSC level: ${level}`);
     }
+
+    await updateBackfillJobStatus(projectGscPropertyId, level, {
+      status: "running",
+      startedAt: new Date(),
+      payload: { level, percentComplete: 0 },
+    });
 
     // Load property and connection
     const property = await db.query.projectGscProperties.findFirst({
@@ -86,6 +134,11 @@ export async function processGscBackfill(job: GscBackfillJob) {
     console.log(
       `[gscBackfill] Fetching ${level} from ${startDateStr} to ${endDateStr}`,
     );
+    await publishProjectEvent(
+      projectId,
+      createProgressEvent(`gsc-backfill ${level}`, 0, 0, level),
+      { projectGscPropertyId },
+    );
 
     // Paginate through results
     let allRows = 0;
@@ -108,211 +161,225 @@ export async function processGscBackfill(job: GscBackfillJob) {
       // Upsert into appropriate hypertable
       switch (level) {
         case "daily":
-          await db
-            .insert(gscDaily)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [gscDaily.projectGscPropertyId, gscDaily.date],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 6)) {
+            await db
+              .insert(gscDaily)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [gscDaily.projectGscPropertyId, gscDaily.date],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
         case "daily_query":
-          await db
-            .insert(gscDailyQuery)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                query: row.keys?.[1] || "",
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [
-                gscDailyQuery.projectGscPropertyId,
-                gscDailyQuery.date,
-                gscDailyQuery.query,
-              ],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 7)) {
+            await db
+              .insert(gscDailyQuery)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  query: row.keys?.[1] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyQuery.projectGscPropertyId,
+                  gscDailyQuery.date,
+                  gscDailyQuery.query,
+                ],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
         case "daily_page":
-          await db
-            .insert(gscDailyPage)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                pageUrl: row.keys?.[1] || "",
-                pageId: null,
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [
-                gscDailyPage.projectGscPropertyId,
-                gscDailyPage.date,
-                gscDailyPage.pageUrl,
-              ],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 8)) {
+            await db
+              .insert(gscDailyPage)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  pageUrl: row.keys?.[1] || "",
+                  pageId: null,
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyPage.projectGscPropertyId,
+                  gscDailyPage.date,
+                  gscDailyPage.pageUrl,
+                ],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
         case "daily_query_page":
-          await db
-            .insert(gscDailyQueryPage)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                query: row.keys?.[1] || "",
-                pageUrl: row.keys?.[2] || "",
-                pageId: null,
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [
-                gscDailyQueryPage.projectGscPropertyId,
-                gscDailyQueryPage.date,
-                gscDailyQueryPage.query,
-                gscDailyQueryPage.pageUrl,
-              ],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 9)) {
+            await db
+              .insert(gscDailyQueryPage)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  query: row.keys?.[1] || "",
+                  pageUrl: row.keys?.[2] || "",
+                  pageId: null,
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyQueryPage.projectGscPropertyId,
+                  gscDailyQueryPage.date,
+                  gscDailyQueryPage.query,
+                  gscDailyQueryPage.pageUrl,
+                ],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
         case "daily_country":
-          await db
-            .insert(gscDailyCountry)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                country: row.keys?.[1] || "",
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [
-                gscDailyCountry.projectGscPropertyId,
-                gscDailyCountry.date,
-                gscDailyCountry.country,
-              ],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 7)) {
+            await db
+              .insert(gscDailyCountry)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  country: row.keys?.[1] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyCountry.projectGscPropertyId,
+                  gscDailyCountry.date,
+                  gscDailyCountry.country,
+                ],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
         case "daily_query_country":
-          await db
-            .insert(gscDailyQueryCountry)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                query: row.keys?.[1] || "",
-                country: row.keys?.[2] || "",
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [
-                gscDailyQueryCountry.projectGscPropertyId,
-                gscDailyQueryCountry.date,
-                gscDailyQueryCountry.query,
-                gscDailyQueryCountry.country,
-              ],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 8)) {
+            await db
+              .insert(gscDailyQueryCountry)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  query: row.keys?.[1] || "",
+                  country: row.keys?.[2] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyQueryCountry.projectGscPropertyId,
+                  gscDailyQueryCountry.date,
+                  gscDailyQueryCountry.query,
+                  gscDailyQueryCountry.country,
+                ],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
         case "daily_page_country":
-          await db
-            .insert(gscDailyPageCountry)
-            .values(
-              rows.map((row) => ({
-                projectGscPropertyId: property.id,
-                date: row.keys?.[0] || "",
-                pageUrl: row.keys?.[1] || "",
-                pageId: null,
-                country: row.keys?.[2] || "",
-                clicks: row.clicks,
-                impressions: row.impressions,
-                ctr: row.ctr,
-                position: row.position,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [
-                gscDailyPageCountry.projectGscPropertyId,
-                gscDailyPageCountry.date,
-                gscDailyPageCountry.pageUrl,
-                gscDailyPageCountry.country,
-              ],
-              set: {
-                clicks: sql.raw(`EXCLUDED.clicks`),
-                impressions: sql.raw(`EXCLUDED.impressions`),
-                ctr: sql.raw(`EXCLUDED.ctr`),
-                position: sql.raw(`EXCLUDED.position`),
-              },
-            })
-            .execute();
+          for (const rowChunk of chunkRowsForInsert(rows, 9)) {
+            await db
+              .insert(gscDailyPageCountry)
+              .values(
+                rowChunk.map((row) => ({
+                  projectGscPropertyId: property.id,
+                  date: row.keys?.[0] || "",
+                  pageUrl: row.keys?.[1] || "",
+                  pageId: null,
+                  country: row.keys?.[2] || "",
+                  clicks: row.clicks,
+                  impressions: row.impressions,
+                  ctr: row.ctr,
+                  position: row.position,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  gscDailyPageCountry.projectGscPropertyId,
+                  gscDailyPageCountry.date,
+                  gscDailyPageCountry.pageUrl,
+                  gscDailyPageCountry.country,
+                ],
+                set: {
+                  clicks: sql.raw(`EXCLUDED.clicks`),
+                  impressions: sql.raw(`EXCLUDED.impressions`),
+                  ctr: sql.raw(`EXCLUDED.ctr`),
+                  position: sql.raw(`EXCLUDED.position`),
+                },
+              })
+              .execute();
+          }
           break;
       }
 
@@ -330,11 +397,18 @@ export async function processGscBackfill(job: GscBackfillJob) {
           remainingRows > 0 ? Math.ceil(remainingRows / rowsPerSecond) : 0;
 
         const progressEvent = createProgressEvent(
-          "gsc-backfill",
+          `gsc-backfill ${level}`,
           percentComplete,
           etaSeconds,
+          level,
         );
-        await publishProjectEvent(projectId, progressEvent);
+        await updateBackfillJobStatus(projectGscPropertyId, level, {
+          status: "running",
+          payload: { level, percentComplete },
+        });
+        await publishProjectEvent(projectId, progressEvent, {
+          projectGscPropertyId,
+        });
         console.log(
           `[gscBackfill] Progress: ${percentComplete.toFixed(1)}% complete, ETA: ${etaSeconds}s`,
         );
@@ -354,7 +428,14 @@ export async function processGscBackfill(job: GscBackfillJob) {
       allRows,
       level,
     );
-    await publishProjectEvent(projectId, completionEvent);
+    await updateBackfillJobStatus(projectGscPropertyId, level, {
+      status: "completed",
+      completedAt: new Date(),
+      payload: { level, percentComplete: 100, totalRowsWritten: allRows },
+    });
+    await publishProjectEvent(projectId, completionEvent, {
+      projectGscPropertyId,
+    });
 
     // Kick off page discovery once page-level data exists after initial backfill.
     if (level === "daily_page") {
@@ -388,7 +469,13 @@ export async function processGscBackfill(job: GscBackfillJob) {
       const errorEvent = createErrorEvent(
         `GSC rate limit exceeded: ${err.message}. Backfill paused.`,
       );
-      await publishProjectEvent(projectId, errorEvent);
+      await updateBackfillJobStatus(projectGscPropertyId, level, {
+        status: "failed",
+        errorMessage: err.message,
+      });
+      await publishProjectEvent(projectId, errorEvent, {
+        projectGscPropertyId,
+      });
 
       // Re-throw with backoff signal
       throw new Error(`RATE_LIMIT: ${err.message}`);
@@ -405,7 +492,13 @@ export async function processGscBackfill(job: GscBackfillJob) {
       const errorEvent = createErrorEvent(
         `GSC error (${err.code}): ${err.message}`,
       );
-      await publishProjectEvent(projectId, errorEvent);
+      await updateBackfillJobStatus(projectGscPropertyId, level, {
+        status: "failed",
+        errorMessage: err.message,
+      });
+      await publishProjectEvent(projectId, errorEvent, {
+        projectGscPropertyId,
+      });
 
       throw err;
     }
@@ -419,7 +512,11 @@ export async function processGscBackfill(job: GscBackfillJob) {
     const errorEvent = createErrorEvent(
       `Backfill failed: ${err?.message || "Unknown error"}`,
     );
-    await publishProjectEvent(projectId, errorEvent);
+    await updateBackfillJobStatus(projectGscPropertyId, level, {
+      status: "failed",
+      errorMessage: err?.message || "Unknown error",
+    });
+    await publishProjectEvent(projectId, errorEvent, { projectGscPropertyId });
 
     throw error;
   }

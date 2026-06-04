@@ -1,9 +1,76 @@
 import { Redis } from "ioredis";
 import type { ProjectEvent } from "#shared/types/events";
+import { db } from "#server/db";
+import { syncEvents } from "#server/db/schema.postgres";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
 });
+
+export type PublishProjectEventOptions = {
+  projectGscPropertyId?: number;
+  syncJobId?: number;
+  persist?: boolean;
+};
+
+function formatEventNumber(value: number) {
+  return new Intl.NumberFormat("de-DE").format(value);
+}
+
+function mapProjectEventToLog(event: ProjectEvent) {
+  if (event.type === "progress") {
+    const task = String(event.metadata.task ?? "Sync");
+    const percent = Math.round(Number(event.metadata.percent_complete ?? 0));
+    return {
+      title: task,
+      detail: `${percent} %`,
+    };
+  }
+
+  if (event.type === "gsc-backfill-complete") {
+    const level = String(event.metadata.level ?? "GSC");
+    const rows = Number(event.metadata.total_rows_written ?? 0);
+    return {
+      title: `Backfill ${level} abgeschlossen`,
+      detail: `${formatEventNumber(rows)} Zeilen`,
+    };
+  }
+
+  if (event.type === "error") {
+    return {
+      title: "Fehler",
+      detail: String(event.metadata.message ?? "Unbekannter Fehler"),
+    };
+  }
+
+  return {
+    title: event.type,
+    detail: event.metadata ? JSON.stringify(event.metadata) : null,
+  };
+}
+
+export async function recordProjectSyncEvent(
+  projectId: number,
+  event: ProjectEvent,
+  options: Omit<PublishProjectEventOptions, "persist"> = {},
+) {
+  const log = mapProjectEventToLog(event);
+  const rows = await db
+    .insert(syncEvents)
+    .values({
+      projectId,
+      projectGscPropertyId: options.projectGscPropertyId,
+      syncJobId: options.syncJobId,
+      type: event.type,
+      title: log.title,
+      detail: log.detail,
+      metadata: event.metadata,
+      createdAt: new Date(event.timestamp),
+    })
+    .returning();
+
+  return rows[0];
+}
 
 /**
  * Publish an event to a project's event stream channel
@@ -12,8 +79,17 @@ const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
 export async function publishProjectEvent(
   projectId: number,
   event: ProjectEvent,
+  options: PublishProjectEventOptions = {},
 ): Promise<void> {
   const channel = `projects:${projectId}:events`;
+  if (options.persist !== false) {
+    try {
+      await recordProjectSyncEvent(projectId, event, options);
+    } catch (err) {
+      console.error(`Failed to persist event for ${channel}:`, err);
+    }
+  }
+
   try {
     await redis.publish(channel, JSON.stringify(event));
   } catch (err) {
@@ -77,6 +153,7 @@ export function createProgressEvent(
   task: string,
   percentComplete: number,
   etaSeconds: number,
+  level?: string,
 ): ProjectEvent {
   return {
     type: "progress",
@@ -85,6 +162,7 @@ export function createProgressEvent(
       task,
       percent_complete: percentComplete,
       eta_seconds: etaSeconds,
+      ...(level ? { level } : {}),
     },
   };
 }

@@ -53,6 +53,16 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
       },
     ],
   },
+  {
+    label: "PROJEKT",
+    items: [
+      {
+        to: localePath(`${projectBase.value}/settings`),
+        label: "Settings",
+        icon: "lucide:settings",
+      },
+    ],
+  },
 ]);
 
 const globalNav = computed(() => [

@@ -9,7 +9,10 @@ const verified = (siteUrl: string) => ({
 
 describe("findMatchingGscSite", () => {
   it("matches an exact url-prefix property by hostname", () => {
-    const sites = [verified("https://other.com/"), verified("https://example.com/")];
+    const sites = [
+      verified("https://other.com/"),
+      verified("https://example.com/"),
+    ];
     expect(findMatchingGscSite(sites, "https://example.com")?.siteUrl).toBe(
       "https://example.com/",
     );
@@ -29,16 +32,41 @@ describe("findMatchingGscSite", () => {
     );
   });
 
-  it("falls back to a parent domain for a subdomain project", () => {
-    const sites = [verified("sc-domain:example.com")];
-    expect(findMatchingGscSite(sites, "https://blog.example.com")?.siteUrl).toBe(
+  it("prefers a matching domain property over a matching url-prefix property", () => {
+    const sites = [
+      verified("https://example.com/"),
+      verified("sc-domain:example.com"),
+    ];
+
+    expect(findMatchingGscSite(sites, "https://example.com")?.siteUrl).toBe(
       "sc-domain:example.com",
     );
   });
 
+  it("falls back to a parent domain for a subdomain project", () => {
+    const sites = [verified("sc-domain:example.com")];
+    expect(
+      findMatchingGscSite(sites, "https://blog.example.com")?.siteUrl,
+    ).toBe("sc-domain:example.com");
+  });
+
+  it("prefers a parent domain property over a parent url-prefix property", () => {
+    const sites = [
+      verified("https://example.com/"),
+      verified("sc-domain:example.com"),
+    ];
+
+    expect(
+      findMatchingGscSite(sites, "https://blog.example.com")?.siteUrl,
+    ).toBe("sc-domain:example.com");
+  });
+
   it("skips unverified sites", () => {
     const sites = [
-      { siteUrl: "https://example.com/", permissionLevel: "siteUnverifiedUser" },
+      {
+        siteUrl: "https://example.com/",
+        permissionLevel: "siteUnverifiedUser",
+      },
     ];
     expect(findMatchingGscSite(sites, "https://example.com")).toBeNull();
   });

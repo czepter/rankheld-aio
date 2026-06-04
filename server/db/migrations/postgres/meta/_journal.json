@@ -57,6 +57,13 @@
       "when": 1748476800000,
       "tag": "0007_sitemap_events",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1780524000000,
+      "tag": "0008_sync_events_single_property",
+      "breakpoints": true
     }
   ]
 }

@@ -11,7 +11,14 @@ const currentProject = computed(() =>
     : null,
 );
 
-const selectedProject = computed(() => currentProject.value ?? projects.value[0]);
+const selectedProject = computed(
+  () => currentProject.value ?? projects.value[0],
+);
+const projectSelectorPath = computed(() =>
+  currentProject.value
+    ? localePath(`/project/${currentProject.value.id}`)
+    : localePath("/dashboard"),
+);
 
 const initials = computed(() => {
   const name = user.value?.name ?? user.value?.email ?? "?";
@@ -43,17 +50,17 @@ const initials = computed(() => {
     <!-- Separator + project selector -->
     <template v-if="selectedProject">
       <span class="w-px h-4.5 bg-border shrink-0" />
-      <button
-        type="button"
+      <NuxtLink
+        :to="projectSelectorPath"
         class="inline-flex h-7 items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 font-mono text-xs text-foreground transition-colors hover:border-primary/50"
       >
         <span>{{ selectedProject.name ?? selectedProject.domain }}</span>
         <Icon
-          name="lucide:chevron-down"
+          name="lucide:arrow-up-right"
           class="size-3 text-muted-foreground"
           aria-hidden="true"
         />
-      </button>
+      </NuxtLink>
     </template>
 
     <!-- Spacer -->
@@ -61,12 +68,12 @@ const initials = computed(() => {
 
     <!-- Right section -->
     <div class="flex items-center gap-2">
-      <NuxtLink :to="localePath('/account')">
-        <button
-          class="size-8 rounded-full bg-card border border-border flex items-center justify-center text-[11px] font-bold text-muted-foreground hover:border-primary hover:text-primary transition-colors"
-        >
-          {{ initials }}
-        </button>
+      <NuxtLink
+        :to="localePath('/account')"
+        class="size-8 rounded-full bg-card border border-border flex items-center justify-center text-[11px] font-bold text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+        aria-label="Account"
+      >
+        {{ initials }}
       </NuxtLink>
     </div>
   </header>

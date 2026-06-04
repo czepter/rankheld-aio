@@ -32,6 +32,11 @@ export async function enqueueGscBackfill(args: {
   }
 }
 
+type GscSiteCandidate = {
+  siteUrl?: string | null;
+  permissionLevel?: string | null;
+};
+
 function hostnameFromUrl(value: string) {
   try {
     return new URL(value).hostname.replace(/^www\./, "").toLowerCase();
@@ -54,8 +59,12 @@ function hostnameFromGscSite(siteUrl: string) {
   return hostnameFromUrl(siteUrl);
 }
 
+function isDomainProperty(siteUrl: string) {
+  return siteUrl.startsWith("sc-domain:");
+}
+
 export function findMatchingGscSite(
-  sites: Array<{ siteUrl?: string | null; permissionLevel?: string | null }>,
+  sites: GscSiteCandidate[],
   rootUrl: string,
 ) {
   const rootHost = hostnameFromUrl(rootUrl);
@@ -65,14 +74,25 @@ export function findMatchingGscSite(
       site.permissionLevel &&
       site.permissionLevel !== "siteUnverifiedUser",
   );
+  const domainSites = verifiedSites.filter((site) =>
+    isDomainProperty(site.siteUrl!),
+  );
+  const urlPrefixSites = verifiedSites.filter(
+    (site) => !isDomainProperty(site.siteUrl!),
+  );
+
+  const findExactMatch = (candidates: GscSiteCandidate[]) =>
+    candidates.find((site) => hostnameFromGscSite(site.siteUrl!) === rootHost);
+  const findParentMatch = (candidates: GscSiteCandidate[]) =>
+    candidates.find((site) =>
+      rootHost.endsWith(hostnameFromGscSite(site.siteUrl!)),
+    );
 
   return (
-    verifiedSites.find(
-      (site) => hostnameFromGscSite(site.siteUrl!) === rootHost,
-    ) ??
-    verifiedSites.find((site) =>
-      rootHost.endsWith(hostnameFromGscSite(site.siteUrl!)),
-    ) ??
+    findExactMatch(domainSites) ??
+    findExactMatch(urlPrefixSites) ??
+    findParentMatch(domainSites) ??
+    findParentMatch(urlPrefixSites) ??
     null
   );
 }

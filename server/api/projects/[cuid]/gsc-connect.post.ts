@@ -12,6 +12,7 @@ import {
   enqueueGscBackfill,
   GSC_BACKFILL_LEVELS,
 } from "~~/server/utils/gsc-sync";
+import { assertProjectHasNoGscAccount } from "#server/utils/project-gsc-sync";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -40,6 +41,7 @@ export default defineEventHandler(async (event) => {
   const project = projectRows[0];
   if (!project)
     throw createError({ statusCode: 404, message: "Project not found" });
+  await assertProjectHasNoGscAccount(project.id);
 
   // Verify GSC connection belongs to this user
   const connectionRows = await db

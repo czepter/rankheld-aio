@@ -12,12 +12,20 @@ export function getOAuthClient() {
   );
 }
 
-export function createOAuthState(projectCuid: string): string {
+export function createOAuthState(
+  projectCuid: string,
+  options: { onboarding?: boolean; returnTo?: "settings-syncs" } = {},
+): string {
   const secret = process.env.OAUTH_STATE_SECRET || "";
   if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
 
   const iat = Date.now();
-  const payload = { projectCuid, iat };
+  const payload = {
+    projectCuid,
+    iat,
+    onboarding: options.onboarding === true,
+    returnTo: options.returnTo,
+  };
   const payloadJson = JSON.stringify(payload);
   const payloadB64 = Buffer.from(payloadJson).toString("base64");
 
@@ -30,7 +38,11 @@ export function createOAuthState(projectCuid: string): string {
   return `${payloadB64}.${signature}`;
 }
 
-export function verifyOAuthState(state: string): { projectCuid: string } {
+export function verifyOAuthState(state: string): {
+  projectCuid: string;
+  onboarding: boolean;
+  returnTo?: "settings-syncs";
+} {
   const secret = process.env.OAUTH_STATE_SECRET || "";
   if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
 
@@ -65,7 +77,12 @@ export function verifyOAuthState(state: string): { projectCuid: string } {
     throw new Error("State token expired");
   }
 
-  return { projectCuid: payload.projectCuid };
+  return {
+    projectCuid: payload.projectCuid,
+    onboarding: payload.onboarding === true,
+    returnTo:
+      payload.returnTo === "settings-syncs" ? "settings-syncs" : undefined,
+  };
 }
 
 export async function encryptToken(token: string): Promise<string> {

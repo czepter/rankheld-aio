@@ -1,10 +1,5 @@
 import { ref, onMounted, onUnmounted, type Ref } from "vue";
-
-interface ProjectEvent {
-  event_type: string;
-  timestamp: number;
-  metadata?: Record<string, unknown>;
-}
+import type { ProjectEvent } from "~~/shared/types/events";
 
 interface UseProjectEventsReturn {
   events: Ref<ProjectEvent[]>;

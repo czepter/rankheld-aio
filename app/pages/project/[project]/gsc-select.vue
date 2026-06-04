@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({
   middleware: "auth",
-  layout: "app",
+  layout: false,
 });
 
 type GscSite = {
@@ -13,12 +13,38 @@ type GscSite = {
 
 const route = useRoute();
 const router = useRouter();
-const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
+const localePath = useLocalePath();
 
 const projectId = route.params.project as string;
 const connectionId = computed(() => Number(route.query.connectionId));
 const isOnboarding = computed(() => route.query.onboarding === "1");
+const returnTo = computed(() =>
+  route.query.returnTo === "settings-syncs" ? "settings-syncs" : "",
+);
+const returnPath = computed(() =>
+  returnTo.value === "settings-syncs"
+    ? localePath(`/project/${projectId}/settings/syncs`)
+    : localePath(`/project/${projectId}`),
+);
+const crumbs = computed(() =>
+  returnTo.value === "settings-syncs"
+    ? [
+        {
+          label: "Project Settings",
+          to: localePath(`/project/${projectId}/settings`),
+        },
+        {
+          label: "Syncs",
+          to: localePath(`/project/${projectId}/settings/syncs`),
+        },
+        { label: "GSC-Property auswählen" },
+      ]
+    : [
+        { label: "Performance", to: localePath(`/project/${projectId}`) },
+        { label: "GSC-Property auswählen" },
+      ],
+);
 
 if (!Number.isInteger(connectionId.value)) {
   throw createError({ statusCode: 400, message: "Missing GSC connection" });
@@ -77,7 +103,7 @@ const connectSelectedProperty = async () => {
         ? "Einrichtung abgeschlossen. Sync wurde gestartet."
         : "GSC-Property verbunden. Sync wurde gestartet.",
     );
-    await router.push(localePath(`/project/${projectId}`));
+    await router.push(returnPath.value);
   } catch (connectError) {
     $toast.error("GSC-Property konnte nicht verbunden werden", {
       description:
@@ -92,107 +118,43 @@ const connectSelectedProperty = async () => {
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="GSC-Property auswählen" />
-
-    <section class="prototype-content max-w-3xl space-y-4">
-      <div class="prototype-card p-5">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <h1 class="text-base font-semibold text-foreground">
-              Search Console Property
-            </h1>
-            <p class="mt-1 text-sm text-muted-foreground">
-              Wähle die Property, die mit diesem Projekt synchronisiert werden
-              soll.
-            </p>
-          </div>
-          <NuxtLink
-            :to="localePath(`/project/${projectId}`)"
-            class="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Abbrechen
-          </NuxtLink>
-        </div>
-
-        <div v-if="pending" class="py-8 text-sm text-muted-foreground">
-          Properties werden geladen...
-        </div>
-
-        <div v-else-if="error" class="py-8 text-sm text-destructive">
-          Properties konnten nicht geladen werden.
-        </div>
-
-        <div
-          v-else-if="!verifiedSites.length"
-          class="py-8 text-sm text-muted-foreground"
-        >
-          In diesem Google-Konto wurden keine verifizierten Search Console
-          Properties gefunden.
-        </div>
-
-        <form
-          v-else
-          class="space-y-5"
-          @submit.prevent="connectSelectedProperty"
-        >
-          <div class="space-y-2">
-            <label class="text-xs font-medium uppercase text-muted-foreground">
-              Property
-            </label>
-            <div class="space-y-2">
-              <label
-                v-for="site in verifiedSites"
-                :key="site.siteUrl"
-                class="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-border bg-secondary/40 px-3 py-3 transition-colors hover:bg-secondary"
-                :class="
-                  selectedSiteUrl === site.siteUrl
-                    ? 'border-primary bg-primary/10'
-                    : ''
-                "
-              >
-                <span class="min-w-0">
-                  <span
-                    class="block truncate font-mono text-sm text-foreground"
-                  >
-                    {{ site.siteUrl }}
-                  </span>
-                  <span class="mt-1 block text-xs text-muted-foreground">
-                    {{ site.propertyType }} · {{ site.permissionLevel }}
-                  </span>
-                </span>
-                <input
-                  v-model="selectedSiteUrl"
-                  type="radio"
-                  name="siteUrl"
-                  :value="site.siteUrl"
-                  class="size-4 accent-primary"
-                />
-              </label>
-            </div>
-          </div>
-
-          <div class="max-w-40 space-y-2">
-            <label
-              for="backfill-months"
-              class="text-xs font-medium uppercase text-muted-foreground"
-            >
-              Backfill Monate
-            </label>
-            <Input
-              id="backfill-months"
-              v-model.number="backfillMonths"
-              type="number"
-              min="1"
-              max="16"
-            />
-          </div>
-
-          <div class="flex justify-end">
-            <Button type="submit" :loading="loading"> Sync starten </Button>
-          </div>
-        </form>
-      </div>
-    </section>
+  <AppGscPropertySelectOnboarding
+    v-if="isOnboarding"
+    v-model:backfill-months="backfillMonths"
+    v-model:selected-site-url="selectedSiteUrl"
+    :error="error"
+    :loading="loading"
+    :pending="pending"
+    :return-path="returnPath"
+    :verified-sites="verifiedSites"
+    @submit="connectSelectedProperty"
+  />
+  <div
+    v-else
+    class="grid min-h-screen overflow-x-hidden"
+    style="
+      grid-template-columns: 240px minmax(0, 1fr);
+      grid-template-rows: 56px minmax(0, 1fr);
+      grid-template-areas: &quot;topbar topbar&quot; &quot;sidebar main&quot;;
+    "
+  >
+    <AppTopbar style="grid-area: topbar" />
+    <AppSidebar style="grid-area: sidebar" />
+    <main
+      style="grid-area: main"
+      class="min-h-[calc(100vh-56px)] min-w-0 overflow-x-hidden overflow-y-auto bg-background"
+    >
+      <AppGscPropertySelectApp
+        v-model:backfill-months="backfillMonths"
+        v-model:selected-site-url="selectedSiteUrl"
+        :crumbs="crumbs"
+        :error="error"
+        :loading="loading"
+        :pending="pending"
+        :return-path="returnPath"
+        :verified-sites="verifiedSites"
+        @submit="connectSelectedProperty"
+      />
+    </main>
   </div>
 </template>

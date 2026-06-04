@@ -5,6 +5,7 @@ import { db } from "#server/db";
 import { projects } from "#server/db/schema.postgres";
 import { auth } from "#server/utils/auth";
 import { createOAuthState, getOAuthClient } from "#server/utils/gsc-oauth";
+import { assertProjectHasNoGscAccount } from "#server/utils/project-gsc-sync";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -12,10 +13,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401 });
   }
 
-  const { projectCuid } = getQuery(event);
+  const { projectCuid, onboarding, returnTo } = getQuery(event);
   if (typeof projectCuid !== "string" || !projectCuid) {
     throw createError({ statusCode: 400, message: "projectCuid is required" });
   }
+  const isOnboarding = onboarding === "1";
+  const safeReturnTo =
+    returnTo === "settings-syncs" ? "settings-syncs" : undefined;
 
   const projectRows = await db
     .select()
@@ -28,9 +32,13 @@ export default defineEventHandler(async (event) => {
   if (!projectRows[0]) {
     throw createError({ statusCode: 404, message: "Project not found" });
   }
+  await assertProjectHasNoGscAccount(projectRows[0].id);
 
   const client = getOAuthClient();
-  const state = createOAuthState(projectCuid);
+  const state = createOAuthState(projectCuid, {
+    onboarding: isOnboarding,
+    returnTo: safeReturnTo,
+  });
   const url = client.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",

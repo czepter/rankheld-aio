@@ -47,6 +47,7 @@ export interface ProgressEvent {
     task: string;
     percent_complete: number;
     eta_seconds: number;
+    level?: string;
   };
 }
 

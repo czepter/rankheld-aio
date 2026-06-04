@@ -53,7 +53,7 @@ const connectGsc = () => {
   // best-fit property is preselected.
   window.location.href = `/api/gsc/oauth-start?projectCuid=${encodeURIComponent(
     projectCuid.value,
-  )}`;
+  )}&onboarding=1`;
 };
 </script>
 

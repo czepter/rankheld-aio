@@ -1,4 +1,9 @@
-import { defineEventHandler, getRouterParams, setHeader } from "h3";
+import {
+  createError,
+  createEventStream,
+  defineEventHandler,
+  getRouterParams,
+} from "h3";
 import { db } from "#server/db";
 import { projects } from "#server/db/schema.postgres";
 import { eq, and } from "drizzle-orm";
@@ -44,17 +49,11 @@ export default defineEventHandler(async (event) => {
 
   const project = projectRows[0];
 
-  setHeader(event, "Content-Type", "text/event-stream");
-  setHeader(event, "Cache-Control", "no-cache");
-  setHeader(event, "Connection", "keep-alive");
-  setHeader(event, "X-Accel-Buffering", "no");
-
-  const pubsub = redis.duplicate();
+  const eventStream = createEventStream(event);
+  const pubsub = redis.duplicate({
+    enableReadyCheck: false,
+  });
   const channel = `projects:${project!.id}:events`;
-
-  // Record SSE connection
-  await recordSseConnection(project!.id);
-  logSseEvent("connect", project!.id, { userId: session.user!.id });
 
   let isConnected = true;
   const idleTimeout = 5 * 60 * 1000; // 5 minutes
@@ -63,24 +62,20 @@ export default defineEventHandler(async (event) => {
   const resetIdleTimer = () => {
     if (timeoutHandle) clearTimeout(timeoutHandle);
     timeoutHandle = setTimeout(() => {
-      isConnected = false;
-      pubsub.disconnect();
+      void eventStream.close();
     }, idleTimeout);
   };
 
   const sendEvent = (eventData: ProjectEvent) => {
     if (!isConnected) return;
 
-    try {
-      event.node.res.write(`data: ${JSON.stringify(eventData)}\n\n`);
-      resetIdleTimer();
-    } catch {
-      isConnected = false;
-      pubsub.disconnect();
-    }
+    void eventStream.push({ data: JSON.stringify(eventData) });
+    resetIdleTimer();
   };
 
   const handleClose = async () => {
+    if (!isConnected) return;
+
     isConnected = false;
     if (timeoutHandle) clearTimeout(timeoutHandle);
     pubsub.disconnect();
@@ -89,16 +84,29 @@ export default defineEventHandler(async (event) => {
     logSseEvent("disconnect", project!.id, { userId: session.user!.id });
   };
 
-  event.node.res.on("close", handleClose);
-  event.node.res.on("error", handleClose);
+  eventStream.onClosed(handleClose);
 
   resetIdleTimer();
 
-  await pubsub.subscribe(channel, (err) => {
-    if (err) {
-      console.error(`Failed to subscribe to ${channel}:`, err);
-    }
-  });
+  try {
+    await pubsub.subscribe(channel, (err) => {
+      if (err) {
+        console.error(`Failed to subscribe to ${channel}:`, err);
+        void eventStream.close();
+      }
+    });
+  } catch (err) {
+    pubsub.disconnect();
+    console.error(`Failed to subscribe to ${channel}:`, err);
+    throw createError({
+      statusCode: 503,
+      statusMessage: "Event stream unavailable",
+    });
+  }
+
+  // Record SSE connection
+  await recordSseConnection(project!.id);
+  logSseEvent("connect", project!.id, { userId: session.user!.id });
 
   pubsub.on("message", (subscribedChannel, message) => {
     if (subscribedChannel === channel && isConnected) {
@@ -113,8 +121,12 @@ export default defineEventHandler(async (event) => {
 
   pubsub.on("error", (err) => {
     console.error(`Redis pub/sub error on ${channel}:`, err);
-    handleClose();
+    void eventStream.close();
   });
 
-  return { success: true, endpoint_created: true, redis_pubsub: true };
+  queueMicrotask(() => {
+    void eventStream.push({ event: "connected", data: "{}" });
+  });
+
+  return eventStream.send();
 });
