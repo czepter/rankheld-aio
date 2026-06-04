@@ -1,0 +1,1080 @@
+{
+  "config": {
+    "baseUrl": "http://localhost:10000",
+    "maxPages": 40,
+    "includeExternal": false,
+    "outputDir": "/Users/christian/www/rankheld/rankheld-aio/screenshots/audit-2026-06-03T10-39-30"
+  },
+  "startedAt": "2026-06-03T10:39:30.124Z",
+  "login": {
+    "finalUrl": "http://localhost:10000/dashboard",
+    "ok": true,
+    "credentialsInUrl": false,
+    "title": "Loading http://localhost:10000/dashboard"
+  },
+  "pages": [
+    {
+      "url": "http://localhost:10000/dashboard",
+      "loadedUrl": "http://localhost:10000/dashboard",
+      "status": 200,
+      "title": "Dashboard | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://localhost:10000/account",
+      "loadedUrl": "http://localhost:10000/account",
+      "status": 200,
+      "title": "Konto | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://localhost:10000/admin",
+      "loadedUrl": "http://localhost:10000/admin",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:10000/login",
+      "loadedUrl": "http://localhost:10000/login",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:10000/register",
+      "loadedUrl": "http://localhost:10000/register",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:10000/forgot-password",
+      "loadedUrl": "http://localhost:10000/forgot-password",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770",
+      "loadedUrl": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    }
+  ],
+  "links": [
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "Search Console",
+      "href": "http://localhost:10000/dashboard",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "CH",
+      "href": "http://localhost:10000/account",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "Properties",
+      "href": "http://localhost:10000/dashboard",
+      "selector": "[data-audit-id=\"audit-4\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "Settings",
+      "href": "http://localhost:10000/account",
+      "selector": "[data-audit-id=\"audit-5\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "Öffnen",
+      "href": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770",
+      "selector": "[data-audit-id=\"audit-7\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Search Console",
+      "href": "http://localhost:10000/dashboard",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "CH",
+      "href": "http://localhost:10000/account",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Properties",
+      "href": "http://localhost:10000/dashboard",
+      "selector": "[data-audit-id=\"audit-4\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Settings",
+      "href": "http://localhost:10000/account",
+      "selector": "[data-audit-id=\"audit-5\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:10000/account",
+      "httpStatus": 200,
+      "errorLike": false
+    }
+  ],
+  "buttons": [
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "50mm freunde",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://localhost:10000/dashboard",
+        "url": "http://localhost:10000/dashboard",
+        "bodyHash": 2005870283,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://localhost:10000/dashboard",
+        "url": "http://localhost:10000/dashboard",
+        "bodyHash": 2005870283,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 0,
+      "screenshot": "screenshots/audit-2026-06-03T10-39-30/button-50mm-freunde-1.png"
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "text": "Property hinzufügen",
+      "selector": "[data-audit-id=\"audit-6\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://localhost:10000/dashboard",
+        "url": "http://localhost:10000/dashboard",
+        "bodyHash": 2005870283,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://localhost:10000/dashboard",
+        "url": "http://localhost:10000/dashboard",
+        "bodyHash": 1924604001,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 3,
+      "screenshot": "screenshots/audit-2026-06-03T10-39-30/button-Property-hinzuf-gen-2.png"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "50mm freunde",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://localhost:10000/login?redirect=/account",
+        "url": "http://localhost:10000/login?redirect=/account",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://localhost:10000/login?redirect=/account",
+        "url": "http://localhost:10000/login?redirect=/account",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 1,
+      "screenshot": "screenshots/audit-2026-06-03T10-39-30/button-50mm-freunde-3.png"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Abmelden",
+      "selector": "[data-audit-id=\"audit-6\"]",
+      "status": "missing-on-reload"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Änderungen speichern",
+      "selector": "[data-audit-id=\"audit-7\"]",
+      "status": "missing-on-reload"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Bestätigung senden",
+      "selector": "[data-audit-id=\"audit-8\"]",
+      "status": "missing-on-reload"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-9\"]",
+      "status": "missing-on-reload"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-10\"]",
+      "status": "missing-on-reload"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-11\"]",
+      "status": "missing-on-reload"
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "text": "Passwort aktualisieren",
+      "selector": "[data-audit-id=\"audit-12\"]",
+      "status": "missing-on-reload"
+    }
+  ],
+  "graphics": [
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "page": "http://localhost:10000/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:10000/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    }
+  ],
+  "console": [
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://localhost:10000/login"
+    },
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://localhost:10000/login"
+    },
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "/dashboard",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "link:/dashboard",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:298:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:425:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:497:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:572:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/dashboard",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:298:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:425:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:497:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:572:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%cssr:warn%c [Vue Router warn]: No match found for location with path \"/api/gsc/oauth-start?projectCuid=ixl917hwg11o0ap0a1ga3770\" \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n      \n  at warn$1 (node_modules/.pnpm/vue-router@5.0.7_@vue+compiler-sfc@3.5.34_pinia@3.0.4_typescript@6.0.3_vue@3.5.34_typescript@_ogipctt7iz4qtkjqohvj2h6gli/node_modules/vue-router/dist/devtools-BuSwVM2w.js)\n  at Object.resolve (node_modules/.pnpm/vue-router@5.0.7_@vue+compiler-sfc@3.5.34_pinia@3.0.4_typescript@6.0.3_vue@3.5.34_typescript@_ogipctt7iz4qtkjqohvj2h6gli/node_modules/vue-router/dist/vue-router.js)\n  at ComputedRefImpl.fn (node_modules/.pnpm/vue-router@5.0.7_@vue+compiler-sfc@3.5.34_pinia@3.0.4_typescript@6.0.3_vue@3.5.34_typescript@_ogipctt7iz4qtkjqohvj2h6gli/node_modules/vue-router/dist/vue-router.js)\n",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:289:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:497:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:497:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:501:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:501:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:505:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:505:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "[Vue Router warn]: No match found for location with path \"/api/gsc/oauth-start?projectCuid=ixl917hwg11o0ap0a1ga3770\"",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "[Vue Router warn]: No match found for location with path \"/api/gsc/oauth-start?projectCuid=ixl917hwg11o0ap0a1ga3770\"",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "button:Property hinzufügen",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "button:Property hinzufügen",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Input at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/input/Input.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "button:Property hinzufügen",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Input at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/input/Input.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "button:Property hinzufügen",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Button at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/button/Button.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:298:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:425:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:497:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:572:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/dashboard",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:298:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:425:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:497:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:572:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/dashboard",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:290:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/dashboard"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:298:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:425:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:497:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:572:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-permitted-content at inline:298:17 - <button> element is not permitted as a descendant of <a> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:425:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:497:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:572:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "[Vue warn]: Hydration node mismatch:\n- rendered on server: JSHandle@node  \n- expected on client: Symbol(v-fgt) \n  at <Auth ref=Ref< undefined > > \n  at <AsyncComponentWrapper ref=Ref< undefined > > \n  at <LayoutLoader key=\"auth\" layoutProps= {ref: RefImpl} name=\"auth\" > \n  at <NuxtLayoutProvider layoutProps= {ref: RefImpl} key=\"auth\" name=\"auth\"  ... > \n  at <NuxtLayout > \n  at <Body > \n  at <Html lang=\"de-DE\" dir=\"ltr\" > \n  at <App key=4 > \n  at <NuxtRoot>",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "error",
+      "text": "Hydration completed but contains mismatches.",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "[Vue warn]: Hydration children mismatch on JSHandle@node \nServer rendered element contains more child nodes than client vdom. \n  at <Auth ref=Ref< undefined > > \n  at <AsyncComponentWrapper ref=Ref< undefined > > \n  at <LayoutLoader key=\"auth\" layoutProps= {ref: RefImpl} name=\"auth\" > \n  at <NuxtLayoutProvider layoutProps= {ref: RefImpl} key=\"auth\" name=\"auth\"  ... > \n  at <NuxtLayout > \n  at <Body > \n  at <Html lang=\"de-DE\" dir=\"ltr\" > \n  at <App key=4 > \n  at <NuxtRoot>",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "[Vue warn]: Hydration class mismatch on JSHandle@node \n  - rendered on server: class=\"min-h-screen grid\"\n  - expected on client: class=\"min-h-dvh flex flex-col items-center justify-center px-6 bg-background\"\n  Note: this mismatch is check-only. The DOM will not be rectified in production due to performance overhead.\n  You should fix the source of the mismatch. \n  at <Auth ref=Ref< undefined > > \n  at <AsyncComponentWrapper ref=Ref< undefined > > \n  at <LayoutLoader key=\"auth\" layoutProps= {ref: RefImpl} name=\"auth\" > \n  at <NuxtLayoutProvider layoutProps= {ref: RefImpl} key=\"auth\" name=\"auth\"  ... > \n  at <NuxtLayout > \n  at <Body > \n  at <Html lang=\"de-DE\" dir=\"ltr\" > \n  at <App key=4 > \n  at <NuxtRoot>",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component undefined at /Users/christian/www/rankheld/rankheld-aio/app/layouts/auth.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Label at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/label/Label.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldLabel at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldLabel.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Input at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/input/Input.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Field at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/Field.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Label at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/label/Label.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldLabel at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldLabel.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Button at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/button/Button.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Input at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/input/Input.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Field at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/Field.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component Button at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/button/Button.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component login at /Users/christian/www/rankheld/rankheld-aio/app/pages/login.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 400 (Invalid payload)",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:50mm freunde",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/login?redirect=/account"
+    },
+    {
+      "label": "button:Abmelden",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Abmelden",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Änderungen speichern",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Änderungen speichern",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Bestätigung senden",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Bestätigung senden",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Passwort aktualisieren",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Passwort aktualisieren",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "/admin",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/admin"
+    },
+    {
+      "label": "/admin",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/admin"
+    },
+    {
+      "label": "/login",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/login"
+    },
+    {
+      "label": "/login",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/login"
+    },
+    {
+      "label": "/register",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/register"
+    },
+    {
+      "label": "/register",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/register"
+    },
+    {
+      "label": "/forgot-password",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/forgot-password"
+    },
+    {
+      "label": "/forgot-password",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/forgot-password"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    }
+  ],
+  "responses": [
+    {
+      "label": "button:50mm freunde",
+      "status": 429,
+      "url": "http://localhost:10000/api/auth/get-session"
+    },
+    {
+      "label": "button:50mm freunde",
+      "status": 429,
+      "url": "http://localhost:10000/api/auth/get-session"
+    },
+    {
+      "label": "button:50mm freunde",
+      "status": 400,
+      "url": "http://localhost:10000/__nuxt_hints/hydration"
+    },
+    {
+      "label": "button:50mm freunde",
+      "status": 429,
+      "url": "http://localhost:10000/api/_nuxt_icon/lucide.json?icons=eye-closed"
+    },
+    {
+      "label": "button:Abmelden",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Änderungen speichern",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Bestätigung senden",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Toggle",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "button:Passwort aktualisieren",
+      "status": 429,
+      "url": "http://localhost:10000/account"
+    },
+    {
+      "label": "/admin",
+      "status": 429,
+      "url": "http://localhost:10000/admin"
+    },
+    {
+      "label": "/login",
+      "status": 429,
+      "url": "http://localhost:10000/login"
+    },
+    {
+      "label": "/register",
+      "status": 429,
+      "url": "http://localhost:10000/register"
+    },
+    {
+      "label": "/forgot-password",
+      "status": 429,
+      "url": "http://localhost:10000/forgot-password"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "status": 429,
+      "url": "http://localhost:10000/project/ixl917hwg11o0ap0a1ga3770"
+    }
+  ],
+  "errors": [
+    {
+      "label": "button:50mm freunde",
+      "type": "pageerror",
+      "text": "[POST] \"http://localhost:10000/__nuxt_hints/hydration\": 400 Invalid payload",
+      "url": "http://localhost:10000/login?redirect=/account"
+    }
+  ],
+  "security": [],
+  "screenshots": [
+    "screenshots/audit-2026-06-03T10-39-30/00-after-login.png",
+    "screenshots/audit-2026-06-03T10-39-30/01--dashboard.png",
+    "screenshots/audit-2026-06-03T10-39-30/button-50mm-freunde-1.png",
+    "screenshots/audit-2026-06-03T10-39-30/button-Property-hinzuf-gen-2.png",
+    "screenshots/audit-2026-06-03T10-39-30/02--account.png",
+    "screenshots/audit-2026-06-03T10-39-30/button-50mm-freunde-3.png",
+    "screenshots/audit-2026-06-03T10-39-30/03--admin.png",
+    "screenshots/audit-2026-06-03T10-39-30/04--login.png",
+    "screenshots/audit-2026-06-03T10-39-30/05--register.png",
+    "screenshots/audit-2026-06-03T10-39-30/06--forgot-password.png",
+    "screenshots/audit-2026-06-03T10-39-30/07--project-ixl917hwg11o0ap0a1ga3770.png"
+  ],
+  "skipped": [],
+  "finishedAt": "2026-06-03T10:40:08.687Z",
+  "summary": {
+    "pagesVisited": 7,
+    "linksChecked": 9,
+    "buttonsChecked": 10,
+    "screenshots": 11,
+    "loginOk": true,
+    "securityFindings": 0,
+    "brokenLinks": 0,
+    "deadButtons": 7,
+    "brokenGraphics": 0,
+    "consoleWarningsOrErrors": 93,
+    "failedResponses": 16,
+    "pageErrors": 1
+  }
+}

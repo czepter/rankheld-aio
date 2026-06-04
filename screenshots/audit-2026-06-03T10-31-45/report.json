@@ -1,0 +1,874 @@
+{
+  "config": {
+    "baseUrl": "http://127.0.0.1:9999",
+    "maxPages": 40,
+    "includeExternal": false,
+    "outputDir": "/Users/christian/www/rankheld/rankheld-aio/screenshots/audit-2026-06-03T10-31-45"
+  },
+  "startedAt": "2026-06-03T10:31:45.895Z",
+  "login": {
+    "finalUrl": "http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>",
+    "ok": false,
+    "credentialsInUrl": true,
+    "title": "Anmelden | Nuxt 4 + Shadcn Boilerplate"
+  },
+  "pages": [
+    {
+      "url": "http://127.0.0.1:9999/dashboard",
+      "loadedUrl": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "status": 200,
+      "title": "Anmelden | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://127.0.0.1:9999/account",
+      "loadedUrl": "http://127.0.0.1:9999/login?redirect=/account",
+      "status": 200,
+      "title": "Anmelden | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://127.0.0.1:9999/admin",
+      "loadedUrl": "http://127.0.0.1:9999/login?redirect=/admin",
+      "status": 200,
+      "title": "Anmelden | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://127.0.0.1:9999/login",
+      "loadedUrl": "http://127.0.0.1:9999/login",
+      "status": 200,
+      "title": "Anmelden | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://127.0.0.1:9999/register",
+      "loadedUrl": "http://127.0.0.1:9999/register",
+      "status": 200,
+      "title": "Konto erstellen | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://127.0.0.1:9999/forgot-password",
+      "loadedUrl": "http://127.0.0.1:9999/forgot-password",
+      "status": 200,
+      "title": "Passwort vergessen | Nuxt 4 + Shadcn Boilerplate"
+    }
+  ],
+  "links": [
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "text": "Passwort vergessen?",
+      "href": "http://127.0.0.1:9999/forgot-password",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/forgot-password",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "text": "Konto erstellen →",
+      "href": "http://127.0.0.1:9999/register",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/register",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "text": "Passwort vergessen?",
+      "href": "http://127.0.0.1:9999/forgot-password",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/forgot-password",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "text": "Konto erstellen →",
+      "href": "http://127.0.0.1:9999/register",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/register",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "text": "Passwort vergessen?",
+      "href": "http://127.0.0.1:9999/forgot-password",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/forgot-password",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "text": "Konto erstellen →",
+      "href": "http://127.0.0.1:9999/register",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/register",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "text": "Passwort vergessen?",
+      "href": "http://127.0.0.1:9999/forgot-password",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/forgot-password",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "text": "Konto erstellen →",
+      "href": "http://127.0.0.1:9999/register",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/register",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/register",
+      "text": "Anmelden →",
+      "href": "http://127.0.0.1:9999/login",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/login",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://127.0.0.1:9999/forgot-password",
+      "text": "← Zurück zur Anmeldung",
+      "href": "http://127.0.0.1:9999/login",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://127.0.0.1:9999/login",
+      "httpStatus": 200,
+      "errorLike": false
+    }
+  ],
+  "buttons": [
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "url": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "url": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 2,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Toggle-1.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "text": "Anmelden",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "url": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "url": "http://127.0.0.1:9999/login?redirect=/dashboard",
+        "bodyHash": 359020068,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 4,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-2.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/account",
+        "url": "http://127.0.0.1:9999/login?redirect=/account",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/account",
+        "url": "http://127.0.0.1:9999/login?redirect=/account",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 2,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Toggle-3.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "text": "Anmelden",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/account",
+        "url": "http://127.0.0.1:9999/login?redirect=/account",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/account",
+        "url": "http://127.0.0.1:9999/login?redirect=/account",
+        "bodyHash": 359020068,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 4,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-4.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/admin",
+        "url": "http://127.0.0.1:9999/login?redirect=/admin",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/admin",
+        "url": "http://127.0.0.1:9999/login?redirect=/admin",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 2,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Toggle-5.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "text": "Anmelden",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/admin",
+        "url": "http://127.0.0.1:9999/login?redirect=/admin",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login?redirect=/admin",
+        "url": "http://127.0.0.1:9999/login?redirect=/admin",
+        "bodyHash": 359020068,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 4,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-6.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login",
+        "url": "http://127.0.0.1:9999/login",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login",
+        "url": "http://127.0.0.1:9999/login",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 2,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Toggle-7.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "text": "Anmelden",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/login",
+        "url": "http://127.0.0.1:9999/login",
+        "bodyHash": 1493639452,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/login",
+        "url": "http://127.0.0.1:9999/login",
+        "bodyHash": 359020068,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 4,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-8.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/register",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/register",
+        "url": "http://127.0.0.1:9999/register",
+        "bodyHash": 3301642025,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/register",
+        "url": "http://127.0.0.1:9999/register",
+        "bodyHash": 3301642025,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 2,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Toggle-9.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/register",
+      "text": "Konto erstellen",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/register",
+        "url": "http://127.0.0.1:9999/register",
+        "bodyHash": 3301642025,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/register",
+        "url": "http://127.0.0.1:9999/register",
+        "bodyHash": 3600850141,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 4,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Konto-erstellen-10.png"
+    },
+    {
+      "page": "http://127.0.0.1:9999/forgot-password",
+      "text": "Link senden",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://127.0.0.1:9999/forgot-password",
+        "url": "http://127.0.0.1:9999/forgot-password",
+        "bodyHash": 173941763,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://127.0.0.1:9999/forgot-password",
+        "url": "http://127.0.0.1:9999/forgot-password",
+        "bodyHash": 3916974786,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 3,
+      "screenshot": "screenshots/audit-2026-06-03T10-31-45/button-Link-senden-11.png"
+    }
+  ],
+  "graphics": [
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login?redirect=/admin",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/login",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://127.0.0.1:9999/register",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/register",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/register",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://127.0.0.1:9999/forgot-password",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://127.0.0.1:9999/forgot-password",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    }
+  ],
+  "console": [
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>"
+    },
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>"
+    },
+    {
+      "label": "/dashboard",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "/dashboard",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/dashboard"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/account"
+    },
+    {
+      "label": "/admin",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "/admin",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login?redirect=/admin"
+    },
+    {
+      "label": "/login",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "/login",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "button:Anmelden",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://127.0.0.1:9999/login"
+    },
+    {
+      "label": "/register",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "/register",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Konto erstellen</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Nach der Registrierung senden wir dir eine Bestätigungs-E-Mail.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <label for=\"register-password\" data-slot=\"field-label\" class=\"items-center text-sm...\"> <input type=\"password\" data-slot=\"input\" id=\"register-password\" autocomplete=\"new-password\" aria-invalid=\"false\" placeholder=\"Wähle ein starkes Pa...\" name=\"password\" class=\"file:text-foreground...\"> <p data-slot=\"field-description\" class=\"text-muted-foreground text-sm leading-normal font-normal group-has-data-[orientation=horizontal]/field:text-balance last:mt-0 nth-last-2:-mt-1 [[data-variant=legend]+&]:-mt-1.5 [&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/login\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Anmelden → </a></p>",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Konto erstellen</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Nach der Registrierung senden wir dir eine Bestätigungs-E-Mail.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <label for=\"register-password\" data-slot=\"field-label\" class=\"items-center text-sm...\"> <input type=\"password\" data-slot=\"input\" id=\"register-password\" autocomplete=\"new-password\" aria-invalid=\"false\" placeholder=\"Wähle ein starkes Pa...\" name=\"password\" class=\"file:text-foreground...\"> <p data-slot=\"field-description\" class=\"text-muted-foreground text-sm leading-normal font-normal group-has-data-[orientation=horizontal]/field:text-balance last:mt-0 nth-last-2:-mt-1 [[data-variant=legend]+&]:-mt-1.5 [&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/login\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Anmelden → </a></p>",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "button:Konto erstellen",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "button:Konto erstellen",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "button:Konto erstellen",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "button:Konto erstellen",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Konto erstellen</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Nach der Registrierung senden wir dir eine Bestätigungs-E-Mail.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <label for=\"register-password\" data-slot=\"field-label\" class=\"items-center text-sm...\"> <input type=\"password\" data-slot=\"input\" id=\"register-password\" autocomplete=\"new-password\" aria-invalid=\"false\" placeholder=\"Wähle ein starkes Pa...\" name=\"password\" class=\"file:text-foreground...\"> <p data-slot=\"field-description\" class=\"text-muted-foreground text-sm leading-normal font-normal group-has-data-[orientation=horizontal]/field:text-balance last:mt-0 nth-last-2:-mt-1 [[data-variant=legend]+&]:-mt-1.5 [&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/login\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Anmelden → </a></p>",
+      "url": "http://127.0.0.1:9999/register"
+    },
+    {
+      "label": "/forgot-password",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/forgot-password"
+    },
+    {
+      "label": "/forgot-password",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\">rankheld</span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Passwort vergessen?</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zurücksetzen.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\"><a href=\"/login\" class=\"text-foreground font-medium hover:text-primary transition-colors\"> ← Zurück zur Anmeldung</a></p>",
+      "url": "http://127.0.0.1:9999/forgot-password"
+    },
+    {
+      "label": "button:Link senden",
+      "type": "warning",
+      "text": "%chints:hydration:warn%c [hydration] Component FieldError at /Users/christian/www/rankheld/rankheld-aio/app/components/ui/field/FieldError.vue seems to have different html pre and post-hydration. Please make sure you don't have any hydration issue. \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://127.0.0.1:9999/forgot-password"
+    },
+    {
+      "label": "button:Link senden",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://127.0.0.1:9999/forgot-password"
+    },
+    {
+      "label": "button:Link senden",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\">rankheld</span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Passwort vergessen?</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Gib deine E-Mail-Adresse ein und wir senden dir einen Link zum Zurücksetzen.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\"><a href=\"/login\" class=\"text-foreground font-medium hover:text-primary transition-colors\"> ← Zurück zur Anmeldung</a></p>",
+      "url": "http://127.0.0.1:9999/forgot-password"
+    }
+  ],
+  "errors": [],
+  "security": [
+    {
+      "kind": "credentials-in-url",
+      "page": "http://127.0.0.1:9999/login?email=<redacted>&password=<redacted>",
+      "detail": "Login form submission exposed credential fields in the URL query string."
+    }
+  ],
+  "screenshots": [
+    "screenshots/audit-2026-06-03T10-31-45/00-after-login.png",
+    "screenshots/audit-2026-06-03T10-31-45/01--login-redirect-dashboard.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Toggle-1.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-2.png",
+    "screenshots/audit-2026-06-03T10-31-45/02--login-redirect-account.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Toggle-3.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-4.png",
+    "screenshots/audit-2026-06-03T10-31-45/03--login-redirect-admin.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Toggle-5.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-6.png",
+    "screenshots/audit-2026-06-03T10-31-45/04--login.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Toggle-7.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Anmelden-8.png",
+    "screenshots/audit-2026-06-03T10-31-45/05--register.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Toggle-9.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Konto-erstellen-10.png",
+    "screenshots/audit-2026-06-03T10-31-45/06--forgot-password.png",
+    "screenshots/audit-2026-06-03T10-31-45/button-Link-senden-11.png"
+  ],
+  "skipped": [],
+  "finishedAt": "2026-06-03T10:32:21.439Z",
+  "summary": {
+    "pagesVisited": 6,
+    "linksChecked": 10,
+    "buttonsChecked": 11,
+    "screenshots": 18,
+    "loginOk": false,
+    "securityFindings": 1,
+    "brokenLinks": 0,
+    "deadButtons": 0,
+    "brokenGraphics": 0,
+    "consoleWarningsOrErrors": 47,
+    "pageErrors": 0
+  }
+}

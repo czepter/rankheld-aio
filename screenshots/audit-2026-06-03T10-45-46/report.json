@@ -1,0 +1,55 @@
+{
+  "config": {
+    "baseUrl": "http://localhost:9999",
+    "maxPages": 40,
+    "includeExternal": false,
+    "outputDir": "/Users/christian/www/rankheld/rankheld-aio/screenshots/audit-2026-06-03T10-45-46"
+  },
+  "startedAt": "2026-06-03T10:45:46.221Z",
+  "login": null,
+  "pages": [],
+  "links": [],
+  "buttons": [],
+  "graphics": [],
+  "console": [
+    {
+      "label": "login",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/login"
+    },
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/login"
+    }
+  ],
+  "responses": [
+    {
+      "label": "login",
+      "status": 429,
+      "url": "http://localhost:9999/login"
+    }
+  ],
+  "errors": [],
+  "security": [],
+  "screenshots": [],
+  "skipped": [],
+  "finishedAt": "2026-06-03T10:45:56.092Z",
+  "summary": {
+    "pagesVisited": 0,
+    "linksChecked": 0,
+    "buttonsChecked": 0,
+    "screenshots": 0,
+    "loginOk": false,
+    "securityFindings": 0,
+    "brokenLinks": 0,
+    "deadButtons": 0,
+    "rateLimited": 0,
+    "brokenGraphics": 0,
+    "consoleWarningsOrErrors": 2,
+    "failedResponses": 1,
+    "pageErrors": 0
+  }
+}

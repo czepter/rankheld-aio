@@ -1,0 +1,1594 @@
+{
+  "config": {
+    "baseUrl": "http://localhost:9999",
+    "maxPages": 40,
+    "includeExternal": false,
+    "outputDir": "/Users/christian/www/rankheld/rankheld-aio/screenshots/audit-2026-06-03T14-00-45"
+  },
+  "startedAt": "2026-06-03T14:00:45.086Z",
+  "login": {
+    "finalUrl": "http://localhost:9999/dashboard",
+    "ok": true,
+    "credentialsInUrl": false,
+    "title": "Loading http://localhost:9999/dashboard"
+  },
+  "pages": [
+    {
+      "url": "http://localhost:9999/dashboard",
+      "loadedUrl": "http://localhost:9999/dashboard",
+      "status": 200,
+      "title": "Dashboard | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://localhost:9999/account",
+      "loadedUrl": "http://localhost:9999/account",
+      "status": 200,
+      "title": "Konto | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://localhost:9999/admin",
+      "loadedUrl": "http://localhost:9999/admin",
+      "status": 403,
+      "title": "admin.dashboard.title"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "status": 200,
+      "title": "Ixl917hwg11o0ap0a1ga3770 | Nuxt 4 + Shadcn Boilerplate"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    },
+    {
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "loadedUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "status": 429,
+      "title": "500 - Too Many Requests | Nuxt"
+    }
+  ],
+  "links": [
+    {
+      "page": "http://localhost:9999/dashboard",
+      "text": "Search Console",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "text": "50mm freunde",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "text": "CH",
+      "href": "http://localhost:9999/account",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "text": "Properties",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "text": "Settings",
+      "href": "http://localhost:9999/account",
+      "selector": "[data-audit-id=\"audit-4\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "text": "Öffnen",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "selector": "[data-audit-id=\"audit-6\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "Search Console",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "50mm freunde",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "CH",
+      "href": "http://localhost:9999/account",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "Properties",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "Settings",
+      "href": "http://localhost:9999/account",
+      "selector": "[data-audit-id=\"audit-4\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Search Console",
+      "href": "http://localhost:9999/dashboard",
+      "selector": "[data-audit-id=\"audit-0\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/dashboard",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "50mm freunde",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "selector": "[data-audit-id=\"audit-1\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "CH",
+      "href": "http://localhost:9999/account",
+      "selector": "[data-audit-id=\"audit-2\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Performance",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "selector": "[data-audit-id=\"audit-3\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Suchanfragen",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "selector": "[data-audit-id=\"audit-4\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Seiten",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "selector": "[data-audit-id=\"audit-5\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Sitemaps",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "selector": "[data-audit-id=\"audit-6\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Core Web Vitals",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "selector": "[data-audit-id=\"audit-7\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Settings",
+      "href": "http://localhost:9999/account",
+      "selector": "[data-audit-id=\"audit-8\"]",
+      "classification": "internal-route",
+      "status": "ok",
+      "finalUrl": "http://localhost:9999/account",
+      "httpStatus": 200,
+      "errorLike": false
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "GSC verbinden",
+      "href": "http://localhost:9999/api/gsc/oauth-start?projectCuid=ixl917hwg11o0ap0a1ga3770",
+      "selector": "[data-audit-id=\"audit-13\"]",
+      "classification": "api",
+      "status": "queued"
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Daten exportieren",
+      "href": "http://localhost:9999/api/projects/ixl917hwg11o0ap0a1ga3770/overview?period=3m&searchType=web&country=all&device=all",
+      "selector": "[data-audit-id=\"audit-14\"]",
+      "classification": "api",
+      "status": "queued"
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Mehr anzeigen",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "selector": "[data-audit-id=\"audit-16\"]",
+      "classification": "internal-route",
+      "status": "rate-limited",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "httpStatus": 429,
+      "errorLike": true
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "text": "Mehr anzeigen",
+      "href": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "selector": "[data-audit-id=\"audit-17\"]",
+      "classification": "internal-route",
+      "status": "rate-limited",
+      "finalUrl": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "httpStatus": 429,
+      "errorLike": true
+    }
+  ],
+  "buttons": [
+    {
+      "page": "http://localhost:9999/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-8\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://localhost:9999/account",
+        "url": "http://localhost:9999/account",
+        "bodyHash": 2372068567,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://localhost:9999/account",
+        "url": "http://localhost:9999/account",
+        "bodyHash": 2372068567,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 0,
+      "screenshot": "screenshots/audit-2026-06-03T14-00-45/button-Toggle-1.png"
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-9\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://localhost:9999/account",
+        "url": "http://localhost:9999/account",
+        "bodyHash": 2372068567,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://localhost:9999/account",
+        "url": "http://localhost:9999/account",
+        "bodyHash": 2372068567,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 0,
+      "screenshot": "screenshots/audit-2026-06-03T14-00-45/button-Toggle-2.png"
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "text": "Toggle",
+      "selector": "[data-audit-id=\"audit-10\"]",
+      "status": "ok",
+      "before": {
+        "rawUrl": "http://localhost:9999/account",
+        "url": "http://localhost:9999/account",
+        "bodyHash": 2372068567,
+        "overlayCount": 0,
+        "focused": "body#"
+      },
+      "after": {
+        "rawUrl": "http://localhost:9999/account",
+        "url": "http://localhost:9999/account",
+        "bodyHash": 2372068567,
+        "overlayCount": 0,
+        "focused": "button#"
+      },
+      "newErrors": 0,
+      "screenshot": "screenshots/audit-2026-06-03T14-00-45/button-Toggle-3.png"
+    }
+  ],
+  "selects": [
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "label": "Zeitraum:Letzter MonatLetzte 3 MonateLetzte 6 MonateLetzte 12 Monate",
+      "selector": "[data-audit-id=\"audit-9\"]",
+      "status": "blocked-by-http-status",
+      "httpStatus": 429
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "label": "Suchtyp:WebBilderVideoNews",
+      "selector": "[data-audit-id=\"audit-10\"]",
+      "status": "blocked-by-http-status",
+      "httpStatus": 429
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "label": "Land:Alle LänderDeutschlandÖsterreichSchweizUSA",
+      "selector": "[data-audit-id=\"audit-11\"]",
+      "status": "blocked-by-http-status",
+      "httpStatus": 429
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "label": "Gerät:Alle GeräteDesktopMobilTablet",
+      "selector": "[data-audit-id=\"audit-12\"]",
+      "status": "blocked-by-http-status",
+      "httpStatus": 429
+    }
+  ],
+  "graphics": [
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "Toggle",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://localhost:9999/admin",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 16,
+      "height": 16
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 12,
+      "height": 12
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "Trend chart",
+      "ok": true,
+      "width": 1110,
+      "height": 260
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "svg",
+      "label": "",
+      "ok": true,
+      "width": 1440,
+      "height": 1000
+    }
+  ],
+  "console": [
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%ca11y%c Document should have one main landmark\n  https://dequeuniversity.com/rules/axe/4.11/landmark-one-main?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300; ",
+      "url": "http://localhost:9999/login"
+    },
+    {
+      "label": "login",
+      "type": "warning",
+      "text": "%ca11y%c All page content should be contained by landmarks\n  https://dequeuniversity.com/rules/axe/4.11/region?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FFB300;  <span class=\"text-sm font-bold tracking-tight text-foreground\"> Search Console </span> <h1 class=\"text-[22px] font-bold tracking-tight text-foreground mb-1.5\">Willkommen zurück</h1> <p class=\"text-sm text-muted-foreground leading-relaxed mb-6\">Melde dich an, um fortzufahren.</p> <div role=\"group\" data-slot=\"field\" class=\"group/field flex w-full gap-3 data-[invalid=true]:text-destructive flex-col [&>*]:w-full [&>.sr-only]:w-auto\" data-invalid=\"false\"> <div class=\"flex items-center justify-between\"> <input type=\"password\" data-slot=\"input\" id=\"login-password\" autocomplete=\"current-password\" aria-invalid=\"false\" placeholder=\"Dein Passwort\" name=\"password\" class=\"file:text-foreground...\"> <p class=\"mt-5 text-center text-[13px] text-muted-foreground\">Bereits ein Konto? <a href=\"/register\" class=\"text-foreground font-medium hover:text-primary transition-colors ml-1\">Konto erstellen → </a></p>",
+      "url": "http://localhost:9999/login"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:495:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:495:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:499:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:499:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:503:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:503:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:507:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:507:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:511:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:511:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "button:Toggle",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "/admin",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://localhost:9999/admin"
+    },
+    {
+      "label": "/admin",
+      "type": "error",
+      "text": "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https: 'unsafe-inline' 'strict-dynamic' 'nonce-QP4v50DTlEAh0ErqODFiECmU''. Note that 'unsafe-inline' is ignored if either a hash or nonce value is present in the source list. The action has been blocked.",
+      "url": "http://localhost:9999/admin"
+    },
+    {
+      "label": "/admin",
+      "type": "error",
+      "text": "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https: 'unsafe-inline' 'strict-dynamic' 'nonce-QP4v50DTlEAh0ErqODFiECmU''. Note that 'unsafe-inline' is ignored if either a hash or nonce value is present in the source list. The action has been blocked.",
+      "url": "http://localhost:9999/admin"
+    },
+    {
+      "label": "/admin",
+      "type": "error",
+      "text": "[nuxt] error caught during app initialization H3Error: Forbidden\n    at createError (http://localhost:9999/_nuxt/@fs/Users/christian/www/rankheld/rankheld-aio/node_modules/.pnpm/h3@1.15.11/node_modules/h3/dist/index.mjs?v=8901d6e6:71:15)\n    at createError (http://localhost:9999/_nuxt/@fs/Users/christian/www/rankheld/rankheld-aio/node_modules/.pnpm/nuxt@4.4.6_@babel+plugin-syntax-jsx@7.28.6_@babel+core@7.29.0__@babel+plugin-syntax-typescrip_4rrfca5fi4w6besk6pbfuz2zsy/node_modules/nuxt/dist/app/composables/error.js?v=8901d6e6:35:21)\n    at http://localhost:9999/_nuxt/middleware/admin.ts:21:11\n    at async http://localhost:9999/_nuxt/@fs/Users/christian/www/rankheld/rankheld-aio/node_modules/.pnpm/nuxt@4.4.6_@babel+plugin-syntax-jsx@7.28.6_@babel+core@7.29.0__@babel+plugin-syntax-typescrip_4rrfca5fi4w6besk6pbfuz2zsy/node_modules/nuxt/dist/pages/runtime/plugins/router.js?t=1780495202462&v=8901d6e6:177:28",
+      "url": "http://localhost:9999/admin"
+    },
+    {
+      "label": "/admin",
+      "type": "error",
+      "text": "[nuxt] error caught during app initialization H3Error: Forbidden\n    at createError (http://localhost:9999/_nuxt/@fs/Users/christian/www/rankheld/rankheld-aio/node_modules/.pnpm/h3@1.15.11/node_modules/h3/dist/index.mjs?v=8901d6e6:71:15)\n    at createError (http://localhost:9999/_nuxt/@fs/Users/christian/www/rankheld/rankheld-aio/node_modules/.pnpm/nuxt@4.4.6_@babel+plugin-syntax-jsx@7.28.6_@babel+core@7.29.0__@babel+plugin-syntax-typescrip_4rrfca5fi4w6besk6pbfuz2zsy/node_modules/nuxt/dist/app/composables/error.js?v=8901d6e6:35:21)\n    at http://localhost:9999/_nuxt/middleware/admin.ts:21:11\n    at async http://localhost:9999/_nuxt/@fs/Users/christian/www/rankheld/rankheld-aio/node_modules/.pnpm/nuxt@4.4.6_@babel+plugin-syntax-jsx@7.28.6_@babel+core@7.29.0__@babel+plugin-syntax-typescrip_4rrfca5fi4w6besk6pbfuz2zsy/node_modules/nuxt/dist/pages/runtime/plugins/router.js?t=1780495202462&v=8901d6e6:177:28",
+      "url": "http://localhost:9999/admin"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:495:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:495:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:499:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:499:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:503:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:503:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:507:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:507:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:511:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:511:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%ca11y%c Elements must meet minimum color contrast ratio thresholds\n  https://dequeuniversity.com/rules/axe/4.11/color-contrast?application=axeAPI\n color: white; border-radius: 3px; padding: 2px 3px; font-size: 0.8em; background: #FF6E40;  <p class=\"px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60\">ÜBERBLICK</p> <p class=\"px-4 pt-2 pb-1 text-[10px] font-bold tracking-widest uppercase text-muted-foreground opacity-60\">ANALYSE</p> <p class=\"text-[11px] font-semibold uppercase text-muted-foreground opacity-70\">Klicks</p> <p class=\"text-[11px] font-semibold uppercase text-muted-foreground opacity-70\">Impressionen</p> <p class=\"text-[11px] font-semibold uppercase text-muted-foreground opacity-70\">CTR</p> <p class=\"text-[11px] font-semibold uppercase text-muted-foreground opacity-70\">Ø Position</p>",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:495:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:495:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:499:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:499:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:503:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:503:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:507:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:507:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:511:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:511:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:495:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:495:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:499:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:499:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:503:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:503:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:507:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:507:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:511:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:511:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:525:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:525:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:529:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:529:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:533:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:533:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:537:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:537:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:541:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:541:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:524:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:524:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:528:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:528:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:532:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:532:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:536:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:536:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:540:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:540:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:525:23 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:525:24 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:529:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:529:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] no-unknown-elements at inline:533:16 - Unknown element <NuxtLink> \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] element-name at inline:533:17 - <NuxtLink> is not a valid element name \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:420:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:492:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/account",
+      "type": "warning",
+      "text": "%chints:htmlValidate:warn%c [html-validate] heading-level at inline:567:20 - Multiple <h1> are not allowed \n      background: #f39c12;\n      border-radius: 0.5em;\n      color: white;\n      font-weight: bold;\n      padding: 2px 0.5em;\n     ",
+      "url": "http://localhost:9999/account"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "select:Zeitraum:Letzter MonatLetzte 3 MonateLetzte 6 MonateLetzte 12 Monate",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Zeitraum:Letzter MonatLetzte 3 MonateLetzte 6 MonateLetzte 12 Monate",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Suchtyp:WebBilderVideoNews",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Suchtyp:WebBilderVideoNews",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Land:Alle LänderDeutschlandÖsterreichSchweizUSA",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Land:Alle LänderDeutschlandÖsterreichSchweizUSA",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Gerät:Alle GeräteDesktopMobilTablet",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Gerät:Alle GeräteDesktopMobilTablet",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "type": "warning",
+      "text": "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all"
+    }
+  ],
+  "responses": [
+    {
+      "label": "/admin",
+      "status": 403,
+      "url": "http://localhost:9999/admin"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "link:/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "select:Zeitraum:Letzter MonatLetzte 3 MonateLetzte 6 MonateLetzte 12 Monate",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Suchtyp:WebBilderVideoNews",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Land:Alle LänderDeutschlandÖsterreichSchweizUSA",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "select:Gerät:Alle GeräteDesktopMobilTablet",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/queries",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/pages",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/sitemaps",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/sitemaps"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/cwv",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/cwv"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/queries?period=3m&searchType=web&country=all&device=all"
+    },
+    {
+      "label": "/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all",
+      "status": 429,
+      "url": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770/pages?period=3m&searchType=web&country=all&device=all"
+    }
+  ],
+  "errors": [],
+  "security": [],
+  "screenshots": [
+    "screenshots/audit-2026-06-03T14-00-45/00-after-login.png",
+    "screenshots/audit-2026-06-03T14-00-45/01--dashboard.png",
+    "screenshots/audit-2026-06-03T14-00-45/02--account.png",
+    "screenshots/audit-2026-06-03T14-00-45/button-Toggle-1.png",
+    "screenshots/audit-2026-06-03T14-00-45/button-Toggle-2.png",
+    "screenshots/audit-2026-06-03T14-00-45/button-Toggle-3.png",
+    "screenshots/audit-2026-06-03T14-00-45/03--admin.png",
+    "screenshots/audit-2026-06-03T14-00-45/04--project-ixl917hwg11o0ap0a1ga3770.png",
+    "screenshots/audit-2026-06-03T14-00-45/05--project-ixl917hwg11o0ap0a1ga3770-queries.png",
+    "screenshots/audit-2026-06-03T14-00-45/06--project-ixl917hwg11o0ap0a1ga3770-pages.png",
+    "screenshots/audit-2026-06-03T14-00-45/07--project-ixl917hwg11o0ap0a1ga3770-sitemaps.png",
+    "screenshots/audit-2026-06-03T14-00-45/08--project-ixl917hwg11o0ap0a1ga3770-cwv.png",
+    "screenshots/audit-2026-06-03T14-00-45/09--project-ixl917hwg11o0ap0a1ga3770-queries-period-3m-searchType-web-country-all-device-all.png",
+    "screenshots/audit-2026-06-03T14-00-45/10--project-ixl917hwg11o0ap0a1ga3770-pages-period-3m-searchType-web-country-all-device-all.png"
+  ],
+  "skipped": [
+    {
+      "page": "http://localhost:9999/dashboard",
+      "kind": "button",
+      "text": "Property hinzufügen",
+      "reason": "session-changing action skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "button",
+      "text": "Abmelden",
+      "reason": "session-changing action skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "button",
+      "text": "Änderungen speichern",
+      "reason": "session-changing action skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "button",
+      "text": "Bestätigung senden",
+      "reason": "session-changing action skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/account",
+      "kind": "button",
+      "text": "Passwort aktualisieren",
+      "reason": "session-changing action skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "link",
+      "text": "GSC verbinden",
+      "href": "http://localhost:9999/api/gsc/oauth-start?projectCuid=ixl917hwg11o0ap0a1ga3770",
+      "reason": "api/oauth trigger skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "link",
+      "text": "Daten exportieren",
+      "href": "http://localhost:9999/api/projects/ixl917hwg11o0ap0a1ga3770/overview?period=3m&searchType=web&country=all&device=all",
+      "reason": "api/oauth trigger skipped by default"
+    },
+    {
+      "page": "http://localhost:9999/project/ixl917hwg11o0ap0a1ga3770",
+      "kind": "button",
+      "text": "Annotation",
+      "reason": "session-changing action skipped by default"
+    }
+  ],
+  "finishedAt": "2026-06-03T14:01:31.788Z",
+  "summary": {
+    "pagesVisited": 10,
+    "linksChecked": 22,
+    "buttonsChecked": 3,
+    "selectsChecked": 4,
+    "screenshots": 14,
+    "loginOk": true,
+    "securityFindings": 0,
+    "brokenLinks": 0,
+    "deadButtons": 0,
+    "deadSelects": 0,
+    "rateLimited": 8,
+    "brokenGraphics": 0,
+    "consoleWarningsOrErrors": 128,
+    "failedResponses": 13,
+    "pageErrors": 0
+  }
+}

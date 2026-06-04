@@ -1,0 +1,36 @@
+{
+  "config": {
+    "baseUrl": "http://localhost:10001",
+    "maxPages": 40,
+    "includeExternal": false,
+    "outputDir": "/Users/christian/www/rankheld/rankheld-aio/screenshots/audit-2026-06-03T10-42-15"
+  },
+  "startedAt": "2026-06-03T10:42:15.368Z",
+  "login": null,
+  "pages": [],
+  "links": [],
+  "buttons": [],
+  "graphics": [],
+  "console": [],
+  "responses": [],
+  "errors": [],
+  "security": [],
+  "screenshots": [],
+  "skipped": [],
+  "finishedAt": "2026-06-03T10:42:47.634Z",
+  "summary": {
+    "pagesVisited": 0,
+    "linksChecked": 0,
+    "buttonsChecked": 0,
+    "screenshots": 0,
+    "loginOk": false,
+    "securityFindings": 0,
+    "brokenLinks": 0,
+    "deadButtons": 0,
+    "rateLimited": 0,
+    "brokenGraphics": 0,
+    "consoleWarningsOrErrors": 0,
+    "failedResponses": 0,
+    "pageErrors": 0
+  }
+}
