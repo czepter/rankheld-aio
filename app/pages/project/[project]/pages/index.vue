@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import type { CwvStatus } from "~/composables/useProjectData";
+import type { CwvStatus, PageRow } from "~/composables/useProjectData";
+import { projectPagePath } from "~/utils/project-page-paths";
 import {
   displayUrl,
   formatInt,
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import {
+  normalizeHttpStatusFilter,
+  pageMatchesHttpStatus,
+} from "~/utils/project-page-status";
+import type { HttpStatusFilter } from "~/utils/project-page-status";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -32,26 +38,39 @@ const performanceFilters = computed(() =>
 const normalizedFilterQuery = computed(() =>
   projectPerformanceFiltersToQuery(performanceFilters.value),
 );
+const activeHttpStatusFilter = computed(() =>
+  normalizeHttpStatusFilter(route.query.httpStatus),
+);
+const projectDataFilters = computed(() => ({
+  ...normalizedFilterQuery.value,
+  ...(activeHttpStatusFilter.value
+    ? { httpStatus: activeHttpStatusFilter.value }
+    : {}),
+}));
 const dimension = computed(() =>
   route.query.dimension === "device" || route.query.dimension === "country"
     ? route.query.dimension
     : "page",
 );
-const { pages, performanceSummary } = await useProjectData(
+const { pages, pagesSummary, performanceSummary } = await useProjectData(
   projectId,
-  normalizedFilterQuery.value,
+  projectDataFilters,
 );
 
 const search = ref("");
-const filtered = computed(() =>
-  search.value
-    ? pages.value.filter((p) =>
-        `${p.title ?? ""} ${p.url}`
-          .toLowerCase()
-          .includes(search.value.toLowerCase()),
-      )
-    : pages.value,
-);
+const filtered = computed(() => {
+  const normalizedSearch = search.value.trim().toLowerCase();
+
+  return pages.value.filter((p) => {
+    const matchesSearch =
+      normalizedSearch.length === 0 ||
+      `${p.title ?? ""} ${p.url}`.toLowerCase().includes(normalizedSearch);
+
+    return (
+      matchesSearch && pageMatchesHttpStatus(p, activeHttpStatusFilter.value)
+    );
+  });
+});
 
 const maxVisibleClicks = computed(() =>
   Math.max(...filtered.value.map((page) => page.clicks), 0),
@@ -125,8 +144,18 @@ const updatePerformanceFilter = async (
   });
 };
 
-const pagePath = (url: string) =>
-  localePath(`/project/${projectId}/pages/${encodeURIComponent(url)}`);
+const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
+  await navigateTo({
+    path: route.path,
+    query: {
+      ...route.query,
+      httpStatus: activeHttpStatusFilter.value === value ? undefined : value,
+    },
+  });
+};
+
+const pagePath = (page: PageRow) =>
+  localePath(projectPagePath(projectId, page));
 
 const pageIndexByUrl = computed(
   () => new Map(pages.value.map((page, index) => [page.url, index])),
@@ -174,8 +203,26 @@ const clickBarWidth = (clicks: number) =>
 
 const pagesExportPath = computed(
   () =>
-    `/api/projects/${encodeURIComponent(projectId)}/pages?${filterQueryString.value}`,
+    `/api/projects/${encodeURIComponent(projectId)}/pages?${new URLSearchParams(
+      {
+        ...normalizedFilterQuery.value,
+        ...(activeHttpStatusFilter.value
+          ? { httpStatus: activeHttpStatusFilter.value }
+          : {}),
+      },
+    ).toString()}`,
 );
+
+const statusDistribution = computed(
+  () => pagesSummary.value.httpStatusDistribution,
+);
+
+const httpStatusCardClass = (value: HttpStatusFilter) => [
+  "block text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+  activeHttpStatusFilter.value === value
+    ? "bg-primary/10 [&>div]:border-primary"
+    : "hover:bg-secondary/40",
+];
 </script>
 
 <template>
@@ -220,6 +267,80 @@ const pagesExportPath = computed(
           :change="performanceSummary.positionDelta"
           tone="success"
         />
+      </div>
+
+      <div
+        class="grid grid-cols-2 gap-0 overflow-hidden rounded-md border border-border md:grid-cols-4 xl:grid-cols-7"
+      >
+        <AppMetricCard
+          label="Seiten Top 10"
+          :value="formatInt(pagesSummary.top10Pages)"
+          tone="success"
+        />
+        <AppMetricCard
+          label="Entdeckte Seiten"
+          :value="formatInt(pagesSummary.totalDiscoveredPages)"
+        />
+        <button
+          type="button"
+          :class="httpStatusCardClass('2xx')"
+          :aria-pressed="activeHttpStatusFilter === '2xx'"
+          @click="updateHttpStatusFilter('2xx')"
+        >
+          <AppMetricCard
+            label="HTTP 2xx"
+            :value="formatInt(statusDistribution['2xx'])"
+            tone="success"
+          />
+        </button>
+        <button
+          type="button"
+          :class="httpStatusCardClass('3xx')"
+          :aria-pressed="activeHttpStatusFilter === '3xx'"
+          @click="updateHttpStatusFilter('3xx')"
+        >
+          <AppMetricCard
+            label="HTTP 3xx"
+            :value="formatInt(statusDistribution['3xx'])"
+            tone="warning"
+          />
+        </button>
+        <button
+          type="button"
+          :class="httpStatusCardClass('4xx')"
+          :aria-pressed="activeHttpStatusFilter === '4xx'"
+          @click="updateHttpStatusFilter('4xx')"
+        >
+          <AppMetricCard
+            label="HTTP 4xx"
+            :value="formatInt(statusDistribution['4xx'])"
+            tone="danger"
+          />
+        </button>
+        <button
+          type="button"
+          :class="httpStatusCardClass('5xx')"
+          :aria-pressed="activeHttpStatusFilter === '5xx'"
+          @click="updateHttpStatusFilter('5xx')"
+        >
+          <AppMetricCard
+            label="HTTP 5xx"
+            :value="formatInt(statusDistribution['5xx'])"
+            tone="danger"
+          />
+        </button>
+        <button
+          type="button"
+          :class="httpStatusCardClass('unknown')"
+          :aria-pressed="activeHttpStatusFilter === 'unknown'"
+          @click="updateHttpStatusFilter('unknown')"
+        >
+          <AppMetricCard
+            label="Unbekannt"
+            :value="formatInt(statusDistribution.unknown)"
+            tone="warning"
+          />
+        </button>
       </div>
 
       <AppPrototypeToolbar>
@@ -307,7 +428,7 @@ const pagesExportPath = computed(
             >
               <td class="max-w-xs font-mono text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   :title="p.url"
                   class="block px-4 py-2 transition-colors hover:text-primary"
                 >
@@ -325,7 +446,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-right font-mono text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
                   <span class="block tabular-nums">{{
@@ -343,7 +464,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-right font-mono text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
                   {{ formatInt(p.impressions) }}
@@ -351,7 +472,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-right font-mono text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
                   {{ formatPct(p.ctr) }}
@@ -359,7 +480,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-right font-mono text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
                   {{ formatPosition(p.position) }}
@@ -367,7 +488,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-center text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   class="block px-4 py-2"
                   :aria-label="`Core Web Vitals fuer ${displayUrl(p.url)}: ${cwvStatusLabel(cwvStatusForUrl(p.url))}`"
                 >
@@ -376,7 +497,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-right font-mono text-[13px]">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   :class="[
                     'block px-4 py-2 transition-colors hover:text-primary',
                     trendClass(trendValueForUrl(p.url)),
@@ -387,7 +508,7 @@ const pagesExportPath = computed(
               </td>
               <td class="text-right text-[13px] font-medium">
                 <NuxtLink
-                  :to="pagePath(p.url)"
+                  :to="pagePath(p)"
                   class="block px-4 py-2 text-primary"
                 >
                   Kontext

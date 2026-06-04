@@ -8,6 +8,10 @@ import {
   createRenderingDetectProgressEvent,
   createRenderingDetectCompleteEvent,
 } from "#server/utils/events";
+import {
+  createBrowserlessRequest,
+  isBrowserlessConfigured,
+} from "../lib/browserless";
 
 // const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
@@ -66,10 +70,13 @@ async function fetchUrl(
       "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
     };
 
-    if (useBrowserless && process.env.BROWSERLESS_API_KEY) {
+    const shouldUseBrowserless = useBrowserless && isBrowserlessConfigured();
+
+    if (shouldUseBrowserless) {
       // Use Browserless /content endpoint for rendered content
-      fetchUrl = `https://api.browserless.io/v1/content?url=${encodeURIComponent(url)}`;
-      headers.Authorization = `Bearer ${process.env.BROWSERLESS_API_KEY}`;
+      const browserlessRequest = createBrowserlessRequest("/content", { url });
+      fetchUrl = browserlessRequest.url;
+      Object.assign(headers, browserlessRequest.headers);
     }
 
     const response = await fetch(fetchUrl, {
@@ -85,7 +92,7 @@ async function fetchUrl(
 
     let content: string;
 
-    if (useBrowserless && process.env.BROWSERLESS_API_KEY) {
+    if (shouldUseBrowserless) {
       // Browserless returns JSON with data.content
       const json = (await response.json()) as { data?: { html?: string } };
       content = json.data?.html || "";

@@ -6,7 +6,10 @@ import {
 } from "#server/db/schema.postgres";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
-import { detectInitialSitemapUrl } from "#server/utils/sitemap-detection";
+import {
+  detectInitialSitemapUrl,
+  inspectSitemapUrl,
+} from "#server/utils/sitemap-detection";
 
 type SitemapStatus = "ok" | "warn" | "error";
 
@@ -66,14 +69,22 @@ export default defineEventHandler(async (event) => {
 
   if (typedFetchRows.length === 0) {
     const fallbackUrl = await detectInitialSitemapUrl(project.rootUrl);
+    const inspectedAt = new Date();
+    const inspection = await inspectSitemapUrl(fallbackUrl);
+
     return {
       sitemaps: [
         {
           url: fallbackUrl,
-          submitted: new Date().toISOString().split("T")[0],
-          discovered: 0,
+          isIndex: inspection.isIndex,
+          submitted: inspectedAt.toISOString().split("T")[0],
+          lastRead: inspectedAt.toISOString().split("T")[0],
+          discovered: inspection.urlCount,
           indexed: 0,
-          status: "warn" as SitemapStatus,
+          status:
+            inspection.urlCount > 0
+              ? ("ok" as SitemapStatus)
+              : ("warn" as SitemapStatus),
         },
       ],
     };
@@ -134,7 +145,9 @@ export default defineEventHandler(async (event) => {
 
       return {
         url: sitemapId,
+        isIndex: false,
         submitted: latest.capturedAt.toISOString().split("T")[0],
+        lastRead: latest.capturedAt.toISOString().split("T")[0],
         discovered,
         indexed,
         status,

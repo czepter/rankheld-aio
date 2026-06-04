@@ -72,9 +72,10 @@ openssl rand -base64 32   # OG_IMAGE_SECRET
 ### Run
 
 ```bash
-docker compose up -d mailpit      # local SMTP catcher (optional, recommended)
+docker compose up -d mailpit redis browserless # local dev services
 pnpm db:migrate                   # applies SQLite migrations to ./local.db
-pnpm dev                          # http://localhost:9999
+pnpm dev                          # Nuxt/API only: http://localhost:9999
+pnpm dev:worker                   # BullMQ workers + cron schedules
 ```
 
 ### First user becomes admin
@@ -91,6 +92,10 @@ OG_IMAGE_SECRET=…                            # signs OG image URLs (optional i
 
 DATABASE_URL=file:./local.db                 # or postgres://user:pass@host:5432/db
 DB_DIALECT=sqlite                            # or "postgres" — used by drizzle-kit CLI
+REDIS_URL=redis://localhost:6379             # queue/cache backend for workers
+BROWSERLESS_URL=http://localhost:3000        # local Browserless; use http://browserless:3000 inside docker
+BROWSERLESS_TOKEN=changeme-local-dev         # sent as ?token=... to self-hosted Browserless
+BROWSERLESS_API_KEY=                         # optional Cloud fallback when BROWSERLESS_TOKEN is unset
 
 BETTER_AUTH_SECRET=…                         # session/cookie signing
 SMTP_HOST=localhost                          # Mailpit in dev
@@ -114,13 +119,15 @@ MAIL_FROM="App <noreply@example.com>"
    pnpm db:generate
    pnpm db:migrate
    ```
-4. Restart `pnpm dev`.
+4. Restart `pnpm dev` and `pnpm dev:worker`.
 
 When you add new tables, mirror them in **both** `server/db/schema.sqlite.ts` and `server/db/schema.postgres.ts` — there's no shared base because sqlite-core and pg-core have different table builders. The Better Auth tables already follow this convention.
 
 ## Scripts
 
-- `pnpm dev` — start dev server with HMR
+- `pnpm dev` — start Nuxt/API dev server with HMR
+- `pnpm dev:worker` — start BullMQ workers and cron schedules in a separate process
+- `pnpm dev:all` — start Nuxt/API and workers as separate long-running processes
 - `pnpm build` — production build
 - `pnpm preview` — preview production build
 - `pnpm generate` — static site generation
@@ -189,11 +196,13 @@ drizzle.config.ts                 # dialect-aware drizzle-kit config
 ## Scripts cheat-sheet
 
 ```bash
-pnpm dev                          # dev server
+pnpm dev                          # Nuxt/API dev server
+pnpm dev:worker                   # workers + cron schedules
+pnpm dev:all                      # Nuxt/API and workers together
 pnpm db:generate                  # after schema changes
 pnpm db:migrate                   # apply pending migrations
 pnpm db:studio                    # open Drizzle Studio
-docker compose up -d mailpit      # local SMTP catcher
+docker compose up -d mailpit redis browserless # local dev services
 docker compose down               # stop docker services
 ```
 

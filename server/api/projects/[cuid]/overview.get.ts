@@ -1,6 +1,7 @@
 import { db } from "#server/db";
 import {
   projects,
+  pages as projectPages,
   gscDaily,
   gscDailyQuery,
   gscDailyPage,
@@ -9,25 +10,41 @@ import {
   gscDailyPageCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
-import { eq, and, gte, inArray } from "drizzle-orm";
+import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import type { ProjectPageIdentity } from "#server/utils/project-pages";
 
 type TopQuery = {
   query: string;
-  clicks: number;
-  impressions: number;
-  ctr: number;
-  position: number;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
 };
 
 type TopPage = {
+  pageId?: unknown;
   pageUrl: string;
-  clicks: number;
-  impressions: number;
-  ctr: number;
-  position: number;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
 };
+
+type TrendPoint = {
+  date: string;
+  clicks: number;
+};
+
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -115,12 +132,37 @@ export default defineEventHandler(async (event) => {
         dailyRows.length
       : 0;
 
-  // Top queries from GSC rows scoped to this project's properties.
-  // Aggregate query data in-memory to work with both SQLite and Postgres dialects
-  const allQueryRows =
+  const trendMap = new Map<string, TrendPoint>();
+  dailyRows.forEach((row) => {
+    const date = String(row.date);
+    const existing = trendMap.get(date);
+
+    if (existing) {
+      existing.clicks += row.clicks || 0;
+    } else {
+      trendMap.set(date, {
+        date,
+        clicks: row.clicks || 0,
+      });
+    }
+  });
+
+  const trend = Array.from(trendMap.values()).sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+
+  const topQueries = (
     filters.country === "all"
       ? await db
-          .select()
+          .select({
+            query: sql`${gscDailyQuery.query}`,
+            clicks: sql`SUM(${gscDailyQuery.clicks})`,
+            impressions: sql`SUM(${gscDailyQuery.impressions})`,
+            position: sql`
+              SUM(${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END), 0)
+            `,
+          })
           .from(gscDailyQuery)
           .where(
             and(
@@ -128,9 +170,20 @@ export default defineEventHandler(async (event) => {
               gte(gscDailyQuery.date, filters.since),
             ),
           )
+          .groupBy(sql`${gscDailyQuery.query}`)
+          .orderBy(desc(sql`SUM(${gscDailyQuery.clicks})`))
+          .limit(10)
           .execute()
       : await db
-          .select()
+          .select({
+            query: sql`${gscDailyQueryCountry.query}`,
+            clicks: sql`SUM(${gscDailyQueryCountry.clicks})`,
+            impressions: sql`SUM(${gscDailyQueryCountry.impressions})`,
+            position: sql`
+              SUM(${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END), 0)
+            `,
+          })
           .from(gscDailyQueryCountry)
           .where(
             and(
@@ -139,38 +192,25 @@ export default defineEventHandler(async (event) => {
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
-          .execute();
+          .groupBy(sql`${gscDailyQueryCountry.query}`)
+          .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
+          .limit(10)
+          .execute()
+  ) as TopQuery[];
 
-  // Group by query and aggregate
-  const queryMap = new Map<string, TopQuery>();
-  allQueryRows.forEach((row) => {
-    if (queryMap.has(row.query)) {
-      const existing = queryMap.get(row.query)!;
-      existing.clicks += row.clicks;
-      existing.impressions += row.impressions;
-      existing.ctr = (existing.ctr + row.ctr) / 2; // Average CTR
-      existing.position = (existing.position + row.position) / 2; // Average position
-    } else {
-      queryMap.set(row.query, {
-        query: row.query,
-        clicks: row.clicks,
-        impressions: row.impressions,
-        ctr: row.ctr,
-        position: row.position,
-      });
-    }
-  });
-
-  // Sort by clicks descending and take top 10
-  const topQueries = Array.from(queryMap.values())
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 10);
-
-  // Top pages from GSC rows scoped to this project's properties.
-  const allPageRows =
+  const topPages = (
     filters.country === "all"
       ? await db
-          .select()
+          .select({
+            pageId: sql`MAX(${gscDailyPage.pageId})`,
+            pageUrl: sql`${gscDailyPage.pageUrl}`,
+            clicks: sql`SUM(${gscDailyPage.clicks})`,
+            impressions: sql`SUM(${gscDailyPage.impressions})`,
+            position: sql`
+              SUM(${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END), 0)
+            `,
+          })
           .from(gscDailyPage)
           .where(
             and(
@@ -178,9 +218,21 @@ export default defineEventHandler(async (event) => {
               gte(gscDailyPage.date, filters.since),
             ),
           )
+          .groupBy(sql`${gscDailyPage.pageUrl}`)
+          .orderBy(desc(sql`SUM(${gscDailyPage.clicks})`))
+          .limit(10)
           .execute()
       : await db
-          .select()
+          .select({
+            pageId: sql`MAX(${gscDailyPageCountry.pageId})`,
+            pageUrl: sql`${gscDailyPageCountry.pageUrl}`,
+            clicks: sql`SUM(${gscDailyPageCountry.clicks})`,
+            impressions: sql`SUM(${gscDailyPageCountry.impressions})`,
+            position: sql`
+              SUM(${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END), 0)
+            `,
+          })
           .from(gscDailyPageCountry)
           .where(
             and(
@@ -189,30 +241,30 @@ export default defineEventHandler(async (event) => {
               eq(gscDailyPageCountry.country, filters.country),
             ),
           )
-          .execute();
+          .groupBy(sql`${gscDailyPageCountry.pageUrl}`)
+          .orderBy(desc(sql`SUM(${gscDailyPageCountry.clicks})`))
+          .limit(10)
+          .execute()
+  ) as TopPage[];
 
-  const pageMap = new Map<string, TopPage>();
-  allPageRows.forEach((row) => {
-    if (pageMap.has(row.pageUrl)) {
-      const existing = pageMap.get(row.pageUrl)!;
-      existing.clicks += row.clicks;
-      existing.impressions += row.impressions;
-      existing.ctr = (existing.ctr + row.ctr) / 2;
-      existing.position = (existing.position + row.position) / 2;
-    } else {
-      pageMap.set(row.pageUrl, {
-        pageUrl: row.pageUrl,
-        clicks: row.clicks,
-        impressions: row.impressions,
-        ctr: row.ctr,
-        position: row.position,
-      });
-    }
-  });
-
-  const topPages = Array.from(pageMap.values())
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 10);
+  const pageIdentityRows = await db
+    .select()
+    .from(projectPages)
+    .where(eq(projectPages.projectId, project!.id))
+    .execute();
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+    }),
+  );
+  const pageCuidByUrl = new Map(
+    pageIdentities.map((page) => [page.url, page.cuid]),
+  );
+  const pageCuidById = new Map(
+    pageIdentities.map((page) => [page.id, page.cuid]),
+  );
 
   return {
     projectCuid: cuid,
@@ -221,19 +273,41 @@ export default defineEventHandler(async (event) => {
     totalImpressions,
     avgCtr: Math.round(avgCtr * 10000) / 10000,
     avgPosition: Math.round(avgPosition * 100) / 100,
+    trend,
     topQueries: topQueries.map((q: TopQuery) => ({
       query: q.query,
-      clicks: q.clicks,
-      impressions: q.impressions,
-      ctr: Math.round(q.ctr * 10000) / 10000,
-      position: Math.round(q.position * 100) / 100,
+      clicks: toNumber(q.clicks),
+      impressions: toNumber(q.impressions),
+      ctr:
+        toNumber(q.impressions) > 0
+          ? Math.round((toNumber(q.clicks) / toNumber(q.impressions)) * 10000) /
+            10000
+          : 0,
+      position: Math.round(toNumber(q.position) * 100) / 100,
     })),
-    topPages: topPages.map((p: TopPage) => ({
-      url: p.pageUrl,
-      clicks: p.clicks,
-      impressions: p.impressions,
-      ctr: Math.round(p.ctr * 10000) / 10000,
-      position: Math.round(p.position * 100) / 100,
-    })),
+    topPages: topPages
+      .map((p: TopPage) => {
+        const pageId = toNullableNumber(p.pageId);
+        const id =
+          pageId !== null
+            ? (pageCuidById.get(pageId) ?? pageCuidByUrl.get(p.pageUrl))
+            : pageCuidByUrl.get(p.pageUrl);
+        if (!id) return null;
+        const clicks = toNumber(p.clicks);
+        const impressions = toNumber(p.impressions);
+
+        return {
+          id,
+          url: p.pageUrl,
+          clicks,
+          impressions,
+          ctr:
+            impressions > 0
+              ? Math.round((clicks / impressions) * 10000) / 10000
+              : 0,
+          position: Math.round(toNumber(p.position) * 100) / 100,
+        };
+      })
+      .filter((page) => page !== null),
   };
 });

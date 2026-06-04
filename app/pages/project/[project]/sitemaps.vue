@@ -91,7 +91,9 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
                 <td class="font-mono text-primary/90">
                   {{ s.url }}
                 </td>
-                <td class="text-muted-foreground">Sitemap</td>
+                <td class="text-muted-foreground">
+                  {{ s.isIndex ? "Sitemap-Index" : "Sitemap" }}
+                </td>
                 <td class="text-muted-foreground">
                   {{ s.submitted }}
                 </td>

@@ -1,4 +1,6 @@
+import { pathToFileURL } from "node:url";
 import type { CronSchedule } from "croner";
+import type { Worker as BullWorker } from "bullmq";
 import { createWorker } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscIncremental } from "./processors/gsc-incremental";
@@ -17,28 +19,38 @@ import {
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
+let queueWorkers: BullWorker[] = [];
 
 export async function startWorkers() {
+  if (queueWorkers.length > 0) {
+    console.log("[Workers] Queue runners already registered");
+    return;
+  }
+
   console.log("[Workers] Starting BullMQ queue runners...");
 
   // Create workers for each queue
-  createWorker("gsc-backfill", processGscBackfill, 1);
+  queueWorkers.push(createWorker("gsc-backfill", processGscBackfill, 1));
 
-  createWorker("gsc-incremental", processGscIncremental, 4);
+  queueWorkers.push(createWorker("gsc-incremental", processGscIncremental, 4));
 
-  createWorker("page-discovery", processPageDiscovery, 4);
+  queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
 
-  createWorker("rendering-detect", processRenderingDetection, 4);
+  queueWorkers.push(
+    createWorker("rendering-detect", processRenderingDetection, 4),
+  );
 
-  createWorker("page-status-check", processPageStatusCheck, 4);
+  queueWorkers.push(
+    createWorker("page-status-check", processPageStatusCheck, 4),
+  );
 
-  createWorker("cwv-on-discovery", processCwvOnDiscovery, 4);
+  queueWorkers.push(createWorker("cwv-on-discovery", processCwvOnDiscovery, 4));
 
-  createWorker("cwv-scheduled", processCwvScheduled, 4);
+  queueWorkers.push(createWorker("cwv-scheduled", processCwvScheduled, 4));
 
-  createWorker("t2-derive", processT2Derive, 4);
+  queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
 
-  createWorker("cache-warm", processCacheWarm, 4);
+  queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
   console.log("[Workers] All queue processors registered");
 
@@ -68,4 +80,51 @@ export function stopCronJobs() {
     }
   }
   cronJobs = [];
+}
+
+export async function stopWorkers() {
+  stopCronJobs();
+
+  const workers = queueWorkers;
+  queueWorkers = [];
+
+  await Promise.all(
+    workers.map(async (worker) => {
+      try {
+        await worker.close();
+      } catch (error) {
+        console.error("[Workers] Error closing worker:", error);
+      }
+    }),
+  );
+}
+
+async function runWorkerProcess() {
+  try {
+    await startWorkers();
+  } catch (error) {
+    console.error("[Workers] Failed to start worker process:", error);
+    process.exitCode = 1;
+    return;
+  }
+
+  const shutdown = async (signal: NodeJS.Signals) => {
+    console.log(`[Workers] Received ${signal}, shutting down...`);
+    await stopWorkers();
+    process.exit(0);
+  };
+
+  process.on("SIGTERM", () => {
+    void shutdown("SIGTERM");
+  });
+  process.on("SIGINT", () => {
+    void shutdown("SIGINT");
+  });
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  void runWorkerProcess();
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   COMMON_SITEMAP_PATHS,
   detectInitialSitemapUrl,
+  inspectSitemapUrl,
   parseRobotsSitemapUrls,
 } from "#server/utils/sitemap-detection";
 
@@ -89,5 +90,84 @@ describe("detectInitialSitemapUrl", () => {
       "/sitemap1.xml",
       "/sitemap.xml.gz",
     ]);
+  });
+});
+
+describe("inspectSitemapUrl", () => {
+  it("recognizes sitemap indexes and counts URLs from child sitemaps", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      const responses: Record<string, string> = {
+        "https://50mm-freunde.de/sitemap.xml": `
+          <sitemapindex>
+            <sitemap>
+              <loc>https://50mm-freunde.de/sitemap_pages.xml</loc>
+            </sitemap>
+            <sitemap>
+              <loc>https://50mm-freunde.de/sitemap_stories.xml</loc>
+            </sitemap>
+          </sitemapindex>
+        `,
+        "https://50mm-freunde.de/sitemap_pages.xml": `
+          <urlset>
+            <url><loc>https://50mm-freunde.de/freie-trauung/</loc></url>
+            <url><loc>https://50mm-freunde.de/kontakt/</loc></url>
+          </urlset>
+        `,
+        "https://50mm-freunde.de/sitemap_stories.xml": `
+          <urlset>
+            <url><loc>https://50mm-freunde.de/story/babybauch/</loc></url>
+          </urlset>
+        `,
+      };
+
+      return {
+        ok: url in responses,
+        text: async () => responses[url] ?? "",
+      };
+    });
+
+    await expect(
+      inspectSitemapUrl("https://50mm-freunde.de/sitemap.xml", { fetcher }),
+    ).resolves.toEqual({
+      isIndex: true,
+      urlCount: 3,
+    });
+
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://50mm-freunde.de/sitemap_pages.xml",
+      expect.any(Object),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://50mm-freunde.de/sitemap_stories.xml",
+      expect.any(Object),
+    );
+  });
+
+  it("does not fetch child sitemaps from other hosts", async () => {
+    const fetcher = vi.fn(async (url: string) => ({
+      ok: true,
+      text: async () =>
+        url === "https://50mm-freunde.de/sitemap.xml"
+          ? `
+            <sitemapindex>
+              <sitemap>
+                <loc>https://internal.example.test/sitemap.xml</loc>
+              </sitemap>
+            </sitemapindex>
+          `
+          : "<urlset><url><loc>https://50mm-freunde.de/hidden/</loc></url></urlset>",
+    }));
+
+    await expect(
+      inspectSitemapUrl("https://50mm-freunde.de/sitemap.xml", { fetcher }),
+    ).resolves.toEqual({
+      isIndex: true,
+      urlCount: 0,
+    });
+
+    expect(fetcher).not.toHaveBeenCalledWith(
+      "https://internal.example.test/sitemap.xml",
+      expect.any(Object),
+    );
   });
 });

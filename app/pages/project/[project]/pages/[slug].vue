@@ -6,35 +6,116 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import type { ProjectPerformanceFilterQuery } from "~/utils/project-performance-filters";
+import {
+  getProjectPerformancePeriodDateRange,
+  normalizeProjectPerformanceFilters,
+  projectPerformanceFiltersToQuery,
+} from "~/utils/project-performance-filters";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
-const slug = route.params.slug as string;
-const decodedSlug = decodeURIComponent(slug);
-
-const { pages, cwvData } = await useProjectData(projectId);
-
-const candidateUrls = computed(() => {
-  if (decodedSlug.startsWith("http://") || decodedSlug.startsWith("https://")) {
-    return [decodedSlug];
-  }
-
-  if (decodedSlug.startsWith("/")) {
-    return [decodedSlug];
-  }
-
-  return [`/${decodedSlug}`, decodedSlug];
-});
-
-const page = computed(
-  () => pages.value.find((p) => candidateUrls.value.includes(p.url)) ?? null,
+const pageCuid = route.params.slug as string;
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+const normalizedFilterQuery = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+const filterQueryString = computed(() =>
+  new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
+const { pages, cwvData } = await useProjectData(
+  projectId,
+  normalizedFilterQuery,
+);
+
+type PageDetailData = {
+  page: {
+    id: string;
+    url: string;
+    statusCode: number | null;
+    lastStatusCheckAt: string | null;
+    statusHistory: Array<{
+      checkedAt: string;
+      statusCode: number | null;
+      finalUrl: string | null;
+      errorMessage: string | null;
+    }>;
+  } | null;
+  queries: QueryRow[];
+  trend: Array<{
+    date: string;
+    clicks: number;
+  }>;
+  coverage: {
+    queryCount: number;
+    top1Count: number;
+    top3Count: number;
+    top10Count: number;
+  };
+  topQuery: QueryRow | null;
+  lastDate: string | null;
+};
+
+const emptyPageDetail = (): PageDetailData => ({
+  page: null,
+  queries: [],
+  trend: [],
+  coverage: {
+    queryCount: 0,
+    top1Count: 0,
+    top3Count: 0,
+    top10Count: 0,
+  },
+  topQuery: null,
+  lastDate: null,
+});
+
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+const { data: pageDetail } = await useAsyncData(
+  `project-page-detail:${projectId}:${pageCuid}`,
+  () =>
+    $fetch<PageDetailData>(
+      `/api/projects/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageCuid)}?${filterQueryString.value}`,
+      fetchOptions,
+    ),
+  { default: emptyPageDetail, watch: [filterQueryString] },
+);
+
+const page = computed(() => {
+  const selectedPage = pages.value.find((p) => p.id === pageCuid);
+
+  if (selectedPage) return selectedPage;
+
+  const canonicalPage = pageDetail.value.page;
+
+  if (!canonicalPage) return null;
+
+  return (
+    pages.value.find((p) => p.id === canonicalPage.id) ?? {
+      id: canonicalPage.id,
+      url: canonicalPage.url,
+      statusCode: canonicalPage.statusCode,
+      clicks: 0,
+      impressions: 0,
+      ctr: 0,
+      position: 0,
+    }
+  );
+});
+
 const pageTitle = computed(() =>
-  page.value ? displayUrl(page.value.url) : displayUrl(decodedSlug),
+  page.value ? displayUrl(page.value.url) : pageCuid,
 );
 
 const crumbs = computed(() => [
@@ -43,15 +124,17 @@ const crumbs = computed(() => [
   { label: pageTitle.value },
 ]);
 
-const backPath = computed(() => localePath(`/project/${projectId}/pages`));
+const backPath = computed(() =>
+  localePath(`/project/${projectId}/pages?${filterQueryString.value}`),
+);
 
-const topQueries = computed(() => [] as QueryRow[]);
+const topQueries = computed(() => pageDetail.value.queries);
 
 const queryCoverage = computed(() => ({
-  queries: "—",
-  top1: "—",
-  top3: "—",
-  top10: "—",
+  queries: formatInt(pageDetail.value.coverage.queryCount),
+  top1: formatInt(pageDetail.value.coverage.top1Count),
+  top3: formatInt(pageDetail.value.coverage.top3Count),
+  top10: formatInt(pageDetail.value.coverage.top10Count),
 }));
 
 const normalizeUrl = (url: string) =>
@@ -60,7 +143,7 @@ const normalizeUrl = (url: string) =>
     .replace(/\/+$/, "");
 
 const selectedCwv = computed<CwvRow | null>(() => {
-  const selected = page.value?.url ?? decodedSlug;
+  const selected = page.value?.url ?? pageCuid;
   const normalizedSelected = normalizeUrl(selected);
 
   return (
@@ -105,14 +188,86 @@ const cwvStatusText = (status: CwvStatus | null) => {
 };
 
 const queryPath = (query: string) =>
-  localePath(`/project/${projectId}/keywords/${encodeURIComponent(query)}`);
+  localePath(
+    `/project/${projectId}/keywords/${encodeURIComponent(query)}?${filterQueryString.value}`,
+  );
 
-const topQuery = computed(() => topQueries.value[0] ?? null);
+const topQuery = computed(() => pageDetail.value.topQuery);
 
 const trendClass = (change: number) =>
   change >= 0 ? "text-success" : "text-destructive";
 
 const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+
+const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const dateTimeFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function formatDateRangeLabel(start: string, end: string) {
+  const startDate = new Date(`${start}T00:00:00.000Z`);
+  const endDate = new Date(`${end}T00:00:00.000Z`);
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return "";
+  }
+
+  return `${dateLabelFormatter.format(startDate)} - ${dateLabelFormatter.format(endDate)}`;
+}
+
+const trendDateRangeLabel = computed(() => {
+  const trend = pageDetail.value.trend;
+
+  if (trend.length > 0) {
+    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
+  }
+
+  const range = getProjectPerformancePeriodDateRange(
+    performanceFilters.value.period,
+  );
+
+  return formatDateRangeLabel(range.start, range.end);
+});
+
+const pageStatus = computed(() => pageDetail.value.page);
+
+const statusLabel = (statusCode: number | null | undefined) =>
+  typeof statusCode === "number" ? `HTTP ${statusCode}` : "Nicht verfügbar";
+
+const statusBadgeClass = (statusCode: number | null | undefined) => {
+  if (typeof statusCode !== "number") {
+    return "border-border text-muted-foreground";
+  }
+  if (statusCode >= 200 && statusCode < 300) {
+    return "border-success/40 bg-success/10 text-success";
+  }
+  if (statusCode >= 300 && statusCode < 400) {
+    return "border-warning/40 bg-warning/10 text-warning";
+  }
+  if (statusCode >= 400) {
+    return "border-destructive/40 bg-destructive/10 text-destructive";
+  }
+
+  return "border-border text-muted-foreground";
+};
+
+const formatDateTime = (value: string | null) => {
+  if (!value) return "Nicht verfügbar";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return dateTimeFormatter.format(date);
+};
 </script>
 
 <template>
@@ -143,7 +298,10 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
             :value="formatInt(page.impressions)"
           />
           <AppMetricCard label="CTR" :value="formatPct(page.ctr)" />
-          <AppMetricCard label="Position" :value="formatPosition(page.position)" />
+          <AppMetricCard
+            label="Position"
+            :value="formatPosition(page.position)"
+          />
           <AppMetricCard label="Queries" :value="queryCoverage.queries" />
           <AppMetricCard label="Top 1" :value="queryCoverage.top1" />
           <AppMetricCard label="Top 3" :value="queryCoverage.top3" />
@@ -152,7 +310,13 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div class="space-y-4">
-            <div class="prototype-card overflow-hidden">
+            <AppPrototypeTrendChart
+              v-if="pageDetail.trend.length > 0"
+              :trend="pageDetail.trend"
+              :date-range-label="trendDateRangeLabel"
+            />
+
+            <div v-else class="prototype-card overflow-hidden">
               <div
                 class="flex items-center justify-between border-b border-border px-4 py-3"
               >
@@ -169,7 +333,10 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                 class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
               >
                 <h2 class="text-sm font-semibold">Core Web Vitals</h2>
-                <AppCwvBadge v-if="cwvSummaryStatus" :status="cwvSummaryStatus" />
+                <AppCwvBadge
+                  v-if="cwvSummaryStatus"
+                  :status="cwvSummaryStatus"
+                />
                 <span
                   v-else
                   class="inline-flex rounded-sm border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
@@ -319,9 +486,12 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
               >
                 <h2 class="text-sm font-semibold">Index-Status</h2>
                 <span
-                  class="inline-flex rounded-sm border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                  :class="[
+                    'inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium',
+                    statusBadgeClass(pageStatus?.statusCode),
+                  ]"
                 >
-                  Nicht verfügbar
+                  {{ statusLabel(pageStatus?.statusCode) }}
                 </span>
               </div>
               <dl class="divide-y divide-border px-4 text-xs">
@@ -332,12 +502,23 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                   </dd>
                 </div>
                 <div class="flex justify-between gap-4 py-3">
-                  <dt class="text-muted-foreground">Kanonisch</dt>
-                  <dd class="font-mono">Nicht verfügbar</dd>
+                  <dt class="text-muted-foreground">HTTP-Status</dt>
+                  <dd
+                    :class="[
+                      'font-mono',
+                      pageStatus?.statusCode && pageStatus.statusCode >= 400
+                        ? 'text-destructive'
+                        : 'text-foreground',
+                    ]"
+                  >
+                    {{ statusLabel(pageStatus?.statusCode) }}
+                  </dd>
                 </div>
                 <div class="flex justify-between gap-4 py-3">
-                  <dt class="text-muted-foreground">robots.txt</dt>
-                  <dd class="font-mono">Nicht verfügbar</dd>
+                  <dt class="text-muted-foreground">Letzter Check</dt>
+                  <dd class="font-mono">
+                    {{ formatDateTime(pageStatus?.lastStatusCheckAt ?? null) }}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -346,15 +527,46 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
               <div
                 class="flex items-center justify-between border-b border-border px-4 py-3"
               >
-                <h2 class="text-sm font-semibold">Weiterleitungen</h2>
-                <span
-                  class="inline-flex rounded-sm border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                >
-                  Nicht verfügbar
+                <h2 class="text-sm font-semibold">Status-Checks</h2>
+                <span class="text-xs text-muted-foreground">
+                  {{ formatInt(pageStatus?.statusHistory.length ?? 0) }}
                 </span>
               </div>
-              <p class="px-4 py-4 text-sm text-muted-foreground">
-                Keine Weiterleitungsdaten verfügbar.
+              <div
+                v-if="pageStatus?.statusHistory.length"
+                class="divide-y divide-border px-4 text-xs"
+              >
+                <div
+                  v-for="event in pageStatus.statusHistory"
+                  :key="`${event.checkedAt}-${event.statusCode}-${event.finalUrl ?? ''}`"
+                  class="py-3"
+                >
+                  <div class="flex items-center justify-between gap-4">
+                    <span class="text-muted-foreground">
+                      {{ formatDateTime(event.checkedAt) }}
+                    </span>
+                    <span
+                      :class="[
+                        'rounded-sm border px-2 py-0.5 font-mono font-medium',
+                        statusBadgeClass(event.statusCode),
+                      ]"
+                    >
+                      {{ statusLabel(event.statusCode) }}
+                    </span>
+                  </div>
+                  <p
+                    v-if="event.finalUrl"
+                    class="mt-2 truncate font-mono text-muted-foreground"
+                  >
+                    {{ displayUrl(event.finalUrl) }}
+                  </p>
+                  <p v-if="event.errorMessage" class="mt-2 text-destructive">
+                    {{ event.errorMessage }}
+                  </p>
+                </div>
+              </div>
+              <p v-else class="px-4 py-4 text-sm text-muted-foreground">
+                Keine Status-Check-Historie verfügbar.
               </p>
             </div>
 
@@ -383,7 +595,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
         <div class="max-w-xl">
           <h2 class="text-base font-semibold">Seite nicht gefunden</h2>
           <p class="mt-2 text-sm text-muted-foreground">
-            Für "{{ decodedSlug }}" liegen in diesem Projekt aktuell keine
+            Für "{{ pageCuid }}" liegen in diesem Projekt aktuell keine
             Performance-Daten vor.
           </p>
           <NuxtLink

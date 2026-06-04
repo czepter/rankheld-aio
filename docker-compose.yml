@@ -65,9 +65,13 @@ services:
     depends_on:
       - postgres
       - redis
+      - browserless
     environment:
       - REDIS_URL=redis://redis:6379
       - DATABASE_URL=postgres://app:app@postgres:5432/app
+      - BROWSERLESS_URL=http://browserless:3000
+      - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:-changeme-local-dev}
+      - BROWSERLESS_API_KEY=${BROWSERLESS_API_KEY:-}
       - NODE_ENV=development
     networks:
       - rankheld-network

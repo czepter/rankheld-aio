@@ -1,3 +1,5 @@
+import { parseStringPromise } from "xml2js";
+
 export const COMMON_SITEMAP_PATHS = [
   "/sitemap_index.xml",
   "/sitemap-index.xml",
@@ -15,6 +17,11 @@ type FetchResult = {
 type SitemapDetectionOptions = {
   fetcher?: (url: string, init?: RequestInit) => Promise<FetchResult>;
   timeoutMs?: number;
+};
+
+type SitemapInspection = {
+  isIndex: boolean;
+  urlCount: number;
 };
 
 function normalizeBaseUrl(rootUrl: string): URL {
@@ -79,6 +86,117 @@ async function isReachable(
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+function readLocValues(entries: unknown): string[] {
+  const normalizedEntries = Array.isArray(entries) ? entries : [entries];
+  const urls: string[] = [];
+
+  for (const entry of normalizedEntries) {
+    if (!entry || typeof entry !== "object") continue;
+    const loc = (entry as { loc?: unknown }).loc;
+    const value = Array.isArray(loc) ? loc[0] : loc;
+    if (typeof value === "string" && value.trim()) {
+      urls.push(value.trim());
+    }
+  }
+
+  return urls;
+}
+
+function resolveChildSitemapUrl(
+  value: string,
+  parentSitemapUrl: string,
+  rootHostname: string,
+): string | null {
+  try {
+    const url = new URL(value, parentSitemapUrl);
+    if (!["http:", "https:"].includes(url.protocol)) return null;
+    if (url.hostname !== rootHostname) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function inspectSitemapUrlInternal(
+  sitemapUrl: string,
+  fetcher: NonNullable<SitemapDetectionOptions["fetcher"]>,
+  timeoutMs: number,
+  depth: number,
+  maxDepth: number,
+  rootHostname: string,
+): Promise<SitemapInspection> {
+  if (depth >= maxDepth) {
+    return { isIndex: false, urlCount: 0 };
+  }
+
+  const response = await fetchWithTimeout(sitemapUrl, fetcher, timeoutMs);
+  if (!response.ok) {
+    return { isIndex: false, urlCount: 0 };
+  }
+
+  const parsed = await parseStringPromise(await response.text());
+  const sitemapEntries = parsed.sitemapindex?.sitemap;
+
+  if (sitemapEntries) {
+    const childInspections = await Promise.all(
+      readLocValues(sitemapEntries)
+        .map((childSitemapUrl) =>
+          resolveChildSitemapUrl(
+            childSitemapUrl,
+            sitemapUrl,
+            rootHostname,
+          ),
+        )
+        .filter((url): url is string => Boolean(url))
+        .map((childSitemapUrl) =>
+          inspectSitemapUrlInternal(
+            childSitemapUrl,
+            fetcher,
+            timeoutMs,
+            depth + 1,
+            maxDepth,
+            rootHostname,
+          ),
+        ),
+    );
+
+    return {
+      isIndex: true,
+      urlCount: childInspections.reduce(
+        (total, inspection) => total + inspection.urlCount,
+        0,
+      ),
+    };
+  }
+
+  return {
+    isIndex: false,
+    urlCount: readLocValues(parsed.urlset?.url ?? []).length,
+  };
+}
+
+export async function inspectSitemapUrl(
+  sitemapUrl: string,
+  options: SitemapDetectionOptions = {},
+): Promise<SitemapInspection> {
+  const fetcher = options.fetcher ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 5000;
+
+  try {
+    const rootHostname = new URL(sitemapUrl).hostname;
+    return await inspectSitemapUrlInternal(
+      sitemapUrl,
+      fetcher,
+      timeoutMs,
+      0,
+      4,
+      rootHostname,
+    );
+  } catch {
+    return { isIndex: false, urlCount: 0 };
   }
 }
 

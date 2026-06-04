@@ -5,20 +5,17 @@ import {
   gscDailyQuery,
   gscDailyQueryCountry,
 } from "#server/db/schema.postgres";
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 
-type QueryBucket = {
+type AggregatedQueryRow = {
   query: string;
-  clicks: number;
-  impressions: number;
-  weightedPositionTotal: number;
-  weightTotal: number;
-  recentWeightedPositionTotal: number;
-  recentWeightTotal: number;
-  previousWeightedPositionTotal: number;
-  previousWeightTotal: number;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+  recentPosition: unknown;
+  previousPosition: unknown;
 };
 
 type ProjectRow = {
@@ -29,13 +26,16 @@ type PropertyRow = {
   id: number;
 };
 
-type DailyQueryRow = {
-  date: string;
-  query: string;
-  clicks: number;
-  impressions: number;
-  position: number;
-};
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -90,10 +90,26 @@ export default defineEventHandler(async (event) => {
     .toISOString()
     .split("T")[0] as string;
 
-  const queryRows =
+  const queryRows = (
     filters.country === "all"
       ? await db
-          .select()
+          .select({
+            query: sql`${gscDailyQuery.query}`,
+            clicks: sql`SUM(${gscDailyQuery.clicks})`,
+            impressions: sql`SUM(${gscDailyQuery.impressions})`,
+            position: sql`
+            SUM(${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END) * 1.0 /
+            NULLIF(SUM(CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END), 0)
+          `,
+            recentPosition: sql`
+            SUM(CASE WHEN ${gscDailyQuery.date} >= ${sevenDaysAgoStr} THEN ${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END ELSE 0 END) * 1.0 /
+            NULLIF(SUM(CASE WHEN ${gscDailyQuery.date} >= ${sevenDaysAgoStr} THEN CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END ELSE 0 END), 0)
+          `,
+            previousPosition: sql`
+            SUM(CASE WHEN ${gscDailyQuery.date} >= ${fourteenDaysAgoStr} AND ${gscDailyQuery.date} < ${sevenDaysAgoStr} THEN ${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END ELSE 0 END) * 1.0 /
+            NULLIF(SUM(CASE WHEN ${gscDailyQuery.date} >= ${fourteenDaysAgoStr} AND ${gscDailyQuery.date} < ${sevenDaysAgoStr} THEN CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END ELSE 0 END), 0)
+          `,
+          })
           .from(gscDailyQuery)
           .where(
             and(
@@ -101,9 +117,28 @@ export default defineEventHandler(async (event) => {
               gte(gscDailyQuery.date, filters.since),
             ),
           )
+          .groupBy(sql`${gscDailyQuery.query}`)
+          .orderBy(desc(sql`SUM(${gscDailyQuery.clicks})`))
+          .limit(500)
           .execute()
       : await db
-          .select()
+          .select({
+            query: sql`${gscDailyQueryCountry.query}`,
+            clicks: sql`SUM(${gscDailyQueryCountry.clicks})`,
+            impressions: sql`SUM(${gscDailyQueryCountry.impressions})`,
+            position: sql`
+            SUM(${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END) * 1.0 /
+            NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END), 0)
+          `,
+            recentPosition: sql`
+            SUM(CASE WHEN ${gscDailyQueryCountry.date} >= ${sevenDaysAgoStr} THEN ${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END ELSE 0 END) * 1.0 /
+            NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.date} >= ${sevenDaysAgoStr} THEN CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END ELSE 0 END), 0)
+          `,
+            previousPosition: sql`
+            SUM(CASE WHEN ${gscDailyQueryCountry.date} >= ${fourteenDaysAgoStr} AND ${gscDailyQueryCountry.date} < ${sevenDaysAgoStr} THEN ${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END ELSE 0 END) * 1.0 /
+            NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.date} >= ${fourteenDaysAgoStr} AND ${gscDailyQueryCountry.date} < ${sevenDaysAgoStr} THEN CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END ELSE 0 END), 0)
+          `,
+          })
           .from(gscDailyQueryCountry)
           .where(
             and(
@@ -112,79 +147,35 @@ export default defineEventHandler(async (event) => {
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
-          .execute();
+          .groupBy(sql`${gscDailyQueryCountry.query}`)
+          .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
+          .limit(500)
+          .execute()
+  ) as AggregatedQueryRow[];
 
-  const queryMap = new Map<string, QueryBucket>();
+  const queries = queryRows.map((row) => {
+    const clicks = toNumber(row.clicks);
+    const impressions = toNumber(row.impressions);
+    const position = toNumber(row.position);
+    const recentAvgPosition = toNullableNumber(row.recentPosition);
+    const previousAvgPosition = toNullableNumber(row.previousPosition);
+    const change =
+      recentAvgPosition !== null && previousAvgPosition !== null
+        ? previousAvgPosition - recentAvgPosition
+        : 0;
 
-  const typedQueryRows = queryRows as DailyQueryRow[];
-
-  for (const row of typedQueryRows) {
-    if (!queryMap.has(row.query)) {
-      queryMap.set(row.query, {
-        query: row.query,
-        clicks: 0,
-        impressions: 0,
-        weightedPositionTotal: 0,
-        weightTotal: 0,
-        recentWeightedPositionTotal: 0,
-        recentWeightTotal: 0,
-        previousWeightedPositionTotal: 0,
-        previousWeightTotal: 0,
-      });
-    }
-
-    const bucket = queryMap.get(row.query)!;
-    const weight = Math.max(row.impressions || 0, 1);
-
-    bucket.clicks += row.clicks || 0;
-    bucket.impressions += row.impressions || 0;
-    bucket.weightedPositionTotal += (row.position || 0) * weight;
-    bucket.weightTotal += weight;
-
-    if (row.date >= sevenDaysAgoStr) {
-      bucket.recentWeightedPositionTotal += (row.position || 0) * weight;
-      bucket.recentWeightTotal += weight;
-    } else if (row.date >= fourteenDaysAgoStr) {
-      bucket.previousWeightedPositionTotal += (row.position || 0) * weight;
-      bucket.previousWeightTotal += weight;
-    }
-  }
-
-  const queries = Array.from(queryMap.values())
-    .map((bucket) => {
-      const avgPosition =
-        bucket.weightTotal > 0
-          ? bucket.weightedPositionTotal / bucket.weightTotal
-          : 0;
-
-      const recentAvgPosition =
-        bucket.recentWeightTotal > 0
-          ? bucket.recentWeightedPositionTotal / bucket.recentWeightTotal
-          : null;
-
-      const previousAvgPosition =
-        bucket.previousWeightTotal > 0
-          ? bucket.previousWeightedPositionTotal / bucket.previousWeightTotal
-          : null;
-
-      const change =
-        recentAvgPosition !== null && previousAvgPosition !== null
-          ? previousAvgPosition - recentAvgPosition
-          : 0;
-
-      return {
-        query: bucket.query,
-        clicks: bucket.clicks,
-        impressions: bucket.impressions,
-        ctr:
-          bucket.impressions > 0
-            ? Math.round((bucket.clicks / bucket.impressions) * 100 * 100) / 100
-            : 0,
-        position: Math.round(avgPosition * 100) / 100,
-        change: Math.round(change * 10) / 10,
-      };
-    })
-    .sort((a, b) => b.clicks - a.clicks);
+    return {
+      query: row.query,
+      clicks,
+      impressions,
+      ctr:
+        impressions > 0
+          ? Math.round((clicks / impressions) * 100 * 100) / 100
+          : 0,
+      position: Math.round(position * 100) / 100,
+      change: Math.round(change * 10) / 10,
+    };
+  });
 
   return { queries };
 });

@@ -5,11 +5,13 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import { projectPagePath } from "~/utils/project-page-paths";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import {
+  getProjectPerformancePeriodDateRange,
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
   PROJECT_PERFORMANCE_DEVICE_OPTIONS,
@@ -37,43 +39,10 @@ const gscStatus = computed(() =>
 const normalizedFilterQuery = computed(() =>
   projectPerformanceFiltersToQuery(performanceFilters.value),
 );
-const { project, queries, pages, performanceSummary } = await useProjectData(
-  projectId,
-  normalizedFilterQuery.value,
-);
+const { project, queries, pages, performanceSummary, overview } =
+  await useProjectData(projectId, normalizedFilterQuery);
 
-type OverviewData = {
-  topQueries: Array<{
-    query: string;
-    clicks: number;
-    impressions: number;
-    ctr: number;
-    position: number;
-  }>;
-  topPages: Array<{
-    url: string;
-    clicks: number;
-    impressions: number;
-    ctr: number;
-    position: number;
-  }>;
-};
-
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-const { data: overviewData } = await useAsyncData(
-  `project-overview:${projectId}:${new URLSearchParams(normalizedFilterQuery.value).toString()}`,
-  () =>
-    isVisualPrototypeMode(route.query)
-      ? Promise.resolve(null)
-      : $fetch<OverviewData>(
-          `/api/projects/${encodeURIComponent(projectId)}/overview?${new URLSearchParams(normalizedFilterQuery.value).toString()}`,
-          fetchOptions,
-        ),
-  { default: () => null },
-);
+type OverviewData = NonNullable<typeof overview.value>;
 
 if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
@@ -148,11 +117,15 @@ const pageColumns = [
   { key: "position", label: "Pos.", align: "right" as const },
 ];
 
-const topQueries = computed(
-  () => overviewData.value?.topQueries ?? queries.value,
+const topQueries = computed<OverviewData["topQueries"] | typeof queries.value>(
+  () => overview.value?.topQueries ?? queries.value,
 );
 
-const topPages = computed(() => overviewData.value?.topPages ?? pages.value);
+const topPages = computed<OverviewData["topPages"] | typeof pages.value>(() =>
+  (overview.value?.topPages ?? pages.value).filter(
+    (page) => typeof page.id === "string" && page.id.length > 0,
+  ),
+);
 
 const topQueryRows = computed(() =>
   topQueries.value.slice(0, 8).map((query) => ({
@@ -160,7 +133,7 @@ const topQueryRows = computed(() =>
     clicks: formatInt(query.clicks),
     ctr: formatPct(query.ctr),
     position: formatPosition(query.position),
-    to: localePath(
+    to: performancePath(
       `/project/${projectId}/keywords/${encodeURIComponent(query.query)}`,
     ),
   })),
@@ -173,14 +146,43 @@ const topPageRows = computed(() =>
     impressions: formatInt(page.impressions),
     ctr: formatPct(page.ctr),
     position: formatPosition(page.position),
-    to: localePath(
-      `/project/${projectId}/pages/${encodeURIComponent(page.url)}`,
-    ),
+    to: localePath(projectPagePath(projectId, page)),
   })),
 );
 
 const rowDestination = (row: Record<string, string | number>) =>
   typeof row.to === "string" ? row.to : undefined;
+
+const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function formatDateRangeLabel(start: string, end: string) {
+  const startDate = new Date(`${start}T00:00:00.000Z`);
+  const endDate = new Date(`${end}T00:00:00.000Z`);
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return "";
+  }
+
+  return `${dateLabelFormatter.format(startDate)} - ${dateLabelFormatter.format(endDate)}`;
+}
+
+const trendDateRangeLabel = computed(() => {
+  const trend = overview.value?.trend ?? [];
+
+  if (trend.length > 0) {
+    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
+  }
+
+  const range = getProjectPerformancePeriodDateRange(
+    performanceFilters.value.period,
+  );
+
+  return formatDateRangeLabel(range.start, range.end);
+});
 
 const overviewExportPath = computed(
   () =>
@@ -286,7 +288,10 @@ const overviewExportPath = computed(
         />
       </div>
 
-      <AppPrototypeTrendChart />
+      <AppPrototypeTrendChart
+        :trend="overview?.trend ?? []"
+        :date-range-label="trendDateRangeLabel"
+      />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div class="prototype-card overflow-hidden">

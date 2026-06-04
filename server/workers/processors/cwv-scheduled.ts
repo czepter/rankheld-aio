@@ -3,6 +3,11 @@ import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import { publishProjectEvent } from "#server/utils/events";
+import {
+  createBrowserlessRequest,
+  getBrowserlessMissingConfigMessage,
+  isBrowserlessConfigured,
+} from "../lib/browserless";
 
 interface BrowserlessPerformanceResponse {
   data?: {
@@ -109,8 +114,8 @@ async function fetchBrowserlessPerformance(
   pageUrl: string,
   timeoutMs: number = 30000,
 ): Promise<BrowserlessPerformanceResponse> {
-  if (!process.env.BROWSERLESS_API_KEY) {
-    throw new Error("BROWSERLESS_API_KEY not configured");
+  if (!isBrowserlessConfigured()) {
+    throw new Error(getBrowserlessMissingConfigMessage());
   }
 
   const controller = new AbortController();
@@ -130,14 +135,14 @@ async function fetchBrowserlessPerformance(
       throw error;
     }
 
-    const browserlessUrl = `https://api.browserless.io/v1/performance`;
+    const browserlessRequest = createBrowserlessRequest("/performance");
 
-    const response = await fetch(browserlessUrl, {
+    const response = await fetch(browserlessRequest.url, {
       method: "POST",
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.BROWSERLESS_API_KEY}`,
+        ...browserlessRequest.headers,
       },
       body: JSON.stringify({
         url: pageUrl,

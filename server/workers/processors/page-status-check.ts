@@ -7,6 +7,11 @@ import {
   createPageStatusCheckProgressEvent,
   createPageStatusCheckCompleteEvent,
 } from "#server/utils/events";
+import {
+  createBrowserlessRequest,
+  getBrowserlessMissingConfigMessage,
+  isBrowserlessConfigured,
+} from "../lib/browserless";
 
 interface RedirectChain {
   statusCode: number;
@@ -164,8 +169,8 @@ async function fetchUrlWithBrowserless(
   statusCode: number;
   finalUrl: string;
 }> {
-  if (!process.env.BROWSERLESS_API_KEY) {
-    throw new Error("BROWSERLESS_API_KEY not configured");
+  if (!isBrowserlessConfigured()) {
+    throw new Error(getBrowserlessMissingConfigMessage());
   }
 
   const controller = new AbortController();
@@ -188,14 +193,14 @@ async function fetchUrlWithBrowserless(
       throw error;
     }
 
-    const browserlessUrl = `https://api.browserless.io/v1/performance`;
+    const browserlessRequest = createBrowserlessRequest("/performance");
 
-    const response = await fetch(browserlessUrl, {
+    const response = await fetch(browserlessRequest.url, {
       method: "POST",
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.BROWSERLESS_API_KEY}`,
+        ...browserlessRequest.headers,
       },
       body: JSON.stringify({
         url,
@@ -326,7 +331,7 @@ export async function processPageStatusCheck(job: {
         `[pageStatusCheck] Using Browserless for CSR page: ${page.url}`,
       );
 
-      if (!process.env.BROWSERLESS_API_KEY) {
+      if (!isBrowserlessConfigured()) {
         console.warn(
           `[pageStatusCheck] Browserless not configured, falling back to static check`,
         );

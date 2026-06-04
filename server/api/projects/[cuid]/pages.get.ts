@@ -1,6 +1,7 @@
 import { db } from "#server/db";
 import {
   projects,
+  pages as projectPages,
   projectGscProperties,
   gscDailyPage,
   gscDailyPageCountry,
@@ -8,14 +9,13 @@ import {
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-
-type PageBucket = {
-  url: string;
-  clicks: number;
-  impressions: number;
-  weightedPositionTotal: number;
-  weightTotal: number;
-};
+import {
+  aggregateProjectPages,
+  filterProjectPagesByHttpStatus,
+  normalizeProjectPageHttpStatusFilter,
+  summarizeProjectPages,
+} from "#server/utils/project-pages";
+import type { ProjectPageIdentity } from "#server/utils/project-pages";
 
 type ProjectRow = {
   id: number;
@@ -26,6 +26,7 @@ type PropertyRow = {
 };
 
 type DailyPageRow = {
+  pageId?: number | null;
   pageUrl: string;
   clicks: number;
   impressions: number;
@@ -35,6 +36,9 @@ type DailyPageRow = {
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   const filters = getProjectPerformanceRequestFilters(event);
+  const httpStatusFilter = normalizeProjectPageHttpStatusFilter(
+    getQuery(event).httpStatus,
+  );
 
   if (!session?.user?.id) {
     throw createError({ statusCode: 401 });
@@ -69,8 +73,29 @@ export default defineEventHandler(async (event) => {
   const typedPropertyRows = propertyRows as PropertyRow[];
   const propertyIds = typedPropertyRows.map((p) => p.id);
 
+  const pageIdentityRows = await db
+    .select()
+    .from(projectPages)
+    .where(eq(projectPages.projectId, project.id))
+    .execute();
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      statusCode: page.statusCode,
+    }),
+  );
+
   if (propertyIds.length === 0) {
-    return { pages: [] };
+    return {
+      pages: filterProjectPagesByHttpStatus(
+        [],
+        pageIdentities,
+        httpStatusFilter,
+      ),
+      summary: summarizeProjectPages([], pageIdentities),
+    };
   }
 
   const pageRows =
@@ -97,47 +122,16 @@ export default defineEventHandler(async (event) => {
           )
           .execute();
 
-  const pageMap = new Map<string, PageBucket>();
-
   const typedPageRows = pageRows as DailyPageRow[];
+  const performancePages = aggregateProjectPages(typedPageRows, pageIdentities);
+  const pages = filterProjectPagesByHttpStatus(
+    performancePages,
+    pageIdentities,
+    httpStatusFilter,
+  );
 
-  for (const row of typedPageRows) {
-    if (!pageMap.has(row.pageUrl)) {
-      pageMap.set(row.pageUrl, {
-        url: row.pageUrl,
-        clicks: 0,
-        impressions: 0,
-        weightedPositionTotal: 0,
-        weightTotal: 0,
-      });
-    }
-
-    const bucket = pageMap.get(row.pageUrl)!;
-    const weight = Math.max(row.impressions || 0, 1);
-
-    bucket.clicks += row.clicks || 0;
-    bucket.impressions += row.impressions || 0;
-    bucket.weightedPositionTotal += (row.position || 0) * weight;
-    bucket.weightTotal += weight;
-  }
-
-  const pages = Array.from(pageMap.values())
-    .map((bucket) => ({
-      url: bucket.url,
-      clicks: bucket.clicks,
-      impressions: bucket.impressions,
-      ctr:
-        bucket.impressions > 0
-          ? Math.round((bucket.clicks / bucket.impressions) * 100 * 100) / 100
-          : 0,
-      position:
-        bucket.weightTotal > 0
-          ? Math.round(
-              (bucket.weightedPositionTotal / bucket.weightTotal) * 100,
-            ) / 100
-          : 0,
-    }))
-    .sort((a, b) => b.clicks - a.clicks);
-
-  return { pages };
+  return {
+    pages,
+    summary: summarizeProjectPages(performancePages, pageIdentities),
+  };
 });

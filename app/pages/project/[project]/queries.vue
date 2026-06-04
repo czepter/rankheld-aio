@@ -28,7 +28,7 @@ const normalizedFilterQuery = computed(() =>
 );
 const { queries, performanceSummary } = await useProjectData(
   projectId,
-  normalizedFilterQuery.value,
+  normalizedFilterQuery,
 );
 
 const search = ref("");
@@ -102,7 +102,9 @@ const updatePerformanceFilter = async (
 };
 
 const keywordPath = (query: string) =>
-  localePath(`/project/${projectId}/keywords/${encodeURIComponent(query)}`);
+  localePath(
+    `/project/${projectId}/keywords/${encodeURIComponent(query)}?${filterQueryString.value}`,
+  );
 
 const trendClass = (change: number) =>
   change >= 0 ? "text-success" : "text-destructive";

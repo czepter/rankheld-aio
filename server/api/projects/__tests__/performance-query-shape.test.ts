@@ -1,0 +1,33 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const repoRoot = resolve(import.meta.dirname, "../../../..");
+
+function readApiFile(path: string) {
+  return readFileSync(resolve(repoRoot, path), "utf8");
+}
+
+describe("project performance API query shape", () => {
+  it("aggregates the query list in SQL instead of loading raw daily query rows", () => {
+    const source = readApiFile("server/api/projects/[cuid]/queries.get.ts");
+
+    expect(source).toContain(".groupBy(sql`${gscDailyQuery.query}`)");
+    expect(source).toContain(".groupBy(sql`${gscDailyQueryCountry.query}`)");
+    expect(source).toContain(".limit(500)");
+    expect(source).not.toContain(".select()\n          .from(gscDailyQuery)");
+    expect(source).not.toContain(
+      ".select()\n          .from(gscDailyQueryCountry)",
+    );
+  });
+
+  it("aggregates overview top query and page cards in SQL with top-N limits", () => {
+    const source = readApiFile("server/api/projects/[cuid]/overview.get.ts");
+
+    expect(source).toContain(".groupBy(sql`${gscDailyQuery.query}`)");
+    expect(source).toContain(".groupBy(sql`${gscDailyPage.pageUrl}`)");
+    expect(source).toContain(".limit(10)");
+    expect(source).not.toContain(".select()\n          .from(gscDailyQuery)");
+    expect(source).not.toContain(".select()\n          .from(gscDailyPage)");
+  });
+});

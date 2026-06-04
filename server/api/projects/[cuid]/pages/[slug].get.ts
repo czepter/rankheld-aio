@@ -1,0 +1,230 @@
+import { db } from "#server/db";
+import {
+  projects,
+  pages as projectPages,
+  pageStateEvents,
+  projectGscProperties,
+  gscDailyPage,
+  gscDailyPageCountry,
+  gscDailyQueryPage,
+} from "#server/db/schema.postgres";
+import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
+import { auth } from "#server/utils/auth";
+import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import {
+  aggregateProjectPageDetail,
+  buildProjectPageStatus,
+} from "#server/utils/project-page-detail";
+import type { ProjectPageStatusEventRow } from "#server/utils/project-page-detail";
+import {
+  resolveCanonicalProjectPageIdentity,
+  resolveEquivalentProjectPageIdentities,
+} from "#server/utils/project-pages";
+
+type ProjectRow = {
+  id: number;
+};
+
+type PageRow = {
+  id: number;
+  cuid: string;
+  url: string;
+  statusCode: number | null;
+  lastStatusCheckAt: Date | string | null;
+};
+
+type PropertyRow = {
+  id: number;
+};
+
+function sevenAndFourteenDayWindows() {
+  const now = new Date();
+
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setDate(now.getDate() - 7);
+
+  const fourteenDaysAgo = new Date(now);
+  fourteenDaysAgo.setDate(now.getDate() - 14);
+
+  return {
+    recentSince: sevenDaysAgo.toISOString().split("T")[0] as string,
+    previousSince: fourteenDaysAgo.toISOString().split("T")[0] as string,
+  };
+}
+
+export default defineEventHandler(async (event) => {
+  const session = await auth.api.getSession({ headers: event.headers });
+  const filters = getProjectPerformanceRequestFilters(event);
+
+  if (!session?.user?.id) {
+    throw createError({ statusCode: 401 });
+  }
+
+  const { cuid, slug } = getRouterParams(event);
+
+  const projectRows = await db
+    .select()
+    .from(projects)
+    .where(
+      and(
+        eq(projects.cuid, cuid as string),
+        eq(projects.userId, session.user.id),
+      ),
+    )
+    .limit(1)
+    .execute();
+
+  if (projectRows.length === 0) {
+    throw createError({ statusCode: 404 });
+  }
+
+  const project = projectRows[0] as ProjectRow;
+
+  const pageRows = await db
+    .select()
+    .from(projectPages)
+    .where(eq(projectPages.projectId, project.id))
+    .execute();
+  const pageIdentities = (pageRows as PageRow[]).map((row) => ({
+    id: row.id,
+    cuid: row.cuid,
+    url: row.url,
+    statusCode: row.statusCode,
+  }));
+  const pageRecord = (pageRows as PageRow[]).find(
+    (row) => row.cuid === (slug as string),
+  );
+
+  if (!pageRecord) {
+    throw createError({ statusCode: 404 });
+  }
+
+  const page = {
+    id: pageRecord.id,
+    cuid: pageRecord.cuid,
+    url: pageRecord.url,
+    statusCode: pageRecord.statusCode,
+  };
+  const equivalentPages = resolveEquivalentProjectPageIdentities(
+    page,
+    pageIdentities,
+  );
+  const canonicalPage = resolveCanonicalProjectPageIdentity(
+    page,
+    pageIdentities,
+  );
+  const equivalentPageIds = equivalentPages.map((row) => row.id);
+  const equivalentPageUrls = equivalentPages.map((row) => row.url);
+  const statusEventRows = await db
+    .select()
+    .from(pageStateEvents)
+    .where(
+      and(
+        eq(pageStateEvents.projectId, project.id),
+        inArray(pageStateEvents.pageId, equivalentPageIds),
+      ),
+    )
+    .orderBy(desc(pageStateEvents.capturedAt))
+    .limit(20)
+    .execute();
+  const typedStatusEventRows: ProjectPageStatusEventRow[] = statusEventRows.map(
+    (event) => ({
+      capturedAt: event.capturedAt,
+      statusCode: event.statusCode,
+      finalUrl: event.finalUrl,
+      errorMessage: event.errorMessage,
+    }),
+  );
+  const pageStatus = buildProjectPageStatus(
+    {
+      statusCode: pageRecord.statusCode,
+      lastStatusCheckAt: pageRecord.lastStatusCheckAt,
+    },
+    typedStatusEventRows,
+  );
+
+  const propertyRows = await db
+    .select()
+    .from(projectGscProperties)
+    .where(eq(projectGscProperties.projectId, project.id))
+    .execute();
+  const propertyIds = (propertyRows as PropertyRow[]).map((p) => p.id);
+
+  if (propertyIds.length === 0) {
+    return {
+      ...aggregateProjectPageDetail([], [], "", ""),
+      page: {
+        id: canonicalPage.cuid,
+        url: canonicalPage.url,
+        ...pageStatus,
+      },
+    };
+  }
+
+  const pagePredicate = or(
+    inArray(gscDailyPage.pageId, equivalentPageIds),
+    inArray(gscDailyPage.pageUrl, equivalentPageUrls),
+  )!;
+  const pageCountryPredicate = or(
+    inArray(gscDailyPageCountry.pageId, equivalentPageIds),
+    inArray(gscDailyPageCountry.pageUrl, equivalentPageUrls),
+  )!;
+  const queryPagePredicate = or(
+    inArray(gscDailyQueryPage.pageId, equivalentPageIds),
+    inArray(gscDailyQueryPage.pageUrl, equivalentPageUrls),
+  )!;
+
+  const trendRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyPage)
+          .where(
+            and(
+              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyPage.date, filters.since),
+              pagePredicate,
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyPageCountry)
+          .where(
+            and(
+              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyPageCountry.date, filters.since),
+              eq(gscDailyPageCountry.country, filters.country),
+              pageCountryPredicate,
+            ),
+          )
+          .execute();
+
+  const queryRows = await db
+    .select()
+    .from(gscDailyQueryPage)
+    .where(
+      and(
+        inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+        gte(gscDailyQueryPage.date, filters.since),
+        queryPagePredicate,
+      ),
+    )
+    .execute();
+
+  const { recentSince, previousSince } = sevenAndFourteenDayWindows();
+
+  return {
+    ...aggregateProjectPageDetail(
+      trendRows,
+      queryRows,
+      recentSince,
+      previousSince,
+    ),
+    page: {
+      id: canonicalPage.cuid,
+      url: canonicalPage.url,
+      ...pageStatus,
+    },
+  };
+});
