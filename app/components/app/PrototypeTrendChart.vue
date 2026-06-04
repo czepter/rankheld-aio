@@ -1,5 +1,21 @@
 <script setup lang="ts">
-const values = [
+type TrendPoint = {
+  date: string;
+  clicks: number;
+};
+
+const props = withDefaults(
+  defineProps<{
+    trend?: readonly TrendPoint[];
+    dateRangeLabel?: string;
+  }>(),
+  {
+    trend: () => [],
+    dateRangeLabel: "1. Mrz - 28. Mai 2025",
+  },
+);
+
+const fallbackValues = [
   112, 116, 109, 121, 118, 126, 132, 124, 139, 133, 146, 141, 152, 148, 158,
   151, 164, 160, 172, 166, 178, 171, 184, 179, 191, 185, 197, 190, 204, 197,
   211, 204, 218, 209, 224, 216, 231, 222, 238, 229, 244, 236, 251, 242, 258,
@@ -8,20 +24,56 @@ const values = [
 const width = 920;
 const height = 260;
 const padding = 28;
-const minValue = Math.min(...values);
-const maxValue = Math.max(...values);
-const range = maxValue - minValue || 1;
-const step = (width - padding * 2) / (values.length - 1);
 
-const points = values
-  .map((value, index) => {
-    const x = padding + index * step;
-    const y =
-      height - padding - ((value - minValue) / range) * (height - padding * 2);
+const values = computed(() => {
+  const trendValues = props.trend.map((point) => point.clicks);
+  const source = trendValues.length > 0 ? trendValues : fallbackValues;
 
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  })
-  .join(" ");
+  return source.length > 1 ? source : [source[0] ?? 0, source[0] ?? 0];
+});
+
+const monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "short" });
+
+function monthLabel(value?: string) {
+  if (!value) return "";
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return Number.isNaN(date.getTime())
+    ? ""
+    : monthFormatter.format(date).replace(".", "");
+}
+
+const axisLabels = computed(() => {
+  if (props.trend.length === 0) return ["Mär", "Apr", "Mai"];
+
+  const middleIndex = Math.floor((props.trend.length - 1) / 2);
+
+  return [
+    monthLabel(props.trend[0]?.date),
+    monthLabel(props.trend[middleIndex]?.date),
+    monthLabel(props.trend[props.trend.length - 1]?.date),
+  ];
+});
+
+const points = computed(() => {
+  const minValue = Math.min(...values.value);
+  const maxValue = Math.max(...values.value);
+  const range = maxValue - minValue || 1;
+  const step = (width - padding * 2) / (values.value.length - 1);
+
+  return values.value
+    .map((value, index) => {
+      const x = padding + index * step;
+      const y =
+        height -
+        padding -
+        ((value - minValue) / range) * (height - padding * 2);
+
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+});
 
 const annotationVisible = ref(false);
 </script>
@@ -33,7 +85,7 @@ const annotationVisible = ref(false);
     >
       <h2 class="text-sm font-semibold">Suchklicks</h2>
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
-        <span>1. Mrz - 28. Mai 2025</span>
+        <span>{{ props.dateRangeLabel }}</span>
         <Button
           variant="outline"
           size="sm"
@@ -95,9 +147,9 @@ const annotationVisible = ref(false);
       <div
         class="-mt-4 grid grid-cols-3 px-7 font-mono text-[11px] text-muted-foreground"
       >
-        <span>Mär</span>
-        <span class="text-center">Apr</span>
-        <span class="text-right">Mai</span>
+        <span>{{ axisLabels[0] }}</span>
+        <span class="text-center">{{ axisLabels[1] }}</span>
+        <span class="text-right">{{ axisLabels[2] }}</span>
       </div>
     </div>
   </div>

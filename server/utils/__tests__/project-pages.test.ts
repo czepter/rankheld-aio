@@ -1,0 +1,365 @@
+import { describe, expect, it } from "vitest";
+import {
+  aggregateProjectPages,
+  filterProjectPagesByHttpStatus,
+  resolveEquivalentProjectPageIdentities,
+  summarizeProjectPages,
+} from "../project-pages";
+
+describe("aggregateProjectPages", () => {
+  it("uses the discovered page cuid as the stable page identifier", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageUrl: "https://50mm-freunde.de/",
+          clicks: 12,
+          impressions: 300,
+          position: 20,
+        },
+        {
+          pageUrl: "https://50mm-freunde.de/",
+          clicks: 6,
+          impressions: 390,
+          position: 36.45,
+        },
+      ],
+      [{ id: 1, cuid: "page-cuid-home", url: "https://50mm-freunde.de/" }],
+    );
+
+    expect(pages).toEqual([
+      {
+        id: "page-cuid-home",
+        url: "https://50mm-freunde.de/",
+        clicks: 18,
+        impressions: 690,
+        ctr: 2.61,
+        position: 29.3,
+      },
+    ]);
+  });
+
+  it("does not emit page rows without a discovered page cuid", () => {
+    expect(
+      aggregateProjectPages(
+        [
+          {
+            pageUrl: "https://50mm-freunde.de/not-discovered/",
+            clicks: 1,
+            impressions: 10,
+            position: 5,
+          },
+        ],
+        [],
+      ),
+    ).toEqual([]);
+  });
+
+  it("uses page id before url matching", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 42,
+          pageUrl: "https://50mm-freunde.de/canonical-variant/",
+          clicks: 1,
+          impressions: 10,
+          position: 5,
+        },
+      ],
+      [
+        {
+          id: 42,
+          cuid: "page-cuid-canonical",
+          url: "https://50mm-freunde.de/",
+        },
+      ],
+    );
+
+    expect(pages[0]?.id).toBe("page-cuid-canonical");
+  });
+
+  it("groups root URL query variants into the discovered root page", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageUrl: "https://50mm-freunde.de/",
+          clicks: 2,
+          impressions: 100,
+          position: 10,
+        },
+        {
+          pageUrl: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+          clicks: 3,
+          impressions: 50,
+          position: 8,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-cuid-home",
+          url: "https://50mm-freunde.de/",
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-campaign",
+          url: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+        },
+      ],
+    );
+
+    expect(pages).toEqual([
+      {
+        id: "page-cuid-home",
+        url: "https://50mm-freunde.de/",
+        clicks: 5,
+        impressions: 150,
+        ctr: 3.33,
+        position: 9.33,
+      },
+    ]);
+  });
+
+  it("groups root URL query variants by root URL even when page id points to the variant", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 2,
+          pageUrl: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+          clicks: 3,
+          impressions: 50,
+          position: 8,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-cuid-home",
+          url: "https://50mm-freunde.de/",
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-campaign",
+          url: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+        },
+      ],
+    );
+
+    expect(pages[0]?.id).toBe("page-cuid-home");
+    expect(pages[0]?.url).toBe("https://50mm-freunde.de/");
+  });
+
+  it("includes the discovered page http status code on page rows", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 7,
+          pageUrl: "https://50mm-freunde.de/missing/",
+          clicks: 2,
+          impressions: 20,
+          position: 12,
+        },
+      ],
+      [
+        {
+          id: 7,
+          cuid: "page-cuid-missing",
+          url: "https://50mm-freunde.de/missing/",
+          statusCode: 404,
+        },
+      ],
+    );
+
+    expect(pages[0]?.statusCode).toBe(404);
+  });
+
+  it("summarizes top 10 pages from aggregated ranking positions", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 1,
+          pageUrl: "https://50mm-freunde.de/top-10/",
+          clicks: 8,
+          impressions: 80,
+          position: 9.8,
+        },
+        {
+          pageId: 2,
+          pageUrl: "https://50mm-freunde.de/outside-top-10/",
+          clicks: 4,
+          impressions: 40,
+          position: 10.2,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-cuid-top-10",
+          url: "https://50mm-freunde.de/top-10/",
+          statusCode: 200,
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-outside-top-10",
+          url: "https://50mm-freunde.de/outside-top-10/",
+          statusCode: 301,
+        },
+      ],
+    );
+
+    expect(
+      summarizeProjectPages(pages, [
+        {
+          id: 1,
+          cuid: "page-cuid-top-10",
+          url: "https://50mm-freunde.de/top-10/",
+          statusCode: 200,
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-outside-top-10",
+          url: "https://50mm-freunde.de/outside-top-10/",
+          statusCode: 301,
+        },
+      ]),
+    ).toMatchObject({
+      top10Pages: 1,
+      totalDiscoveredPages: 2,
+    });
+  });
+
+  it("summarizes http status distribution across all discovered pages", () => {
+    expect(
+      summarizeProjectPages(
+        [],
+        [
+          {
+            id: 1,
+            cuid: "page-cuid-ok",
+            url: "https://50mm-freunde.de/",
+            statusCode: 200,
+          },
+          {
+            id: 2,
+            cuid: "page-cuid-redirect",
+            url: "https://50mm-freunde.de/redirect/",
+            statusCode: 301,
+          },
+          {
+            id: 3,
+            cuid: "page-cuid-missing",
+            url: "https://50mm-freunde.de/missing/",
+            statusCode: 404,
+          },
+          {
+            id: 4,
+            cuid: "page-cuid-error",
+            url: "https://50mm-freunde.de/error/",
+            statusCode: 503,
+          },
+          {
+            id: 5,
+            cuid: "page-cuid-unknown",
+            url: "https://50mm-freunde.de/unknown/",
+            statusCode: null,
+          },
+        ],
+      ),
+    ).toEqual({
+      top10Pages: 0,
+      totalDiscoveredPages: 5,
+      httpStatusDistribution: {
+        "2xx": 1,
+        "3xx": 1,
+        "4xx": 1,
+        "5xx": 1,
+        unknown: 1,
+      },
+    });
+  });
+
+  it("adds discovered pages without performance rows when filtering by http status", () => {
+    const pageIdentities = [
+      {
+        id: 1,
+        cuid: "page-cuid-missing-with-data",
+        url: "https://50mm-freunde.de/missing-with-data/",
+        statusCode: 404,
+      },
+      {
+        id: 2,
+        cuid: "page-cuid-missing-without-data",
+        url: "https://50mm-freunde.de/missing-without-data/",
+        statusCode: 404,
+      },
+      {
+        id: 3,
+        cuid: "page-cuid-ok",
+        url: "https://50mm-freunde.de/ok/",
+        statusCode: 200,
+      },
+    ];
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 1,
+          pageUrl: "https://50mm-freunde.de/missing-with-data/",
+          clicks: 2,
+          impressions: 20,
+          position: 12,
+        },
+      ],
+      pageIdentities,
+    );
+
+    expect(
+      filterProjectPagesByHttpStatus(pages, pageIdentities, "4xx"),
+    ).toEqual([
+      {
+        id: "page-cuid-missing-with-data",
+        url: "https://50mm-freunde.de/missing-with-data/",
+        statusCode: 404,
+        clicks: 2,
+        impressions: 20,
+        ctr: 10,
+        position: 12,
+      },
+      {
+        id: "page-cuid-missing-without-data",
+        url: "https://50mm-freunde.de/missing-without-data/",
+        statusCode: 404,
+        clicks: 0,
+        impressions: 0,
+        ctr: 0,
+        position: 0,
+      },
+    ]);
+  });
+});
+
+describe("resolveEquivalentProjectPageIdentities", () => {
+  it("returns root URL variants for a selected tracking URL page", () => {
+    const rootPage = {
+      id: 1,
+      cuid: "page-cuid-home",
+      url: "https://50mm-freunde.de/",
+    };
+    const campaignPage = {
+      id: 2,
+      cuid: "page-cuid-campaign",
+      url: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+    };
+    const childPage = {
+      id: 3,
+      cuid: "page-cuid-child",
+      url: "https://50mm-freunde.de/fotos/",
+    };
+
+    expect(
+      resolveEquivalentProjectPageIdentities(campaignPage, [
+        rootPage,
+        campaignPage,
+        childPage,
+      ]),
+    ).toEqual([rootPage, campaignPage]);
+  });
+});

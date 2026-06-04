@@ -6,6 +6,13 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import type { ProjectPerformanceFilterQuery } from "~/utils/project-performance-filters";
+import {
+  getProjectPerformancePeriodDateRange,
+  normalizeProjectPerformanceFilters,
+  projectPerformanceFiltersToQuery,
+} from "~/utils/project-performance-filters";
+import { projectPagePath } from "~/utils/project-page-paths";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -13,8 +20,64 @@ const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const queryParam = decodeURIComponent(route.params.query as string);
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+const normalizedFilterQuery = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+const filterQueryString = computed(() =>
+  new URLSearchParams(normalizedFilterQuery.value).toString(),
+);
 
-const { queries } = await useProjectData(projectId);
+const { queries } = await useProjectData(projectId, normalizedFilterQuery);
+
+type QueryDetailData = {
+  pages: PageRow[];
+  historicalPages: Array<PageRow & { lastDate: string }>;
+  trend: Array<{
+    date: string;
+    clicks: number;
+  }>;
+  coverage: {
+    pageCount: number;
+    bestPosition: number | null;
+    top3Count: number;
+    top10Count: number;
+  };
+  bestPage: PageRow | null;
+  lastDate: string | null;
+};
+
+const emptyQueryDetail = (): QueryDetailData => ({
+  pages: [],
+  historicalPages: [],
+  trend: [],
+  coverage: {
+    pageCount: 0,
+    bestPosition: null,
+    top3Count: 0,
+    top10Count: 0,
+  },
+  bestPage: null,
+  lastDate: null,
+});
+
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+const { data: queryDetail } = await useAsyncData(
+  `project-query-detail:${projectId}:${queryParam}`,
+  () =>
+    $fetch<QueryDetailData>(
+      `/api/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(queryParam)}?${filterQueryString.value}`,
+      fetchOptions,
+    ),
+  { default: emptyQueryDetail, watch: [filterQueryString] },
+);
 
 const keyword = computed(
   () => queries.value.find((q) => q.query === queryParam) ?? null,
@@ -32,24 +95,71 @@ const crumbs = computed(() => [
 
 const backPath = computed(() => localePath(`/project/${projectId}/queries`));
 
-const rankedPages = computed(() => [] as PageRow[]);
+const rankedPages = computed(() => queryDetail.value.pages);
+const historicalPages = computed(() => queryDetail.value.historicalPages);
 
 const relatedQueries = computed(() => [] as QueryRow[]);
 
 const pageCoverage = computed(() => ({
-  pages: "—",
-  bestPosition: "—",
-  top3: "—",
-  top10: "—",
+  pages: formatInt(queryDetail.value.coverage.pageCount),
+  bestPosition:
+    queryDetail.value.coverage.bestPosition === null
+      ? "—"
+      : formatPosition(queryDetail.value.coverage.bestPosition),
+  top3: formatInt(queryDetail.value.coverage.top3Count),
+  top10: formatInt(queryDetail.value.coverage.top10Count),
 }));
 
-const pagePath = (url: string) =>
-  localePath(`/project/${projectId}/pages/${encodeURIComponent(url)}`);
+const pagePath = (page: PageRow) =>
+  localePath(projectPagePath(projectId, page));
 
 const keywordPath = (query: string) =>
-  localePath(`/project/${projectId}/keywords/${encodeURIComponent(query)}`);
+  localePath(
+    `/project/${projectId}/keywords/${encodeURIComponent(query)}?${filterQueryString.value}`,
+  );
 
 const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+
+const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function formatDateRangeLabel(start: string, end: string) {
+  const startDate = new Date(`${start}T00:00:00.000Z`);
+  const endDate = new Date(`${end}T00:00:00.000Z`);
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return "";
+  }
+
+  return `${dateLabelFormatter.format(startDate)} - ${dateLabelFormatter.format(endDate)}`;
+}
+
+const trendDateRangeLabel = computed(() => {
+  const trend = queryDetail.value.trend;
+
+  if (trend.length > 0) {
+    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
+  }
+
+  const range = getProjectPerformancePeriodDateRange(
+    performanceFilters.value.period,
+  );
+
+  return formatDateRangeLabel(range.start, range.end);
+});
+
+function formatOptionalDate(value: string | null) {
+  if (!value) return "Nicht verfügbar";
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return Number.isNaN(date.getTime())
+    ? "Nicht verfügbar"
+    : dateLabelFormatter.format(date);
+}
 </script>
 
 <template>
@@ -87,14 +197,23 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
             :tone="keyword.change >= 0 ? 'danger' : 'success'"
           />
           <AppMetricCard label="Seiten" :value="pageCoverage.pages" />
-          <AppMetricCard label="Beste Pos." :value="pageCoverage.bestPosition" />
+          <AppMetricCard
+            label="Beste Pos."
+            :value="pageCoverage.bestPosition"
+          />
           <AppMetricCard label="Top 3 Seiten" :value="pageCoverage.top3" />
           <AppMetricCard label="Top 10 Seiten" :value="pageCoverage.top10" />
         </div>
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div class="space-y-4">
-            <div class="prototype-card overflow-hidden">
+            <AppPrototypeTrendChart
+              v-if="queryDetail.trend.length > 0"
+              :trend="queryDetail.trend"
+              :date-range-label="trendDateRangeLabel"
+            />
+
+            <div v-else class="prototype-card overflow-hidden">
               <div
                 class="flex items-center justify-between border-b border-border px-4 py-3"
               >
@@ -137,7 +256,7 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                     >
                       <td class="max-w-xs font-mono">
                         <NuxtLink
-                          :to="pagePath(pageRow.url)"
+                          :to="pagePath(pageRow)"
                           :title="pageRow.url"
                           class="block truncate text-foreground transition-colors hover:text-primary"
                         >
@@ -176,6 +295,73 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                 </table>
               </div>
             </div>
+
+            <div class="prototype-card overflow-hidden">
+              <div
+                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
+              >
+                <h2 class="text-sm font-semibold">
+                  Seiten, die früher für diese Suchanfrage rankten
+                </h2>
+                <span class="text-xs text-muted-foreground">
+                  {{ formatInt(historicalPages.length) }} Seiten
+                </span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="prototype-table w-full min-w-[820px]">
+                  <thead>
+                    <tr>
+                      <th>Seite</th>
+                      <th class="text-right">Klicks</th>
+                      <th class="text-right">Impressions</th>
+                      <th class="text-right">CTR</th>
+                      <th class="text-right">Pos.</th>
+                      <th class="text-right">Zuletzt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="pageRow in historicalPages"
+                      :key="pageRow.url"
+                      class="transition-colors hover:bg-secondary/40"
+                    >
+                      <td class="max-w-xs font-mono">
+                        <NuxtLink
+                          :to="pagePath(pageRow)"
+                          :title="pageRow.url"
+                          class="block truncate text-foreground transition-colors hover:text-primary"
+                        >
+                          {{ displayUrl(pageRow.url) }}
+                        </NuxtLink>
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ formatInt(pageRow.clicks) }}
+                      </td>
+                      <td class="text-right font-mono text-muted-foreground">
+                        {{ formatInt(pageRow.impressions) }}
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ formatPct(pageRow.ctr) }}
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ formatPosition(pageRow.position) }}
+                      </td>
+                      <td class="text-right font-mono text-muted-foreground">
+                        {{ formatOptionalDate(pageRow.lastDate) }}
+                      </td>
+                    </tr>
+                    <tr v-if="historicalPages.length === 0">
+                      <td
+                        colspan="6"
+                        class="py-8 text-center text-sm text-muted-foreground"
+                      >
+                        Keine früher rankenden Seiten verfügbar.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
           <aside class="space-y-4">
@@ -199,13 +385,22 @@ const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                   <dt class="text-muted-foreground">Beste Seite</dt>
-                  <dd class="max-w-[180px] truncate font-mono">
-                    Nicht verfügbar
+                  <dd
+                    class="max-w-[180px] truncate font-mono"
+                    :title="queryDetail.bestPage?.url"
+                  >
+                    {{
+                      queryDetail.bestPage
+                        ? displayUrl(queryDetail.bestPage.url)
+                        : "Nicht verfügbar"
+                    }}
                   </dd>
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                   <dt class="text-muted-foreground">Letzte Daten</dt>
-                  <dd class="font-mono">Nicht verfügbar</dd>
+                  <dd class="font-mono">
+                    {{ formatOptionalDate(queryDetail.lastDate) }}
+                  </dd>
                 </div>
               </dl>
             </div>
