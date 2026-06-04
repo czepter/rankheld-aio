@@ -54,17 +54,21 @@ let cachedTransporter: Transporter | null = null;
 function getTransporter(): Transporter {
   if (cachedTransporter) return cachedTransporter;
 
+  const host =
+    process.env.SMTP_HOST ?? process.env.NUXT_SMTP_HOST ?? "localhost";
+  const port = Number(
+    process.env.SMTP_PORT ?? process.env.NUXT_SMTP_PORT ?? 1025,
+  );
+  const secure =
+    (process.env.SMTP_SECURE ?? process.env.NUXT_SMTP_SECURE) === "true";
+  const user = process.env.SMTP_USER ?? process.env.NUXT_SMTP_USER ?? "";
+  const pass = process.env.SMTP_PASS ?? process.env.NUXT_SMTP_PASS ?? "";
+
   cachedTransporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST ?? "localhost",
-    port: Number(process.env.SMTP_PORT ?? 1025),
-    secure: process.env.SMTP_SECURE === "true",
-    auth:
-      process.env.SMTP_USER || process.env.SMTP_PASS
-        ? {
-            user: process.env.SMTP_USER ?? "",
-            pass: process.env.SMTP_PASS ?? "",
-          }
-        : undefined,
+    host,
+    port,
+    secure,
+    auth: user || pass ? { user, pass } : undefined,
   });
 
   return cachedTransporter;
@@ -93,7 +97,10 @@ export async function sendEmail<T extends TemplateName>(args: {
   const html = await compileMjml(mjmlSource);
 
   const subject = emailStrings[locale][subjectKeys[args.template]].subject;
-  const from = process.env.MAIL_FROM ?? "App <noreply@example.com>";
+  const from =
+    process.env.MAIL_FROM ??
+    process.env.NUXT_MAIL_FROM ??
+    "App <noreply@example.com>";
 
   await getTransporter().sendMail({
     from,

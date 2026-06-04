@@ -17,6 +17,7 @@ services:
     environment:
       MP_MAX_MESSAGES: "5000"
       MP_DATA_FILE: "/data/mailpit.db"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
     volumes:
       - mailpit_data:/data
 

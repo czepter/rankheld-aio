@@ -16,7 +16,8 @@ import { sendEmail } from "../emails/send";
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 const requireEmailVerification =
   process.env.AUTH_REQUIRE_EMAIL_VERIFICATION === "true" ||
-  (process.env.NODE_ENV === "production" && !!process.env.SMTP_HOST);
+  (process.env.NODE_ENV === "production" &&
+    !!(process.env.SMTP_HOST ?? process.env.NUXT_SMTP_HOST));
 
 export const auth = betterAuth({
   baseURL,
@@ -60,6 +61,12 @@ export const auth = betterAuth({
         locale: data.user.locale ?? "en",
         props: { name: data.user.name, link: data.url, expiresInHours: 24 },
       });
+    },
+  },
+
+  emailProvider: {
+    sendEmail: async () => {
+      // Noop. All email is sent via sendEmail() hooks above.
     },
   },
 
