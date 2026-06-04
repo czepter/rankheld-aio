@@ -22,17 +22,27 @@ const points = values
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   })
   .join(" ");
+
+const annotationVisible = ref(false);
 </script>
 
 <template>
   <div class="prototype-card overflow-hidden">
-    <div class="flex items-center justify-between border-b border-border px-4 py-3">
+    <div
+      class="flex items-center justify-between border-b border-border px-4 py-3"
+    >
       <h2 class="text-sm font-semibold">Suchklicks</h2>
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <span>1. Mrz - 28. Mai 2025</span>
-        <Button variant="outline" size="sm" class="h-7 text-xs">
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-7 text-xs"
+          :aria-pressed="annotationVisible"
+          @click="annotationVisible = !annotationVisible"
+        >
           <Icon name="lucide:plus" class="size-3" aria-hidden="true" />
-          Annotation
+          {{ annotationVisible ? "Ausblenden" : "Annotation" }}
         </Button>
       </div>
     </div>
@@ -62,8 +72,29 @@ const points = values
           stroke-linejoin="round"
           stroke-width="2.5"
         />
+        <g v-if="annotationVisible">
+          <line
+            x1="650"
+            x2="650"
+            :y1="padding"
+            :y2="height - padding"
+            stroke="#faff69"
+            stroke-dasharray="4 5"
+            stroke-width="1.5"
+          />
+          <text
+            x="660"
+            y="52"
+            fill="currentColor"
+            class="text-[11px] text-muted-foreground"
+          >
+            Sync
+          </text>
+        </g>
       </svg>
-      <div class="-mt-4 grid grid-cols-3 px-7 font-mono text-[11px] text-muted-foreground">
+      <div
+        class="-mt-4 grid grid-cols-3 px-7 font-mono text-[11px] text-muted-foreground"
+      >
         <span>Mär</span>
         <span class="text-center">Apr</span>
         <span class="text-right">Mai</span>

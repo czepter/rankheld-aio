@@ -6,6 +6,7 @@ import {
 } from "#server/db/schema.postgres";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
+import { detectInitialSitemapUrl } from "#server/utils/sitemap-detection";
 
 type SitemapStatus = "ok" | "warn" | "error";
 
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
   const typedFetchRows = fetchRows as SitemapFetchRow[];
 
   if (typedFetchRows.length === 0) {
-    const fallbackUrl = `${project.rootUrl.replace(/\/+$/, "")}/sitemap.xml`;
+    const fallbackUrl = await detectInitialSitemapUrl(project.rootUrl);
     return {
       sitemaps: [
         {

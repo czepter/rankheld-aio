@@ -4,10 +4,14 @@ import {
   gscDaily,
   gscDailyQuery,
   gscDailyPage,
+  gscDailyCountry,
+  gscDailyQueryCountry,
+  gscDailyPageCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, and, gte, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
+import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 
 type TopQuery = {
   query: string;
@@ -29,6 +33,7 @@ export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
     headers: event.headers,
   });
+  const filters = getProjectPerformanceRequestFilters(event);
 
   if (!session?.user?.id) throw createError({ statusCode: 401 });
 
@@ -49,11 +54,6 @@ export default defineEventHandler(async (event) => {
   if (projectRows.length === 0) throw createError({ statusCode: 404 });
   const project = projectRows[0];
 
-  // Query last 30 days of gsc_daily
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
-
   // Get property IDs for this project to prevent IDOR
   const propertyRows = await db
     .select()
@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   if (propertyIds.length === 0) {
     return {
       projectCuid: cuid,
-      period: "30d",
+      period: filters.period,
       totalClicks: 0,
       totalImpressions: 0,
       avgCtr: 0,
@@ -76,16 +76,29 @@ export default defineEventHandler(async (event) => {
     };
   }
 
-  const dailyRows = await db
-    .select()
-    .from(gscDaily)
-    .where(
-      and(
-        inArray(gscDaily.projectGscPropertyId, propertyIds),
-        gte(gscDaily.date, thirtyDaysAgoStr as string),
-      ),
-    )
-    .execute();
+  const dailyRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDaily)
+          .where(
+            and(
+              inArray(gscDaily.projectGscPropertyId, propertyIds),
+              gte(gscDaily.date, filters.since),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyCountry)
+          .where(
+            and(
+              inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyCountry.date, filters.since),
+              eq(gscDailyCountry.country, filters.country),
+            ),
+          )
+          .execute();
 
   const totalClicks = dailyRows.reduce(
     (sum: number, row) => sum + (row.clicks || 0),
@@ -102,18 +115,31 @@ export default defineEventHandler(async (event) => {
         dailyRows.length
       : 0;
 
-  // Top queries from gsc_daily_query (last 30 days) — scoped to this project's properties
+  // Top queries from GSC rows scoped to this project's properties.
   // Aggregate query data in-memory to work with both SQLite and Postgres dialects
-  const allQueryRows = await db
-    .select()
-    .from(gscDailyQuery)
-    .where(
-      and(
-        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-        gte(gscDailyQuery.date, thirtyDaysAgoStr as string),
-      ),
-    )
-    .execute();
+  const allQueryRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyQuery)
+          .where(
+            and(
+              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+              gte(gscDailyQuery.date, filters.since),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyQueryCountry)
+          .where(
+            and(
+              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryCountry.date, filters.since),
+              eq(gscDailyQueryCountry.country, filters.country),
+            ),
+          )
+          .execute();
 
   // Group by query and aggregate
   const queryMap = new Map<string, TopQuery>();
@@ -140,17 +166,30 @@ export default defineEventHandler(async (event) => {
     .sort((a, b) => b.clicks - a.clicks)
     .slice(0, 10);
 
-  // Top pages from gsc_daily_page (last 30 days) — scoped to this project's properties
-  const allPageRows = await db
-    .select()
-    .from(gscDailyPage)
-    .where(
-      and(
-        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-        gte(gscDailyPage.date, thirtyDaysAgoStr as string),
-      ),
-    )
-    .execute();
+  // Top pages from GSC rows scoped to this project's properties.
+  const allPageRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyPage)
+          .where(
+            and(
+              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyPage.date, filters.since),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyPageCountry)
+          .where(
+            and(
+              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyPageCountry.date, filters.since),
+              eq(gscDailyPageCountry.country, filters.country),
+            ),
+          )
+          .execute();
 
   const pageMap = new Map<string, TopPage>();
   allPageRows.forEach((row) => {
@@ -177,7 +216,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     projectCuid: cuid,
-    period: "30d",
+    period: filters.period,
     totalClicks,
     totalImpressions,
     avgCtr: Math.round(avgCtr * 10000) / 10000,

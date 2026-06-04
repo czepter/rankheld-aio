@@ -3,9 +3,11 @@ import {
   projects,
   projectGscProperties,
   gscDailyPage,
+  gscDailyPageCountry,
 } from "#server/db/schema.postgres";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
+import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 
 type PageBucket = {
   url: string;
@@ -32,6 +34,7 @@ type DailyPageRow = {
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
+  const filters = getProjectPerformanceRequestFilters(event);
 
   if (!session?.user?.id) {
     throw createError({ statusCode: 401 });
@@ -70,20 +73,29 @@ export default defineEventHandler(async (event) => {
     return { pages: [] };
   }
 
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0] as string;
-
-  const pageRows = await db
-    .select()
-    .from(gscDailyPage)
-    .where(
-      and(
-        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-        gte(gscDailyPage.date, thirtyDaysAgoStr),
-      ),
-    )
-    .execute();
+  const pageRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyPage)
+          .where(
+            and(
+              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyPage.date, filters.since),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyPageCountry)
+          .where(
+            and(
+              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyPageCountry.date, filters.since),
+              eq(gscDailyPageCountry.country, filters.country),
+            ),
+          )
+          .execute();
 
   const pageMap = new Map<string, PageBucket>();
 
@@ -116,13 +128,13 @@ export default defineEventHandler(async (event) => {
       impressions: bucket.impressions,
       ctr:
         bucket.impressions > 0
-          ? Math.round(((bucket.clicks / bucket.impressions) * 100) * 100) /
-            100
+          ? Math.round((bucket.clicks / bucket.impressions) * 100 * 100) / 100
           : 0,
       position:
         bucket.weightTotal > 0
-          ? Math.round((bucket.weightedPositionTotal / bucket.weightTotal) * 100) /
-            100
+          ? Math.round(
+              (bucket.weightedPositionTotal / bucket.weightTotal) * 100,
+            ) / 100
           : 0,
     }))
     .sort((a, b) => b.clicks - a.clicks);

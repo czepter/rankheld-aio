@@ -1,12 +1,35 @@
 <script setup lang="ts">
 import { formatInt, formatPct, formatPosition } from "~/utils/prototype-format";
+import type {
+  ProjectPerformanceFilterQuery,
+  ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
+import {
+  normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  PROJECT_PERFORMANCE_DEVICE_OPTIONS,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
+  projectPerformanceFiltersToQuery,
+} from "~/utils/project-performance-filters";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
-const { queries, performanceSummary } = await useProjectData(projectId);
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+const normalizedFilterQuery = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+const { queries, performanceSummary } = await useProjectData(
+  projectId,
+  normalizedFilterQuery.value,
+);
 
 const search = ref("");
 
@@ -27,17 +50,56 @@ const crumbs = computed(() => [
   { label: "Suchanfragen" },
 ]);
 
-const performanceTabsWithQueriesActive = [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
+const filterQueryString = computed(() =>
+  new URLSearchParams(normalizedFilterQuery.value).toString(),
+);
+
+const performancePath = (path: string) =>
+  localePath(`${path}?${filterQueryString.value}`);
+
+const performanceTabsWithQueriesActive = computed(() => [
+  { label: "Übersicht", to: performancePath(`/project/${projectId}`) },
   {
     label: "Suchanfragen",
-    to: localePath(`/project/${projectId}/queries`),
+    to: performancePath(`/project/${projectId}/queries`),
     active: true,
   },
-  { label: "Seiten", to: localePath(`/project/${projectId}/pages`) },
-  { label: "Geräte" },
-  { label: "Länder" },
-];
+  { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
+  {
+    label: "Geräte",
+    to: localePath(
+      `/project/${projectId}/pages?${new URLSearchParams({
+        ...normalizedFilterQuery.value,
+        dimension: "device",
+      }).toString()}`,
+    ),
+  },
+  {
+    label: "Länder",
+    to: localePath(
+      `/project/${projectId}/pages?${new URLSearchParams({
+        ...normalizedFilterQuery.value,
+        dimension: "country",
+      }).toString()}`,
+    ),
+  },
+]);
+
+const updatePerformanceFilter = async (
+  key: keyof ProjectPerformanceFilters,
+  value: string,
+) => {
+  await navigateTo({
+    path: route.path,
+    query: {
+      ...route.query,
+      ...projectPerformanceFiltersToQuery({
+        ...performanceFilters.value,
+        [key]: value,
+      }),
+    },
+  });
+};
 
 const keywordPath = (query: string) =>
   localePath(`/project/${projectId}/keywords/${encodeURIComponent(query)}`);
@@ -59,6 +121,11 @@ const clickBarWidth = (clicks: number) =>
   maxVisibleClicks.value > 0
     ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
     : "0%";
+
+const queriesExportPath = computed(
+  () =>
+    `/api/projects/${encodeURIComponent(projectId)}/queries?${filterQueryString.value}`,
+);
 </script>
 
 <template>
@@ -98,18 +165,30 @@ const clickBarWidth = (clicks: number) =>
 
       <AppPrototypeToolbar>
         <template #filters>
-          <Button variant="outline" size="sm" class="text-xs">
-            Zeitraum: Letzte 3 Monate
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Gerät: Alle Geräte
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Land: Alle Länder
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Suchtyp: Web
-          </Button>
+          <AppPrototypeDateRangeFilter
+            label="Zeitraum"
+            :model-value="performanceFilters.period"
+            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+            @update:model-value="updatePerformanceFilter('period', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Gerät"
+            :model-value="performanceFilters.device"
+            :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
+            @update:model-value="updatePerformanceFilter('device', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Land"
+            :model-value="performanceFilters.country"
+            :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+            @update:model-value="updatePerformanceFilter('country', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Suchtyp"
+            :model-value="performanceFilters.searchType"
+            :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
+            @update:model-value="updatePerformanceFilter('searchType', $event)"
+          />
           <div class="relative">
             <label for="query-search" class="sr-only">
               Suchanfrage filtern
@@ -130,8 +209,10 @@ const clickBarWidth = (clicks: number) =>
         </template>
 
         <template #actions>
-          <Button variant="outline">Export</Button>
-          <Button variant="outline">Spalten</Button>
+          <Button as="a" variant="outline" :href="queriesExportPath" download>
+            Export
+          </Button>
+          <Button variant="outline" disabled>Spalten</Button>
         </template>
       </AppPrototypeToolbar>
 
@@ -169,7 +250,9 @@ const clickBarWidth = (clicks: number) =>
                   :to="keywordPath(q.query)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
-                  <span class="block tabular-nums">{{ formatInt(q.clicks) }}</span>
+                  <span class="block tabular-nums">{{
+                    formatInt(q.clicks)
+                  }}</span>
                   <span
                     class="mt-1 block h-[3px] min-w-12 overflow-hidden rounded-sm bg-border"
                   >
@@ -216,10 +299,7 @@ const clickBarWidth = (clicks: number) =>
                 </NuxtLink>
               </td>
               <td class="text-right text-[13px] font-medium">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  class="block px-4 py-2"
-                >
+                <NuxtLink :to="keywordPath(q.query)" class="block px-4 py-2">
                   <span
                     :class="[
                       'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
@@ -229,6 +309,15 @@ const clickBarWidth = (clicks: number) =>
                     {{ targetStatus(index) }}
                   </span>
                 </NuxtLink>
+              </td>
+            </tr>
+            <tr v-if="filtered.length === 0">
+              <td
+                colspan="7"
+                class="px-4 py-6 text-center text-[13px] text-muted-foreground"
+              >
+                Keine Suchanfragen gefunden. Verbinde die Google Search Console
+                oder starte einen Sync.
               </td>
             </tr>
           </tbody>

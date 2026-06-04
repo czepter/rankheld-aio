@@ -5,6 +5,18 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import type {
+  ProjectPerformanceFilterQuery,
+  ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
+import {
+  normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  PROJECT_PERFORMANCE_DEVICE_OPTIONS,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
+  projectPerformanceFiltersToQuery,
+} from "~/utils/project-performance-filters";
 
 definePageMeta({
   middleware: "auth",
@@ -14,23 +26,112 @@ definePageMeta({
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
 const gscStatus = computed(() =>
   typeof route.query.gsc === "string" ? route.query.gsc : "",
 );
-const { project, queries, pages, performanceSummary } =
-  await useProjectData(projectId);
+const normalizedFilterQuery = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+const { project, queries, pages, performanceSummary } = await useProjectData(
+  projectId,
+  normalizedFilterQuery.value,
+);
+
+type OverviewData = {
+  topQueries: Array<{
+    query: string;
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number;
+  }>;
+  topPages: Array<{
+    url: string;
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number;
+  }>;
+};
+
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+const { data: overviewData } = await useAsyncData(
+  `project-overview:${projectId}:${new URLSearchParams(normalizedFilterQuery.value).toString()}`,
+  () =>
+    isVisualPrototypeMode(route.query)
+      ? Promise.resolve(null)
+      : $fetch<OverviewData>(
+          `/api/projects/${encodeURIComponent(projectId)}/overview?${new URLSearchParams(normalizedFilterQuery.value).toString()}`,
+          fetchOptions,
+        ),
+  { default: () => null },
+);
 
 if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
 }
 
-const performanceTabs = [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`), active: true },
-  { label: "Suchanfragen", to: localePath(`/project/${projectId}/queries`) },
-  { label: "Seiten", to: localePath(`/project/${projectId}/pages`) },
-  { label: "Geräte" },
-  { label: "Länder" },
-];
+const filterQueryString = computed(() =>
+  new URLSearchParams(normalizedFilterQuery.value).toString(),
+);
+
+const performancePath = (path: string) =>
+  localePath(`${path}?${filterQueryString.value}`);
+
+const performanceTabs = computed(() => [
+  {
+    label: "Übersicht",
+    to: performancePath(`/project/${projectId}`),
+    active: true,
+  },
+  {
+    label: "Suchanfragen",
+    to: performancePath(`/project/${projectId}/queries`),
+  },
+  { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
+  {
+    label: "Geräte",
+    to: localePath(
+      `/project/${projectId}/pages?${new URLSearchParams({
+        ...normalizedFilterQuery.value,
+        dimension: "device",
+      }).toString()}`,
+    ),
+  },
+  {
+    label: "Länder",
+    to: localePath(
+      `/project/${projectId}/pages?${new URLSearchParams({
+        ...normalizedFilterQuery.value,
+        dimension: "country",
+      }).toString()}`,
+    ),
+  },
+]);
+
+const updatePerformanceFilter = async (
+  key: keyof ProjectPerformanceFilters,
+  value: string,
+) => {
+  await navigateTo({
+    path: route.path,
+    query: {
+      ...route.query,
+      ...projectPerformanceFiltersToQuery({
+        ...performanceFilters.value,
+        [key]: value,
+      }),
+    },
+  });
+};
 
 const queryColumns = [
   { key: "query", label: "Suchanfrage" },
@@ -47,8 +148,14 @@ const pageColumns = [
   { key: "position", label: "Pos.", align: "right" as const },
 ];
 
+const topQueries = computed(
+  () => overviewData.value?.topQueries ?? queries.value,
+);
+
+const topPages = computed(() => overviewData.value?.topPages ?? pages.value);
+
 const topQueryRows = computed(() =>
-  queries.value.slice(0, 8).map((query) => ({
+  topQueries.value.slice(0, 8).map((query) => ({
     query: query.query,
     clicks: formatInt(query.clicks),
     ctr: formatPct(query.ctr),
@@ -60,7 +167,7 @@ const topQueryRows = computed(() =>
 );
 
 const topPageRows = computed(() =>
-  pages.value.slice(0, 8).map((page) => ({
+  topPages.value.slice(0, 8).map((page) => ({
     page: displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
@@ -74,6 +181,11 @@ const topPageRows = computed(() =>
 
 const rowDestination = (row: Record<string, string | number>) =>
   typeof row.to === "string" ? row.to : undefined;
+
+const overviewExportPath = computed(
+  () =>
+    `/api/projects/${encodeURIComponent(projectId)}/overview?${filterQueryString.value}`,
+);
 </script>
 
 <template>
@@ -84,29 +196,50 @@ const rowDestination = (row: Record<string, string | number>) =>
     <section class="prototype-content space-y-4">
       <AppPrototypeToolbar>
         <template #filters>
-          <Button variant="outline" size="sm" class="text-xs">
-            Zeitraum: Letzte 3 Monate
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Suchtyp: Web
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Land: Alle Länder
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Gerät: Alle Geräte
-          </Button>
+          <AppPrototypeDateRangeFilter
+            label="Zeitraum"
+            :model-value="performanceFilters.period"
+            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+            @update:model-value="updatePerformanceFilter('period', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Suchtyp"
+            :model-value="performanceFilters.searchType"
+            :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
+            @update:model-value="updatePerformanceFilter('searchType', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Land"
+            :model-value="performanceFilters.country"
+            :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+            @update:model-value="updatePerformanceFilter('country', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Gerät"
+            :model-value="performanceFilters.device"
+            :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
+            @update:model-value="updatePerformanceFilter('device', $event)"
+          />
         </template>
 
         <template #actions>
-          <NuxtLink
-            :to="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}`"
+          <a
+            :href="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}`"
             class="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90"
           >
             <Icon name="lucide:link" class="size-4" aria-hidden="true" />
             GSC verbinden
-          </NuxtLink>
-          <Button variant="outline">Daten exportieren</Button>
+          </a>
+          <Button
+            as="NuxtLink"
+            variant="outline"
+            :to="localePath(`/project/${projectId}/settings/syncs`)"
+          >
+            Syncs verwalten
+          </Button>
+          <Button as="a" variant="outline" :href="overviewExportPath" download>
+            Daten exportieren
+          </Button>
         </template>
       </AppPrototypeToolbar>
 
@@ -162,7 +295,7 @@ const rowDestination = (row: Record<string, string | number>) =>
           >
             <h2 class="text-sm font-semibold">Top Suchanfragen</h2>
             <NuxtLink
-              :to="localePath(`/project/${projectId}/queries`)"
+              :to="performancePath(`/project/${projectId}/queries`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen
@@ -171,6 +304,7 @@ const rowDestination = (row: Record<string, string | number>) =>
           <AppPrototypeDataTable
             :columns="queryColumns"
             :rows="topQueryRows"
+            empty-text="Keine Suchanfragen gefunden. Öffne Project Settings > Syncs, um GSC-Syncs zu starten und zu beobachten."
             :row-to="rowDestination"
           />
         </div>
@@ -181,7 +315,7 @@ const rowDestination = (row: Record<string, string | number>) =>
           >
             <h2 class="text-sm font-semibold">Top Seiten</h2>
             <NuxtLink
-              :to="localePath(`/project/${projectId}/pages`)"
+              :to="performancePath(`/project/${projectId}/pages`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen
@@ -190,6 +324,7 @@ const rowDestination = (row: Record<string, string | number>) =>
           <AppPrototypeDataTable
             :columns="pageColumns"
             :rows="topPageRows"
+            empty-text="Keine Seiten gefunden. Öffne Project Settings > Syncs, um GSC-Syncs zu starten und zu beobachten."
             :row-to="rowDestination"
           />
         </div>

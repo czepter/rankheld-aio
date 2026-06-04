@@ -8,11 +8,17 @@ type Column = {
 type CellValue = string | number;
 type DataRow = Record<string, CellValue>;
 
-const props = defineProps<{
-  columns: Column[];
-  rows: DataRow[];
-  rowTo?: (row: DataRow) => string | undefined;
-}>();
+const props = withDefaults(
+  defineProps<{
+    columns: Column[];
+    rows: DataRow[];
+    emptyText?: string;
+    rowTo?: (row: DataRow) => string | undefined;
+  }>(),
+  {
+    emptyText: "Keine Daten verfügbar.",
+  },
+);
 
 const alignmentClass = (align: Column["align"] = "left") => {
   const classes = {
@@ -91,6 +97,14 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           ]"
         >
           {{ row[column.key] }}
+        </td>
+      </tr>
+      <tr v-if="rows.length === 0" class="border-b border-border last:border-0">
+        <td
+          :colspan="columns.length || 1"
+          class="px-4 py-4 text-center text-[13px] text-muted-foreground"
+        >
+          {{ emptyText }}
         </td>
       </tr>
     </tbody>

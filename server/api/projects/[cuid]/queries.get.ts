@@ -3,9 +3,11 @@ import {
   projects,
   projectGscProperties,
   gscDailyQuery,
+  gscDailyQueryCountry,
 } from "#server/db/schema.postgres";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
+import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 
 type QueryBucket = {
   query: string;
@@ -37,6 +39,7 @@ type DailyQueryRow = {
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
+  const filters = getProjectPerformanceRequestFilters(event);
 
   if (!session?.user?.id) {
     throw createError({ statusCode: 401 });
@@ -77,28 +80,39 @@ export default defineEventHandler(async (event) => {
 
   const now = new Date();
 
-  const thirtyDaysAgo = new Date(now);
-  thirtyDaysAgo.setDate(now.getDate() - 30);
-  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0] as string;
-
   const sevenDaysAgo = new Date(now);
   sevenDaysAgo.setDate(now.getDate() - 7);
   const sevenDaysAgoStr = sevenDaysAgo.toISOString().split("T")[0] as string;
 
   const fourteenDaysAgo = new Date(now);
   fourteenDaysAgo.setDate(now.getDate() - 14);
-  const fourteenDaysAgoStr = fourteenDaysAgo.toISOString().split("T")[0] as string;
+  const fourteenDaysAgoStr = fourteenDaysAgo
+    .toISOString()
+    .split("T")[0] as string;
 
-  const queryRows = await db
-    .select()
-    .from(gscDailyQuery)
-    .where(
-      and(
-        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-        gte(gscDailyQuery.date, thirtyDaysAgoStr),
-      ),
-    )
-    .execute();
+  const queryRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyQuery)
+          .where(
+            and(
+              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+              gte(gscDailyQuery.date, filters.since),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyQueryCountry)
+          .where(
+            and(
+              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryCountry.date, filters.since),
+              eq(gscDailyQueryCountry.country, filters.country),
+            ),
+          )
+          .execute();
 
   const queryMap = new Map<string, QueryBucket>();
 
@@ -164,8 +178,7 @@ export default defineEventHandler(async (event) => {
         impressions: bucket.impressions,
         ctr:
           bucket.impressions > 0
-            ? Math.round(((bucket.clicks / bucket.impressions) * 100) * 100) /
-              100
+            ? Math.round((bucket.clicks / bucket.impressions) * 100 * 100) / 100
             : 0,
         position: Math.round(avgPosition * 100) / 100,
         change: Math.round(change * 10) / 10,

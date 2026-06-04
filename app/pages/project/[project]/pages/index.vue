@@ -6,13 +6,41 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import type {
+  ProjectPerformanceFilterQuery,
+  ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
+import {
+  normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  PROJECT_PERFORMANCE_DEVICE_OPTIONS,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
+  projectPerformanceFiltersToQuery,
+} from "~/utils/project-performance-filters";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
-const { pages, performanceSummary } = await useProjectData(projectId);
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
+);
+const normalizedFilterQuery = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+const dimension = computed(() =>
+  route.query.dimension === "device" || route.query.dimension === "country"
+    ? route.query.dimension
+    : "page",
+);
+const { pages, performanceSummary } = await useProjectData(
+  projectId,
+  normalizedFilterQuery.value,
+);
 
 const search = ref("");
 const filtered = computed(() =>
@@ -31,26 +59,71 @@ const maxVisibleClicks = computed(() =>
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Seiten" },
+  {
+    label:
+      dimension.value === "device"
+        ? "Geräte"
+        : dimension.value === "country"
+          ? "Länder"
+          : "Seiten",
+  },
 ]);
 
-const performanceTabsWithPagesActive = [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-  { label: "Suchanfragen", to: localePath(`/project/${projectId}/queries`) },
+const filterQueryString = computed(() =>
+  new URLSearchParams(normalizedFilterQuery.value).toString(),
+);
+
+const performancePath = (path: string) =>
+  localePath(`${path}?${filterQueryString.value}`);
+
+const performanceTabsWithPagesActive = computed(() => [
+  { label: "Übersicht", to: performancePath(`/project/${projectId}`) },
+  {
+    label: "Suchanfragen",
+    to: performancePath(`/project/${projectId}/queries`),
+  },
   {
     label: "Seiten",
-    to: localePath(`/project/${projectId}/pages`),
-    active: true,
+    to: performancePath(`/project/${projectId}/pages`),
+    active: dimension.value === "page",
   },
   {
     label: "Geräte",
-    to: localePath(`/project/${projectId}/pages?dimension=device`),
+    to: localePath(
+      `/project/${projectId}/pages?${new URLSearchParams({
+        ...normalizedFilterQuery.value,
+        dimension: "device",
+      }).toString()}`,
+    ),
+    active: dimension.value === "device",
   },
   {
     label: "Länder",
-    to: localePath(`/project/${projectId}/pages?dimension=country`),
+    to: localePath(
+      `/project/${projectId}/pages?${new URLSearchParams({
+        ...normalizedFilterQuery.value,
+        dimension: "country",
+      }).toString()}`,
+    ),
+    active: dimension.value === "country",
   },
-];
+]);
+
+const updatePerformanceFilter = async (
+  key: keyof ProjectPerformanceFilters,
+  value: string,
+) => {
+  await navigateTo({
+    path: route.path,
+    query: {
+      ...route.query,
+      ...projectPerformanceFiltersToQuery({
+        ...performanceFilters.value,
+        [key]: value,
+      }),
+    },
+  });
+};
 
 const pagePath = (url: string) =>
   localePath(`/project/${projectId}/pages/${encodeURIComponent(url)}`);
@@ -98,11 +171,25 @@ const clickBarWidth = (clicks: number) =>
   maxVisibleClicks.value > 0
     ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
     : "0%";
+
+const pagesExportPath = computed(
+  () =>
+    `/api/projects/${encodeURIComponent(projectId)}/pages?${filterQueryString.value}`,
+);
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Seiten" :crumbs="crumbs" />
+    <AppPrototypePageHeader
+      :title="
+        dimension === 'device'
+          ? 'Geräte'
+          : dimension === 'country'
+            ? 'Länder'
+            : 'Seiten'
+      "
+      :crumbs="crumbs"
+    />
     <AppPrototypeTabs :tabs="performanceTabsWithPagesActive" />
 
     <section class="prototype-content space-y-4">
@@ -137,18 +224,30 @@ const clickBarWidth = (clicks: number) =>
 
       <AppPrototypeToolbar>
         <template #filters>
-          <Button variant="outline" size="sm" class="text-xs">
-            Zeitraum: Letzte 3 Monate
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Gerät: Alle Geräte
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Land: Alle Länder
-          </Button>
-          <Button variant="outline" size="sm" class="text-xs">
-            Suchtyp: Web
-          </Button>
+          <AppPrototypeDateRangeFilter
+            label="Zeitraum"
+            :model-value="performanceFilters.period"
+            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+            @update:model-value="updatePerformanceFilter('period', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Gerät"
+            :model-value="performanceFilters.device"
+            :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
+            @update:model-value="updatePerformanceFilter('device', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Land"
+            :model-value="performanceFilters.country"
+            :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+            @update:model-value="updatePerformanceFilter('country', $event)"
+          />
+          <AppPrototypeSelectFilter
+            label="Suchtyp"
+            :model-value="performanceFilters.searchType"
+            :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
+            @update:model-value="updatePerformanceFilter('searchType', $event)"
+          />
           <div class="relative">
             <label for="page-search" class="sr-only"> Seite filtern </label>
             <Icon
@@ -167,12 +266,24 @@ const clickBarWidth = (clicks: number) =>
         </template>
 
         <template #actions>
-          <Button variant="outline">Export</Button>
-          <Button variant="outline">Spalten</Button>
+          <Button as="a" variant="outline" :href="pagesExportPath" download>
+            Export
+          </Button>
+          <Button variant="outline" disabled>Spalten</Button>
         </template>
       </AppPrototypeToolbar>
 
-      <div class="prototype-card overflow-hidden">
+      <div v-if="dimension !== 'page'" class="prototype-card p-6 text-sm">
+        <p class="text-muted-foreground">
+          {{
+            dimension === "device"
+              ? "Geräte-Daten sind im aktuellen GSC-Datenmodell noch nicht verfügbar."
+              : "Länder-Daten werden über die Filter auf Suchanfragen und Seiten angewendet."
+          }}
+        </p>
+      </div>
+
+      <div v-else class="prototype-card overflow-hidden">
         <table class="w-full text-sm">
           <thead>
             <tr
@@ -200,7 +311,9 @@ const clickBarWidth = (clicks: number) =>
                   :title="p.url"
                   class="block px-4 py-2 transition-colors hover:text-primary"
                 >
-                  <span class="block truncate font-sans text-[13px] text-foreground">
+                  <span
+                    class="block truncate font-sans text-[13px] text-foreground"
+                  >
                     {{ pageTitle(p.url, p.title) }}
                   </span>
                   <span
@@ -215,7 +328,9 @@ const clickBarWidth = (clicks: number) =>
                   :to="pagePath(p.url)"
                   class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
                 >
-                  <span class="block tabular-nums">{{ formatInt(p.clicks) }}</span>
+                  <span class="block tabular-nums">{{
+                    formatInt(p.clicks)
+                  }}</span>
                   <span
                     class="mt-1 block h-1 min-w-[60px] overflow-hidden rounded-sm bg-border"
                   >
@@ -277,6 +392,15 @@ const clickBarWidth = (clicks: number) =>
                 >
                   Kontext
                 </NuxtLink>
+              </td>
+            </tr>
+            <tr v-if="filtered.length === 0">
+              <td
+                colspan="8"
+                class="px-4 py-6 text-center text-[13px] text-muted-foreground"
+              >
+                Keine Seiten gefunden. Verbinde die Google Search Console oder
+                starte einen Sync.
               </td>
             </tr>
           </tbody>

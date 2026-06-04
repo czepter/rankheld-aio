@@ -59,7 +59,24 @@ export type SitemapRow = {
   status: SitemapStatus;
 };
 
-export async function useProjectData(projectId?: string) {
+type ProjectDataFilters = Partial<
+  Record<"period" | "searchType" | "country" | "device", string>
+>;
+
+const projectDataQuery = (filters?: ProjectDataFilters) => {
+  if (!filters) return "";
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) query.set(key, value);
+  }
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
+};
+
+export async function useProjectData(
+  projectId?: string,
+  filters?: ProjectDataFilters,
+) {
   if (isVisualPrototypeMode(useRoute().query)) {
     const route = useRoute();
     const projects = computed<ProjectSummary[]>(() => prototypeProjects);
@@ -67,10 +84,7 @@ export async function useProjectData(projectId?: string) {
       () => projects.value.find((item) => item.id === projectId) ?? null,
     );
     const performanceSummary = computed(() => {
-      if (
-        route.path.endsWith("/queries") ||
-        route.path.endsWith("/pages")
-      ) {
+      if (route.path.endsWith("/queries") || route.path.endsWith("/pages")) {
         return {
           clicks: 18432,
           impressions: 284100,
@@ -144,22 +158,24 @@ export async function useProjectData(projectId?: string) {
     };
   }
 
+  const filterQuery = projectDataQuery(filters);
+
   const [queriesResult, pagesResult, cwvResult, sitemapsResult] =
     await Promise.all([
       useAsyncData(
-        `project-data:${projectId}:queries`,
+        `project-data:${projectId}:queries:${filterQuery}`,
         () =>
           $fetch<{ queries: QueryRow[] }>(
-            `/api/projects/${projectId}/queries`,
+            `/api/projects/${projectId}/queries${filterQuery}`,
             fetchOptions,
           ),
         { default: () => ({ queries: [] }) },
       ),
       useAsyncData(
-        `project-data:${projectId}:pages`,
+        `project-data:${projectId}:pages:${filterQuery}`,
         () =>
           $fetch<{ pages: PageRow[] }>(
-            `/api/projects/${projectId}/pages`,
+            `/api/projects/${projectId}/pages${filterQuery}`,
             fetchOptions,
           ),
         { default: () => ({ pages: [] }) },
