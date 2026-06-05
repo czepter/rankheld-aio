@@ -249,7 +249,34 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
             : 'Seiten'
       "
       :crumbs="crumbs"
-    />
+    >
+      <template #actions>
+        <AppPrototypeDateRangeFilter
+          label="Zeitraum"
+          :model-value="performanceFilters.period"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:model-value="updatePerformanceFilter('period', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Gerät"
+          :model-value="performanceFilters.device"
+          :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
+          @update:model-value="updatePerformanceFilter('device', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Land"
+          :model-value="performanceFilters.country"
+          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          @update:model-value="updatePerformanceFilter('country', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Suchtyp"
+          :model-value="performanceFilters.searchType"
+          :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
+          @update:model-value="updatePerformanceFilter('searchType', $event)"
+        />
+      </template>
+    </AppPrototypePageHeader>
     <AppPrototypeTabs :tabs="performanceTabsWithPagesActive" />
 
     <section class="prototype-content space-y-4">
@@ -358,30 +385,6 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
 
       <AppPrototypeToolbar>
         <template #filters>
-          <AppPrototypeDateRangeFilter
-            label="Zeitraum"
-            :model-value="performanceFilters.period"
-            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-            @update:model-value="updatePerformanceFilter('period', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Gerät"
-            :model-value="performanceFilters.device"
-            :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
-            @update:model-value="updatePerformanceFilter('device', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Land"
-            :model-value="performanceFilters.country"
-            :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-            @update:model-value="updatePerformanceFilter('country', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Suchtyp"
-            :model-value="performanceFilters.searchType"
-            :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
-            @update:model-value="updatePerformanceFilter('searchType', $event)"
-          />
           <div class="relative">
             <label for="page-search" class="sr-only"> Seite filtern </label>
             <Icon
@@ -422,9 +425,7 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
           :columns="pageColumns"
           :rows="pageRows"
           :row-to="rowDestination"
-          :empty-text="
-            'Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.'
-          "
+          :empty-text="'Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.'"
         />
       </div>
     </section>

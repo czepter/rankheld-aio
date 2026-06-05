@@ -51,10 +51,6 @@ const filtered = computed(() =>
     : queries.value,
 );
 
-const maxVisibleClicks = computed(() =>
-  Math.max(...filtered.value.map((query) => query.clicks), 0),
-);
-
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
   { label: "Suchanfragen" },
@@ -116,16 +112,8 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
-const trendClass = (change: number) =>
-  change >= 0 ? "text-success" : "text-destructive";
-
 const formatTrend = (change: number | null) =>
   change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
-
-const clickBarWidth = (clicks: number) =>
-  maxVisibleClicks.value > 0
-    ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
-    : "0%";
 
 const queryRows = computed(() =>
   filtered.value.map((q) => ({
@@ -183,7 +171,34 @@ const queriesExportPath = computed(
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Suchanfragen" :crumbs="crumbs" />
+    <AppPrototypePageHeader title="Suchanfragen" :crumbs="crumbs">
+      <template #actions>
+        <AppPrototypeDateRangeFilter
+          label="Zeitraum"
+          :model-value="performanceFilters.period"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:model-value="updatePerformanceFilter('period', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Gerät"
+          :model-value="performanceFilters.device"
+          :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
+          @update:model-value="updatePerformanceFilter('device', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Land"
+          :model-value="performanceFilters.country"
+          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          @update:model-value="updatePerformanceFilter('country', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Suchtyp"
+          :model-value="performanceFilters.searchType"
+          :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
+          @update:model-value="updatePerformanceFilter('searchType', $event)"
+        />
+      </template>
+    </AppPrototypePageHeader>
     <AppPrototypeTabs :tabs="performanceTabsWithQueriesActive" />
 
     <section class="prototype-content space-y-4">
@@ -218,30 +233,6 @@ const queriesExportPath = computed(
 
       <AppPrototypeToolbar>
         <template #filters>
-          <AppPrototypeDateRangeFilter
-            label="Zeitraum"
-            :model-value="performanceFilters.period"
-            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-            @update:model-value="updatePerformanceFilter('period', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Gerät"
-            :model-value="performanceFilters.device"
-            :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
-            @update:model-value="updatePerformanceFilter('device', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Land"
-            :model-value="performanceFilters.country"
-            :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-            @update:model-value="updatePerformanceFilter('country', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Suchtyp"
-            :model-value="performanceFilters.searchType"
-            :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
-            @update:model-value="updatePerformanceFilter('searchType', $event)"
-          />
           <div class="relative">
             <label for="query-search" class="sr-only">
               Suchanfrage filtern
@@ -274,9 +265,7 @@ const queriesExportPath = computed(
           :columns="queryColumns"
           :rows="queryRows"
           :row-to="rowDestination"
-          :empty-text="
-            'Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.'
-          "
+          :empty-text="'Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.'"
         />
       </div>
     </section>
