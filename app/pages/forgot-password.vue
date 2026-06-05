@@ -21,27 +21,27 @@ const submitted = ref(false);
 
 const onSubmit = handleSubmit(async (values) => {
   loading.value = true;
-  // Better Auth client exposes the trigger as forgetPassword (intentional
-  // misspelling that has stuck). Fall back to a direct API call if the
-  // generated client typing doesn't surface it in this version.
+  const redirectTo = `${window.location.origin}${localePath("/reset-password")}`;
+  // Better Auth's core password reset operation is requestPasswordReset,
+  // which maps to POST /api/auth/request-password-reset.
   const result = await (
     client as unknown as {
-      forgetPassword?: (args: {
+      requestPasswordReset?: (args: {
         email: string;
         redirectTo: string;
       }) => Promise<{ error?: { message?: string } }>;
     }
-  ).forgetPassword?.({
+  ).requestPasswordReset?.({
     email: values.email,
-    redirectTo: `${window.location.origin}${localePath("/reset-password")}`,
+    redirectTo,
   });
 
   if (!result) {
-    await $fetch("/api/auth/forget-password", {
+    await $fetch("/api/auth/request-password-reset", {
       method: "POST",
       body: {
         email: values.email,
-        redirectTo: `${window.location.origin}${localePath("/reset-password")}`,
+        redirectTo,
       },
     }).catch(() => null);
   } else if (result.error) {
