@@ -12,6 +12,10 @@ import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { aggregateProjectQueryDetail } from "#server/utils/project-query-detail";
 import type { ProjectPageIdentity } from "#server/utils/project-pages";
+import {
+  normalizeProjectKeywordQuery,
+  refreshProjectKeywordQueriesFromGsc,
+} from "#server/utils/project-keyword-queries";
 
 type ProjectRow = {
   id: number;
@@ -38,7 +42,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const { cuid, query } = getRouterParams(event);
-  const queryText = decodeRouteParam(query as string);
+  const keywordQueryId = query as string;
 
   const projectRows = await db
     .select()
@@ -67,8 +71,25 @@ export default defineEventHandler(async (event) => {
   const propertyIds = (propertyRows as PropertyRow[]).map((p) => p.id);
 
   if (propertyIds.length === 0) {
-    return aggregateProjectQueryDetail([], [], []);
+    return {
+      keywordQuery: null,
+      query: decodeRouteParam(keywordQueryId),
+      ...aggregateProjectQueryDetail([], [], []),
+    };
   }
+
+  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
+    projectId: project.id,
+    propertyIds,
+  });
+  const rawQueryText = decodeRouteParam(keywordQueryId);
+  const keywordQuery =
+    keywordQueryRows.find((row) => row.cuid === keywordQueryId) ??
+    keywordQueryRows.find(
+      (row) =>
+        row.normalizedQuery === normalizeProjectKeywordQuery(rawQueryText),
+    );
+  const queryText = keywordQuery?.query ?? rawQueryText;
 
   const trendRows =
     filters.country === "all"
@@ -130,13 +151,39 @@ export default defineEventHandler(async (event) => {
       id: page.id,
       cuid: page.cuid,
       url: page.url,
+      canonicalUrl: page.canonicalUrl,
     }),
   );
+  const targetPage =
+    typeof keywordQuery?.targetPageId === "number"
+      ? pageIdentities.find((page) => page.id === keywordQuery.targetPageId)
+      : null;
 
-  return aggregateProjectQueryDetail(
-    trendRows,
-    pageRows,
-    pageIdentities,
-    historicalPageRows,
-  );
+  return {
+    keywordQuery: keywordQuery
+      ? {
+          id: keywordQuery.cuid,
+          firstSeenDate: keywordQuery.firstSeenDate,
+          lastSeenDate: keywordQuery.lastSeenDate,
+          targetPage: targetPage
+            ? {
+                id: targetPage.cuid,
+                url: targetPage.url,
+              }
+            : keywordQuery.targetPageUrl
+              ? {
+                  id: null,
+                  url: keywordQuery.targetPageUrl,
+                }
+              : null,
+        }
+      : null,
+    query: queryText,
+    ...aggregateProjectQueryDetail(
+      trendRows,
+      pageRows,
+      pageIdentities,
+      historicalPageRows,
+    ),
+  };
 });

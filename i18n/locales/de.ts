@@ -249,9 +249,14 @@ export default {
       description: "Anwendungseinstellungen",
       heading: "Einstellungen",
       subheading: "Anwendungsweite Konfiguration.",
-      placeholder: {
-        heading: "Demnächst",
-        body: "Füge hier deine Anwendungseinstellungen hinzu.",
+      commands: {
+        pageStatusChecks: {
+          heading: "Seiten-Basischecks",
+          body: "Stellt Status-, Redirect- und Canonical-Checks für alle bekannten Seiten in die Queue. Core Web Vitals werden dabei nicht ausgeführt.",
+          run: "Basischecks starten",
+          success: "{count} Seitenchecks wurden eingereiht.",
+          failed: "Seitenchecks konnten nicht gestartet werden",
+        },
       },
     },
   },

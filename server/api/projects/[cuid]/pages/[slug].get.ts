@@ -1,4 +1,4 @@
-import { db } from "#server/db";
+import { db, dialect } from "#server/db";
 import {
   projects,
   pages as projectPages,
@@ -20,6 +20,10 @@ import {
   resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
 } from "#server/utils/project-pages";
+import {
+  normalizeProjectKeywordQuery,
+  refreshProjectKeywordQueriesFromGsc,
+} from "#server/utils/project-keyword-queries";
 
 type ProjectRow = {
   id: number;
@@ -29,6 +33,7 @@ type PageRow = {
   id: number;
   cuid: string;
   url: string;
+  canonicalUrl: string | null;
   statusCode: number | null;
   lastStatusCheckAt: Date | string | null;
 };
@@ -89,6 +94,7 @@ export default defineEventHandler(async (event) => {
     id: row.id,
     cuid: row.cuid,
     url: row.url,
+    canonicalUrl: row.canonicalUrl,
     statusCode: row.statusCode,
   }));
   const pageRecord = (pageRows as PageRow[]).find(
@@ -103,6 +109,7 @@ export default defineEventHandler(async (event) => {
     id: pageRecord.id,
     cuid: pageRecord.cuid,
     url: pageRecord.url,
+    canonicalUrl: pageRecord.canonicalUrl,
     statusCode: pageRecord.statusCode,
   };
   const equivalentPages = resolveEquivalentProjectPageIdentities(
@@ -149,10 +156,19 @@ export default defineEventHandler(async (event) => {
     .where(eq(projectGscProperties.projectId, project.id))
     .execute();
   const propertyIds = (propertyRows as PropertyRow[]).map((p) => p.id);
+  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
+    projectId: project.id,
+    propertyIds,
+  });
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
 
   if (propertyIds.length === 0) {
+    const detail = aggregateProjectPageDetail([], [], "", "");
+
     return {
-      ...aggregateProjectPageDetail([], [], "", ""),
+      ...detail,
       page: {
         id: canonicalPage.cuid,
         url: canonicalPage.url,
@@ -213,14 +229,45 @@ export default defineEventHandler(async (event) => {
     .execute();
 
   const { recentSince, previousSince } = sevenAndFourteenDayWindows();
+  const detail = aggregateProjectPageDetail(
+    trendRows,
+    queryRows,
+    recentSince,
+    previousSince,
+  );
+  const targetPageById = new Map(pageIdentities.map((page) => [page.id, page]));
+  const queries = detail.queries.map((query) => {
+    const keywordQuery = keywordQueryByNormalizedQuery.get(
+      normalizeProjectKeywordQuery(query.query),
+    );
+    const targetPage =
+      typeof keywordQuery?.targetPageId === "number"
+        ? targetPageById.get(keywordQuery.targetPageId)
+        : null;
+
+    return {
+      id: keywordQuery?.cuid ?? "",
+      firstSeenDate: keywordQuery?.firstSeenDate ?? null,
+      lastSeenDate: keywordQuery?.lastSeenDate ?? null,
+      targetPage: targetPage
+        ? {
+            id: targetPage.cuid,
+            url: targetPage.url,
+          }
+        : keywordQuery?.targetPageUrl
+          ? {
+              id: null,
+              url: keywordQuery.targetPageUrl,
+            }
+          : null,
+      ...query,
+    };
+  });
 
   return {
-    ...aggregateProjectPageDetail(
-      trendRows,
-      queryRows,
-      recentSince,
-      previousSince,
-    ),
+    ...detail,
+    queries,
+    topQuery: queries[0] ?? null,
     page: {
       id: canonicalPage.cuid,
       url: canonicalPage.url,

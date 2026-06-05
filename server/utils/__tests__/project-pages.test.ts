@@ -148,6 +148,98 @@ describe("aggregateProjectPages", () => {
     expect(pages[0]?.url).toBe("https://50mm-freunde.de/");
   });
 
+  it("groups trailing-slash and slashless page URL variants into the canonical page", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageUrl:
+            "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina",
+          clicks: 2,
+          impressions: 86,
+          position: 7.3,
+        },
+        {
+          pageUrl:
+            "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+          clicks: 2,
+          impressions: 41,
+          position: 7.6,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-cuid-story-canonical",
+          url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-story-slashless",
+          url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina",
+        },
+      ],
+    );
+
+    expect(pages).toEqual([
+      {
+        id: "page-cuid-story-canonical",
+        url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+        clicks: 4,
+        impressions: 127,
+        ctr: 3.15,
+        position: 7.4,
+      },
+    ]);
+  });
+
+  it("groups pages by canonical tag URL before using URL-shape fallback", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageUrl:
+            "https://50mm-freunde.de/hochzeit-im-kreuzgewoelbe-schoengleina/",
+          clicks: 2,
+          impressions: 86,
+          position: 7.3,
+        },
+        {
+          pageUrl:
+            "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+          clicks: 2,
+          impressions: 41,
+          position: 7.6,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-cuid-story-canonical",
+          url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+          canonicalUrl:
+            "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-story-slashless",
+          url: "https://50mm-freunde.de/hochzeit-im-kreuzgewoelbe-schoengleina/",
+          canonicalUrl:
+            "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+        },
+      ],
+    );
+
+    expect(pages).toEqual([
+      {
+        id: "page-cuid-story-canonical",
+        url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+        clicks: 4,
+        impressions: 127,
+        ctr: 3.15,
+        position: 7.4,
+      },
+    ]);
+  });
+
   it("includes the discovered page http status code on page rows", () => {
     const pages = aggregateProjectPages(
       [
@@ -361,5 +453,63 @@ describe("resolveEquivalentProjectPageIdentities", () => {
         childPage,
       ]),
     ).toEqual([rootPage, campaignPage]);
+  });
+
+  it("returns trailing-slash and slashless variants for a selected story page", () => {
+    const canonicalPage = {
+      id: 1,
+      cuid: "page-cuid-story-canonical",
+      url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+    };
+    const slashlessPage = {
+      id: 2,
+      cuid: "page-cuid-story-slashless",
+      url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina",
+    };
+    const otherPage = {
+      id: 3,
+      cuid: "page-cuid-other",
+      url: "https://50mm-freunde.de/story/herbsthochzeit-paradiescafe-jena/",
+    };
+
+    expect(
+      resolveEquivalentProjectPageIdentities(slashlessPage, [
+        canonicalPage,
+        slashlessPage,
+        otherPage,
+      ]),
+    ).toEqual([canonicalPage, slashlessPage]);
+  });
+
+  it("returns variants that share a canonical tag URL", () => {
+    const canonicalPage = {
+      id: 1,
+      cuid: "page-cuid-story-canonical",
+      url: "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+      canonicalUrl:
+        "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+    };
+    const slashlessPage = {
+      id: 2,
+      cuid: "page-cuid-story-slashless",
+      url: "https://50mm-freunde.de/hochzeit-im-kreuzgewoelbe-schoengleina/",
+      canonicalUrl:
+        "https://50mm-freunde.de/story/hochzeit-im-kreuzgewoelbe-schoengleina/",
+    };
+    const otherPage = {
+      id: 3,
+      cuid: "page-cuid-other",
+      url: "https://50mm-freunde.de/story/herbsthochzeit-paradiescafe-jena/",
+      canonicalUrl:
+        "https://50mm-freunde.de/story/herbsthochzeit-paradiescafe-jena/",
+    };
+
+    expect(
+      resolveEquivalentProjectPageIdentities(slashlessPage, [
+        canonicalPage,
+        slashlessPage,
+        otherPage,
+      ]),
+    ).toEqual([canonicalPage, slashlessPage]);
   });
 });

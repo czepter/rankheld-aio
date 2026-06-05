@@ -34,6 +34,28 @@ const statusConfig: Record<SitemapStatus, { label: string; classes: string }> =
   };
 
 const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
+
+const sitemapRows = computed(() =>
+  sitemaps.value.map((sitemap) => ({
+    sitemap: sitemap.url,
+    type: sitemap.isIndex ? "Sitemap-Index" : "Sitemap",
+    submitted: sitemap.submitted,
+    lastRead: lastReadAt(sitemap.lastRead),
+    discovered: formatInt(sitemap.discovered),
+    status: statusConfig[sitemap.status].label,
+    action: "Neu abrufen",
+  })),
+);
+
+const sitemapColumns = [
+  { key: "sitemap", label: "Sitemap" },
+  { key: "type", label: "Typ" },
+  { key: "submitted", label: "Eingereicht", align: "left" as const },
+  { key: "lastRead", label: "Zuletzt gelesen", align: "left" as const },
+  { key: "discovered", label: "Entdeckte URLs", align: "right" as const },
+  { key: "status", label: "Status" },
+  { key: "action", label: "Aktion", align: "right" as const },
+];
 </script>
 
 <template>
@@ -70,65 +92,11 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
           <h2 class="text-sm font-semibold">Eingereichte Sitemaps</h2>
         </div>
         <div class="overflow-x-auto">
-          <table class="prototype-table w-full">
-            <thead>
-              <tr>
-                <th>Sitemap</th>
-                <th>Typ</th>
-                <th>Eingereicht</th>
-                <th>Zuletzt gelesen</th>
-                <th class="text-right">Entdeckte URLs</th>
-                <th>Status</th>
-                <th class="text-right">Aktion</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="s in sitemaps"
-                :key="s.url"
-                class="transition-colors hover:bg-secondary/40"
-              >
-                <td class="font-mono text-primary/90">
-                  {{ s.url }}
-                </td>
-                <td class="text-muted-foreground">
-                  {{ s.isIndex ? "Sitemap-Index" : "Sitemap" }}
-                </td>
-                <td class="text-muted-foreground">
-                  {{ s.submitted }}
-                </td>
-                <td class="text-muted-foreground">
-                  {{ lastReadAt(s.lastRead) }}
-                </td>
-                <td class="text-right font-mono">
-                  {{ formatInt(s.discovered) }}
-                </td>
-                <td>
-                  <span
-                    :class="[
-                      'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-                      statusConfig[s.status].classes,
-                    ]"
-                  >
-                    {{ statusConfig[s.status].label }}
-                  </span>
-                </td>
-                <td class="text-right">
-                  <Button variant="outline" size="sm" class="text-xs" disabled>
-                    Neu abrufen
-                  </Button>
-                </td>
-              </tr>
-              <tr v-if="!sitemaps.length">
-                <td
-                  colspan="7"
-                  class="text-center text-sm text-muted-foreground"
-                >
-                  Keine Sitemaps eingereicht.
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <AppPrototypeDataTable
+            :columns="sitemapColumns"
+            :rows="sitemapRows"
+            empty-text="Keine Sitemaps eingereicht."
+          />
         </div>
         <div
           class="border-t border-border px-4 py-2 text-xs text-muted-foreground"

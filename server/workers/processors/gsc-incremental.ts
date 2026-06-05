@@ -20,6 +20,7 @@ import {
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
+import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
@@ -358,6 +359,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     console.log(
       `[gscIncremental] Completed property ${projectGscPropertyId}: ${totalRowsWritten} total rows`,
     );
+    await refreshProjectKeywordQueriesForProject(projectId);
 
     // Emit completion event with summary
     await publishProjectEvent(projectId, {

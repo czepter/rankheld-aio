@@ -64,6 +64,20 @@
       "when": 1780524000000,
       "tag": "0008_sync_events_single_property",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1780610400000,
+      "tag": "0009_page_canonical_urls",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1780614000000,
+      "tag": "0010_keyword_queries",
+      "breakpoints": true
     }
   ]
 }

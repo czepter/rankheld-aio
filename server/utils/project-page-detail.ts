@@ -12,6 +12,7 @@ export type DailyProjectPageQueryRow = {
 };
 
 export type ProjectPageQueryRow = {
+  id?: string;
   query: string;
   clicks: number;
   impressions: number;

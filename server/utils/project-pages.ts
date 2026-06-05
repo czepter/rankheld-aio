@@ -10,6 +10,7 @@ export type ProjectPageIdentity = {
   id: number;
   cuid: string;
   url: string;
+  canonicalUrl?: string | null;
   statusCode?: number | null;
 };
 
@@ -73,23 +74,59 @@ export function normalizeProjectPageHttpStatusFilter(
     : null;
 }
 
-function rootPageKey(value: string): string | null {
+function pageIdentityKey(value: string): string | null {
   try {
     const url = new URL(value);
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
-    if (pathname !== "/") return null;
+    if (pathname !== "/" && (url.search !== "" || url.hash !== "")) {
+      return null;
+    }
 
-    return url.host.toLowerCase();
+    return `${url.host.toLowerCase()}${pathname}`;
   } catch {
     return null;
   }
 }
 
-function isCanonicalRootUrl(value: string) {
+function canonicalPageIdentityKey(page: ProjectPageIdentity) {
+  return (
+    (page.canonicalUrl ? pageIdentityKey(page.canonicalUrl) : null) ??
+    pageIdentityKey(page.url)
+  );
+}
+
+function pageEquivalenceKeys(page: ProjectPageIdentity) {
+  return new Set(
+    [canonicalPageIdentityKey(page), pageIdentityKey(page.url)].filter(
+      (key): key is string => Boolean(key),
+    ),
+  );
+}
+
+function isCleanPageUrl(value: string) {
   try {
     const url = new URL(value);
-    return rootPageKey(value) !== null && url.search === "" && url.hash === "";
+    return (
+      pageIdentityKey(value) !== null && url.search === "" && url.hash === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+function hasTrailingSlash(value: string) {
+  try {
+    const url = new URL(value);
+    return url.pathname !== "/" && url.pathname.endsWith("/");
+  } catch {
+    return false;
+  }
+}
+
+function usesHttps(value: string) {
+  try {
+    return new URL(value).protocol === "https:";
   } catch {
     return false;
   }
@@ -101,11 +138,25 @@ function preferredPageIdentity(
 ) {
   if (!current) return candidate;
 
-  const candidateIsCanonicalRoot = isCanonicalRootUrl(candidate.url);
-  const currentIsCanonicalRoot = isCanonicalRootUrl(current.url);
+  const candidateIsClean = isCleanPageUrl(candidate.url);
+  const currentIsClean = isCleanPageUrl(current.url);
 
-  if (candidateIsCanonicalRoot !== currentIsCanonicalRoot) {
-    return candidateIsCanonicalRoot ? candidate : current;
+  if (candidateIsClean !== currentIsClean) {
+    return candidateIsClean ? candidate : current;
+  }
+
+  const candidateUsesHttps = usesHttps(candidate.url);
+  const currentUsesHttps = usesHttps(current.url);
+
+  if (candidateUsesHttps !== currentUsesHttps) {
+    return candidateUsesHttps ? candidate : current;
+  }
+
+  const candidateHasTrailingSlash = hasTrailingSlash(candidate.url);
+  const currentHasTrailingSlash = hasTrailingSlash(current.url);
+
+  if (candidateHasTrailingSlash !== currentHasTrailingSlash) {
+    return candidateHasTrailingSlash ? candidate : current;
   }
 
   return candidate.id < current.id ? candidate : current;
@@ -115,11 +166,17 @@ export function resolveEquivalentProjectPageIdentities(
   selectedPage: ProjectPageIdentity,
   pageIdentities: ProjectPageIdentity[],
 ) {
-  const key = rootPageKey(selectedPage.url);
+  const selectedKeys = pageEquivalenceKeys(selectedPage);
 
-  if (!key) return [selectedPage];
+  if (selectedKeys.size === 0) return [selectedPage];
 
-  return pageIdentities.filter((page) => rootPageKey(page.url) === key);
+  return pageIdentities.filter((page) => {
+    for (const key of pageEquivalenceKeys(page)) {
+      if (selectedKeys.has(key)) return true;
+    }
+
+    return false;
+  });
 }
 
 export function resolveCanonicalProjectPageIdentity(
@@ -142,15 +199,15 @@ export function aggregateProjectPages(
   const pageIdentityById = new Map(
     pageIdentities.map((page) => [page.id, page]),
   );
-  const rootPageIdentityByKey = new Map<string, ProjectPageIdentity>();
+  const canonicalPageIdentityByKey = new Map<string, ProjectPageIdentity>();
 
   for (const page of pageIdentities) {
-    const key = rootPageKey(page.url);
+    const key = canonicalPageIdentityKey(page);
     if (!key) continue;
 
-    rootPageIdentityByKey.set(
+    canonicalPageIdentityByKey.set(
       key,
-      preferredPageIdentity(rootPageIdentityByKey.get(key), page),
+      preferredPageIdentity(canonicalPageIdentityByKey.get(key), page),
     );
   }
   const pageMap = new Map<
@@ -172,10 +229,14 @@ export function aggregateProjectPages(
         ? (pageIdentityById.get(row.pageId) ??
           pageIdentityByUrl.get(row.pageUrl))
         : pageIdentityByUrl.get(row.pageUrl);
-    const rootIdentity = rootPageIdentityByKey.get(
-      rootPageKey(row.pageUrl) ?? "",
+    const canonicalKey =
+      matchedIdentity !== undefined
+        ? canonicalPageIdentityKey(matchedIdentity)
+        : pageIdentityKey(row.pageUrl);
+    const canonicalIdentity = canonicalPageIdentityByKey.get(
+      canonicalKey ?? "",
     );
-    const page = rootIdentity ?? matchedIdentity;
+    const page = canonicalIdentity ?? matchedIdentity;
 
     if (!page) continue;
 

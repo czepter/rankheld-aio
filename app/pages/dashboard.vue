@@ -46,6 +46,36 @@ const formatProjectMetric = (
   key: "clicks" | "impressions",
 ) => (project.status === "pending" ? "—" : formatInt(project[key]));
 
+const projectRows = computed(() =>
+  filteredProjects.value.map((project) => ({
+    domain: project.domain,
+    type: project.propertyType ?? "Domain",
+    status: projectStatus(project).label,
+    clicks: formatProjectMetric(project, "clicks"),
+    impressions: formatProjectMetric(project, "impressions"),
+    crawled: formatVerifiedAt(project.verifiedAt),
+    action: project.actionLabel ?? "Öffnen",
+    to: localePath(`/project/${project.id}`),
+  })),
+);
+
+const projectColumns = [
+  { key: "domain", label: "Domain" },
+  { key: "type", label: "Typ" },
+  { key: "status", label: "Status" },
+  { key: "clicks", label: "Klicks (30 Tage)", align: "right" as const },
+  {
+    key: "impressions",
+    label: "Impressionen (30 Tage)",
+    align: "right" as const,
+  },
+  { key: "crawled", label: "Zuletzt gecrawlt" },
+  { key: "action", label: "Aktion", align: "right" as const },
+];
+
+const rowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" ? row.to : undefined;
+
 const projectStatus = (project: (typeof projects.value)[number]) =>
   project.status === "pending"
     ? {
@@ -135,64 +165,11 @@ const createProject = async () => {
       </form>
 
       <div class="prototype-card overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="prototype-table w-full">
-            <thead>
-              <tr>
-                <th>Domain</th>
-                <th>Typ</th>
-                <th>Status</th>
-                <th class="text-right">Klicks (30 Tage)</th>
-                <th class="text-right">Impressionen (30 Tage)</th>
-                <th>Zuletzt gecrawlt</th>
-                <th class="text-right">Aktion</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="project in filteredProjects"
-                :key="project.id"
-                class="transition-colors hover:bg-secondary/40"
-              >
-                <td class="font-mono text-primary/90">
-                  {{ project.domain }}
-                </td>
-                <td>
-                  <span
-                    class="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                  >
-                    {{ project.propertyType ?? "Domain" }}
-                  </span>
-                </td>
-                <td>
-                  <span
-                    class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium"
-                    :class="projectStatus(project).class"
-                  >
-                    {{ projectStatus(project).label }}
-                  </span>
-                </td>
-                <td class="text-right font-mono">
-                  {{ formatProjectMetric(project, "clicks") }}
-                </td>
-                <td class="text-right font-mono text-muted-foreground">
-                  {{ formatProjectMetric(project, "impressions") }}
-                </td>
-                <td class="text-muted-foreground">
-                  {{ formatVerifiedAt(project.verifiedAt) }}
-                </td>
-                <td class="text-right">
-                  <NuxtLink
-                    :to="localePath(`/project/${project.id}`)"
-                    class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-                  >
-                    {{ project.actionLabel ?? "Öffnen" }}
-                  </NuxtLink>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <AppPrototypeDataTable
+          :columns="projectColumns"
+          :rows="projectRows"
+          :row-to="rowDestination"
+        />
       </div>
     </div>
   </div>

@@ -5,9 +5,10 @@ export interface Page {
   impressions: number;
   ctr: number;
   position: number;
+  change?: number;
 }
 
-export const pages: Page[] = [
+const pagesWithoutChange: Omit<Page, "change">[] = [
   {
     title: "50mm Objektiv Test & Vergleich",
     url: "/objektive/50mm-test/",
@@ -168,3 +169,8 @@ export const pages: Page[] = [
   },
   { url: "/contact", clicks: 40, impressions: 1200, ctr: 3.33, position: 11.4 },
 ];
+
+export const pages: Page[] = pagesWithoutChange.map((page, index) => ({
+  ...page,
+  change: Math.round(((index * 11) % 41) - 20),
+}));

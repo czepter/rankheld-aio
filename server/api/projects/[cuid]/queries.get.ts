@@ -1,6 +1,7 @@
 import { db } from "#server/db";
 import {
   projects,
+  pages as projectPages,
   projectGscProperties,
   gscDailyQuery,
   gscDailyQueryCountry,
@@ -8,6 +9,10 @@ import {
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import {
+  normalizeProjectKeywordQuery,
+  refreshProjectKeywordQueriesFromGsc,
+} from "#server/utils/project-keyword-queries";
 
 type AggregatedQueryRow = {
   query: string;
@@ -77,6 +82,26 @@ export default defineEventHandler(async (event) => {
   if (propertyIds.length === 0) {
     return { queries: [] };
   }
+
+  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
+    projectId: project.id,
+    propertyIds,
+  });
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
+  const targetPageIds = keywordQueryRows
+    .map((row) => row.targetPageId)
+    .filter((id): id is number => typeof id === "number");
+  const targetPages =
+    targetPageIds.length > 0
+      ? await db
+          .select()
+          .from(projectPages)
+          .where(inArray(projectPages.id, targetPageIds))
+          .execute()
+      : [];
+  const targetPageById = new Map(targetPages.map((page) => [page.id, page]));
 
   const now = new Date();
 
@@ -164,8 +189,30 @@ export default defineEventHandler(async (event) => {
         ? previousAvgPosition - recentAvgPosition
         : 0;
 
+    const keywordQuery = keywordQueryByNormalizedQuery.get(
+      normalizeProjectKeywordQuery(row.query),
+    );
+    const targetPage =
+      typeof keywordQuery?.targetPageId === "number"
+        ? targetPageById.get(keywordQuery.targetPageId)
+        : null;
+
     return {
+      id: keywordQuery?.cuid ?? "",
       query: row.query,
+      firstSeenDate: keywordQuery?.firstSeenDate ?? null,
+      lastSeenDate: keywordQuery?.lastSeenDate ?? null,
+      targetPage: targetPage
+        ? {
+            id: targetPage.cuid,
+            url: targetPage.url,
+          }
+        : keywordQuery?.targetPageUrl
+          ? {
+              id: null,
+              url: keywordQuery.targetPageUrl,
+            }
+          : null,
       clicks,
       impressions,
       ctr:

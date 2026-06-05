@@ -13,13 +13,24 @@ import {
 import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import type { ProjectPageIdentity } from "#server/utils/project-pages";
+import {
+  resolveCanonicalProjectPageIdentity,
+  type ProjectPageIdentity,
+} from "#server/utils/project-pages";
+import {
+  normalizeProjectKeywordQuery,
+  refreshProjectKeywordQueriesFromGsc,
+} from "#server/utils/project-keyword-queries";
 
 type TopQuery = {
   query: string;
   clicks: unknown;
   impressions: unknown;
   position: unknown;
+  recentWeightedPositionTotal: unknown;
+  recentWeightTotal: unknown;
+  previousWeightedPositionTotal: unknown;
+  previousWeightTotal: unknown;
 };
 
 type TopPage = {
@@ -28,6 +39,10 @@ type TopPage = {
   clicks: unknown;
   impressions: unknown;
   position: unknown;
+  recentWeightedPositionTotal: unknown;
+  recentWeightTotal: unknown;
+  previousWeightedPositionTotal: unknown;
+  previousWeightTotal: unknown;
 };
 
 type TrendPoint = {
@@ -44,6 +59,52 @@ function toNullableNumber(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
+}
+
+function calculatePosition(
+  weightedTotal: number | null,
+  weightTotal: number | null,
+) {
+  if (weightedTotal === null) return null;
+  if (weightTotal === null || weightTotal === 0) return null;
+  return weightedTotal / weightTotal;
+}
+
+function calculatePositionChange(
+  recentWeightedPositionTotal: unknown,
+  recentWeightTotal: unknown,
+  previousWeightedPositionTotal: unknown,
+  previousWeightTotal: unknown,
+) {
+  const recentPosition = calculatePosition(
+    toNullableNumber(recentWeightedPositionTotal),
+    toNullableNumber(recentWeightTotal),
+  );
+  const previousPosition = calculatePosition(
+    toNullableNumber(previousWeightedPositionTotal),
+    toNullableNumber(previousWeightTotal),
+  );
+
+  if (recentPosition === null || previousPosition === null) {
+    return 0;
+  }
+
+  return Math.round((previousPosition - recentPosition) * 10) / 10;
+}
+
+function calculateTrendWindows() {
+  const now = new Date();
+
+  const recentSince = new Date(now);
+  recentSince.setDate(now.getDate() - 7);
+
+  const previousSince = new Date(now);
+  previousSince.setDate(now.getDate() - 14);
+
+  return {
+    recentSince: recentSince.toISOString().split("T")[0] as string,
+    previousSince: previousSince.toISOString().split("T")[0] as string,
+  };
 }
 
 export default defineEventHandler(async (event) => {
@@ -92,6 +153,14 @@ export default defineEventHandler(async (event) => {
       topPages: [],
     };
   }
+
+  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
+    projectId: project!.id,
+    propertyIds,
+  });
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
 
   const dailyRows =
     filters.country === "all"
@@ -150,6 +219,33 @@ export default defineEventHandler(async (event) => {
   const trend = Array.from(trendMap.values()).sort((a, b) =>
     a.date.localeCompare(b.date),
   );
+  const { recentSince, previousSince } = calculateTrendWindows();
+
+  const queryTotals = (
+    filters.country === "all"
+      ? await db
+          .select({ clicks: sql`COALESCE(SUM(${gscDailyQuery.clicks}), 0)` })
+          .from(gscDailyQuery)
+          .where(
+            and(
+              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+              gte(gscDailyQuery.date, filters.since),
+            ),
+          )
+          .execute()
+      : await db
+          .select({ clicks: sql`COALESCE(SUM(${gscDailyQueryCountry.clicks}), 0)` })
+          .from(gscDailyQueryCountry)
+          .where(
+            and(
+              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryCountry.date, filters.since),
+              eq(gscDailyQueryCountry.country, filters.country),
+            ),
+          )
+          .execute()
+  )[0];
+  const queryClicks = toNumber(queryTotals?.clicks);
 
   const topQueries = (
     filters.country === "all"
@@ -162,6 +258,34 @@ export default defineEventHandler(async (event) => {
               SUM(${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END) * 1.0 /
               NULLIF(SUM(CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END), 0)
             `,
+            recentWeightedPositionTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyQuery.date} >= ${recentSince}
+                THEN ${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            recentWeightTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyQuery.date} >= ${recentSince}
+                THEN CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightedPositionTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyQuery.date} >= ${previousSince}
+                   AND ${gscDailyQuery.date} < ${recentSince}
+                THEN ${gscDailyQuery.position} * CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyQuery.date} >= ${previousSince}
+                   AND ${gscDailyQuery.date} < ${recentSince}
+                THEN CASE WHEN ${gscDailyQuery.impressions} > 0 THEN ${gscDailyQuery.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
           })
           .from(gscDailyQuery)
           .where(
@@ -183,6 +307,34 @@ export default defineEventHandler(async (event) => {
               SUM(${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END) * 1.0 /
               NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END), 0)
             `,
+            recentWeightedPositionTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyQueryCountry.date} >= ${recentSince}
+                THEN ${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            recentWeightTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyQueryCountry.date} >= ${recentSince}
+                THEN CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightedPositionTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyQueryCountry.date} >= ${previousSince}
+                   AND ${gscDailyQueryCountry.date} < ${recentSince}
+                THEN ${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyQueryCountry.date} >= ${previousSince}
+                   AND ${gscDailyQueryCountry.date} < ${recentSince}
+                THEN CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
           })
           .from(gscDailyQueryCountry)
           .where(
@@ -210,6 +362,34 @@ export default defineEventHandler(async (event) => {
               SUM(${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END) * 1.0 /
               NULLIF(SUM(CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END), 0)
             `,
+            recentWeightedPositionTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyPage.date} >= ${recentSince}
+                THEN ${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            recentWeightTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyPage.date} >= ${recentSince}
+                THEN CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightedPositionTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyPage.date} >= ${previousSince}
+                   AND ${gscDailyPage.date} < ${recentSince}
+                THEN ${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyPage.date} >= ${previousSince}
+                   AND ${gscDailyPage.date} < ${recentSince}
+                THEN CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
           })
           .from(gscDailyPage)
           .where(
@@ -232,6 +412,34 @@ export default defineEventHandler(async (event) => {
               SUM(${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END) * 1.0 /
               NULLIF(SUM(CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END), 0)
             `,
+            recentWeightedPositionTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyPageCountry.date} >= ${recentSince}
+                THEN ${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            recentWeightTotal: sql`
+              SUM(
+                CASE WHEN ${gscDailyPageCountry.date} >= ${recentSince}
+                THEN CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightedPositionTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyPageCountry.date} >= ${previousSince}
+                   AND ${gscDailyPageCountry.date} < ${recentSince}
+                THEN ${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
+            previousWeightTotal: sql`
+              SUM(
+                CASE
+                  WHEN ${gscDailyPageCountry.date} >= ${previousSince}
+                   AND ${gscDailyPageCountry.date} < ${recentSince}
+                THEN CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END
+                ELSE 0 END
+              )`,
           })
           .from(gscDailyPageCountry)
           .where(
@@ -257,48 +465,75 @@ export default defineEventHandler(async (event) => {
       id: page.id,
       cuid: page.cuid,
       url: page.url,
+      canonicalUrl: page.canonicalUrl,
     }),
   );
-  const pageCuidByUrl = new Map(
-    pageIdentities.map((page) => [page.url, page.cuid]),
+  const pageIdentityByUrl = new Map(
+    pageIdentities.map((page) => [page.url, page]),
   );
-  const pageCuidById = new Map(
-    pageIdentities.map((page) => [page.id, page.cuid]),
+  const pageIdentityById = new Map(
+    pageIdentities.map((page) => [page.id, page]),
   );
 
   return {
     projectCuid: cuid,
     period: filters.period,
     totalClicks,
+    queryClicks,
+    anonymizedQueryClicks: Math.max(0, totalClicks - queryClicks),
     totalImpressions,
     avgCtr: Math.round(avgCtr * 10000) / 10000,
     avgPosition: Math.round(avgPosition * 100) / 100,
     trend,
-    topQueries: topQueries.map((q: TopQuery) => ({
-      query: q.query,
-      clicks: toNumber(q.clicks),
-      impressions: toNumber(q.impressions),
-      ctr:
-        toNumber(q.impressions) > 0
-          ? Math.round((toNumber(q.clicks) / toNumber(q.impressions)) * 10000) /
-            10000
-          : 0,
-      position: Math.round(toNumber(q.position) * 100) / 100,
-    })),
+    topQueries: topQueries.map((q: TopQuery) => {
+      const keywordQuery = keywordQueryByNormalizedQuery.get(
+        normalizeProjectKeywordQuery(q.query),
+      );
+
+      const id =
+        keywordQuery?.cuid ??
+        q.query;
+
+      return {
+        id,
+        query: q.query,
+        firstSeenDate: keywordQuery?.firstSeenDate ?? null,
+        lastSeenDate: keywordQuery?.lastSeenDate ?? null,
+        clicks: toNumber(q.clicks),
+        impressions: toNumber(q.impressions),
+        ctr:
+          toNumber(q.impressions) > 0
+            ? Math.round(
+                (toNumber(q.clicks) / toNumber(q.impressions)) * 10000,
+              ) / 10000
+            : 0,
+        position: Math.round(toNumber(q.position) * 100) / 100,
+        change: calculatePositionChange(
+          q.recentWeightedPositionTotal,
+          q.recentWeightTotal,
+          q.previousWeightedPositionTotal,
+          q.previousWeightTotal,
+        ),
+      };
+    }),
     topPages: topPages
       .map((p: TopPage) => {
         const pageId = toNullableNumber(p.pageId);
-        const id =
+        const matchedIdentity =
           pageId !== null
-            ? (pageCuidById.get(pageId) ?? pageCuidByUrl.get(p.pageUrl))
-            : pageCuidByUrl.get(p.pageUrl);
-        if (!id) return null;
+            ? (pageIdentityById.get(pageId) ?? pageIdentityByUrl.get(p.pageUrl))
+            : pageIdentityByUrl.get(p.pageUrl);
+        if (!matchedIdentity) return null;
+        const canonicalIdentity = resolveCanonicalProjectPageIdentity(
+          matchedIdentity,
+          pageIdentities,
+        );
         const clicks = toNumber(p.clicks);
         const impressions = toNumber(p.impressions);
 
         return {
-          id,
-          url: p.pageUrl,
+          id: canonicalIdentity.cuid,
+          url: canonicalIdentity.url,
           clicks,
           impressions,
           ctr:
@@ -306,6 +541,12 @@ export default defineEventHandler(async (event) => {
               ? Math.round((clicks / impressions) * 10000) / 10000
               : 0,
           position: Math.round(toNumber(p.position) * 100) / 100,
+          change: calculatePositionChange(
+            p.recentWeightedPositionTotal,
+            p.recentWeightTotal,
+            p.previousWeightedPositionTotal,
+            p.previousWeightTotal,
+          ),
         };
       })
       .filter((page) => page !== null),

@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { formatInt, formatPct, formatPosition } from "~/utils/prototype-format";
+import {
+  displayUrl,
+  formatInt,
+  formatPct,
+  formatPosition,
+} from "~/utils/prototype-format";
+import {
+  projectKeywordQueryPath,
+  type ProjectKeywordQueryPathRow,
+} from "~~/shared/utils/project-keyword-query-paths";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -101,9 +110,9 @@ const updatePerformanceFilter = async (
   });
 };
 
-const keywordPath = (query: string) =>
+const keywordPath = (query: ProjectKeywordQueryPathRow) =>
   localePath(
-    `/project/${projectId}/keywords/${encodeURIComponent(query)}?${filterQueryString.value}`,
+    `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
 const trendClass = (change: number) =>
@@ -111,18 +120,58 @@ const trendClass = (change: number) =>
 
 const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
 
-const targetStatus = (index: number) =>
-  index === 3 ? "Kannibalisierung" : "Kein Konflikt";
-
-const targetStatusClass = (index: number) =>
-  index === 3
-    ? "text-warning bg-[rgba(251,191,36,0.1)] border-[rgba(251,191,36,0.25)]"
-    : "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]";
-
 const clickBarWidth = (clicks: number) =>
   maxVisibleClicks.value > 0
     ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
     : "0%";
+
+const queryRows = computed(() =>
+  filtered.value.map((q) => ({
+    query: q.query,
+    clicks: formatInt(q.clicks),
+    impressions: formatInt(q.impressions),
+    ctr: formatPct(q.ctr),
+    position: formatPosition(q.position),
+    trend: formatTrend(q.change),
+    targetPage: q.targetPage?.url
+      ? displayUrl(q.targetPage.url)
+      : "Nicht verfügbar",
+    firstSeen: formatOptionalDate(q.firstSeenDate),
+    lastSeen: formatOptionalDate(q.lastSeenDate),
+    to: keywordPath(q),
+  })),
+);
+
+const queryColumns = [
+  { key: "query", label: "Suchanfrage" },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressionen", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Ø Position", align: "right" as const },
+  { key: "trend", label: "Trend", align: "right" as const },
+  { key: "targetPage", label: "Ziel-Seite" },
+  { key: "firstSeen", label: "Erste Daten", align: "right" as const },
+  { key: "lastSeen", label: "Letzte Daten", align: "right" as const },
+];
+
+const rowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" ? row.to : undefined;
+
+const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function formatOptionalDate(value: string | null) {
+  if (!value) return "Nicht verfügbar";
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return Number.isNaN(date.getTime())
+    ? "Nicht verfügbar"
+    : dateLabelFormatter.format(date);
+}
 
 const queriesExportPath = computed(
   () =>
@@ -219,111 +268,14 @@ const queriesExportPath = computed(
       </AppPrototypeToolbar>
 
       <div class="prototype-card overflow-hidden">
-        <table class="w-full text-sm">
-          <thead>
-            <tr
-              class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
-            >
-              <th class="px-4 py-2 text-left font-medium">Suchanfrage</th>
-              <th class="px-4 py-2 text-right font-medium">Klicks</th>
-              <th class="px-4 py-2 text-right font-medium">Impressionen</th>
-              <th class="px-4 py-2 text-right font-medium">CTR</th>
-              <th class="px-4 py-2 text-right font-medium">Ø Position</th>
-              <th class="px-4 py-2 text-right font-medium">Trend</th>
-              <th class="px-4 py-2 text-right font-medium">Ziel-Seite</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(q, index) in filtered"
-              :key="q.query"
-              class="border-b border-border transition-colors last:border-0 hover:bg-secondary/40"
-            >
-              <td class="max-w-xs font-mono text-[13px]">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ q.query }}
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  <span class="block tabular-nums">{{
-                    formatInt(q.clicks)
-                  }}</span>
-                  <span
-                    class="mt-1 block h-[3px] min-w-12 overflow-hidden rounded-sm bg-border"
-                  >
-                    <span
-                      class="block h-full rounded-sm bg-primary"
-                      :style="{ width: clickBarWidth(q.clicks) }"
-                    />
-                  </span>
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ formatInt(q.impressions) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ formatPct(q.ctr) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ formatPosition(q.position) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="keywordPath(q.query)"
-                  :class="[
-                    'block px-4 py-2 transition-colors hover:text-primary',
-                    trendClass(q.change),
-                  ]"
-                >
-                  {{ formatTrend(q.change) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right text-[13px] font-medium">
-                <NuxtLink :to="keywordPath(q.query)" class="block px-4 py-2">
-                  <span
-                    :class="[
-                      'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
-                      targetStatusClass(index),
-                    ]"
-                  >
-                    {{ targetStatus(index) }}
-                  </span>
-                </NuxtLink>
-              </td>
-            </tr>
-            <tr v-if="filtered.length === 0">
-              <td
-                colspan="7"
-                class="px-4 py-6 text-center text-[13px] text-muted-foreground"
-              >
-                Keine Suchanfragen gefunden. Verbinde die Google Search Console
-                oder starte einen Sync.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <AppPrototypeDataTable
+          :columns="queryColumns"
+          :rows="queryRows"
+          :row-to="rowDestination"
+          :empty-text="
+            'Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.'
+          "
+        />
       </div>
     </section>
   </div>

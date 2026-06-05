@@ -1,5 +1,6 @@
 import {
   aggregateProjectPages,
+  resolveCanonicalProjectPageIdentity,
   type DailyProjectPageRow,
   type ProjectPageIdentity,
   type ProjectPageRow,
@@ -74,9 +75,13 @@ export function aggregateProjectQueryDetail(
 
     if (!identity) continue;
 
-    const existingDate = historicalPageLastDates.get(identity.cuid);
+    const canonicalIdentity = resolveCanonicalProjectPageIdentity(
+      identity,
+      pageIdentities,
+    );
+    const existingDate = historicalPageLastDates.get(canonicalIdentity.cuid);
     if (!existingDate || row.date > existingDate) {
-      historicalPageLastDates.set(identity.cuid, row.date);
+      historicalPageLastDates.set(canonicalIdentity.cuid, row.date);
     }
   }
 

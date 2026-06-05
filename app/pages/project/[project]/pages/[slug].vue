@@ -6,6 +6,10 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import {
+  projectKeywordQueryPath,
+  type ProjectKeywordQueryPathRow,
+} from "~~/shared/utils/project-keyword-query-paths";
 import type { ProjectPerformanceFilterQuery } from "~/utils/project-performance-filters";
 import {
   getProjectPerformancePeriodDateRange,
@@ -24,6 +28,21 @@ const performanceFilters = computed(() =>
     route.query as ProjectPerformanceFilterQuery,
   ),
 );
+
+useHead({
+  link: [
+    {
+      rel: "canonical",
+      href: computed(() => {
+        const baseUrl =
+          process.env.BETTER_AUTH_URL ||
+          (typeof window !== "undefined" ? window.location.origin : "");
+        const path = `/project/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageCuid)}`;
+        return `${baseUrl}${path}`;
+      }).value,
+    },
+  ],
+});
 const normalizedFilterQuery = computed(() =>
   projectPerformanceFiltersToQuery(performanceFilters.value),
 );
@@ -130,6 +149,30 @@ const backPath = computed(() =>
 
 const topQueries = computed(() => pageDetail.value.queries);
 
+const topQueryRows = computed(() =>
+  topQueries.value.map((queryRow) => ({
+    query: queryRow.query,
+    clicks: formatInt(queryRow.clicks),
+    impressions: formatInt(queryRow.impressions),
+    ctr: formatPct(queryRow.ctr),
+    position: formatPosition(queryRow.position),
+    trend: formatTrend(queryRow.change),
+    to: queryPath(queryRow),
+  })),
+);
+
+const topQueryColumns = [
+  { key: "query", label: "Suchanfrage" },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressions", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Pos.", align: "right" as const },
+  { key: "trend", label: "Trend", align: "right" as const },
+];
+
+const rowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" ? row.to : undefined;
+
 const queryCoverage = computed(() => ({
   queries: formatInt(pageDetail.value.coverage.queryCount),
   top1: formatInt(pageDetail.value.coverage.top1Count),
@@ -187,9 +230,9 @@ const cwvStatusText = (status: CwvStatus | null) => {
   return "Nicht verfügbar";
 };
 
-const queryPath = (query: string) =>
+const queryPath = (query: ProjectKeywordQueryPathRow) =>
   localePath(
-    `/project/${projectId}/keywords/${encodeURIComponent(query)}?${filterQueryString.value}`,
+    `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
 const topQuery = computed(() => pageDetail.value.topQuery);
@@ -419,62 +462,12 @@ const formatDateTime = (value: string | null) => {
                 </span>
               </div>
               <div class="overflow-x-auto">
-                <table class="prototype-table w-full min-w-[720px]">
-                  <thead>
-                    <tr>
-                      <th>Suchanfrage</th>
-                      <th class="text-right">Klicks</th>
-                      <th class="text-right">Impressions</th>
-                      <th class="text-right">CTR</th>
-                      <th class="text-right">Pos.</th>
-                      <th class="text-right">Trend</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr
-                      v-for="queryRow in topQueries"
-                      :key="queryRow.query"
-                      class="transition-colors hover:bg-secondary/40"
-                    >
-                      <td class="max-w-xs font-mono">
-                        <NuxtLink
-                          :to="queryPath(queryRow.query)"
-                          class="block truncate text-foreground transition-colors hover:text-primary"
-                        >
-                          {{ queryRow.query }}
-                        </NuxtLink>
-                      </td>
-                      <td class="text-right font-mono">
-                        {{ formatInt(queryRow.clicks) }}
-                      </td>
-                      <td class="text-right font-mono text-muted-foreground">
-                        {{ formatInt(queryRow.impressions) }}
-                      </td>
-                      <td class="text-right font-mono">
-                        {{ formatPct(queryRow.ctr) }}
-                      </td>
-                      <td class="text-right font-mono">
-                        {{ formatPosition(queryRow.position) }}
-                      </td>
-                      <td
-                        :class="[
-                          'text-right font-mono',
-                          trendClass(queryRow.change),
-                        ]"
-                      >
-                        {{ formatTrend(queryRow.change) }}
-                      </td>
-                    </tr>
-                    <tr v-if="topQueries.length === 0">
-                      <td
-                        colspan="6"
-                        class="py-8 text-center text-sm text-muted-foreground"
-                      >
-                        Keine seitenspezifischen Suchanfragen verfügbar.
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <AppPrototypeDataTable
+                  :columns="topQueryColumns"
+                  :rows="topQueryRows"
+                  :row-to="rowDestination"
+                  empty-text="Keine seitenspezifischen Suchanfragen verfügbar."
+                />
               </div>
             </div>
           </div>
@@ -577,7 +570,7 @@ const formatDateTime = (value: string | null) => {
               <div class="px-4 py-4">
                 <NuxtLink
                   v-if="topQuery"
-                  :to="queryPath(topQuery.query)"
+                  :to="queryPath(topQuery)"
                   class="font-mono text-sm text-primary"
                 >
                   {{ topQuery.query }}

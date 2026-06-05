@@ -35,6 +35,32 @@ const { data, pending } = await useFetch<{
 const totalPages = computed(() =>
   data.value ? Math.max(1, Math.ceil(data.value.total / pageSize)) : 1,
 );
+
+const userRows = computed(() =>
+  (data.value?.rows ?? []).map((row) => ({
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    verified: row.emailVerified ? "Ja" : "Nein",
+    status: row.bannedAt ? "Gesperrt" : "Aktiv",
+    created: new Date(row.createdAt).toLocaleDateString(),
+    action: "Bearbeiten",
+    to: localePath(`/admin/users/${row.id}`),
+  })),
+);
+
+const userColumns = [
+  { key: "name", label: "Name" },
+  { key: "email", label: "E-Mail" },
+  { key: "role", label: "Rolle" },
+  { key: "verified", label: "Verifiziert" },
+  { key: "status", label: "Status", align: "left" as const },
+  { key: "created", label: "Erstellt", align: "right" as const },
+  { key: "action", label: "Aktion", align: "right" as const },
+];
+
+const rowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" ? row.to : undefined;
 </script>
 
 <template>
@@ -57,94 +83,12 @@ const totalPages = computed(() =>
 
     <Card>
       <CardContent class="p-0 overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="border-b bg-muted/40">
-            <tr class="text-left">
-              <th class="px-4 py-3 font-medium">
-                {{ $t("admin.users.cols.name") }}
-              </th>
-              <th class="px-4 py-3 font-medium">
-                {{ $t("admin.users.cols.email") }}
-              </th>
-              <th class="px-4 py-3 font-medium">
-                {{ $t("admin.users.cols.role") }}
-              </th>
-              <th class="px-4 py-3 font-medium">
-                {{ $t("admin.users.cols.verified") }}
-              </th>
-              <th class="px-4 py-3 font-medium">
-                {{ $t("admin.users.cols.status") }}
-              </th>
-              <th class="px-4 py-3 font-medium">
-                {{ $t("admin.users.cols.created") }}
-              </th>
-              <th class="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in data?.rows ?? []"
-              :key="row.id"
-              class="border-b last:border-0 hover:bg-muted/30"
-            >
-              <td class="px-4 py-3 font-medium">{{ row.name }}</td>
-              <td class="px-4 py-3 text-muted-foreground">{{ row.email }}</td>
-              <td class="px-4 py-3">
-                <span
-                  :class="[
-                    'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
-                    row.role === 'admin'
-                      ? 'bg-primary/10 text-primary'
-                      : 'bg-muted text-muted-foreground',
-                  ]"
-                >
-                  {{ row.role }}
-                </span>
-              </td>
-              <td class="px-4 py-3">
-                <Icon
-                  v-if="row.emailVerified"
-                  name="lucide:check"
-                  class="size-4 text-green-600 dark:text-green-400"
-                />
-                <Icon
-                  v-else
-                  name="lucide:x"
-                  class="size-4 text-muted-foreground"
-                />
-              </td>
-              <td class="px-4 py-3">
-                <span
-                  v-if="row.bannedAt"
-                  class="inline-flex items-center rounded-md bg-destructive/10 text-destructive px-2 py-0.5 text-xs font-medium"
-                >
-                  {{ $t("admin.users.banned") }}
-                </span>
-                <span v-else class="text-xs text-muted-foreground">
-                  {{ $t("admin.users.active") }}
-                </span>
-              </td>
-              <td class="px-4 py-3 text-muted-foreground text-xs">
-                {{ new Date(row.createdAt).toLocaleDateString() }}
-              </td>
-              <td class="px-4 py-3 text-right">
-                <Button as-child variant="ghost" size="sm">
-                  <NuxtLink :to="localePath(`/admin/users/${row.id}`)">
-                    <Icon name="lucide:pencil" class="size-4" />
-                  </NuxtLink>
-                </Button>
-              </td>
-            </tr>
-            <tr v-if="!data?.rows?.length && !pending">
-              <td
-                colspan="7"
-                class="px-4 py-12 text-center text-muted-foreground"
-              >
-                {{ $t("admin.users.empty") }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <AppPrototypeDataTable
+          :columns="userColumns"
+          :rows="userRows"
+          :row-to="rowDestination"
+          empty-text="Keine Benutzer gefunden."
+        />
       </CardContent>
     </Card>
 

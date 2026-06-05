@@ -240,9 +240,14 @@ export default {
       description: "Application settings",
       heading: "Settings",
       subheading: "App-wide configuration.",
-      placeholder: {
-        heading: "Coming soon",
-        body: "Add your application settings here.",
+      commands: {
+        pageStatusChecks: {
+          heading: "Page base checks",
+          body: "Queues status, redirect, and canonical checks for all known pages. Core Web Vitals are not run.",
+          run: "Run base checks",
+          success: "{count} page checks queued.",
+          failed: "Could not start page checks",
+        },
       },
     },
   },

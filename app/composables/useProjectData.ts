@@ -5,6 +5,7 @@ import { queries as prototypeQueries } from "~/data/queries";
 import { sitemaps as prototypeSitemaps } from "~/data/sitemaps";
 import type { MaybeRefOrGetter } from "vue";
 import { toValue } from "vue";
+import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
 
 export type ProjectSummary = {
   id: string;
@@ -21,7 +22,14 @@ export type ProjectSummary = {
 };
 
 export type QueryRow = {
+  id: string;
   query: string;
+  firstSeenDate: string | null;
+  lastSeenDate: string | null;
+  targetPage: {
+    id: string | null;
+    url: string;
+  } | null;
   clicks: number;
   impressions: number;
   ctr: number;
@@ -38,6 +46,7 @@ export type PageRow = {
   impressions: number;
   ctr: number;
   position: number;
+  change?: number;
 };
 
 export type PageStatusDistribution = {
@@ -84,15 +93,19 @@ type ProjectDataFilters = Partial<
 
 type ProjectOverviewData = {
   totalClicks: number;
+  queryClicks: number;
+  anonymizedQueryClicks: number;
   totalImpressions: number;
   avgCtr: number;
   avgPosition: number;
   topQueries: Array<{
+    id: string;
     query: string;
     clicks: number;
     impressions: number;
     ctr: number;
     position: number;
+    change: number;
   }>;
   topPages: Array<{
     id: string;
@@ -101,6 +114,7 @@ type ProjectOverviewData = {
     impressions: number;
     ctr: number;
     position: number;
+    change: number;
   }>;
   trend: Array<{
     date: string;
@@ -206,12 +220,22 @@ export async function useProjectData(
       project,
       projects,
       performanceSummary,
-      queries: computed<QueryRow[]>(() => prototypeQueries),
+      queries: computed<QueryRow[]>(() =>
+        prototypeQueries.map((query) => ({
+          id: projectKeywordQueryId(projectId ?? "prototype", query.query),
+          firstSeenDate: null,
+          lastSeenDate: null,
+          targetPage: null,
+          ...query,
+          change: query.change,
+        })),
+      ),
       pages: computed<PageRow[]>(() =>
         prototypePages.map((page, index) => ({
           id: `prototype-page-${index + 1}`,
           statusCode: 200,
           ...page,
+          change: page.change ?? 0,
         })),
       ),
       pagesSummary: prototypePagesSummary,

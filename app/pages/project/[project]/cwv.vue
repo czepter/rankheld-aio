@@ -127,6 +127,37 @@ const averageCls = computed(() => {
   const value = average("cls");
   return value === null ? "—" : value.toFixed(2);
 });
+
+const cwvStatusText = (status: "good" | "needs-improvement" | "poor") =>
+  status === "good"
+    ? "Gut"
+    : status === "needs-improvement"
+      ? "Verbesserung nötig"
+      : "Schlecht";
+
+const cwvRows = computed(() =>
+  cwvData.value.map((entry) => ({
+    url: entry.url,
+    lcp: `${entry.lcp}s`,
+    lcpStatus: cwvStatusText(entry.lcpStatus),
+    inp: `${entry.inp}ms`,
+    inpStatus: cwvStatusText(entry.inpStatus),
+    cls: String(entry.cls),
+    clsStatus: cwvStatusText(entry.clsStatus),
+    device: "Mobil",
+  })),
+);
+
+const cwvColumns = [
+  { key: "url", label: "URL" },
+  { key: "lcp", label: "LCP", align: "right" as const },
+  { key: "lcpStatus", label: "Status", align: "left" as const },
+  { key: "inp", label: "INP", align: "right" as const },
+  { key: "inpStatus", label: "Status", align: "left" as const },
+  { key: "cls", label: "CLS", align: "right" as const },
+  { key: "clsStatus", label: "Status", align: "left" as const },
+  { key: "device", label: "Gerät" },
+];
 </script>
 
 <template>
@@ -250,50 +281,12 @@ const averageCls = computed(() => {
         >
           <h2 class="text-sm font-semibold">URL-Status nach Core Web Vitals</h2>
         </div>
-        <div class="overflow-x-auto">
-          <table class="prototype-table w-full min-w-[880px]">
-            <thead>
-              <tr>
-                <th>URL</th>
-                <th class="text-right">LCP</th>
-                <th>Status</th>
-                <th class="text-right">INP</th>
-                <th>Status</th>
-                <th class="text-right">CLS</th>
-                <th>Status</th>
-                <th>Gerät</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="entry in cwvData"
-                :key="entry.url"
-                class="transition-colors hover:bg-secondary/40"
-              >
-                <td class="font-mono text-muted-foreground">
-                  {{ entry.url }}
-                </td>
-                <td class="text-right font-mono">{{ entry.lcp }}s</td>
-                <td>
-                  <AppCwvBadge :status="entry.lcpStatus" />
-                </td>
-                <td class="text-right font-mono">{{ entry.inp }}ms</td>
-                <td>
-                  <AppCwvBadge :status="entry.inpStatus" />
-                </td>
-                <td class="text-right font-mono">{{ entry.cls }}</td>
-                <td>
-                  <AppCwvBadge :status="entry.clsStatus" />
-                </td>
-                <td class="text-muted-foreground">Mobil</td>
-              </tr>
-              <tr v-if="cwvData.length === 0">
-                <td colspan="8" class="text-center text-muted-foreground">
-                  Keine Core-Web-Vitals-Daten vorhanden.
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="overflow-x-auto">
+          <AppPrototypeDataTable
+            :columns="cwvColumns"
+            :rows="cwvRows"
+            empty-text="Keine Core-Web-Vitals-Daten vorhanden."
+          />
         </div>
       </div>
     </section>

@@ -72,9 +72,33 @@ const filtered = computed(() => {
   });
 });
 
-const maxVisibleClicks = computed(() =>
-  Math.max(...filtered.value.map((page) => page.clicks), 0),
+const pageRows = computed(() =>
+  filtered.value.map((p) => ({
+    page: pageTitle(p.url, p.title),
+    clicks: formatInt(p.clicks),
+    impressions: formatInt(p.impressions),
+    ctr: formatPct(p.ctr),
+    position: formatPosition(p.position),
+    cwv: cwvStatusLabel(cwvStatusForUrl(p.url)),
+    trend: formatTrend(p.change ?? 0),
+    keywords: "Kontext",
+    to: pagePath(p),
+  })),
 );
+
+const pageColumns = [
+  { key: "page", label: "Seite" },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressionen", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Ø Position", align: "right" as const },
+  { key: "cwv", label: "Core Web Vitals", align: "center" as const },
+  { key: "trend", label: "Trend", align: "right" as const },
+  { key: "keywords", label: "Keywords", align: "right" as const },
+];
+
+const rowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" ? row.to : undefined;
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -184,22 +208,10 @@ const cwvStatusLabel = (status: CwvStatus) => {
   return labels[status];
 };
 
-const trendValue = (index: number) =>
-  index % 5 === 0 ? -(index + 1) : index + 1;
-
-const trendValueForUrl = (url: string) => trendValue(stablePageIndex(url));
-
-const trendClass = (change: number) =>
-  change >= 0 ? "text-success" : "text-destructive";
-
-const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+const formatTrend = (change: number) =>
+  change > 0 ? `↑ +${change}` : change < 0 ? `↓ ${change}` : "0";
 
 const pageTitle = (url: string, title?: string) => title ?? displayUrl(url);
-
-const clickBarWidth = (clicks: number) =>
-  maxVisibleClicks.value > 0
-    ? `${Math.round((clicks / maxVisibleClicks.value) * 100)}%`
-    : "0%";
 
 const pagesExportPath = computed(
   () =>
@@ -405,127 +417,14 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
       </div>
 
       <div v-else class="prototype-card overflow-hidden">
-        <table class="w-full text-sm">
-          <thead>
-            <tr
-              class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
-            >
-              <th class="px-4 py-2 text-left font-medium">Seite</th>
-              <th class="px-4 py-2 text-right font-medium">Klicks</th>
-              <th class="px-4 py-2 text-right font-medium">Impressionen</th>
-              <th class="px-4 py-2 text-right font-medium">CTR</th>
-              <th class="px-4 py-2 text-right font-medium">Ø Position</th>
-              <th class="px-4 py-2 text-center font-medium">Core Web Vitals</th>
-              <th class="px-4 py-2 text-right font-medium">Trend</th>
-              <th class="px-4 py-2 text-right font-medium">Keywords</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="p in filtered"
-              :key="p.url"
-              class="border-b border-border transition-colors last:border-0 hover:bg-secondary/40"
-            >
-              <td class="max-w-xs font-mono text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  :title="p.url"
-                  class="block px-4 py-2 transition-colors hover:text-primary"
-                >
-                  <span
-                    class="block truncate font-sans text-[13px] text-foreground"
-                  >
-                    {{ pageTitle(p.url, p.title) }}
-                  </span>
-                  <span
-                    class="block truncate text-[11px] text-muted-foreground"
-                  >
-                    {{ p.url }}
-                  </span>
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  <span class="block tabular-nums">{{
-                    formatInt(p.clicks)
-                  }}</span>
-                  <span
-                    class="mt-1 block h-1 min-w-[60px] overflow-hidden rounded-sm bg-border"
-                  >
-                    <span
-                      class="block h-full rounded-sm bg-primary"
-                      :style="{ width: clickBarWidth(p.clicks) }"
-                    />
-                  </span>
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ formatInt(p.impressions) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ formatPct(p.ctr) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  class="block px-4 py-2 text-foreground transition-colors hover:text-primary"
-                >
-                  {{ formatPosition(p.position) }}
-                </NuxtLink>
-              </td>
-              <td class="text-center text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  class="block px-4 py-2"
-                  :aria-label="`Core Web Vitals fuer ${displayUrl(p.url)}: ${cwvStatusLabel(cwvStatusForUrl(p.url))}`"
-                >
-                  <AppCwvBadge :status="cwvStatusForUrl(p.url)" />
-                </NuxtLink>
-              </td>
-              <td class="text-right font-mono text-[13px]">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  :class="[
-                    'block px-4 py-2 transition-colors hover:text-primary',
-                    trendClass(trendValueForUrl(p.url)),
-                  ]"
-                >
-                  {{ formatTrend(trendValueForUrl(p.url)) }}
-                </NuxtLink>
-              </td>
-              <td class="text-right text-[13px] font-medium">
-                <NuxtLink
-                  :to="pagePath(p)"
-                  class="block px-4 py-2 text-primary"
-                >
-                  Kontext
-                </NuxtLink>
-              </td>
-            </tr>
-            <tr v-if="filtered.length === 0">
-              <td
-                colspan="8"
-                class="px-4 py-6 text-center text-[13px] text-muted-foreground"
-              >
-                Keine Seiten gefunden. Verbinde die Google Search Console oder
-                starte einen Sync.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <AppPrototypeDataTable
+          :columns="pageColumns"
+          :rows="pageRows"
+          :row-to="rowDestination"
+          :empty-text="
+            'Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.'
+          "
+        />
       </div>
     </section>
   </div>

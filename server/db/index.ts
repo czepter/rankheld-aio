@@ -11,6 +11,8 @@
 // names) so consumer code reads the same regardless of dialect. When switching
 // to Postgres the runtime swap is real; only the TS hints stay SQLite-flavoured.
 
+import "dotenv/config";
+
 import {
   drizzle as drizzleSqlite,
   type BetterSQLite3Database,

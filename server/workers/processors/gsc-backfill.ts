@@ -22,6 +22,7 @@ import {
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
+import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 const GSC_LEVELS = new Set<GscLevel>([
@@ -428,6 +429,14 @@ export async function processGscBackfill(job: GscBackfillJob) {
     }
 
     console.log(`[gscBackfill] Completed ${level}: ${allRows} rows`);
+
+    if (
+      level === "daily_query" ||
+      level === "daily_query_page" ||
+      level === "daily_query_country"
+    ) {
+      await refreshProjectKeywordQueriesForProject(projectId);
+    }
 
     // Emit completion event
     const completionEvent = createGscBackfillCompleteEvent(

@@ -5,6 +5,7 @@ import {
   timestamp,
   varchar,
   integer,
+  bigserial,
   jsonb,
   uniqueIndex,
   date,
@@ -388,6 +389,42 @@ export const gscDailyPageCountry = pgTable(
   }),
 );
 
+// Keyword queries normalized from GSC query rows within a project
+export const keywordQueries = pgTable(
+  "keyword_queries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("keyword_queries_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    query: text("query").notNull(),
+    normalizedQuery: text("normalized_query").notNull(),
+    firstSeenDate: date("first_seen_date"),
+    lastSeenDate: date("last_seen_date"),
+    targetPageId: integer("target_page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    targetPageUrl: text("target_page_url"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNormalizedUnique: uniqueIndex(
+      "keyword_queries_project_normalized_unique",
+    ).on(table.projectId, table.normalizedQuery),
+    projectLastSeenIdx: index("keyword_queries_project_last_seen_idx").on(
+      table.projectId,
+      table.lastSeenDate.desc(),
+    ),
+    targetPageIdx: index("keyword_queries_target_page_idx").on(
+      table.targetPageId,
+    ),
+  }),
+);
+
 // Pages table (discovered URLs within a project)
 export const pages = pgTable(
   "pages",
@@ -400,6 +437,7 @@ export const pages = pgTable(
     lastSeenDate: date("last_seen_date"),
     renderingMode: text("rendering_mode"),
     statusCode: integer("status_code"),
+    canonicalUrl: text("canonical_url"),
     lastStatusCheckAt: timestamp("last_status_check_at"),
     ...timestamps,
   },
@@ -430,6 +468,7 @@ export const pageStateEvents = pgTable("page_state_events", {
   statusCode: integer("status_code"),
   redirectChain: jsonb("redirect_chain"),
   finalUrl: text("final_url"),
+  canonicalUrl: text("canonical_url"),
   errorMessage: text("error_message"),
 });
 
@@ -439,8 +478,20 @@ export const pagesRelations = relations(pages, ({ one, many }) => ({
     fields: [pages.projectId],
     references: [projects.id],
   }),
+  targetKeywordQueries: many(keywordQueries),
   stateEvents: many(pageStateEvents),
   cwvRuns: many(cwvRuns),
+}));
+
+export const keywordQueriesRelations = relations(keywordQueries, ({ one }) => ({
+  project: one(projects, {
+    fields: [keywordQueries.projectId],
+    references: [projects.id],
+  }),
+  targetPage: one(pages, {
+    fields: [keywordQueries.targetPageId],
+    references: [pages.id],
+  }),
 }));
 
 export const pageStateEventsRelations = relations(

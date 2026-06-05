@@ -1,5 +1,5 @@
-import { db } from "#server/db";
-import { pages, projects, pageStateEvents } from "#server/db/schema.postgres";
+import { db, dialect } from "#server/db";
+import { pages, projects } from "#server/db/schema";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
@@ -16,6 +16,7 @@ import {
 interface RedirectChain {
   statusCode: number;
   finalUrl: string;
+  canonicalUrl: string | null;
   redirectCount: number;
 }
 
@@ -24,6 +25,54 @@ interface ProcessPageStatusCheckParams {
   projectId?: number;
   index?: number;
   total?: number;
+}
+
+function parseHtmlAttributes(tag: string) {
+  const attributes = new Map<string, string>();
+  const attributePattern =
+    /([^\s"'=<>`]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = attributePattern.exec(tag)) !== null) {
+    attributes.set(
+      match[1]!.toLowerCase(),
+      match[2] ?? match[3] ?? match[4] ?? "",
+    );
+  }
+
+  return attributes;
+}
+
+export function extractCanonicalHref(html: string, baseUrl: string) {
+  const linkPattern = /<link\b[^>]*>/gi;
+  let linkMatch: RegExpExecArray | null;
+
+  while ((linkMatch = linkPattern.exec(html)) !== null) {
+    const attributes = parseHtmlAttributes(linkMatch[0]!);
+    const rel = attributes.get("rel");
+    const href = attributes.get("href");
+
+    if (!rel || !href) continue;
+    if (!rel.toLowerCase().split(/\s+/).includes("canonical")) continue;
+
+    try {
+      const canonicalUrl = new URL(href, baseUrl);
+      if (!["http:", "https:"].includes(canonicalUrl.protocol)) return null;
+
+      return canonicalUrl.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+async function readCanonicalUrl(response: Response, finalUrl: string) {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("text/html")) return null;
+
+  return extractCanonicalHref(await response.text(), finalUrl);
 }
 
 /**
@@ -49,6 +98,7 @@ async function fetchUrlWithRedirectTracking(
         return {
           statusCode: 400, // Bad Request
           finalUrl: url,
+          canonicalUrl: null,
           redirectCount: 0,
         };
       }
@@ -79,6 +129,7 @@ async function fetchUrlWithRedirectTracking(
           return {
             statusCode,
             finalUrl: currentUrl,
+            canonicalUrl: null,
             redirectCount,
           };
         }
@@ -94,6 +145,7 @@ async function fetchUrlWithRedirectTracking(
           return {
             statusCode,
             finalUrl: currentUrl,
+            canonicalUrl: null,
             redirectCount,
           };
         }
@@ -109,6 +161,7 @@ async function fetchUrlWithRedirectTracking(
             return {
               statusCode: 400, // Bad Request
               finalUrl: currentUrl,
+              canonicalUrl: null,
               redirectCount,
             };
           }
@@ -122,6 +175,7 @@ async function fetchUrlWithRedirectTracking(
         return {
           statusCode,
           finalUrl: currentUrl,
+          canonicalUrl: await readCanonicalUrl(response, currentUrl),
           redirectCount,
         };
       }
@@ -134,6 +188,7 @@ async function fetchUrlWithRedirectTracking(
     return {
       statusCode,
       finalUrl: currentUrl,
+      canonicalUrl: null,
       redirectCount,
     };
   } catch (error: unknown) {
@@ -145,6 +200,7 @@ async function fetchUrlWithRedirectTracking(
       return {
         statusCode: 408, // Request Timeout
         finalUrl: url,
+        canonicalUrl: null,
         redirectCount: 0,
       };
     }
@@ -152,6 +208,7 @@ async function fetchUrlWithRedirectTracking(
     return {
       statusCode: 0, // Unknown error
       finalUrl: url,
+      canonicalUrl: null,
       redirectCount: 0,
     };
   } finally {
@@ -168,6 +225,7 @@ async function fetchUrlWithBrowserless(
 ): Promise<{
   statusCode: number;
   finalUrl: string;
+  canonicalUrl: string | null;
 }> {
   if (!isBrowserlessConfigured()) {
     throw new Error(getBrowserlessMissingConfigMessage());
@@ -188,6 +246,7 @@ async function fetchUrlWithBrowserless(
         return {
           statusCode: 400, // Bad Request
           finalUrl: url,
+          canonicalUrl: null,
         };
       }
       throw error;
@@ -224,6 +283,7 @@ async function fetchUrlWithBrowserless(
     return {
       statusCode,
       finalUrl,
+      canonicalUrl: null,
     };
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
@@ -234,12 +294,14 @@ async function fetchUrlWithBrowserless(
       return {
         statusCode: 408, // Request Timeout
         finalUrl: url,
+        canonicalUrl: null,
       };
     }
 
     return {
       statusCode: 0, // Unknown error
       finalUrl: url,
+      canonicalUrl: null,
     };
   } finally {
     clearTimeout(timeout);
@@ -324,6 +386,7 @@ export async function processPageStatusCheck(job: {
 
     let statusCode: number;
     let finalUrl: string;
+    let canonicalUrl: string | null;
 
     // Check based on rendering mode
     if (renderingMode === "dynamic") {
@@ -338,11 +401,13 @@ export async function processPageStatusCheck(job: {
         const redirectChain = await fetchUrlWithRedirectTracking(page.url);
         statusCode = redirectChain.statusCode;
         finalUrl = redirectChain.finalUrl;
+        canonicalUrl = redirectChain.canonicalUrl;
       } else {
         try {
           const browserlessResult = await fetchUrlWithBrowserless(page.url);
           statusCode = browserlessResult.statusCode;
           finalUrl = browserlessResult.finalUrl;
+          canonicalUrl = browserlessResult.canonicalUrl;
         } catch {
           console.error(
             `[pageStatusCheck] Browserless failed, falling back to static check`,
@@ -350,6 +415,7 @@ export async function processPageStatusCheck(job: {
           const redirectChain = await fetchUrlWithRedirectTracking(page.url);
           statusCode = redirectChain.statusCode;
           finalUrl = redirectChain.finalUrl;
+          canonicalUrl = redirectChain.canonicalUrl;
         }
       }
     } else {
@@ -360,6 +426,7 @@ export async function processPageStatusCheck(job: {
       const redirectChain = await fetchUrlWithRedirectTracking(page.url);
       statusCode = redirectChain.statusCode;
       finalUrl = redirectChain.finalUrl;
+      canonicalUrl = redirectChain.canonicalUrl;
     }
 
     const now = new Date();
@@ -369,6 +436,7 @@ export async function processPageStatusCheck(job: {
       .update(pages)
       .set({
         statusCode,
+        canonicalUrl,
         lastStatusCheckAt: now,
         updatedAt: now,
       })
@@ -380,15 +448,19 @@ export async function processPageStatusCheck(job: {
     );
 
     // Append page_state_events entry with event_type='status_changed'
-    await db
-      .insert(pageStateEvents)
-      .values({
-        pageId,
-        projectId: effectiveProjectId,
-        statusCode,
-        finalUrl,
-      })
-      .execute();
+    if (dialect === "postgres") {
+      const { pageStateEvents } = await import("#server/db/schema.postgres");
+      await db
+        .insert(pageStateEvents)
+        .values({
+          pageId,
+          projectId: effectiveProjectId,
+          statusCode,
+          finalUrl,
+          canonicalUrl,
+        })
+        .execute();
+    }
 
     console.log(
       `[pageStatusCheck] Recorded status_changed event for page ${pageId}`,
@@ -413,7 +485,8 @@ export async function processPageStatusCheck(job: {
 
     // Log error event
     try {
-      if (effectiveProjectId !== undefined) {
+      if (effectiveProjectId !== undefined && dialect === "postgres") {
+        const { pageStateEvents } = await import("#server/db/schema.postgres");
         await db
           .insert(pageStateEvents)
           .values({

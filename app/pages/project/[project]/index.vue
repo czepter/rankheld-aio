@@ -5,6 +5,7 @@ import {
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
+import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
 import type {
   ProjectPerformanceFilterQuery,
@@ -50,6 +51,31 @@ if (!project.value) {
 
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
+);
+
+const hasGscConnection = computed(
+  () => project.value?.status === "verified" || Boolean(project.value?.verifiedAt),
+);
+
+const emptyQueryDataText = computed(() =>
+  hasGscConnection.value
+    ? "Keine Suchanfragen im ausgewählten Zeitraum."
+    : "Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.",
+);
+
+const emptyPageDataText = computed(() =>
+  hasGscConnection.value
+    ? "Keine Seiten im ausgewählten Zeitraum."
+    : "Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.",
+);
+
+const anonymizedQueryClicks = computed(
+  () => overview.value?.anonymizedQueryClicks ?? 0,
+);
+
+const anonymizedQueryClickText = computed(
+  () =>
+    `${formatInt(anonymizedQueryClicks.value)} Klicks sind von Google anonymisiert und keiner Suchanfrage zugeordnet.`,
 );
 
 const performancePath = (path: string) =>
@@ -133,8 +159,8 @@ const topQueryRows = computed(() =>
     clicks: formatInt(query.clicks),
     ctr: formatPct(query.ctr),
     position: formatPosition(query.position),
-    to: performancePath(
-      `/project/${projectId}/keywords/${encodeURIComponent(query.query)}`,
+    to: localePath(
+      `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
   })),
 );
@@ -149,6 +175,164 @@ const topPageRows = computed(() =>
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
+
+type TrendTab = "top" | "up" | "down";
+
+const trendTabs: Array<{ key: TrendTab; label: string }> = [
+  { key: "top", label: "Top" },
+  { key: "up", label: "Aufwärtstrend" },
+  { key: "down", label: "Abwärtstrend" },
+];
+
+const activeQueryTrendTab = ref<TrendTab>("top");
+const activePageTrendTab = ref<TrendTab>("top");
+
+const queryTrendColumns = [
+  { key: "query", label: "Suchanfrage" },
+  { key: "change", label: "Trend", align: "right" as const },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+];
+
+const pageTrendColumns = [
+  { key: "page", label: "Seite" },
+  { key: "change", label: "Trend", align: "right" as const },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+];
+
+const topQueryUpChanges = computed(() =>
+  [...topQueries.value]
+    .filter((query) => query.change > 0)
+    .sort((a, b) => b.change - a.change)
+    .slice(0, 5),
+);
+
+const topQueryDownChanges = computed(() =>
+  [...topQueries.value]
+    .filter((query) => query.change < 0)
+    .sort((a, b) => a.change - b.change)
+    .slice(0, 5),
+);
+
+const topPageUpChanges = computed(() =>
+  [...topPages.value]
+    .filter((page) => (page.change ?? 0) > 0)
+    .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
+    .slice(0, 5),
+);
+
+const topPageDownChanges = computed(() =>
+  [...topPages.value]
+    .filter((page) => (page.change ?? 0) < 0)
+    .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
+    .slice(0, 5),
+);
+
+const topQueryTrendRows = computed(() =>
+  topQueries.value.slice(0, 5).map((query) => ({
+    query: query.query,
+    clicks: formatInt(query.clicks),
+    change: formatTrend(query.change),
+    to: localePath(
+      `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
+    ),
+  })),
+);
+
+const topQueryUpTrendRows = computed(() =>
+  topQueryUpChanges.value.map((query) => ({
+    query: query.query,
+    clicks: formatInt(query.clicks),
+    change: formatTrend(query.change),
+    to: localePath(
+      `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
+    ),
+  })),
+);
+
+const topQueryDownTrendRows = computed(() =>
+  topQueryDownChanges.value.map((query) => ({
+    query: query.query,
+    clicks: formatInt(query.clicks),
+    change: formatTrend(query.change),
+    to: localePath(
+      `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
+    ),
+  })),
+);
+
+const activeQueryTrendRows = computed(() => {
+  if (activeQueryTrendTab.value === "up") return topQueryUpTrendRows.value;
+  if (activeQueryTrendTab.value === "down") return topQueryDownTrendRows.value;
+  return topQueryTrendRows.value;
+});
+
+const queryTrendEmptyText = computed(() => {
+  if (topQueries.value.length === 0) return emptyQueryDataText.value;
+  if (activeQueryTrendTab.value === "up") {
+    return "Keine Suchanfragen im Aufwärtstrend.";
+  }
+  if (activeQueryTrendTab.value === "down") {
+    return "Keine Suchanfragen im Abwärtstrend.";
+  }
+  return emptyQueryDataText.value;
+});
+
+const topPageTrendRows = computed(() =>
+  topPages.value.slice(0, 5).map((page) => ({
+    page: displayUrl(page.url),
+    clicks: formatInt(page.clicks),
+    change: formatTrend(page.change ?? 0),
+    to: localePath(projectPagePath(projectId, page)),
+  })),
+);
+
+const topPageUpTrendRows = computed(() =>
+  topPageUpChanges.value.map((page) => ({
+    page: displayUrl(page.url),
+    clicks: formatInt(page.clicks),
+    change: formatTrend(page.change ?? 0),
+    to: localePath(projectPagePath(projectId, page)),
+  })),
+);
+
+const topPageDownTrendRows = computed(() =>
+  topPageDownChanges.value.map((page) => ({
+    page: displayUrl(page.url),
+    clicks: formatInt(page.clicks),
+    change: formatTrend(page.change ?? 0),
+    to: localePath(projectPagePath(projectId, page)),
+  })),
+);
+
+const activePageTrendRows = computed(() => {
+  if (activePageTrendTab.value === "up") return topPageUpTrendRows.value;
+  if (activePageTrendTab.value === "down") return topPageDownTrendRows.value;
+  return topPageTrendRows.value;
+});
+
+const pageTrendEmptyText = computed(() => {
+  if (topPages.value.length === 0) return emptyPageDataText.value;
+  if (activePageTrendTab.value === "up") {
+    return "Keine Seiten im Aufwärtstrend.";
+  }
+  if (activePageTrendTab.value === "down") {
+    return "Keine Seiten im Abwärtstrend.";
+  }
+  return emptyPageDataText.value;
+});
+
+const trendTabClass = (active: boolean) => [
+  "border-b-2 px-4 py-3 text-sm font-medium transition-colors",
+  active
+    ? "border-primary text-foreground"
+    : "border-transparent text-muted-foreground hover:text-foreground",
+];
+
+const formatTrend = (change: number) => {
+  if (change > 0) return `↑ +${change}`;
+  if (change < 0) return `↓ ${change}`;
+  return "0";
+};
 
 const rowDestination = (row: Record<string, string | number>) =>
   typeof row.to === "string" ? row.to : undefined;
@@ -298,7 +482,7 @@ const overviewExportPath = computed(
           <div
             class="flex items-center justify-between border-b border-border px-4 py-3"
           >
-            <h2 class="text-sm font-semibold">Top Suchanfragen</h2>
+            <h2 class="text-sm font-semibold">Suchanfragen mit Trend</h2>
             <NuxtLink
               :to="performancePath(`/project/${projectId}/queries`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
@@ -306,19 +490,36 @@ const overviewExportPath = computed(
               Mehr anzeigen
             </NuxtLink>
           </div>
+          <div class="flex border-b border-border px-2">
+            <button
+              v-for="tab in trendTabs"
+              :key="`query-${tab.key}`"
+              type="button"
+              :class="trendTabClass(activeQueryTrendTab === tab.key)"
+              @click="activeQueryTrendTab = tab.key"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
           <AppPrototypeDataTable
-            :columns="queryColumns"
-            :rows="topQueryRows"
-            empty-text="Keine Suchanfragen gefunden. Öffne Project Settings > Syncs, um GSC-Syncs zu starten und zu beobachten."
+            :columns="queryTrendColumns"
+            :rows="activeQueryTrendRows"
+            :empty-text="queryTrendEmptyText"
             :row-to="rowDestination"
           />
+          <div
+            v-if="anonymizedQueryClicks > 0"
+            class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
+          >
+            {{ anonymizedQueryClickText }}
+          </div>
         </div>
 
         <div class="prototype-card overflow-hidden">
           <div
             class="flex items-center justify-between border-b border-border px-4 py-3"
           >
-            <h2 class="text-sm font-semibold">Top Seiten</h2>
+            <h2 class="text-sm font-semibold">Seiten mit Trend</h2>
             <NuxtLink
               :to="performancePath(`/project/${projectId}/pages`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
@@ -326,10 +527,59 @@ const overviewExportPath = computed(
               Mehr anzeigen
             </NuxtLink>
           </div>
+          <div class="flex border-b border-border px-2">
+            <button
+              v-for="tab in trendTabs"
+              :key="`page-${tab.key}`"
+              type="button"
+              :class="trendTabClass(activePageTrendTab === tab.key)"
+              @click="activePageTrendTab = tab.key"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <AppPrototypeDataTable
+            :columns="pageTrendColumns"
+            :rows="activePageTrendRows"
+            :empty-text="pageTrendEmptyText"
+            :row-to="rowDestination"
+          />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
+          >
+            <h2 class="text-sm font-semibold">Suchanfragen</h2>
+            <span class="text-xs text-muted-foreground">Top 8 nach Klicks</span>
+          </div>
+          <AppPrototypeDataTable
+            :columns="queryColumns"
+            :rows="topQueryRows"
+            :empty-text="emptyQueryDataText"
+            :row-to="rowDestination"
+          />
+          <div
+            v-if="anonymizedQueryClicks > 0"
+            class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
+          >
+            {{ anonymizedQueryClickText }}
+          </div>
+        </div>
+
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
+          >
+            <h2 class="text-sm font-semibold">Seiten</h2>
+            <span class="text-xs text-muted-foreground">Top 8 nach Klicks</span>
+          </div>
           <AppPrototypeDataTable
             :columns="pageColumns"
             :rows="topPageRows"
-            empty-text="Keine Seiten gefunden. Öffne Project Settings > Syncs, um GSC-Syncs zu starten und zu beobachten."
+            :empty-text="emptyPageDataText"
             :row-to="rowDestination"
           />
         </div>
