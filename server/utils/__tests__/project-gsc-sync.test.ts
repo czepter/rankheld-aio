@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "#server/db";
 import {
   gscConnections,
+  gscDaily,
   projectGscProperties,
   projects,
   syncEvents,
@@ -9,7 +10,10 @@ import {
   user,
 } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
-import { enqueueGscBackfill } from "#server/utils/gsc-sync";
+import {
+  enqueueGscBackfill,
+  enqueueGscIncremental,
+} from "#server/utils/gsc-sync";
 import { publishProjectEvent } from "#server/utils/events";
 import {
   assertProjectHasNoGscAccount,
@@ -21,6 +25,7 @@ import {
 
 vi.mock("#server/utils/gsc-sync", () => ({
   enqueueGscBackfill: vi.fn(),
+  enqueueGscIncremental: vi.fn(),
   GSC_BACKFILL_LEVELS: [
     "daily",
     "daily_query",
@@ -52,6 +57,7 @@ vi.mock("#server/utils/events", () => ({
 }));
 
 const mockedEnqueueGscBackfill = vi.mocked(enqueueGscBackfill);
+const mockedEnqueueGscIncremental = vi.mocked(enqueueGscIncremental);
 const mockedPublishProjectEvent = vi.mocked(publishProjectEvent);
 
 describe("queueProjectGscBackfillForProject", () => {
@@ -65,6 +71,7 @@ describe("queueProjectGscBackfillForProject", () => {
 
   beforeEach(async () => {
     mockedEnqueueGscBackfill.mockReset();
+    mockedEnqueueGscIncremental.mockReset();
     mockedPublishProjectEvent.mockReset();
 
     await db.delete(projects).where(eq(projects.userId, testUserId));
@@ -176,6 +183,60 @@ describe("queueProjectGscBackfillForProject", () => {
     expect(queuedJobs).toHaveLength(7);
     expect(queuedJobs.map((job) => job.status)).toEqual(
       Array.from({ length: 7 }, () => "queued"),
+    );
+  });
+
+  it("queues incremental sync instead of backfill when GSC data already exists", async () => {
+    await db.insert(gscDaily).values({
+      projectGscPropertyId: propertyId,
+      date: "2026-06-04",
+      clicks: 1,
+      impressions: 10,
+      ctr: 0.1,
+      position: 3,
+    });
+
+    const result = await queueProjectGscBackfillForProject({
+      projectCuid,
+      userId: testUserId,
+    });
+
+    expect(result).toEqual({
+      projectId,
+      queuedProperties: 1,
+    });
+    expect(mockedEnqueueGscBackfill).not.toHaveBeenCalled();
+    expect(mockedEnqueueGscIncremental).toHaveBeenCalledWith({
+      projectGscPropertyId: propertyId,
+      projectId,
+    });
+    expect(mockedPublishProjectEvent).toHaveBeenCalledWith(
+      projectId,
+      {
+        type: "progress",
+        timestamp: expect.any(String),
+        metadata: {
+          task: "gsc-incremental queued",
+          percent_complete: 0,
+          eta_seconds: 0,
+        },
+      },
+      {
+        projectGscPropertyId: propertyId,
+      },
+    );
+
+    const queuedJobs = await db
+      .select()
+      .from(syncJobs)
+      .where(eq(syncJobs.projectGscPropertyId, propertyId));
+    expect(queuedJobs).toHaveLength(1);
+    expect(queuedJobs[0]).toEqual(
+      expect.objectContaining({
+        kind: "gsc-incremental",
+        status: "queued",
+        payload: { windowDays: 5 },
+      }),
     );
   });
 

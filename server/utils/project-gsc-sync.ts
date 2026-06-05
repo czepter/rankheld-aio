@@ -16,6 +16,7 @@ import {
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   enqueueGscBackfill,
+  enqueueGscIncremental,
   GSC_BACKFILL_LEVELS,
 } from "#server/utils/gsc-sync";
 import { getRateLimiter } from "#server/utils/rate-limiter";
@@ -93,6 +94,17 @@ function percentFromPayload(payload: unknown): number | null {
   return typeof value === "number" ? value : null;
 }
 
+async function hasExistingGscData(projectGscPropertyId: number) {
+  const rows = await db
+    .select({ value: sql<number>`1` })
+    .from(gscDaily)
+    .where(eq(gscDaily.projectGscPropertyId, projectGscPropertyId))
+    .limit(1)
+    .execute();
+
+  return rows.length > 0;
+}
+
 export async function getProjectByCuidForUser(args: {
   projectCuid: string;
   userId: string;
@@ -166,6 +178,33 @@ export async function queueProjectGscBackfillForProject(_args: {
     .execute();
 
   for (const property of properties) {
+    const existingData = await hasExistingGscData(property.id);
+
+    if (existingData) {
+      await db
+        .insert(syncJobs)
+        .values({
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          kind: "gsc-incremental",
+          status: "queued",
+          payload: { windowDays: 5 },
+        })
+        .execute();
+
+      await enqueueGscIncremental({
+        projectGscPropertyId: property.id,
+        projectId: project.id,
+      });
+
+      await publishProjectEvent(
+        project.id,
+        createProgressEvent("gsc-incremental queued", 0, 0),
+        { projectGscPropertyId: property.id },
+      );
+      continue;
+    }
+
     await db
       .insert(syncJobs)
       .values(

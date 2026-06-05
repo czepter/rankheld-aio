@@ -32,6 +32,24 @@ export async function enqueueGscBackfill(args: {
   }
 }
 
+export async function enqueueGscIncremental(args: {
+  projectGscPropertyId: number;
+  projectId: number;
+}) {
+  await queues.gscIncremental.add(
+    `${args.projectGscPropertyId}-incremental`,
+    {
+      projectGscPropertyId: args.projectGscPropertyId,
+      projectId: args.projectId,
+    },
+    {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 2000 },
+      priority: 5,
+    },
+  );
+}
+
 type GscSiteCandidate = {
   siteUrl?: string | null;
   permissionLevel?: string | null;
