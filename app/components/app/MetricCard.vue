@@ -1,10 +1,17 @@
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
   label: string;
   value: string | number;
   change?: string | number;
   tone?: "default" | "success" | "danger" | "warning";
   unit?: string;
+  selectable?: boolean;
+  selected?: boolean;
+  accentColor?: string;
+}>();
+
+const emit = defineEmits<{
+  toggle: [];
 }>();
 
 const toneClasses = {
@@ -31,15 +38,60 @@ const changeTone = (
 
 const displayChange = (change: string | number) =>
   typeof change === "number" && change >= 0 ? `+${change}` : change;
+
+const accentColor = computed(() => props.accentColor ?? "hsl(var(--primary))");
+
+const cardClass = computed(() => [
+  "flex flex-col gap-2 border border-border bg-card px-4 py-3 text-left transition-all",
+  props.selectable
+    ? "group cursor-pointer hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    : "",
+  props.selected ? "bg-secondary/70" : "",
+]);
+
+const cardStyle = computed(() =>
+  props.selectable && props.selected
+    ? {
+        borderColor: accentColor.value,
+        boxShadow: `inset 0 3px 0 ${accentColor.value}`,
+      }
+    : undefined,
+);
+
+const checkboxStyle = computed(() => ({
+  borderColor: accentColor.value,
+  backgroundColor: props.selected ? accentColor.value : "transparent",
+}));
+
+const onToggle = () => {
+  if (props.selectable) emit("toggle");
+};
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 border border-border bg-card px-4 py-3">
-    <p
-      class="text-[11px] font-semibold uppercase text-muted-foreground opacity-70"
-    >
-      {{ label }}
-    </p>
+  <component
+    :is="selectable ? 'button' : 'div'"
+    :type="selectable ? 'button' : undefined"
+    :aria-pressed="selectable ? selected : undefined"
+    :class="cardClass"
+    :style="cardStyle"
+    @click="onToggle"
+  >
+    <div class="flex items-center gap-2">
+      <span
+        v-if="selectable"
+        class="inline-flex size-4 shrink-0 items-center justify-center rounded-sm border"
+        :style="checkboxStyle"
+        aria-hidden="true"
+      >
+        <Icon v-if="selected" name="lucide:check" class="size-3 text-white" />
+      </span>
+      <p
+        class="text-[11px] font-semibold uppercase text-muted-foreground opacity-70"
+      >
+        {{ label }}
+      </p>
+    </div>
     <p class="font-mono text-2xl font-bold tracking-tight text-foreground">
       {{ value
       }}<span
@@ -53,5 +105,5 @@ const displayChange = (change: string | number) =>
         {{ displayChange(change) }}
       </span>
     </div>
-  </div>
+  </component>
 </template>

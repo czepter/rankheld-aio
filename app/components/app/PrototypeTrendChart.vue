@@ -1,21 +1,31 @@
 <script setup lang="ts">
-type TrendPoint = {
-  date: string;
-  clicks: number;
-};
+import {
+  buildPerformanceChartPoints,
+  buildPerformanceChartXAxisTicks,
+  buildPerformanceChartYAxisTicks,
+  DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  getPerformanceTrendMetricValue,
+  normalizePerformanceMetrics,
+  PERFORMANCE_CHART_METRICS,
+  type PerformanceChartMetric,
+  type PerformanceTrendPoint,
+} from "~/utils/project-performance-chart";
 
 const props = withDefaults(
   defineProps<{
-    trend?: readonly TrendPoint[];
+    trend?: readonly PerformanceTrendPoint[];
+    dateRange?: { start: string; end: string };
     dateRangeLabel?: string;
+    selectedMetrics?: readonly PerformanceChartMetric[];
   }>(),
   {
     trend: () => [],
     dateRangeLabel: "1. Mrz - 28. Mai 2025",
+    selectedMetrics: () => [...DEFAULT_SELECTED_PERFORMANCE_METRICS],
   },
 );
 
-const fallbackValues = [
+const fallbackClicks = [
   112, 116, 109, 121, 118, 126, 132, 124, 139, 133, 146, 141, 152, 148, 158,
   151, 164, 160, 172, 166, 178, 171, 184, 179, 191, 185, 197, 190, 204, 197,
   211, 204, 218, 209, 224, 216, 231, 222, 238, 229, 244, 236, 251, 242, 258,
@@ -23,14 +33,40 @@ const fallbackValues = [
 ];
 const width = 920;
 const height = 260;
-const padding = 28;
+const padding = 54;
+const chartTop = 42;
+const chartBottom = height - 30;
+const yTickCount: number = 5;
+const xAxisLabelY = height - 6;
+const xTickCount = 8;
 
-const values = computed(() => {
-  const trendValues = props.trend.map((point) => point.clicks);
-  const source = trendValues.length > 0 ? trendValues : fallbackValues;
+const fallbackTrend = computed<PerformanceTrendPoint[]>(() =>
+  fallbackClicks.map((clicks, index) => {
+    const impressions = Math.round(clicks * 68 + (index % 7) * 120);
 
-  return source.length > 1 ? source : [source[0] ?? 0, source[0] ?? 0];
-});
+    return {
+      date: "",
+      clicks,
+      impressions,
+      ctr: impressions > 0 ? clicks / impressions : 0,
+      position: 28 - Math.sin(index / 6) * 6 - (index % 5) * 0.6,
+    };
+  }),
+);
+
+const chartTrend = computed(() =>
+  props.trend.length > 0 ? props.trend : fallbackTrend.value,
+);
+
+const activeMetricKeys = computed(() =>
+  normalizePerformanceMetrics(props.selectedMetrics),
+);
+
+const activeMetricDefinitions = computed(() =>
+  PERFORMANCE_CHART_METRICS.filter((metric) =>
+    activeMetricKeys.value.includes(metric.key),
+  ),
+);
 
 const monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "short" });
 
@@ -56,24 +92,154 @@ const axisLabels = computed(() => {
   ];
 });
 
-const points = computed(() => {
-  const minValue = Math.min(...values.value);
-  const maxValue = Math.max(...values.value);
-  const range = maxValue - minValue || 1;
-  const step = (width - padding * 2) / (values.value.length - 1);
+function buildDateRangeTickTrend(range: { start: string; end: string }) {
+  const start = new Date(`${range.start}T00:00:00.000Z`);
+  const end = new Date(`${range.end}T00:00:00.000Z`);
 
-  return values.value
-    .map((value, index) => {
-      const x = padding + index * step;
-      const y =
-        height -
-        padding -
-        ((value - minValue) / range) * (height - padding * 2);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return [];
+  }
 
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
+  const tickCount = Math.min(
+    xTickCount,
+    Math.max(2, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1),
+  );
+
+  return Array.from({ length: tickCount }, (_, index) => {
+    const ratio = tickCount === 1 ? 0 : index / (tickCount - 1);
+    const date = new Date(
+      start.getTime() + (end.getTime() - start.getTime()) * ratio,
+    );
+
+    return {
+      date: date.toISOString().slice(0, 10),
+      clicks: 0,
+    };
+  });
+}
+
+const yTickPositions = computed(() =>
+  Array.from({ length: yTickCount }, (_, index) => {
+    const ratio = yTickCount === 1 ? 0 : index / (yTickCount - 1);
+    return chartTop + ratio * (chartBottom - chartTop);
+  }),
+);
+
+const series = computed(() =>
+  activeMetricDefinitions.value
+    .map((metric) => {
+      const values = chartTrend.value.map((point) =>
+        getPerformanceTrendMetricValue(point, metric.key),
+      );
+      const inverted = metric.key === "position";
+
+      return {
+        ...metric,
+        inverted,
+        values,
+        points: buildPerformanceChartPoints(values, {
+          width,
+          padding,
+          top: chartTop,
+          bottom: chartBottom,
+          inverted,
+        }),
+        yAxisTicks: buildPerformanceChartYAxisTicks(values, {
+          inverted,
+          tickCount: yTickCount,
+        }),
+      };
     })
-    .join(" ");
+    .filter((metricSeries) => metricSeries.points.length > 0),
+);
+
+const xAxisTicks = computed(() => {
+  if (props.dateRange) {
+    return buildPerformanceChartXAxisTicks(
+      buildDateRangeTickTrend(props.dateRange),
+      {
+        width,
+        padding,
+        maxTicks: xTickCount,
+      },
+    );
+  }
+
+  const dateTicks = buildPerformanceChartXAxisTicks(chartTrend.value, {
+    width,
+    padding,
+    maxTicks: xTickCount,
+  });
+
+  if (dateTicks.length > 0) return dateTicks;
+
+  return [
+    { label: axisLabels.value[0], x: padding },
+    { label: axisLabels.value[1], x: width / 2 },
+    { label: axisLabels.value[2], x: width - padding },
+  ].filter((tick) => tick.label);
 });
+
+function yAxisRows(labels: readonly string[]) {
+  if (labels.length === 1) {
+    return [
+      {
+        label: labels[0]!,
+        y: chartTop + (chartBottom - chartTop) / 2,
+      },
+    ];
+  }
+
+  return labels.map((label, index) => ({
+    label,
+    y: yTickPositions.value[index] ?? chartTop,
+  }));
+}
+
+const primaryYAxisTicks = computed(() =>
+  yAxisRows(series.value[0]?.yAxisTicks ?? []),
+);
+
+const secondaryYAxisTicks = computed(() =>
+  yAxisRows(series.value[1]?.yAxisTicks ?? []),
+);
+
+const chartTitle = computed(() =>
+  activeMetricDefinitions.value.length === 1
+    ? activeMetricDefinitions.value[0]!.label
+    : "Performance",
+);
+
+const primaryAxisLabel = computed(() => series.value[0]?.chartLabel ?? "");
+const secondaryAxisLabel = computed(() => series.value[1]?.chartLabel ?? "");
+
+const hasSecondaryAxis = computed(
+  () =>
+    secondaryAxisLabel.value.length > 0 &&
+    secondaryAxisLabel.value !== primaryAxisLabel.value,
+);
+
+const hasSeveralSeries = computed(() => series.value.length > 1);
+const hasVisibleSeries = computed(() => series.value.length > 0);
+
+const strokeOpacity = computed(() => (hasSeveralSeries.value ? 0.95 : 1));
+
+const legendStyle = (color: string) => ({ backgroundColor: color });
+
+const axisColor = (index: number) =>
+  series.value[index]?.color ?? "currentColor";
+
+const axisStyle = (index: number) => ({ fill: axisColor(index) });
+
+const lineStyle = (color: string) => ({
+  filter: `drop-shadow(0 0 3px ${color}44)`,
+});
+
+const xTickAnchor = (x: number) => {
+  if (x <= padding + 1) return "start";
+  if (x >= width - padding - 1) return "end";
+  return "middle";
+};
 
 const annotationVisible = ref(false);
 </script>
@@ -83,7 +249,7 @@ const annotationVisible = ref(false);
     <div
       class="flex items-center justify-between border-b border-border px-4 py-3"
     >
-      <h2 class="text-sm font-semibold">Suchklicks</h2>
+      <h2 class="text-sm font-semibold">{{ chartTitle }}</h2>
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <span>{{ props.dateRangeLabel }}</span>
         <Button
@@ -99,40 +265,107 @@ const annotationVisible = ref(false);
       </div>
     </div>
     <div class="px-5 pb-2 pt-5">
+      <div class="mb-2 flex flex-wrap items-center gap-3 text-xs">
+        <span
+          v-for="metric in activeMetricDefinitions"
+          :key="metric.key"
+          class="inline-flex items-center gap-1.5 text-muted-foreground"
+        >
+          <span
+            class="size-2.5 rounded-full"
+            :style="legendStyle(metric.color)"
+            aria-hidden="true"
+          />
+          {{ metric.chartLabel }}
+        </span>
+      </div>
       <svg
         class="h-[260px] w-full"
         :viewBox="`0 0 ${width} ${height}`"
         role="img"
         aria-label="Trend chart"
       >
-        <line
-          v-for="y in [48, 88, 128, 168, 208]"
-          :key="y"
-          :x1="padding"
-          :x2="width - padding"
-          :y1="y"
-          :y2="y"
-          stroke="currentColor"
-          class="text-border"
-          stroke-width="1"
-        />
+        <text
+          :x="padding"
+          y="20"
+          class="text-[11px] font-medium"
+          :style="axisStyle(0)"
+        >
+          {{ primaryAxisLabel }}
+        </text>
+        <text
+          v-if="hasSecondaryAxis"
+          :x="width - padding"
+          y="20"
+          text-anchor="end"
+          class="text-[11px] font-medium"
+          :style="axisStyle(1)"
+        >
+          {{ secondaryAxisLabel }}
+        </text>
+        <g v-for="(y, index) in yTickPositions" :key="y">
+          <line
+            :x1="padding"
+            :x2="width - padding"
+            :y1="y"
+            :y2="y"
+            stroke="currentColor"
+            class="text-border"
+            stroke-width="1"
+          />
+          <text
+            v-if="primaryYAxisTicks[index]"
+            :x="padding - 8"
+            :y="primaryYAxisTicks[index]!.y + 4"
+            text-anchor="end"
+            class="font-mono text-[10px] text-muted-foreground"
+            fill="currentColor"
+          >
+            {{ primaryYAxisTicks[index]!.label }}
+          </text>
+          <text
+            v-if="hasSecondaryAxis && secondaryYAxisTicks[index]"
+            :x="width - padding + 8"
+            :y="secondaryYAxisTicks[index]!.y + 4"
+            text-anchor="start"
+            class="font-mono text-[10px] text-muted-foreground"
+            fill="currentColor"
+          >
+            {{ secondaryYAxisTicks[index]!.label }}
+          </text>
+        </g>
         <polyline
-          :points="points"
+          v-for="metricSeries in series"
+          :key="metricSeries.key"
+          :points="metricSeries.points"
           fill="none"
-          stroke="#faff69"
+          :stroke="metricSeries.color"
+          :stroke-opacity="strokeOpacity"
           stroke-linecap="round"
           stroke-linejoin="round"
-          stroke-width="2.5"
+          stroke-width="2.4"
+          :style="lineStyle(metricSeries.color)"
         />
+        <text
+          v-if="!hasVisibleSeries"
+          :x="width / 2"
+          :y="chartTop + (chartBottom - chartTop) / 2"
+          text-anchor="middle"
+          class="text-[12px] text-muted-foreground"
+          fill="currentColor"
+        >
+          Keine Verlaufsdaten für diese Metrik
+        </text>
         <g v-if="annotationVisible">
           <line
             x1="650"
             x2="650"
-            :y1="padding"
-            :y2="height - padding"
-            stroke="#faff69"
+            :y1="chartTop"
+            :y2="chartBottom"
+            stroke="currentColor"
             stroke-dasharray="4 5"
             stroke-width="1.5"
+            class="text-primary"
           />
           <text
             x="660"
@@ -143,14 +376,18 @@ const annotationVisible = ref(false);
             Sync
           </text>
         </g>
+        <text
+          v-for="tick in xAxisTicks"
+          :key="`${tick.label}-${tick.x}`"
+          :x="tick.x"
+          :y="xAxisLabelY"
+          :text-anchor="xTickAnchor(tick.x)"
+          class="font-mono text-[10px] text-muted-foreground"
+          fill="currentColor"
+        >
+          {{ tick.label }}
+        </text>
       </svg>
-      <div
-        class="-mt-4 grid grid-cols-3 px-7 font-mono text-[11px] text-muted-foreground"
-      >
-        <span>{{ axisLabels[0] }}</span>
-        <span class="text-center">{{ axisLabels[1] }}</span>
-        <span class="text-right">{{ axisLabels[2] }}</span>
-      </div>
     </div>
   </div>
 </template>

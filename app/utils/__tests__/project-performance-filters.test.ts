@@ -95,8 +95,20 @@ describe("project performance filter helpers", () => {
         new Date("2026-06-04T12:00:00.000Z"),
       ),
     ).toEqual({
-      start: "2026-03-06",
+      start: "2026-03-05",
       end: "2026-06-04",
+    });
+  });
+
+  it("uses calendar months for month period filters", () => {
+    expect(
+      getProjectPerformancePeriodDateRange(
+        "3m",
+        new Date("2026-06-01T12:00:00.000Z"),
+      ),
+    ).toEqual({
+      start: "2026-03-02",
+      end: "2026-06-01",
     });
   });
 

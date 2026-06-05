@@ -14,19 +14,20 @@ import {
 } from "#server/db/schema.postgres";
 import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
-import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import {
+  getProjectPerformanceRequestFilters,
+  getProjectPerformanceSinceDate,
+} from "#server/utils/project-performance-filters";
 import {
   resolveCanonicalProjectPageIdentity,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
-import {
-  normalizeProjectKeywordQuery,
-} from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
-} from "#server/utils/project-unassigned-keyword";
+} from "~~/shared/utils/project-unassigned-keyword";
 
 type TopQuery = {
   query: string;
@@ -54,6 +55,17 @@ type TopPage = {
 type TrendPoint = {
   date: string;
   clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
+
+type AggregatedTrendPoint = {
+  date: string;
+  clicks: number;
+  impressions: number;
+  weightedPositionTotal: number;
+  positionWeightTotal: number;
 };
 
 type AggregatedUnassignedKeywordRow = {
@@ -160,6 +172,7 @@ export default defineEventHandler(async (event) => {
       totalImpressions: 0,
       avgCtr: 0,
       avgPosition: 0,
+      trend: [],
       topQueries: [],
       topPages: [],
     };
@@ -174,6 +187,32 @@ export default defineEventHandler(async (event) => {
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
 
+  const latestDailyRows =
+    filters.country === "all"
+      ? await db
+          .select({ date: sql`${gscDaily.date}` })
+          .from(gscDaily)
+          .where(inArray(gscDaily.projectGscPropertyId, propertyIds))
+          .orderBy(desc(gscDaily.date))
+          .limit(1)
+          .execute()
+      : await db
+          .select({ date: sql`${gscDailyCountry.date}` })
+          .from(gscDailyCountry)
+          .where(
+            and(
+              inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+              eq(gscDailyCountry.country, filters.country),
+            ),
+          )
+          .orderBy(desc(gscDailyCountry.date))
+          .limit(1)
+          .execute();
+  const since = getProjectPerformanceSinceDate(
+    filters.period,
+    latestDailyRows[0]?.date ? String(latestDailyRows[0].date) : new Date(),
+  );
+
   const dailyRows =
     filters.country === "all"
       ? await db
@@ -182,7 +221,7 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDaily.projectGscPropertyId, propertyIds),
-              gte(gscDaily.date, filters.since),
+              gte(gscDaily.date, since),
             ),
           )
           .execute()
@@ -192,7 +231,7 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyCountry.date, filters.since),
+              gte(gscDailyCountry.date, since),
               eq(gscDailyCountry.country, filters.country),
             ),
           )
@@ -213,24 +252,50 @@ export default defineEventHandler(async (event) => {
         dailyRows.length
       : 0;
 
-  const trendMap = new Map<string, TrendPoint>();
+  const trendMap = new Map<string, AggregatedTrendPoint>();
   dailyRows.forEach((row) => {
     const date = String(row.date);
+    const clicks = row.clicks || 0;
+    const impressions = row.impressions || 0;
+    const positionWeight = impressions > 0 ? impressions : 1;
+    const weightedPosition = (row.position || 0) * positionWeight;
     const existing = trendMap.get(date);
 
     if (existing) {
-      existing.clicks += row.clicks || 0;
+      existing.clicks += clicks;
+      existing.impressions += impressions;
+      existing.weightedPositionTotal += weightedPosition;
+      existing.positionWeightTotal += positionWeight;
     } else {
       trendMap.set(date, {
         date,
-        clicks: row.clicks || 0,
+        clicks,
+        impressions,
+        weightedPositionTotal: weightedPosition,
+        positionWeightTotal: positionWeight,
       });
     }
   });
 
-  const trend = Array.from(trendMap.values()).sort((a, b) =>
-    a.date.localeCompare(b.date),
-  );
+  const trend = Array.from(trendMap.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(
+      (point): TrendPoint => ({
+        date: point.date,
+        clicks: point.clicks,
+        impressions: point.impressions,
+        ctr:
+          point.impressions > 0
+            ? Math.round((point.clicks / point.impressions) * 10000) / 10000
+            : 0,
+        position:
+          point.positionWeightTotal > 0
+            ? Math.round(
+                (point.weightedPositionTotal / point.positionWeightTotal) * 100,
+              ) / 100
+            : 0,
+      }),
+    );
   const { recentSince, previousSince } = calculateTrendWindows();
 
   const queryTotals = (
@@ -241,17 +306,19 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, filters.since),
+              gte(gscDailyQuery.date, since),
             ),
           )
           .execute()
       : await db
-          .select({ clicks: sql`COALESCE(SUM(${gscDailyQueryCountry.clicks}), 0)` })
+          .select({
+            clicks: sql`COALESCE(SUM(${gscDailyQueryCountry.clicks}), 0)`,
+          })
           .from(gscDailyQueryCountry)
           .where(
             and(
               inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryCountry.date, filters.since),
+              gte(gscDailyQueryCountry.date, since),
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
@@ -271,7 +338,7 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
-        gte(unassignedKeywordDaily.date, filters.since),
+        gte(unassignedKeywordDaily.date, since),
         eq(unassignedKeywordDaily.country, unassignedCountry),
       ),
     )
@@ -323,7 +390,7 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, filters.since),
+              gte(gscDailyQuery.date, since),
             ),
           )
           .groupBy(sql`${gscDailyQuery.query}`)
@@ -372,7 +439,7 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryCountry.date, filters.since),
+              gte(gscDailyQueryCountry.date, since),
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
@@ -427,7 +494,7 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-              gte(gscDailyPage.date, filters.since),
+              gte(gscDailyPage.date, since),
             ),
           )
           .groupBy(sql`${gscDailyPage.pageUrl}`)
@@ -477,7 +544,7 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyPageCountry.date, filters.since),
+              gte(gscDailyPageCountry.date, since),
               eq(gscDailyPageCountry.country, filters.country),
             ),
           )
@@ -550,8 +617,9 @@ export default defineEventHandler(async (event) => {
             impressions: unassignedImpressions,
             ctr:
               unassignedImpressions > 0
-                ? Math.round((unassignedClicks / unassignedImpressions) * 10000) /
-                  10000
+                ? Math.round(
+                    (unassignedClicks / unassignedImpressions) * 10000,
+                  ) / 10000
                 : 0,
             position: null,
             change: null,

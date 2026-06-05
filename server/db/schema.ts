@@ -20,6 +20,7 @@ const activeSchema = schema as typeof import("./schema.postgres");
 
 export const {
   user,
+  userProperties,
   session,
   account,
   verification,

@@ -11,6 +11,7 @@ import {
   date,
   real,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
@@ -36,6 +37,27 @@ export const user = pgTable("user", {
     .notNull()
     .defaultNow(),
 });
+
+export const userProperties = pgTable(
+  "user_properties",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: jsonb("value").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.key] }),
+    userIdIdx: index("user_properties_user_id_idx").on(table.userId),
+  }),
+);
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),

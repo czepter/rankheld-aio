@@ -93,11 +93,11 @@ export const PROJECT_PERFORMANCE_DEVICE_OPTIONS = [
   { value: "tablet", label: "Tablet" },
 ] as const satisfies readonly ProjectPerformanceFilterOption<ProjectPerformanceDevice>[];
 
-const PROJECT_PERFORMANCE_PERIOD_DAYS = {
-  "1m": 30,
-  "3m": 90,
-  "6m": 180,
-  "12m": 365,
+const PROJECT_PERFORMANCE_PERIOD_MONTHS = {
+  "1m": 1,
+  "3m": 3,
+  "6m": 6,
+  "12m": 12,
 } as const satisfies Record<ProjectPerformancePeriod, number>;
 
 function normalizeEnumValue<T extends string>(
@@ -186,11 +186,20 @@ function utcDateFromIsoDate(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function subtractUtcDays(date: Date, days: number): Date {
-  const result = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+function daysInUtcMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+}
+
+function subtractUtcCalendarMonthsInclusive(date: Date, months: number): Date {
+  const targetMonthIndex = date.getUTCMonth() - months;
+  const targetYear = date.getUTCFullYear() + Math.floor(targetMonthIndex / 12);
+  const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const targetDay = Math.min(
+    date.getUTCDate(),
+    daysInUtcMonth(targetYear, targetMonth),
   );
-  result.setUTCDate(result.getUTCDate() - days);
+  const result = new Date(Date.UTC(targetYear, targetMonth, targetDay));
+  result.setUTCDate(result.getUTCDate() + 1);
 
   return result;
 }
@@ -205,7 +214,10 @@ export function getProjectPerformancePeriodDateRange(
 
   return {
     start: toIsoDate(
-      subtractUtcDays(end, PROJECT_PERFORMANCE_PERIOD_DAYS[period]),
+      subtractUtcCalendarMonthsInclusive(
+        end,
+        PROJECT_PERFORMANCE_PERIOD_MONTHS[period],
+      ),
     ),
     end: toIsoDate(end),
   };

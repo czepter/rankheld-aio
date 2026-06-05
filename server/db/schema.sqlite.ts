@@ -1,5 +1,11 @@
 import { createId } from "@paralleldrive/cuid2";
-import { index, sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
@@ -23,6 +29,27 @@ export const user = sqliteTable("user", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+export const userProperties = sqliteTable(
+  "user_properties",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: text("value", { mode: "json" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.key] }),
+    userIdIdx: index("user_properties_user_id_idx").on(table.userId),
+  }),
+);
 
 export const session = sqliteTable("session", {
   id: text("id").primaryKey(),

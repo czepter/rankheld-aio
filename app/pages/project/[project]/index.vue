@@ -21,6 +21,13 @@ import {
   PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import {
+  getPerformanceMetricDefinition,
+  normalizePerformanceMetrics,
+  PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  togglePerformanceMetric,
+  type PerformanceChartMetric,
+} from "~/utils/project-performance-chart";
 
 definePageMeta({
   middleware: "auth",
@@ -45,6 +52,45 @@ const { project, queries, pages, performanceSummary, overview } =
   await useProjectData(projectId, normalizedFilterQuery);
 
 type OverviewData = NonNullable<typeof overview.value>;
+type UserPropertyResponse = {
+  key: string;
+  value: unknown;
+};
+type UserPropertyFetchOptions = {
+  body?: unknown;
+  headers?: HeadersInit;
+  method?: string;
+};
+
+const userPropertyFetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+const userPropertyFetch = $fetch as <T>(
+  url: string,
+  options?: UserPropertyFetchOptions,
+) => Promise<T>;
+const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+)}`;
+const { data: selectedPerformanceMetricProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY}`,
+    () =>
+      userPropertyFetch<UserPropertyResponse>(
+        selectedMetricsPropertyPath,
+        userPropertyFetchOptions,
+      ),
+    {
+      default: () => ({
+        key: PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+        value: null,
+      }),
+    },
+  );
+const selectedPerformanceMetrics = ref<PerformanceChartMetric[]>(
+  normalizePerformanceMetrics(selectedPerformanceMetricProperty.value?.value),
+);
+const selectedPerformanceMetricsPending = ref(false);
 
 if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
@@ -55,7 +101,8 @@ const filterQueryString = computed(() =>
 );
 
 const hasGscConnection = computed(
-  () => project.value?.status === "verified" || Boolean(project.value?.verifiedAt),
+  () =>
+    project.value?.status === "verified" || Boolean(project.value?.verifiedAt),
 );
 
 const emptyQueryDataText = computed(() =>
@@ -202,15 +249,15 @@ const pageTrendColumns = [
 
 const topQueryUpChanges = computed(() =>
   [...topQueries.value]
-    .filter((query) => query.change > 0)
-    .sort((a, b) => b.change - a.change)
+    .filter((query) => (query.change ?? 0) > 0)
+    .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
     .slice(0, 5),
 );
 
 const topQueryDownChanges = computed(() =>
   [...topQueries.value]
-    .filter((query) => query.change < 0)
-    .sort((a, b) => a.change - b.change)
+    .filter((query) => (query.change ?? 0) < 0)
+    .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
     .slice(0, 5),
 );
 
@@ -360,7 +407,12 @@ const trendDateRangeLabel = computed(() => {
   const trend = overview.value?.trend ?? [];
 
   if (trend.length > 0) {
-    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
+    const range = getProjectPerformancePeriodDateRange(
+      performanceFilters.value.period,
+      new Date(`${trend[trend.length - 1]!.date}T00:00:00.000Z`),
+    );
+
+    return formatDateRangeLabel(range.start, range.end);
   }
 
   const range = getProjectPerformancePeriodDateRange(
@@ -370,46 +422,135 @@ const trendDateRangeLabel = computed(() => {
   return formatDateRangeLabel(range.start, range.end);
 });
 
+const trendDateRange = computed(() => {
+  const trend = overview.value?.trend ?? [];
+
+  if (trend.length > 0) {
+    return getProjectPerformancePeriodDateRange(
+      performanceFilters.value.period,
+      new Date(`${trend[trend.length - 1]!.date}T00:00:00.000Z`),
+    );
+  }
+
+  return getProjectPerformancePeriodDateRange(performanceFilters.value.period);
+});
+
 const overviewExportPath = computed(
   () =>
     `/api/projects/${encodeURIComponent(projectId)}/overview?${filterQueryString.value}`,
 );
+
+watch(selectedPerformanceMetricProperty, (property) => {
+  selectedPerformanceMetrics.value = normalizePerformanceMetrics(
+    property?.value,
+  );
+});
+
+const persistSelectedPerformanceMetrics = async (
+  metrics: readonly PerformanceChartMetric[],
+) => {
+  selectedPerformanceMetricsPending.value = true;
+  try {
+    const response = await userPropertyFetch<UserPropertyResponse>(
+      selectedMetricsPropertyPath,
+      {
+        method: "PUT",
+        body: { value: metrics },
+      },
+    );
+
+    selectedPerformanceMetrics.value = normalizePerformanceMetrics(
+      response.value,
+    );
+  } catch (error) {
+    console.error("Failed to save performance metric selection", error);
+  } finally {
+    selectedPerformanceMetricsPending.value = false;
+  }
+};
+
+const toggleSelectedPerformanceMetric = (metric: PerformanceChartMetric) => {
+  const nextMetrics = togglePerformanceMetric(
+    selectedPerformanceMetrics.value,
+    metric,
+  );
+
+  if (nextMetrics.join("|") === selectedPerformanceMetrics.value.join("|")) {
+    return;
+  }
+
+  selectedPerformanceMetrics.value = nextMetrics;
+  void persistSelectedPerformanceMetrics(nextMetrics);
+};
+
+const performanceMetricCards = computed(() => [
+  {
+    key: "clicks" as const,
+    label: "Klicks",
+    value: formatInt(performanceSummary.value.clicks),
+    change: performanceSummary.value.clicksDelta,
+  },
+  {
+    key: "impressions" as const,
+    label: "Impressionen",
+    value: formatInt(performanceSummary.value.impressions),
+    change: performanceSummary.value.impressionsDelta,
+  },
+  {
+    key: "ctr" as const,
+    label: "CTR",
+    value: formatPct(performanceSummary.value.ctr),
+    change: performanceSummary.value.ctrDelta,
+  },
+  {
+    key: "position" as const,
+    label: "Ø Position",
+    value: formatPosition(performanceSummary.value.position),
+    change: performanceSummary.value.positionDelta,
+  },
+]);
+
+const metricColor = (metric: PerformanceChartMetric) =>
+  getPerformanceMetricDefinition(metric).color;
+
+const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
+  selectedPerformanceMetrics.value.includes(metric);
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Performance" />
+    <AppPrototypePageHeader title="Performance">
+      <template #actions>
+        <AppPrototypeDateRangeFilter
+          label="Zeitraum"
+          :model-value="performanceFilters.period"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:model-value="updatePerformanceFilter('period', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Suchtyp"
+          :model-value="performanceFilters.searchType"
+          :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
+          @update:model-value="updatePerformanceFilter('searchType', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Land"
+          :model-value="performanceFilters.country"
+          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          @update:model-value="updatePerformanceFilter('country', $event)"
+        />
+        <AppPrototypeSelectFilter
+          label="Gerät"
+          :model-value="performanceFilters.device"
+          :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
+          @update:model-value="updatePerformanceFilter('device', $event)"
+        />
+      </template>
+    </AppPrototypePageHeader>
     <AppPrototypeTabs :tabs="performanceTabs" />
 
     <section class="prototype-content space-y-4">
       <AppPrototypeToolbar>
-        <template #filters>
-          <AppPrototypeDateRangeFilter
-            label="Zeitraum"
-            :model-value="performanceFilters.period"
-            :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-            @update:model-value="updatePerformanceFilter('period', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Suchtyp"
-            :model-value="performanceFilters.searchType"
-            :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
-            @update:model-value="updatePerformanceFilter('searchType', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Land"
-            :model-value="performanceFilters.country"
-            :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-            @update:model-value="updatePerformanceFilter('country', $event)"
-          />
-          <AppPrototypeSelectFilter
-            label="Gerät"
-            :model-value="performanceFilters.device"
-            :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
-            @update:model-value="updatePerformanceFilter('device', $event)"
-          />
-        </template>
-
         <template #actions>
           <a
             :href="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}`"
@@ -449,34 +590,25 @@ const overviewExportPath = computed(
         class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
       >
         <AppMetricCard
-          label="Klicks"
-          :value="formatInt(performanceSummary.clicks)"
-          :change="performanceSummary.clicksDelta"
+          v-for="card in performanceMetricCards"
+          :key="card.key"
+          :label="card.label"
+          :value="card.value"
+          :change="card.change"
           tone="success"
-        />
-        <AppMetricCard
-          label="Impressionen"
-          :value="formatInt(performanceSummary.impressions)"
-          :change="performanceSummary.impressionsDelta"
-          tone="success"
-        />
-        <AppMetricCard
-          label="CTR"
-          :value="formatPct(performanceSummary.ctr)"
-          :change="performanceSummary.ctrDelta"
-          tone="success"
-        />
-        <AppMetricCard
-          label="Ø Position"
-          :value="formatPosition(performanceSummary.position)"
-          :change="performanceSummary.positionDelta"
-          tone="success"
+          selectable
+          :selected="isPerformanceMetricSelected(card.key)"
+          :accent-color="metricColor(card.key)"
+          :aria-busy="selectedPerformanceMetricsPending"
+          @toggle="toggleSelectedPerformanceMetric(card.key)"
         />
       </div>
 
       <AppPrototypeTrendChart
         :trend="overview?.trend ?? []"
+        :date-range="trendDateRange"
         :date-range-label="trendDateRangeLabel"
+        :selected-metrics="selectedPerformanceMetrics"
       />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">

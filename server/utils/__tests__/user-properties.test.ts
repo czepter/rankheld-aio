@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  defaultUserPropertyValue,
+  normalizeUserPropertyValue,
+  parseUserPropertyKey,
+} from "../user-properties";
+import { PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY } from "~~/shared/utils/project-performance-chart";
+
+describe("user properties", () => {
+  it("accepts only known user property keys", () => {
+    expect(
+      parseUserPropertyKey(PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY),
+    ).toBe(PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY);
+    expect(parseUserPropertyKey("unknown")).toBeNull();
+  });
+
+  it("normalizes the persisted performance metric selection", () => {
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+        ["ctr", "invalid", "clicks", "ctr"],
+      ),
+    ).toEqual(["clicks", "ctr"]);
+
+    expect(
+      defaultUserPropertyValue(
+        PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+      ),
+    ).toEqual(["clicks", "impressions"]);
+  });
+});
