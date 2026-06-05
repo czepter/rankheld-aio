@@ -19,9 +19,22 @@ type SitemapDetectionOptions = {
   timeoutMs?: number;
 };
 
+export type DetectedSitemap = {
+  url: string;
+  sources: string[];
+};
+
+type DiscoveredSitemap = {
+  url: string;
+  isIndex: boolean;
+  urlCount: number;
+  discoveredFrom: string;
+};
+
 type SitemapInspection = {
   isIndex: boolean;
   urlCount: number;
+  discoveredSitemaps: DiscoveredSitemap[];
 };
 
 function normalizeBaseUrl(rootUrl: string): URL {
@@ -61,6 +74,27 @@ export function parseRobotsSitemapUrls(
   return urls;
 }
 
+function commonPathSource(path: string): string {
+  return path.replace(/^\/+/, "") || "sitemap.xml";
+}
+
+function addDetectedSitemap(
+  detected: Map<string, Set<string>>,
+  order: string[],
+  url: string,
+  source: string,
+) {
+  const existingSources = detected.get(url);
+
+  if (existingSources) {
+    existingSources.add(source);
+    return;
+  }
+
+  detected.set(url, new Set([source]));
+  order.push(url);
+}
+
 async function fetchWithTimeout(
   url: string,
   fetcher: NonNullable<SitemapDetectionOptions["fetcher"]>,
@@ -87,6 +121,62 @@ async function isReachable(
   } catch {
     return false;
   }
+}
+
+export async function detectSitemapUrls(
+  rootUrl: string,
+  options: SitemapDetectionOptions = {},
+): Promise<DetectedSitemap[]> {
+  const baseUrl = normalizeBaseUrl(rootUrl);
+  const base = baseUrl.toString().replace(/\/$/, "");
+  const fallbackUrl = `${base}/sitemap.xml`;
+  const fetcher = options.fetcher ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 5000;
+  const detected = new Map<string, Set<string>>();
+  const order: string[] = [];
+
+  try {
+    const robotsUrl = `${base}/robots.txt`;
+    const robotsResponse = await fetchWithTimeout(
+      robotsUrl,
+      fetcher,
+      timeoutMs,
+    );
+
+    if (robotsResponse.ok) {
+      const robotsText = await robotsResponse.text();
+      const robotsSitemaps = parseRobotsSitemapUrls(robotsText, base);
+
+      for (const sitemapUrl of robotsSitemaps) {
+        if (await isReachable(sitemapUrl, fetcher, timeoutMs)) {
+          addDetectedSitemap(detected, order, sitemapUrl, "robots.txt");
+        }
+      }
+    }
+  } catch {
+    // Ignore robots.txt errors and continue with common sitemap candidates.
+  }
+
+  for (const path of COMMON_SITEMAP_PATHS) {
+    const sitemapUrl = `${base}${path}`;
+    if (await isReachable(sitemapUrl, fetcher, timeoutMs)) {
+      addDetectedSitemap(
+        detected,
+        order,
+        sitemapUrl,
+        commonPathSource(path),
+      );
+    }
+  }
+
+  if (order.length === 0) {
+    addDetectedSitemap(detected, order, fallbackUrl, "sitemap.xml");
+  }
+
+  return order.map((url) => ({
+    url,
+    sources: Array.from(detected.get(url) ?? []),
+  }));
 }
 
 function readLocValues(entries: unknown): string[] {
@@ -129,38 +219,52 @@ async function inspectSitemapUrlInternal(
   rootHostname: string,
 ): Promise<SitemapInspection> {
   if (depth >= maxDepth) {
-    return { isIndex: false, urlCount: 0 };
+    return { isIndex: false, urlCount: 0, discoveredSitemaps: [] };
   }
 
   const response = await fetchWithTimeout(sitemapUrl, fetcher, timeoutMs);
   if (!response.ok) {
-    return { isIndex: false, urlCount: 0 };
+    return { isIndex: false, urlCount: 0, discoveredSitemaps: [] };
   }
 
   const parsed = await parseStringPromise(await response.text());
   const sitemapEntries = parsed.sitemapindex?.sitemap;
 
   if (sitemapEntries) {
+    const childSitemapUrls = readLocValues(sitemapEntries)
+      .map((childSitemapUrl) =>
+        resolveChildSitemapUrl(childSitemapUrl, sitemapUrl, rootHostname),
+      )
+      .filter((url): url is string => Boolean(url));
+
     const childInspections = await Promise.all(
-      readLocValues(sitemapEntries)
-        .map((childSitemapUrl) =>
-          resolveChildSitemapUrl(
-            childSitemapUrl,
-            sitemapUrl,
-            rootHostname,
-          ),
-        )
-        .filter((url): url is string => Boolean(url))
-        .map((childSitemapUrl) =>
-          inspectSitemapUrlInternal(
-            childSitemapUrl,
-            fetcher,
-            timeoutMs,
-            depth + 1,
-            maxDepth,
-            rootHostname,
-          ),
+      childSitemapUrls.map((childSitemapUrl) =>
+        inspectSitemapUrlInternal(
+          childSitemapUrl,
+          fetcher,
+          timeoutMs,
+          depth + 1,
+          maxDepth,
+          rootHostname,
         ),
+      ),
+    );
+
+    const discoveredSitemaps = childSitemapUrls.flatMap(
+      (childSitemapUrl, index) => {
+        const inspection = childInspections[index];
+        if (!inspection) return [];
+
+        return [
+          {
+            url: childSitemapUrl,
+            isIndex: inspection.isIndex,
+            urlCount: inspection.urlCount,
+            discoveredFrom: sitemapUrl,
+          },
+          ...inspection.discoveredSitemaps,
+        ];
+      },
     );
 
     return {
@@ -169,12 +273,14 @@ async function inspectSitemapUrlInternal(
         (total, inspection) => total + inspection.urlCount,
         0,
       ),
+      discoveredSitemaps,
     };
   }
 
   return {
     isIndex: false,
     urlCount: readLocValues(parsed.urlset?.url ?? []).length,
+    discoveredSitemaps: [],
   };
 }
 
@@ -196,7 +302,7 @@ export async function inspectSitemapUrl(
       rootHostname,
     );
   } catch {
-    return { isIndex: false, urlCount: 0 };
+    return { isIndex: false, urlCount: 0, discoveredSitemaps: [] };
   }
 }
 

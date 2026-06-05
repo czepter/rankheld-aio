@@ -81,6 +81,7 @@ export type SitemapStatus = "ok" | "warn" | "error";
 export type SitemapRow = {
   url: string;
   isIndex?: boolean;
+  source?: string;
   submitted: string;
   lastRead?: string;
   discovered: number;

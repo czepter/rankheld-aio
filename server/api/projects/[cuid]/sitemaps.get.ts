@@ -6,8 +6,9 @@ import {
 } from "#server/db/schema.postgres";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
+import { buildDetectedSitemapRows } from "#server/utils/sitemap-display-rows";
 import {
-  detectInitialSitemapUrl,
+  detectSitemapUrls,
   inspectSitemapUrl,
 } from "#server/utils/sitemap-detection";
 
@@ -68,25 +69,17 @@ export default defineEventHandler(async (event) => {
   const typedFetchRows = fetchRows as SitemapFetchRow[];
 
   if (typedFetchRows.length === 0) {
-    const fallbackUrl = await detectInitialSitemapUrl(project.rootUrl);
+    const detectedSitemaps = await detectSitemapUrls(project.rootUrl);
     const inspectedAt = new Date();
-    const inspection = await inspectSitemapUrl(fallbackUrl);
+    const inspectedSitemaps = await Promise.all(
+      detectedSitemaps.map(async (sitemap) => ({
+        ...sitemap,
+        inspection: await inspectSitemapUrl(sitemap.url),
+      })),
+    );
 
     return {
-      sitemaps: [
-        {
-          url: fallbackUrl,
-          isIndex: inspection.isIndex,
-          submitted: inspectedAt.toISOString().split("T")[0],
-          lastRead: inspectedAt.toISOString().split("T")[0],
-          discovered: inspection.urlCount,
-          indexed: 0,
-          status:
-            inspection.urlCount > 0
-              ? ("ok" as SitemapStatus)
-              : ("warn" as SitemapStatus),
-        },
-      ],
+      sitemaps: buildDetectedSitemapRows(inspectedSitemaps, inspectedAt),
     };
   }
 
@@ -151,6 +144,7 @@ export default defineEventHandler(async (event) => {
         discovered,
         indexed,
         status,
+        source: "Eingetragen",
       };
     })
     .sort((a, b) => a.url.localeCompare(b.url));

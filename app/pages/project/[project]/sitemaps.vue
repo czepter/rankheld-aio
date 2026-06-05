@@ -38,6 +38,7 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
 const sitemapRows = computed(() =>
   sitemaps.value.map((sitemap) => ({
     sitemap: sitemap.url,
+    source: sitemap.source ?? "Eingetragen",
     type: sitemap.isIndex ? "Sitemap-Index" : "Sitemap",
     submitted: sitemap.submitted,
     lastRead: lastReadAt(sitemap.lastRead),
@@ -49,6 +50,7 @@ const sitemapRows = computed(() =>
 
 const sitemapColumns = [
   { key: "sitemap", label: "Sitemap" },
+  { key: "source", label: "Quelle" },
   { key: "type", label: "Typ" },
   { key: "submitted", label: "Eingereicht", align: "left" as const },
   { key: "lastRead", label: "Zuletzt gelesen", align: "left" as const },
@@ -89,19 +91,19 @@ const sitemapColumns = [
 
       <div class="prototype-card overflow-hidden">
         <div class="border-b border-border px-4 py-3">
-          <h2 class="text-sm font-semibold">Eingereichte Sitemaps</h2>
+          <h2 class="text-sm font-semibold">Sitemaps</h2>
         </div>
         <div class="overflow-x-auto">
           <AppPrototypeDataTable
             :columns="sitemapColumns"
             :rows="sitemapRows"
-            empty-text="Keine Sitemaps eingereicht."
+            empty-text="Keine Sitemaps gefunden."
           />
         </div>
         <div
           class="border-t border-border px-4 py-2 text-xs text-muted-foreground"
         >
-          {{ formatInt(sitemaps.length) }} Sitemaps eingereicht ·
+          {{ formatInt(sitemaps.length) }} Sitemaps angezeigt ·
           {{
             formatInt(
               sitemaps.reduce(

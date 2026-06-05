@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   COMMON_SITEMAP_PATHS,
   detectInitialSitemapUrl,
+  detectSitemapUrls,
   inspectSitemapUrl,
   parseRobotsSitemapUrls,
 } from "#server/utils/sitemap-detection";
@@ -93,6 +94,29 @@ describe("detectInitialSitemapUrl", () => {
   });
 });
 
+describe("detectSitemapUrls", () => {
+  it("combines robots.txt and common path sources for the same sitemap", async () => {
+    const fetcher = vi.fn(async (url: string) => ({
+      ok:
+        url === "https://www.example.com/robots.txt" ||
+        url === "https://www.example.com/sitemap.xml",
+      text: async () =>
+        url.endsWith("/robots.txt")
+          ? "Sitemap: https://www.example.com/sitemap.xml"
+          : "<sitemapindex />",
+    }));
+
+    await expect(
+      detectSitemapUrls("https://www.example.com", { fetcher }),
+    ).resolves.toEqual([
+      {
+        url: "https://www.example.com/sitemap.xml",
+        sources: ["robots.txt", "sitemap.xml"],
+      },
+    ]);
+  });
+});
+
 describe("inspectSitemapUrl", () => {
   it("recognizes sitemap indexes and counts URLs from child sitemaps", async () => {
     const fetcher = vi.fn(async (url: string) => {
@@ -131,6 +155,20 @@ describe("inspectSitemapUrl", () => {
     ).resolves.toEqual({
       isIndex: true,
       urlCount: 3,
+      discoveredSitemaps: [
+        {
+          url: "https://50mm-freunde.de/sitemap_pages.xml",
+          isIndex: false,
+          urlCount: 2,
+          discoveredFrom: "https://50mm-freunde.de/sitemap.xml",
+        },
+        {
+          url: "https://50mm-freunde.de/sitemap_stories.xml",
+          isIndex: false,
+          urlCount: 1,
+          discoveredFrom: "https://50mm-freunde.de/sitemap.xml",
+        },
+      ],
     });
 
     expect(fetcher).toHaveBeenCalledWith(
@@ -163,6 +201,7 @@ describe("inspectSitemapUrl", () => {
     ).resolves.toEqual({
       isIndex: true,
       urlCount: 0,
+      discoveredSitemaps: [],
     });
 
     expect(fetcher).not.toHaveBeenCalledWith(
