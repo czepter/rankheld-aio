@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { extractCanonicalHref } from "./page-status-check";
+import {
+  extractCanonicalHref,
+  extractMetaRobotsContent,
+  isBlockedByRobotsTxt,
+} from "./page-status-check";
 // import { processPageStatusCheck } from "./page-status-check";
 
 describe("processPageStatusCheck", () => {
@@ -50,5 +54,45 @@ describe("extractCanonicalHref", () => {
         "https://50mm-freunde.de/",
       ),
     ).toBeNull();
+  });
+});
+
+describe("extractMetaRobotsContent", () => {
+  it("returns robots directives from robots and googlebot meta tags", () => {
+    expect(
+      extractMetaRobotsContent(
+        '<meta name="viewport" content="width=device-width"><meta content="noindex, follow" name="robots">',
+      ),
+    ).toBe("noindex, follow");
+
+    expect(
+      extractMetaRobotsContent(
+        '<meta name="googlebot" content="noindex"><meta name="robots" content="index">',
+      ),
+    ).toBe("noindex");
+  });
+
+  it("returns null when no robots meta content exists", () => {
+    expect(extractMetaRobotsContent("<html><head></head></html>")).toBeNull();
+  });
+});
+
+describe("isBlockedByRobotsTxt", () => {
+  it("matches the most specific robots.txt allow and disallow rule", () => {
+    const robotsTxt = [
+      "User-agent: *",
+      "Disallow: /private/",
+      "Allow: /private/public/",
+    ].join("\n");
+
+    expect(
+      isBlockedByRobotsTxt(robotsTxt, "https://50mm-freunde.de/private/story/"),
+    ).toBe(true);
+    expect(
+      isBlockedByRobotsTxt(
+        robotsTxt,
+        "https://50mm-freunde.de/private/public/story/",
+      ),
+    ).toBe(false);
   });
 });

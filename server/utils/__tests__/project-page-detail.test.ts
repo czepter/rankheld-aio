@@ -86,38 +86,70 @@ describe("buildProjectPageStatus", () => {
     expect(
       buildProjectPageStatus(
         {
+          createdAt: new Date("2022-01-03T12:00:00.000Z"),
+          canonicalUrl: "https://50mm-freunde.de/hochzeitsfotograf-jena/",
+          metaRobots: "index, follow",
+          robotsBlocked: false,
           statusCode: 404,
           lastStatusCheckAt: new Date("2026-04-21T10:30:00.000Z"),
         },
+        "sitemap-posts.xml",
         [
           {
             capturedAt: new Date("2026-04-21T10:30:00.000Z"),
             statusCode: 404,
+            redirectChain: [
+              "https://50mm-freunde.de/hochzeitsfotograf-jena-alt/",
+            ],
             finalUrl: "https://galerie.50mm-freunde.de/",
+            canonicalUrl: "https://50mm-freunde.de/hochzeitsfotograf-jena/",
+            metaRobots: "noindex, follow",
+            robotsBlocked: true,
             errorMessage: null,
           },
           {
             capturedAt: "2026-04-20T08:15:00.000Z",
             statusCode: 200,
+            redirectChain: [],
             finalUrl: "https://galerie.50mm-freunde.de/",
+            canonicalUrl: null,
+            metaRobots: null,
+            robotsBlocked: null,
             errorMessage: null,
           },
         ],
       ),
     ).toEqual({
+      firstFoundAt: "2022-01-03T12:00:00.000Z",
+      discoveredVia: "sitemap-posts.xml",
       statusCode: 404,
+      redirectChain: ["https://50mm-freunde.de/hochzeitsfotograf-jena-alt/"],
+      finalUrl: "https://galerie.50mm-freunde.de/",
+      canonicalUrl: "https://50mm-freunde.de/hochzeitsfotograf-jena/",
+      metaRobots: "index, follow",
+      robotsBlocked: false,
       lastStatusCheckAt: "2026-04-21T10:30:00.000Z",
       statusHistory: [
         {
           checkedAt: "2026-04-21T10:30:00.000Z",
           statusCode: 404,
+          redirectChain: [
+            "https://50mm-freunde.de/hochzeitsfotograf-jena-alt/",
+          ],
           finalUrl: "https://galerie.50mm-freunde.de/",
+          canonicalUrl: "https://50mm-freunde.de/hochzeitsfotograf-jena/",
+          metaRobots: "noindex, follow",
+          robotsBlocked: true,
           errorMessage: null,
         },
         {
           checkedAt: "2026-04-20T08:15:00.000Z",
           statusCode: 200,
+          redirectChain: [],
           finalUrl: "https://galerie.50mm-freunde.de/",
+          canonicalUrl: null,
+          metaRobots: null,
+          robotsBlocked: null,
           errorMessage: null,
         },
       ],
@@ -128,14 +160,23 @@ describe("buildProjectPageStatus", () => {
     expect(
       buildProjectPageStatus(
         {
+          createdAt: null,
+          canonicalUrl: null,
+          metaRobots: null,
+          robotsBlocked: null,
           statusCode: null,
           lastStatusCheckAt: null,
         },
+        null,
         [
           {
             capturedAt: "2026-04-21T10:30:00.000Z",
             statusCode: 404,
+            redirectChain: [],
             finalUrl: null,
+            canonicalUrl: null,
+            metaRobots: null,
+            robotsBlocked: null,
             errorMessage: "Not found",
           },
         ],

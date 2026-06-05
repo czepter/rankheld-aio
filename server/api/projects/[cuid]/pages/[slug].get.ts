@@ -7,6 +7,7 @@ import {
   gscDailyPage,
   gscDailyPageCountry,
   gscDailyQueryPage,
+  sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
 import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
@@ -34,6 +35,9 @@ type PageRow = {
   cuid: string;
   url: string;
   canonicalUrl: string | null;
+  metaRobots: string | null;
+  robotsBlocked: boolean | null;
+  createdAt: Date | string | null;
   statusCode: number | null;
   lastStatusCheckAt: Date | string | null;
 };
@@ -122,6 +126,23 @@ export default defineEventHandler(async (event) => {
   );
   const equivalentPageIds = equivalentPages.map((row) => row.id);
   const equivalentPageUrls = equivalentPages.map((row) => row.url);
+  const sitemapMembershipRows =
+    equivalentPageUrls.length > 0
+      ? await db
+          .select()
+          .from(sitemapUrlMembershipEvents)
+          .where(
+            and(
+              eq(sitemapUrlMembershipEvents.projectId, project.id),
+              inArray(sitemapUrlMembershipEvents.pageUrl, equivalentPageUrls),
+              eq(sitemapUrlMembershipEvents.event, "added"),
+            ),
+          )
+          .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+          .limit(1)
+          .execute()
+      : [];
+  const discoveredVia = sitemapMembershipRows[0]?.sitemapId ?? null;
   const statusEventRows = await db
     .select()
     .from(pageStateEvents)
@@ -138,15 +159,24 @@ export default defineEventHandler(async (event) => {
     (event) => ({
       capturedAt: event.capturedAt,
       statusCode: event.statusCode,
+      redirectChain: event.redirectChain,
       finalUrl: event.finalUrl,
+      canonicalUrl: event.canonicalUrl,
+      metaRobots: event.metaRobots,
+      robotsBlocked: event.robotsBlocked,
       errorMessage: event.errorMessage,
     }),
   );
   const pageStatus = buildProjectPageStatus(
     {
+      createdAt: pageRecord.createdAt,
+      canonicalUrl: pageRecord.canonicalUrl,
+      metaRobots: pageRecord.metaRobots,
+      robotsBlocked: pageRecord.robotsBlocked,
       statusCode: pageRecord.statusCode,
       lastStatusCheckAt: pageRecord.lastStatusCheckAt,
     },
+    discoveredVia,
     typedStatusEventRows,
   );
 

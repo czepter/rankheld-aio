@@ -438,6 +438,8 @@ export const pages = pgTable(
     renderingMode: text("rendering_mode"),
     statusCode: integer("status_code"),
     canonicalUrl: text("canonical_url"),
+    metaRobots: text("meta_robots"),
+    robotsBlocked: boolean("robots_blocked"),
     lastStatusCheckAt: timestamp("last_status_check_at"),
     ...timestamps,
   },
@@ -469,6 +471,8 @@ export const pageStateEvents = pgTable("page_state_events", {
   redirectChain: jsonb("redirect_chain"),
   finalUrl: text("final_url"),
   canonicalUrl: text("canonical_url"),
+  metaRobots: text("meta_robots"),
+  robotsBlocked: boolean("robots_blocked"),
   errorMessage: text("error_message"),
 });
 

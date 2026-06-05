@@ -37,17 +37,32 @@ export type ProjectPageDetail = {
 export type ProjectPageStatusEventRow = {
   capturedAt: Date | string;
   statusCode: number | null;
+  redirectChain: unknown;
   finalUrl: string | null;
+  canonicalUrl: string | null;
+  metaRobots: string | null;
+  robotsBlocked: boolean | null;
   errorMessage: string | null;
 };
 
 export type ProjectPageStatus = {
+  firstFoundAt: string | null;
+  discoveredVia: string | null;
   statusCode: number | null;
+  redirectChain: string[];
+  finalUrl: string | null;
+  canonicalUrl: string | null;
+  metaRobots: string | null;
+  robotsBlocked: boolean | null;
   lastStatusCheckAt: string | null;
   statusHistory: Array<{
     checkedAt: string;
     statusCode: number | null;
+    redirectChain: string[];
     finalUrl: string | null;
+    canonicalUrl: string | null;
+    metaRobots: string | null;
+    robotsBlocked: boolean | null;
     errorMessage: string | null;
   }>;
 };
@@ -72,23 +87,45 @@ function toIsoString(value: Date | string | null | undefined) {
   return Number.isNaN(date.getTime()) ? value : date.toISOString();
 }
 
+function normalizeRedirectChain(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.filter((entry): entry is string => typeof entry === "string");
+}
+
 export function buildProjectPageStatus(
   page: {
+    createdAt: Date | string | null;
+    canonicalUrl: string | null;
+    metaRobots: string | null;
+    robotsBlocked: boolean | null;
     statusCode: number | null;
     lastStatusCheckAt: Date | string | null;
   },
+  discoveredVia: string | null,
   events: ProjectPageStatusEventRow[],
 ): ProjectPageStatus {
   const statusHistory = events.map((event) => ({
     checkedAt: toIsoString(event.capturedAt)!,
     statusCode: event.statusCode,
+    redirectChain: normalizeRedirectChain(event.redirectChain),
     finalUrl: event.finalUrl,
+    canonicalUrl: event.canonicalUrl,
+    metaRobots: event.metaRobots,
+    robotsBlocked: event.robotsBlocked,
     errorMessage: event.errorMessage,
   }));
   const newestEvent = statusHistory[0];
 
   return {
+    firstFoundAt: toIsoString(page.createdAt),
+    discoveredVia,
     statusCode: page.statusCode ?? newestEvent?.statusCode ?? null,
+    redirectChain: newestEvent?.redirectChain ?? [],
+    finalUrl: newestEvent?.finalUrl ?? null,
+    canonicalUrl: page.canonicalUrl ?? newestEvent?.canonicalUrl ?? null,
+    metaRobots: page.metaRobots ?? newestEvent?.metaRobots ?? null,
+    robotsBlocked: page.robotsBlocked ?? newestEvent?.robotsBlocked ?? null,
     lastStatusCheckAt:
       toIsoString(page.lastStatusCheckAt) ?? newestEvent?.checkedAt ?? null,
     statusHistory,

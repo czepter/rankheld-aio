@@ -59,12 +59,23 @@ type PageDetailData = {
   page: {
     id: string;
     url: string;
+    firstFoundAt: string | null;
+    discoveredVia: string | null;
     statusCode: number | null;
+    redirectChain: string[];
+    finalUrl: string | null;
+    canonicalUrl: string | null;
+    metaRobots: string | null;
+    robotsBlocked: boolean | null;
     lastStatusCheckAt: string | null;
     statusHistory: Array<{
       checkedAt: string;
       statusCode: number | null;
+      redirectChain: string[];
       finalUrl: string | null;
+      canonicalUrl: string | null;
+      metaRobots: string | null;
+      robotsBlocked: boolean | null;
       errorMessage: string | null;
     }>;
   } | null;
@@ -286,6 +297,42 @@ const pageStatus = computed(() => pageDetail.value.page);
 const statusLabel = (statusCode: number | null | undefined) =>
   typeof statusCode === "number" ? `HTTP ${statusCode}` : "Nicht verfügbar";
 
+const hasNoindexMeta = (metaRobots: string | null | undefined) =>
+  metaRobots
+    ?.toLowerCase()
+    .split(",")
+    .map((directive) => directive.trim())
+    .includes("noindex") ?? false;
+
+const indexability = computed<"index" | "noindex" | "unknown">(() => {
+  const status = pageStatus.value;
+
+  if (!status || typeof status.statusCode !== "number") return "unknown";
+  if (status.statusCode < 200 || status.statusCode >= 300) return "noindex";
+  if (status.robotsBlocked === true) return "noindex";
+  if (hasNoindexMeta(status.metaRobots)) return "noindex";
+  if (status.robotsBlocked === false) return "index";
+
+  return "unknown";
+});
+
+const indexStatusLabel = computed(() => {
+  if (indexability.value === "index") return "Index";
+  if (indexability.value === "noindex") return "No index";
+  return "Unbekannt";
+});
+
+const indexBadgeClass = computed(() => {
+  if (indexability.value === "index") {
+    return "border-success/40 bg-success/10 text-success";
+  }
+  if (indexability.value === "noindex") {
+    return "border-destructive/40 bg-destructive/10 text-destructive";
+  }
+
+  return "border-border text-muted-foreground";
+});
+
 const statusBadgeClass = (statusCode: number | null | undefined) => {
   if (typeof statusCode !== "number") {
     return "border-border text-muted-foreground";
@@ -311,6 +358,67 @@ const formatDateTime = (value: string | null) => {
 
   return dateTimeFormatter.format(date);
 };
+
+const formatDate = (value: string | null) => {
+  if (!value) return "Nicht verfügbar";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return dateLabelFormatter.format(date);
+};
+
+const canonicalLabel = computed(() => {
+  const status = pageStatus.value;
+  const pageUrl = page.value?.url;
+
+  if (!status?.canonicalUrl) return "Nicht verfügbar";
+  if (pageUrl && normalizeUrl(status.canonicalUrl) === normalizeUrl(pageUrl)) {
+    return "Selbst-kanonisch";
+  }
+
+  return displayUrl(status.canonicalUrl);
+});
+
+const sitemapDiscoveredLabel = computed(
+  () => pageStatus.value?.discoveredVia ?? "Nein",
+);
+
+const robotsLabel = computed(() => {
+  const blocked = pageStatus.value?.robotsBlocked;
+
+  if (blocked === true) return "Blockiert";
+  if (blocked === false) return "Nicht blockiert";
+  return "Nicht geprüft";
+});
+
+const metaRobotsLabel = computed(
+  () => pageStatus.value?.metaRobots ?? "Nicht gesetzt",
+);
+
+const finalUrlDiffers = computed(() => {
+  const status = pageStatus.value;
+  const pageUrl = page.value?.url;
+
+  if (!status?.finalUrl || !pageUrl) return false;
+
+  return normalizeUrl(status.finalUrl) !== normalizeUrl(pageUrl);
+});
+
+const hasRedirect = computed(
+  () =>
+    (pageStatus.value?.redirectChain.length ?? 0) > 0 || finalUrlDiffers.value,
+);
+
+const redirectTargets = computed(() => {
+  const status = pageStatus.value;
+
+  if (!status) return [];
+
+  return [...status.redirectChain, status.finalUrl].filter(
+    (url): url is string => typeof url === "string" && url.length > 0,
+  );
+});
 </script>
 
 <template>
@@ -351,7 +459,7 @@ const formatDateTime = (value: string | null) => {
           <AppMetricCard label="Top 10" :value="queryCoverage.top10" />
         </div>
 
-        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div class="space-y-4">
             <AppPrototypeTrendChart
               v-if="pageDetail.trend.length > 0"
@@ -475,30 +583,59 @@ const formatDateTime = (value: string | null) => {
           <aside class="space-y-4">
             <div class="prototype-card overflow-hidden">
               <div
-                class="flex items-center justify-between border-b border-border px-4 py-3"
+                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
               >
                 <h2 class="text-sm font-semibold">Index-Status</h2>
                 <span
                   :class="[
-                    'inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium',
-                    statusBadgeClass(pageStatus?.statusCode),
+                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
+                    indexBadgeClass,
                   ]"
                 >
-                  {{ statusLabel(pageStatus?.statusCode) }}
+                  <span class="size-1.5 rounded-full bg-current" />
+                  {{ indexStatusLabel }}
                 </span>
               </div>
               <dl class="divide-y divide-border px-4 text-xs">
-                <div class="flex justify-between gap-4 py-3">
-                  <dt class="text-muted-foreground">URL</dt>
-                  <dd class="max-w-[180px] truncate font-mono">
-                    {{ displayUrl(page.url) }}
+                <div class="flex justify-between gap-4 py-2.5">
+                  <dt class="text-muted-foreground">Erstmals gefunden</dt>
+                  <dd class="text-right font-mono">
+                    {{ formatDate(pageStatus?.firstFoundAt ?? null) }}
                   </dd>
                 </div>
-                <div class="flex justify-between gap-4 py-3">
+                <div class="flex justify-between gap-4 py-2.5">
+                  <dt class="text-muted-foreground">Sitemap discovered</dt>
+                  <dd class="max-w-[190px] truncate text-right font-mono">
+                    {{ sitemapDiscoveredLabel }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-4 py-2.5">
+                  <dt class="text-muted-foreground">Letzter Crawl</dt>
+                  <dd class="text-right font-mono">
+                    {{ formatDateTime(pageStatus?.lastStatusCheckAt ?? null) }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-4 py-2.5">
+                  <dt class="text-muted-foreground">Kanonisch</dt>
+                  <dd class="max-w-[190px] truncate text-right font-mono">
+                    {{ canonicalLabel }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-4 py-2.5">
+                  <dt class="text-muted-foreground">robots.txt</dt>
+                  <dd class="text-right font-mono">{{ robotsLabel }}</dd>
+                </div>
+                <div class="flex justify-between gap-4 py-2.5">
+                  <dt class="text-muted-foreground">Meta robots</dt>
+                  <dd class="max-w-[190px] truncate text-right font-mono">
+                    {{ metaRobotsLabel }}
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-4 py-2.5">
                   <dt class="text-muted-foreground">HTTP-Status</dt>
                   <dd
                     :class="[
-                      'font-mono',
+                      'text-right font-mono',
                       pageStatus?.statusCode && pageStatus.statusCode >= 400
                         ? 'text-destructive'
                         : 'text-foreground',
@@ -507,13 +644,43 @@ const formatDateTime = (value: string | null) => {
                     {{ statusLabel(pageStatus?.statusCode) }}
                   </dd>
                 </div>
-                <div class="flex justify-between gap-4 py-3">
-                  <dt class="text-muted-foreground">Letzter Check</dt>
-                  <dd class="font-mono">
-                    {{ formatDateTime(pageStatus?.lastStatusCheckAt ?? null) }}
-                  </dd>
-                </div>
               </dl>
+            </div>
+
+            <div class="prototype-card overflow-hidden">
+              <div
+                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
+              >
+                <h2 class="text-sm font-semibold">Weiterleitungen</h2>
+                <span
+                  :class="[
+                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
+                    hasRedirect
+                      ? 'border-warning/40 bg-warning/10 text-warning'
+                      : 'border-success/40 bg-success/10 text-success',
+                  ]"
+                >
+                  <span class="size-1.5 rounded-full bg-current" />
+                  {{ hasRedirect ? "Redirect" : "Kein Redirect" }}
+                </span>
+              </div>
+              <div v-if="hasRedirect" class="divide-y divide-border px-4">
+                <div
+                  v-for="(target, index) in redirectTargets"
+                  :key="`${index}-${target}`"
+                  class="py-3 text-sm"
+                >
+                  <p class="text-xs text-muted-foreground">
+                    {{ index === redirectTargets.length - 1 ? "Ziel" : "Hop" }}
+                  </p>
+                  <p class="mt-1 truncate font-mono">
+                    {{ displayUrl(target) }}
+                  </p>
+                </div>
+              </div>
+              <p v-else class="px-4 py-5 text-sm italic text-muted-foreground">
+                Diese URL leitet nicht weiter.
+              </p>
             </div>
 
             <div class="prototype-card overflow-hidden">
