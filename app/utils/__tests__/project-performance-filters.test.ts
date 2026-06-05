@@ -10,81 +10,114 @@ import {
 
 describe("project performance filter helpers", () => {
   it("uses conservative defaults for an empty route query", () => {
-    expect(normalizeProjectPerformanceFilters({})).toEqual(
-      DEFAULT_PROJECT_PERFORMANCE_FILTERS,
-    );
+    expect(
+      normalizeProjectPerformanceFilters(
+        {},
+        new Date("2026-06-05T12:00:00.000Z"),
+      ),
+    ).toEqual({
+      ...DEFAULT_PROJECT_PERFORMANCE_FILTERS,
+      startDate: "2026-03-06",
+      endDate: "2026-06-05",
+    });
   });
 
   it("normalizes valid route query values", () => {
     expect(
       normalizeProjectPerformanceFilters({
-        period: "6m",
         searchType: "image",
         country: "deu",
         device: "mobile",
+        startDate: "2025-12-06",
+        endDate: "2026-06-05",
+        compare: "year",
       }),
     ).toEqual({
-      period: "6m",
       searchType: "image",
       country: "deu",
       device: "mobile",
+      startDate: "2025-12-06",
+      endDate: "2026-06-05",
+      compare: "year",
     });
   });
 
   it("uses the first valid value from array query values", () => {
     expect(
       normalizeProjectPerformanceFilters({
-        period: ["invalid", "12m"],
         searchType: ["video", "web"],
         country: ["", "usa"],
         device: ["unknown", "desktop"],
+        startDate: ["bad", "2025-06-01"],
+        endDate: ["", "2026-06-01"],
+        compare: ["invalid", "previous"],
       }),
     ).toEqual({
-      period: "12m",
       searchType: "video",
       country: "usa",
       device: "desktop",
+      startDate: "2025-06-01",
+      endDate: "2026-06-01",
+      compare: "previous",
     });
   });
 
   it("falls back to defaults for invalid query values", () => {
     expect(
-      normalizeProjectPerformanceFilters({
-        period: "90d",
-        searchType: "shopping",
-        country: "germany",
-        device: "phone",
-      }),
-    ).toEqual(DEFAULT_PROJECT_PERFORMANCE_FILTERS);
+      normalizeProjectPerformanceFilters(
+        {
+          searchType: "shopping",
+          country: "germany",
+          device: "phone",
+          startDate: "2026-06-05",
+          endDate: "2026-03-06",
+          compare: "quarter",
+        },
+        new Date("2026-06-05T12:00:00.000Z"),
+      ),
+    ).toEqual({
+      ...DEFAULT_PROJECT_PERFORMANCE_FILTERS,
+      startDate: "2026-03-06",
+      endDate: "2026-06-05",
+    });
   });
 
   it("serializes filter state to a string-only query object", () => {
     expect(
       projectPerformanceFiltersToQuery({
-        period: "12m",
         searchType: "news",
         country: "che",
         device: "tablet",
+        startDate: "2025-06-06",
+        endDate: "2026-06-05",
+        compare: "year",
       }),
     ).toEqual({
-      period: "12m",
       searchType: "news",
       country: "che",
       device: "tablet",
+      startDate: "2025-06-06",
+      endDate: "2026-06-05",
+      compare: "year",
     });
   });
 
   it("normalizes before serializing partial or invalid filter state", () => {
     expect(
-      projectPerformanceFiltersToQuery({
-        period: "invalid",
-        country: "all",
-      }),
+      projectPerformanceFiltersToQuery(
+        {
+          country: "all",
+          compare: "invalid",
+        },
+        new Date("2026-06-05T12:00:00.000Z"),
+      ),
     ).toEqual({
-      period: "3m",
       searchType: "web",
       country: "all",
       device: "all",
+      startDate: "2026-03-06",
+      endDate: "2026-06-05",
+      compare: "previous",
     });
   });
 

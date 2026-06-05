@@ -13,7 +13,6 @@ import type {
   ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import {
-  getProjectPerformancePeriodDateRange,
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
   PROJECT_PERFORMANCE_DEVICE_OPTIONS,
@@ -160,21 +159,29 @@ const performanceTabs = computed(() => [
   },
 ]);
 
-const updatePerformanceFilter = async (
-  key: keyof ProjectPerformanceFilters,
-  value: string,
+const updatePerformanceFilters = async (
+  nextFilters: Partial<ProjectPerformanceFilters>,
 ) => {
   await navigateTo({
     path: route.path,
     query: {
       ...route.query,
+      period: undefined,
       ...projectPerformanceFiltersToQuery({
         ...performanceFilters.value,
-        [key]: value,
+        ...nextFilters,
       }),
     },
   });
 };
+
+const updatePerformanceFilter = async (
+  key: "searchType" | "country" | "device",
+  value: string,
+) =>
+  updatePerformanceFilters({
+    [key]: value,
+  } as Partial<ProjectPerformanceFilters>);
 
 const queryColumns = [
   { key: "query", label: "Suchanfrage" },
@@ -220,7 +227,9 @@ const topPageRows = computed(() =>
     impressions: formatInt(page.impressions),
     ctr: formatPct(page.ctr),
     position: formatOptionalPosition(page.position),
-    to: localePath(projectPagePath(projectId, page)),
+    to: localePath(
+      `${projectPagePath(projectId, page)}?${filterQueryString.value}`,
+    ),
   })),
 );
 
@@ -407,32 +416,29 @@ const trendDateRangeLabel = computed(() => {
   const trend = overview.value?.trend ?? [];
 
   if (trend.length > 0) {
-    const range = getProjectPerformancePeriodDateRange(
-      performanceFilters.value.period,
-      new Date(`${trend[trend.length - 1]!.date}T00:00:00.000Z`),
-    );
-
-    return formatDateRangeLabel(range.start, range.end);
+    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
   }
 
-  const range = getProjectPerformancePeriodDateRange(
-    performanceFilters.value.period,
+  return formatDateRangeLabel(
+    performanceFilters.value.startDate,
+    performanceFilters.value.endDate,
   );
-
-  return formatDateRangeLabel(range.start, range.end);
 });
 
 const trendDateRange = computed(() => {
   const trend = overview.value?.trend ?? [];
 
   if (trend.length > 0) {
-    return getProjectPerformancePeriodDateRange(
-      performanceFilters.value.period,
-      new Date(`${trend[trend.length - 1]!.date}T00:00:00.000Z`),
-    );
+    return {
+      start: trend[0]!.date,
+      end: trend[trend.length - 1]!.date,
+    };
   }
 
-  return getProjectPerformancePeriodDateRange(performanceFilters.value.period);
+  return {
+    start: performanceFilters.value.startDate,
+    end: performanceFilters.value.endDate,
+  };
 });
 
 const overviewExportPath = computed(
@@ -523,9 +529,13 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
-          :model-value="performanceFilters.period"
+          :compare="performanceFilters.compare"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-          @update:model-value="updatePerformanceFilter('period', $event)"
+          @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
           label="Suchtyp"

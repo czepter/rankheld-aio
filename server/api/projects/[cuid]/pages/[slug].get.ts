@@ -1,4 +1,4 @@
-import { db, dialect } from "#server/db";
+import { db } from "#server/db";
 import {
   projects,
   pages as projectPages,
@@ -11,7 +11,7 @@ import {
   unassignedKeywordPageDaily,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
-import { and, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
@@ -26,13 +26,11 @@ import {
   resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
 } from "#server/utils/project-pages";
-import {
-  normalizeProjectKeywordQuery,
-} from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
 import {
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
-} from "#server/utils/project-unassigned-keyword";
+} from "~~/shared/utils/project-unassigned-keyword";
 
 type ProjectRow = {
   id: number;
@@ -241,7 +239,8 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-              gte(gscDailyPage.date, filters.since),
+              gte(gscDailyPage.date, filters.startDate),
+              lte(gscDailyPage.date, filters.endDate),
               pagePredicate,
             ),
           )
@@ -252,7 +251,8 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyPageCountry.date, filters.since),
+              gte(gscDailyPageCountry.date, filters.startDate),
+              lte(gscDailyPageCountry.date, filters.endDate),
               eq(gscDailyPageCountry.country, filters.country),
               pageCountryPredicate,
             ),
@@ -265,14 +265,15 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
-        gte(gscDailyQueryPage.date, filters.since),
+        gte(gscDailyQueryPage.date, filters.startDate),
+        lte(gscDailyQueryPage.date, filters.endDate),
         queryPagePredicate,
       ),
     )
     .execute();
   const unassignedQueryRows =
     filters.country === "all"
-      ? await db
+      ? ((await db
           .select({
             date: sql<string>`${unassignedKeywordPageDaily.date}`,
             query: sql<string>`${UNASSIGNED_KEYWORD_QUERY}`,
@@ -287,11 +288,12 @@ export default defineEventHandler(async (event) => {
                 unassignedKeywordPageDaily.projectGscPropertyId,
                 propertyIds,
               ),
-              gte(unassignedKeywordPageDaily.date, filters.since),
+              gte(unassignedKeywordPageDaily.date, filters.startDate),
+              lte(unassignedKeywordPageDaily.date, filters.endDate),
               unassignedQueryPagePredicate,
             ),
           )
-          .execute() as DailyProjectPageQueryRow[]
+          .execute()) as DailyProjectPageQueryRow[])
       : [];
 
   const { recentSince, previousSince } = sevenAndFourteenDayWindows();

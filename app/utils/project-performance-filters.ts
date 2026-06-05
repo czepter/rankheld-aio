@@ -14,6 +14,8 @@ export const PROJECT_PERFORMANCE_DEVICES = [
   "tablet",
 ] as const;
 
+export const PROJECT_PERFORMANCE_COMPARE_MODES = ["previous", "year"] as const;
+
 export type ProjectPerformancePeriod =
   (typeof PROJECT_PERFORMANCE_PERIODS)[number];
 
@@ -23,13 +25,18 @@ export type ProjectPerformanceSearchType =
 export type ProjectPerformanceDevice =
   (typeof PROJECT_PERFORMANCE_DEVICES)[number];
 
+export type ProjectPerformanceCompareMode =
+  (typeof PROJECT_PERFORMANCE_COMPARE_MODES)[number];
+
 export type ProjectPerformanceCountry = "all" | string;
 
 export type ProjectPerformanceFilters = {
-  period: ProjectPerformancePeriod;
   searchType: ProjectPerformanceSearchType;
   country: ProjectPerformanceCountry;
   device: ProjectPerformanceDevice;
+  startDate: string;
+  endDate: string;
+  compare: ProjectPerformanceCompareMode;
 };
 
 export type ProjectPerformanceFilterOption<T extends string = string> = {
@@ -57,12 +64,14 @@ export type ProjectPerformanceDateRange = {
   end: string;
 };
 
+export const DEFAULT_PROJECT_PERFORMANCE_PERIOD = "3m" as const;
+
 export const DEFAULT_PROJECT_PERFORMANCE_FILTERS = {
-  period: "3m",
   searchType: "web",
   country: "all",
   device: "all",
-} as const satisfies ProjectPerformanceFilters;
+  compare: "previous",
+} as const satisfies Omit<ProjectPerformanceFilters, "startDate" | "endDate">;
 
 export const PROJECT_PERFORMANCE_PERIOD_OPTIONS = [
   { value: "1m", label: "Letzter Monat" },
@@ -138,15 +147,39 @@ function normalizeCountryValue(
   return DEFAULT_PROJECT_PERFORMANCE_FILTERS.country;
 }
 
+function normalizeIsoDateValue(
+  value: ProjectPerformanceQueryValue,
+): string | null {
+  const values = Array.isArray(value) ? value : [value];
+
+  for (const rawValue of values) {
+    if (typeof rawValue !== "string") continue;
+
+    const normalizedValue = rawValue.trim();
+    const date = utcDateFromIsoDate(normalizedValue);
+
+    if (date) {
+      return normalizedValue;
+    }
+  }
+
+  return null;
+}
+
 export function normalizeProjectPerformanceFilters(
   query: ProjectPerformanceFilterQuery,
+  today = new Date(),
 ): ProjectPerformanceFilters {
+  const defaultRange = getProjectPerformancePeriodDateRange(
+    DEFAULT_PROJECT_PERFORMANCE_PERIOD,
+    today,
+  );
+  const startDate = normalizeIsoDateValue(query.startDate);
+  const endDate = normalizeIsoDateValue(query.endDate);
+  const hasValidDateRange =
+    startDate !== null && endDate !== null && startDate <= endDate;
+
   return {
-    period: normalizeEnumValue(
-      query.period,
-      PROJECT_PERFORMANCE_PERIODS,
-      DEFAULT_PROJECT_PERFORMANCE_FILTERS.period,
-    ),
     searchType: normalizeEnumValue(
       query.searchType,
       PROJECT_PERFORMANCE_SEARCH_TYPES,
@@ -158,19 +191,29 @@ export function normalizeProjectPerformanceFilters(
       PROJECT_PERFORMANCE_DEVICES,
       DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
     ),
+    startDate: hasValidDateRange ? startDate : defaultRange.start,
+    endDate: hasValidDateRange ? endDate : defaultRange.end,
+    compare: normalizeEnumValue(
+      query.compare,
+      PROJECT_PERFORMANCE_COMPARE_MODES,
+      DEFAULT_PROJECT_PERFORMANCE_FILTERS.compare,
+    ),
   };
 }
 
 export function projectPerformanceFiltersToQuery(
   filters: ProjectPerformanceFilterQuery,
+  today = new Date(),
 ): ProjectPerformanceQuery {
-  const normalizedFilters = normalizeProjectPerformanceFilters(filters);
+  const normalizedFilters = normalizeProjectPerformanceFilters(filters, today);
 
   return {
-    period: normalizedFilters.period,
     searchType: normalizedFilters.searchType,
     country: normalizedFilters.country,
     device: normalizedFilters.device,
+    startDate: normalizedFilters.startDate,
+    endDate: normalizedFilters.endDate,
+    compare: normalizedFilters.compare,
   };
 }
 
@@ -183,7 +226,9 @@ function utcDateFromIsoDate(value: string): Date | null {
 
   const date = new Date(`${value}T00:00:00.000Z`);
 
-  return Number.isNaN(date.getTime()) ? null : date;
+  return Number.isNaN(date.getTime()) || toIsoDate(date) !== value
+    ? null
+    : date;
 }
 
 function daysInUtcMonth(year: number, month: number) {

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type {
+  ProjectPerformanceCompareMode,
+  ProjectPerformanceDateRange,
   ProjectPerformanceFilterOption,
+  ProjectPerformanceFilters,
   ProjectPerformancePeriod,
 } from "~/utils/project-performance-filters";
 import {
@@ -9,63 +12,100 @@ import {
 } from "~/utils/project-performance-filters";
 
 const props = defineProps<{
+  compare: ProjectPerformanceCompareMode;
+  dateRange: ProjectPerformanceDateRange;
   label: string;
-  modelValue: ProjectPerformancePeriod;
   options: readonly ProjectPerformanceFilterOption<ProjectPerformancePeriod>[];
 }>();
 
 const emit = defineEmits<{
-  "update:modelValue": [value: ProjectPerformancePeriod];
+  "update:filters": [value: Partial<ProjectPerformanceFilters>];
 }>();
 
 const open = ref(false);
-const draftRange = ref(getProjectPerformancePeriodDateRange(props.modelValue));
-const comparisonMode = ref<"previous" | "year">("previous");
+const draftRange = ref({ ...props.dateRange });
+const customMode = ref(false);
 
-const selectedOption = computed(
-  () =>
-    props.options.find((option) => option.value === props.modelValue) ??
-    props.options[0],
+const activePeriod = computed(() =>
+  getProjectPerformancePeriodFromDateRange(props.dateRange),
 );
 
-const selectedRange = computed(() =>
-  getProjectPerformancePeriodDateRange(props.modelValue),
+const selectedOption = computed(() =>
+  activePeriod.value
+    ? props.options.find((option) => option.value === activePeriod.value)
+    : null,
 );
 
-const draftPeriod = computed(() =>
-  getProjectPerformancePeriodFromDateRange(draftRange.value),
+const selectedRangeLabel = computed(
+  () => selectedOption.value?.label ?? "Benutzerdefiniert",
 );
 
 const comparisonLabel = computed(() =>
-  comparisonMode.value === "previous"
+  props.compare === "previous"
     ? "vorheriger Periode"
     : "Periode vor einem Jahr",
 );
 
+const draftRangeIsValid = computed(
+  () =>
+    isIsoDate(draftRange.value.start) &&
+    isIsoDate(draftRange.value.end) &&
+    draftRange.value.start <= draftRange.value.end,
+);
+
 watch(
-  () => props.modelValue,
+  () => props.dateRange,
   (value) => {
-    draftRange.value = getProjectPerformancePeriodDateRange(value);
+    draftRange.value = { ...value };
   },
+  { deep: true },
 );
 
 watch(open, (isOpen) => {
   if (isOpen) {
-    draftRange.value = getProjectPerformancePeriodDateRange(props.modelValue);
+    draftRange.value = { ...props.dateRange };
+    customMode.value = activePeriod.value === null;
   }
 });
 
 function applyPreset(value: ProjectPerformancePeriod) {
-  draftRange.value = getProjectPerformancePeriodDateRange(value);
-  emit("update:modelValue", value);
+  customMode.value = false;
+  const range = getProjectPerformancePeriodDateRange(value);
+  draftRange.value = range;
+  emit("update:filters", {
+    startDate: range.start,
+    endDate: range.end,
+  });
   open.value = false;
 }
 
-function applyDraftRange() {
-  if (!draftPeriod.value) return;
+function selectCustomRange() {
+  customMode.value = true;
+  draftRange.value = { ...props.dateRange };
+}
 
-  emit("update:modelValue", draftPeriod.value);
+function applyDraftRange() {
+  if (!draftRangeIsValid.value) return;
+
+  emit("update:filters", {
+    startDate: draftRange.value.start,
+    endDate: draftRange.value.end,
+  });
   open.value = false;
+}
+
+function updateComparison(value: ProjectPerformanceCompareMode) {
+  emit("update:filters", { compare: value });
+}
+
+function isIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
 }
 
 function formatDisplayDate(value: string) {
@@ -94,7 +134,7 @@ function formatDisplayDate(value: string) {
             aria-hidden="true"
           />
           <span class="text-muted-foreground">{{ label }}:</span>
-          <span class="truncate">{{ selectedOption?.label }}</span>
+          <span class="truncate">{{ selectedRangeLabel }}</span>
         </span>
         <Icon
           :name="open ? 'lucide:chevron-up' : 'lucide:chevron-down'"
@@ -107,13 +147,16 @@ function formatDisplayDate(value: string) {
     <PopoverContent
       align="end"
       :side-offset="10"
-      class="w-[min(calc(100vw-2rem),720px)] overflow-hidden rounded-md border-border bg-card p-0 text-xs shadow-2xl"
+      :class="[
+        'overflow-hidden rounded-md border-border bg-card p-0 text-xs shadow-2xl',
+        customMode
+          ? 'w-[min(calc(100vw-2rem),720px)]'
+          : 'w-[min(calc(100vw-2rem),560px)]',
+      ]"
     >
       <div class="grid gap-3 p-3 md:grid-cols-[minmax(180px,260px)_1fr]">
         <section>
-          <h2
-            class="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground"
-          >
+          <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
             Schnellwahl
           </h2>
           <div class="space-y-1">
@@ -123,7 +166,7 @@ function formatDisplayDate(value: string) {
               type="button"
               class="flex h-8 w-full items-center justify-between rounded-sm border px-2.5 text-left text-xs transition-colors"
               :class="
-                option.value === modelValue
+                !customMode && option.value === activePeriod
                   ? 'border-primary/60 bg-primary/10 text-foreground'
                   : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary/70 hover:text-foreground'
               "
@@ -131,7 +174,26 @@ function formatDisplayDate(value: string) {
             >
               <span>{{ option.label }}</span>
               <Icon
-                v-if="option.value === modelValue"
+                v-if="!customMode && option.value === activePeriod"
+                name="lucide:check"
+                class="size-3.5 text-primary"
+                aria-hidden="true"
+              />
+            </button>
+
+            <button
+              type="button"
+              class="flex h-8 w-full items-center justify-between rounded-sm border px-2.5 text-left text-xs transition-colors"
+              :class="
+                customMode
+                  ? 'border-primary/60 bg-primary/10 text-foreground'
+                  : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary/70 hover:text-foreground'
+              "
+              @click="selectCustomRange"
+            >
+              <span>Benutzerdefiniert</span>
+              <Icon
+                v-if="customMode"
                 name="lucide:check"
                 class="size-3.5 text-primary"
                 aria-hidden="true"
@@ -140,116 +202,119 @@ function formatDisplayDate(value: string) {
           </div>
         </section>
 
-        <section class="rounded-sm border border-border bg-background/30 p-3">
-          <h2
-            class="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground"
+        <div class="space-y-3">
+          <section
+            v-if="customMode"
+            class="rounded-sm border border-border bg-background/30 p-3"
           >
-            Benutzerdefiniert
-          </h2>
-          <div class="grid gap-2">
-            <label class="space-y-1 text-xs text-muted-foreground">
-              <span>Von</span>
-              <Input
-                type="date"
-                :model-value="draftRange.start"
-                class="h-8 rounded-sm border-border bg-background px-2.5 font-mono text-xs font-semibold text-foreground"
-                @update:model-value="draftRange.start = String($event)"
-              />
-            </label>
-            <label class="space-y-1 text-xs text-muted-foreground">
-              <span>Bis</span>
-              <Input
-                type="date"
-                :model-value="draftRange.end"
-                class="h-8 rounded-sm border-border bg-background px-2.5 font-mono text-xs font-semibold text-foreground"
-                @update:model-value="draftRange.end = String($event)"
-              />
-            </label>
-          </div>
+            <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
+              Benutzerdefiniert
+            </h2>
+            <div class="grid gap-2">
+              <label class="space-y-1 text-xs text-muted-foreground">
+                <span>Von</span>
+                <Input
+                  type="date"
+                  :model-value="draftRange.start"
+                  class="h-8 rounded-sm border-border bg-background px-2.5 font-mono !text-xs font-semibold text-foreground"
+                  @update:model-value="draftRange.start = String($event)"
+                />
+              </label>
+              <label class="space-y-1 text-xs text-muted-foreground">
+                <span>Bis</span>
+                <Input
+                  type="date"
+                  :model-value="draftRange.end"
+                  class="h-8 rounded-sm border-border bg-background px-2.5 font-mono !text-xs font-semibold text-foreground"
+                  @update:model-value="draftRange.end = String($event)"
+                />
+              </label>
+            </div>
 
-          <div class="my-3 border-t border-border" />
+            <div class="mt-3 flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                class="h-8 text-xs"
+                :disabled="!draftRangeIsValid"
+                @click="applyDraftRange"
+              >
+                Übernehmen
+              </Button>
+            </div>
+          </section>
 
-          <h2
-            class="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground"
-          >
-            Vergleichen mit
-          </h2>
-          <div class="space-y-1" role="radiogroup" aria-label="Vergleichen mit">
-            <button
-              type="button"
-              class="flex h-8 w-full items-center gap-2 rounded-sm px-2.5 text-left text-xs transition-colors"
-              :class="
-                comparisonMode === 'previous'
-                  ? 'bg-primary/10 text-foreground'
-                  : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
-              "
-              role="radio"
-              :aria-checked="comparisonMode === 'previous'"
-              @click="comparisonMode = 'previous'"
+          <section class="rounded-sm border border-border bg-background/30 p-3">
+            <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
+              Vergleichen mit
+            </h2>
+            <div
+              class="space-y-1"
+              role="radiogroup"
+              aria-label="Vergleichen mit"
             >
-              <span
-                class="flex size-4 shrink-0 items-center justify-center rounded-full border"
+              <button
+                type="button"
+                class="flex h-8 w-full items-center gap-2 rounded-sm px-2.5 text-left text-xs transition-colors"
                 :class="
-                  comparisonMode === 'previous'
-                    ? 'border-primary'
-                    : 'border-border'
+                  compare === 'previous'
+                    ? 'bg-primary/10 text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
                 "
+                role="radio"
+                :aria-checked="compare === 'previous'"
+                @click="updateComparison('previous')"
               >
                 <span
-                  v-if="comparisonMode === 'previous'"
-                  class="size-1.5 rounded-full bg-primary"
-                />
-              </span>
-              <span>Vorherige Periode</span>
-            </button>
+                  class="flex size-4 shrink-0 items-center justify-center rounded-full border"
+                  :class="
+                    compare === 'previous' ? 'border-primary' : 'border-border'
+                  "
+                >
+                  <span
+                    v-if="compare === 'previous'"
+                    class="size-1.5 rounded-full bg-primary"
+                  />
+                </span>
+                <span>Vorherige Periode</span>
+              </button>
 
-            <button
-              type="button"
-              class="flex h-8 w-full items-center gap-2 rounded-sm px-2.5 text-left text-xs transition-colors"
-              :class="
-                comparisonMode === 'year'
-                  ? 'bg-primary/10 text-foreground'
-                  : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
-              "
-              role="radio"
-              :aria-checked="comparisonMode === 'year'"
-              @click="comparisonMode = 'year'"
-            >
-              <span
-                class="flex size-4 shrink-0 items-center justify-center rounded-full border"
+              <button
+                type="button"
+                class="flex h-8 w-full items-center gap-2 rounded-sm px-2.5 text-left text-xs transition-colors"
                 :class="
-                  comparisonMode === 'year' ? 'border-primary' : 'border-border'
+                  compare === 'year'
+                    ? 'bg-primary/10 text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
                 "
+                role="radio"
+                :aria-checked="compare === 'year'"
+                @click="updateComparison('year')"
               >
                 <span
-                  v-if="comparisonMode === 'year'"
-                  class="size-1.5 rounded-full bg-primary"
-                />
-              </span>
-              <span>Periode vor einem Jahr</span>
-            </button>
-          </div>
-
-          <div class="mt-3 flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              class="h-8 text-xs"
-              :disabled="!draftPeriod"
-              @click="applyDraftRange"
-            >
-              Übernehmen
-            </Button>
-          </div>
-        </section>
+                  class="flex size-4 shrink-0 items-center justify-center rounded-full border"
+                  :class="
+                    compare === 'year' ? 'border-primary' : 'border-border'
+                  "
+                >
+                  <span
+                    v-if="compare === 'year'"
+                    class="size-1.5 rounded-full bg-primary"
+                  />
+                </span>
+                <span>Periode vor einem Jahr</span>
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
 
       <div
         class="border-t border-border px-3 py-2.5 text-xs text-muted-foreground"
       >
-        Aktiv: {{ formatDisplayDate(selectedRange.start) }} bis
-        {{ formatDisplayDate(selectedRange.end) }} · Vergleich mit
+        Aktiv: {{ formatDisplayDate(dateRange.start) }} bis
+        {{ formatDisplayDate(dateRange.end) }} · Vergleich mit
         {{ comparisonLabel }}
       </div>
     </PopoverContent>

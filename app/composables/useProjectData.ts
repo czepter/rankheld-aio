@@ -90,7 +90,16 @@ export type SitemapRow = {
 };
 
 type ProjectDataFilters = Partial<
-  Record<"period" | "searchType" | "country" | "device" | "httpStatus", string>
+  Record<
+    | "searchType"
+    | "country"
+    | "device"
+    | "startDate"
+    | "endDate"
+    | "compare"
+    | "httpStatus",
+    string
+  >
 >;
 
 type ProjectOverviewData = {
@@ -100,6 +109,10 @@ type ProjectOverviewData = {
   totalImpressions: number;
   avgCtr: number;
   avgPosition: number;
+  clicksDeltaPercent: number | null;
+  impressionsDeltaPercent: number | null;
+  ctrDeltaPoints: number | null;
+  positionDelta: number | null;
   topQueries: Array<{
     id: string;
     query: string;
@@ -126,6 +139,23 @@ type ProjectOverviewData = {
     ctr: number;
     position: number;
   }>;
+};
+
+const germanSignedDeltaFormatter = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const formatSignedDelta = (value: number | null | undefined) => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+
+  return `${value >= 0 ? "+" : ""}${germanSignedDeltaFormatter.format(value)}`;
+};
+
+const formatSignedPercentDelta = (value: number | null | undefined) => {
+  const formatted = formatSignedDelta(value);
+
+  return formatted === "—" ? formatted : `${formatted} %`;
 };
 
 const projectDataQuery = (filters?: ProjectDataFilters) => {
@@ -363,10 +393,12 @@ export async function useProjectData(
         impressions: overview.totalImpressions,
         ctr: overview.avgCtr * 100,
         position: overview.avgPosition,
-        clicksDelta: "+8,4 %",
-        impressionsDelta: "+12,1 %",
-        ctrDelta: "+0,8 %",
-        positionDelta: "-1,2",
+        clicksDelta: formatSignedPercentDelta(overview.clicksDeltaPercent),
+        impressionsDelta: formatSignedPercentDelta(
+          overview.impressionsDeltaPercent,
+        ),
+        ctrDelta: formatSignedPercentDelta(overview.ctrDeltaPoints),
+        positionDelta: formatSignedDelta(overview.positionDelta),
       };
     }
 

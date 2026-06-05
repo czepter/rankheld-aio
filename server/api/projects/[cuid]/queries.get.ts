@@ -8,17 +8,15 @@ import {
   keywordQueries,
   unassignedKeywordDaily,
 } from "#server/db/schema.postgres";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import {
-  normalizeProjectKeywordQuery,
-} from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
-} from "#server/utils/project-unassigned-keyword";
+} from "~~/shared/utils/project-unassigned-keyword";
 
 type AggregatedQueryRow = {
   query: string;
@@ -153,7 +151,8 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, filters.since),
+              gte(gscDailyQuery.date, filters.startDate),
+              lte(gscDailyQuery.date, filters.endDate),
             ),
           )
           .groupBy(sql`${gscDailyQuery.query}`)
@@ -182,7 +181,8 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryCountry.date, filters.since),
+              gte(gscDailyQueryCountry.date, filters.startDate),
+              lte(gscDailyQueryCountry.date, filters.endDate),
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
@@ -207,7 +207,8 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
-        gte(unassignedKeywordDaily.date, filters.since),
+        gte(unassignedKeywordDaily.date, filters.startDate),
+        lte(unassignedKeywordDaily.date, filters.endDate),
         eq(unassignedKeywordDaily.country, unassignedCountry),
       ),
     )
@@ -283,8 +284,9 @@ export default defineEventHandler(async (event) => {
             impressions: unassignedImpressions,
             ctr:
               unassignedImpressions > 0
-                ? Math.round((unassignedClicks / unassignedImpressions) * 10000) /
-                  100
+                ? Math.round(
+                    (unassignedClicks / unassignedImpressions) * 10000,
+                  ) / 100
                 : 0,
             position: null,
             change: null,

@@ -12,7 +12,6 @@ import {
 } from "~~/shared/utils/project-keyword-query-paths";
 import type { ProjectPerformanceFilterQuery } from "~/utils/project-performance-filters";
 import {
-  getProjectPerformancePeriodDateRange,
   normalizeProjectPerformanceFilters,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
@@ -149,8 +148,14 @@ const pageTitle = computed(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Seiten", to: localePath(`/project/${projectId}/pages`) },
+  {
+    label: "Performance",
+    to: localePath(`/project/${projectId}?${filterQueryString.value}`),
+  },
+  {
+    label: "Seiten",
+    to: localePath(`/project/${projectId}/pages?${filterQueryString.value}`),
+  },
   { label: pageTitle.value },
 ]);
 
@@ -248,9 +253,6 @@ const queryPath = (query: ProjectKeywordQueryPathRow) =>
 
 const topQuery = computed(() => pageDetail.value.topQuery);
 
-const trendClass = (change: number) =>
-  change >= 0 ? "text-success" : "text-destructive";
-
 const formatTrend = (change: number | null) =>
   change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
 
@@ -286,11 +288,10 @@ const trendDateRangeLabel = computed(() => {
     return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
   }
 
-  const range = getProjectPerformancePeriodDateRange(
-    performanceFilters.value.period,
+  return formatDateRangeLabel(
+    performanceFilters.value.startDate,
+    performanceFilters.value.endDate,
   );
-
-  return formatDateRangeLabel(range.start, range.end);
 });
 
 const pageStatus = computed(() => pageDetail.value.page);
@@ -436,7 +437,7 @@ const redirectTargets = computed(() => {
           Zurück
         </NuxtLink>
         <span class="text-xs text-muted-foreground">
-          Zeitraum: Letzte 90 Tage
+          Zeitraum: {{ trendDateRangeLabel }}
         </span>
       </div>
 
@@ -472,7 +473,9 @@ const redirectTargets = computed(() => {
               <div
                 class="flex items-center justify-between border-b border-border px-4 py-3"
               >
-                <h2 class="text-sm font-semibold">Klicks — 90 Tage</h2>
+                <h2 class="text-sm font-semibold">
+                  Klicks — {{ trendDateRangeLabel }}
+                </h2>
                 <span class="text-xs text-muted-foreground">Websuche</span>
               </div>
               <div class="p-6 text-sm text-muted-foreground">

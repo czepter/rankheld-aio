@@ -12,12 +12,13 @@ import {
   unassignedKeywordDaily,
   projectGscProperties,
 } from "#server/db/schema.postgres";
-import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
+import { eq, and, desc, gte, inArray, lte, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import {
+  getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
-  getProjectPerformanceSinceDate,
 } from "#server/utils/project-performance-filters";
+import { calculateProjectPerformanceKpiDeltas } from "#server/utils/project-performance-kpi-deltas";
 import {
   resolveCanonicalProjectPageIdentity,
   type ProjectPageIdentity,
@@ -71,6 +72,12 @@ type AggregatedTrendPoint = {
 type AggregatedUnassignedKeywordRow = {
   clicks: unknown;
   impressions: unknown;
+};
+
+type DailyPerformanceRow = {
+  clicks?: number | null;
+  impressions?: number | null;
+  position?: number | null;
 };
 
 function toNumber(value: unknown): number {
@@ -130,6 +137,30 @@ function calculateTrendWindows() {
   };
 }
 
+function aggregateDailyPerformanceRows(rows: readonly DailyPerformanceRow[]) {
+  const totalClicks = rows.reduce(
+    (sum: number, row) => sum + (row.clicks || 0),
+    0,
+  );
+  const totalImpressions = rows.reduce(
+    (sum: number, row) => sum + (row.impressions || 0),
+    0,
+  );
+  const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
+  const avgPosition =
+    rows.length > 0
+      ? rows.reduce((sum: number, row) => sum + (row.position || 0), 0) /
+        rows.length
+      : 0;
+
+  return {
+    totalClicks,
+    totalImpressions,
+    avgCtr,
+    avgPosition,
+  };
+}
+
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
     headers: event.headers,
@@ -167,11 +198,17 @@ export default defineEventHandler(async (event) => {
   if (propertyIds.length === 0) {
     return {
       projectCuid: cuid,
-      period: filters.period,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      compare: filters.compare,
       totalClicks: 0,
       totalImpressions: 0,
       avgCtr: 0,
       avgPosition: 0,
+      clicksDeltaPercent: null,
+      impressionsDeltaPercent: null,
+      ctrDeltaPoints: null,
+      positionDelta: null,
       trend: [],
       topQueries: [],
       topPages: [],
@@ -187,31 +224,9 @@ export default defineEventHandler(async (event) => {
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
 
-  const latestDailyRows =
-    filters.country === "all"
-      ? await db
-          .select({ date: sql`${gscDaily.date}` })
-          .from(gscDaily)
-          .where(inArray(gscDaily.projectGscPropertyId, propertyIds))
-          .orderBy(desc(gscDaily.date))
-          .limit(1)
-          .execute()
-      : await db
-          .select({ date: sql`${gscDailyCountry.date}` })
-          .from(gscDailyCountry)
-          .where(
-            and(
-              inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
-              eq(gscDailyCountry.country, filters.country),
-            ),
-          )
-          .orderBy(desc(gscDailyCountry.date))
-          .limit(1)
-          .execute();
-  const since = getProjectPerformanceSinceDate(
-    filters.period,
-    latestDailyRows[0]?.date ? String(latestDailyRows[0].date) : new Date(),
-  );
+  const since = filters.startDate;
+  const endDate = filters.endDate;
+  const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
   const dailyRows =
     filters.country === "all"
@@ -222,6 +237,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDaily.projectGscPropertyId, propertyIds),
               gte(gscDaily.date, since),
+              lte(gscDaily.date, endDate),
             ),
           )
           .execute()
@@ -232,25 +248,44 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
               gte(gscDailyCountry.date, since),
+              lte(gscDailyCountry.date, endDate),
+              eq(gscDailyCountry.country, filters.country),
+            ),
+          )
+          .execute();
+  const previousDailyRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDaily)
+          .where(
+            and(
+              inArray(gscDaily.projectGscPropertyId, propertyIds),
+              gte(gscDaily.date, comparisonRange.startDate),
+              lte(gscDaily.date, comparisonRange.endDate),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyCountry)
+          .where(
+            and(
+              inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyCountry.date, comparisonRange.startDate),
+              lte(gscDailyCountry.date, comparisonRange.endDate),
               eq(gscDailyCountry.country, filters.country),
             ),
           )
           .execute();
 
-  const totalClicks = dailyRows.reduce(
-    (sum: number, row) => sum + (row.clicks || 0),
-    0,
+  const currentTotals = aggregateDailyPerformanceRows(dailyRows);
+  const previousTotals = aggregateDailyPerformanceRows(previousDailyRows);
+  const kpiDeltas = calculateProjectPerformanceKpiDeltas(
+    currentTotals,
+    previousTotals,
   );
-  const totalImpressions = dailyRows.reduce(
-    (sum: number, row) => sum + (row.impressions || 0),
-    0,
-  );
-  const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
-  const avgPosition =
-    dailyRows.length > 0
-      ? dailyRows.reduce((sum: number, row) => sum + (row.position || 0), 0) /
-        dailyRows.length
-      : 0;
+  const { totalClicks, totalImpressions, avgCtr, avgPosition } = currentTotals;
 
   const trendMap = new Map<string, AggregatedTrendPoint>();
   dailyRows.forEach((row) => {
@@ -307,6 +342,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
               gte(gscDailyQuery.date, since),
+              lte(gscDailyQuery.date, endDate),
             ),
           )
           .execute()
@@ -319,6 +355,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
               gte(gscDailyQueryCountry.date, since),
+              lte(gscDailyQueryCountry.date, endDate),
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
@@ -339,6 +376,7 @@ export default defineEventHandler(async (event) => {
       and(
         inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
         gte(unassignedKeywordDaily.date, since),
+        lte(unassignedKeywordDaily.date, endDate),
         eq(unassignedKeywordDaily.country, unassignedCountry),
       ),
     )
@@ -391,6 +429,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
               gte(gscDailyQuery.date, since),
+              lte(gscDailyQuery.date, endDate),
             ),
           )
           .groupBy(sql`${gscDailyQuery.query}`)
@@ -440,6 +479,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
               gte(gscDailyQueryCountry.date, since),
+              lte(gscDailyQueryCountry.date, endDate),
               eq(gscDailyQueryCountry.country, filters.country),
             ),
           )
@@ -495,6 +535,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyPage.projectGscPropertyId, propertyIds),
               gte(gscDailyPage.date, since),
+              lte(gscDailyPage.date, endDate),
             ),
           )
           .groupBy(sql`${gscDailyPage.pageUrl}`)
@@ -545,6 +586,7 @@ export default defineEventHandler(async (event) => {
             and(
               inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
               gte(gscDailyPageCountry.date, since),
+              lte(gscDailyPageCountry.date, endDate),
               eq(gscDailyPageCountry.country, filters.country),
             ),
           )
@@ -630,13 +672,16 @@ export default defineEventHandler(async (event) => {
 
   return {
     projectCuid: cuid,
-    period: filters.period,
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+    compare: filters.compare,
     totalClicks,
     queryClicks,
     anonymizedQueryClicks: unassignedClicks,
     totalImpressions,
     avgCtr: Math.round(avgCtr * 10000) / 10000,
     avgPosition: Math.round(avgPosition * 100) / 100,
+    ...kpiDeltas,
     trend,
     topQueries: [...mappedTopQueries, ...mappedUnassignedQuery]
       .sort((a, b) => b.clicks - a.clicks)

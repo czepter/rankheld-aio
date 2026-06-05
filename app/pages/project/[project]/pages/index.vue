@@ -153,21 +153,29 @@ const performanceTabsWithPagesActive = computed(() => [
   },
 ]);
 
-const updatePerformanceFilter = async (
-  key: keyof ProjectPerformanceFilters,
-  value: string,
+const updatePerformanceFilters = async (
+  nextFilters: Partial<ProjectPerformanceFilters>,
 ) => {
   await navigateTo({
     path: route.path,
     query: {
       ...route.query,
+      period: undefined,
       ...projectPerformanceFiltersToQuery({
         ...performanceFilters.value,
-        [key]: value,
+        ...nextFilters,
       }),
     },
   });
 };
+
+const updatePerformanceFilter = async (
+  key: "searchType" | "country" | "device",
+  value: string,
+) =>
+  updatePerformanceFilters({
+    [key]: value,
+  } as Partial<ProjectPerformanceFilters>);
 
 const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
   await navigateTo({
@@ -180,7 +188,7 @@ const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
 };
 
 const pagePath = (page: PageRow) =>
-  localePath(projectPagePath(projectId, page));
+  localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
 
 const pageIndexByUrl = computed(
   () => new Map(pages.value.map((page, index) => [page.url, index])),
@@ -253,9 +261,13 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
-          :model-value="performanceFilters.period"
+          :compare="performanceFilters.compare"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
-          @update:model-value="updatePerformanceFilter('period', $event)"
+          @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
           label="Gerät"

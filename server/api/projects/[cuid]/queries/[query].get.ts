@@ -10,7 +10,7 @@ import {
   unassignedKeywordDaily,
   unassignedKeywordPageDaily,
 } from "#server/db/schema.postgres";
-import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
@@ -22,14 +22,12 @@ import type {
   DailyProjectPageRow,
   ProjectPageIdentity,
 } from "#server/utils/project-pages";
-import {
-  normalizeProjectKeywordQuery,
-} from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
-} from "#server/utils/project-unassigned-keyword";
+} from "~~/shared/utils/project-unassigned-keyword";
 
 type ProjectRow = {
   id: number;
@@ -115,7 +113,7 @@ export default defineEventHandler(async (event) => {
     rawQueryText === UNASSIGNED_KEYWORD_QUERY;
   const queryText = isUnassignedKeyword
     ? UNASSIGNED_KEYWORD_QUERY
-    : keywordQuery?.query ?? rawQueryText;
+    : (keywordQuery?.query ?? rawQueryText);
 
   const pageIdentityRows = await db
     .select()
@@ -136,7 +134,7 @@ export default defineEventHandler(async (event) => {
       filters.country === "all"
         ? UNASSIGNED_KEYWORD_COUNTRY_ALL
         : filters.country;
-    const trendRows = await db
+    const trendRows = (await db
       .select({
         date: sql<string>`${unassignedKeywordDaily.date}`,
         clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`,
@@ -145,17 +143,20 @@ export default defineEventHandler(async (event) => {
       .where(
         and(
           inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
-          gte(unassignedKeywordDaily.date, filters.since),
+          gte(unassignedKeywordDaily.date, filters.startDate),
+          lte(unassignedKeywordDaily.date, filters.endDate),
           eq(unassignedKeywordDaily.country, country),
         ),
       )
       .groupBy(sql`${unassignedKeywordDaily.date}`)
-      .execute() as DailyProjectQueryTrendRow[];
+      .execute()) as DailyProjectQueryTrendRow[];
     const pageRows =
       filters.country === "all"
-        ? await db
+        ? ((await db
             .select({
-              pageId: sql<number | null>`MAX(${unassignedKeywordPageDaily.pageId})`,
+              pageId: sql<
+                number | null
+              >`MAX(${unassignedKeywordPageDaily.pageId})`,
               pageUrl: sql<string>`${unassignedKeywordPageDaily.pageUrl}`,
               clicks: sql<number>`SUM(${unassignedKeywordPageDaily.clicks})`,
               impressions: sql<number>`SUM(${unassignedKeywordPageDaily.impressions})`,
@@ -168,15 +169,16 @@ export default defineEventHandler(async (event) => {
                   unassignedKeywordPageDaily.projectGscPropertyId,
                   propertyIds,
                 ),
-                gte(unassignedKeywordPageDaily.date, filters.since),
+                gte(unassignedKeywordPageDaily.date, filters.startDate),
+                lte(unassignedKeywordPageDaily.date, filters.endDate),
               ),
             )
             .groupBy(sql`${unassignedKeywordPageDaily.pageUrl}`)
-            .execute() as DailyProjectPageRow[]
+            .execute()) as DailyProjectPageRow[])
         : [];
     const historicalPageRows =
       filters.country === "all"
-        ? await db
+        ? ((await db
             .select({
               date: sql<string>`${unassignedKeywordPageDaily.date}`,
               pageId: sql<number | null>`${unassignedKeywordPageDaily.pageId}`,
@@ -192,10 +194,10 @@ export default defineEventHandler(async (event) => {
                   unassignedKeywordPageDaily.projectGscPropertyId,
                   propertyIds,
                 ),
-                lt(unassignedKeywordPageDaily.date, filters.since),
+                lt(unassignedKeywordPageDaily.date, filters.startDate),
               ),
             )
-            .execute() as HistoricalProjectQueryPageRow[]
+            .execute()) as HistoricalProjectQueryPageRow[])
         : [];
 
     return {
@@ -225,7 +227,8 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, filters.since),
+              gte(gscDailyQuery.date, filters.startDate),
+              lte(gscDailyQuery.date, filters.endDate),
               eq(gscDailyQuery.query, queryText),
             ),
           )
@@ -236,7 +239,8 @@ export default defineEventHandler(async (event) => {
           .where(
             and(
               inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryCountry.date, filters.since),
+              gte(gscDailyQueryCountry.date, filters.startDate),
+              lte(gscDailyQueryCountry.date, filters.endDate),
               eq(gscDailyQueryCountry.country, filters.country),
               eq(gscDailyQueryCountry.query, queryText),
             ),
@@ -249,7 +253,8 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
-        gte(gscDailyQueryPage.date, filters.since),
+        gte(gscDailyQueryPage.date, filters.startDate),
+        lte(gscDailyQueryPage.date, filters.endDate),
         eq(gscDailyQueryPage.query, queryText),
       ),
     )
@@ -261,7 +266,7 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
-        lt(gscDailyQueryPage.date, filters.since),
+        lt(gscDailyQueryPage.date, filters.startDate),
         eq(gscDailyQueryPage.query, queryText),
       ),
     )
