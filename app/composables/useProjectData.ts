@@ -113,6 +113,16 @@ type ProjectOverviewData = {
   impressionsDeltaPercent: number | null;
   ctrDeltaPoints: number | null;
   positionDelta: number | null;
+  keywordsTop1Total: number;
+  keywordsTop1Delta: number;
+  keywordsTop3Total: number;
+  keywordsTop3Delta: number;
+  keywordsTop10Total: number;
+  keywordsTop10Delta: number;
+  pagesTop10Total: number;
+  pagesTop10Delta: number;
+  newKeywordsTotal: number;
+  newKeywordsDelta: number;
   topQueries: Array<{
     id: string;
     query: string;
@@ -138,6 +148,11 @@ type ProjectOverviewData = {
     impressions: number;
     ctr: number;
     position: number;
+    keywordsTop1: number;
+    keywordsTop3: number;
+    keywordsTop10: number;
+    pagesTop10: number;
+    newKeywords: number;
   }>;
 };
 
@@ -156,6 +171,12 @@ const formatSignedPercentDelta = (value: number | null | undefined) => {
   const formatted = formatSignedDelta(value);
 
   return formatted === "—" ? formatted : `${formatted} %`;
+};
+
+const formatSignedPointDelta = (value: number | null | undefined) => {
+  const formatted = formatSignedDelta(value);
+
+  return formatted === "—" ? formatted : `${formatted} pp`;
 };
 
 const projectDataQuery = (filters?: ProjectDataFilters) => {
@@ -225,7 +246,7 @@ export async function useProjectData(
           position: 3.2,
           clicksDelta: "+125",
           impressionsDelta: "+8 %",
-          ctrDelta: "-1,2 %",
+          ctrDelta: "-1,2 pp",
           positionDelta: "+4,4",
         };
       }
@@ -238,7 +259,7 @@ export async function useProjectData(
         position: current?.avgPosition ?? 0,
         clicksDelta: "+8,4 %",
         impressionsDelta: "+12,1 %",
-        ctrDelta: "+0,8 %",
+        ctrDelta: "+0,8 pp",
         positionDelta: "-1,2",
       };
     });
@@ -305,7 +326,7 @@ export async function useProjectData(
       position: 0,
       clicksDelta: "+8,4 %",
       impressionsDelta: "+12,1 %",
-      ctrDelta: "+0,8 %",
+      ctrDelta: "+0,8 pp",
       positionDelta: "-1,2",
     }));
 
@@ -397,7 +418,7 @@ export async function useProjectData(
         impressionsDelta: formatSignedPercentDelta(
           overview.impressionsDeltaPercent,
         ),
-        ctrDelta: formatSignedPercentDelta(overview.ctrDeltaPoints),
+        ctrDelta: formatSignedPointDelta(overview.ctrDeltaPoints),
         positionDelta: formatSignedDelta(overview.positionDelta),
       };
     }
@@ -410,7 +431,7 @@ export async function useProjectData(
       position: current?.avgPosition ?? 0,
       clicksDelta: "+8,4 %",
       impressionsDelta: "+12,1 %",
-      ctrDelta: "+0,8 %",
+      ctrDelta: "+0,8 pp",
       positionDelta: "-1,2",
     };
   });

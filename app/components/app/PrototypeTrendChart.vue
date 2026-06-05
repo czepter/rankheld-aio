@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
 import {
+  buildPerformanceChartBars,
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
   buildPerformanceChartYAxisTicks,
@@ -132,6 +133,15 @@ const yTickPositions = computed(() =>
   }),
 );
 
+const barWidth = computed(() => {
+  const count = chartTrend.value.length;
+  const step =
+    count > 1
+      ? (chartWidth.value - padding * 2) / (count - 1)
+      : chartWidth.value;
+  return Math.max(2, Math.min(step * 0.6, 16));
+});
+
 const series = computed(() =>
   activeMetricDefinitions.value
     .map((metric) => {
@@ -139,25 +149,43 @@ const series = computed(() =>
         getPerformanceTrendMetricValue(point, metric.key),
       );
       const inverted = metric.key === "position";
+      const isBar = metric.chartType === "bar";
 
       return {
         ...metric,
         inverted,
+        isBar,
         values,
-        points: buildPerformanceChartPoints(values, {
-          width: chartWidth.value,
-          padding,
-          top: chartTop,
-          bottom: chartBottom,
-          inverted,
-        }),
+        points: isBar
+          ? ""
+          : buildPerformanceChartPoints(values, {
+              width: chartWidth.value,
+              padding,
+              top: chartTop,
+              bottom: chartBottom,
+              inverted,
+            }),
+        bars: isBar
+          ? buildPerformanceChartBars(values, {
+              width: chartWidth.value,
+              padding,
+              top: chartTop,
+              bottom: chartBottom,
+            }).filter(
+              (bar): bar is { x: number; y: number; height: number } =>
+                bar !== null,
+            )
+          : [],
         yAxisTicks: buildPerformanceChartYAxisTicks(values, {
           inverted,
           tickCount: yTickCount,
         }),
       };
     })
-    .filter((metricSeries) => metricSeries.points.length > 0),
+    .filter(
+      (metricSeries) =>
+        metricSeries.points.length > 0 || metricSeries.bars.length > 0,
+    ),
 );
 
 const xAxisTicks = computed(() => {
@@ -326,8 +354,25 @@ const annotationVisible = ref(false);
             {{ secondaryYAxisTicks[index]!.label }}
           </text>
         </g>
+        <template
+          v-for="metricSeries in series"
+          :key="`bars-${metricSeries.key}`"
+        >
+          <rect
+            v-for="(bar, barIndex) in metricSeries.bars"
+            :key="`${metricSeries.key}-${barIndex}`"
+            :x="bar.x - barWidth / 2"
+            :y="bar.y"
+            :width="barWidth"
+            :height="bar.height"
+            rx="1.5"
+            :fill="metricSeries.color"
+            fill-opacity="0.75"
+          />
+        </template>
         <polyline
           v-for="metricSeries in series"
+          v-show="metricSeries.points.length > 0"
           :key="metricSeries.key"
           :points="metricSeries.points"
           fill="none"

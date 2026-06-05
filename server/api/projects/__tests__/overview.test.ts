@@ -9,7 +9,7 @@ import {
   gscDailyPage,
   user,
 } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () => {
   const testUserId = "test-user-kpi-verify";
@@ -303,6 +303,34 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
     expect(pageData.length).toBeGreaterThan(0);
     expect(pageData[0]!.pageUrl).toBeDefined();
     expect(pageData[0]!.clicks).toBeGreaterThan(0);
+  });
+
+  it("counts distinct keywords reaching each ranking bucket in the period", async () => {
+    // Seeded query positions: 3.0 + 4.5 (day0), 5.0 + 3.2 (day1), where
+    // "top query 1" appears on both days (3.0 then 3.2).
+    const [counts] = await db
+      .select({
+        top1: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 1)`,
+        top3: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 3)`,
+        top10: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 10)`,
+      })
+      .from(gscDailyQuery)
+      .where(eq(gscDailyQuery.projectGscPropertyId, testGscPropertyId));
+
+    expect(Number(counts!.top1)).toBe(0);
+    expect(Number(counts!.top3)).toBe(1); // only "top query 1", on day0
+    expect(Number(counts!.top10)).toBe(3); // top query 1, 2, 3
+  });
+
+  it("counts distinct pages reaching the top-10 bucket in the period", async () => {
+    const [counts] = await db
+      .select({
+        top10: sql`COUNT(DISTINCT ${gscDailyPage.pageUrl}) FILTER (WHERE ${gscDailyPage.position} <= 10)`,
+      })
+      .from(gscDailyPage)
+      .where(eq(gscDailyPage.projectGscPropertyId, testGscPropertyId));
+
+    expect(Number(counts!.top10)).toBe(1);
   });
 
   it("should scope data to only this project's GSC properties (no IDOR)", async () => {

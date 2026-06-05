@@ -184,3 +184,108 @@ describe("project performance chart metric selection", () => {
     ).toBe("");
   });
 });
+
+describe("project performance ranking-count metrics", () => {
+  const modulePath = "../project-performance-chart";
+
+  it("exposes ranking visibility metrics with chart types", async () => {
+    const chartUtils = await import(modulePath);
+
+    const metricFor = (key: string) =>
+      chartUtils.PERFORMANCE_CHART_METRICS.find(
+        (metric: { key: string }) => metric.key === key,
+      );
+
+    expect(metricFor("keywordsTop1")?.chartType).toBe("line");
+    expect(metricFor("keywordsTop3")?.chartType).toBe("line");
+    expect(metricFor("keywordsTop10")?.chartType).toBe("line");
+    expect(metricFor("pagesTop10")?.chartType).toBe("line");
+    expect(metricFor("newKeywords")?.chartType).toBe("bar");
+
+    // existing metrics default to line rendering
+    expect(metricFor("clicks")?.chartType).toBe("line");
+  });
+
+  it("reads ranking-count values from trend points", async () => {
+    const chartUtils = await import(modulePath);
+
+    const point = {
+      date: "2026-05-10",
+      clicks: 5,
+      keywordsTop1: 2,
+      keywordsTop3: 7,
+      keywordsTop10: 19,
+      pagesTop10: 4,
+      newKeywords: 3,
+    };
+
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "keywordsTop1"),
+    ).toBe(2);
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "keywordsTop3"),
+    ).toBe(7);
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "keywordsTop10"),
+    ).toBe(19);
+    expect(chartUtils.getPerformanceTrendMetricValue(point, "pagesTop10")).toBe(
+      4,
+    );
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "newKeywords"),
+    ).toBe(3);
+  });
+
+  it("returns null ranking-count values when a trend point omits them", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(
+        { date: "2026-05-10", clicks: 5 },
+        "keywordsTop10",
+      ),
+    ).toBeNull();
+  });
+
+  it("toggles and persists a ranking metric like the core metrics", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.togglePerformanceMetric(["clicks"], "keywordsTop10"),
+    ).toEqual(["clicks", "keywordsTop10"]);
+    expect(
+      chartUtils.normalizePerformanceMetrics(["keywordsTop10", "clicks"]),
+    ).toEqual(["clicks", "keywordsTop10"]);
+  });
+
+  it("builds zero-baselined bars scaled to the series maximum", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.buildPerformanceChartBars([0, 5, 10], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toEqual([
+      { x: 30, y: 220, height: 0 },
+      { x: 150, y: 130, height: 90 },
+      { x: 270, y: 40, height: 180 },
+    ]);
+  });
+
+  it("omits bars for non-finite values", async () => {
+    const chartUtils = await import(modulePath);
+
+    const bars = chartUtils.buildPerformanceChartBars([null, 4], {
+      width: 300,
+      padding: 30,
+      top: 40,
+      bottom: 220,
+    });
+
+    expect(bars[0]).toBeNull();
+    expect(bars[1]).toMatchObject({ x: 270, height: 180 });
+  });
+});

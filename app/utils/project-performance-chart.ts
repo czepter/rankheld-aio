@@ -1,5 +1,6 @@
 export {
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  buildPerformanceChartBars,
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
   buildPerformanceChartYAxisTicks,

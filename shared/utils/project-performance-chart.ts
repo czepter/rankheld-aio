@@ -7,24 +7,63 @@ export const PERFORMANCE_CHART_METRICS = [
     label: "Klicks",
     chartLabel: "Klicks",
     color: "#4285f4",
+    chartType: "line",
   },
   {
     key: "impressions",
     label: "Impressionen",
     chartLabel: "Impressionen",
     color: "#673ab7",
+    chartType: "line",
   },
   {
     key: "ctr",
     label: "CTR",
     chartLabel: "CTR",
     color: "#00acc1",
+    chartType: "line",
   },
   {
     key: "position",
     label: "Ø Position",
     chartLabel: "Position",
     color: "#f29900",
+    chartType: "line",
+  },
+  {
+    key: "keywordsTop1",
+    label: "Keywords Top 1",
+    chartLabel: "Keywords Top 1",
+    color: "#34a853",
+    chartType: "line",
+  },
+  {
+    key: "keywordsTop3",
+    label: "Keywords Top 3",
+    chartLabel: "Keywords Top 3",
+    color: "#1e8e3e",
+    chartType: "line",
+  },
+  {
+    key: "keywordsTop10",
+    label: "Keywords Top 10",
+    chartLabel: "Keywords Top 10",
+    color: "#66bb6a",
+    chartType: "line",
+  },
+  {
+    key: "pagesTop10",
+    label: "Seiten Top 10",
+    chartLabel: "Seiten Top 10",
+    color: "#e91e63",
+    chartType: "line",
+  },
+  {
+    key: "newKeywords",
+    label: "Neue Keywords",
+    chartLabel: "Neue Keywords",
+    color: "#fbbc04",
+    chartType: "bar",
   },
 ] as const;
 
@@ -37,6 +76,11 @@ export type PerformanceTrendPoint = {
   impressions?: number;
   ctr?: number;
   position?: number;
+  keywordsTop1?: number;
+  keywordsTop3?: number;
+  keywordsTop10?: number;
+  pagesTop10?: number;
+  newKeywords?: number;
 };
 
 export type PerformanceChartPointOptions = {
@@ -163,6 +207,11 @@ export function getPerformanceTrendMetricValue(
     return ctr === null ? null : ctr * 100;
   }
   if (metric === "position") return finiteOrNull(point.position);
+  if (metric === "keywordsTop1") return finiteOrNull(point.keywordsTop1);
+  if (metric === "keywordsTop3") return finiteOrNull(point.keywordsTop3);
+  if (metric === "keywordsTop10") return finiteOrNull(point.keywordsTop10);
+  if (metric === "pagesTop10") return finiteOrNull(point.pagesTop10);
+  if (metric === "newKeywords") return finiteOrNull(point.newKeywords);
 
   return finiteOrNull(point.clicks);
 }
@@ -209,6 +258,37 @@ export function buildPerformanceChartPoints(
     })
     .filter((point): point is string => point !== null)
     .join(" ");
+}
+
+export function buildPerformanceChartBars(
+  values: readonly (number | null)[],
+  options: PerformanceChartPointOptions,
+) {
+  const source =
+    values.length > 1 ? values : [values[0] ?? null, values[0] ?? null];
+  const availableValues = finiteValues(source);
+  const maxValue =
+    availableValues.length > 0 ? Math.max(...availableValues) : 0;
+  const scale = maxValue > 0 ? maxValue : 1;
+  const step =
+    source.length > 1
+      ? (options.width - options.padding * 2) / (source.length - 1)
+      : 0;
+
+  return source.map((value, index) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+
+    const x = options.padding + index * step;
+    const ratio = value / scale;
+    const height = ratio * (options.bottom - options.top);
+    const y = options.bottom - height;
+
+    return {
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      height: Math.round(height * 10) / 10,
+    };
+  });
 }
 
 export function buildPerformanceChartYAxisTicks(
