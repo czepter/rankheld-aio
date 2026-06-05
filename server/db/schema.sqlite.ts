@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { createId } from "@paralleldrive/cuid2";
+import { index, sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
@@ -70,3 +71,45 @@ export const verification = sqliteTable("verification", {
     () => new Date(),
   ),
 });
+
+export const workerTaskEvents = sqliteTable(
+  "worker_task_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    cuid: text("cuid")
+      .notNull()
+      .$defaultFn(() => createId())
+      .unique(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    source: text("source").notNull(),
+    eventType: text("event_type").notNull(),
+    taskName: text("task_name").notNull(),
+    queueName: text("queue_name"),
+    jobId: text("job_id"),
+    cronExpression: text("cron_expression"),
+    triggeredBy: text("triggered_by"),
+    projectId: integer("project_id"),
+    projectGscPropertyId: integer("project_gsc_property_id"),
+    pageId: integer("page_id"),
+    status: text("status").notNull().default("pending"),
+    durationMs: integer("duration_ms"),
+    attempts: integer("attempts"),
+    summary: text("summary", { mode: "json" }),
+    errorMessage: text("error_message"),
+  },
+  (table) => ({
+    createdAtIdx: index("worker_task_events_created_at_idx").on(
+      table.createdAt,
+    ),
+    taskCreatedAtIdx: index("worker_task_events_task_created_at_idx").on(
+      table.taskName,
+      table.createdAt,
+    ),
+    statusCreatedAtIdx: index("worker_task_events_status_created_at_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+  }),
+);

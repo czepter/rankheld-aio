@@ -1,0 +1,10 @@
+import { listWorkerTaskSchedules } from "~~/server/utils/worker-task-schedules";
+import { requireAdmin } from "~~/server/utils/require-admin";
+
+export default defineEventHandler(async (event) => {
+  await requireAdmin(event);
+
+  return {
+    schedules: listWorkerTaskSchedules(),
+  };
+});

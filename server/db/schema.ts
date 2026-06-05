@@ -16,4 +16,15 @@ export const schema =
     ? await import("./schema.postgres")
     : await import("./schema.sqlite");
 
-export const { user, session, account, verification } = schema;
+const activeSchema = schema as typeof import("./schema.postgres");
+
+export const {
+  user,
+  session,
+  account,
+  verification,
+  workerTaskEvents,
+  projects,
+  projectGscProperties,
+  pages,
+} = activeSchema;

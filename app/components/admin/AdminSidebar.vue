@@ -15,6 +15,11 @@ const items = computed(() => [
     icon: "lucide:users",
   },
   {
+    to: localePath("/admin/workers"),
+    label: t("admin.nav.workers"),
+    icon: "lucide:history",
+  },
+  {
     to: localePath("/admin/settings"),
     label: t("admin.nav.settings"),
     icon: "lucide:settings",

@@ -1,0 +1,486 @@
+<script setup lang="ts">
+definePageMeta({
+  layout: "admin",
+  middleware: "admin",
+  title: "admin.workers.title",
+  description: "admin.workers.description",
+});
+
+type WorkerTaskEventRow = {
+  id: number;
+  createdAt: string | null;
+  source: string;
+  eventType: string;
+  taskName: string;
+  queueName: string | null;
+  jobId: string | null;
+  cronExpression: string | null;
+  triggeredBy: string | null;
+  projectId: number | null;
+  projectGscPropertyId: number | null;
+  pageId: number | null;
+  status: string;
+  durationMs: number | null;
+  attempts: number | null;
+  summary: unknown;
+  errorMessage: string | null;
+};
+
+type WorkerTaskScheduleRow = {
+  id: string;
+  label: string;
+  taskName: string;
+  cronExpression: string;
+  nextRunAt: string | null;
+};
+
+const { $toast } = useNuxtApp();
+const { t } = useI18n();
+const page = ref(1);
+const pageSize = 50;
+const runningScheduleId = ref<string | null>(null);
+const liveConnected = ref(false);
+const liveError = ref<string | null>(null);
+const filters = reactive({
+  taskName: "",
+  eventType: "",
+  status: "",
+  source: "",
+});
+
+const query = computed(() => ({
+  page: page.value,
+  pageSize,
+  ...(filters.taskName ? { taskName: filters.taskName } : {}),
+  ...(filters.eventType ? { eventType: filters.eventType } : {}),
+  ...(filters.status ? { status: filters.status } : {}),
+  ...(filters.source ? { source: filters.source } : {}),
+}));
+
+const { data, pending, refresh } = await useFetch<{
+  rows: WorkerTaskEventRow[];
+  page: number;
+  pageSize: number;
+}>("/api/admin/worker-task-events", {
+  query,
+  default: () => ({ rows: [], page: 1, pageSize }),
+});
+const {
+  data: schedulesData,
+  pending: schedulesPending,
+  refresh: refreshSchedules,
+} = await useFetch<{ schedules: WorkerTaskScheduleRow[] }>(
+  "/api/admin/worker-task-schedules",
+  {
+    default: () => ({ schedules: [] }),
+  },
+);
+
+const rows = computed(() => data.value.rows);
+const schedules = computed(() => schedulesData.value.schedules);
+const hasNextPage = computed(() => rows.value.length === pageSize);
+
+function resetPage() {
+  page.value = 1;
+}
+
+watch(filters, resetPage);
+
+function clearActivityFilters() {
+  filters.taskName = "";
+  filters.eventType = "";
+  filters.status = "";
+  filters.source = "";
+  page.value = 1;
+}
+
+let eventSource: EventSource | null = null;
+
+onMounted(() => {
+  eventSource = new EventSource("/api/admin/worker-task-events/stream");
+
+  eventSource.onopen = () => {
+    liveConnected.value = true;
+    liveError.value = null;
+  };
+
+  eventSource.onmessage = () => {
+    page.value = 1;
+    void refresh();
+  };
+
+  eventSource.onerror = () => {
+    liveConnected.value = false;
+    liveError.value = t("admin.workers.live.disconnected");
+  };
+});
+
+onUnmounted(() => {
+  eventSource?.close();
+  eventSource = null;
+});
+
+const formatDateTime = (value: string | null) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(date);
+};
+
+const formatSummary = (value: unknown) => {
+  if (value === null || value === undefined) return "";
+  return JSON.stringify(value, null, 2);
+};
+
+const statusClass = (status: string) => {
+  if (status === "success")
+    return "border-success/40 bg-success/10 text-success";
+  if (status === "failure")
+    return "border-destructive/40 bg-destructive/10 text-destructive";
+  if (status === "running")
+    return "border-warning/40 bg-warning/10 text-warning";
+  return "border-border bg-muted/40 text-muted-foreground";
+};
+
+async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
+  runningScheduleId.value = schedule.id;
+  clearActivityFilters();
+
+  try {
+    const result = await $fetch<{
+      scheduleId: string;
+      queued: number;
+      skipped: number;
+    }>(`/api/admin/worker-task-schedules/${schedule.id}`, {
+      method: "POST",
+    });
+
+    $toast.success(t("admin.workers.schedules.started"), {
+      description: t("admin.workers.schedules.startedDescription", {
+        queued: result.queued,
+        skipped: result.skipped,
+      }),
+    });
+    await Promise.all([refresh(), refreshSchedules()]);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : t("auth.errors.generic");
+    $toast.error(t("admin.workers.schedules.startFailed"), {
+      description: message,
+    });
+  } finally {
+    runningScheduleId.value = null;
+  }
+}
+</script>
+
+<template>
+  <div class="space-y-6">
+    <header
+      class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+    >
+      <div>
+        <h1 class="text-3xl font-semibold">
+          {{ $t("admin.workers.heading") }}
+        </h1>
+        <p class="mt-1 text-muted-foreground">
+          {{ $t("admin.workers.subheading") }}
+        </p>
+      </div>
+      <Button variant="outline" :loading="pending" @click="refresh()">
+        <Icon name="lucide:refresh-cw" class="size-4" />
+        {{ $t("admin.workers.refresh") }}
+      </Button>
+    </header>
+
+    <div
+      class="inline-flex w-fit items-center gap-2 rounded-md border px-3 py-1 text-xs"
+      :class="
+        liveConnected
+          ? 'border-success/40 bg-success/10 text-success'
+          : 'border-warning/40 bg-warning/10 text-warning'
+      "
+    >
+      <span class="size-1.5 rounded-full bg-current" />
+      {{
+        liveConnected
+          ? $t("admin.workers.live.connected")
+          : liveError || $t("admin.workers.live.connecting")
+      }}
+    </div>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>{{ $t("admin.workers.schedules.heading") }}</CardTitle>
+        <CardDescription>{{
+          $t("admin.workers.schedules.description")
+        }}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div
+            v-for="schedule in schedules"
+            :key="schedule.id"
+            class="rounded-md border bg-background p-4"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h3 class="truncate text-sm font-semibold">
+                  {{ $t(`admin.workers.schedules.names.${schedule.id}`) }}
+                </h3>
+                <p class="mt-1 font-mono text-xs text-muted-foreground">
+                  {{ schedule.cronExpression }}
+                </p>
+              </div>
+              <Icon
+                name="lucide:calendar-clock"
+                class="size-4 text-muted-foreground"
+              />
+            </div>
+            <dl class="mt-4 space-y-2 text-xs">
+              <div class="flex justify-between gap-3">
+                <dt class="text-muted-foreground">
+                  {{ $t("admin.workers.schedules.nextRun") }}
+                </dt>
+                <dd class="text-right font-mono">
+                  {{ formatDateTime(schedule.nextRunAt) }}
+                </dd>
+              </div>
+              <div class="flex justify-between gap-3">
+                <dt class="text-muted-foreground">
+                  {{ $t("admin.workers.schedules.task") }}
+                </dt>
+                <dd class="max-w-[180px] truncate text-right font-mono">
+                  {{ schedule.taskName }}
+                </dd>
+              </div>
+            </dl>
+            <Button
+              class="mt-4 w-full"
+              variant="outline"
+              :loading="runningScheduleId === schedule.id"
+              :disabled="schedulesPending || runningScheduleId !== null"
+              @click="triggerSchedule(schedule)"
+            >
+              <Icon name="lucide:play" class="size-4" />
+              {{ $t("admin.workers.schedules.runNow") }}
+            </Button>
+          </div>
+          <div
+            v-if="schedules.length === 0"
+            class="rounded-md border bg-background p-4 text-sm text-muted-foreground"
+          >
+            {{
+              schedulesPending
+                ? $t("common.loading")
+                : $t("admin.workers.schedules.empty")
+            }}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>{{ $t("admin.workers.filters.heading") }}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div class="grid gap-3 sm:grid-cols-4">
+          <div class="space-y-1.5">
+            <Label for="worker-task-filter">{{
+              $t("admin.workers.filters.taskName")
+            }}</Label>
+            <Input
+              id="worker-task-filter"
+              v-model="filters.taskName"
+              placeholder="page-status-check"
+            />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="worker-event-filter">{{
+              $t("admin.workers.filters.eventType")
+            }}</Label>
+            <select
+              id="worker-event-filter"
+              v-model="filters.eventType"
+              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">{{ $t("admin.workers.filters.all") }}</option>
+              <option value="scheduled">scheduled</option>
+              <option value="queued">queued</option>
+              <option value="started">started</option>
+              <option value="completed">completed</option>
+              <option value="failed">failed</option>
+            </select>
+          </div>
+          <div class="space-y-1.5">
+            <Label for="worker-status-filter">{{
+              $t("admin.workers.filters.status")
+            }}</Label>
+            <select
+              id="worker-status-filter"
+              v-model="filters.status"
+              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">{{ $t("admin.workers.filters.all") }}</option>
+              <option value="pending">pending</option>
+              <option value="running">running</option>
+              <option value="success">success</option>
+              <option value="failure">failure</option>
+            </select>
+          </div>
+          <div class="space-y-1.5">
+            <Label for="worker-source-filter">{{
+              $t("admin.workers.filters.source")
+            }}</Label>
+            <select
+              id="worker-source-filter"
+              v-model="filters.source"
+              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">{{ $t("admin.workers.filters.all") }}</option>
+              <option value="cron">cron</option>
+              <option value="queue">queue</option>
+              <option value="admin">admin</option>
+              <option value="api">api</option>
+              <option value="worker">worker</option>
+            </select>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>{{ $t("admin.workers.table.heading") }}</CardTitle>
+        <CardDescription>{{
+          $t("admin.workers.table.description")
+        }}</CardDescription>
+      </CardHeader>
+      <CardContent class="overflow-x-auto">
+        <table class="w-full min-w-[980px] text-sm">
+          <thead>
+            <tr
+              class="border-b text-left text-xs uppercase text-muted-foreground"
+            >
+              <th class="py-2 pr-4 font-medium">
+                {{ $t("admin.workers.cols.time") }}
+              </th>
+              <th class="py-2 pr-4 font-medium">
+                {{ $t("admin.workers.cols.task") }}
+              </th>
+              <th class="py-2 pr-4 font-medium">
+                {{ $t("admin.workers.cols.event") }}
+              </th>
+              <th class="py-2 pr-4 font-medium">
+                {{ $t("admin.workers.cols.status") }}
+              </th>
+              <th class="py-2 pr-4 font-medium">
+                {{ $t("admin.workers.cols.context") }}
+              </th>
+              <th class="py-2 pr-4 font-medium">
+                {{ $t("admin.workers.cols.duration") }}
+              </th>
+              <th class="py-2 font-medium">
+                {{ $t("admin.workers.cols.details") }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            <tr v-for="row in rows" :key="row.id" class="align-top">
+              <td class="py-3 pr-4 whitespace-nowrap font-mono text-xs">
+                {{ formatDateTime(row.createdAt) }}
+              </td>
+              <td class="py-3 pr-4">
+                <div class="font-medium">{{ row.taskName }}</div>
+                <div class="text-xs text-muted-foreground">
+                  {{ row.queueName ?? row.source }}
+                </div>
+              </td>
+              <td class="py-3 pr-4 font-mono text-xs">{{ row.eventType }}</td>
+              <td class="py-3 pr-4">
+                <span
+                  :class="[
+                    'inline-flex rounded-md border px-2 py-0.5 text-xs font-medium',
+                    statusClass(row.status),
+                  ]"
+                >
+                  {{ row.status }}
+                </span>
+              </td>
+              <td class="py-3 pr-4 text-xs text-muted-foreground">
+                <div v-if="row.triggeredBy">trigger: {{ row.triggeredBy }}</div>
+                <div v-if="row.projectId">project: {{ row.projectId }}</div>
+                <div v-if="row.projectGscPropertyId">
+                  property: {{ row.projectGscPropertyId }}
+                </div>
+                <div v-if="row.pageId">page: {{ row.pageId }}</div>
+                <div v-if="row.cronExpression" class="font-mono">
+                  {{ row.cronExpression }}
+                </div>
+                <div v-if="row.jobId" class="max-w-[220px] truncate font-mono">
+                  {{ row.jobId }}
+                </div>
+              </td>
+              <td class="py-3 pr-4 font-mono text-xs">
+                {{ row.durationMs === null ? "—" : `${row.durationMs} ms` }}
+              </td>
+              <td class="py-3">
+                <details
+                  v-if="row.summary || row.errorMessage"
+                  class="max-w-[360px]"
+                >
+                  <summary class="cursor-pointer text-xs text-primary">
+                    {{ $t("admin.workers.table.showDetails") }}
+                  </summary>
+                  <p
+                    v-if="row.errorMessage"
+                    class="mt-2 whitespace-pre-wrap text-xs text-destructive"
+                  >
+                    {{ row.errorMessage }}
+                  </p>
+                  <pre
+                    v-if="row.summary"
+                    class="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-3 text-xs"
+                    >{{ formatSummary(row.summary) }}</pre
+                  >
+                </details>
+                <span v-else class="text-xs text-muted-foreground">—</span>
+              </td>
+            </tr>
+            <tr v-if="rows.length === 0">
+              <td colspan="7" class="py-8 text-center text-muted-foreground">
+                {{ pending ? $t("common.loading") : $t("admin.workers.empty") }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </CardContent>
+      <CardFooter class="flex items-center justify-between">
+        <Button
+          variant="outline"
+          :disabled="page <= 1 || pending"
+          @click="page--"
+        >
+          <Icon name="lucide:chevron-left" class="size-4" />
+          {{ $t("common.previous") }}
+        </Button>
+        <span class="text-sm text-muted-foreground">
+          {{ $t("admin.workers.page", { page }) }}
+        </span>
+        <Button
+          variant="outline"
+          :disabled="!hasNextPage || pending"
+          @click="page++"
+        >
+          {{ $t("common.next") }}
+          <Icon name="lucide:chevron-right" class="size-4" />
+        </Button>
+      </CardFooter>
+    </Card>
+  </div>
+</template>

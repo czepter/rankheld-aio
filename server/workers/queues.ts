@@ -6,6 +6,7 @@ import {
   recordWorkerFailure,
   logWorkerEvent,
 } from "#server/utils/metrics";
+import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
@@ -34,6 +35,44 @@ export const processorConfig = {
 interface JobWithId {
   data: unknown;
   id?: string;
+  attemptsMade?: number;
+}
+
+function readNumericField(value: unknown, key: string) {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const field = record[key];
+  return typeof field === "number" ? field : null;
+}
+
+function readStringField(value: unknown, key: string) {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const field = record[key];
+  return typeof field === "string" ? field : null;
+}
+
+function buildAuditContext(queueName: string, job: JobWithId) {
+  return {
+    source: "queue" as const,
+    taskName: queueName,
+    queueName,
+    jobId: job.id ?? null,
+    triggeredBy: readStringField(job.data, "triggeredBy"),
+    projectId: readNumericField(job.data, "projectId"),
+    projectGscPropertyId: readNumericField(job.data, "projectGscPropertyId"),
+    pageId: readNumericField(job.data, "pageId"),
+    attempts:
+      typeof job.attemptsMade === "number" ? job.attemptsMade + 1 : null,
+  };
+}
+
+function normalizeSummary(result: unknown) {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    return result ?? null;
+  }
+
+  return result;
 }
 
 /**
@@ -45,11 +84,17 @@ function createMetricsWrapper(
 ) {
   return async (job: JobWithId) => {
     const startTime = Date.now();
+    const auditContext = buildAuditContext(queueName, job);
 
     try {
       // Record job start
       await recordWorkerStart(queueName);
       logWorkerEvent(queueName, "start", { jobId: job.id });
+      await recordWorkerTaskEvent({
+        ...auditContext,
+        eventType: "started",
+        status: "running",
+      });
 
       // Execute processor
       const result = await processor(job);
@@ -61,6 +106,13 @@ function createMetricsWrapper(
         jobId: job.id,
         durationMs,
       });
+      await recordWorkerTaskEvent({
+        ...auditContext,
+        eventType: "completed",
+        status: "success",
+        durationMs,
+        summary: normalizeSummary(result),
+      });
 
       return result;
     } catch (error) {
@@ -71,6 +123,13 @@ function createMetricsWrapper(
         jobId: job.id,
         durationMs,
         error: error instanceof Error ? error.message : String(error),
+      });
+      await recordWorkerTaskEvent({
+        ...auditContext,
+        eventType: "failed",
+        status: "failure",
+        durationMs,
+        errorMessage: error instanceof Error ? error.message : String(error),
       });
 
       throw error;

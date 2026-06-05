@@ -6,6 +6,7 @@ describe("enqueueAdminPageStatusChecks", () => {
     const queue = {
       add: vi.fn(async () => undefined),
     };
+    const recordAuditEvent = vi.fn(async () => true);
 
     const result = await enqueueAdminPageStatusChecks(
       [
@@ -13,6 +14,7 @@ describe("enqueueAdminPageStatusChecks", () => {
         { id: 11, projectId: 1 },
       ],
       queue,
+      recordAuditEvent,
     );
 
     expect(result).toEqual({ queuedPages: 2 });
@@ -37,5 +39,28 @@ describe("enqueueAdminPageStatusChecks", () => {
         removeOnComplete: true,
       },
     );
+    expect(recordAuditEvent).toHaveBeenCalledTimes(2);
+    expect(recordAuditEvent).toHaveBeenNthCalledWith(1, {
+      source: "admin",
+      eventType: "queued",
+      taskName: "page-status-check",
+      queueName: "page-status-check",
+      jobId: "page-status-check-10",
+      triggeredBy: "admin",
+      projectId: 1,
+      pageId: 10,
+      status: "pending",
+    });
+    expect(recordAuditEvent).toHaveBeenNthCalledWith(2, {
+      source: "admin",
+      eventType: "queued",
+      taskName: "page-status-check",
+      queueName: "page-status-check",
+      jobId: "page-status-check-11",
+      triggeredBy: "admin",
+      projectId: 1,
+      pageId: 11,
+      status: "pending",
+    });
   });
 });

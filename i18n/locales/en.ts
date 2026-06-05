@@ -173,6 +173,7 @@ export default {
       heading: "Admin",
       dashboard: "Dashboard",
       users: "Users",
+      workers: "Worker logs",
       settings: "Settings",
     },
     dashboard: {
@@ -204,6 +205,62 @@ export default {
       active: "Active",
       empty: "No users match this filter.",
       pageOf: "Page {page} of {totalPages} · {total} total",
+    },
+    workers: {
+      title: "Worker logs",
+      description: "Audit log for cron and worker activity",
+      heading: "Worker logs",
+      subheading:
+        "Auditable history of cron triggers, queued jobs, and worker results.",
+      refresh: "Refresh",
+      empty: "No worker activity found.",
+      page: "Page {page}",
+      live: {
+        connected: "Live updates active",
+        connecting: "Connecting live updates",
+        disconnected: "Live updates disconnected",
+      },
+      schedules: {
+        heading: "Scheduled runs",
+        description:
+          "Next cron executions and manual starts for the same worker paths.",
+        nextRun: "Next run",
+        task: "Task",
+        runNow: "Run now",
+        empty: "No scheduled worker runs configured.",
+        started: "Worker run started",
+        startedDescription: "{queued} jobs queued, {skipped} entries skipped.",
+        startFailed: "Could not start worker run",
+        names: {
+          "daily-page-discovery": "Daily page discovery",
+          "weekly-rendering-detection": "Weekly rendering detection",
+          "monthly-cloud-cwv": "Monthly Cloud CWV",
+          "monthly-t2-derivation": "Monthly T2 derivation",
+        },
+      },
+      filters: {
+        heading: "Filters",
+        taskName: "Task",
+        eventType: "Event",
+        status: "Status",
+        source: "Source",
+        all: "All",
+      },
+      table: {
+        heading: "Activity",
+        description:
+          "Shows persisted audit entries from cron schedules, admin commands, and worker jobs.",
+        showDetails: "Show details",
+      },
+      cols: {
+        time: "Time",
+        task: "Task",
+        event: "Event",
+        status: "Status",
+        context: "Context",
+        duration: "Duration",
+        details: "Details",
+      },
     },
     user: {
       title: "User",
@@ -250,5 +307,10 @@ export default {
         },
       },
     },
+  },
+  common: {
+    loading: "Loading ...",
+    previous: "Previous",
+    next: "Next",
   },
 };

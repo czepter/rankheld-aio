@@ -30,4 +30,19 @@ describe("project performance API query shape", () => {
     expect(source).not.toContain(".select()\n          .from(gscDailyQuery)");
     expect(source).not.toContain(".select()\n          .from(gscDailyPage)");
   });
+
+  it("does not refresh keyword query identities from read API request paths", () => {
+    const apiFiles = [
+      "server/api/projects/[cuid]/overview.get.ts",
+      "server/api/projects/[cuid]/queries.get.ts",
+      "server/api/projects/[cuid]/queries/[query].get.ts",
+      "server/api/projects/[cuid]/pages/[slug].get.ts",
+    ];
+
+    for (const apiFile of apiFiles) {
+      expect(readApiFile(apiFile)).not.toContain(
+        "refreshProjectKeywordQueriesFromGsc",
+      );
+    }
+  });
 });

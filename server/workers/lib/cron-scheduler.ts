@@ -2,6 +2,12 @@ import type { Cron as CronSchedule } from "croner";
 import { Cron } from "croner";
 import { db } from "#server/db";
 import { queues } from "../queues";
+import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+
+const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
+const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
+const MONTHLY_CWV_CRON = "0 3 1 * *";
+const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
 
 /**
  * Schedule a cron job to trigger page discovery for all properties daily at 2 AM UTC
@@ -13,14 +19,24 @@ export async function scheduleDailyPageDiscovery() {
     );
 
     // Schedule for 2 AM UTC every day
-    const cron = new Cron("0 2 * * *", async () => {
+    const cron = new Cron(DAILY_PAGE_DISCOVERY_CRON, async () => {
       console.log("[Cron] Daily page discovery trigger fired");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "scheduled",
+        taskName: "daily-page-discovery",
+        cronExpression: DAILY_PAGE_DISCOVERY_CRON,
+        triggeredBy: "daily-cron",
+        status: "running",
+      });
 
       try {
         // Get all active GSC properties
         const properties = await db.query.projectGscProperties.findMany({
           with: { gscConnection: true },
         });
+        let queued = 0;
+        let skipped = 0;
 
         console.log(
           `[Cron] Triggering page discovery for ${properties.length} properties`,
@@ -32,12 +48,14 @@ export async function scheduleDailyPageDiscovery() {
             console.log(
               `[Cron] Skipping property ${property.id} - no GSC connection`,
             );
+            skipped++;
             continue;
           }
 
           try {
+            const jobId = `page-discovery-cron-${property.id}-${Date.now()}`;
             await queues.pageDiscovery.add(
-              `page-discovery-cron-${property.id}-${Date.now()}`,
+              jobId,
               {
                 projectGscPropertyId: property.id,
                 discoverySources: ["gsc", "sitemap"],
@@ -53,6 +71,18 @@ export async function scheduleDailyPageDiscovery() {
             console.log(
               `[Cron] Queued page discovery for property ${property.id}`,
             );
+            queued++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "queued",
+              taskName: "page-discovery",
+              queueName: "page-discovery",
+              jobId,
+              cronExpression: DAILY_PAGE_DISCOVERY_CRON,
+              triggeredBy: "daily-cron",
+              projectGscPropertyId: property.id,
+              status: "pending",
+            });
           } catch (error) {
             console.error(
               `[Cron] Failed to queue discovery for property ${property.id}:`,
@@ -60,8 +90,26 @@ export async function scheduleDailyPageDiscovery() {
             );
           }
         }
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "completed",
+          taskName: "daily-page-discovery",
+          cronExpression: DAILY_PAGE_DISCOVERY_CRON,
+          triggeredBy: "daily-cron",
+          status: "success",
+          summary: { properties: properties.length, queued, skipped },
+        });
       } catch (error) {
         console.error("[Cron] Error in daily page discovery trigger:", error);
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "failed",
+          taskName: "daily-page-discovery",
+          cronExpression: DAILY_PAGE_DISCOVERY_CRON,
+          triggeredBy: "daily-cron",
+          status: "failure",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
       }
     });
 
@@ -83,12 +131,21 @@ export async function scheduleWeeklyRenderingDetection() {
     );
 
     // Schedule for Sunday at 3 AM UTC
-    const cron = new Cron("0 3 * * 0", async () => {
+    const cron = new Cron(WEEKLY_RENDERING_DETECTION_CRON, async () => {
       console.log("[Cron] Weekly rendering detection trigger fired");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "scheduled",
+        taskName: "weekly-rendering-detection",
+        cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+        triggeredBy: "weekly-cron",
+        status: "running",
+      });
 
       try {
         // Get all projects
         const allProjects = await db.query.projects.findMany();
+        let queued = 0;
 
         console.log(
           `[Cron] Triggering rendering detection for ${allProjects.length} projects`,
@@ -97,8 +154,9 @@ export async function scheduleWeeklyRenderingDetection() {
         // Queue a detection job for each project
         for (const project of allProjects) {
           try {
+            const jobId = `rendering-detect-cron-${project.id}-${Date.now()}`;
             await queues.renderingDetect.add(
-              `rendering-detect-cron-${project.id}-${Date.now()}`,
+              jobId,
               {
                 projectId: project.id,
                 triggeredBy: "weekly-cron",
@@ -113,6 +171,18 @@ export async function scheduleWeeklyRenderingDetection() {
             console.log(
               `[Cron] Queued rendering detection for project ${project.id}`,
             );
+            queued++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "queued",
+              taskName: "rendering-detect",
+              queueName: "rendering-detect",
+              jobId,
+              cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+              triggeredBy: "weekly-cron",
+              projectId: project.id,
+              status: "pending",
+            });
           } catch (error) {
             console.error(
               `[Cron] Failed to queue rendering detection for project ${project.id}:`,
@@ -120,11 +190,29 @@ export async function scheduleWeeklyRenderingDetection() {
             );
           }
         }
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "completed",
+          taskName: "weekly-rendering-detection",
+          cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+          triggeredBy: "weekly-cron",
+          status: "success",
+          summary: { projects: allProjects.length, queued },
+        });
       } catch (error) {
         console.error(
           "[Cron] Error in weekly rendering detection trigger:",
           error,
         );
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "failed",
+          taskName: "weekly-rendering-detection",
+          cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+          triggeredBy: "weekly-cron",
+          status: "failure",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
       }
     });
 
@@ -149,12 +237,21 @@ export async function scheduleMonthlyCloudCwv() {
     );
 
     // Schedule for 1st of month at 3 AM UTC
-    const cron = new Cron("0 3 1 * *", async () => {
+    const cron = new Cron(MONTHLY_CWV_CRON, async () => {
       console.log("[Cron] Monthly Cloud CWV trigger fired");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "scheduled",
+        taskName: "monthly-cloud-cwv",
+        cronExpression: MONTHLY_CWV_CRON,
+        triggeredBy: "monthly-cron",
+        status: "running",
+      });
 
       try {
         // Get all projects
         const allProjects = await db.query.projects.findMany();
+        let queued = 0;
 
         console.log(
           `[Cron] Triggering monthly CWV runs for ${allProjects.length} projects`,
@@ -163,8 +260,9 @@ export async function scheduleMonthlyCloudCwv() {
         // Queue a scheduled CWV job for each project
         for (const project of allProjects) {
           try {
+            const jobId = `cwv-scheduled-cron-${project.id}-${Date.now()}`;
             await queues.cwvScheduled.add(
-              `cwv-scheduled-cron-${project.id}-${Date.now()}`,
+              jobId,
               {
                 projectId: project.id,
                 triggeredBy: "monthly-cron",
@@ -179,6 +277,18 @@ export async function scheduleMonthlyCloudCwv() {
             console.log(
               `[Cron] Queued monthly CWV run for project ${project.id}`,
             );
+            queued++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "queued",
+              taskName: "cwv-scheduled",
+              queueName: "cwv-scheduled",
+              jobId,
+              cronExpression: MONTHLY_CWV_CRON,
+              triggeredBy: "monthly-cron",
+              projectId: project.id,
+              status: "pending",
+            });
           } catch (error) {
             console.error(
               `[Cron] Failed to queue monthly CWV for project ${project.id}:`,
@@ -186,8 +296,26 @@ export async function scheduleMonthlyCloudCwv() {
             );
           }
         }
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "completed",
+          taskName: "monthly-cloud-cwv",
+          cronExpression: MONTHLY_CWV_CRON,
+          triggeredBy: "monthly-cron",
+          status: "success",
+          summary: { projects: allProjects.length, queued },
+        });
       } catch (error) {
         console.error("[Cron] Error in monthly Cloud CWV trigger:", error);
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "failed",
+          taskName: "monthly-cloud-cwv",
+          cronExpression: MONTHLY_CWV_CRON,
+          triggeredBy: "monthly-cron",
+          status: "failure",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
       }
     });
 
@@ -209,12 +337,21 @@ export async function scheduleMonthlyT2Derivation() {
     );
 
     // Schedule for 1st of month at 00:00 UTC (which is the end of the prior month)
-    const cron = new Cron("0 0 1 * *", async () => {
+    const cron = new Cron(MONTHLY_T2_DERIVATION_CRON, async () => {
       console.log("[Cron] Monthly T2 derivation trigger fired");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "scheduled",
+        taskName: "monthly-t2-derivation",
+        cronExpression: MONTHLY_T2_DERIVATION_CRON,
+        triggeredBy: "monthly-cron",
+        status: "running",
+      });
 
       try {
         // Get all projects
         const allProjects = await db.query.projects.findMany();
+        let queued = 0;
 
         console.log(
           `[Cron] Triggering T2 derivation for ${allProjects.length} projects`,
@@ -223,8 +360,9 @@ export async function scheduleMonthlyT2Derivation() {
         // Queue a T2 derivation job for each project
         for (const project of allProjects) {
           try {
+            const jobId = `t2-derive-cron-${project.id}-${Date.now()}`;
             await queues.t2Derive.add(
-              `t2-derive-cron-${project.id}-${Date.now()}`,
+              jobId,
               {
                 projectId: project.id,
                 triggeredBy: "monthly-cron",
@@ -239,6 +377,18 @@ export async function scheduleMonthlyT2Derivation() {
             console.log(
               `[Cron] Queued T2 derivation for project ${project.id}`,
             );
+            queued++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "queued",
+              taskName: "t2-derive",
+              queueName: "t2-derive",
+              jobId,
+              cronExpression: MONTHLY_T2_DERIVATION_CRON,
+              triggeredBy: "monthly-cron",
+              projectId: project.id,
+              status: "pending",
+            });
           } catch (error) {
             console.error(
               `[Cron] Failed to queue T2 derivation for project ${project.id}:`,
@@ -246,8 +396,26 @@ export async function scheduleMonthlyT2Derivation() {
             );
           }
         }
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "completed",
+          taskName: "monthly-t2-derivation",
+          cronExpression: MONTHLY_T2_DERIVATION_CRON,
+          triggeredBy: "monthly-cron",
+          status: "success",
+          summary: { projects: allProjects.length, queued },
+        });
       } catch (error) {
         console.error("[Cron] Error in monthly T2 derivation trigger:", error);
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "failed",
+          taskName: "monthly-t2-derivation",
+          cronExpression: MONTHLY_T2_DERIVATION_CRON,
+          triggeredBy: "monthly-cron",
+          status: "failure",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
       }
     });
 

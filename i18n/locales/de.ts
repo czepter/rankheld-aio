@@ -180,6 +180,7 @@ export default {
       heading: "Admin",
       dashboard: "Übersicht",
       users: "Benutzer",
+      workers: "Worker-Logs",
       settings: "Einstellungen",
     },
     dashboard: {
@@ -211,6 +212,63 @@ export default {
       active: "Aktiv",
       empty: "Keine Benutzer entsprechen diesem Filter.",
       pageOf: "Seite {page} von {totalPages} · {total} gesamt",
+    },
+    workers: {
+      title: "Worker-Logs",
+      description: "Audit-Log für Cron- und Worker-Aktivitäten",
+      heading: "Worker-Logs",
+      subheading:
+        "Auditfähiger Verlauf von Cron-Auslösern, eingereihten Jobs und Worker-Ergebnissen.",
+      refresh: "Aktualisieren",
+      empty: "Keine Worker-Aktivitäten gefunden.",
+      page: "Seite {page}",
+      live: {
+        connected: "Live-Aktualisierung aktiv",
+        connecting: "Live-Aktualisierung wird verbunden",
+        disconnected: "Live-Aktualisierung getrennt",
+      },
+      schedules: {
+        heading: "Geplante Läufe",
+        description:
+          "Nächste Cron-Ausführungen und manuelle Starts für dieselben Worker-Pfade.",
+        nextRun: "Nächster Lauf",
+        task: "Task",
+        runNow: "Jetzt starten",
+        empty: "Keine geplanten Worker-Läufe konfiguriert.",
+        started: "Worker-Lauf gestartet",
+        startedDescription:
+          "{queued} Jobs wurden eingereiht, {skipped} Einträge übersprungen.",
+        startFailed: "Worker-Lauf konnte nicht gestartet werden",
+        names: {
+          "daily-page-discovery": "Tägliche Page Discovery",
+          "weekly-rendering-detection": "Wöchentliche Rendering-Erkennung",
+          "monthly-cloud-cwv": "Monatliche Cloud CWV",
+          "monthly-t2-derivation": "Monatliche T2-Derivation",
+        },
+      },
+      filters: {
+        heading: "Filter",
+        taskName: "Task",
+        eventType: "Ereignis",
+        status: "Status",
+        source: "Quelle",
+        all: "Alle",
+      },
+      table: {
+        heading: "Aktivitäten",
+        description:
+          "Zeigt persistierte Audit-Einträge aus Cron-Schedules, Admin-Kommandos und Worker-Jobs.",
+        showDetails: "Details anzeigen",
+      },
+      cols: {
+        time: "Zeit",
+        task: "Task",
+        event: "Ereignis",
+        status: "Status",
+        context: "Kontext",
+        duration: "Dauer",
+        details: "Details",
+      },
     },
     user: {
       title: "Benutzer",
@@ -259,5 +317,10 @@ export default {
         },
       },
     },
+  },
+  common: {
+    loading: "Lädt ...",
+    previous: "Zurück",
+    next: "Weiter",
   },
 };

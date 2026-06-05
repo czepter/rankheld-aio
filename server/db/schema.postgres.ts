@@ -81,6 +81,55 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
+export const workerTaskEvents = pgTable(
+  "worker_task_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .$defaultFn(() => createId()),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    source: text("source").notNull(),
+    eventType: text("event_type").notNull(),
+    taskName: text("task_name").notNull(),
+    queueName: text("queue_name"),
+    jobId: text("job_id"),
+    cronExpression: text("cron_expression"),
+    triggeredBy: text("triggered_by"),
+    projectId: integer("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    projectGscPropertyId: integer("project_gsc_property_id").references(
+      () => projectGscProperties.id,
+      { onDelete: "set null" },
+    ),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull().default("pending"),
+    durationMs: integer("duration_ms"),
+    attempts: integer("attempts"),
+    summary: jsonb("summary"),
+    errorMessage: text("error_message"),
+  },
+  (table) => ({
+    cuidUnique: uniqueIndex("worker_task_events_cuid_unique").on(table.cuid),
+    createdAtIdx: index("worker_task_events_created_at_idx").on(
+      table.createdAt.desc(),
+    ),
+    taskCreatedAtIdx: index("worker_task_events_task_created_at_idx").on(
+      table.taskName,
+      table.createdAt.desc(),
+    ),
+    statusCreatedAtIdx: index("worker_task_events_status_created_at_idx").on(
+      table.status,
+      table.createdAt.desc(),
+    ),
+  }),
+);
+
 // Projects
 export const projects = pgTable("projects", {
   ...idColumns("projects"),
