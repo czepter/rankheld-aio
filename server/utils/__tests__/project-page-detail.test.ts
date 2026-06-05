@@ -79,6 +79,40 @@ describe("aggregateProjectPageDetail", () => {
     expect(detail.topQuery?.query).toBe("beta");
     expect(detail.lastDate).toBe("2026-04-02");
   });
+
+  it("keeps unassigned query rows out of position coverage buckets", () => {
+    const detail = aggregateProjectPageDetail(
+      [{ date: "2026-04-01", clicks: 42 }],
+      [
+        {
+          date: "2026-04-01",
+          query: "Nicht zugeordnet",
+          clicks: 42,
+          impressions: 200,
+          position: null,
+        },
+      ],
+      "2026-04-01",
+      "2026-03-25",
+    );
+
+    expect(detail.queries).toEqual([
+      {
+        query: "Nicht zugeordnet",
+        clicks: 42,
+        impressions: 200,
+        ctr: 21,
+        position: null,
+        change: null,
+      },
+    ]);
+    expect(detail.coverage).toEqual({
+      queryCount: 1,
+      top1Count: 0,
+      top3Count: 0,
+      top10Count: 0,
+    });
+  });
 });
 
 describe("buildProjectPageStatus", () => {

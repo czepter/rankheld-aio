@@ -13,8 +13,15 @@ import {
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import { aggregateProjectQueryDetail } from "#server/utils/project-query-detail";
-import type { ProjectPageIdentity } from "#server/utils/project-pages";
+import {
+  aggregateProjectQueryDetail,
+  type DailyProjectQueryTrendRow,
+  type HistoricalProjectQueryPageRow,
+} from "#server/utils/project-query-detail";
+import type {
+  DailyProjectPageRow,
+  ProjectPageIdentity,
+} from "#server/utils/project-pages";
 import {
   normalizeProjectKeywordQuery,
 } from "#server/utils/project-keyword-queries";
@@ -131,7 +138,7 @@ export default defineEventHandler(async (event) => {
         : filters.country;
     const trendRows = await db
       .select({
-        date: unassignedKeywordDaily.date,
+        date: sql<string>`${unassignedKeywordDaily.date}`,
         clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`,
       })
       .from(unassignedKeywordDaily)
@@ -142,14 +149,14 @@ export default defineEventHandler(async (event) => {
           eq(unassignedKeywordDaily.country, country),
         ),
       )
-      .groupBy(unassignedKeywordDaily.date)
-      .execute();
+      .groupBy(sql`${unassignedKeywordDaily.date}`)
+      .execute() as DailyProjectQueryTrendRow[];
     const pageRows =
       filters.country === "all"
         ? await db
             .select({
               pageId: sql<number | null>`MAX(${unassignedKeywordPageDaily.pageId})`,
-              pageUrl: unassignedKeywordPageDaily.pageUrl,
+              pageUrl: sql<string>`${unassignedKeywordPageDaily.pageUrl}`,
               clicks: sql<number>`SUM(${unassignedKeywordPageDaily.clicks})`,
               impressions: sql<number>`SUM(${unassignedKeywordPageDaily.impressions})`,
               position: sql<null>`NULL`,
@@ -164,18 +171,18 @@ export default defineEventHandler(async (event) => {
                 gte(unassignedKeywordPageDaily.date, filters.since),
               ),
             )
-            .groupBy(unassignedKeywordPageDaily.pageUrl)
-            .execute()
+            .groupBy(sql`${unassignedKeywordPageDaily.pageUrl}`)
+            .execute() as DailyProjectPageRow[]
         : [];
     const historicalPageRows =
       filters.country === "all"
         ? await db
             .select({
-              date: unassignedKeywordPageDaily.date,
-              pageId: unassignedKeywordPageDaily.pageId,
-              pageUrl: unassignedKeywordPageDaily.pageUrl,
-              clicks: unassignedKeywordPageDaily.clicks,
-              impressions: unassignedKeywordPageDaily.impressions,
+              date: sql<string>`${unassignedKeywordPageDaily.date}`,
+              pageId: sql<number | null>`${unassignedKeywordPageDaily.pageId}`,
+              pageUrl: sql<string>`${unassignedKeywordPageDaily.pageUrl}`,
+              clicks: sql<number>`${unassignedKeywordPageDaily.clicks}`,
+              impressions: sql<number>`${unassignedKeywordPageDaily.impressions}`,
               position: sql<null>`NULL`,
             })
             .from(unassignedKeywordPageDaily)
@@ -188,7 +195,7 @@ export default defineEventHandler(async (event) => {
                 lt(unassignedKeywordPageDaily.date, filters.since),
               ),
             )
-            .execute()
+            .execute() as HistoricalProjectQueryPageRow[]
         : [];
 
     return {

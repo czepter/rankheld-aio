@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   chunkRowsForInsert,
   processGscBackfill,
+  shouldQueueUnassignedKeywordDeriveForBackfill,
   updateJobProgress,
 } from "../gsc-backfill";
 
@@ -48,5 +49,41 @@ describe("processGscBackfill", () => {
     await updateJobProgress(job, 0.42);
 
     expect(job.updateProgress).toHaveBeenCalledWith(0.42);
+  });
+
+  it("queues unassigned keyword derivation only after all required backfill level pairs are complete", () => {
+    expect(
+      shouldQueueUnassignedKeywordDeriveForBackfill({
+        completedLevel: "daily_query",
+        completedLevels: ["daily"],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldQueueUnassignedKeywordDeriveForBackfill({
+        completedLevel: "daily_query_page",
+        completedLevels: [
+          "daily",
+          "daily_query",
+          "daily_country",
+          "daily_query_country",
+          "daily_page",
+        ],
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldQueueUnassignedKeywordDeriveForBackfill({
+        completedLevel: "daily_page_country",
+        completedLevels: [
+          "daily",
+          "daily_query",
+          "daily_country",
+          "daily_query_country",
+          "daily_page",
+          "daily_query_page",
+        ],
+      }),
+    ).toBe(false);
   });
 });

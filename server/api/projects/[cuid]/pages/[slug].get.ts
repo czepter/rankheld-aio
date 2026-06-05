@@ -18,7 +18,10 @@ import {
   aggregateProjectPageDetail,
   buildProjectPageStatus,
 } from "#server/utils/project-page-detail";
-import type { ProjectPageStatusEventRow } from "#server/utils/project-page-detail";
+import type {
+  DailyProjectPageQueryRow,
+  ProjectPageStatusEventRow,
+} from "#server/utils/project-page-detail";
 import {
   resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
@@ -271,10 +274,10 @@ export default defineEventHandler(async (event) => {
     filters.country === "all"
       ? await db
           .select({
-            date: unassignedKeywordPageDaily.date,
+            date: sql<string>`${unassignedKeywordPageDaily.date}`,
             query: sql<string>`${UNASSIGNED_KEYWORD_QUERY}`,
-            clicks: unassignedKeywordPageDaily.clicks,
-            impressions: unassignedKeywordPageDaily.impressions,
+            clicks: sql<number>`${unassignedKeywordPageDaily.clicks}`,
+            impressions: sql<number>`${unassignedKeywordPageDaily.impressions}`,
             position: sql<null>`NULL`,
           })
           .from(unassignedKeywordPageDaily)
@@ -288,7 +291,7 @@ export default defineEventHandler(async (event) => {
               unassignedQueryPagePredicate,
             ),
           )
-          .execute()
+          .execute() as DailyProjectPageQueryRow[]
       : [];
 
   const { recentSince, previousSince } = sevenAndFourteenDayWindows();

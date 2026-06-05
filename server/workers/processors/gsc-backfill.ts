@@ -10,7 +10,7 @@ import {
   projectGscProperties,
   syncJobs,
 } from "#server/db/schema.postgres";
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { GscClient, GscClientError } from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import {
@@ -35,6 +35,32 @@ const GSC_LEVELS = new Set<GscLevel>([
   "daily_page_country",
 ]);
 const POSTGRES_INSERT_PARAMETER_BUDGET = 60_000;
+const UNASSIGNED_BACKFILL_REQUIRED_LEVEL_PAIRS: Array<
+  readonly [GscLevel, GscLevel]
+> = [
+  ["daily", "daily_query"],
+  ["daily_country", "daily_query_country"],
+  ["daily_page", "daily_query_page"],
+];
+const UNASSIGNED_BACKFILL_RELEVANT_LEVELS = new Set<GscLevel>(
+  UNASSIGNED_BACKFILL_REQUIRED_LEVEL_PAIRS.flat(),
+);
+
+export function shouldQueueUnassignedKeywordDeriveForBackfill(args: {
+  completedLevels: Iterable<GscLevel>;
+  completedLevel: GscLevel;
+}) {
+  if (!UNASSIGNED_BACKFILL_RELEVANT_LEVELS.has(args.completedLevel)) {
+    return false;
+  }
+
+  const completedLevels = new Set(args.completedLevels);
+  completedLevels.add(args.completedLevel);
+
+  return UNASSIGNED_BACKFILL_REQUIRED_LEVEL_PAIRS.every(([total, query]) => {
+    return completedLevels.has(total) && completedLevels.has(query);
+  });
+}
 
 export function chunkRowsForInsert<T>(
   rows: T[],
@@ -74,6 +100,48 @@ async function updateBackfillJobStatus(
       )`,
     )
     .execute();
+}
+
+async function loadCompletedUnassignedBackfillLevels(
+  projectGscPropertyId: number,
+) {
+  const relevantKinds = Array.from(UNASSIGNED_BACKFILL_RELEVANT_LEVELS).map(
+    (level) => `gsc-backfill:${level}`,
+  );
+  const latestRows = await db
+    .select({
+      kind: syncJobs.kind,
+      status: syncJobs.status,
+    })
+    .from(syncJobs)
+    .where(
+      and(
+        eq(syncJobs.projectGscPropertyId, projectGscPropertyId),
+        inArray(syncJobs.kind, relevantKinds),
+      ),
+    )
+    .orderBy(desc(syncJobs.id))
+    .execute();
+  const latestStatusByKind = new Map<string, string>();
+
+  for (const row of latestRows) {
+    if (!latestStatusByKind.has(row.kind)) {
+      latestStatusByKind.set(row.kind, row.status);
+    }
+  }
+
+  const completedLevels = new Set<GscLevel>();
+
+  for (const [kind, status] of latestStatusByKind) {
+    if (status !== "completed") continue;
+
+    const level = kind.replace("gsc-backfill:", "") as GscLevel;
+    if (UNASSIGNED_BACKFILL_RELEVANT_LEVELS.has(level)) {
+      completedLevels.add(level);
+    }
+  }
+
+  return completedLevels;
 }
 
 interface GscBackfillJob {
@@ -430,29 +498,6 @@ export async function processGscBackfill(job: GscBackfillJob) {
 
     console.log(`[gscBackfill] Completed ${level}: ${allRows} rows`);
 
-    if (
-      level === "daily_query" ||
-      level === "daily_query_page" ||
-      level === "daily_query_country"
-    ) {
-      await refreshProjectKeywordQueriesForProject(projectId);
-      await queues.unassignedKeywordDerive.add(
-        `unassigned-keyword-derive-backfill-${projectGscPropertyId}-${level}`,
-        {
-          projectId,
-          projectGscPropertyId,
-          startDate: startDateStr,
-          endDate: endDateStr,
-          triggeredBy: `gsc-backfill:${level}`,
-        },
-        {
-          attempts: 3,
-          backoff: { type: "exponential", delay: 2000 },
-          removeOnComplete: true,
-        },
-      );
-    }
-
     // Emit completion event
     const completionEvent = createGscBackfillCompleteEvent(
       pageCount,
@@ -467,6 +512,39 @@ export async function processGscBackfill(job: GscBackfillJob) {
     await publishProjectEvent(projectId, completionEvent, {
       projectGscPropertyId,
     });
+
+    if (
+      level === "daily_query" ||
+      level === "daily_query_page" ||
+      level === "daily_query_country"
+    ) {
+      await refreshProjectKeywordQueriesForProject(projectId);
+    }
+
+    const completedBackfillLevels =
+      await loadCompletedUnassignedBackfillLevels(projectGscPropertyId);
+    if (
+      shouldQueueUnassignedKeywordDeriveForBackfill({
+        completedLevels: completedBackfillLevels,
+        completedLevel: level,
+      })
+    ) {
+      await queues.unassignedKeywordDerive.add(
+        `unassigned-keyword-derive-backfill-${projectGscPropertyId}`,
+        {
+          projectId,
+          projectGscPropertyId,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          triggeredBy: "gsc-backfill",
+        },
+        {
+          attempts: 3,
+          backoff: { type: "exponential", delay: 2000 },
+          removeOnComplete: true,
+        },
+      );
+    }
 
     // Kick off page discovery once page-level data exists after initial backfill.
     if (level === "daily_page") {

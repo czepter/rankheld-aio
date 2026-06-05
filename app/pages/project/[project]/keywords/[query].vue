@@ -5,7 +5,6 @@ import {
   formatInt,
   formatOptionalPosition,
   formatPct,
-  formatPosition,
 } from "~/utils/prototype-format";
 import {
   projectKeywordQueryPath,

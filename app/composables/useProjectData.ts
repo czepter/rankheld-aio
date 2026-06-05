@@ -153,7 +153,9 @@ export function normalizePagesSummary(
   if (summary) return summary;
 
   return {
-    top10Pages: pages.filter((page) => page.position <= 10).length,
+    top10Pages: pages.filter(
+      (page) => typeof page.position === "number" && page.position <= 10,
+    ).length,
     totalDiscoveredPages: pages.length,
     httpStatusDistribution: {
       "2xx": 0,
