@@ -3,20 +3,44 @@ export type ProjectKeywordQueryPathRow = {
   query: string;
 };
 
-const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;
-const FNV_PRIME = 0x100000001b3n;
-const FNV_MASK = 0xffffffffffffffffn;
+const FNV_OFFSET_BASIS_BYTES = [0x25, 0x23, 0x22, 0x84, 0xe4, 0x9c, 0xf2, 0xcb];
+const FNV_PRIME_BYTES = [0xb3, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00];
 
 function fnv1a64(value: string) {
   const bytes = new TextEncoder().encode(value);
-  let hash = FNV_OFFSET_BASIS;
+  let hash = [...FNV_OFFSET_BASIS_BYTES];
 
   for (const byte of bytes) {
-    hash ^= BigInt(byte);
-    hash = (hash * FNV_PRIME) & FNV_MASK;
+    hash[0] ^= byte;
+    hash = multiplyUint64Bytes(hash, FNV_PRIME_BYTES);
   }
 
-  return hash.toString(16).padStart(16, "0");
+  return hash
+    .slice()
+    .reverse()
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function multiplyUint64Bytes(left: number[], right: number[]) {
+  const product = Array.from({ length: 8 }, () => 0);
+
+  for (let leftIndex = 0; leftIndex < 8; leftIndex++) {
+    for (let rightIndex = 0; rightIndex + leftIndex < 8; rightIndex++) {
+      product[leftIndex + rightIndex] += left[leftIndex] * right[rightIndex];
+    }
+  }
+
+  for (let index = 0; index < 8; index++) {
+    const carry = product[index] >> 8;
+    product[index] &= 0xff;
+
+    if (index < 7) {
+      product[index + 1] += carry;
+    }
+  }
+
+  return product;
 }
 
 export function projectKeywordQueryId(projectId: string, query: string) {
