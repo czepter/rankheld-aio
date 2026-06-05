@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import {
+  compareTableCellValues,
+  type TableCellValue,
+} from "~/utils/prototype-data-table-sort";
+
 type Column = {
   key: string;
   label: string;
   align?: "left" | "right" | "center";
 };
 
-type CellValue = string | number;
-type DataRow = Record<string, CellValue>;
+type DataRow = Record<string, TableCellValue>;
 
 const props = withDefaults(
   defineProps<{
@@ -22,16 +26,6 @@ const props = withDefaults(
 
 type SortDirection = "asc" | "desc";
 
-type ParsedSortValue =
-  | {
-      type: "number";
-      value: number;
-    }
-  | {
-      type: "string";
-      value: string;
-    };
-
 type SortState = {
   columnKey: string | null;
   direction: SortDirection;
@@ -45,71 +39,6 @@ const sortState = ref<SortState>({
 const sortDirectionLabel = (direction: SortDirection) =>
   direction === "asc" ? "aufsteigend" : "absteigend";
 
-const parseSortValue = (value: CellValue | undefined): ParsedSortValue => {
-  if (typeof value === "number") {
-    return { type: "number", value };
-  }
-
-  if (value === undefined || value === null) {
-    return { type: "string", value: "" };
-  }
-
-  const normalized = value
-    .trim()
-    .replace(/\s+/g, "")
-    .replace(/%/g, "")
-    .replace(/[↑↓↗↘]/g, "")
-    .replace(/−/g, "-");
-
-  if (normalized.includes(",")) {
-    const germanNumber = normalized.replace(/\./g, "").replace(",", ".");
-    const asNumber = Number(germanNumber);
-
-    if (!Number.isNaN(asNumber)) {
-      return { type: "number", value: asNumber };
-    }
-  } else {
-    const germanNumber = normalized.replace(/\./g, "");
-    const asNumber = Number(germanNumber);
-
-    if (!Number.isNaN(asNumber)) {
-      return { type: "number", value: asNumber };
-    }
-  }
-
-  return { type: "string", value };
-};
-
-const compareValues = (left: CellValue | undefined, right: CellValue | undefined) => {
-  if (left === right) {
-    return 0;
-  }
-
-  if (left === undefined || left === null) {
-    return -1;
-  }
-
-  if (right === undefined || right === null) {
-    return 1;
-  }
-
-  const parsedLeft = parseSortValue(left);
-  const parsedRight = parseSortValue(right);
-
-  if (parsedLeft.type === "number" && parsedRight.type === "number") {
-    return parsedLeft.value - parsedRight.value;
-  }
-
-  return String(parsedLeft.value).localeCompare(
-    String(parsedRight.value),
-    "de-DE",
-    {
-      numeric: true,
-      sensitivity: "base",
-    },
-  );
-};
-
 const sortedRows = computed(() => {
   if (!sortState.value.columnKey) {
     return props.rows;
@@ -120,7 +49,7 @@ const sortedRows = computed(() => {
   rowsWithIndex.sort((left, right) => {
     const leftValue = left.row[sortState.value.columnKey!];
     const rightValue = right.row[sortState.value.columnKey!];
-    const baseOrder = compareValues(leftValue, rightValue);
+    const baseOrder = compareTableCellValues(leftValue, rightValue);
 
     if (baseOrder !== 0) {
       return sortState.value.direction === "asc" ? baseOrder : -baseOrder;
@@ -157,7 +86,7 @@ const alignmentClass = (align: Column["align"] = "left") => {
   return classes[align];
 };
 
-const isUrlLike = (value: CellValue | undefined) =>
+const isUrlLike = (value: TableCellValue | undefined) =>
   typeof value === "string" &&
   /^(https?:\/\/|www\.|[\w.-]+\.[a-z]{2,})(\/|$)/i.test(value);
 
