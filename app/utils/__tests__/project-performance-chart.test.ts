@@ -143,6 +143,18 @@ describe("project performance chart metric selection", () => {
     ]);
   });
 
+  it("uses the measured container width for full-width chart rendering", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    expect(chartUtils.resolvePerformanceChartWidth(1640, 920)).toBe(1640);
+    expect(chartUtils.resolvePerformanceChartWidth(0, 920)).toBe(920);
+    expect(chartUtils.resolvePerformanceChartWidth(Number.NaN, 920)).toBe(920);
+  });
+
   it("does not render a selected metric as a fake zero line when trend values are missing", async () => {
     const modulePath = "../project-performance-chart";
     const chartUtils = await import(modulePath).catch(() => null);

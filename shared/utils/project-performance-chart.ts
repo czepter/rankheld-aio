@@ -167,6 +167,15 @@ export function getPerformanceTrendMetricValue(
   return finiteOrNull(point.clicks);
 }
 
+export function resolvePerformanceChartWidth(
+  measuredWidth: number,
+  fallbackWidth: number,
+) {
+  return Number.isFinite(measuredWidth) && measuredWidth > 0
+    ? Math.round(measuredWidth)
+    : fallbackWidth;
+}
+
 export function buildPerformanceChartPoints(
   values: readonly (number | null)[],
   options: PerformanceChartPointOptions,

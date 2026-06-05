@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useElementSize } from "@vueuse/core";
 import {
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
@@ -7,6 +8,7 @@ import {
   getPerformanceTrendMetricValue,
   normalizePerformanceMetrics,
   PERFORMANCE_CHART_METRICS,
+  resolvePerformanceChartWidth,
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
@@ -31,7 +33,7 @@ const fallbackClicks = [
   211, 204, 218, 209, 224, 216, 231, 222, 238, 229, 244, 236, 251, 242, 258,
   247, 265, 255, 272, 260,
 ];
-const width = 920;
+const fallbackWidth = 920;
 const height = 260;
 const padding = 54;
 const chartTop = 42;
@@ -39,6 +41,11 @@ const chartBottom = height - 30;
 const yTickCount: number = 5;
 const xAxisLabelY = height - 6;
 const xTickCount = 8;
+const chartContainerRef = ref<HTMLElement | null>(null);
+const { width: chartContainerWidth } = useElementSize(chartContainerRef);
+const chartWidth = computed(() =>
+  resolvePerformanceChartWidth(chartContainerWidth.value, fallbackWidth),
+);
 
 const fallbackTrend = computed<PerformanceTrendPoint[]>(() =>
   fallbackClicks.map((clicks, index) => {
@@ -138,7 +145,7 @@ const series = computed(() =>
         inverted,
         values,
         points: buildPerformanceChartPoints(values, {
-          width,
+          width: chartWidth.value,
           padding,
           top: chartTop,
           bottom: chartBottom,
@@ -158,7 +165,7 @@ const xAxisTicks = computed(() => {
     return buildPerformanceChartXAxisTicks(
       buildDateRangeTickTrend(props.dateRange),
       {
-        width,
+        width: chartWidth.value,
         padding,
         maxTicks: xTickCount,
       },
@@ -166,7 +173,7 @@ const xAxisTicks = computed(() => {
   }
 
   const dateTicks = buildPerformanceChartXAxisTicks(chartTrend.value, {
-    width,
+    width: chartWidth.value,
     padding,
     maxTicks: xTickCount,
   });
@@ -175,8 +182,8 @@ const xAxisTicks = computed(() => {
 
   return [
     { label: axisLabels.value[0], x: padding },
-    { label: axisLabels.value[1], x: width / 2 },
-    { label: axisLabels.value[2], x: width - padding },
+    { label: axisLabels.value[1], x: chartWidth.value / 2 },
+    { label: axisLabels.value[2], x: chartWidth.value - padding },
   ].filter((tick) => tick.label);
 });
 
@@ -224,8 +231,6 @@ const hasVisibleSeries = computed(() => series.value.length > 0);
 
 const strokeOpacity = computed(() => (hasSeveralSeries.value ? 0.95 : 1));
 
-const legendStyle = (color: string) => ({ backgroundColor: color });
-
 const axisColor = (index: number) =>
   series.value[index]?.color ?? "currentColor";
 
@@ -237,10 +242,11 @@ const lineStyle = (color: string) => ({
 
 const xTickAnchor = (x: number) => {
   if (x <= padding + 1) return "start";
-  if (x >= width - padding - 1) return "end";
+  if (x >= chartWidth.value - padding - 1) return "end";
   return "middle";
 };
 
+const annotationX = computed(() => Math.max(padding, chartWidth.value * 0.7));
 const annotationVisible = ref(false);
 </script>
 
@@ -264,24 +270,10 @@ const annotationVisible = ref(false);
         </Button>
       </div>
     </div>
-    <div class="px-5 pb-2 pt-5">
-      <div class="mb-2 flex flex-wrap items-center gap-3 text-xs">
-        <span
-          v-for="metric in activeMetricDefinitions"
-          :key="metric.key"
-          class="inline-flex items-center gap-1.5 text-muted-foreground"
-        >
-          <span
-            class="size-2.5 rounded-full"
-            :style="legendStyle(metric.color)"
-            aria-hidden="true"
-          />
-          {{ metric.chartLabel }}
-        </span>
-      </div>
+    <div ref="chartContainerRef" class="px-5 pb-2 pt-5">
       <svg
         class="h-[260px] w-full"
-        :viewBox="`0 0 ${width} ${height}`"
+        :viewBox="`0 0 ${chartWidth} ${height}`"
         role="img"
         aria-label="Trend chart"
       >
@@ -295,7 +287,7 @@ const annotationVisible = ref(false);
         </text>
         <text
           v-if="hasSecondaryAxis"
-          :x="width - padding"
+          :x="chartWidth - padding"
           y="20"
           text-anchor="end"
           class="text-[11px] font-medium"
@@ -306,7 +298,7 @@ const annotationVisible = ref(false);
         <g v-for="(y, index) in yTickPositions" :key="y">
           <line
             :x1="padding"
-            :x2="width - padding"
+            :x2="chartWidth - padding"
             :y1="y"
             :y2="y"
             stroke="currentColor"
@@ -325,7 +317,7 @@ const annotationVisible = ref(false);
           </text>
           <text
             v-if="hasSecondaryAxis && secondaryYAxisTicks[index]"
-            :x="width - padding + 8"
+            :x="chartWidth - padding + 8"
             :y="secondaryYAxisTicks[index]!.y + 4"
             text-anchor="start"
             class="font-mono text-[10px] text-muted-foreground"
@@ -348,7 +340,7 @@ const annotationVisible = ref(false);
         />
         <text
           v-if="!hasVisibleSeries"
-          :x="width / 2"
+          :x="chartWidth / 2"
           :y="chartTop + (chartBottom - chartTop) / 2"
           text-anchor="middle"
           class="text-[12px] text-muted-foreground"
@@ -358,8 +350,8 @@ const annotationVisible = ref(false);
         </text>
         <g v-if="annotationVisible">
           <line
-            x1="650"
-            x2="650"
+            :x1="annotationX"
+            :x2="annotationX"
             :y1="chartTop"
             :y2="chartBottom"
             stroke="currentColor"
@@ -368,7 +360,7 @@ const annotationVisible = ref(false);
             class="text-primary"
           />
           <text
-            x="660"
+            :x="annotationX + 10"
             y="52"
             fill="currentColor"
             class="text-[11px] text-muted-foreground"
