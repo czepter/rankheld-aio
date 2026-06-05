@@ -4,6 +4,7 @@ import { projectPagePath } from "~/utils/project-page-paths";
 import {
   displayUrl,
   formatInt,
+  formatOptionalPosition,
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
@@ -78,7 +79,7 @@ const pageRows = computed(() =>
     clicks: formatInt(p.clicks),
     impressions: formatInt(p.impressions),
     ctr: formatPct(p.ctr),
-    position: formatPosition(p.position),
+    position: formatOptionalPosition(p.position),
     cwv: cwvStatusLabel(cwvStatusForUrl(p.url)),
     trend: formatTrend(p.change ?? 0),
     keywords: "Kontext",

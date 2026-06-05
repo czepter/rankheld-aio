@@ -438,6 +438,77 @@ export const gscDailyPageCountry = pgTable(
   }),
 );
 
+export const unassignedKeywordDaily = pgTable(
+  "unassigned_keyword_daily",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    country: text("country").notNull().default("all"),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position"),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("unassigned_keyword_daily_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.country,
+    ),
+    projectDateIdx: index("unassigned_keyword_daily_project_date_idx").on(
+      table.projectId,
+      table.date.desc(),
+    ),
+  }),
+);
+
+export const unassignedKeywordPageDaily = pgTable(
+  "unassigned_keyword_page_daily",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    projectGscPropertyId: integer("project_gsc_property_id")
+      .notNull()
+      .references(() => projectGscProperties.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    pageUrl: text("page_url").notNull(),
+    pageId: integer("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    ctr: real("ctr").notNull(),
+    position: real("position"),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("unassigned_keyword_page_daily_unique").on(
+      table.projectGscPropertyId,
+      table.date,
+      table.pageUrl,
+    ),
+    projectDateIdx: index("unassigned_keyword_page_daily_project_date_idx").on(
+      table.projectId,
+      table.date.desc(),
+    ),
+    pageDateIdx: index("unassigned_keyword_page_daily_page_date_idx").on(
+      table.pageId,
+      table.date.desc(),
+    ),
+  }),
+);
+
 // Keyword queries normalized from GSC query rows within a project
 export const keywordQueries = pgTable(
   "keyword_queries",
@@ -653,7 +724,7 @@ export const querySnapshots = pgTable(
     clicks: integer("clicks").notNull(),
     impressions: integer("impressions").notNull(),
     ctr: real("ctr").notNull(),
-    position: real("position").notNull(),
+    position: real("position"),
   },
   (table) => ({
     projectDateIdx: index("query_snapshots_project_date_idx").on(

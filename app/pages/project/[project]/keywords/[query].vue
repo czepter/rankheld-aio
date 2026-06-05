@@ -3,6 +3,7 @@ import type { PageRow, QueryRow } from "~/composables/useProjectData";
 import {
   displayUrl,
   formatInt,
+  formatOptionalPosition,
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
@@ -128,7 +129,7 @@ const pageCoverage = computed(() => ({
   bestPosition:
     queryDetail.value.coverage.bestPosition === null
       ? "—"
-      : formatPosition(queryDetail.value.coverage.bestPosition),
+      : formatOptionalPosition(queryDetail.value.coverage.bestPosition),
   top3: formatInt(queryDetail.value.coverage.top3Count),
   top10: formatInt(queryDetail.value.coverage.top10Count),
 }));
@@ -139,7 +140,7 @@ const rankedPageRows = computed(() =>
     clicks: formatInt(pageRow.clicks),
     impressions: formatInt(pageRow.impressions),
     ctr: formatPct(pageRow.ctr),
-    position: formatPosition(pageRow.position),
+    position: formatOptionalPosition(pageRow.position),
     status: "Aktiv",
     to: pagePath(pageRow),
   })),
@@ -151,7 +152,7 @@ const historicalPageRows = computed(() =>
     clicks: formatInt(pageRow.clicks),
     impressions: formatInt(pageRow.impressions),
     ctr: formatPct(pageRow.ctr),
-    position: formatPosition(pageRow.position),
+    position: formatOptionalPosition(pageRow.position),
     lastSeen: formatOptionalDate(pageRow.lastDate),
     to: pagePath(pageRow),
   })),
@@ -186,7 +187,8 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
-const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+const formatTrend = (change: number | null) =>
+  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -260,9 +262,9 @@ function formatOptionalDate(value: string | null) {
           <AppMetricCard label="CTR" :value="formatPct(keyword.ctr)" />
           <AppMetricCard
             label="Position"
-            :value="formatPosition(keyword.position)"
+            :value="formatOptionalPosition(keyword.position)"
             :change="formatTrend(keyword.change)"
-            :tone="keyword.change >= 0 ? 'danger' : 'success'"
+            :tone="(keyword.change ?? 0) >= 0 ? 'danger' : 'success'"
           />
           <AppMetricCard label="Seiten" :value="pageCoverage.pages" />
           <AppMetricCard
@@ -425,7 +427,7 @@ function formatOptionalDate(value: string | null) {
                     {{ queryRow.query }}
                   </span>
                   <span class="shrink-0 font-mono text-muted-foreground">
-                    Pos. {{ formatPosition(queryRow.position) }}
+                    Pos. {{ formatOptionalPosition(queryRow.position) }}
                   </span>
                 </NuxtLink>
                 <p

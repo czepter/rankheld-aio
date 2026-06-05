@@ -7,9 +7,11 @@ import {
   gscDailyPage,
   gscDailyPageCountry,
   gscDailyQueryPage,
+  keywordQueries,
+  unassignedKeywordPageDaily,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
-import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
@@ -23,8 +25,11 @@ import {
 } from "#server/utils/project-pages";
 import {
   normalizeProjectKeywordQuery,
-  refreshProjectKeywordQueriesFromGsc,
 } from "#server/utils/project-keyword-queries";
+import {
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "#server/utils/project-unassigned-keyword";
 
 type ProjectRow = {
   id: number;
@@ -186,10 +191,11 @@ export default defineEventHandler(async (event) => {
     .where(eq(projectGscProperties.projectId, project.id))
     .execute();
   const propertyIds = (propertyRows as PropertyRow[]).map((p) => p.id);
-  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
-    projectId: project.id,
-    propertyIds,
-  });
+  const keywordQueryRows = await db
+    .select()
+    .from(keywordQueries)
+    .where(eq(keywordQueries.projectId, project.id))
+    .execute();
   const keywordQueryByNormalizedQuery = new Map(
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
@@ -218,6 +224,10 @@ export default defineEventHandler(async (event) => {
   const queryPagePredicate = or(
     inArray(gscDailyQueryPage.pageId, equivalentPageIds),
     inArray(gscDailyQueryPage.pageUrl, equivalentPageUrls),
+  )!;
+  const unassignedQueryPagePredicate = or(
+    inArray(unassignedKeywordPageDaily.pageId, equivalentPageIds),
+    inArray(unassignedKeywordPageDaily.pageUrl, equivalentPageUrls),
   )!;
 
   const trendRows =
@@ -257,18 +267,43 @@ export default defineEventHandler(async (event) => {
       ),
     )
     .execute();
+  const unassignedQueryRows =
+    filters.country === "all"
+      ? await db
+          .select({
+            date: unassignedKeywordPageDaily.date,
+            query: sql<string>`${UNASSIGNED_KEYWORD_QUERY}`,
+            clicks: unassignedKeywordPageDaily.clicks,
+            impressions: unassignedKeywordPageDaily.impressions,
+            position: sql<null>`NULL`,
+          })
+          .from(unassignedKeywordPageDaily)
+          .where(
+            and(
+              inArray(
+                unassignedKeywordPageDaily.projectGscPropertyId,
+                propertyIds,
+              ),
+              gte(unassignedKeywordPageDaily.date, filters.since),
+              unassignedQueryPagePredicate,
+            ),
+          )
+          .execute()
+      : [];
 
   const { recentSince, previousSince } = sevenAndFourteenDayWindows();
   const detail = aggregateProjectPageDetail(
     trendRows,
-    queryRows,
+    [...queryRows, ...unassignedQueryRows],
     recentSince,
     previousSince,
   );
   const targetPageById = new Map(pageIdentities.map((page) => [page.id, page]));
   const queries = detail.queries.map((query) => {
     const keywordQuery = keywordQueryByNormalizedQuery.get(
-      normalizeProjectKeywordQuery(query.query),
+      query.query === UNASSIGNED_KEYWORD_QUERY
+        ? UNASSIGNED_KEYWORD_NORMALIZED_QUERY
+        : normalizeProjectKeywordQuery(query.query),
     );
     const targetPage =
       typeof keywordQuery?.targetPageId === "number"

@@ -2,6 +2,7 @@
 import {
   displayUrl,
   formatInt,
+  formatOptionalPosition,
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
@@ -158,7 +159,7 @@ const topQueryRows = computed(() =>
     query: query.query,
     clicks: formatInt(query.clicks),
     ctr: formatPct(query.ctr),
-    position: formatPosition(query.position),
+    position: formatOptionalPosition(query.position),
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -171,7 +172,7 @@ const topPageRows = computed(() =>
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
     ctr: formatPct(page.ctr),
-    position: formatPosition(page.position),
+    position: formatOptionalPosition(page.position),
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -328,7 +329,8 @@ const trendTabClass = (active: boolean) => [
     : "border-transparent text-muted-foreground hover:text-foreground",
 ];
 
-const formatTrend = (change: number) => {
+const formatTrend = (change: number | null) => {
+  if (change === null) return "—";
   if (change > 0) return `↑ +${change}`;
   if (change < 0) return `↓ ${change}`;
   return "0";

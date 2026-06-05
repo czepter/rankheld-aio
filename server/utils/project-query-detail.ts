@@ -99,8 +99,10 @@ export function aggregateProjectQueryDetail(
       return dateComparison === 0 ? b.clicks - a.clicks : dateComparison;
     });
   const bestPage =
-    pages.length > 0
-      ? [...pages].sort((a, b) => a.position - b.position)[0]!
+    pages.some((page) => typeof page.position === "number")
+      ? [...pages]
+          .filter((page) => typeof page.position === "number")
+          .sort((a, b) => a.position! - b.position!)[0]!
       : null;
 
   return {
@@ -110,8 +112,12 @@ export function aggregateProjectQueryDetail(
     coverage: {
       pageCount: pages.length,
       bestPosition: bestPage?.position ?? null,
-      top3Count: pages.filter((page) => page.position <= 3).length,
-      top10Count: pages.filter((page) => page.position <= 10).length,
+      top3Count: pages.filter(
+        (page) => typeof page.position === "number" && page.position <= 3,
+      ).length,
+      top10Count: pages.filter(
+        (page) => typeof page.position === "number" && page.position <= 10,
+      ).length,
     },
     bestPage,
     lastDate: trend.at(-1)?.date ?? null,

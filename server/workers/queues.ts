@@ -20,6 +20,9 @@ export const queues = {
   pageStatusCheck: new Queue("page-status-check", { connection: redis }),
   cwvScheduled: new Queue("cwv-scheduled", { connection: redis }),
   cwvOnDiscovery: new Queue("cwv-on-discovery", { connection: redis }),
+  unassignedKeywordDerive: new Queue("unassigned-keyword-derive", {
+    connection: redis,
+  }),
   t2Derive: new Queue("t2-derive", { connection: redis }),
   cacheWarm: new Queue("cache-warm", { connection: redis }),
 };
@@ -28,6 +31,10 @@ export const processorConfig = {
   gscBackfill: { concurrency: 1, name: "gsc-backfill-processor" },
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
+  unassignedKeywordDerive: {
+    concurrency: 1,
+    name: "unassigned-keyword-derive-processor",
+  },
   t2Derive: { concurrency: 4, name: "t2-derive-processor" },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };

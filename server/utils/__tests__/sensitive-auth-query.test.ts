@@ -16,15 +16,15 @@ describe("stripSensitiveAuthQuery", () => {
     });
   });
 
-  it("returns null if only sensitive keys present", () => {
-    expect(stripSensitiveAuthQuery({ email: "user@example.com" })).toBeNull();
-    expect(stripSensitiveAuthQuery({ password: "secret" })).toBeNull();
+  it("returns an empty query if only sensitive keys present", () => {
+    expect(stripSensitiveAuthQuery({ email: "user@example.com" })).toEqual({});
+    expect(stripSensitiveAuthQuery({ password: "secret" })).toEqual({});
     expect(
       stripSensitiveAuthQuery({
         email: "user@example.com",
         password: "secret",
       }),
-    ).toBeNull();
+    ).toEqual({});
   });
 
   it("returns null if no sensitive keys present", () => {

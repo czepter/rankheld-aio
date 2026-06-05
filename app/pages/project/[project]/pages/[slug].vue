@@ -3,6 +3,7 @@ import type { CwvRow, CwvStatus, QueryRow } from "~/composables/useProjectData";
 import {
   displayUrl,
   formatInt,
+  formatOptionalPosition,
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
@@ -166,7 +167,7 @@ const topQueryRows = computed(() =>
     clicks: formatInt(queryRow.clicks),
     impressions: formatInt(queryRow.impressions),
     ctr: formatPct(queryRow.ctr),
-    position: formatPosition(queryRow.position),
+    position: formatOptionalPosition(queryRow.position),
     trend: formatTrend(queryRow.change),
     to: queryPath(queryRow),
   })),
@@ -251,7 +252,8 @@ const topQuery = computed(() => pageDetail.value.topQuery);
 const trendClass = (change: number) =>
   change >= 0 ? "text-success" : "text-destructive";
 
-const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+const formatTrend = (change: number | null) =>
+  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -451,7 +453,7 @@ const redirectTargets = computed(() => {
           <AppMetricCard label="CTR" :value="formatPct(page.ctr)" />
           <AppMetricCard
             label="Position"
-            :value="formatPosition(page.position)"
+            :value="formatOptionalPosition(page.position)"
           />
           <AppMetricCard label="Queries" :value="queryCoverage.queries" />
           <AppMetricCard label="Top 1" :value="queryCoverage.top1" />

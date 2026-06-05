@@ -28,4 +28,7 @@ export const formatPct = (value: number) =>
 export const formatPosition = (value: number) =>
   germanPositionFormatter.format(value);
 
+export const formatOptionalPosition = (value: number | null | undefined) =>
+  typeof value === "number" ? formatPosition(value) : "—";
+
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, "");

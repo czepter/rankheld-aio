@@ -3,6 +3,7 @@ import {
   gscDaily,
   gscDailyQuery,
   gscDailyPage,
+  unassignedKeywordDaily,
   cwvRuns,
   projectSnapshots,
   querySnapshots,
@@ -14,6 +15,10 @@ import {
 import { and, eq, gte, lte, desc, sql } from "drizzle-orm";
 import { publishProjectEvent } from "#server/utils/events";
 import { queues } from "../queues";
+import {
+  UNASSIGNED_KEYWORD_COUNTRY_ALL,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "#server/utils/project-unassigned-keyword";
 
 interface T2DeriveJob {
   data: {
@@ -216,7 +221,8 @@ async function getTopQueries(
     clicks: number;
     impressions: number;
     ctr: number;
-    position: number;
+    position: number | null;
+    isSynthetic?: boolean;
   }>
 > {
   const thirtyDaysAgo = new Date(beforeDate);
@@ -256,7 +262,47 @@ async function getTopQueries(
     .orderBy((t) => desc(t.clicks))
     .limit(limit);
 
-  return result;
+  const [unassignedRow] = await db
+    .select({
+      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+        Number,
+      ),
+      impressions:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
+          Number,
+        ),
+    })
+    .from(unassignedKeywordDaily)
+    .where(
+      and(
+        sql`${unassignedKeywordDaily.projectGscPropertyId} = ANY(${propertyIds})`,
+        eq(unassignedKeywordDaily.country, UNASSIGNED_KEYWORD_COUNTRY_ALL),
+        gte(unassignedKeywordDaily.date, thirtyDaysAgo),
+        lte(unassignedKeywordDaily.date, beforeDate),
+      ),
+    );
+  const unassignedClicks = unassignedRow?.clicks ?? 0;
+  const unassignedImpressions = unassignedRow?.impressions ?? 0;
+  const unassignedQueries =
+    unassignedClicks > 0 || unassignedImpressions > 0
+      ? [
+          {
+            query: UNASSIGNED_KEYWORD_QUERY,
+            clicks: unassignedClicks,
+            impressions: unassignedImpressions,
+            ctr:
+              unassignedImpressions > 0
+                ? unassignedClicks / unassignedImpressions
+                : 0,
+            position: null,
+            isSynthetic: true,
+          },
+        ]
+      : [];
+
+  return [...result, ...unassignedQueries]
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, limit);
 }
 
 /**
@@ -385,6 +431,32 @@ async function getQueryDailyValues(
       ),
     )
     .orderBy(gscDailyQuery.date);
+
+  return result.map((r) => r.clicks);
+}
+
+async function getUnassignedQueryDailyValues(
+  projectId: number,
+  beforeDate: Date,
+  days: number = 30,
+): Promise<number[]> {
+  const startDate = new Date(beforeDate);
+  startDate.setDate(startDate.getDate() - days);
+
+  const result = await db
+    .select({
+      clicks: unassignedKeywordDaily.clicks,
+    })
+    .from(unassignedKeywordDaily)
+    .where(
+      and(
+        eq(unassignedKeywordDaily.projectId, projectId),
+        eq(unassignedKeywordDaily.country, UNASSIGNED_KEYWORD_COUNTRY_ALL),
+        gte(unassignedKeywordDaily.date, startDate),
+        lte(unassignedKeywordDaily.date, beforeDate),
+      ),
+    )
+    .orderBy(unassignedKeywordDaily.date);
 
   return result.map((r) => r.clicks);
 }
@@ -661,19 +733,15 @@ export async function processT2Derive(job: T2DeriveJob) {
           eq(queryVolatilities.projectId, projectId),
           eq(queryVolatilities.validForDate, beforeDate),
         ),
-      );
+    );
 
     for (const queryData of topQueries) {
-      const positionChanges = await countPositionChanges(
-        projectId,
-        queryData.query,
-        beforeDate,
-      );
-      const dailyValues = await getQueryDailyValues(
-        projectId,
-        queryData.query,
-        beforeDate,
-      );
+      const positionChanges = queryData.isSynthetic
+        ? null
+        : await countPositionChanges(projectId, queryData.query, beforeDate);
+      const dailyValues = queryData.isSynthetic
+        ? await getUnassignedQueryDailyValues(projectId, beforeDate)
+        : await getQueryDailyValues(projectId, queryData.query, beforeDate);
       const volatilityScore = calculateVolatilityScore(dailyValues);
 
       // Calculate variance

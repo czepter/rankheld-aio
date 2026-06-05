@@ -8,6 +8,8 @@ import {
   gscDailyCountry,
   gscDailyQueryCountry,
   gscDailyPageCountry,
+  keywordQueries,
+  unassignedKeywordDaily,
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
@@ -19,8 +21,12 @@ import {
 } from "#server/utils/project-pages";
 import {
   normalizeProjectKeywordQuery,
-  refreshProjectKeywordQueriesFromGsc,
 } from "#server/utils/project-keyword-queries";
+import {
+  UNASSIGNED_KEYWORD_COUNTRY_ALL,
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "#server/utils/project-unassigned-keyword";
 
 type TopQuery = {
   query: string;
@@ -48,6 +54,11 @@ type TopPage = {
 type TrendPoint = {
   date: string;
   clicks: number;
+};
+
+type AggregatedUnassignedKeywordRow = {
+  clicks: unknown;
+  impressions: unknown;
 };
 
 function toNumber(value: unknown): number {
@@ -154,10 +165,11 @@ export default defineEventHandler(async (event) => {
     };
   }
 
-  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
-    projectId: project!.id,
-    propertyIds,
-  });
+  const keywordQueryRows = await db
+    .select()
+    .from(keywordQueries)
+    .where(eq(keywordQueries.projectId, project!.id))
+    .execute();
   const keywordQueryByNormalizedQuery = new Map(
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
@@ -246,6 +258,26 @@ export default defineEventHandler(async (event) => {
           .execute()
   )[0];
   const queryClicks = toNumber(queryTotals?.clicks);
+  const unassignedCountry =
+    filters.country === "all"
+      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+      : filters.country;
+  const [unassignedRow] = (await db
+    .select({
+      clicks: sql`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`,
+      impressions: sql`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`,
+    })
+    .from(unassignedKeywordDaily)
+    .where(
+      and(
+        inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
+        gte(unassignedKeywordDaily.date, filters.since),
+        eq(unassignedKeywordDaily.country, unassignedCountry),
+      ),
+    )
+    .execute()) as AggregatedUnassignedKeywordRow[];
+  const unassignedClicks = toNumber(unassignedRow?.clicks);
+  const unassignedImpressions = toNumber(unassignedRow?.impressions);
 
   const topQueries = (
     filters.country === "all"
@@ -475,47 +507,72 @@ export default defineEventHandler(async (event) => {
     pageIdentities.map((page) => [page.id, page]),
   );
 
+  const mappedTopQueries = topQueries.map((q: TopQuery) => {
+    const keywordQuery = keywordQueryByNormalizedQuery.get(
+      normalizeProjectKeywordQuery(q.query),
+    );
+
+    const id = keywordQuery?.cuid ?? q.query;
+
+    return {
+      id,
+      query: q.query,
+      firstSeenDate: keywordQuery?.firstSeenDate ?? null,
+      lastSeenDate: keywordQuery?.lastSeenDate ?? null,
+      clicks: toNumber(q.clicks),
+      impressions: toNumber(q.impressions),
+      ctr:
+        toNumber(q.impressions) > 0
+          ? Math.round((toNumber(q.clicks) / toNumber(q.impressions)) * 10000) /
+            10000
+          : 0,
+      position: Math.round(toNumber(q.position) * 100) / 100,
+      change: calculatePositionChange(
+        q.recentWeightedPositionTotal,
+        q.recentWeightTotal,
+        q.previousWeightedPositionTotal,
+        q.previousWeightTotal,
+      ),
+    };
+  });
+  const unassignedKeywordQuery = keywordQueryByNormalizedQuery.get(
+    UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  );
+  const mappedUnassignedQuery =
+    unassignedClicks > 0 || unassignedImpressions > 0
+      ? [
+          {
+            id: unassignedKeywordQuery?.cuid ?? UNASSIGNED_KEYWORD_QUERY,
+            query: UNASSIGNED_KEYWORD_QUERY,
+            firstSeenDate: unassignedKeywordQuery?.firstSeenDate ?? null,
+            lastSeenDate: unassignedKeywordQuery?.lastSeenDate ?? null,
+            clicks: unassignedClicks,
+            impressions: unassignedImpressions,
+            ctr:
+              unassignedImpressions > 0
+                ? Math.round((unassignedClicks / unassignedImpressions) * 10000) /
+                  10000
+                : 0,
+            position: null,
+            change: null,
+            isSynthetic: true,
+          },
+        ]
+      : [];
+
   return {
     projectCuid: cuid,
     period: filters.period,
     totalClicks,
     queryClicks,
-    anonymizedQueryClicks: Math.max(0, totalClicks - queryClicks),
+    anonymizedQueryClicks: unassignedClicks,
     totalImpressions,
     avgCtr: Math.round(avgCtr * 10000) / 10000,
     avgPosition: Math.round(avgPosition * 100) / 100,
     trend,
-    topQueries: topQueries.map((q: TopQuery) => {
-      const keywordQuery = keywordQueryByNormalizedQuery.get(
-        normalizeProjectKeywordQuery(q.query),
-      );
-
-      const id =
-        keywordQuery?.cuid ??
-        q.query;
-
-      return {
-        id,
-        query: q.query,
-        firstSeenDate: keywordQuery?.firstSeenDate ?? null,
-        lastSeenDate: keywordQuery?.lastSeenDate ?? null,
-        clicks: toNumber(q.clicks),
-        impressions: toNumber(q.impressions),
-        ctr:
-          toNumber(q.impressions) > 0
-            ? Math.round(
-                (toNumber(q.clicks) / toNumber(q.impressions)) * 10000,
-              ) / 10000
-            : 0,
-        position: Math.round(toNumber(q.position) * 100) / 100,
-        change: calculatePositionChange(
-          q.recentWeightedPositionTotal,
-          q.recentWeightTotal,
-          q.previousWeightedPositionTotal,
-          q.previousWeightTotal,
-        ),
-      };
-    }),
+    topQueries: [...mappedTopQueries, ...mappedUnassignedQuery]
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, 10),
     topPages: topPages
       .map((p: TopPage) => {
         const pageId = toNullableNumber(p.pageId);

@@ -24,6 +24,8 @@ export const {
   account,
   verification,
   workerTaskEvents,
+  unassignedKeywordDaily,
+  unassignedKeywordPageDaily,
   projects,
   projectGscProperties,
   pages,

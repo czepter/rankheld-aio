@@ -436,6 +436,21 @@ export async function processGscBackfill(job: GscBackfillJob) {
       level === "daily_query_country"
     ) {
       await refreshProjectKeywordQueriesForProject(projectId);
+      await queues.unassignedKeywordDerive.add(
+        `unassigned-keyword-derive-backfill-${projectGscPropertyId}-${level}`,
+        {
+          projectId,
+          projectGscPropertyId,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          triggeredBy: `gsc-backfill:${level}`,
+        },
+        {
+          attempts: 3,
+          backoff: { type: "exponential", delay: 2000 },
+          removeOnComplete: true,
+        },
+      );
     }
 
     // Emit completion event

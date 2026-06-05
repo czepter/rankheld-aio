@@ -2,6 +2,7 @@
 import {
   displayUrl,
   formatInt,
+  formatOptionalPosition,
   formatPct,
   formatPosition,
 } from "~/utils/prototype-format";
@@ -118,7 +119,8 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
 const trendClass = (change: number) =>
   change >= 0 ? "text-success" : "text-destructive";
 
-const formatTrend = (change: number) => `${change >= 0 ? "+" : ""}${change}`;
+const formatTrend = (change: number | null) =>
+  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
 
 const clickBarWidth = (clicks: number) =>
   maxVisibleClicks.value > 0
@@ -131,7 +133,7 @@ const queryRows = computed(() =>
     clicks: formatInt(q.clicks),
     impressions: formatInt(q.impressions),
     ctr: formatPct(q.ctr),
-    position: formatPosition(q.position),
+    position: formatOptionalPosition(q.position),
     trend: formatTrend(q.change),
     targetPage: q.targetPage?.url
       ? displayUrl(q.targetPage.url)

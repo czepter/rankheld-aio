@@ -371,13 +371,19 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       },
     });
 
-    // Emit t2:derive job on successful completion
+    // Materialize unassigned keyword rows before T2 derivation.
     console.log(
-      `[gscIncremental] Emitting t2-derive job for property ${projectGscPropertyId}`,
+      `[gscIncremental] Emitting unassigned-keyword-derive job for property ${projectGscPropertyId}`,
     );
-    await queues.t2Derive.add(
-      `t2-derive-${projectGscPropertyId}`,
-      { projectGscPropertyId },
+    await queues.unassignedKeywordDerive.add(
+      `unassigned-keyword-derive-${projectGscPropertyId}`,
+      {
+        projectId,
+        projectGscPropertyId,
+        startDate: startDateStr,
+        endDate: endDateStr,
+        triggeredBy: "gsc-incremental",
+      },
       {
         attempts: 3,
         backoff: { type: "exponential", delay: 2000 },

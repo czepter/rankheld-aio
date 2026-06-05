@@ -33,8 +33,9 @@ export type QueryRow = {
   clicks: number;
   impressions: number;
   ctr: number;
-  position: number;
-  change: number;
+  position: number | null;
+  change: number | null;
+  isSynthetic?: boolean;
 };
 
 export type PageRow = {
@@ -45,7 +46,7 @@ export type PageRow = {
   clicks: number;
   impressions: number;
   ctr: number;
-  position: number;
+  position: number | null;
   change?: number;
 };
 
@@ -104,8 +105,9 @@ type ProjectOverviewData = {
     clicks: number;
     impressions: number;
     ctr: number;
-    position: number;
-    change: number;
+    position: number | null;
+    change: number | null;
+    isSynthetic?: boolean;
   }>;
   topPages: Array<{
     id: string;

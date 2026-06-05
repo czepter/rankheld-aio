@@ -8,7 +8,7 @@ export type DailyProjectPageQueryRow = {
   query: string;
   clicks: number;
   impressions: number;
-  position: number;
+  position: number | null;
 };
 
 export type ProjectPageQueryRow = {
@@ -17,8 +17,8 @@ export type ProjectPageQueryRow = {
   clicks: number;
   impressions: number;
   ctr: number;
-  position: number;
-  change: number;
+  position: number | null;
+  change: number | null;
 };
 
 export type ProjectPageDetail = {
@@ -175,15 +175,17 @@ export function aggregateProjectPageDetail(
 
     bucket.clicks += row.clicks || 0;
     bucket.impressions += row.impressions || 0;
-    bucket.weightedPositionTotal += (row.position || 0) * weight;
-    bucket.weightTotal += weight;
+    if (typeof row.position === "number") {
+      bucket.weightedPositionTotal += row.position * weight;
+      bucket.weightTotal += weight;
 
-    if (row.date >= recentSince) {
-      bucket.recentWeightedPositionTotal += (row.position || 0) * weight;
-      bucket.recentWeightTotal += weight;
-    } else if (row.date >= previousSince) {
-      bucket.previousWeightedPositionTotal += (row.position || 0) * weight;
-      bucket.previousWeightTotal += weight;
+      if (row.date >= recentSince) {
+        bucket.recentWeightedPositionTotal += row.position * weight;
+        bucket.recentWeightTotal += weight;
+      } else if (row.date >= previousSince) {
+        bucket.previousWeightedPositionTotal += row.position * weight;
+        bucket.previousWeightTotal += weight;
+      }
     }
   }
 
@@ -195,7 +197,7 @@ export function aggregateProjectPageDetail(
       const position =
         bucket.weightTotal > 0
           ? bucket.weightedPositionTotal / bucket.weightTotal
-          : 0;
+          : null;
       const recentPosition =
         bucket.recentWeightTotal > 0
           ? bucket.recentWeightedPositionTotal / bucket.recentWeightTotal
@@ -205,9 +207,11 @@ export function aggregateProjectPageDetail(
           ? bucket.previousWeightedPositionTotal / bucket.previousWeightTotal
           : null;
       const change =
-        recentPosition !== null && previousPosition !== null
-          ? previousPosition - recentPosition
-          : 0;
+        position === null
+          ? null
+          : recentPosition !== null && previousPosition !== null
+            ? previousPosition - recentPosition
+            : 0;
 
       return {
         query: bucket.query,
@@ -217,8 +221,8 @@ export function aggregateProjectPageDetail(
           bucket.impressions > 0
             ? Math.round((bucket.clicks / bucket.impressions) * 100 * 100) / 100
             : 0,
-        position: Math.round(position * 100) / 100,
-        change: Math.round(change * 10) / 10,
+        position: position === null ? null : Math.round(position * 100) / 100,
+        change: change === null ? null : Math.round(change * 10) / 10,
       };
     })
     .sort((a, b) => b.clicks - a.clicks);
@@ -228,9 +232,15 @@ export function aggregateProjectPageDetail(
     trend,
     coverage: {
       queryCount: queries.length,
-      top1Count: queries.filter((query) => query.position <= 1).length,
-      top3Count: queries.filter((query) => query.position <= 3).length,
-      top10Count: queries.filter((query) => query.position <= 10).length,
+      top1Count: queries.filter(
+        (query) => typeof query.position === "number" && query.position <= 1,
+      ).length,
+      top3Count: queries.filter(
+        (query) => typeof query.position === "number" && query.position <= 3,
+      ).length,
+      top10Count: queries.filter(
+        (query) => typeof query.position === "number" && query.position <= 10,
+      ).length,
     },
     topQuery: queries[0] ?? null,
     lastDate: trend.at(-1)?.date ?? null,

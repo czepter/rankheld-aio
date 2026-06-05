@@ -9,6 +9,7 @@ import { processRenderingDetection } from "./processors/rendering-detect";
 import { processPageStatusCheck } from "./processors/page-status-check";
 import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
 import { processCwvScheduled } from "./processors/cwv-scheduled";
+import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-derive";
 import { processT2Derive } from "./processors/t2-derive";
 import { processCacheWarm } from "./processors/cache-warm";
 import {
@@ -47,6 +48,10 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("cwv-on-discovery", processCwvOnDiscovery, 4));
 
   queueWorkers.push(createWorker("cwv-scheduled", processCwvScheduled, 4));
+
+  queueWorkers.push(
+    createWorker("unassigned-keyword-derive", processUnassignedKeywordDerive, 1),
+  );
 
   queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
 

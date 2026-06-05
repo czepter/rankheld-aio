@@ -3,7 +3,7 @@ export type DailyProjectPageRow = {
   pageUrl: string;
   clicks: number;
   impressions: number;
-  position: number;
+  position: number | null;
 };
 
 export type ProjectPageIdentity = {
@@ -21,7 +21,7 @@ export type ProjectPageRow = {
   clicks: number;
   impressions: number;
   ctr: number;
-  position: number;
+  position: number | null;
 };
 
 export type ProjectPageHttpStatusDistribution = {
@@ -257,8 +257,10 @@ export function aggregateProjectPages(
 
     bucket.clicks += row.clicks || 0;
     bucket.impressions += row.impressions || 0;
-    bucket.weightedPositionTotal += (row.position || 0) * weight;
-    bucket.weightTotal += weight;
+    if (typeof row.position === "number") {
+      bucket.weightedPositionTotal += row.position * weight;
+      bucket.weightTotal += weight;
+    }
   }
 
   return Array.from(pageMap.values())
@@ -277,7 +279,7 @@ export function aggregateProjectPages(
             ? Math.round(
                 (bucket.weightedPositionTotal / bucket.weightTotal) * 100,
               ) / 100
-            : 0,
+            : null,
       };
 
       return bucket.statusCode !== undefined
@@ -298,7 +300,9 @@ export function summarizeProjectPages(
   }
 
   return {
-    top10Pages: pages.filter((page) => page.position <= 10).length,
+    top10Pages: pages.filter(
+      (page) => typeof page.position === "number" && page.position <= 10,
+    ).length,
     totalDiscoveredPages: pageIdentities.length,
     httpStatusDistribution,
   };

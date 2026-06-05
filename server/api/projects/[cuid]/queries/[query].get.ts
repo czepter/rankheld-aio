@@ -6,16 +6,23 @@ import {
   gscDailyQuery,
   gscDailyQueryCountry,
   gscDailyQueryPage,
+  keywordQueries,
+  unassignedKeywordDaily,
+  unassignedKeywordPageDaily,
 } from "#server/db/schema.postgres";
-import { and, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { aggregateProjectQueryDetail } from "#server/utils/project-query-detail";
 import type { ProjectPageIdentity } from "#server/utils/project-pages";
 import {
   normalizeProjectKeywordQuery,
-  refreshProjectKeywordQueriesFromGsc,
 } from "#server/utils/project-keyword-queries";
+import {
+  UNASSIGNED_KEYWORD_COUNTRY_ALL,
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "#server/utils/project-unassigned-keyword";
 
 type ProjectRow = {
   id: number;
@@ -78,18 +85,130 @@ export default defineEventHandler(async (event) => {
     };
   }
 
-  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
-    projectId: project.id,
-    propertyIds,
-  });
+  const keywordQueryRows = await db
+    .select()
+    .from(keywordQueries)
+    .where(eq(keywordQueries.projectId, project.id))
+    .execute();
   const rawQueryText = decodeRouteParam(keywordQueryId);
+  const unassignedKeywordQuery = keywordQueryRows.find(
+    (row) => row.normalizedQuery === UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  );
   const keywordQuery =
     keywordQueryRows.find((row) => row.cuid === keywordQueryId) ??
+    (rawQueryText === UNASSIGNED_KEYWORD_QUERY
+      ? unassignedKeywordQuery
+      : undefined) ??
     keywordQueryRows.find(
       (row) =>
         row.normalizedQuery === normalizeProjectKeywordQuery(rawQueryText),
     );
-  const queryText = keywordQuery?.query ?? rawQueryText;
+  const isUnassignedKeyword =
+    keywordQuery?.normalizedQuery === UNASSIGNED_KEYWORD_NORMALIZED_QUERY ||
+    rawQueryText === UNASSIGNED_KEYWORD_QUERY;
+  const queryText = isUnassignedKeyword
+    ? UNASSIGNED_KEYWORD_QUERY
+    : keywordQuery?.query ?? rawQueryText;
+
+  const pageIdentityRows = await db
+    .select()
+    .from(projectPages)
+    .where(eq(projectPages.projectId, project.id))
+    .execute();
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      canonicalUrl: page.canonicalUrl,
+    }),
+  );
+
+  if (isUnassignedKeyword) {
+    const country =
+      filters.country === "all"
+        ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+        : filters.country;
+    const trendRows = await db
+      .select({
+        date: unassignedKeywordDaily.date,
+        clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`,
+      })
+      .from(unassignedKeywordDaily)
+      .where(
+        and(
+          inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
+          gte(unassignedKeywordDaily.date, filters.since),
+          eq(unassignedKeywordDaily.country, country),
+        ),
+      )
+      .groupBy(unassignedKeywordDaily.date)
+      .execute();
+    const pageRows =
+      filters.country === "all"
+        ? await db
+            .select({
+              pageId: sql<number | null>`MAX(${unassignedKeywordPageDaily.pageId})`,
+              pageUrl: unassignedKeywordPageDaily.pageUrl,
+              clicks: sql<number>`SUM(${unassignedKeywordPageDaily.clicks})`,
+              impressions: sql<number>`SUM(${unassignedKeywordPageDaily.impressions})`,
+              position: sql<null>`NULL`,
+            })
+            .from(unassignedKeywordPageDaily)
+            .where(
+              and(
+                inArray(
+                  unassignedKeywordPageDaily.projectGscPropertyId,
+                  propertyIds,
+                ),
+                gte(unassignedKeywordPageDaily.date, filters.since),
+              ),
+            )
+            .groupBy(unassignedKeywordPageDaily.pageUrl)
+            .execute()
+        : [];
+    const historicalPageRows =
+      filters.country === "all"
+        ? await db
+            .select({
+              date: unassignedKeywordPageDaily.date,
+              pageId: unassignedKeywordPageDaily.pageId,
+              pageUrl: unassignedKeywordPageDaily.pageUrl,
+              clicks: unassignedKeywordPageDaily.clicks,
+              impressions: unassignedKeywordPageDaily.impressions,
+              position: sql<null>`NULL`,
+            })
+            .from(unassignedKeywordPageDaily)
+            .where(
+              and(
+                inArray(
+                  unassignedKeywordPageDaily.projectGscPropertyId,
+                  propertyIds,
+                ),
+                lt(unassignedKeywordPageDaily.date, filters.since),
+              ),
+            )
+            .execute()
+        : [];
+
+    return {
+      keywordQuery: keywordQuery
+        ? {
+            id: keywordQuery.cuid,
+            firstSeenDate: keywordQuery.firstSeenDate,
+            lastSeenDate: keywordQuery.lastSeenDate,
+            targetPage: null,
+          }
+        : null,
+      query: UNASSIGNED_KEYWORD_QUERY,
+      ...aggregateProjectQueryDetail(
+        trendRows,
+        pageRows,
+        pageIdentities,
+        historicalPageRows,
+      ),
+    };
+  }
 
   const trendRows =
     filters.country === "all"
@@ -141,19 +260,6 @@ export default defineEventHandler(async (event) => {
     )
     .execute();
 
-  const pageIdentityRows = await db
-    .select()
-    .from(projectPages)
-    .where(eq(projectPages.projectId, project.id))
-    .execute();
-  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
-    (page) => ({
-      id: page.id,
-      cuid: page.cuid,
-      url: page.url,
-      canonicalUrl: page.canonicalUrl,
-    }),
-  );
   const targetPage =
     typeof keywordQuery?.targetPageId === "number"
       ? pageIdentities.find((page) => page.id === keywordQuery.targetPageId)

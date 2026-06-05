@@ -7,7 +7,7 @@ export type RelatedProjectQueryRow = {
   } | null;
   clicks: number;
   impressions: number;
-  position: number;
+  position: number | null;
 };
 
 type RelatedProjectQueryOptions = {
@@ -99,7 +99,12 @@ function compareRelatedQueryScores(
   const clicksComparison = b.clicks - a.clicks;
   if (clicksComparison !== 0) return clicksComparison;
 
-  return a.position - b.position;
+  const aPosition =
+    typeof a.position === "number" ? a.position : Number.POSITIVE_INFINITY;
+  const bPosition =
+    typeof b.position === "number" ? b.position : Number.POSITIVE_INFINITY;
+
+  return aPosition - bPosition;
 }
 
 function hasSameTargetPage(

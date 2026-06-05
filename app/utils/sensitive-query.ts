@@ -26,5 +26,5 @@ export function stripSensitiveAuthQuery(
     }
   }
 
-  return Object.keys(sanitized).length > 0 ? sanitized : null;
+  return sanitized;
 }

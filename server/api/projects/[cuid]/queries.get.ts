@@ -5,14 +5,20 @@ import {
   projectGscProperties,
   gscDailyQuery,
   gscDailyQueryCountry,
+  keywordQueries,
+  unassignedKeywordDaily,
 } from "#server/db/schema.postgres";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   normalizeProjectKeywordQuery,
-  refreshProjectKeywordQueriesFromGsc,
 } from "#server/utils/project-keyword-queries";
+import {
+  UNASSIGNED_KEYWORD_COUNTRY_ALL,
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "#server/utils/project-unassigned-keyword";
 
 type AggregatedQueryRow = {
   query: string;
@@ -21,6 +27,13 @@ type AggregatedQueryRow = {
   position: unknown;
   recentPosition: unknown;
   previousPosition: unknown;
+};
+
+type AggregatedUnassignedKeywordRow = {
+  clicks: unknown;
+  impressions: unknown;
+  firstSeenDate: string | null;
+  lastSeenDate: string | null;
 };
 
 type ProjectRow = {
@@ -83,10 +96,11 @@ export default defineEventHandler(async (event) => {
     return { queries: [] };
   }
 
-  const keywordQueryRows = await refreshProjectKeywordQueriesFromGsc({
-    projectId: project.id,
-    propertyIds,
-  });
+  const keywordQueryRows = await db
+    .select()
+    .from(keywordQueries)
+    .where(eq(keywordQueries.projectId, project.id))
+    .execute();
   const keywordQueryByNormalizedQuery = new Map(
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
@@ -178,6 +192,27 @@ export default defineEventHandler(async (event) => {
           .execute()
   ) as AggregatedQueryRow[];
 
+  const unassignedCountry =
+    filters.country === "all"
+      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+      : filters.country;
+  const [unassignedRow] = (await db
+    .select({
+      clicks: sql`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`,
+      impressions: sql`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`,
+      firstSeenDate: sql<string | null>`MIN(${unassignedKeywordDaily.date})`,
+      lastSeenDate: sql<string | null>`MAX(${unassignedKeywordDaily.date})`,
+    })
+    .from(unassignedKeywordDaily)
+    .where(
+      and(
+        inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
+        gte(unassignedKeywordDaily.date, filters.since),
+        eq(unassignedKeywordDaily.country, unassignedCountry),
+      ),
+    )
+    .execute()) as AggregatedUnassignedKeywordRow[];
+
   const queries = queryRows.map((row) => {
     const clicks = toNumber(row.clicks);
     const impressions = toNumber(row.impressions);
@@ -198,7 +233,7 @@ export default defineEventHandler(async (event) => {
         : null;
 
     return {
-      id: keywordQuery?.cuid ?? "",
+      id: keywordQuery?.cuid ?? row.query,
       query: row.query,
       firstSeenDate: keywordQuery?.firstSeenDate ?? null,
       lastSeenDate: keywordQuery?.lastSeenDate ?? null,
@@ -224,5 +259,43 @@ export default defineEventHandler(async (event) => {
     };
   });
 
-  return { queries };
+  const unassignedClicks = toNumber(unassignedRow?.clicks);
+  const unassignedImpressions = toNumber(unassignedRow?.impressions);
+  const unassignedKeywordQuery = keywordQueryByNormalizedQuery.get(
+    UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  );
+  const unassignedQuery =
+    unassignedClicks > 0 || unassignedImpressions > 0
+      ? [
+          {
+            id: unassignedKeywordQuery?.cuid ?? UNASSIGNED_KEYWORD_QUERY,
+            query: UNASSIGNED_KEYWORD_QUERY,
+            firstSeenDate:
+              unassignedKeywordQuery?.firstSeenDate ??
+              unassignedRow?.firstSeenDate ??
+              null,
+            lastSeenDate:
+              unassignedKeywordQuery?.lastSeenDate ??
+              unassignedRow?.lastSeenDate ??
+              null,
+            targetPage: null,
+            clicks: unassignedClicks,
+            impressions: unassignedImpressions,
+            ctr:
+              unassignedImpressions > 0
+                ? Math.round((unassignedClicks / unassignedImpressions) * 10000) /
+                  100
+                : 0,
+            position: null,
+            change: null,
+            isSynthetic: true,
+          },
+        ]
+      : [];
+
+  return {
+    queries: [...queries, ...unassignedQuery]
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, 500),
+  };
 });
