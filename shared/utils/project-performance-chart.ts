@@ -185,6 +185,17 @@ function finiteValues(values: readonly (number | null)[]) {
   );
 }
 
+function chartValueDomain(
+  values: readonly number[],
+  options: { inverted?: boolean } = {},
+) {
+  const baseline = options.inverted ? 1 : 0;
+  return {
+    minValue: Math.min(baseline, ...values),
+    maxValue: Math.max(baseline, ...values),
+  };
+}
+
 function formatAxisNumber(value: number) {
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded)
@@ -244,8 +255,9 @@ export function buildPerformanceChartPoints(
 
   if (availableValues.length === 0) return "";
 
-  const minValue = Math.min(...availableValues);
-  const maxValue = Math.max(...availableValues);
+  const { minValue, maxValue } = chartValueDomain(availableValues, {
+    inverted: options.inverted,
+  });
   const range = maxValue - minValue;
   const isConstant = range === 0;
   const step =
@@ -308,8 +320,9 @@ export function buildPerformanceChartYAxisTicks(
   if (availableValues.length === 0) return [];
 
   const tickCount = Math.max(2, options.tickCount ?? 5);
-  const minValue = Math.min(...availableValues);
-  const maxValue = Math.max(...availableValues);
+  const { minValue, maxValue } = chartValueDomain(availableValues, {
+    inverted: options.inverted,
+  });
   const range = maxValue - minValue;
 
   if (range === 0) {

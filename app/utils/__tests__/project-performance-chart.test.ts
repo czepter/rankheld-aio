@@ -59,7 +59,7 @@ describe("project performance chart metric selection", () => {
     ]);
   });
 
-  it("centers constant trend lines instead of pinning them to the chart bottom", async () => {
+  it("scales constant positive trend lines against the zero baseline", async () => {
     const modulePath = "../project-performance-chart";
     const chartUtils = await import(modulePath).catch(() => null);
 
@@ -73,7 +73,7 @@ describe("project performance chart metric selection", () => {
       bottom: 220,
     });
 
-    expect(points).toBe("30.0,130.0 150.0,130.0 270.0,130.0");
+    expect(points).toBe("30.0,40.0 150.0,40.0 270.0,40.0");
   });
 
   it("inverts position values so better positions are higher in the chart", async () => {
@@ -91,7 +91,7 @@ describe("project performance chart metric selection", () => {
         bottom: 220,
         inverted: true,
       }),
-    ).toBe("30.0,40.0 150.0,130.0 270.0,220.0");
+    ).toBe("30.0,95.9 150.0,157.9 270.0,220.0");
   });
 
   it("builds y-axis tick labels in the visual order of the scale", async () => {
@@ -105,13 +105,59 @@ describe("project performance chart metric selection", () => {
       chartUtils.buildPerformanceChartYAxisTicks([10, 20, 30], {
         tickCount: 3,
       }),
-    ).toEqual(["30", "20", "10"]);
+    ).toEqual(["30", "15", "0"]);
     expect(
       chartUtils.buildPerformanceChartYAxisTicks([10, 20, 30], {
         inverted: true,
         tickCount: 3,
       }),
-    ).toEqual(["10", "20", "30"]);
+    ).toEqual(["1", "15,5", "30"]);
+  });
+
+  it("starts regular y-axis scales at zero", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    expect(
+      chartUtils.buildPerformanceChartYAxisTicks([23, 68.5, 114], {
+        tickCount: 5,
+      }),
+    ).toEqual(["114", "85,5", "57", "28,5", "0"]);
+    expect(
+      chartUtils.buildPerformanceChartPoints([23, 68.5, 114], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toBe("30.0,183.7 150.0,111.8 270.0,40.0");
+  });
+
+  it("starts inverted position y-axis scales at one", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    expect(
+      chartUtils.buildPerformanceChartYAxisTicks([10, 20, 30], {
+        inverted: true,
+        tickCount: 3,
+      }),
+    ).toEqual(["1", "15,5", "30"]);
+    expect(
+      chartUtils.buildPerformanceChartPoints([10, 20, 30], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+        inverted: true,
+      }),
+    ).toBe("30.0,95.9 150.0,157.9 270.0,220.0");
   });
 
   it("builds x-axis ticks from available trend dates", async () => {
