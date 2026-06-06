@@ -112,7 +112,9 @@ const cloneNodeFromDto = (
   return ruleNode;
 };
 
-const cloneLegacyRules = (initial: KeywordGroupDetail): DraftKeywordGroupRuleNode => {
+const cloneLegacyRules = (
+  initial: KeywordGroupDetail,
+): DraftKeywordGroupRuleGroup => {
   if (initial.ruleTree.length > 0) {
     const rootNodes = initial.ruleTree.map((node) => cloneNodeFromDto(node));
     if (rootNodes.length === 1 && rootNodes[0]!.kind === "group") {
@@ -231,7 +233,7 @@ const getNode = (path: number[]): DraftKeywordGroupRuleNode | null => {
   let current: DraftKeywordGroupRuleNode = draft.value;
   for (const index of path) {
     if (current.kind !== "group") return null;
-    const next = current.rules[index];
+    const next: DraftKeywordGroupRuleNode | undefined = current.rules[index];
     if (!next) return null;
     current = next;
   }

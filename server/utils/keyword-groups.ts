@@ -555,6 +555,7 @@ export function buildKeywordGroupSummary(args: {
     id: group.cuid,
     name: group.name,
     ruleCount: countRuleTreeLeaves(toKeywordGroupRuleNodes(group.rules)),
+    rules: toKeywordGroupRuleDtos(group.rules),
     ruleTree,
     matchedQueryCount: matched.length,
     capped,
@@ -568,8 +569,6 @@ export function buildKeywordGroupDetail(args: {
   capped: boolean;
   metricsByQuery: Map<string, KeywordGroupQueryMetricRow>;
 }): KeywordGroupDetail {
-  return {
-    ...buildKeywordGroupSummary(args),
-    rules: toKeywordGroupRuleDtos(args.group.rules),
-  };
+  // KeywordGroupDetail === KeywordGroupSummary (rules + ruleTree are on both).
+  return buildKeywordGroupSummary(args);
 }
