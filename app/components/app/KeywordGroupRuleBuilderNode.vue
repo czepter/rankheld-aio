@@ -169,7 +169,7 @@ const showGroupOperator = computed(() =>
 
     <div
       v-else
-      class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-background p-2"
+      class="flex flex-wrap items-center gap-2"
     >
       <button
         v-if="canDelete"
@@ -181,7 +181,7 @@ const showGroupOperator = computed(() =>
         <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
       </button>
 
-      <div class="inline-flex min-h-8 min-w-0 flex-1 overflow-hidden rounded-sm border border-border bg-background">
+        <div class="inline-flex min-h-8 min-w-0 flex-1 overflow-hidden rounded-sm border border-border bg-background">
         <Select
           :model-value="
             ruleModeValueForNode(node as DraftKeywordGroupRuleLeaf)
