@@ -1,24 +1,46 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { KEYWORD_GROUP_RULE_MODES } from "~~/shared/utils/keyword-group-match";
 import type { KeywordGroupRuleMode } from "~~/shared/utils/keyword-group-match";
+import { Input } from "~/components/ui/input";
 import type {
   DraftKeywordGroupRuleActions,
   DraftKeywordGroupRuleGroup,
   DraftKeywordGroupRuleNode,
+  DraftKeywordGroupRuleLeaf,
 } from "./KeywordGroupRuleBuilderNode.types";
 
 defineOptions({
   name: "KeywordGroupRuleBuilderNode",
 });
 
-const MODE_LABELS: Record<KeywordGroupRuleMode, string> = {
-  contains: "enthält",
-  starts_with: "beginnt mit",
-  ends_with: "endet mit",
-  exact: "exakt",
+type RuleModeOption = {
+  value: string;
+  label: string;
+  mode: KeywordGroupRuleMode;
+  not: boolean;
 };
+
+const RULE_MODE_OPTIONS: RuleModeOption[] = [
+  { value: "contains", mode: "contains", not: false, label: "enthält" },
+  { value: "not:contains", mode: "contains", not: true, label: "nicht enthält" },
+  {
+    value: "starts_with",
+    mode: "starts_with",
+    not: false,
+    label: "beginnt mit",
+  },
+  {
+    value: "not:starts_with",
+    mode: "starts_with",
+    not: true,
+    label: "nicht beginnt mit",
+  },
+  { value: "ends_with", mode: "ends_with", not: false, label: "endet mit" },
+  { value: "not:ends_with", mode: "ends_with", not: true, label: "nicht endet mit" },
+  { value: "exact", mode: "exact", not: false, label: "exakt" },
+  { value: "not:exact", mode: "exact", not: true, label: "nicht exakt" },
+];
 
 const props = defineProps<{
   node: DraftKeywordGroupRuleNode;
@@ -29,6 +51,22 @@ const props = defineProps<{
   canDelete: boolean;
   actions: DraftKeywordGroupRuleActions;
 }>();
+
+const ruleModeValueForNode = (node: DraftKeywordGroupRuleLeaf) =>
+  `${node.not ? "not:" : ""}${node.mode}`;
+
+const setRuleModeWithNot = (
+  path: number[],
+  leaf: DraftKeywordGroupRuleLeaf,
+  nextValue: string | null | undefined,
+) => {
+  const next = RULE_MODE_OPTIONS.find((option) => option.value === nextValue);
+  if (!next) return;
+  props.actions.setRuleMode(path, next.mode);
+  if (leaf.not !== next.not) {
+    props.actions.toggleRuleNot(path);
+  }
+};
 
 const showGroupOperator = computed(() =>
   props.showOperator ?? true,
@@ -143,43 +181,44 @@ const showGroupOperator = computed(() =>
         <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
       </button>
 
-      <label class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border px-2 text-xs">
-        <input
-          type="checkbox"
-          :checked="node.not"
-          class="size-3.5 rounded border-border bg-background text-primary focus:ring-offset-0"
-          @change="actions.toggleRuleNot(path)"
+      <div class="inline-flex min-h-8 min-w-0 flex-1 overflow-hidden rounded-sm border border-border bg-background">
+        <Select
+          :model-value="
+            ruleModeValueForNode(node as DraftKeywordGroupRuleLeaf)
+          "
+          :aria-label="`Regelmodus`"
+          @update:model-value="
+            setRuleModeWithNot(
+              path,
+              node as DraftKeywordGroupRuleLeaf,
+              $event as string,
+            )
+          "
+          size="sm"
+          class="z-10"
+        >
+          <SelectTrigger class="h-8 w-48 border-0 border-r border-border bg-transparent px-2 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="start">
+            <SelectItem
+              v-for="option in RULE_MODE_OPTIONS"
+              :key="option.value"
+              :value="option.value"
+              class="text-sm"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Input
+          class="h-8 min-w-0 flex-1 rounded-none border-0 pl-3 text-sm text-foreground focus-visible:ring-0"
+          :value="node.term"
+          :placeholder="`Begriff, z. B. hochzeitsfotograf`"
+          @update:model-value="actions.setRuleTerm(path, String($event ?? ''))"
         />
-        <span>nicht</span>
-      </label>
-
-      <Select
-        :model-value="node.mode"
-        :aria-label="`Regelmodus`"
-        @update:model-value="actions.setRuleMode(path, $event as KeywordGroupRuleMode)"
-      >
-        <SelectTrigger class="w-48 rounded-sm border border-border bg-background text-xs text-foreground">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="start">
-          <SelectItem
-            v-for="mode in KEYWORD_GROUP_RULE_MODES"
-            :key="mode"
-            :value="mode"
-            class="text-sm"
-          >
-            {{ MODE_LABELS[mode] }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-
-      <input
-        type="text"
-        class="h-8 min-w-0 flex-1 rounded-sm border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-        :value="node.term"
-        :placeholder="`Begriff, z. B. hochzeitsfotograf`"
-        @input="actions.setRuleTerm(path, ($event.target as HTMLInputElement).value)"
-      />
+      </div>
     </div>
   </div>
 </template>
