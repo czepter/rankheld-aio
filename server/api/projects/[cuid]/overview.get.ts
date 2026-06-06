@@ -23,6 +23,7 @@ import {
   type RankingPeriodTotals,
 } from "#server/utils/project-performance-ranking-counts";
 import { auth } from "#server/utils/auth";
+import { mapWithConcurrency } from "#server/utils/concurrency";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
@@ -38,6 +39,11 @@ import {
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
 } from "~~/shared/utils/project-unassigned-keyword";
+
+// Max reach aggregations to run against the GSC hypertables at once. Two stays
+// well under the memory ceiling that produces Postgres "Out of memory" errors
+// on wide date windows while keeping latency low.
+const REACH_QUERY_CONCURRENCY = 2;
 
 type TopQuery = {
   query: string;
@@ -573,6 +579,20 @@ export default defineEventHandler(async (event) => {
     return row;
   };
 
+  // These aggregations scan many TimescaleDB chunks over wide date windows.
+  // Firing all eight at once exhausts Postgres backend memory ("could not open
+  // file: Out of memory") on constrained instances, so cap the in-flight count.
+  const reachTasks: Array<() => Promise<unknown>> = [
+    () => keywordReach(since, endDate),
+    () => keywordReach(comparisonRange.startDate, comparisonRange.endDate),
+    () => pageReach(since, endDate),
+    () => pageReach(comparisonRange.startDate, comparisonRange.endDate),
+    () => newKeywordReach(since, endDate),
+    () => newKeywordReach(comparisonRange.startDate, comparisonRange.endDate),
+    () => newPageReach(since, endDate),
+    () => newPageReach(comparisonRange.startDate, comparisonRange.endDate),
+  ];
+
   const [
     currentKeywordReach,
     previousKeywordReach,
@@ -582,16 +602,18 @@ export default defineEventHandler(async (event) => {
     previousNewKeywordReach,
     currentNewPageReach,
     previousNewPageReach,
-  ] = await Promise.all([
-    keywordReach(since, endDate),
-    keywordReach(comparisonRange.startDate, comparisonRange.endDate),
-    pageReach(since, endDate),
-    pageReach(comparisonRange.startDate, comparisonRange.endDate),
-    newKeywordReach(since, endDate),
-    newKeywordReach(comparisonRange.startDate, comparisonRange.endDate),
-    newPageReach(since, endDate),
-    newPageReach(comparisonRange.startDate, comparisonRange.endDate),
-  ]);
+  ] = (await mapWithConcurrency(reachTasks, REACH_QUERY_CONCURRENCY, (task) =>
+    task(),
+  )) as [
+    Awaited<ReturnType<typeof keywordReach>>,
+    Awaited<ReturnType<typeof keywordReach>>,
+    Awaited<ReturnType<typeof pageReach>>,
+    Awaited<ReturnType<typeof pageReach>>,
+    Awaited<ReturnType<typeof newKeywordReach>>,
+    Awaited<ReturnType<typeof newKeywordReach>>,
+    Awaited<ReturnType<typeof newPageReach>>,
+    Awaited<ReturnType<typeof newPageReach>>,
+  ];
 
   const currentRankingTotals: RankingPeriodTotals = {
     keywordsTop1: currentKeywordReach?.top1,
