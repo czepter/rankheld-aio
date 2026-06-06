@@ -348,6 +348,22 @@ export async function useProjectData(
 
   const filterQuery = computed(() => projectDataQuery(toValue(filters)));
 
+  // Performance data depends on the selected date range / country, so the
+  // useAsyncData cache key MUST include the filter. These keys are shared
+  // across every page that calls useProjectData (overview, queries, pages,
+  // keyword/page details). A filter-independent key let a fetch made for one
+  // range serve stale data to another range, so the chart and KPI cards no
+  // longer matched the date range shown in the menu and route query.
+  const overviewKey = computed(
+    () => `project-data:${projectId}:overview${filterQuery.value}`,
+  );
+  const queriesKey = computed(
+    () => `project-data:${projectId}:queries${filterQuery.value}`,
+  );
+  const pagesKey = computed(
+    () => `project-data:${projectId}:pages${filterQuery.value}`,
+  );
+
   const [
     overviewResult,
     queriesResult,
@@ -356,7 +372,7 @@ export async function useProjectData(
     sitemapsResult,
   ] = await Promise.all([
     useAsyncData(
-      `project-data:${projectId}:overview`,
+      overviewKey,
       () =>
         $fetch<ProjectOverviewData>(
           `/api/projects/${projectId}/overview${filterQuery.value}`,
@@ -365,7 +381,7 @@ export async function useProjectData(
       { default: () => null, watch: [filterQuery] },
     ),
     useAsyncData(
-      `project-data:${projectId}:queries`,
+      queriesKey,
       () =>
         $fetch<{ queries: QueryRow[] }>(
           `/api/projects/${projectId}/queries${filterQuery.value}`,
@@ -374,7 +390,7 @@ export async function useProjectData(
       { default: () => ({ queries: [] }), watch: [filterQuery] },
     ),
     useAsyncData(
-      `project-data:${projectId}:pages`,
+      pagesKey,
       () =>
         $fetch<{ pages: PageRow[]; summary: PagesSummary }>(
           `/api/projects/${projectId}/pages${filterQuery.value}`,

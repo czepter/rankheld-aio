@@ -1,5 +1,6 @@
-import { computed, ref } from "vue";
+import { computed, ref, toValue } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MaybeRefOrGetter } from "vue";
 import type { PageRow, PagesSummary } from "./useProjectData";
 import { normalizePagesSummary, useProjectData } from "./useProjectData";
 
@@ -159,5 +160,99 @@ describe("useProjectData performance summary", () => {
       ctrDelta: "+1,2 pp",
       positionDelta: "-3,4",
     });
+  });
+});
+
+describe("useProjectData cache keys", () => {
+  beforeEach(() => {
+    vi.stubGlobal("computed", computed);
+    vi.stubGlobal("isVisualPrototypeMode", () => false);
+    vi.stubGlobal("useRoute", () => ({ query: {} }));
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      public: { visualPrototypeBypass: false },
+    }));
+    vi.stubGlobal("$fetch", async (url: string) => {
+      if (url === "/api/projects") return { projects: [] };
+      if (url.includes("/overview")) return null;
+      if (url.includes("/queries")) return { queries: [] };
+      if (url.includes("/pages")) return { pages: [], summary: undefined };
+      if (url.includes("/cwv")) return { cwvData: [] };
+      if (url.includes("/sitemaps")) return { sitemaps: [] };
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const collectKeys = async (filters: MaybeRefOrGetter<unknown>) => {
+    const keys: string[] = [];
+    vi.stubGlobal(
+      "useAsyncData",
+      async (key: unknown, handler: () => unknown) => {
+        keys.push(String(toValue(key)));
+        const value = await handler();
+        return { data: ref(value) };
+      },
+    );
+
+    await useProjectData(
+      "project-1",
+      filters as Parameters<typeof useProjectData>[1],
+    );
+
+    return keys;
+  };
+
+  it("scopes filter-dependent cache keys to the active date range", async () => {
+    const threeMonth = {
+      country: "all",
+      startDate: "2026-03-07",
+      endDate: "2026-06-06",
+      compare: "previous",
+    };
+    const sixMonth = { ...threeMonth, startDate: "2025-12-07" };
+
+    const threeMonthKeys = await collectKeys(threeMonth);
+    const sixMonthKeys = await collectKeys(sixMonth);
+
+    const overview3 = threeMonthKeys.find((key) => key.includes(":overview"));
+    const overview6 = sixMonthKeys.find((key) => key.includes(":overview"));
+
+    // Different date ranges must not collide on the same useAsyncData entry,
+    // otherwise the chart shows data fetched for a different selected range
+    // than the menu/route currently reflect.
+    expect(overview3).toBeDefined();
+    expect(overview6).toBeDefined();
+    expect(overview3).not.toBe(overview6);
+
+    for (const resource of ["queries", "pages"]) {
+      const k3 = threeMonthKeys.find((key) => key.includes(`:${resource}`));
+      const k6 = sixMonthKeys.find((key) => key.includes(`:${resource}`));
+      expect(k3).not.toBe(k6);
+    }
+  });
+
+  it("keeps filter-independent resources on stable cache keys", async () => {
+    const threeMonthKeys = await collectKeys({
+      country: "all",
+      startDate: "2026-03-07",
+      endDate: "2026-06-06",
+      compare: "previous",
+    });
+    const sixMonthKeys = await collectKeys({
+      country: "all",
+      startDate: "2025-12-07",
+      endDate: "2026-06-06",
+      compare: "previous",
+    });
+
+    for (const resource of ["cwv", "sitemaps"]) {
+      const k3 = threeMonthKeys.find((key) => key.includes(`:${resource}`));
+      const k6 = sixMonthKeys.find((key) => key.includes(`:${resource}`));
+      expect(k3).toBeDefined();
+      expect(k3).toBe(k6);
+    }
   });
 });
