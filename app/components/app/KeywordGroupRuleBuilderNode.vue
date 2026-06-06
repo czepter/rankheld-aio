@@ -23,7 +23,7 @@ type RuleModeOption = {
 
 const RULE_MODE_OPTIONS: RuleModeOption[] = [
   { value: "contains", mode: "contains", not: false, label: "enthält" },
-  { value: "not:contains", mode: "contains", not: true, label: "nicht enthält" },
+  { value: "not:contains", mode: "contains", not: true, label: "enthält nicht" },
   {
     value: "starts_with",
     mode: "starts_with",
@@ -34,12 +34,12 @@ const RULE_MODE_OPTIONS: RuleModeOption[] = [
     value: "not:starts_with",
     mode: "starts_with",
     not: true,
-    label: "nicht beginnt mit",
+    label: "beginnt nicht mit",
   },
   { value: "ends_with", mode: "ends_with", not: false, label: "endet mit" },
-  { value: "not:ends_with", mode: "ends_with", not: true, label: "nicht endet mit" },
+  { value: "not:ends_with", mode: "ends_with", not: true, label: "endet nicht mit" },
   { value: "exact", mode: "exact", not: false, label: "exakt" },
-  { value: "not:exact", mode: "exact", not: true, label: "nicht exakt" },
+  { value: "not:exact", mode: "exact", not: true, label: "exakt nicht" },
 ];
 
 const props = defineProps<{
