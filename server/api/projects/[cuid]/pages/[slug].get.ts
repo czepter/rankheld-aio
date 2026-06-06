@@ -29,7 +29,7 @@ import {
   resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
 } from "#server/utils/project-pages";
-import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,

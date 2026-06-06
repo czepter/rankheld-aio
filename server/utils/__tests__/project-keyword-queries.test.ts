@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildProjectKeywordQueryMetadata,
-  normalizeProjectKeywordQuery,
 } from "../project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "../../../shared/utils/keyword-query-normalize";
 
 describe("normalizeProjectKeywordQuery", () => {
   it("normalizes whitespace and casing for stable keyword query identity", () => {

@@ -221,6 +221,13 @@ const createGroup = async (payload: {
   }
 };
 
+const onCreate = async (payload: {
+  name: string;
+  rules: KeywordGroupRuleInput[];
+}) => {
+  await createGroup(payload);
+};
+
 function resolveGroupErrorMessage(error: unknown): string {
   const data = (error as { data?: { statusMessage?: string; message?: string } })
     ?.data;
@@ -280,18 +287,26 @@ function resolveGroupErrorMessage(error: unknown): string {
         </template>
 
         <template #actions>
-          <Button :disabled="formOpen" @click="openForm">Neue Gruppe</Button>
+          <Button :disabled="formOpen" @click="openForm">
+            Neue Gruppe
+          </Button>
         </template>
       </AppPrototypeToolbar>
 
-      <AppKeywordGroupForm
+      <div
         v-if="formOpen"
-        :queries="queries"
-        :submitting="submitting"
-        :error-message="formError"
-        @submit="createGroup"
-        @cancel="closeForm"
-      />
+        class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+        @click.self="closeForm"
+      >
+        <AppKeywordGroupForm
+          :queries="queries"
+          :submitting="submitting"
+          :error-message="formError"
+          class="w-full max-w-3xl"
+          @submit="onCreate"
+          @cancel="closeForm"
+        />
+      </div>
 
       <div
         v-if="suggestions.length > 0"

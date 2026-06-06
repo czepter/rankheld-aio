@@ -1,6 +1,51 @@
 import type { KeywordGroupRuleMode } from "../utils/keyword-group-match";
 
-export type { KeywordGroupRuleMode };
+export type KeywordGroupRuleTreeOperator = "and" | "or";
+
+export type KeywordGroupRuleInputLeaf = {
+  /**
+   * Optional `kind` keeps backward compatibility for existing payloads that
+   * only send `{ mode, term }`.
+   */
+  kind?: "rule";
+  mode: KeywordGroupRuleMode;
+  term: string;
+  not?: boolean;
+};
+
+export type KeywordGroupRuleInputGroup = {
+  kind: "group";
+  operator: KeywordGroupRuleTreeOperator;
+  rules: KeywordGroupRuleInput[];
+  not?: boolean;
+};
+
+/**
+ * Tree-aware group input payload used by create/edit forms.
+ */
+export type KeywordGroupRuleInput =
+  | KeywordGroupRuleInputLeaf
+  | KeywordGroupRuleInputGroup;
+
+/** Rule as returned by the API (term is the original text the user typed). */
+export type KeywordGroupRuleDto = {
+  id: string;
+  mode: KeywordGroupRuleMode;
+  term: string;
+  not?: boolean;
+};
+
+export type KeywordGroupRuleGroupDto = {
+  kind: "group";
+  id: string;
+  operator: KeywordGroupRuleTreeOperator;
+  not?: boolean;
+  rules: KeywordGroupRuleNodeDto[];
+};
+
+export type KeywordGroupRuleNodeDto =
+  | (KeywordGroupRuleDto & { kind?: "rule" })
+  | KeywordGroupRuleGroupDto;
 
 /**
  * Daily point for a group's trend chart. Matches the server's
@@ -12,19 +57,6 @@ export type KeywordGroupTrendPoint = {
   clicks: number;
   impressions?: number;
   position?: number;
-};
-
-/** Rule as entered in the create/edit form and sent in request bodies. */
-export type KeywordGroupRuleInput = {
-  mode: KeywordGroupRuleMode;
-  term: string;
-};
-
-/** Rule as returned by the API (term is the original text the user typed). */
-export type KeywordGroupRuleDto = {
-  id: string;
-  mode: KeywordGroupRuleMode;
-  term: string;
 };
 
 /** Per-group row for the groups list (metrics rolled up over member queries). */
@@ -39,11 +71,13 @@ export type KeywordGroupSummary = {
   ctr: number;
   position: number | null;
   change: number | null;
+  /** Flat rules for legacy rendering (e.g. quick displays). */
+  rules: KeywordGroupRuleDto[];
+  /** Full logical structure for exact matching and structured editing. */
+  ruleTree: KeywordGroupRuleNodeDto[];
 };
 
-export type KeywordGroupDetail = KeywordGroupSummary & {
-  rules: KeywordGroupRuleDto[];
-};
+export type KeywordGroupDetail = KeywordGroupSummary;
 
 /** One member query inside the group-detail "Keywords in dieser Gruppe" table. */
 export type KeywordGroupMemberRow = {
@@ -106,7 +140,7 @@ export type KeywordGroupSuggestionDto = {
 // The list includes each group's rules so the inline "group by" toggle on the
 // queries page can resolve the "Ungruppiert" bucket client-side with the shared
 // matcher, while group metrics stay server-exact.
-export type KeywordGroupListResponse = { groups: KeywordGroupDetail[] };
+export type KeywordGroupListResponse = { groups: KeywordGroupSummary[] };
 export type KeywordGroupMutationResponse = { group: KeywordGroupDetail };
 export type KeywordGroupSuggestionsResponse = {
   suggestions: KeywordGroupSuggestionDto[];

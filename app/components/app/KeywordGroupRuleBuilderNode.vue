@@ -48,12 +48,11 @@ const props = defineProps<{
 
         <div class="inline-flex min-h-8 items-center gap-2 rounded-sm border border-border bg-background px-2 text-xs">
           <span class="text-muted-foreground">Gruppenlogik:</span>
-          <Select
-            :model-value="node.operator"
-            size="sm"
-            @update:model-value="
-              actions.setGroupOperator(
-                path,
+        <Select
+          :model-value="node.operator"
+          @update:model-value="
+            actions.setGroupOperator(
+              path,
                 ($event as 'and' | 'or') ?? 'and',
               )
             "
@@ -143,7 +142,6 @@ const props = defineProps<{
       <Select
         :model-value="node.mode"
         :aria-label="`Regelmodus`"
-        size="sm"
         @update:model-value="actions.setRuleMode(path, $event as KeywordGroupRuleMode)"
       >
         <SelectTrigger class="w-48 rounded-sm border border-border bg-background text-xs text-foreground">

@@ -14,10 +14,14 @@ import {
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
-  buildKeywordGroupRule,
-  queryMatchesRules,
+  isKeywordGroupRuleMode,
+  queryMatchesRuleNodes,
+  type KeywordGroupRuleTreeNode,
 } from "~~/shared/utils/keyword-group-match";
-import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
+import type {
+  KeywordGroupListResponse,
+  KeywordGroupRuleNodeDto,
+} from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -185,6 +189,60 @@ const queriesExportPath = computed(
     `/api/projects/${encodeURIComponent(projectId)}/queries?${filterQueryString.value}`,
 );
 
+const toMatcherRuleNode = (
+  node: KeywordGroupRuleNodeDto,
+): KeywordGroupRuleTreeNode | null => {
+  if (node.kind === "group") {
+    const rules = node.rules
+      .map((child) => toMatcherRuleNode(child))
+      .filter((child): child is KeywordGroupRuleTreeNode => child !== null);
+
+    if (rules.length === 0) return null;
+
+    return {
+      kind: "group",
+      operator: node.operator,
+      not: node.not ?? false,
+      rules,
+    };
+  }
+
+  const normalizedTerm = normalizeProjectKeywordQuery(node.term);
+  if (!normalizedTerm || !isKeywordGroupRuleMode(node.mode)) return null;
+
+  return {
+    kind: "rule",
+    mode: node.mode,
+    term: node.term,
+    normalizedTerm,
+    not: node.not ?? false,
+  };
+};
+
+const toGroupMatcherRules = (group: KeywordGroupListResponse["groups"][number]) => {
+  if (group.ruleTree.length > 0) {
+    const nodes = group.ruleTree
+      .map((node) => toMatcherRuleNode(node))
+      .filter((node): node is KeywordGroupRuleTreeNode => node !== null);
+    if (nodes.length > 0) return nodes;
+  }
+
+  return group.rules
+    .map((rule) => {
+      const normalizedTerm = normalizeProjectKeywordQuery(rule.term);
+      if (!normalizedTerm) return null;
+
+      return {
+        kind: "rule",
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm,
+        not: rule.not ?? false,
+      };
+    })
+    .filter((rule): rule is KeywordGroupRuleTreeNode => rule !== null);
+};
+
 // Inline "group by" — collapses the flat query list into the project's keyword
 // groups. Group metrics come from the server (exact); the "Ungruppiert" bucket
 // is computed client-side with the shared matcher over the loaded queries.
@@ -212,7 +270,7 @@ const toggleGroupBy = async () => {
 
 const allMatcherRules = computed(() =>
   groupsData.value.groups.flatMap((group) =>
-    group.rules.map((rule) => buildKeywordGroupRule(rule.mode, rule.term)),
+    toGroupMatcherRules(group),
   ),
 );
 
@@ -242,7 +300,7 @@ const groupedRows = computed(() => {
       ? queries.value
       : queries.value.filter(
           (query) =>
-            !queryMatchesRules(
+            !queryMatchesRuleNodes(
               normalizeProjectKeywordQuery(query.query),
               rules,
             ),

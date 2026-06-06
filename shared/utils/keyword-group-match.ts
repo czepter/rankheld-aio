@@ -2,8 +2,8 @@
  * Pure keyword-group match engine.
  *
  * Defines how a search query becomes a member of a keyword group. A group is a
- * set of rules; a query belongs to the group if it matches ANY rule (OR). The
- * `exact` mode doubles as "manually link this keyword to the group".
+ * tree of rules (AND/OR with optional NOT) in which leaves are string-match
+ * predicates.
  *
  * This module is shared so the SAME predicate runs on the server (resolving
  * group membership for aggregation) and on the client (inline group-by toggle,
@@ -22,7 +22,18 @@ export const KEYWORD_GROUP_RULE_MODES = [
   "exact",
 ] as const;
 
+export const KEYWORD_GROUP_RULE_TREE_OPERATORS = ["and", "or"] as const;
+export const KEYWORD_GROUP_EXPRESSION_MODE = "expr" as const;
+
 export type KeywordGroupRuleMode = (typeof KEYWORD_GROUP_RULE_MODES)[number];
+export type KeywordGroupRuleTreeOperator =
+  (typeof KEYWORD_GROUP_RULE_TREE_OPERATORS)[number];
+
+type StoredKeywordGroupRule = {
+  mode: string;
+  term: string;
+  normalizedTerm: string;
+};
 
 export function isKeywordGroupRuleMode(
   value: unknown,
@@ -33,11 +44,39 @@ export function isKeywordGroupRuleMode(
   );
 }
 
+export function isKeywordGroupRuleTreeOperator(
+  value: unknown,
+): value is KeywordGroupRuleTreeOperator {
+  return (
+    typeof value === "string" &&
+    (KEYWORD_GROUP_RULE_TREE_OPERATORS as readonly string[]).includes(value)
+  );
+}
+
 /** A rule as consumed by the matcher: the term is already normalized. */
 export type KeywordGroupRule = {
   mode: KeywordGroupRuleMode;
   normalizedTerm: string;
 };
+
+export type KeywordGroupRuleTreeLeaf = {
+  kind: "rule";
+  mode: KeywordGroupRuleMode;
+  term: string;
+  normalizedTerm: string;
+  not?: boolean;
+};
+
+export type KeywordGroupRuleTreeGroup = {
+  kind: "group";
+  operator: KeywordGroupRuleTreeOperator;
+  not?: boolean;
+  rules: KeywordGroupRuleTreeNode[];
+};
+
+export type KeywordGroupRuleTreeNode =
+  | KeywordGroupRuleTreeLeaf
+  | KeywordGroupRuleTreeGroup;
 
 /**
  * Upper bound on how many queries a single group resolves to before the result
@@ -52,6 +91,87 @@ export function buildKeywordGroupRule(
   term: string,
 ): KeywordGroupRule {
   return { mode, normalizedTerm: normalizeProjectKeywordQuery(term) };
+}
+
+function parseRuleNode(raw: unknown): KeywordGroupRuleTreeNode | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+
+  const node = raw as Record<string, unknown>;
+  const explicitKind = typeof node.kind === "string" ? node.kind : undefined;
+
+  if (explicitKind === "group") {
+    const operator = node.operator;
+    if (!isKeywordGroupRuleTreeOperator(operator)) return null;
+
+    const rawChildren = Array.isArray(node.rules) ? node.rules : [];
+    const rules = rawChildren
+      .map((rule) => parseRuleNode(rule))
+      .filter((rule): rule is KeywordGroupRuleTreeNode => rule !== null);
+
+    if (rules.length === 0) return null;
+
+    return {
+      kind: "group",
+      operator,
+      not: node.not === true,
+      rules,
+    };
+  }
+
+  const mode = node.mode;
+  if (!isKeywordGroupRuleMode(mode)) return null;
+
+  const normalizedTerm =
+    typeof node.normalizedTerm === "string"
+      ? node.normalizedTerm
+      : typeof node.term === "string"
+        ? normalizeProjectKeywordQuery(node.term)
+        : "";
+  if (!normalizedTerm) return null;
+
+  return {
+    kind: "rule",
+    mode,
+    term: typeof node.term === "string" ? node.term : normalizedTerm,
+    normalizedTerm,
+    not: node.not === true,
+  };
+}
+
+function parseExpressionTerm(term: string): KeywordGroupRuleTreeNode[] {
+  try {
+    const parsed = JSON.parse(term);
+    const node = parseRuleNode(parsed);
+    return node ? [node] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Convert stored DB rows into matcher nodes. */
+export function toKeywordGroupRuleNodes(
+  rows: readonly StoredKeywordGroupRule[],
+): KeywordGroupRuleTreeNode[] {
+  const nodes: KeywordGroupRuleTreeNode[] = [];
+
+  for (const row of rows) {
+    if (isKeywordGroupRuleMode(row.mode)) {
+      if (!row.normalizedTerm) continue;
+      nodes.push({
+        kind: "rule",
+        mode: row.mode,
+        term: row.term,
+        normalizedTerm: row.normalizedTerm,
+      });
+      continue;
+    }
+
+    if (row.mode !== KEYWORD_GROUP_EXPRESSION_MODE) continue;
+
+    nodes.push(...parseExpressionTerm(row.term));
+  }
+
+  return nodes;
 }
 
 /** True if a single (pre-normalized) query satisfies a single rule. */
@@ -77,7 +197,44 @@ export function queryMatchesRule(
   }
 }
 
-/** True if a query satisfies ANY rule (OR membership). No rules → no match. */
+function applyNot(negate: boolean, value: boolean): boolean {
+  return negate ? !value : value;
+}
+
+/** True if a rule-tree node matches a normalized query. */
+export function queryMatchesRuleNode(
+  normalizedQuery: string,
+  node: KeywordGroupRuleTreeNode,
+): boolean {
+  if (node.kind === "rule") {
+    return applyNot(node.not ?? false, queryMatchesRule(normalizedQuery, node));
+  }
+
+  if (node.rules.length === 0) return false;
+
+  const matches =
+    node.operator === "and"
+      ? node.rules.every((child) => queryMatchesRuleNode(normalizedQuery, child))
+      : node.rules.some((child) => queryMatchesRuleNode(normalizedQuery, child));
+
+  return applyNot(node.not ?? false, matches);
+}
+
+/** True if any top-level rule-tree node matches a normalized query. */
+export function queryMatchesRuleNodes(
+  normalizedQuery: string,
+  nodes: readonly KeywordGroupRuleTreeNode[],
+): boolean {
+  for (const node of nodes) {
+    if (queryMatchesRuleNode(normalizedQuery, node)) return true;
+  }
+  return false;
+}
+
+/**
+ * Backward-compatible helper for legacy callers: a query satisfies ANY leaf rule
+ * (OR membership). No rules → no match.
+ */
 export function queryMatchesRules(
   normalizedQuery: string,
   rules: readonly KeywordGroupRule[],
@@ -86,6 +243,40 @@ export function queryMatchesRules(
     if (queryMatchesRule(normalizedQuery, rule)) return true;
   }
   return false;
+}
+
+/** Count leaf rules (for totals) in a rule tree. */
+function countTreeLeafMatches(node: KeywordGroupRuleTreeNode): number {
+  if (node.kind === "rule") return 1;
+  return node.rules.reduce((sum, child) => sum + countTreeLeafMatches(child), 0);
+}
+
+export function countRuleTreeLeaves(
+  nodes: readonly KeywordGroupRuleTreeNode[],
+): number {
+  return nodes.reduce((sum, node) => sum + countTreeLeafMatches(node), 0);
+}
+
+function flattenTreeToMatcherRules(
+  nodes: readonly KeywordGroupRuleTreeNode[],
+): KeywordGroupRule[] {
+  const result: KeywordGroupRule[] = [];
+
+  for (const node of nodes) {
+    if (node.kind === "rule") {
+      result.push({ mode: node.mode, normalizedTerm: node.normalizedTerm });
+      continue;
+    }
+    result.push(...flattenTreeToMatcherRules(node.rules));
+  }
+
+  return result;
+}
+
+export function flattenRuleTreeToLeafRules(
+  nodes: readonly KeywordGroupRuleTreeNode[],
+): KeywordGroupRule[] {
+  return flattenTreeToMatcherRules(nodes);
 }
 
 /**
@@ -103,6 +294,29 @@ export function filterQueriesByRules<T extends { normalizedQuery: string }>(
 
   for (const query of queries) {
     if (!queryMatchesRules(query.normalizedQuery, rules)) continue;
+    if (matched.length >= cap) {
+      return { matched, capped: true };
+    }
+    matched.push(query);
+  }
+
+  return { matched, capped: false };
+}
+
+/**
+ * Filter a list of normalized queries down to the ones matching a tree
+ * expression.
+ */
+export function filterQueriesByRuleNodes<T extends { normalizedQuery: string }>(
+  queries: readonly T[],
+  nodes: readonly KeywordGroupRuleTreeNode[],
+  cap: number = KEYWORD_GROUP_MATCH_CAP,
+): { matched: T[]; capped: boolean } {
+  const matched: T[] = [];
+  if (nodes.length === 0) return { matched, capped: false };
+
+  for (const query of queries) {
+    if (!queryMatchesRuleNodes(query.normalizedQuery, nodes)) continue;
     if (matched.length >= cap) {
       return { matched, capped: true };
     }

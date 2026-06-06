@@ -409,7 +409,6 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             }}</Label>
             <Select
               v-model="filters.eventType"
-              size="sm"
             >
               <SelectTrigger
                 id="worker-event-filter"
@@ -433,7 +432,6 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             }}</Label>
             <Select
               v-model="filters.status"
-              size="sm"
             >
               <SelectTrigger
                 id="worker-status-filter"
@@ -456,7 +454,6 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             }}</Label>
             <Select
               v-model="filters.source"
-              size="sm"
             >
               <SelectTrigger
                 id="worker-source-filter"

@@ -11,7 +11,7 @@ import {
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,

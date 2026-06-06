@@ -33,7 +33,7 @@ import {
   aggregateProjectPagePerformanceRows,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
-import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
@@ -44,6 +44,7 @@ import {
 // well under the memory ceiling that produces Postgres "Out of memory" errors
 // on wide date windows while keeping latency low.
 const REACH_QUERY_CONCURRENCY = 2;
+const DAILY_METRIC_QUERY_CHUNK_DAYS = 31;
 
 type TopQuery = {
   query: string;
@@ -90,9 +91,20 @@ type AggregatedUnassignedKeywordRow = {
 };
 
 type DailyPerformanceRow = {
+  date?: string | Date;
   clicks?: number | null;
   impressions?: number | null;
   position?: number | null;
+  positionSum?: number | null;
+  positionSampleCount?: number | null;
+};
+
+type RawDailyPerformanceAggregateRow = {
+  date: string | Date;
+  clicks: unknown;
+  impressions: unknown;
+  positionSum: unknown;
+  positionCount: unknown;
 };
 
 function toNumber(value: unknown): number {
@@ -162,10 +174,14 @@ function aggregateDailyPerformanceRows(rows: readonly DailyPerformanceRow[]) {
     0,
   );
   const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
+  const totalPositionSampleCount = rows.reduce(
+    (sum: number, row) => sum + toNumber(row.positionSampleCount),
+    0,
+  );
   const avgPosition =
-    rows.length > 0
-      ? rows.reduce((sum: number, row) => sum + (row.position || 0), 0) /
-        rows.length
+    totalPositionSampleCount > 0
+      ? rows.reduce((sum: number, row) => sum + toNumber(row.positionSum), 0) /
+        totalPositionSampleCount
       : 0;
 
   return {
@@ -174,6 +190,62 @@ function aggregateDailyPerformanceRows(rows: readonly DailyPerformanceRow[]) {
     avgCtr,
     avgPosition,
   };
+}
+
+function normalizeDailyAggregateRows(
+  rows: readonly RawDailyPerformanceAggregateRow[],
+): DailyPerformanceRow[] {
+  return rows.map((row) => ({
+    date: String(row.date),
+    clicks: toNumber(row.clicks),
+    impressions: toNumber(row.impressions),
+    positionSum: toNumber(row.positionSum),
+    positionSampleCount: toNumber(row.positionCount),
+    position: (() => {
+      const totalWeight = toNumber(row.positionCount);
+      if (!totalWeight) return null;
+      return toNumber(row.positionSum) / totalWeight;
+    })(),
+  }));
+}
+
+function isPostgresOutOfMemoryError(error: unknown): boolean {
+  if (!error) return false;
+  const anyError = error as {
+    code?: string;
+    message?: string;
+  };
+  return (
+    anyError.code === "53200" ||
+    typeof anyError.message === "string" &&
+      anyError.message.includes("Out of memory")
+  );
+}
+
+function addIsoDays(dateIso: string, days: number): string {
+  const date = new Date(`${dateIso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function splitDateRangeIntoChunks(
+  startDate: string,
+  endDate: string,
+  chunkDays: number,
+): Array<{ start: string; end: string }> {
+  if (!startDate || !endDate) return [{ start: startDate, end: endDate }];
+  if (chunkDays <= 0) return [{ start: startDate, end: endDate }];
+
+  const ranges: Array<{ start: string; end: string }> = [];
+  let currentStart = startDate;
+  while (currentStart <= endDate) {
+    const candidateEnd = addIsoDays(currentStart, chunkDays - 1);
+    const rangeEnd = candidateEnd <= endDate ? candidateEnd : endDate;
+    ranges.push({ start: currentStart, end: rangeEnd });
+    if (rangeEnd === endDate) break;
+    currentStart = addIsoDays(rangeEnd, 1);
+  }
+  return ranges;
 }
 
 export default defineEventHandler(async (event) => {
@@ -255,59 +327,91 @@ export default defineEventHandler(async (event) => {
   const endDate = filters.endDate;
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
-  const dailyRows =
-    filters.country === "all"
-      ? await db
-          .select()
-          .from(gscDaily)
-          .where(
-            and(
-              inArray(gscDaily.projectGscPropertyId, propertyIds),
-              gte(gscDaily.date, since),
-              lte(gscDaily.date, endDate),
-            ),
-          )
-          .execute()
-      : await db
-          .select()
-          .from(gscDailyCountry)
-          .where(
-            and(
-              inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyCountry.date, since),
-              lte(gscDailyCountry.date, endDate),
-              eq(gscDailyCountry.country, filters.country),
-            ),
-          )
-          .execute();
-  const previousDailyRows =
-    filters.country === "all"
-      ? await db
-          .select()
-          .from(gscDaily)
-          .where(
-            and(
-              inArray(gscDaily.projectGscPropertyId, propertyIds),
-              gte(gscDaily.date, comparisonRange.startDate),
-              lte(gscDaily.date, comparisonRange.endDate),
-            ),
-          )
-          .execute()
-      : await db
-          .select()
-          .from(gscDailyCountry)
-          .where(
-            and(
-              inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
-              gte(gscDailyCountry.date, comparisonRange.startDate),
-              lte(gscDailyCountry.date, comparisonRange.endDate),
-              eq(gscDailyCountry.country, filters.country),
-            ),
-          )
-          .execute();
+  const runDailyAggregateQuery = async (
+    startDate: string,
+    endDate: string,
+  ): Promise<RawDailyPerformanceAggregateRow[]> => {
+    const dateExpr = sql<string>`${gscDaily.date}`.as("date");
+    const dateCountryExpr = sql<string>`${gscDailyCountry.date}`.as("date");
+
+    if (filters.country === "all") {
+      return (await db
+        .select({
+          date: dateExpr,
+          clicks: sql`COALESCE(SUM(${gscDaily.clicks}), 0)`,
+          impressions: sql`COALESCE(SUM(${gscDaily.impressions}), 0)`,
+          positionSum: sql`COALESCE(SUM(${gscDaily.position}), 0)`,
+          positionCount: sql`COUNT(*)`,
+        })
+        .from(gscDaily)
+        .where(
+          and(
+            inArray(gscDaily.projectGscPropertyId, propertyIds),
+            gte(gscDaily.date, startDate),
+            lte(gscDaily.date, endDate),
+          ),
+        )
+        .groupBy(sql`date`)
+        .orderBy(sql`date`)
+        .execute()) as RawDailyPerformanceAggregateRow[];
+    }
+
+    return (await db
+      .select({
+        date: dateCountryExpr,
+        clicks: sql`COALESCE(SUM(${gscDailyCountry.clicks}), 0)`,
+        impressions: sql`COALESCE(SUM(${gscDailyCountry.impressions}), 0)`,
+        positionSum: sql`COALESCE(SUM(${gscDailyCountry.position}), 0)`,
+        positionCount: sql`COUNT(*)`,
+      })
+      .from(gscDailyCountry)
+      .where(
+        and(
+          inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+          gte(gscDailyCountry.date, startDate),
+          lte(gscDailyCountry.date, endDate),
+          eq(gscDailyCountry.country, filters.country),
+        ),
+      )
+      .groupBy(sql`date`)
+      .orderBy(sql`date`)
+      .execute()) as RawDailyPerformanceAggregateRow[];
+  };
+
+  const fetchDailyAggregateRows = async (startDate: string, endDate: string) => {
+    try {
+      return await runDailyAggregateQuery(startDate, endDate);
+    } catch (error) {
+      if (!isPostgresOutOfMemoryError(error)) {
+        throw error;
+      }
+
+      const chunks = splitDateRangeIntoChunks(
+        startDate,
+        endDate,
+        DAILY_METRIC_QUERY_CHUNK_DAYS,
+      );
+      const rows: RawDailyPerformanceAggregateRow[] = [];
+      for (const range of chunks) {
+        const chunkRows = await runDailyAggregateQuery(range.start, range.end);
+        rows.push(...chunkRows);
+      }
+      return rows;
+    }
+  };
+
+  const currentDailyRows = await fetchDailyAggregateRows(since, endDate);
+  const previousDailyRows = await fetchDailyAggregateRows(
+    comparisonRange.startDate,
+    comparisonRange.endDate,
+  );
+  const dailyRows = normalizeDailyAggregateRows(currentDailyRows);
+  const previousDailyRowsAggregated =
+    normalizeDailyAggregateRows(previousDailyRows);
 
   const currentTotals = aggregateDailyPerformanceRows(dailyRows);
-  const previousTotals = aggregateDailyPerformanceRows(previousDailyRows);
+  const previousTotals =
+    aggregateDailyPerformanceRows(previousDailyRowsAggregated);
   const kpiDeltas = calculateProjectPerformanceKpiDeltas(
     currentTotals,
     previousTotals,

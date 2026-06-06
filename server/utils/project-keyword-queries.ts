@@ -64,8 +64,6 @@ type TargetPageBucket = {
   lastSeenDate: string;
 };
 
-export { normalizeProjectKeywordQuery };
-
 export function buildProjectKeywordQueryMetadata(args: {
   queryRows: ProjectKeywordQuerySourceRow[];
   queryPageRows: ProjectKeywordQueryPageSourceRow[];

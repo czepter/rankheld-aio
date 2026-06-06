@@ -24,8 +24,14 @@ import {
 import type { KeywordGroupRuleMode } from "~~/shared/utils/keyword-group-match";
 import type {
   KeywordGroupDetailResponse,
+  KeywordGroupRuleNodeDto,
   KeywordGroupRuleInput,
 } from "~~/shared/types/keyword-groups";
+import {
+  getPerformanceMetricDefinition,
+  togglePerformanceMetric,
+  type PerformanceChartMetric,
+} from "~/utils/project-performance-chart";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -218,6 +224,32 @@ const coverageMetricCards = computed(() => [
   },
 ]);
 
+// KPI selection for the trend chart: the top metric cards are clickable and
+// drive which series the chart plots (local to this view).
+const selectedMetrics = ref<PerformanceChartMetric[]>(["clicks", "impressions"]);
+const isMetricSelected = (metric: string) =>
+  selectedMetrics.value.includes(metric as PerformanceChartMetric);
+const toggleMetric = (metric: string) => {
+  selectedMetrics.value = togglePerformanceMetric(
+    selectedMetrics.value,
+    metric as PerformanceChartMetric,
+  );
+};
+const metricColor = (metric: string) =>
+  getPerformanceMetricDefinition(metric as PerformanceChartMetric).color;
+
+// The group trend carries clicks/impressions/position; derive ctr (ratio) so
+// the CTR series can be plotted too. The chart multiplies ctr by 100.
+const chartTrend = computed(() =>
+  detail.value.trend.map((point) => ({
+    ...point,
+    ctr:
+      point.impressions && point.impressions > 0
+        ? point.clicks / point.impressions
+        : undefined,
+  })),
+);
+
 const formatTrend = (change: number | null) =>
   change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
 
@@ -246,6 +278,54 @@ const memberColumns = [
   { key: "position", label: "Ø Position", align: "right" as const },
   { key: "trend", label: "Trend", align: "right" as const },
 ];
+
+type RuleDisplayLine = {
+  id: string;
+  text: string;
+  depth: number;
+};
+
+const ruleLines = computed<RuleDisplayLine[]>(() => {
+  if (!group.value) return [];
+
+  const lines: RuleDisplayLine[] = [];
+  const walk = (nodes: readonly KeywordGroupRuleNodeDto[], depth: number) => {
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index]!;
+      if (node.kind === "group") {
+        lines.push({
+          id: `${index}-group-${depth}`,
+          depth,
+          text: `${node.not ? "Nicht " : ""}${node.operator.toUpperCase()}-Block`,
+        });
+        walk(node.rules, depth + 1);
+        continue;
+      }
+
+      lines.push({
+        id: `${index}-leaf-${depth}`,
+        depth,
+        text: `${node.not ? "Nicht " : ""}${MODE_LABELS[node.mode]} ${node.term}`,
+      });
+    }
+  };
+
+  if (group.value.ruleTree.length > 0) {
+    walk(group.value.ruleTree, 0);
+    return lines;
+  }
+
+  for (let index = 0; index < group.value.rules.length; index++) {
+    const rule = group.value.rules[index]!;
+    lines.push({
+      id: `${index}-legacy`,
+      depth: 0,
+      text: `${rule.not ? "Nicht " : ""}${MODE_LABELS[rule.mode]} ${rule.term}`,
+    });
+  }
+
+  return lines;
+});
 
 const rowDestination = (row: Record<string, string | number>) =>
   typeof row.to === "string" ? row.to : undefined;
@@ -377,6 +457,22 @@ function resolveGroupErrorMessage(error: unknown): string {
 
       <template v-if="group">
         <div
+          v-if="formOpen"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+          @click.self="closeForm"
+        >
+          <AppKeywordGroupForm
+            :queries="queries"
+            :initial="group"
+            :submitting="submitting"
+            :error-message="formError"
+            class="w-full max-w-3xl"
+            @submit="saveGroup"
+            @cancel="closeForm"
+          />
+        </div>
+
+        <div
           v-if="detail.capped"
           class="rounded-md border border-[rgba(251,191,36,0.25)] bg-[rgba(251,191,36,0.1)] px-4 py-2.5 text-xs text-warning"
         >
@@ -394,6 +490,10 @@ function resolveGroupErrorMessage(error: unknown): string {
             :value="card.value"
             :change="card.change"
             :tone="card.tone"
+            selectable
+            :selected="isMetricSelected(card.key)"
+            :accent-color="metricColor(card.key)"
+            @toggle="toggleMetric(card.key)"
           />
           <AppMetricCard
             v-for="card in coverageMetricCards"
@@ -407,19 +507,10 @@ function resolveGroupErrorMessage(error: unknown): string {
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div class="space-y-4">
-            <AppKeywordGroupForm
-              v-if="formOpen"
-              :queries="queries"
-              :initial="group"
-              :submitting="submitting"
-              :error-message="formError"
-              @submit="saveGroup"
-              @cancel="closeForm"
-            />
-
             <AppPrototypeTrendChart
               v-if="detail.trend.length > 0"
-              :trend="detail.trend"
+              :trend="chartTrend"
+              :selected-metrics="selectedMetrics"
               :date-range-label="trendDateRangeLabel"
               :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
               :annotation-context="{
@@ -490,20 +581,21 @@ function resolveGroupErrorMessage(error: unknown): string {
                 <div class="py-3">
                   <dt class="mb-2 text-muted-foreground">Regeln</dt>
                   <dd class="space-y-1.5">
-                    <div
-                      v-for="rule in group.rules"
-                      :key="rule.id"
-                      class="flex items-center gap-2"
-                    >
-                      <span
-                        class="inline-flex shrink-0 rounded-sm border border-border bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                      >
-                        {{ MODE_LABELS[rule.mode] }}
-                      </span>
-                      <span class="truncate font-mono text-foreground">
-                        {{ rule.term }}
-                      </span>
+                    <div v-if="ruleLines.length === 0">
+                      <span class="text-muted-foreground">Keine Regeln definiert.</span>
                     </div>
+                    <template v-else>
+                      <div
+                        v-for="ruleLine in ruleLines"
+                        :key="ruleLine.id"
+                        class="truncate text-sm text-foreground"
+                        :style="{
+                          marginLeft: `${ruleLine.depth * 0.75}rem`,
+                        }"
+                      >
+                        {{ ruleLine.text }}
+                      </div>
+                    </template>
                   </dd>
                 </div>
               </dl>
