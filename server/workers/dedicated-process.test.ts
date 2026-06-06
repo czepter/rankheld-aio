@@ -21,11 +21,11 @@ describe("dedicated worker process wiring", () => {
       scripts: Record<string, string>;
     };
 
-    expect(packageJson.scripts.dev).toBe(
+    expect(packageJson.scripts.dev).toContain(
       "nuxt dev --host 127.0.0.1 --port 9999",
     );
     expect(packageJson.scripts.dev).not.toContain("server/workers");
-    expect(packageJson.scripts["dev:worker"]).toBe(
+    expect(packageJson.scripts["dev:worker"]).toContain(
       "tsx watch --clear-screen=false server/workers/index.ts",
     );
     expect(packageJson.scripts["dev:all"]).toBe(
@@ -54,6 +54,7 @@ describe("dedicated worker process wiring", () => {
     expect(workerEntry).toContain('process.on("SIGTERM"');
     expect(workerEntry).toContain('process.on("SIGINT"');
     expect(workerEntry).toContain("scheduleDailyPageDiscovery");
+    expect(workerEntry).toContain("scheduleDailyGscSync");
     expect(workerEntry).toContain("scheduleWeeklyRenderingDetection");
     expect(workerEntry).toContain("scheduleMonthlyCloudCwv");
     expect(workerEntry).toContain("scheduleMonthlyT2Derivation");

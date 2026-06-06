@@ -232,6 +232,8 @@ export default {
         description:
           "Nächste Cron-Ausführungen und manuelle Starts für dieselben Worker-Pfade.",
         nextRun: "Nächster Lauf",
+        lastRun: "Letzter Lauf",
+        noLastRun: "Noch kein Lauf",
         task: "Task",
         runNow: "Jetzt starten",
         empty: "Keine geplanten Worker-Läufe konfiguriert.",
@@ -241,9 +243,23 @@ export default {
         startFailed: "Worker-Lauf konnte nicht gestartet werden",
         names: {
           "daily-page-discovery": "Tägliche Page Discovery",
+          "daily-gsc-sync": "Täglicher GSC Sync",
           "weekly-rendering-detection": "Wöchentliche Rendering-Erkennung",
           "monthly-cloud-cwv": "Monatliche Cloud CWV",
           "monthly-t2-derivation": "Monatliche T2-Derivation",
+        },
+        lastRunStatuses: {
+          success: "Erfolgreich",
+          partial: "Teilweise",
+          failure: "Fehler",
+          running: "Läuft",
+        },
+        runSummary: {
+          queued: "{count} eingereiht",
+          skipped: "{count} übersprungen",
+          succeeded: "{count} erfolgreich",
+          failed: "{count} fehlerhaft",
+          running: "{count} läuft",
         },
       },
       filters: {

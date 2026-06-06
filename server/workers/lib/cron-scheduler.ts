@@ -5,6 +5,7 @@ import { queues } from "../queues";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
+const DAILY_GSC_SYNC_CRON = "0 1 * * *";
 const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
 const MONTHLY_CWV_CRON = "0 3 1 * *";
 const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
@@ -117,6 +118,115 @@ export async function scheduleDailyPageDiscovery() {
     return cron;
   } catch (error) {
     console.error("[Cron] Failed to schedule daily page discovery:", error);
+    throw error;
+  }
+}
+
+/**
+ * Schedule a cron job to trigger incremental GSC sync for all connected properties daily at 1 AM UTC
+ */
+export async function scheduleDailyGscSync() {
+  try {
+    console.log("[Cron] Setting up daily GSC sync schedule (1 AM UTC daily)");
+
+    const cron = new Cron(DAILY_GSC_SYNC_CRON, async () => {
+      console.log("[Cron] Daily GSC sync trigger fired");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "scheduled",
+        taskName: "daily-gsc-sync",
+        cronExpression: DAILY_GSC_SYNC_CRON,
+        triggeredBy: "daily-cron",
+        status: "running",
+      });
+
+      try {
+        const properties = await db.query.projectGscProperties.findMany({
+          with: { gscConnection: true },
+        });
+        let queued = 0;
+        let skipped = 0;
+
+        console.log(
+          `[Cron] Triggering incremental GSC sync for ${properties.length} properties`,
+        );
+
+        for (const property of properties) {
+          if (!property.gscConnection) {
+            console.log(
+              `[Cron] Skipping property ${property.id} - no GSC connection`,
+            );
+            skipped++;
+            continue;
+          }
+
+          try {
+            const jobId = `gsc-incremental-cron-${property.id}-${Date.now()}`;
+            await queues.gscIncremental.add(
+              jobId,
+              {
+                projectGscPropertyId: property.id,
+                projectId: property.projectId,
+                triggeredBy: "daily-cron",
+              },
+              {
+                attempts: 3,
+                backoff: { type: "exponential", delay: 2000 },
+                priority: 5,
+              },
+            );
+
+            console.log(
+              `[Cron] Queued incremental GSC sync for property ${property.id}`,
+            );
+            queued++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "queued",
+              taskName: "gsc-incremental",
+              queueName: "gsc-incremental",
+              jobId,
+              cronExpression: DAILY_GSC_SYNC_CRON,
+              triggeredBy: "daily-cron",
+              projectId: property.projectId,
+              projectGscPropertyId: property.id,
+              status: "pending",
+            });
+          } catch (error) {
+            console.error(
+              `[Cron] Failed to queue incremental GSC sync for property ${property.id}:`,
+              error,
+            );
+          }
+        }
+
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "completed",
+          taskName: "daily-gsc-sync",
+          cronExpression: DAILY_GSC_SYNC_CRON,
+          triggeredBy: "daily-cron",
+          status: "success",
+          summary: { properties: properties.length, queued, skipped },
+        });
+      } catch (error) {
+        console.error("[Cron] Error in daily GSC sync trigger:", error);
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "failed",
+          taskName: "daily-gsc-sync",
+          cronExpression: DAILY_GSC_SYNC_CRON,
+          triggeredBy: "daily-cron",
+          status: "failure",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+
+    console.log("[Cron] Daily GSC sync schedule activated");
+    return cron;
+  } catch (error) {
+    console.error("[Cron] Failed to schedule daily GSC sync:", error);
     throw error;
   }
 }

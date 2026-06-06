@@ -1,13 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireAdminMock = vi.fn(async () => undefined);
-const listWorkerTaskSchedulesMock = vi.fn(() => [
+const listWorkerTaskSchedulesWithLastRunsMock = vi.fn(async () => [
   {
     id: "daily-page-discovery",
     label: "Daily page discovery",
     taskName: "daily-page-discovery",
     cronExpression: "0 2 * * *",
     nextRunAt: "2026-06-06T02:00:00.000Z",
+    lastRun: {
+      status: "partial",
+      startedAt: "2026-06-05T13:25:21.000Z",
+      finishedAt: "2026-06-05T13:25:21.000Z",
+      eventType: "completed",
+      triggeredBy: "admin-manual",
+      durationMs: null,
+      errorMessage: null,
+      summary: {
+        queued: 2,
+        skipped: 0,
+        succeeded: 1,
+        failed: 1,
+        running: 0,
+      },
+    },
   },
 ]);
 const triggerWorkerTaskScheduleMock = vi.fn(async () => ({
@@ -21,7 +37,7 @@ vi.mock("~~/server/utils/require-admin", () => ({
 }));
 
 vi.mock("~~/server/utils/worker-task-schedules", () => ({
-  listWorkerTaskSchedules: listWorkerTaskSchedulesMock,
+  listWorkerTaskSchedulesWithLastRuns: listWorkerTaskSchedulesWithLastRunsMock,
   triggerWorkerTaskSchedule: triggerWorkerTaskScheduleMock,
 }));
 
@@ -45,6 +61,22 @@ describe("admin worker task schedules API", () => {
           taskName: "daily-page-discovery",
           cronExpression: "0 2 * * *",
           nextRunAt: "2026-06-06T02:00:00.000Z",
+          lastRun: {
+            status: "partial",
+            startedAt: "2026-06-05T13:25:21.000Z",
+            finishedAt: "2026-06-05T13:25:21.000Z",
+            eventType: "completed",
+            triggeredBy: "admin-manual",
+            durationMs: null,
+            errorMessage: null,
+            summary: {
+              queued: 2,
+              skipped: 0,
+              succeeded: 1,
+              failed: 1,
+              running: 0,
+            },
+          },
         },
       ],
     });

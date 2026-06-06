@@ -11,6 +11,7 @@ describe("worker task schedules", () => {
 
     expect(schedules.map((schedule) => schedule.id)).toEqual([
       "daily-page-discovery",
+      "daily-gsc-sync",
       "weekly-rendering-detection",
       "monthly-cloud-cwv",
       "monthly-t2-derivation",
@@ -21,6 +22,159 @@ describe("worker task schedules", () => {
       taskName: "daily-page-discovery",
     });
     expect(schedules[0]?.nextRunAt).toEqual(expect.any(String));
+  });
+
+  it("derives a partial last-run status when one direct worker job succeeds and one fails", async () => {
+    const { attachLastRunsToWorkerTaskSchedules, listWorkerTaskSchedules } =
+      await import("../worker-task-schedules");
+
+    const schedules = listWorkerTaskSchedules(
+      new Date("2026-06-05T10:00:00.000Z"),
+    );
+    const enriched = attachLastRunsToWorkerTaskSchedules(schedules, [
+      {
+        createdAt: new Date("2026-06-05T13:25:24.000Z"),
+        taskName: "gsc-incremental",
+        queueName: "gsc-incremental",
+        eventType: "completed",
+        status: "success",
+        cronExpression: null,
+        triggeredBy: "admin-manual",
+        durationMs: 2900,
+        summary: { propertyId: 92 },
+        errorMessage: null,
+      },
+      {
+        createdAt: new Date("2026-06-05T13:25:24.000Z"),
+        taskName: "gsc-incremental",
+        queueName: "gsc-incremental",
+        eventType: "failed",
+        status: "failure",
+        cronExpression: null,
+        triggeredBy: "admin-manual",
+        durationMs: 32,
+        summary: null,
+        errorMessage: "Invalid encrypted token format",
+      },
+      {
+        createdAt: new Date("2026-06-05T13:25:21.000Z"),
+        taskName: "daily-gsc-sync",
+        queueName: null,
+        eventType: "completed",
+        status: "success",
+        cronExpression: "0 1 * * *",
+        triggeredBy: "admin-manual",
+        durationMs: null,
+        summary: { queued: 2, skipped: 0 },
+        errorMessage: null,
+      },
+      {
+        createdAt: new Date("2026-06-05T13:25:21.000Z"),
+        taskName: "daily-gsc-sync",
+        queueName: null,
+        eventType: "scheduled",
+        status: "running",
+        cronExpression: "0 1 * * *",
+        triggeredBy: "admin-manual",
+        durationMs: null,
+        summary: null,
+        errorMessage: null,
+      },
+    ]);
+
+    expect(
+      enriched.find((schedule) => schedule.id === "daily-gsc-sync")?.lastRun,
+    ).toMatchObject({
+      status: "partial",
+      startedAt: "2026-06-05T13:25:21.000Z",
+      finishedAt: "2026-06-05T13:25:21.000Z",
+      summary: {
+        queued: 2,
+        skipped: 0,
+        succeeded: 1,
+        failed: 1,
+      },
+    });
+  });
+
+  it("counts only the latest event per direct worker job in the last-run summary", async () => {
+    const { attachLastRunsToWorkerTaskSchedules, listWorkerTaskSchedules } =
+      await import("../worker-task-schedules");
+
+    const schedules = listWorkerTaskSchedules(
+      new Date("2026-06-05T10:00:00.000Z"),
+    );
+    const enriched = attachLastRunsToWorkerTaskSchedules(schedules, [
+      {
+        createdAt: new Date("2026-06-05T13:25:27.000Z"),
+        taskName: "gsc-incremental",
+        queueName: "gsc-incremental",
+        jobId: "gsc-incremental-manual-92-1780783200000",
+        eventType: "completed",
+        status: "success",
+        cronExpression: null,
+        triggeredBy: "admin-manual",
+        projectId: 17,
+        projectGscPropertyId: 92,
+        pageId: null,
+        durationMs: 2900,
+        summary: { propertyId: 92 },
+        errorMessage: null,
+      },
+      {
+        createdAt: new Date("2026-06-05T13:25:24.000Z"),
+        taskName: "gsc-incremental",
+        queueName: "gsc-incremental",
+        jobId: "gsc-incremental-manual-92-1780783200000",
+        eventType: "started",
+        status: "running",
+        cronExpression: null,
+        triggeredBy: "admin-manual",
+        projectId: 17,
+        projectGscPropertyId: 92,
+        pageId: null,
+        durationMs: null,
+        summary: null,
+        errorMessage: null,
+      },
+      {
+        createdAt: new Date("2026-06-05T13:25:21.000Z"),
+        taskName: "daily-gsc-sync",
+        queueName: null,
+        eventType: "completed",
+        status: "success",
+        cronExpression: "0 1 * * *",
+        triggeredBy: "admin-manual",
+        durationMs: null,
+        summary: { queued: 1, skipped: 0 },
+        errorMessage: null,
+      },
+      {
+        createdAt: new Date("2026-06-05T13:25:21.000Z"),
+        taskName: "daily-gsc-sync",
+        queueName: null,
+        eventType: "scheduled",
+        status: "running",
+        cronExpression: "0 1 * * *",
+        triggeredBy: "admin-manual",
+        durationMs: null,
+        summary: null,
+        errorMessage: null,
+      },
+    ]);
+
+    expect(
+      enriched.find((schedule) => schedule.id === "daily-gsc-sync")?.lastRun,
+    ).toMatchObject({
+      status: "success",
+      summary: {
+        queued: 1,
+        skipped: 0,
+        succeeded: 1,
+        failed: 0,
+        running: 0,
+      },
+    });
   });
 
   it("queues a manual daily page discovery run with audit events", async () => {
@@ -42,6 +196,7 @@ describe("worker task schedules", () => {
         },
       },
       queues: {
+        gscIncremental: { add: vi.fn() },
         pageDiscovery: { add },
         renderingDetect: { add: vi.fn() },
         cwvScheduled: { add: vi.fn() },
@@ -101,6 +256,67 @@ describe("worker task schedules", () => {
     );
   });
 
+  it("queues a manual daily GSC sync with audit events", async () => {
+    const findMany = vi.fn(async () => [
+      { id: 1, projectId: 100, gscConnection: { id: 10 } },
+      { id: 2, projectId: 101, gscConnection: null },
+    ]);
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("daily-gsc-sync", {
+      db: {
+        query: {
+          projectGscProperties: { findMany },
+          projects: { findMany: vi.fn() },
+        },
+      },
+      queues: {
+        gscIncremental: { add },
+        pageDiscovery: { add: vi.fn() },
+        renderingDetect: { add: vi.fn() },
+        cwvScheduled: { add: vi.fn() },
+        t2Derive: { add: vi.fn() },
+      },
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({
+      scheduleId: "daily-gsc-sync",
+      queued: 1,
+      skipped: 1,
+    });
+    expect(add).toHaveBeenCalledWith(
+      "gsc-incremental-manual-1-1780783200000",
+      {
+        projectGscPropertyId: 1,
+        projectId: 100,
+        triggeredBy: "admin-manual",
+      },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        priority: 5,
+      },
+    );
+    expect(recordAuditEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: "admin",
+        eventType: "queued",
+        taskName: "gsc-incremental",
+        queueName: "gsc-incremental",
+        projectId: 100,
+        projectGscPropertyId: 1,
+        status: "pending",
+      }),
+    );
+  });
+
   it("does not queue manual jobs when the initial audit event cannot be persisted", async () => {
     const add = vi.fn(async () => undefined);
     const recordAuditEvent = vi.fn(async () => false);
@@ -121,6 +337,7 @@ describe("worker task schedules", () => {
           },
         },
         queues: {
+          gscIncremental: { add: vi.fn() },
           pageDiscovery: { add },
           renderingDetect: { add: vi.fn() },
           cwvScheduled: { add: vi.fn() },

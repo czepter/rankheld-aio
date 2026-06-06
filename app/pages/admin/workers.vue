@@ -32,6 +32,22 @@ type WorkerTaskScheduleRow = {
   taskName: string;
   cronExpression: string;
   nextRunAt: string | null;
+  lastRun: {
+    status: "success" | "partial" | "failure" | "running";
+    startedAt: string;
+    finishedAt: string | null;
+    eventType: string;
+    triggeredBy: string | null;
+    durationMs: number | null;
+    errorMessage: string | null;
+    summary: {
+      queued: number | null;
+      skipped: number | null;
+      succeeded: number;
+      failed: number;
+      running: number;
+    };
+  } | null;
 };
 
 const { $toast } = useNuxtApp();
@@ -107,6 +123,7 @@ onMounted(() => {
   eventSource.onmessage = () => {
     page.value = 1;
     void refresh();
+    void refreshSchedules();
   };
 
   eventSource.onerror = () => {
@@ -139,11 +156,57 @@ const formatSummary = (value: unknown) => {
 const statusClass = (status: string) => {
   if (status === "success")
     return "border-success/40 bg-success/10 text-success";
+  if (status === "partial")
+    return "border-warning/40 bg-warning/10 text-warning";
   if (status === "failure")
     return "border-destructive/40 bg-destructive/10 text-destructive";
   if (status === "running")
     return "border-warning/40 bg-warning/10 text-warning";
   return "border-border bg-muted/40 text-muted-foreground";
+};
+
+const formatLastRunSummary = (
+  lastRun: NonNullable<WorkerTaskScheduleRow["lastRun"]>,
+) => {
+  const parts = [];
+
+  if (lastRun.summary.queued !== null) {
+    parts.push(
+      t("admin.workers.schedules.runSummary.queued", {
+        count: lastRun.summary.queued,
+      }),
+    );
+  }
+  if (lastRun.summary.skipped !== null && lastRun.summary.skipped > 0) {
+    parts.push(
+      t("admin.workers.schedules.runSummary.skipped", {
+        count: lastRun.summary.skipped,
+      }),
+    );
+  }
+  if (lastRun.summary.succeeded > 0) {
+    parts.push(
+      t("admin.workers.schedules.runSummary.succeeded", {
+        count: lastRun.summary.succeeded,
+      }),
+    );
+  }
+  if (lastRun.summary.failed > 0) {
+    parts.push(
+      t("admin.workers.schedules.runSummary.failed", {
+        count: lastRun.summary.failed,
+      }),
+    );
+  }
+  if (lastRun.summary.running > 0) {
+    parts.push(
+      t("admin.workers.schedules.runSummary.running", {
+        count: lastRun.summary.running,
+      }),
+    );
+  }
+
+  return parts.join(" · ") || "—";
 };
 
 async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
@@ -248,6 +311,46 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                 </dt>
                 <dd class="text-right font-mono">
                   {{ formatDateTime(schedule.nextRunAt) }}
+                </dd>
+              </div>
+              <div class="border-t pt-3">
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-muted-foreground">
+                    {{ $t("admin.workers.schedules.lastRun") }}
+                  </dt>
+                  <dd v-if="schedule.lastRun">
+                    <span
+                      :class="[
+                        'inline-flex rounded-md border px-2 py-0.5 text-xs font-medium',
+                        statusClass(schedule.lastRun.status),
+                      ]"
+                    >
+                      {{
+                        $t(
+                          `admin.workers.schedules.lastRunStatuses.${schedule.lastRun.status}`,
+                        )
+                      }}
+                    </span>
+                  </dd>
+                </div>
+                <dd
+                  v-if="schedule.lastRun"
+                  class="mt-2 space-y-1 text-muted-foreground"
+                >
+                  <div class="font-mono text-foreground">
+                    {{
+                      formatDateTime(
+                        schedule.lastRun.finishedAt ??
+                          schedule.lastRun.startedAt,
+                      )
+                    }}
+                  </div>
+                  <div>
+                    {{ formatLastRunSummary(schedule.lastRun) }}
+                  </div>
+                </dd>
+                <dd v-else class="mt-2 text-muted-foreground">
+                  {{ $t("admin.workers.schedules.noLastRun") }}
                 </dd>
               </div>
               <div class="flex justify-between gap-3">

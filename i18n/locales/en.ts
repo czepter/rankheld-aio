@@ -225,6 +225,8 @@ export default {
         description:
           "Next cron executions and manual starts for the same worker paths.",
         nextRun: "Next run",
+        lastRun: "Last run",
+        noLastRun: "No run yet",
         task: "Task",
         runNow: "Run now",
         empty: "No scheduled worker runs configured.",
@@ -233,9 +235,23 @@ export default {
         startFailed: "Could not start worker run",
         names: {
           "daily-page-discovery": "Daily page discovery",
+          "daily-gsc-sync": "Daily GSC sync",
           "weekly-rendering-detection": "Weekly rendering detection",
           "monthly-cloud-cwv": "Monthly Cloud CWV",
           "monthly-t2-derivation": "Monthly T2 derivation",
+        },
+        lastRunStatuses: {
+          success: "Successful",
+          partial: "Partial",
+          failure: "Error",
+          running: "Running",
+        },
+        runSummary: {
+          queued: "{count} queued",
+          skipped: "{count} skipped",
+          succeeded: "{count} successful",
+          failed: "{count} failed",
+          running: "{count} running",
         },
       },
       filters: {

@@ -13,6 +13,7 @@ import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-
 import { processT2Derive } from "./processors/t2-derive";
 import { processCacheWarm } from "./processors/cache-warm";
 import {
+  scheduleDailyGscSync,
   scheduleDailyPageDiscovery,
   scheduleWeeklyRenderingDetection,
   scheduleMonthlyCloudCwv,
@@ -50,7 +51,11 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("cwv-scheduled", processCwvScheduled, 4));
 
   queueWorkers.push(
-    createWorker("unassigned-keyword-derive", processUnassignedKeywordDerive, 1),
+    createWorker(
+      "unassigned-keyword-derive",
+      processUnassignedKeywordDerive,
+      1,
+    ),
   );
 
   queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
@@ -63,6 +68,8 @@ export async function startWorkers() {
   try {
     const pageDiscoveryCron = await scheduleDailyPageDiscovery();
     cronJobs.push(pageDiscoveryCron);
+    const gscSyncCron = await scheduleDailyGscSync();
+    cronJobs.push(gscSyncCron);
     const renderingDetectCron = await scheduleWeeklyRenderingDetection();
     cronJobs.push(renderingDetectCron);
     const cwvScheduledCron = await scheduleMonthlyCloudCwv();
