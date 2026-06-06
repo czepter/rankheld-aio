@@ -5,6 +5,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
@@ -138,5 +139,63 @@ export const workerTaskEvents = sqliteTable(
       table.status,
       table.createdAt,
     ),
+  }),
+);
+
+// Keyword groups (SQLite mirror of schema.postgres.ts; hand-rolled id/cuid/
+// timestamps because the pg-core idColumns/timestamps helpers are dialect-specific.
+// projectId carries no FK — the projects table is not defined in this dialect.)
+export const keywordGroups = sqliteTable(
+  "keyword_groups",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    cuid: text("cuid")
+      .notNull()
+      .$defaultFn(() => createId())
+      .unique(),
+    projectId: integer("project_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex("keyword_groups_project_name_unique").on(
+      table.projectId,
+      table.name,
+    ),
+    projectIdx: index("keyword_groups_project_idx").on(table.projectId),
+  }),
+);
+
+export const keywordGroupRules = sqliteTable(
+  "keyword_group_rules",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    cuid: text("cuid")
+      .notNull()
+      .$defaultFn(() => createId())
+      .unique(),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => keywordGroups.id, { onDelete: "cascade" }),
+    mode: text("mode").notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    groupModeTermUnique: uniqueIndex(
+      "keyword_group_rules_group_mode_term_unique",
+    ).on(table.groupId, table.mode, table.normalizedTerm),
+    groupIdx: index("keyword_group_rules_group_idx").on(table.groupId),
   }),
 );

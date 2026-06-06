@@ -127,6 +127,13 @@
       "when": 1781132400000,
       "tag": "0017_gsc_ranking_reach_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1781218800000,
+      "tag": "0018_keyword_groups",
+      "breakpoints": true
     }
   ]
 }

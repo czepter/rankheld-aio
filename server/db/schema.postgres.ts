@@ -623,6 +623,48 @@ export const keywordQueries = pgTable(
   }),
 );
 
+// User-defined keyword groups (topic clusters over search queries)
+export const keywordGroups = pgTable(
+  "keyword_groups",
+  {
+    ...idColumns("keyword_groups"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex("keyword_groups_project_name_unique").on(
+      table.projectId,
+      table.name,
+    ),
+    projectIdx: index("keyword_groups_project_idx").on(table.projectId),
+  }),
+);
+
+// Match rules defining a group's membership. `mode` is a TEXT union enforced in
+// code (see shared/utils/keyword-group-match.ts); `exact` doubles as a manual link.
+export const keywordGroupRules = pgTable(
+  "keyword_group_rules",
+  {
+    ...idColumns("keyword_group_rules"),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => keywordGroups.id, { onDelete: "cascade" }),
+    mode: text("mode").notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    groupModeTermUnique: uniqueIndex(
+      "keyword_group_rules_group_mode_term_unique",
+    ).on(table.groupId, table.mode, table.normalizedTerm),
+    groupIdx: index("keyword_group_rules_group_idx").on(table.groupId),
+  }),
+);
+
 // Pages table (discovered URLs within a project)
 export const pages = pgTable(
   "pages",

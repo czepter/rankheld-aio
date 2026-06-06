@@ -127,6 +127,7 @@ const performanceTabsWithPagesActive = computed(() => [
     label: "Suchanfragen",
     to: performancePath(`/project/${projectId}/queries`),
   },
+  { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
   {
     label: "Seiten",
     to: performancePath(`/project/${projectId}/pages`),

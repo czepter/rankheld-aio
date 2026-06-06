@@ -6,6 +6,7 @@ import {
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, inArray, sql } from "drizzle-orm";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 
 export type ProjectKeywordQuerySourceRow = {
   query: string;
@@ -63,9 +64,7 @@ type TargetPageBucket = {
   lastSeenDate: string;
 };
 
-export function normalizeProjectKeywordQuery(query: string) {
-  return query.trim().replace(/\s+/g, " ").toLocaleLowerCase("und");
-}
+export { normalizeProjectKeywordQuery };
 
 export function buildProjectKeywordQueryMetadata(args: {
   queryRows: ProjectKeywordQuerySourceRow[];

@@ -11,6 +11,13 @@ import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,
 } from "~~/shared/utils/project-keyword-query-paths";
+import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import {
+  buildKeywordGroupRule,
+  queryMatchesRules,
+} from "~~/shared/utils/keyword-group-match";
+import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -71,6 +78,7 @@ const performanceTabsWithQueriesActive = computed(() => [
     to: performancePath(`/project/${projectId}/queries`),
     active: true,
   },
+  { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
   { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
   {
     label: "Geräte",
@@ -176,6 +184,117 @@ const queriesExportPath = computed(
   () =>
     `/api/projects/${encodeURIComponent(projectId)}/queries?${filterQueryString.value}`,
 );
+
+// Inline "group by" — collapses the flat query list into the project's keyword
+// groups. Group metrics come from the server (exact); the "Ungruppiert" bucket
+// is computed client-side with the shared matcher over the loaded queries.
+const groupByEnabled = ref(false);
+
+const groupsKey = computed(
+  () => `project-queries-groups:${projectId}:${filterQueryString.value}`,
+);
+const { data: groupsData, execute: loadGroups } = useAsyncData(
+  groupsKey,
+  () =>
+    $fetch<KeywordGroupListResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
+      import.meta.server
+        ? { headers: useRequestHeaders(["cookie"]) }
+        : undefined,
+    ),
+  { default: () => ({ groups: [] }), immediate: false, watch: [filterQueryString] },
+);
+
+const toggleGroupBy = async () => {
+  groupByEnabled.value = !groupByEnabled.value;
+  if (groupByEnabled.value) await loadGroups();
+};
+
+const allMatcherRules = computed(() =>
+  groupsData.value.groups.flatMap((group) =>
+    group.rules.map((rule) => buildKeywordGroupRule(rule.mode, rule.term)),
+  ),
+);
+
+const groupPath = (group: { id: string }) =>
+  localePath(
+    `${projectKeywordGroupPath(projectId, group)}?${filterQueryString.value}`,
+  );
+
+const groupedRows = computed(() => {
+  const rows = groupsData.value.groups.map((group) => ({
+    name: group.name,
+    keywords: group.capped
+      ? `≥ ${formatInt(group.matchedQueryCount)}`
+      : formatInt(group.matchedQueryCount),
+    clicks: formatInt(group.clicks),
+    impressions: formatInt(group.impressions),
+    ctr: formatPct(group.ctr),
+    position: formatOptionalPosition(group.position),
+    trend: formatTrend(group.change),
+    to: groupPath(group),
+    sortClicks: group.clicks,
+  }));
+
+  const rules = allMatcherRules.value;
+  const ungrouped =
+    rules.length === 0
+      ? queries.value
+      : queries.value.filter(
+          (query) =>
+            !queryMatchesRules(
+              normalizeProjectKeywordQuery(query.query),
+              rules,
+            ),
+        );
+
+  if (ungrouped.length > 0) {
+    let clicks = 0;
+    let impressions = 0;
+    let weightedPosition = 0;
+    let weight = 0;
+    for (const query of ungrouped) {
+      clicks += query.clicks;
+      impressions += query.impressions;
+      if (typeof query.position === "number") {
+        const rowWeight = query.impressions > 0 ? query.impressions : 1;
+        weightedPosition += query.position * rowWeight;
+        weight += rowWeight;
+      }
+    }
+    rows.push({
+      name: "Ungruppiert",
+      keywords: formatInt(ungrouped.length),
+      clicks: formatInt(clicks),
+      impressions: formatInt(impressions),
+      ctr: formatPct(impressions > 0 ? (clicks / impressions) * 100 : 0),
+      position:
+        weight > 0
+          ? formatOptionalPosition(
+              Math.round((weightedPosition / weight) * 100) / 100,
+            )
+          : "—",
+      trend: "—",
+      to: "",
+      sortClicks: clicks,
+    });
+  }
+
+  return rows.sort((a, b) => b.sortClicks - a.sortClicks);
+});
+
+const groupedColumns = [
+  { key: "name", label: "Gruppe" },
+  { key: "keywords", label: "Keywords", align: "right" as const },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressionen", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Ø Position", align: "right" as const },
+  { key: "trend", label: "Trend", align: "right" as const },
+];
+
+const groupRowDestination = (row: Record<string, string | number>) =>
+  typeof row.to === "string" && row.to.length > 0 ? row.to : undefined;
 </script>
 
 <template>
@@ -270,6 +389,12 @@ const queriesExportPath = computed(
         </template>
 
         <template #actions>
+          <Button
+            :variant="groupByEnabled ? 'default' : 'outline'"
+            @click="toggleGroupBy"
+          >
+            Gruppieren
+          </Button>
           <Button as="a" variant="outline" :href="queriesExportPath" download>
             Export
           </Button>
@@ -279,6 +404,14 @@ const queriesExportPath = computed(
 
       <div class="prototype-card overflow-hidden">
         <AppPrototypeDataTable
+          v-if="groupByEnabled"
+          :columns="groupedColumns"
+          :rows="groupedRows"
+          :row-to="groupRowDestination"
+          empty-text="Keine Gruppen vorhanden. Lege im Tab „Gruppen“ Gruppen an, um Suchanfragen zu bündeln."
+        />
+        <AppPrototypeDataTable
+          v-else
           :columns="queryColumns"
           :rows="queryRows"
           :row-to="rowDestination"
