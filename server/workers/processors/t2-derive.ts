@@ -12,19 +12,33 @@ import {
   projects,
   projectGscProperties,
 } from "#server/db/schema.postgres";
-import { and, eq, gte, lte, desc, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, desc, sql } from "drizzle-orm";
 import { publishProjectEvent } from "#server/utils/events";
 import { queues } from "../queues";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
   UNASSIGNED_KEYWORD_QUERY,
-} from "#server/utils/project-unassigned-keyword";
+} from "~~/shared/utils/project-unassigned-keyword";
 
 interface T2DeriveJob {
   data: {
     projectId: number;
     triggeredBy?: string;
   };
+}
+
+function toDateOnlyString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function daysBefore(date: Date, days: number) {
+  const result = new Date(date);
+  result.setDate(result.getDate() - days);
+  return result;
 }
 
 /**
@@ -40,8 +54,8 @@ async function calculateProjectAggregates(
   ctr: number;
   position: number;
 }> {
-  const thirtyDaysAgo = new Date(beforeDate);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   const result = await db
     .select({
@@ -65,7 +79,7 @@ async function calculateProjectAggregates(
       and(
         eq(projectGscProperties.projectId, projectId),
         gte(gscDaily.date, thirtyDaysAgo),
-        lte(gscDaily.date, beforeDate),
+        lte(gscDaily.date, beforeDateOnly),
       ),
     );
 
@@ -103,17 +117,17 @@ async function calculateProjectCwvAverages(
 
   const result = await db
     .select({
-      avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith(
-        (val) => (val ? parseFloat(val) : undefined),
+      avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith((val) =>
+        val ? parseFloat(val) : undefined,
       ),
-      avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith(
-        (val) => (val ? parseFloat(val) : undefined),
+      avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith((val) =>
+        val ? parseFloat(val) : undefined,
       ),
-      avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith(
-        (val) => (val ? parseFloat(val) : undefined),
+      avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith((val) =>
+        val ? parseFloat(val) : undefined,
       ),
-      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith(
-        (val) => (val ? parseFloat(val) : undefined),
+      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith((val) =>
+        val ? parseFloat(val) : undefined,
       ),
       avgPerformanceScore:
         sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
@@ -145,12 +159,10 @@ async function calculateVs30dAgoDeltas(
   deltaPerformance?: number;
   changePercent: number;
 }> {
-  // Get data from 60 days ago to 30 days ago
-  const sixtyDaysAgo = new Date(beforeDate);
-  sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-
-  const thirtyDaysAgo = new Date(beforeDate);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const sixtyDaysAgo = daysBefore(beforeDate, 60);
+  const thirtyDaysAgo = daysBefore(beforeDate, 30);
+  const sixtyDaysAgoDateOnly = toDateOnlyString(sixtyDaysAgo);
+  const thirtyDaysAgoDateOnly = toDateOnlyString(thirtyDaysAgo);
 
   const priorResult = await db
     .select({
@@ -179,8 +191,8 @@ async function calculateVs30dAgoDeltas(
     .where(
       and(
         eq(projectGscProperties.projectId, projectId),
-        gte(gscDaily.date, sixtyDaysAgo),
-        lte(gscDaily.date, thirtyDaysAgo),
+        gte(gscDaily.date, sixtyDaysAgoDateOnly),
+        lte(gscDaily.date, thirtyDaysAgoDateOnly),
       ),
     );
 
@@ -225,8 +237,8 @@ async function getTopQueries(
     isSynthetic?: boolean;
   }>
 > {
-  const thirtyDaysAgo = new Date(beforeDate);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   // Get all GSC properties for this project first
   const properties = await db
@@ -253,9 +265,9 @@ async function getTopQueries(
     .from(gscDailyQuery)
     .where(
       and(
-        sql`${gscDailyQuery.projectGscPropertyId} = ANY(${propertyIds})`,
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
         gte(gscDailyQuery.date, thirtyDaysAgo),
-        lte(gscDailyQuery.date, beforeDate),
+        lte(gscDailyQuery.date, beforeDateOnly),
       ),
     )
     .groupBy(gscDailyQuery.query)
@@ -264,9 +276,10 @@ async function getTopQueries(
 
   const [unassignedRow] = await db
     .select({
-      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
-        Number,
-      ),
+      clicks:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+          Number,
+        ),
       impressions:
         sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
           Number,
@@ -275,10 +288,10 @@ async function getTopQueries(
     .from(unassignedKeywordDaily)
     .where(
       and(
-        sql`${unassignedKeywordDaily.projectGscPropertyId} = ANY(${propertyIds})`,
+        inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
         eq(unassignedKeywordDaily.country, UNASSIGNED_KEYWORD_COUNTRY_ALL),
         gte(unassignedKeywordDaily.date, thirtyDaysAgo),
-        lte(unassignedKeywordDaily.date, beforeDate),
+        lte(unassignedKeywordDaily.date, beforeDateOnly),
       ),
     );
   const unassignedClicks = unassignedRow?.clicks ?? 0;
@@ -321,8 +334,8 @@ async function getTopPages(
     position: number;
   }>
 > {
-  const thirtyDaysAgo = new Date(beforeDate);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   // Get all GSC properties for this project first
   const properties = await db
@@ -349,9 +362,9 @@ async function getTopPages(
     .from(gscDailyPage)
     .where(
       and(
-        sql`${gscDailyPage.projectGscPropertyId} = ANY(${propertyIds})`,
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
         gte(gscDailyPage.date, thirtyDaysAgo),
-        lte(gscDailyPage.date, beforeDate),
+        lte(gscDailyPage.date, beforeDateOnly),
       ),
     )
     .groupBy(gscDailyPage.pageUrl)
@@ -402,8 +415,8 @@ async function getQueryDailyValues(
   beforeDate: Date,
   days: number = 30,
 ): Promise<number[]> {
-  const startDate = new Date(beforeDate);
-  startDate.setDate(startDate.getDate() - days);
+  const startDate = toDateOnlyString(daysBefore(beforeDate, days));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   // Get all GSC properties for this project first
   const properties = await db
@@ -424,10 +437,10 @@ async function getQueryDailyValues(
     .from(gscDailyQuery)
     .where(
       and(
-        sql`${gscDailyQuery.projectGscPropertyId} = ANY(${propertyIds})`,
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
         eq(gscDailyQuery.query, query),
         gte(gscDailyQuery.date, startDate),
-        lte(gscDailyQuery.date, beforeDate),
+        lte(gscDailyQuery.date, beforeDateOnly),
       ),
     )
     .orderBy(gscDailyQuery.date);
@@ -440,8 +453,8 @@ async function getUnassignedQueryDailyValues(
   beforeDate: Date,
   days: number = 30,
 ): Promise<number[]> {
-  const startDate = new Date(beforeDate);
-  startDate.setDate(startDate.getDate() - days);
+  const startDate = toDateOnlyString(daysBefore(beforeDate, days));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   const result = await db
     .select({
@@ -453,7 +466,7 @@ async function getUnassignedQueryDailyValues(
         eq(unassignedKeywordDaily.projectId, projectId),
         eq(unassignedKeywordDaily.country, UNASSIGNED_KEYWORD_COUNTRY_ALL),
         gte(unassignedKeywordDaily.date, startDate),
-        lte(unassignedKeywordDaily.date, beforeDate),
+        lte(unassignedKeywordDaily.date, beforeDateOnly),
       ),
     )
     .orderBy(unassignedKeywordDaily.date);
@@ -470,8 +483,8 @@ async function getPageDailyValues(
   beforeDate: Date,
   days: number = 30,
 ): Promise<number[]> {
-  const startDate = new Date(beforeDate);
-  startDate.setDate(startDate.getDate() - days);
+  const startDate = toDateOnlyString(daysBefore(beforeDate, days));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   // Get all GSC properties for this project first
   const properties = await db
@@ -492,10 +505,10 @@ async function getPageDailyValues(
     .from(gscDailyPage)
     .where(
       and(
-        sql`${gscDailyPage.projectGscPropertyId} = ANY(${propertyIds})`,
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
         eq(gscDailyPage.pageUrl, page),
         gte(gscDailyPage.date, startDate),
-        lte(gscDailyPage.date, beforeDate),
+        lte(gscDailyPage.date, beforeDateOnly),
       ),
     )
     .orderBy(gscDailyPage.date);
@@ -512,8 +525,8 @@ async function countPositionChanges(
   beforeDate: Date,
   days: number = 30,
 ): Promise<number> {
-  const startDate = new Date(beforeDate);
-  startDate.setDate(startDate.getDate() - days);
+  const startDate = toDateOnlyString(daysBefore(beforeDate, days));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   // Get all GSC properties for this project first
   const properties = await db
@@ -535,10 +548,10 @@ async function countPositionChanges(
     .from(gscDailyQuery)
     .where(
       and(
-        sql`${gscDailyQuery.projectGscPropertyId} = ANY(${propertyIds})`,
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
         eq(gscDailyQuery.query, query),
         gte(gscDailyQuery.date, startDate),
-        lte(gscDailyQuery.date, beforeDate),
+        lte(gscDailyQuery.date, beforeDateOnly),
       ),
     )
     .orderBy(gscDailyQuery.date);
@@ -574,6 +587,7 @@ export async function processT2Derive(job: T2DeriveJob) {
 
     const beforeDate = new Date();
     beforeDate.setHours(0, 0, 0, 0);
+    const validForDate = toDateOnlyString(beforeDate);
 
     // Step 1: Calculate and upsert project_snapshots
     console.log(`[t2Derive] Step 1: Calculating project aggregates`);
@@ -591,7 +605,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(projectSnapshots.projectId, projectId),
-          eq(projectSnapshots.validForDate, beforeDate),
+          eq(projectSnapshots.validForDate, validForDate),
         ),
       );
 
@@ -599,7 +613,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       .insert(projectSnapshots)
       .values({
         projectId,
-        validForDate: beforeDate,
+        validForDate,
         metrics: {
           clicks: projectAggs.clicks,
           impressions: projectAggs.impressions,
@@ -646,14 +660,14 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(querySnapshots.projectId, projectId),
-          eq(querySnapshots.validForDate, beforeDate),
+          eq(querySnapshots.validForDate, validForDate),
         ),
       );
 
     for (const queryData of topQueries) {
       await db.insert(querySnapshots).values({
         projectId,
-        validForDate: beforeDate,
+        validForDate,
         query: queryData.query,
         clicks: queryData.clicks,
         impressions: queryData.impressions,
@@ -690,7 +704,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(pageSnapshots.projectId, projectId),
-          eq(pageSnapshots.validForDate, beforeDate),
+          eq(pageSnapshots.validForDate, validForDate),
         ),
       );
 
@@ -698,7 +712,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       await db.insert(pageSnapshots).values({
         projectId,
         pageId: null,
-        validForDate: beforeDate,
+        validForDate,
         clicks: pageData.clicks,
         impressions: pageData.impressions,
         ctr: pageData.ctr,
@@ -731,9 +745,9 @@ export async function processT2Derive(job: T2DeriveJob) {
       .where(
         and(
           eq(queryVolatilities.projectId, projectId),
-          eq(queryVolatilities.validForDate, beforeDate),
+          eq(queryVolatilities.validForDate, validForDate),
         ),
-    );
+      );
 
     for (const queryData of topQueries) {
       const positionChanges = queryData.isSynthetic
@@ -756,7 +770,7 @@ export async function processT2Derive(job: T2DeriveJob) {
 
       await db.insert(queryVolatilities).values({
         projectId,
-        validForDate: beforeDate,
+        validForDate,
         query: queryData.query,
         windowDays: 30,
         positionDelta: positionChanges,

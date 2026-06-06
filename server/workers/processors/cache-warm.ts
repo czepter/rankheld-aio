@@ -20,6 +20,14 @@ interface CacheWarmJob {
 
 const CACHE_TTL_SECONDS = 86400; // 24 hours
 
+function toDateOnlyString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 /**
  * Fetch latest project snapshots for a project
  */
@@ -28,7 +36,10 @@ async function getProjectSnapshots(projectId: number) {
     .select()
     .from(projectSnapshots)
     .where(eq(projectSnapshots.projectId, projectId))
-    .orderBy(desc(projectSnapshots.date))
+    .orderBy(
+      desc(projectSnapshots.validForDate),
+      desc(projectSnapshots.calculatedAt),
+    )
     .limit(1);
 
   return snapshots;
@@ -40,6 +51,7 @@ async function getProjectSnapshots(projectId: number) {
 async function getTopQueries(projectId: number) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const validForDate = toDateOnlyString(today);
 
   const queries = await db
     .select()
@@ -47,7 +59,7 @@ async function getTopQueries(projectId: number) {
     .where(
       and(
         eq(querySnapshots.projectId, projectId),
-        eq(querySnapshots.date, today),
+        eq(querySnapshots.validForDate, validForDate),
       ),
     )
     .orderBy(desc(querySnapshots.clicks))
@@ -62,6 +74,7 @@ async function getTopQueries(projectId: number) {
 async function getTopPages(projectId: number) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const validForDate = toDateOnlyString(today);
 
   const pages = await db
     .select()
@@ -69,7 +82,7 @@ async function getTopPages(projectId: number) {
     .where(
       and(
         eq(pageSnapshots.projectId, projectId),
-        eq(pageSnapshots.date, today),
+        eq(pageSnapshots.validForDate, validForDate),
       ),
     )
     .orderBy(desc(pageSnapshots.clicks))
