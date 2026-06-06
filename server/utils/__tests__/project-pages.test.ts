@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aggregateProjectPagePerformanceRows,
   aggregateProjectPages,
   filterProjectPagesByHttpStatus,
   resolveEquivalentProjectPageIdentities,
@@ -423,6 +424,61 @@ describe("aggregateProjectPages", () => {
         impressions: 0,
         ctr: 0,
         position: 0,
+      },
+    ]);
+  });
+});
+
+describe("aggregateProjectPagePerformanceRows", () => {
+  it("groups canonical page variants before calculating overview trend rows", () => {
+    const pages = aggregateProjectPagePerformanceRows(
+      [
+        {
+          pageId: 1,
+          pageUrl: "https://50mm-freunde.de/",
+          clicks: 18,
+          impressions: 684,
+          position: 29.3,
+          recentWeightedPositionTotal: 260,
+          recentWeightTotal: 10,
+          previousWeightedPositionTotal: 270,
+          previousWeightTotal: 10,
+        },
+        {
+          pageId: 2,
+          pageUrl: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+          clicks: 2,
+          impressions: 100,
+          position: 10.6,
+          recentWeightedPositionTotal: 50,
+          recentWeightTotal: 5,
+          previousWeightedPositionTotal: 80,
+          previousWeightTotal: 5,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-cuid-home",
+          url: "https://50mm-freunde.de/",
+        },
+        {
+          id: 2,
+          cuid: "page-cuid-campaign",
+          url: "http://50mm-freunde.de/?pk_campaign=GoogleBusiness",
+        },
+      ],
+    );
+
+    expect(pages).toEqual([
+      {
+        id: "page-cuid-home",
+        url: "https://50mm-freunde.de/",
+        clicks: 20,
+        impressions: 784,
+        ctr: 0.0255,
+        position: 26.91,
+        change: 2.7,
       },
     ]);
   });

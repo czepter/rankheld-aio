@@ -24,6 +24,17 @@ export type ProjectPageRow = {
   position: number | null;
 };
 
+export type DailyProjectPagePerformanceRow = DailyProjectPageRow & {
+  recentWeightedPositionTotal?: unknown;
+  recentWeightTotal?: unknown;
+  previousWeightedPositionTotal?: unknown;
+  previousWeightTotal?: unknown;
+};
+
+export type ProjectPagePerformanceRow = ProjectPageRow & {
+  change: number;
+};
+
 export type ProjectPageHttpStatusDistribution = {
   "2xx": number;
   "3xx": number;
@@ -162,6 +173,48 @@ function preferredPageIdentity(
   return candidate.id < current.id ? candidate : current;
 }
 
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function calculatePosition(
+  weightedTotal: number | null,
+  weightTotal: number | null,
+) {
+  if (weightedTotal === null) return null;
+  if (weightTotal === null || weightTotal === 0) return null;
+  return weightedTotal / weightTotal;
+}
+
+function calculatePositionChange(
+  recentWeightedPositionTotal: unknown,
+  recentWeightTotal: unknown,
+  previousWeightedPositionTotal: unknown,
+  previousWeightTotal: unknown,
+) {
+  const recentPosition = calculatePosition(
+    toNullableNumber(recentWeightedPositionTotal),
+    toNullableNumber(recentWeightTotal),
+  );
+  const previousPosition = calculatePosition(
+    toNullableNumber(previousWeightedPositionTotal),
+    toNullableNumber(previousWeightTotal),
+  );
+
+  if (recentPosition === null || previousPosition === null) {
+    return 0;
+  }
+
+  return Math.round((previousPosition - recentPosition) * 10) / 10;
+}
+
 export function resolveEquivalentProjectPageIdentities(
   selectedPage: ProjectPageIdentity,
   pageIdentities: ProjectPageIdentity[],
@@ -287,6 +340,74 @@ export function aggregateProjectPages(
         : page;
     })
     .sort((a, b) => b.clicks - a.clicks);
+}
+
+export function aggregateProjectPagePerformanceRows(
+  rows: DailyProjectPagePerformanceRow[],
+  pageIdentities: ProjectPageIdentity[],
+): ProjectPagePerformanceRow[] {
+  const aggregatedPages = aggregateProjectPages(rows, pageIdentities);
+  const trendBuckets = new Map<
+    string,
+    {
+      recentWeightedPositionTotal: number;
+      recentWeightTotal: number;
+      previousWeightedPositionTotal: number;
+      previousWeightTotal: number;
+    }
+  >();
+
+  const pageIdentityByUrl = new Map(
+    pageIdentities.map((page) => [page.url, page]),
+  );
+  const pageIdentityById = new Map(
+    pageIdentities.map((page) => [page.id, page]),
+  );
+
+  for (const row of rows) {
+    const matchedIdentity =
+      typeof row.pageId === "number"
+        ? (pageIdentityById.get(row.pageId) ??
+          pageIdentityByUrl.get(row.pageUrl))
+        : pageIdentityByUrl.get(row.pageUrl);
+    if (!matchedIdentity) continue;
+
+    const page = resolveCanonicalProjectPageIdentity(
+      matchedIdentity,
+      pageIdentities,
+    );
+    const existing = trendBuckets.get(page.url) ?? {
+      recentWeightedPositionTotal: 0,
+      recentWeightTotal: 0,
+      previousWeightedPositionTotal: 0,
+      previousWeightTotal: 0,
+    };
+
+    existing.recentWeightedPositionTotal += toNumber(
+      row.recentWeightedPositionTotal,
+    );
+    existing.recentWeightTotal += toNumber(row.recentWeightTotal);
+    existing.previousWeightedPositionTotal += toNumber(
+      row.previousWeightedPositionTotal,
+    );
+    existing.previousWeightTotal += toNumber(row.previousWeightTotal);
+    trendBuckets.set(page.url, existing);
+  }
+
+  return aggregatedPages.map((page) => {
+    const bucket = trendBuckets.get(page.url);
+
+    return {
+      ...page,
+      ctr: page.ctr / 100,
+      change: calculatePositionChange(
+        bucket?.recentWeightedPositionTotal,
+        bucket?.recentWeightTotal,
+        bucket?.previousWeightedPositionTotal,
+        bucket?.previousWeightTotal,
+      ),
+    };
+  });
 }
 
 export function summarizeProjectPages(

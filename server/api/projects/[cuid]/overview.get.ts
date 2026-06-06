@@ -30,7 +30,7 @@ import {
 } from "#server/utils/project-performance-filters";
 import { calculateProjectPerformanceKpiDeltas } from "#server/utils/project-performance-kpi-deltas";
 import {
-  resolveCanonicalProjectPageIdentity,
+  aggregateProjectPagePerformanceRows,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
 import { normalizeProjectKeywordQuery } from "#server/utils/project-keyword-queries";
@@ -919,12 +919,6 @@ export default defineEventHandler(async (event) => {
       canonicalUrl: page.canonicalUrl,
     }),
   );
-  const pageIdentityByUrl = new Map(
-    pageIdentities.map((page) => [page.url, page]),
-  );
-  const pageIdentityById = new Map(
-    pageIdentities.map((page) => [page.id, page]),
-  );
 
   const mappedTopQueries = topQueries.map((q: TopQuery) => {
     const keywordQuery = keywordQueryByNormalizedQuery.get(
@@ -997,39 +991,19 @@ export default defineEventHandler(async (event) => {
     topQueries: [...mappedTopQueries, ...mappedUnassignedQuery]
       .sort((a, b) => b.clicks - a.clicks)
       .slice(0, 10),
-    topPages: topPages
-      .map((p: TopPage) => {
-        const pageId = toNullableNumber(p.pageId);
-        const matchedIdentity =
-          pageId !== null
-            ? (pageIdentityById.get(pageId) ?? pageIdentityByUrl.get(p.pageUrl))
-            : pageIdentityByUrl.get(p.pageUrl);
-        if (!matchedIdentity) return null;
-        const canonicalIdentity = resolveCanonicalProjectPageIdentity(
-          matchedIdentity,
-          pageIdentities,
-        );
-        const clicks = toNumber(p.clicks);
-        const impressions = toNumber(p.impressions);
-
-        return {
-          id: canonicalIdentity.cuid,
-          url: canonicalIdentity.url,
-          clicks,
-          impressions,
-          ctr:
-            impressions > 0
-              ? Math.round((clicks / impressions) * 10000) / 10000
-              : 0,
-          position: Math.round(toNumber(p.position) * 100) / 100,
-          change: calculatePositionChange(
-            p.recentWeightedPositionTotal,
-            p.recentWeightTotal,
-            p.previousWeightedPositionTotal,
-            p.previousWeightTotal,
-          ),
-        };
-      })
-      .filter((page) => page !== null),
+    topPages: aggregateProjectPagePerformanceRows(
+      topPages.map((p) => ({
+        pageId: toNullableNumber(p.pageId),
+        pageUrl: p.pageUrl,
+        clicks: toNumber(p.clicks),
+        impressions: toNumber(p.impressions),
+        position: toNullableNumber(p.position),
+        recentWeightedPositionTotal: p.recentWeightedPositionTotal,
+        recentWeightTotal: p.recentWeightTotal,
+        previousWeightedPositionTotal: p.previousWeightedPositionTotal,
+        previousWeightTotal: p.previousWeightTotal,
+      })),
+      pageIdentities,
+    ).slice(0, 10),
   };
 });
