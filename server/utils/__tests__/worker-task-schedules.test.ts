@@ -177,6 +177,69 @@ describe("worker task schedules", () => {
     });
   });
 
+  it("derives the last run from direct CWV worker events when no schedule event exists", async () => {
+    const { attachLastRunsToWorkerTaskSchedules, listWorkerTaskSchedules } =
+      await import("../worker-task-schedules");
+
+    const schedules = listWorkerTaskSchedules(
+      new Date("2026-06-05T10:00:00.000Z"),
+    );
+    const enriched = attachLastRunsToWorkerTaskSchedules(schedules, [
+      {
+        createdAt: new Date("2026-06-06T00:00:37.000Z"),
+        taskName: "cwv-on-discovery",
+        queueName: "cwv-on-discovery",
+        jobId: "cwv-on-discovery-157",
+        eventType: "failed",
+        status: "failure",
+        cronExpression: null,
+        triggeredBy: "page-discovery",
+        projectId: 491,
+        projectGscPropertyId: null,
+        pageId: 157,
+        durationMs: 22,
+        summary: null,
+        errorMessage: "Browserless request timeout",
+      },
+      {
+        createdAt: new Date("2026-06-06T00:00:36.000Z"),
+        taskName: "cwv-on-discovery",
+        queueName: "cwv-on-discovery",
+        jobId: "cwv-on-discovery-154",
+        eventType: "started",
+        status: "running",
+        cronExpression: null,
+        triggeredBy: "page-discovery",
+        projectId: 488,
+        projectGscPropertyId: null,
+        pageId: 154,
+        durationMs: null,
+        summary: null,
+        errorMessage: null,
+      },
+    ]);
+
+    expect(
+      enriched.find((schedule) => schedule.id === "monthly-cloud-cwv")
+        ?.lastRun,
+    ).toMatchObject({
+      status: "partial",
+      startedAt: "2026-06-06T00:00:37.000Z",
+      finishedAt: "2026-06-06T00:00:37.000Z",
+      eventType: "failed",
+      triggeredBy: "page-discovery",
+      durationMs: 22,
+      errorMessage: "Browserless request timeout",
+      summary: {
+        queued: null,
+        skipped: null,
+        succeeded: 0,
+        failed: 1,
+        running: 1,
+      },
+    });
+  });
+
   it("queues a manual daily page discovery run with audit events", async () => {
     const findMany = vi.fn(async () => [
       { id: 1, gscConnection: { id: 10 } },

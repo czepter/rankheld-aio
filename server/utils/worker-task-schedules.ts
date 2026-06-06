@@ -93,7 +93,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-page-discovery": ["page-discovery"],
   "daily-gsc-sync": ["gsc-incremental"],
   "weekly-rendering-detection": ["rendering-detect"],
-  "monthly-cloud-cwv": ["cwv-scheduled"],
+  "monthly-cloud-cwv": ["cwv-scheduled", "cwv-on-discovery"],
   "monthly-t2-derivation": ["t2-derive"],
 };
 
@@ -200,7 +200,7 @@ function deriveRunStatus(args: {
     return "failure" satisfies WorkerTaskScheduleLastRunStatus;
   }
 
-  if (args.failed > 0 && args.succeeded > 0) {
+  if (args.failed > 0 && (args.succeeded > 0 || args.running > 0)) {
     return "partial" satisfies WorkerTaskScheduleLastRunStatus;
   }
 
@@ -229,12 +229,19 @@ function deriveScheduleLastRun(
     )
     .sort((a, b) => b.time - a.time);
 
+  const directQueueNames =
+    scheduleDirectQueueNames[schedule.id as WorkerTaskScheduleId] ?? [];
   const scheduleEvents = sortedEvents.filter(
     ({ event }) =>
       event.taskName === schedule.taskName &&
       ["scheduled", "completed", "failed"].includes(event.eventType),
   );
-  const runEntry = scheduleEvents[0];
+  const directWorkerEvents = sortedEvents.filter(({ event }) => {
+    const queueName = event.queueName ?? event.taskName;
+
+    return directQueueNames.includes(queueName);
+  });
+  const runEntry = scheduleEvents[0] ?? directWorkerEvents[0];
 
   if (!runEntry) return null;
 
@@ -253,21 +260,25 @@ function deriveScheduleLastRun(
         time > startEntry.time &&
         hasSameRunIdentity(event, runEntry.event),
     );
-  const directQueueNames =
-    scheduleDirectQueueNames[schedule.id as WorkerTaskScheduleId] ?? [];
   const latestChildEventsByIdentity = new Map<
     string,
     WorkerTaskScheduleAuditEvent
   >();
+  const hasScheduleEventRun = scheduleEvents.length > 0;
   sortedEvents.forEach(({ event, time }, index) => {
     const queueName = event.queueName ?? event.taskName;
-
-    if (
+    const matchesDirectWorkerFallback =
+      !hasScheduleEventRun &&
+      directQueueNames.includes(queueName) &&
+      event.triggeredBy === startEntry.event.triggeredBy;
+    const matchesScheduleWindow =
+      hasScheduleEventRun &&
       directQueueNames.includes(queueName) &&
       event.triggeredBy === startEntry.event.triggeredBy &&
       time >= startEntry.time &&
-      (!nextStartEntry || time < nextStartEntry.time)
-    ) {
+      (!nextStartEntry || time < nextStartEntry.time);
+
+    if (matchesDirectWorkerFallback || matchesScheduleWindow) {
       const identity = childEventIdentity(event, queueName, index);
       if (!latestChildEventsByIdentity.has(identity)) {
         latestChildEventsByIdentity.set(identity, event);
@@ -301,7 +312,9 @@ function deriveScheduleLastRun(
 
   return {
     status: deriveRunStatus({
-      runEvent: runEntry.event,
+      runEvent: hasScheduleEventRun
+        ? runEntry.event
+        : { ...runEntry.event, eventType: "completed", status: "success" },
       succeeded,
       failed,
       running,
