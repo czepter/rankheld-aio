@@ -494,11 +494,11 @@ const submit = () => {
         </label>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">
-            Flache Kombination von Suchbegriffen, ohne Untergruppen.
+            Kombination aus Suchbegriffen ohne Untergruppen.
             <template v-if="simpleRuleCount >= 2">
               {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
               {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-              verknüpft Treffer.
+              verknüpfen die Treffer.
             </template>
             <template v-else>
               Ein einzelner Suchbegriff ist ebenfalls erlaubt.
