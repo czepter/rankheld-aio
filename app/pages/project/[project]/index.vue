@@ -13,11 +13,10 @@ import type {
   ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import {
+  DEFAULT_PROJECT_PERFORMANCE_FILTERS,
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
-  PROJECT_PERFORMANCE_DEVICE_OPTIONS,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
-  PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 import {
@@ -44,9 +43,24 @@ const performanceFilters = computed(() =>
 const gscStatus = computed(() =>
   typeof route.query.gsc === "string" ? route.query.gsc : "",
 );
-const normalizedFilterQuery = computed(() =>
-  projectPerformanceFiltersToQuery(performanceFilters.value),
-);
+const visiblePerformanceFilterQuery = (
+  filters: Partial<ProjectPerformanceFilters>,
+) => {
+  const query = projectPerformanceFiltersToQuery({
+    ...performanceFilters.value,
+    ...filters,
+    searchType: DEFAULT_PROJECT_PERFORMANCE_FILTERS.searchType,
+    device: DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
+  });
+
+  return {
+    country: query.country,
+    startDate: query.startDate,
+    endDate: query.endDate,
+    compare: query.compare,
+  };
+};
+const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
 const { project, queries, pages, performanceSummary, overview } =
   await useProjectData(projectId, normalizedFilterQuery);
 
@@ -140,15 +154,6 @@ const performanceTabs = computed(() => [
   },
   { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
   {
-    label: "Geräte",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "device",
-      }).toString()}`,
-    ),
-  },
-  {
     label: "Länder",
     to: localePath(
       `/project/${projectId}/pages?${new URLSearchParams({
@@ -167,21 +172,12 @@ const updatePerformanceFilters = async (
     query: {
       ...route.query,
       period: undefined,
-      ...projectPerformanceFiltersToQuery({
-        ...performanceFilters.value,
-        ...nextFilters,
-      }),
+      searchType: undefined,
+      device: undefined,
+      ...visiblePerformanceFilterQuery(nextFilters),
     },
   });
 };
-
-const updatePerformanceFilter = async (
-  key: "searchType" | "country" | "device",
-  value: string,
-) =>
-  updatePerformanceFilters({
-    [key]: value,
-  } as Partial<ProjectPerformanceFilters>);
 
 const queryColumns = [
   { key: "query", label: "Suchanfrage" },
@@ -441,11 +437,6 @@ const trendDateRange = computed(() => {
   };
 });
 
-const overviewExportPath = computed(
-  () =>
-    `/api/projects/${encodeURIComponent(projectId)}/overview?${filterQueryString.value}`,
-);
-
 watch(selectedPerformanceMetricProperty, (property) => {
   selectedPerformanceMetrics.value = normalizePerformanceMetrics(
     property?.value,
@@ -516,6 +507,49 @@ const performanceMetricCards = computed(() => [
   },
 ]);
 
+const rankingMetricCards = computed(() => {
+  const data = overview.value;
+
+  return [
+    {
+      key: "keywordsTop1" as const,
+      label: "Keywords Top 1",
+      value: formatInt(data?.keywordsTop1Total ?? 0),
+      change: data?.keywordsTop1Delta ?? 0,
+    },
+    {
+      key: "keywordsTop3" as const,
+      label: "Keywords Top 3",
+      value: formatInt(data?.keywordsTop3Total ?? 0),
+      change: data?.keywordsTop3Delta ?? 0,
+    },
+    {
+      key: "keywordsTop10" as const,
+      label: "Keywords Top 10",
+      value: formatInt(data?.keywordsTop10Total ?? 0),
+      change: data?.keywordsTop10Delta ?? 0,
+    },
+    {
+      key: "pagesTop10" as const,
+      label: "Seiten Top 10",
+      value: formatInt(data?.pagesTop10Total ?? 0),
+      change: data?.pagesTop10Delta ?? 0,
+    },
+    {
+      key: "newKeywords" as const,
+      label: "Neue Keywords",
+      value: formatInt(data?.newKeywordsTotal ?? 0),
+      change: data?.newKeywordsDelta ?? 0,
+    },
+    {
+      key: "newPages" as const,
+      label: "Neue Seiten",
+      value: formatInt(data?.newPagesTotal ?? 0),
+      change: data?.newPagesDelta ?? 0,
+    },
+  ];
+});
+
 const metricColor = (metric: PerformanceChartMetric) =>
   getPerformanceMetricDefinition(metric).color;
 
@@ -538,50 +572,16 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
-          label="Suchtyp"
-          :model-value="performanceFilters.searchType"
-          :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
-          @update:model-value="updatePerformanceFilter('searchType', $event)"
-        />
-        <AppPrototypeSelectFilter
           label="Land"
           :model-value="performanceFilters.country"
           :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-          @update:model-value="updatePerformanceFilter('country', $event)"
-        />
-        <AppPrototypeSelectFilter
-          label="Gerät"
-          :model-value="performanceFilters.device"
-          :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
-          @update:model-value="updatePerformanceFilter('device', $event)"
+          @update:model-value="updatePerformanceFilters({ country: $event })"
         />
       </template>
     </AppPrototypePageHeader>
     <AppPrototypeTabs :tabs="performanceTabs" />
 
     <section class="prototype-content space-y-4">
-      <AppPrototypeToolbar>
-        <template #actions>
-          <a
-            :href="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}`"
-            class="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90"
-          >
-            <Icon name="lucide:link" class="size-4" aria-hidden="true" />
-            GSC verbinden
-          </a>
-          <Button
-            as="NuxtLink"
-            variant="outline"
-            :to="localePath(`/project/${projectId}/settings/syncs`)"
-          >
-            Syncs verwalten
-          </Button>
-          <Button as="a" variant="outline" :href="overviewExportPath" download>
-            Daten exportieren
-          </Button>
-        </template>
-      </AppPrototypeToolbar>
-
       <div
         v-if="gscStatus"
         class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground"
@@ -606,6 +606,23 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           :value="card.value"
           :change="card.change"
           tone="success"
+          selectable
+          :selected="isPerformanceMetricSelected(card.key)"
+          :accent-color="metricColor(card.key)"
+          :aria-busy="selectedPerformanceMetricsPending"
+          @toggle="toggleSelectedPerformanceMetric(card.key)"
+        />
+      </div>
+
+      <div
+        class="grid grid-cols-2 gap-0 overflow-hidden rounded-md border border-border md:grid-cols-3 lg:grid-cols-6"
+      >
+        <AppMetricCard
+          v-for="card in rankingMetricCards"
+          :key="card.key"
+          :label="card.label"
+          :value="card.value"
+          :change="card.change"
           selectable
           :selected="isPerformanceMetricSelected(card.key)"
           :accent-color="metricColor(card.key)"

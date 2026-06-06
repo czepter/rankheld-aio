@@ -12,8 +12,18 @@ import {
   unassignedKeywordDaily,
   projectGscProperties,
 } from "#server/db/schema.postgres";
-import { eq, and, desc, gte, inArray, lte, sql } from "drizzle-orm";
+import { eq, and, desc, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import {
+  mergeRankingTrendCounts,
+  rankingPeriodReach,
+  type RankingKeywordCountRow,
+  type RankingPageCountRow,
+  type NewKeywordCountRow,
+  type NewPageCountRow,
+  type RankingPeriodTotals,
+} from "#server/utils/project-performance-ranking-counts";
 import { auth } from "#server/utils/auth";
+import { mapWithConcurrency } from "#server/utils/concurrency";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
@@ -29,6 +39,11 @@ import {
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
 } from "~~/shared/utils/project-unassigned-keyword";
+
+// Max reach aggregations to run against the GSC hypertables at once. Two stays
+// well under the memory ceiling that produces Postgres "Out of memory" errors
+// on wide date windows while keeping latency low.
+const REACH_QUERY_CONCURRENCY = 2;
 
 type TopQuery = {
   query: string;
@@ -209,6 +224,18 @@ export default defineEventHandler(async (event) => {
       impressionsDeltaPercent: null,
       ctrDeltaPoints: null,
       positionDelta: null,
+      keywordsTop1Total: 0,
+      keywordsTop1Delta: 0,
+      keywordsTop3Total: 0,
+      keywordsTop3Delta: 0,
+      keywordsTop10Total: 0,
+      keywordsTop10Delta: 0,
+      pagesTop10Total: 0,
+      pagesTop10Delta: 0,
+      newKeywordsTotal: 0,
+      newKeywordsDelta: 0,
+      newPagesTotal: 0,
+      newPagesDelta: 0,
       trend: [],
       topQueries: [],
       topPages: [],
@@ -332,6 +359,289 @@ export default defineEventHandler(async (event) => {
       }),
     );
   const { recentSince, previousSince } = calculateTrendWindows();
+
+  // Per-day ranking-visibility counts (distinct entities whose that-day's
+  // position falls inside the bucket). COUNT(DISTINCT ...) dedupes an entity
+  // that appears under multiple GSC properties on the same day.
+  const rankingKeywordDailyRows = (
+    filters.country === "all"
+      ? await db
+          .select({
+            date: sql`${gscDailyQuery.date}`,
+            top1: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 1)`,
+            top3: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 3)`,
+            top10: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 10)`,
+          })
+          .from(gscDailyQuery)
+          .where(
+            and(
+              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+              gte(gscDailyQuery.date, since),
+              lte(gscDailyQuery.date, endDate),
+            ),
+          )
+          .groupBy(sql`${gscDailyQuery.date}`)
+          .execute()
+      : await db
+          .select({
+            date: sql`${gscDailyQueryCountry.date}`,
+            top1: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 1)`,
+            top3: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 3)`,
+            top10: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 10)`,
+          })
+          .from(gscDailyQueryCountry)
+          .where(
+            and(
+              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryCountry.date, since),
+              lte(gscDailyQueryCountry.date, endDate),
+              eq(gscDailyQueryCountry.country, filters.country),
+            ),
+          )
+          .groupBy(sql`${gscDailyQueryCountry.date}`)
+          .execute()
+  ) as RankingKeywordCountRow[];
+
+  const rankingPageDailyRows = (
+    filters.country === "all"
+      ? await db
+          .select({
+            date: sql`${gscDailyPage.date}`,
+            top10: sql`COUNT(DISTINCT ${gscDailyPage.pageUrl}) FILTER (WHERE ${gscDailyPage.position} <= 10)`,
+          })
+          .from(gscDailyPage)
+          .where(
+            and(
+              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyPage.date, since),
+              lte(gscDailyPage.date, endDate),
+            ),
+          )
+          .groupBy(sql`${gscDailyPage.date}`)
+          .execute()
+      : await db
+          .select({
+            date: sql`${gscDailyPageCountry.date}`,
+            top10: sql`COUNT(DISTINCT ${gscDailyPageCountry.pageUrl}) FILTER (WHERE ${gscDailyPageCountry.position} <= 10)`,
+          })
+          .from(gscDailyPageCountry)
+          .where(
+            and(
+              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyPageCountry.date, since),
+              lte(gscDailyPageCountry.date, endDate),
+              eq(gscDailyPageCountry.country, filters.country),
+            ),
+          )
+          .groupBy(sql`${gscDailyPageCountry.date}`)
+          .execute()
+  ) as RankingPageCountRow[];
+
+  // New keywords are discovered project-wide (no country dimension on
+  // first-seen), so this series is independent of the country filter.
+  const newKeywordDailyRows = (await db
+    .select({
+      date: sql`${keywordQueries.firstSeenDate}`,
+      count: sql`COUNT(*)`,
+    })
+    .from(keywordQueries)
+    .where(
+      and(
+        eq(keywordQueries.projectId, project!.id),
+        ne(keywordQueries.normalizedQuery, UNASSIGNED_KEYWORD_NORMALIZED_QUERY),
+        gte(keywordQueries.firstSeenDate, since),
+        lte(keywordQueries.firstSeenDate, endDate),
+      ),
+    )
+    .groupBy(sql`${keywordQueries.firstSeenDate}`)
+    .execute()) as NewKeywordCountRow[];
+
+  // New pages are discovered project-wide as well (page first-seen has no
+  // country dimension), so this series is independent of the country filter.
+  const newPageDailyRows = (await db
+    .select({
+      date: sql`${projectPages.firstSeenDate}`,
+      count: sql`COUNT(*)`,
+    })
+    .from(projectPages)
+    .where(
+      and(
+        eq(projectPages.projectId, project!.id),
+        gte(projectPages.firstSeenDate, since),
+        lte(projectPages.firstSeenDate, endDate),
+      ),
+    )
+    .groupBy(sql`${projectPages.firstSeenDate}`)
+    .execute()) as NewPageCountRow[];
+
+  // Period "reach": distinct entities that hit the bucket on at least one day.
+  const keywordReach = async (start: string, end: string) => {
+    const [row] =
+      filters.country === "all"
+        ? await db
+            .select({
+              top1: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 1)`,
+              top3: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 3)`,
+              top10: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 10)`,
+            })
+            .from(gscDailyQuery)
+            .where(
+              and(
+                inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+                gte(gscDailyQuery.date, start),
+                lte(gscDailyQuery.date, end),
+              ),
+            )
+            .execute()
+        : await db
+            .select({
+              top1: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 1)`,
+              top3: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 3)`,
+              top10: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 10)`,
+            })
+            .from(gscDailyQueryCountry)
+            .where(
+              and(
+                inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+                gte(gscDailyQueryCountry.date, start),
+                lte(gscDailyQueryCountry.date, end),
+                eq(gscDailyQueryCountry.country, filters.country),
+              ),
+            )
+            .execute();
+    return row;
+  };
+
+  const pageReach = async (start: string, end: string) => {
+    const [row] =
+      filters.country === "all"
+        ? await db
+            .select({
+              top10: sql`COUNT(DISTINCT ${gscDailyPage.pageUrl}) FILTER (WHERE ${gscDailyPage.position} <= 10)`,
+            })
+            .from(gscDailyPage)
+            .where(
+              and(
+                inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+                gte(gscDailyPage.date, start),
+                lte(gscDailyPage.date, end),
+              ),
+            )
+            .execute()
+        : await db
+            .select({
+              top10: sql`COUNT(DISTINCT ${gscDailyPageCountry.pageUrl}) FILTER (WHERE ${gscDailyPageCountry.position} <= 10)`,
+            })
+            .from(gscDailyPageCountry)
+            .where(
+              and(
+                inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+                gte(gscDailyPageCountry.date, start),
+                lte(gscDailyPageCountry.date, end),
+                eq(gscDailyPageCountry.country, filters.country),
+              ),
+            )
+            .execute();
+    return row;
+  };
+
+  const newKeywordReach = async (start: string, end: string) => {
+    const [row] = await db
+      .select({ count: sql`COUNT(*)` })
+      .from(keywordQueries)
+      .where(
+        and(
+          eq(keywordQueries.projectId, project!.id),
+          ne(
+            keywordQueries.normalizedQuery,
+            UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+          ),
+          gte(keywordQueries.firstSeenDate, start),
+          lte(keywordQueries.firstSeenDate, end),
+        ),
+      )
+      .execute();
+    return row;
+  };
+
+  const newPageReach = async (start: string, end: string) => {
+    const [row] = await db
+      .select({ count: sql`COUNT(*)` })
+      .from(projectPages)
+      .where(
+        and(
+          eq(projectPages.projectId, project!.id),
+          gte(projectPages.firstSeenDate, start),
+          lte(projectPages.firstSeenDate, end),
+        ),
+      )
+      .execute();
+    return row;
+  };
+
+  // These aggregations scan many TimescaleDB chunks over wide date windows.
+  // Firing all eight at once exhausts Postgres backend memory ("could not open
+  // file: Out of memory") on constrained instances, so cap the in-flight count.
+  const reachTasks: Array<() => Promise<unknown>> = [
+    () => keywordReach(since, endDate),
+    () => keywordReach(comparisonRange.startDate, comparisonRange.endDate),
+    () => pageReach(since, endDate),
+    () => pageReach(comparisonRange.startDate, comparisonRange.endDate),
+    () => newKeywordReach(since, endDate),
+    () => newKeywordReach(comparisonRange.startDate, comparisonRange.endDate),
+    () => newPageReach(since, endDate),
+    () => newPageReach(comparisonRange.startDate, comparisonRange.endDate),
+  ];
+
+  const [
+    currentKeywordReach,
+    previousKeywordReach,
+    currentPageReach,
+    previousPageReach,
+    currentNewKeywordReach,
+    previousNewKeywordReach,
+    currentNewPageReach,
+    previousNewPageReach,
+  ] = (await mapWithConcurrency(reachTasks, REACH_QUERY_CONCURRENCY, (task) =>
+    task(),
+  )) as [
+    Awaited<ReturnType<typeof keywordReach>>,
+    Awaited<ReturnType<typeof keywordReach>>,
+    Awaited<ReturnType<typeof pageReach>>,
+    Awaited<ReturnType<typeof pageReach>>,
+    Awaited<ReturnType<typeof newKeywordReach>>,
+    Awaited<ReturnType<typeof newKeywordReach>>,
+    Awaited<ReturnType<typeof newPageReach>>,
+    Awaited<ReturnType<typeof newPageReach>>,
+  ];
+
+  const currentRankingTotals: RankingPeriodTotals = {
+    keywordsTop1: currentKeywordReach?.top1,
+    keywordsTop3: currentKeywordReach?.top3,
+    keywordsTop10: currentKeywordReach?.top10,
+    pagesTop10: currentPageReach?.top10,
+    newKeywords: currentNewKeywordReach?.count,
+    newPages: currentNewPageReach?.count,
+  };
+  const previousRankingTotals: RankingPeriodTotals = {
+    keywordsTop1: previousKeywordReach?.top1,
+    keywordsTop3: previousKeywordReach?.top3,
+    keywordsTop10: previousKeywordReach?.top10,
+    pagesTop10: previousPageReach?.top10,
+    newKeywords: previousNewKeywordReach?.count,
+    newPages: previousNewPageReach?.count,
+  };
+  const rankingSummary = rankingPeriodReach(
+    currentRankingTotals,
+    previousRankingTotals,
+  );
+
+  const rankingTrend = mergeRankingTrendCounts(trend, {
+    keywords: rankingKeywordDailyRows,
+    pages: rankingPageDailyRows,
+    newKeywords: newKeywordDailyRows,
+    newPages: newPageDailyRows,
+  });
 
   const queryTotals = (
     filters.country === "all"
@@ -682,7 +992,8 @@ export default defineEventHandler(async (event) => {
     avgCtr: Math.round(avgCtr * 10000) / 10000,
     avgPosition: Math.round(avgPosition * 100) / 100,
     ...kpiDeltas,
-    trend,
+    ...rankingSummary,
+    trend: rankingTrend,
     topQueries: [...mappedTopQueries, ...mappedUnassignedQuery]
       .sort((a, b) => b.clicks - a.clicks)
       .slice(0, 10),
