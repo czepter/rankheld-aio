@@ -1,0 +1,105 @@
+services:
+  timescaledb:
+    image: ${TIMESCALE_IMAGE:-timescale/timescaledb:latest-pg18}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER is required} -d ${POSTGRES_DB:?POSTGRES_DB is required}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - rankheld-network
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - rankheld-network
+
+  browserless:
+    image: ${BROWSERLESS_IMAGE:-browserless/chrome:latest}
+    restart: unless-stopped
+    environment:
+      - CONCURRENT=10
+      - TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
+    networks:
+      - rankheld-network
+
+  app:
+    image: ${APP_IMAGE:-ghcr.io/rankheld/rankheld-aio:${VERSION:-latest}}
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DB_DIALECT: postgres
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      BROWSERLESS_URL: ${BROWSERLESS_URL:?BROWSERLESS_URL is required}
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
+      OG_IMAGE_SECRET: ${OG_IMAGE_SECRET:?OG_IMAGE_SECRET is required}
+      NUXT_SMTP_HOST: ${NUXT_SMTP_HOST:?NUXT_SMTP_HOST is required}
+      NUXT_SMTP_PORT: ${NUXT_SMTP_PORT:?NUXT_SMTP_PORT is required}
+      NUXT_SMTP_USER: ${NUXT_SMTP_USER:?NUXT_SMTP_USER is required}
+      NUXT_SMTP_PASS: ${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
+      NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
+      NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
+    # Expose with a reverse proxy in front; keep off by default in production networks.
+    # ports:
+    #   - "3000:3000"
+    networks:
+      - rankheld-network
+
+  worker:
+    image: ${APP_IMAGE:-ghcr.io/rankheld/rankheld-aio:${VERSION:-latest}}
+    restart: unless-stopped
+    command: node .output/server/workers/index.mjs
+    depends_on:
+      app:
+        condition: service_started
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DB_DIALECT: postgres
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      BROWSERLESS_URL: ${BROWSERLESS_URL:?BROWSERLESS_URL is required}
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
+      BROWSERLESS_API_KEY: ${BROWSERLESS_API_KEY:-}
+    networks:
+      - rankheld-network
+
+volumes:
+  timescaledb_data:
+  redis_data:
+
+networks:
+  rankheld-network:
+    driver: bridge

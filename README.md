@@ -78,6 +78,19 @@ pnpm dev                          # Nuxt/API only: http://localhost:9999
 pnpm dev:worker                   # BullMQ workers + cron schedules
 ```
 
+### Run with Docker image (production-style)
+
+CI builds a single image from `Dockerfile` and pushes it to GitHub Container Registry (`ghcr.io`) via `.github/workflows/docker-ci.yml`.
+
+For a deployment-style setup (app + worker + timescaledb + redis + browserless), use:
+
+```bash
+export APP_IMAGE=ghcr.io/rankheld/rankheld-aio:<tag>
+docker compose -f docker-compose.prod.yml up -d
+```
+
+`docker-compose.prod.yml` intentionally avoids local port publishing for internal services. Only publish `3000` from `app` behind your reverse proxy if needed.
+
 ### First user becomes admin
 
 Open <http://localhost:9999/register>, create an account. **You are the first user** — `role` is set to `admin` automatically. Open <http://localhost:8025> to find the verification email; click the link, then visit <http://localhost:9999/admin>.
@@ -98,12 +111,45 @@ BROWSERLESS_TOKEN=changeme-local-dev         # sent as ?token=... to self-hosted
 BROWSERLESS_API_KEY=                         # optional Cloud fallback when BROWSERLESS_TOKEN is unset
 
 BETTER_AUTH_SECRET=…                         # session/cookie signing
-SMTP_HOST=localhost                          # Mailpit in dev
-SMTP_PORT=1025
-SMTP_USER=
-SMTP_PASS=
-SMTP_SECURE=false
-MAIL_FROM="App <noreply@example.com>"
+NUXT_SMTP_HOST=localhost                    # Mailpit in dev
+NUXT_SMTP_PORT=1025
+NUXT_SMTP_USER=
+NUXT_SMTP_PASS=
+NUXT_SMTP_SECURE=false
+NUXT_MAIL_FROM="App <noreply@example.com>"
+```
+
+### Production compose-required variables
+
+`docker-compose.prod.yml` requires these environment variables to be present when starting (no defaults):
+
+```env
+POSTGRES_USER=
+POSTGRES_PASSWORD=
+POSTGRES_DB=
+DATABASE_URL=
+REDIS_URL=
+BROWSERLESS_URL=
+BROWSERLESS_TOKEN=
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=
+OG_IMAGE_SECRET=
+NUXT_SMTP_HOST=
+NUXT_SMTP_PORT=
+NUXT_SMTP_USER=
+NUXT_SMTP_PASS=
+NUXT_SMTP_SECURE=
+NUXT_MAIL_FROM=
+```
+
+Optional:
+
+```env
+BROWSERLESS_API_KEY=
+VERSION=latest                               # optional override for image tag in prod compose
+TIMESCALE_IMAGE=timescale/timescaledb:latest-pg18
+REDIS_IMAGE=redis:7-alpine
+BROWSERLESS_IMAGE=browserless/chrome:latest
 ```
 
 ## Switching to Postgres

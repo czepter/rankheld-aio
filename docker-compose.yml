@@ -22,11 +22,9 @@ services:
       - mailpit_data:/data
 
   postgres:
-    image: timescale/timescaledb:latest-pg17
+    image: timescale/timescaledb:latest-pg18
     container_name: nuxt-boilerplate-postgres
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
@@ -40,8 +38,6 @@ services:
     image: redis:7-alpine
     container_name: nuxt-boilerplate-redis
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6379:6379"
     networks:
       - rankheld-network
 
@@ -49,11 +45,9 @@ services:
     image: browserless/chrome:latest
     container_name: nuxt-boilerplate-browserless
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:3000"
     environment:
       - CONCURRENT=10
-      - TOKEN=${BROWSERLESS_TOKEN:-changeme-local-dev}
+      - TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
     networks:
       - rankheld-network
 
@@ -70,7 +64,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - DATABASE_URL=postgres://app:app@postgres:5432/app
       - BROWSERLESS_URL=http://browserless:3000
-      - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:-changeme-local-dev}
+      - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
       - BROWSERLESS_API_KEY=${BROWSERLESS_API_KEY:-}
       - NODE_ENV=development
     networks:
