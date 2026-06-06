@@ -2,10 +2,12 @@
 import {
   displayUrl,
   formatInt,
+  formatTrendChange,
   metricChangeTone,
   formatOptionalPosition,
   formatPct,
   formatPosition,
+  mostExtremeTrendItems,
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
@@ -245,13 +247,17 @@ const queryTrendColumns = [
   { key: "query", label: "Suchanfrage" },
   { key: "change", label: "Trend", align: "right" as const },
   { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressions", align: "right" as const },
 ];
 
 const pageTrendColumns = [
   { key: "page", label: "Seite" },
   { key: "change", label: "Trend", align: "right" as const },
   { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressions", align: "right" as const },
 ];
+
+const topQueryChanges = computed(() => mostExtremeTrendItems(topQueries.value, 5));
 
 const topQueryUpChanges = computed(() =>
   [...topQueries.value]
@@ -282,10 +288,11 @@ const topPageDownChanges = computed(() =>
 );
 
 const topQueryTrendRows = computed(() =>
-  topQueries.value.slice(0, 5).map((query) => ({
+  topQueryChanges.value.map((query) => ({
     query: query.query,
     clicks: formatInt(query.clicks),
-    change: formatTrend(query.change),
+    impressions: formatInt(query.impressions),
+    change: formatTrendChange(query.change),
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -296,7 +303,8 @@ const topQueryUpTrendRows = computed(() =>
   topQueryUpChanges.value.map((query) => ({
     query: query.query,
     clicks: formatInt(query.clicks),
-    change: formatTrend(query.change),
+    impressions: formatInt(query.impressions),
+    change: formatTrendChange(query.change),
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -307,7 +315,8 @@ const topQueryDownTrendRows = computed(() =>
   topQueryDownChanges.value.map((query) => ({
     query: query.query,
     clicks: formatInt(query.clicks),
-    change: formatTrend(query.change),
+    impressions: formatInt(query.impressions),
+    change: formatTrendChange(query.change),
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -331,11 +340,14 @@ const queryTrendEmptyText = computed(() => {
   return emptyQueryDataText.value;
 });
 
+const topPageChanges = computed(() => mostExtremeTrendItems(topPages.value, 5));
+
 const topPageTrendRows = computed(() =>
-  topPages.value.slice(0, 5).map((page) => ({
+  topPageChanges.value.map((page) => ({
     page: displayUrl(page.url),
     clicks: formatInt(page.clicks),
-    change: formatTrend(page.change ?? 0),
+    impressions: formatInt(page.impressions),
+    change: formatTrendChange(page.change ?? 0),
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -344,7 +356,8 @@ const topPageUpTrendRows = computed(() =>
   topPageUpChanges.value.map((page) => ({
     page: displayUrl(page.url),
     clicks: formatInt(page.clicks),
-    change: formatTrend(page.change ?? 0),
+    impressions: formatInt(page.impressions),
+    change: formatTrendChange(page.change ?? 0),
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -353,7 +366,8 @@ const topPageDownTrendRows = computed(() =>
   topPageDownChanges.value.map((page) => ({
     page: displayUrl(page.url),
     clicks: formatInt(page.clicks),
-    change: formatTrend(page.change ?? 0),
+    impressions: formatInt(page.impressions),
+    change: formatTrendChange(page.change ?? 0),
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -381,13 +395,6 @@ const trendTabClass = (active: boolean) => [
     ? "border-primary text-foreground"
     : "border-transparent text-muted-foreground hover:text-foreground",
 ];
-
-const formatTrend = (change: number | null) => {
-  if (change === null) return "—";
-  if (change > 0) return `↑ +${change}`;
-  if (change < 0) return `↓ ${change}`;
-  return "0";
-};
 
 const rowDestination = (row: Record<string, string | number>) =>
   typeof row.to === "string" ? row.to : undefined;

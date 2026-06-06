@@ -16,6 +16,10 @@ const germanPositionFormatter = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 1,
 });
 
+const germanTrendFormatter = new Intl.NumberFormat("de-DE", {
+  maximumFractionDigits: 1,
+});
+
 export const formatInt = (value: number) =>
   germanIntegerFormatter.format(value);
 
@@ -32,6 +36,15 @@ export const formatOptionalPosition = (value: number | null | undefined) =>
   typeof value === "number" ? formatPosition(value) : "—";
 
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, "");
+
+export const formatTrendChange = (change: number | null) => {
+  if (change === null) return "—";
+
+  const formattedChange = germanTrendFormatter.format(change);
+  if (change > 0) return `↑ +${formattedChange}`;
+  if (change < 0) return `↓ ${formattedChange}`;
+  return "0";
+};
 
 export type MetricTone = "default" | "success" | "danger" | "warning";
 
@@ -58,3 +71,13 @@ export const metricChangeTone = (
   const isPositive = options.lowerIsBetter ? sign < 0 : sign > 0;
   return isPositive ? "success" : "danger";
 };
+
+export const mostExtremeTrendItems = <T extends { change: number | null }>(
+  rows: readonly T[],
+  limit: number,
+) =>
+  [...rows]
+    .filter((row): row is T & { change: number } => row.change !== null)
+    .filter((row) => row.change !== 0)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+    .slice(0, limit);
