@@ -86,6 +86,26 @@ const alignmentClass = (align: Column["align"] = "left") => {
   return classes[align];
 };
 
+const headerControlAlignmentClass = (align: Column["align"] = "left") => {
+  const classes = {
+    left: "justify-start text-left",
+    right: "justify-end text-right whitespace-nowrap",
+    center: "justify-center text-center whitespace-nowrap",
+  };
+
+  return classes[align];
+};
+
+const valueColumnClass = (align: Column["align"] = "left") => {
+  const classes = {
+    left: "",
+    right: "whitespace-nowrap",
+    center: "whitespace-nowrap",
+  };
+
+  return classes[align];
+};
+
 const isUrlLike = (value: TableCellValue | undefined) =>
   typeof value === "string" &&
   /^(https?:\/\/|www\.|[\w.-]+\.[a-z]{2,})(\/|$)/i.test(value);
@@ -134,12 +154,13 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
         >
           <button
             type="button"
-            class="inline-flex w-full items-center gap-1 text-left transition-colors hover:text-foreground/90"
-            :class="
+            class="inline-flex w-full items-center gap-1 transition-colors hover:text-foreground/90"
+            :class="[
+              headerControlAlignmentClass(column.align),
               sortState.columnKey === column.key
                 ? 'text-foreground'
-                : 'text-muted-foreground'
-            "
+                : 'text-muted-foreground',
+            ]"
             @click="handleSort(column.key)"
           >
             <span>{{ column.label }}</span>
@@ -184,6 +205,7 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           :class="[
             'px-4 py-2 text-[13px]',
             alignmentClass(column.align),
+            valueColumnClass(column.align),
             typeof row[column.key] === 'number' ? 'font-mono' : '',
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
           ]"

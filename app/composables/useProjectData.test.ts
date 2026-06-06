@@ -156,7 +156,7 @@ describe("useProjectData performance summary", () => {
     expect(performanceSummary.value).toMatchObject({
       clicksDelta: "+25,0 %",
       impressionsDelta: "-12,5 %",
-      ctrDelta: "+1,2 %",
+      ctrDelta: "+1,2 pp",
       positionDelta: "-3,4",
     });
   });
