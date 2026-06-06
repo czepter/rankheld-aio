@@ -45,4 +45,12 @@ describe("project performance API query shape", () => {
       );
     }
   });
+
+  it("uses best-position subqueries for overview ranking reach totals", () => {
+    const source = readApiFile("server/api/projects/[cuid]/overview.get.ts");
+
+    expect(source).toContain("bestPosition: sql`MIN(");
+    expect(source).toContain("rankingKeywordReachRows");
+    expect(source).toContain("rankingPageReachRows");
+  });
 });

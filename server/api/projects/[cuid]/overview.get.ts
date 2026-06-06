@@ -476,13 +476,14 @@ export default defineEventHandler(async (event) => {
 
   // Period "reach": distinct entities that hit the bucket on at least one day.
   const keywordReach = async (start: string, end: string) => {
-    const [row] =
+    const rankingKeywordReachRows =
       filters.country === "all"
-        ? await db
+        ? db
             .select({
-              top1: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 1)`,
-              top3: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 3)`,
-              top10: sql`COUNT(DISTINCT ${gscDailyQuery.query}) FILTER (WHERE ${gscDailyQuery.position} <= 10)`,
+              query: sql`${gscDailyQuery.query}`.as("query"),
+              bestPosition: sql`MIN(${gscDailyQuery.position})`.as(
+                "best_position",
+              ),
             })
             .from(gscDailyQuery)
             .where(
@@ -490,14 +491,17 @@ export default defineEventHandler(async (event) => {
                 inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
                 gte(gscDailyQuery.date, start),
                 lte(gscDailyQuery.date, end),
+                lte(gscDailyQuery.position, 10),
               ),
             )
-            .execute()
-        : await db
+            .groupBy(sql`${gscDailyQuery.query}`)
+            .as("ranking_keyword_reach_rows")
+        : db
             .select({
-              top1: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 1)`,
-              top3: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 3)`,
-              top10: sql`COUNT(DISTINCT ${gscDailyQueryCountry.query}) FILTER (WHERE ${gscDailyQueryCountry.position} <= 10)`,
+              query: sql`${gscDailyQueryCountry.query}`.as("query"),
+              bestPosition: sql`MIN(${gscDailyQueryCountry.position})`.as(
+                "best_position",
+              ),
             })
             .from(gscDailyQueryCountry)
             .where(
@@ -506,18 +510,33 @@ export default defineEventHandler(async (event) => {
                 gte(gscDailyQueryCountry.date, start),
                 lte(gscDailyQueryCountry.date, end),
                 eq(gscDailyQueryCountry.country, filters.country),
+                lte(gscDailyQueryCountry.position, 10),
               ),
             )
-            .execute();
+            .groupBy(sql`${gscDailyQueryCountry.query}`)
+            .as("ranking_keyword_reach_rows");
+
+    const [row] = await db
+      .select({
+        top1: sql`COUNT(*) FILTER (WHERE ${rankingKeywordReachRows.bestPosition} <= 1)`,
+        top3: sql`COUNT(*) FILTER (WHERE ${rankingKeywordReachRows.bestPosition} <= 3)`,
+        top10: sql`COUNT(*) FILTER (WHERE ${rankingKeywordReachRows.bestPosition} <= 10)`,
+      })
+      .from(rankingKeywordReachRows)
+      .execute();
+
     return row;
   };
 
   const pageReach = async (start: string, end: string) => {
-    const [row] =
+    const rankingPageReachRows =
       filters.country === "all"
-        ? await db
+        ? db
             .select({
-              top10: sql`COUNT(DISTINCT ${gscDailyPage.pageUrl}) FILTER (WHERE ${gscDailyPage.position} <= 10)`,
+              pageUrl: sql`${gscDailyPage.pageUrl}`.as("page_url"),
+              bestPosition: sql`MIN(${gscDailyPage.position})`.as(
+                "best_position",
+              ),
             })
             .from(gscDailyPage)
             .where(
@@ -525,12 +544,17 @@ export default defineEventHandler(async (event) => {
                 inArray(gscDailyPage.projectGscPropertyId, propertyIds),
                 gte(gscDailyPage.date, start),
                 lte(gscDailyPage.date, end),
+                lte(gscDailyPage.position, 10),
               ),
             )
-            .execute()
-        : await db
+            .groupBy(sql`${gscDailyPage.pageUrl}`)
+            .as("ranking_page_reach_rows")
+        : db
             .select({
-              top10: sql`COUNT(DISTINCT ${gscDailyPageCountry.pageUrl}) FILTER (WHERE ${gscDailyPageCountry.position} <= 10)`,
+              pageUrl: sql`${gscDailyPageCountry.pageUrl}`.as("page_url"),
+              bestPosition: sql`MIN(${gscDailyPageCountry.position})`.as(
+                "best_position",
+              ),
             })
             .from(gscDailyPageCountry)
             .where(
@@ -539,9 +563,19 @@ export default defineEventHandler(async (event) => {
                 gte(gscDailyPageCountry.date, start),
                 lte(gscDailyPageCountry.date, end),
                 eq(gscDailyPageCountry.country, filters.country),
+                lte(gscDailyPageCountry.position, 10),
               ),
             )
-            .execute();
+            .groupBy(sql`${gscDailyPageCountry.pageUrl}`)
+            .as("ranking_page_reach_rows");
+
+    const [row] = await db
+      .select({
+        top10: sql`COUNT(*) FILTER (WHERE ${rankingPageReachRows.bestPosition} <= 10)`,
+      })
+      .from(rankingPageReachRows)
+      .execute();
+
     return row;
   };
 
