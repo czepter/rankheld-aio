@@ -5,13 +5,19 @@ import {
   normalizeUserPropertyValue,
   parseUserPropertyKey,
 } from "../user-properties";
-import { PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY } from "~~/shared/utils/project-performance-chart";
+import {
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+} from "~~/shared/utils/project-performance-chart";
 
 describe("user properties", () => {
   it("accepts only known user property keys", () => {
     expect(
       parseUserPropertyKey(PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY),
     ).toBe(PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY);
+    expect(
+      parseUserPropertyKey(PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY),
+    ).toBe(PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY);
     expect(parseUserPropertyKey("unknown")).toBeNull();
   });
 
@@ -26,6 +32,11 @@ describe("user properties", () => {
     expect(
       defaultUserPropertyValue(
         PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+      ),
+    ).toEqual(["clicks", "impressions"]);
+    expect(
+      defaultUserPropertyValue(
+        PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
       ),
     ).toEqual(["clicks", "impressions"]);
   });

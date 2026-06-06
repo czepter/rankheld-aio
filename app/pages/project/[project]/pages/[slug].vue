@@ -15,6 +15,14 @@ import {
   normalizeProjectPerformanceFilters,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import {
+  getPerformanceMetricDefinition,
+  normalizePerformanceMetrics,
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  togglePerformanceMetric,
+  type PerformanceChartMetric,
+  type PerformanceTrendPoint,
+} from "~/utils/project-performance-chart";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -79,10 +87,7 @@ type PageDetailData = {
     }>;
   } | null;
   queries: QueryRow[];
-  trend: Array<{
-    date: string;
-    clicks: number;
-  }>;
+  trend: PerformanceTrendPoint[];
   coverage: {
     queryCount: number;
     top1Count: number;
@@ -110,6 +115,43 @@ const emptyPageDetail = (): PageDetailData => ({
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
+
+type UserPropertyResponse = {
+  key: string;
+  value: unknown;
+};
+type UserPropertyFetchOptions = {
+  body?: unknown;
+  headers?: HeadersInit;
+  method?: string;
+};
+
+const userPropertyFetch = $fetch as <T>(
+  url: string,
+  options?: UserPropertyFetchOptions,
+) => Promise<T>;
+const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+)}`;
+const { data: selectedPageDetailMetricProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
+    () =>
+      userPropertyFetch<UserPropertyResponse>(
+        selectedMetricsPropertyPath,
+        fetchOptions,
+      ),
+    {
+      default: () => ({
+        key: PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+        value: null,
+      }),
+    },
+  );
+const selectedPageDetailMetrics = ref<PerformanceChartMetric[]>(
+  normalizePerformanceMetrics(selectedPageDetailMetricProperty.value?.value),
+);
+const selectedPageDetailMetricsPending = ref(false);
 
 const { data: pageDetail } = await useAsyncData(
   `project-page-detail:${projectId}:${pageCuid}`,
@@ -195,6 +237,112 @@ const queryCoverage = computed(() => ({
   top3: formatInt(pageDetail.value.coverage.top3Count),
   top10: formatInt(pageDetail.value.coverage.top10Count),
 }));
+
+type PageMetricCard = {
+  key: PerformanceChartMetric;
+  label: string;
+  value: string;
+};
+
+const pagePerformanceMetricCards = computed<PageMetricCard[]>(() => [
+  {
+    key: "clicks",
+    label: "Klicks",
+    value: formatInt(page.value?.clicks ?? 0),
+  },
+  {
+    key: "impressions",
+    label: "Impressions",
+    value: formatInt(page.value?.impressions ?? 0),
+  },
+  {
+    key: "ctr",
+    label: "CTR",
+    value: formatPct(page.value?.ctr ?? 0),
+  },
+  {
+    key: "position",
+    label: "Position",
+    value: formatOptionalPosition(page.value?.position),
+  },
+]);
+
+const pageQueryMetricCards = computed<PageMetricCard[]>(() => [
+  {
+    key: "queries",
+    label: "Queries",
+    value: queryCoverage.value.queries,
+  },
+  {
+    key: "queriesTop1",
+    label: "Top 1",
+    value: queryCoverage.value.top1,
+  },
+  {
+    key: "queriesTop3",
+    label: "Top 3",
+    value: queryCoverage.value.top3,
+  },
+  {
+    key: "queriesTop10",
+    label: "Top 10",
+    value: queryCoverage.value.top10,
+  },
+]);
+
+const pageMetricCards = computed<PageMetricCard[]>(() => [
+  ...pagePerformanceMetricCards.value,
+  ...pageQueryMetricCards.value,
+]);
+
+watch(selectedPageDetailMetricProperty, (property) => {
+  selectedPageDetailMetrics.value = normalizePerformanceMetrics(
+    property?.value,
+  );
+});
+
+const persistSelectedPageDetailMetrics = async (
+  metrics: readonly PerformanceChartMetric[],
+) => {
+  selectedPageDetailMetricsPending.value = true;
+  try {
+    const response = await userPropertyFetch<UserPropertyResponse>(
+      selectedMetricsPropertyPath,
+      {
+        method: "PUT",
+        body: { value: metrics },
+      },
+    );
+
+    selectedPageDetailMetrics.value = normalizePerformanceMetrics(
+      response.value,
+    );
+  } catch (error) {
+    console.error("Failed to save page detail metric selection", error);
+  } finally {
+    selectedPageDetailMetricsPending.value = false;
+  }
+};
+
+const toggleSelectedPageDetailMetric = (metric: PerformanceChartMetric) => {
+  const nextMetrics = togglePerformanceMetric(
+    selectedPageDetailMetrics.value,
+    metric,
+  );
+
+  if (nextMetrics.join("|") === selectedPageDetailMetrics.value.join("|")) {
+    return;
+  }
+
+  selectedPageDetailMetrics.value = nextMetrics;
+  void persistSelectedPageDetailMetrics(nextMetrics);
+};
+
+const metricColor = (metric: PerformanceChartMetric) =>
+  getPerformanceMetricDefinition(metric).color;
+
+const isPageDetailMetricSelected = (metric: PerformanceChartMetric) =>
+  selectedPageDetailMetrics.value.includes(metric);
 
 const normalizeUrl = (url: string) =>
   decodeURIComponent(url)
@@ -445,20 +593,17 @@ const redirectTargets = computed(() => {
         <div
           class="grid gap-0 overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4"
         >
-          <AppMetricCard label="Klicks" :value="formatInt(page.clicks)" />
           <AppMetricCard
-            label="Impressions"
-            :value="formatInt(page.impressions)"
+            v-for="card in pageMetricCards"
+            :key="card.key"
+            :label="card.label"
+            :value="card.value"
+            selectable
+            :selected="isPageDetailMetricSelected(card.key)"
+            :accent-color="metricColor(card.key)"
+            :aria-busy="selectedPageDetailMetricsPending"
+            @toggle="toggleSelectedPageDetailMetric(card.key)"
           />
-          <AppMetricCard label="CTR" :value="formatPct(page.ctr)" />
-          <AppMetricCard
-            label="Position"
-            :value="formatOptionalPosition(page.position)"
-          />
-          <AppMetricCard label="Queries" :value="queryCoverage.queries" />
-          <AppMetricCard label="Top 1" :value="queryCoverage.top1" />
-          <AppMetricCard label="Top 3" :value="queryCoverage.top3" />
-          <AppMetricCard label="Top 10" :value="queryCoverage.top10" />
         </div>
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -467,6 +612,7 @@ const redirectTargets = computed(() => {
               v-if="pageDetail.trend.length > 0"
               :trend="pageDetail.trend"
               :date-range-label="trendDateRangeLabel"
+              :selected-metrics="selectedPageDetailMetrics"
             />
 
             <div v-else class="prototype-card overflow-hidden">

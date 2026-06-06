@@ -4,15 +4,18 @@ import { db, schema } from "~~/server/db";
 import {
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
   normalizePerformanceMetrics,
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
 } from "~~/shared/utils/project-performance-chart";
 
 const allowedUserPropertyKeys = new Set([
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 ]);
 
 export type UserPropertyKey =
-  typeof PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY;
+  | typeof PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY
+  | typeof PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY;
 
 export function parseUserPropertyKey(value: unknown): UserPropertyKey | null {
   if (typeof value !== "string") return null;
@@ -20,7 +23,10 @@ export function parseUserPropertyKey(value: unknown): UserPropertyKey | null {
 }
 
 export function defaultUserPropertyValue(key: UserPropertyKey) {
-  if (key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY) {
+  if (
+    key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  ) {
     return [...DEFAULT_SELECTED_PERFORMANCE_METRICS];
   }
 
@@ -31,7 +37,10 @@ export function normalizeUserPropertyValue(
   key: UserPropertyKey,
   value: unknown,
 ) {
-  if (key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY) {
+  if (
+    key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  ) {
     return normalizePerformanceMetrics(value);
   }
 

@@ -340,3 +340,47 @@ describe("project performance ranking-count metrics", () => {
     expect(bars[1]).toMatchObject({ x: 270, height: 180 });
   });
 });
+
+describe("project page detail chart metrics", () => {
+  const modulePath = "../project-performance-chart";
+
+  it("exposes page-level query coverage metrics", async () => {
+    const chartUtils = await import(modulePath);
+
+    const metricFor = (key: string) =>
+      chartUtils.PERFORMANCE_CHART_METRICS.find(
+        (metric: { key: string }) => metric.key === key,
+      );
+
+    expect(metricFor("queries")?.label).toBe("Queries");
+    expect(metricFor("queriesTop1")?.label).toBe("Top 1");
+    expect(metricFor("queriesTop3")?.label).toBe("Top 3");
+    expect(metricFor("queriesTop10")?.label).toBe("Top 10");
+  });
+
+  it("reads page-level query coverage values from trend points", async () => {
+    const chartUtils = await import(modulePath);
+
+    const point = {
+      date: "2026-05-10",
+      clicks: 5,
+      queries: 12,
+      queriesTop1: 1,
+      queriesTop3: 4,
+      queriesTop10: 9,
+    };
+
+    expect(chartUtils.getPerformanceTrendMetricValue(point, "queries")).toBe(
+      12,
+    );
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "queriesTop1"),
+    ).toBe(1);
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "queriesTop3"),
+    ).toBe(4);
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(point, "queriesTop10"),
+    ).toBe(9);
+  });
+});

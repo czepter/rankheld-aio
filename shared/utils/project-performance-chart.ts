@@ -1,5 +1,7 @@
 export const PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY =
   "project.performance.selectedMetrics";
+export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
+  "project.pageDetail.selectedMetrics";
 
 export const PERFORMANCE_CHART_METRICS = [
   {
@@ -28,6 +30,34 @@ export const PERFORMANCE_CHART_METRICS = [
     label: "Ø Position",
     chartLabel: "Position",
     color: "#f29900",
+    chartType: "line",
+  },
+  {
+    key: "queries",
+    label: "Queries",
+    chartLabel: "Queries",
+    color: "#8e24aa",
+    chartType: "line",
+  },
+  {
+    key: "queriesTop1",
+    label: "Top 1",
+    chartLabel: "Top 1",
+    color: "#43a047",
+    chartType: "line",
+  },
+  {
+    key: "queriesTop3",
+    label: "Top 3",
+    chartLabel: "Top 3",
+    color: "#7cb342",
+    chartType: "line",
+  },
+  {
+    key: "queriesTop10",
+    label: "Top 10",
+    chartLabel: "Top 10",
+    color: "#c0ca33",
     chartType: "line",
   },
   {
@@ -83,6 +113,10 @@ export type PerformanceTrendPoint = {
   impressions?: number;
   ctr?: number;
   position?: number;
+  queries?: number;
+  queriesTop1?: number;
+  queriesTop3?: number;
+  queriesTop10?: number;
   keywordsTop1?: number;
   keywordsTop3?: number;
   keywordsTop10?: number;
@@ -226,6 +260,10 @@ export function getPerformanceTrendMetricValue(
     return ctr === null ? null : ctr * 100;
   }
   if (metric === "position") return finiteOrNull(point.position);
+  if (metric === "queries") return finiteOrNull(point.queries);
+  if (metric === "queriesTop1") return finiteOrNull(point.queriesTop1);
+  if (metric === "queriesTop3") return finiteOrNull(point.queriesTop3);
+  if (metric === "queriesTop10") return finiteOrNull(point.queriesTop10);
   if (metric === "keywordsTop1") return finiteOrNull(point.keywordsTop1);
   if (metric === "keywordsTop3") return finiteOrNull(point.keywordsTop3);
   if (metric === "keywordsTop10") return finiteOrNull(point.keywordsTop10);

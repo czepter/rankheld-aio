@@ -11,14 +11,20 @@ describe("aggregateProjectPageDetail", () => {
         {
           date: "2026-04-01",
           clicks: 1,
+          impressions: 10,
+          position: 1,
         },
         {
           date: "2026-04-02",
           clicks: 2,
+          impressions: 30,
+          position: 5,
         },
         {
           date: "2026-04-02",
           clicks: 3,
+          impressions: 20,
+          position: 11,
         },
       ],
       [
@@ -49,8 +55,28 @@ describe("aggregateProjectPageDetail", () => {
     );
 
     expect(detail.trend).toEqual([
-      { date: "2026-04-01", clicks: 1 },
-      { date: "2026-04-02", clicks: 5 },
+      {
+        date: "2026-04-01",
+        clicks: 1,
+        impressions: 10,
+        ctr: 0.1,
+        position: 1,
+        queries: 1,
+        queriesTop1: 1,
+        queriesTop3: 1,
+        queriesTop10: 1,
+      },
+      {
+        date: "2026-04-02",
+        clicks: 5,
+        impressions: 50,
+        ctr: 0.1,
+        position: 7.4,
+        queries: 2,
+        queriesTop1: 0,
+        queriesTop3: 0,
+        queriesTop10: 1,
+      },
     ]);
     expect(detail.queries).toEqual([
       {
