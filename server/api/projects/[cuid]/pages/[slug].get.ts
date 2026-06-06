@@ -43,6 +43,7 @@ type PageRow = {
   canonicalUrl: string | null;
   metaRobots: string | null;
   robotsBlocked: boolean | null;
+  firstSeenDate: Date | string | null;
   createdAt: Date | string | null;
   statusCode: number | null;
   lastStatusCheckAt: Date | string | null;
@@ -175,6 +176,7 @@ export default defineEventHandler(async (event) => {
   );
   const pageStatus = buildProjectPageStatus(
     {
+      firstSeenDate: pageRecord.firstSeenDate,
       createdAt: pageRecord.createdAt,
       canonicalUrl: pageRecord.canonicalUrl,
       metaRobots: pageRecord.metaRobots,
