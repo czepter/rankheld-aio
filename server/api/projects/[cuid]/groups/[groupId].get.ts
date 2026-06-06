@@ -15,8 +15,15 @@ import {
   resolveOwnedProject,
 } from "#server/utils/keyword-groups";
 import { aggregateKeywordGroupMetrics } from "#server/utils/project-group-detail";
-import { aggregateProjectQueryDetail } from "#server/utils/project-query-detail";
-import type { ProjectPageIdentity } from "#server/utils/project-pages";
+import {
+  aggregateProjectQueryDetail,
+  type DailyProjectQueryTrendRow,
+  type HistoricalProjectQueryPageRow,
+} from "#server/utils/project-query-detail";
+import type {
+  DailyProjectPageRow,
+  ProjectPageIdentity,
+} from "#server/utils/project-pages";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
@@ -25,6 +32,65 @@ import type {
   KeywordGroupDetailResponse,
   KeywordGroupMemberRow,
 } from "~~/shared/types/keyword-groups";
+
+type RawTrendRow = {
+  date: string;
+  clicks: unknown;
+  impressions?: unknown;
+  position?: unknown;
+};
+
+type RawPageRow = {
+  pageId?: unknown;
+  pageUrl: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+};
+
+function toFiniteNumber(value: unknown): number {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toOptionalFiniteNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined;
+
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
+function normalizeTrendRows(rows: readonly RawTrendRow[]): DailyProjectQueryTrendRow[] {
+  return rows.map((row) => ({
+    date: row.date,
+    clicks: toFiniteNumber(row.clicks),
+    impressions: toOptionalFiniteNumber(row.impressions),
+    position: toOptionalFiniteNumber(row.position),
+  }));
+}
+
+function normalizePageRows(rows: readonly RawPageRow[]): DailyProjectPageRow[] {
+  return rows.map((row) => ({
+    pageId: typeof row.pageId === "number" ? row.pageId : null,
+    pageUrl: row.pageUrl,
+    clicks: toFiniteNumber(row.clicks),
+    impressions: toFiniteNumber(row.impressions),
+    position: toOptionalFiniteNumber(row.position) ?? null,
+  }));
+}
+
+function normalizeHistoricalPageRows(
+  rows: readonly (HistoricalProjectQueryPageRow & RawPageRow)[],
+): HistoricalProjectQueryPageRow[] {
+  return rows.map((row) => ({
+    date: row.date,
+    pageId: typeof row.pageId === "number" ? row.pageId : null,
+    pageUrl: row.pageUrl,
+    clicks: toFiniteNumber(row.clicks),
+    impressions: toFiniteNumber(row.impressions),
+    position: toOptionalFiniteNumber(row.position) ?? null,
+  }));
+}
 
 export default defineEventHandler(
   async (event): Promise<KeywordGroupDetailResponse> => {
@@ -92,31 +158,31 @@ export default defineEventHandler(
         queries,
         startDate: filters.startDate,
         endDate: filters.endDate,
-      }),
+      }).then((rows) => normalizeTrendRows(rows)),
       fetchKeywordGroupPageRows({
         propertyIds,
         queries,
         startDate: filters.startDate,
         endDate: filters.endDate,
-      }),
+      }).then((rows) => normalizePageRows(rows)),
       fetchKeywordGroupHistoricalPageRows({
         propertyIds,
         queries,
         beforeDate: filters.startDate,
-      }),
+      }).then((rows) => normalizeHistoricalPageRows(rows)),
       fetchKeywordGroupTrendRows({
         propertyIds,
         country: filters.country,
         queries,
         startDate: comparison.startDate,
         endDate: comparison.endDate,
-      }),
+      }).then((rows) => normalizeTrendRows(rows)),
       fetchKeywordGroupPageRows({
         propertyIds,
         queries,
         startDate: comparison.startDate,
         endDate: comparison.endDate,
-      }),
+      }).then((rows) => normalizePageRows(rows)),
       fetchKeywordGroupQueryMetrics({ propertyIds, filters, queries }),
     ]);
 
