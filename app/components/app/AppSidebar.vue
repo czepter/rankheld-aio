@@ -37,6 +37,11 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         icon: "lucide:search",
       },
       {
+        to: localePath(`${projectBase.value}/groups`),
+        label: "Gruppen",
+        icon: "lucide:tags",
+      },
+      {
         to: localePath(`${projectBase.value}/pages`),
         label: "Seiten",
         icon: "lucide:file-text",

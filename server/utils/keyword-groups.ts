@@ -23,14 +23,19 @@ import { auth } from "#server/utils/auth";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import type { SuggestionInputQuery } from "~~/shared/utils/keyword-group-suggestions";
 import {
-  filterQueriesByRules,
+  countRuleTreeLeaves,
+  filterQueriesByRuleNodes,
+  flattenRuleTreeToLeafRules,
   isKeywordGroupRuleMode,
   type KeywordGroupRule,
   type KeywordGroupRuleMode,
+  toKeywordGroupRuleNodes,
+  type KeywordGroupRuleTreeNode,
 } from "~~/shared/utils/keyword-group-match";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleDto,
+  KeywordGroupRuleNodeDto,
   KeywordGroupSummary,
 } from "~~/shared/types/keyword-groups";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -197,29 +202,80 @@ export async function loadKeywordQueryCandidates(
 export function toMatcherRules(
   rules: readonly KeywordGroupRuleRecord[],
 ): KeywordGroupRule[] {
-  return rules
-    .filter((rule) => isKeywordGroupRuleMode(rule.mode))
-    .map((rule) => ({
-      mode: rule.mode as KeywordGroupRuleMode,
-      normalizedTerm: rule.normalizedTerm,
-    }));
+  return flattenRuleTreeToLeafRules(toKeywordGroupRuleNodes(rules));
 }
 
 export function toKeywordGroupRuleDtos(
   rules: readonly KeywordGroupRuleRecord[],
 ): KeywordGroupRuleDto[] {
-  return rules.map((rule) => ({
-    id: rule.cuid,
-    mode: rule.mode as KeywordGroupRuleMode,
-    term: rule.term,
-  }));
+  const rows: KeywordGroupRuleDto[] = [];
+
+  const collectLeaves = (node: KeywordGroupRuleTreeNode, id: string): void => {
+    if (node.kind === "rule") {
+      rows.push({
+        id,
+        mode: node.mode as KeywordGroupRuleMode,
+        term: node.term,
+        not: node.not,
+      });
+      return;
+    }
+
+    node.rules.forEach((child, index) => {
+      collectLeaves(child, `${id}-${index}`);
+    });
+  };
+
+  for (const rule of rules) {
+    if (isKeywordGroupRuleMode(rule.mode)) {
+      rows.push({
+        id: rule.cuid,
+        mode: rule.mode as KeywordGroupRuleMode,
+        term: rule.term,
+        not: undefined,
+      });
+      continue;
+    }
+
+    for (const node of toKeywordGroupRuleNodes([rule])) {
+      collectLeaves(node, rule.cuid);
+    }
+  }
+
+  return rows;
+}
+
+function toKeywordGroupRuleNodeDtos(
+  nodes: readonly KeywordGroupRuleTreeNode[],
+  idPrefix: string,
+): KeywordGroupRuleNodeDto[] {
+  return nodes.map((node, index) => {
+    const baseId = `${idPrefix}-${index}`;
+
+    if (node.kind === "rule") {
+      return {
+        id: baseId,
+        mode: node.mode as KeywordGroupRuleMode,
+        term: node.term,
+        not: node.not,
+      };
+    }
+
+    return {
+      id: baseId,
+      kind: "group",
+      operator: node.operator,
+      not: node.not,
+      rules: toKeywordGroupRuleNodeDtos(node.rules, baseId),
+    };
+  });
 }
 
 export function matchGroupQueries(
   group: KeywordGroupRecord,
   candidates: readonly KeywordQueryCandidate[],
 ) {
-  return filterQueriesByRules(candidates, toMatcherRules(group.rules));
+  return filterQueriesByRuleNodes(candidates, toKeywordGroupRuleNodes(group.rules));
 }
 
 function changeWindowDates() {
@@ -490,11 +546,16 @@ export function buildKeywordGroupSummary(args: {
     .map((candidate) => metricsByQuery.get(candidate.query))
     .filter((row): row is KeywordGroupQueryMetricRow => row !== undefined);
   const metrics = aggregateKeywordGroupMetrics(rows);
+  const ruleTree = toKeywordGroupRuleNodeDtos(
+    toKeywordGroupRuleNodes(group.rules),
+    group.cuid,
+  );
 
   return {
     id: group.cuid,
     name: group.name,
-    ruleCount: group.rules.length,
+    ruleCount: countRuleTreeLeaves(toKeywordGroupRuleNodes(group.rules)),
+    ruleTree,
     matchedQueryCount: matched.length,
     capped,
     ...metrics,
