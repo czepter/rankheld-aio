@@ -407,51 +407,63 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-event-filter">{{
               $t("admin.workers.filters.eventType")
             }}</Label>
-            <select
-              id="worker-event-filter"
-              v-model="filters.eventType"
-              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">{{ $t("admin.workers.filters.all") }}</option>
-              <option value="scheduled">scheduled</option>
-              <option value="queued">queued</option>
-              <option value="started">started</option>
-              <option value="completed">completed</option>
-              <option value="failed">failed</option>
-            </select>
+            <Select v-model="filters.eventType">
+              <SelectTrigger
+                id="worker-event-filter"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectItem value="">{{ $t("admin.workers.filters.all") }}</SelectItem>
+                <SelectItem value="scheduled">scheduled</SelectItem>
+                <SelectItem value="queued">queued</SelectItem>
+                <SelectItem value="started">started</SelectItem>
+                <SelectItem value="completed">completed</SelectItem>
+                <SelectItem value="failed">failed</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div class="space-y-1.5">
             <Label for="worker-status-filter">{{
               $t("admin.workers.filters.status")
             }}</Label>
-            <select
-              id="worker-status-filter"
-              v-model="filters.status"
-              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">{{ $t("admin.workers.filters.all") }}</option>
-              <option value="pending">pending</option>
-              <option value="running">running</option>
-              <option value="success">success</option>
-              <option value="failure">failure</option>
-            </select>
+            <Select v-model="filters.status">
+              <SelectTrigger
+                id="worker-status-filter"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectItem value="">{{ $t("admin.workers.filters.all") }}</SelectItem>
+                <SelectItem value="pending">pending</SelectItem>
+                <SelectItem value="running">running</SelectItem>
+                <SelectItem value="success">success</SelectItem>
+                <SelectItem value="failure">failure</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div class="space-y-1.5">
             <Label for="worker-source-filter">{{
               $t("admin.workers.filters.source")
             }}</Label>
-            <select
-              id="worker-source-filter"
-              v-model="filters.source"
-              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">{{ $t("admin.workers.filters.all") }}</option>
-              <option value="cron">cron</option>
-              <option value="queue">queue</option>
-              <option value="admin">admin</option>
-              <option value="api">api</option>
-              <option value="worker">worker</option>
-            </select>
+            <Select v-model="filters.source">
+              <SelectTrigger
+                id="worker-source-filter"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectItem value="">{{ $t("admin.workers.filters.all") }}</SelectItem>
+                <SelectItem value="cron">cron</SelectItem>
+                <SelectItem value="queue">queue</SelectItem>
+                <SelectItem value="admin">admin</SelectItem>
+                <SelectItem value="api">api</SelectItem>
+                <SelectItem value="worker">worker</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </CardContent>

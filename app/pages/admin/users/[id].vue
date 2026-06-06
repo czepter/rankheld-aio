@@ -164,15 +164,21 @@ const onDelete = async () => {
                 <FieldLabel for="user-role">{{
                   $t("admin.users.cols.role")
                 }}</FieldLabel>
-                <select
-                  id="user-role"
-                  class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                  :value="value"
-                  v-bind="field"
+                <Select
+                  :model-value="value"
+                  @update:model-value="field.onChange(String($event))"
                 >
-                  <option value="user">user</option>
-                  <option value="admin">admin</option>
-                </select>
+                  <SelectTrigger
+                    id="user-role"
+                    class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    <SelectItem value="user">user</SelectItem>
+                    <SelectItem value="admin">admin</SelectItem>
+                  </SelectContent>
+                </Select>
                 <FieldError v-if="errors.length" :errors />
               </Field>
             </VeeField>
