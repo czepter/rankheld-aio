@@ -541,6 +541,12 @@ const rankingMetricCards = computed(() => {
       value: formatInt(data?.newKeywordsTotal ?? 0),
       change: data?.newKeywordsDelta ?? 0,
     },
+    {
+      key: "newPages" as const,
+      label: "Neue Seiten",
+      value: formatInt(data?.newPagesTotal ?? 0),
+      change: data?.newPagesDelta ?? 0,
+    },
   ];
 });
 
@@ -609,7 +615,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
       </div>
 
       <div
-        class="grid grid-cols-2 gap-0 overflow-hidden rounded-md border border-border md:grid-cols-5"
+        class="grid grid-cols-2 gap-0 overflow-hidden rounded-md border border-border md:grid-cols-3 lg:grid-cols-6"
       >
         <AppMetricCard
           v-for="card in rankingMetricCards"

@@ -18,6 +18,7 @@ describe("mergeRankingTrendCounts", () => {
       ],
       pages: [{ date: "2026-05-02", top10: 4 }],
       newKeywords: [{ date: "2026-05-01", count: 2 }],
+      newPages: [{ date: "2026-05-02", count: 5 }],
     });
 
     expect(result[0]).toMatchObject({
@@ -28,6 +29,7 @@ describe("mergeRankingTrendCounts", () => {
       keywordsTop10: 8,
       pagesTop10: 0,
       newKeywords: 2,
+      newPages: 0,
     });
     expect(result[1]).toMatchObject({
       date: "2026-05-02",
@@ -36,6 +38,7 @@ describe("mergeRankingTrendCounts", () => {
       keywordsTop10: 11,
       pagesTop10: 4,
       newKeywords: 0,
+      newPages: 5,
     });
   });
 
@@ -44,6 +47,7 @@ describe("mergeRankingTrendCounts", () => {
       keywords: [],
       pages: [],
       newKeywords: [],
+      newPages: [],
     });
 
     expect(result[0]).toMatchObject({
@@ -52,6 +56,7 @@ describe("mergeRankingTrendCounts", () => {
       keywordsTop10: 0,
       pagesTop10: 0,
       newKeywords: 0,
+      newPages: 0,
     });
   });
 
@@ -60,6 +65,7 @@ describe("mergeRankingTrendCounts", () => {
       keywords: [{ date: "2026-05-01", top1: "1", top3: "2", top10: "8" }],
       pages: [{ date: "2026-05-01", top10: "4" }],
       newKeywords: [{ date: "2026-05-01", count: "2" }],
+      newPages: [{ date: "2026-05-01", count: "6" }],
     });
 
     expect(result[0]).toMatchObject({
@@ -68,6 +74,7 @@ describe("mergeRankingTrendCounts", () => {
       keywordsTop10: 8,
       pagesTop10: 4,
       newKeywords: 2,
+      newPages: 6,
     });
   });
 });
@@ -81,6 +88,7 @@ describe("rankingPeriodReach", () => {
         keywordsTop10: 40,
         pagesTop10: 9,
         newKeywords: 7,
+        newPages: 5,
       },
       {
         keywordsTop1: 2,
@@ -88,6 +96,7 @@ describe("rankingPeriodReach", () => {
         keywordsTop10: 30,
         pagesTop10: 9,
         newKeywords: 3,
+        newPages: 8,
       },
     );
 
@@ -102,6 +111,8 @@ describe("rankingPeriodReach", () => {
       pagesTop10Delta: 0,
       newKeywordsTotal: 7,
       newKeywordsDelta: 4,
+      newPagesTotal: 5,
+      newPagesDelta: -3,
     });
   });
 
@@ -113,6 +124,7 @@ describe("rankingPeriodReach", () => {
         keywordsTop10: "40",
         pagesTop10: "9",
         newKeywords: "7",
+        newPages: "3",
       },
       {
         keywordsTop1: "2",
@@ -120,6 +132,7 @@ describe("rankingPeriodReach", () => {
         keywordsTop10: "40",
         pagesTop10: "9",
         newKeywords: "7",
+        newPages: "3",
       },
     );
 

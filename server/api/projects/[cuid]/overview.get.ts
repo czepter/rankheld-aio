@@ -19,6 +19,7 @@ import {
   type RankingKeywordCountRow,
   type RankingPageCountRow,
   type NewKeywordCountRow,
+  type NewPageCountRow,
   type RankingPeriodTotals,
 } from "#server/utils/project-performance-ranking-counts";
 import { auth } from "#server/utils/auth";
@@ -227,6 +228,8 @@ export default defineEventHandler(async (event) => {
       pagesTop10Delta: 0,
       newKeywordsTotal: 0,
       newKeywordsDelta: 0,
+      newPagesTotal: 0,
+      newPagesDelta: 0,
       trend: [],
       topQueries: [],
       topPages: [],
@@ -447,6 +450,24 @@ export default defineEventHandler(async (event) => {
     .groupBy(sql`${keywordQueries.firstSeenDate}`)
     .execute()) as NewKeywordCountRow[];
 
+  // New pages are discovered project-wide as well (page first-seen has no
+  // country dimension), so this series is independent of the country filter.
+  const newPageDailyRows = (await db
+    .select({
+      date: sql`${projectPages.firstSeenDate}`,
+      count: sql`COUNT(*)`,
+    })
+    .from(projectPages)
+    .where(
+      and(
+        eq(projectPages.projectId, project!.id),
+        gte(projectPages.firstSeenDate, since),
+        lte(projectPages.firstSeenDate, endDate),
+      ),
+    )
+    .groupBy(sql`${projectPages.firstSeenDate}`)
+    .execute()) as NewPageCountRow[];
+
   // Period "reach": distinct entities that hit the bucket on at least one day.
   const keywordReach = async (start: string, end: string) => {
     const [row] =
@@ -537,6 +558,21 @@ export default defineEventHandler(async (event) => {
     return row;
   };
 
+  const newPageReach = async (start: string, end: string) => {
+    const [row] = await db
+      .select({ count: sql`COUNT(*)` })
+      .from(projectPages)
+      .where(
+        and(
+          eq(projectPages.projectId, project!.id),
+          gte(projectPages.firstSeenDate, start),
+          lte(projectPages.firstSeenDate, end),
+        ),
+      )
+      .execute();
+    return row;
+  };
+
   const [
     currentKeywordReach,
     previousKeywordReach,
@@ -544,6 +580,8 @@ export default defineEventHandler(async (event) => {
     previousPageReach,
     currentNewKeywordReach,
     previousNewKeywordReach,
+    currentNewPageReach,
+    previousNewPageReach,
   ] = await Promise.all([
     keywordReach(since, endDate),
     keywordReach(comparisonRange.startDate, comparisonRange.endDate),
@@ -551,6 +589,8 @@ export default defineEventHandler(async (event) => {
     pageReach(comparisonRange.startDate, comparisonRange.endDate),
     newKeywordReach(since, endDate),
     newKeywordReach(comparisonRange.startDate, comparisonRange.endDate),
+    newPageReach(since, endDate),
+    newPageReach(comparisonRange.startDate, comparisonRange.endDate),
   ]);
 
   const currentRankingTotals: RankingPeriodTotals = {
@@ -559,6 +599,7 @@ export default defineEventHandler(async (event) => {
     keywordsTop10: currentKeywordReach?.top10,
     pagesTop10: currentPageReach?.top10,
     newKeywords: currentNewKeywordReach?.count,
+    newPages: currentNewPageReach?.count,
   };
   const previousRankingTotals: RankingPeriodTotals = {
     keywordsTop1: previousKeywordReach?.top1,
@@ -566,6 +607,7 @@ export default defineEventHandler(async (event) => {
     keywordsTop10: previousKeywordReach?.top10,
     pagesTop10: previousPageReach?.top10,
     newKeywords: previousNewKeywordReach?.count,
+    newPages: previousNewPageReach?.count,
   };
   const rankingSummary = rankingPeriodReach(
     currentRankingTotals,
@@ -576,6 +618,7 @@ export default defineEventHandler(async (event) => {
     keywords: rankingKeywordDailyRows,
     pages: rankingPageDailyRows,
     newKeywords: newKeywordDailyRows,
+    newPages: newPageDailyRows,
   });
 
   const queryTotals = (

@@ -17,15 +17,20 @@ export type RankingPageCountRow = {
   top10: unknown;
 };
 
-export type NewKeywordCountRow = {
+export type NewEntityCountRow = {
   date: string;
   count: unknown;
 };
 
+// Backwards-compatible alias for the keyword first-seen rows.
+export type NewKeywordCountRow = NewEntityCountRow;
+export type NewPageCountRow = NewEntityCountRow;
+
 export type RankingTrendCounts = {
   keywords: readonly RankingKeywordCountRow[];
   pages: readonly RankingPageCountRow[];
-  newKeywords: readonly NewKeywordCountRow[];
+  newKeywords: readonly NewEntityCountRow[];
+  newPages: readonly NewEntityCountRow[];
 };
 
 export type RankingPeriodTotals = {
@@ -34,6 +39,7 @@ export type RankingPeriodTotals = {
   keywordsTop10: unknown;
   pagesTop10: unknown;
   newKeywords: unknown;
+  newPages: unknown;
 };
 
 /**
@@ -52,6 +58,7 @@ export function mergeRankingTrendCounts<
     keywordsTop10: number;
     pagesTop10: number;
     newKeywords: number;
+    newPages: number;
   }
 > {
   const keywordsByDate = new Map(
@@ -63,12 +70,16 @@ export function mergeRankingTrendCounts<
   const newKeywordsByDate = new Map(
     counts.newKeywords.map((row) => [String(row.date), row]),
   );
+  const newPagesByDate = new Map(
+    counts.newPages.map((row) => [String(row.date), row]),
+  );
 
   return trend.map((point) => {
     const date = String(point.date);
     const keywordRow = keywordsByDate.get(date);
     const pageRow = pagesByDate.get(date);
     const newKeywordRow = newKeywordsByDate.get(date);
+    const newPageRow = newPagesByDate.get(date);
 
     return {
       ...point,
@@ -77,6 +88,7 @@ export function mergeRankingTrendCounts<
       keywordsTop10: toNumber(keywordRow?.top10),
       pagesTop10: toNumber(pageRow?.top10),
       newKeywords: toNumber(newKeywordRow?.count),
+      newPages: toNumber(newPageRow?.count),
     };
   });
 }
@@ -104,5 +116,7 @@ export function rankingPeriodReach(
     pagesTop10Delta: delta(current.pagesTop10, previous.pagesTop10),
     newKeywordsTotal: total(current.newKeywords),
     newKeywordsDelta: delta(current.newKeywords, previous.newKeywords),
+    newPagesTotal: total(current.newPages),
+    newPagesDelta: delta(current.newPages, previous.newPages),
   };
 }

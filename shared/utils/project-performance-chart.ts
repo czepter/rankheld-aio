@@ -65,6 +65,13 @@ export const PERFORMANCE_CHART_METRICS = [
     color: "#fbbc04",
     chartType: "bar",
   },
+  {
+    key: "newPages",
+    label: "Neue Seiten",
+    chartLabel: "Neue Seiten",
+    color: "#ff7043",
+    chartType: "bar",
+  },
 ] as const;
 
 export type PerformanceChartMetric =
@@ -81,6 +88,7 @@ export type PerformanceTrendPoint = {
   keywordsTop10?: number;
   pagesTop10?: number;
   newKeywords?: number;
+  newPages?: number;
 };
 
 export type PerformanceChartPointOptions = {
@@ -212,6 +220,7 @@ export function getPerformanceTrendMetricValue(
   if (metric === "keywordsTop10") return finiteOrNull(point.keywordsTop10);
   if (metric === "pagesTop10") return finiteOrNull(point.pagesTop10);
   if (metric === "newKeywords") return finiteOrNull(point.newKeywords);
+  if (metric === "newPages") return finiteOrNull(point.newPages);
 
   return finiteOrNull(point.clicks);
 }

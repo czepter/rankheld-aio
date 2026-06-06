@@ -123,6 +123,8 @@ type ProjectOverviewData = {
   pagesTop10Delta: number;
   newKeywordsTotal: number;
   newKeywordsDelta: number;
+  newPagesTotal: number;
+  newPagesDelta: number;
   topQueries: Array<{
     id: string;
     query: string;
@@ -153,6 +155,7 @@ type ProjectOverviewData = {
     keywordsTop10: number;
     pagesTop10: number;
     newKeywords: number;
+    newPages: number;
   }>;
 };
 

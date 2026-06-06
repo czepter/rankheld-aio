@@ -201,6 +201,7 @@ describe("project performance ranking-count metrics", () => {
     expect(metricFor("keywordsTop10")?.chartType).toBe("line");
     expect(metricFor("pagesTop10")?.chartType).toBe("line");
     expect(metricFor("newKeywords")?.chartType).toBe("bar");
+    expect(metricFor("newPages")?.chartType).toBe("bar");
 
     // existing metrics default to line rendering
     expect(metricFor("clicks")?.chartType).toBe("line");
@@ -217,6 +218,7 @@ describe("project performance ranking-count metrics", () => {
       keywordsTop10: 19,
       pagesTop10: 4,
       newKeywords: 3,
+      newPages: 6,
     };
 
     expect(
@@ -234,6 +236,9 @@ describe("project performance ranking-count metrics", () => {
     expect(
       chartUtils.getPerformanceTrendMetricValue(point, "newKeywords"),
     ).toBe(3);
+    expect(chartUtils.getPerformanceTrendMetricValue(point, "newPages")).toBe(
+      6,
+    );
   });
 
   it("returns null ranking-count values when a trend point omits them", async () => {

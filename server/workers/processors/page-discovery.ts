@@ -432,6 +432,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             .values({
               projectId,
               url,
+              firstSeenDate: today,
               lastSeenDate: today,
             })
             .execute();
@@ -498,7 +499,8 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     for (const { id: pageId } of discoveryPageIds) {
       try {
         if (dialect === "postgres") {
-          const { pageStateEvents } = await import("#server/db/schema.postgres");
+          const { pageStateEvents } =
+            await import("#server/db/schema.postgres");
           await db
             .insert(pageStateEvents)
             .values({
