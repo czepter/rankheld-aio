@@ -5,16 +5,33 @@ import type { QueryRow } from "~/composables/useProjectData";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   KEYWORD_GROUP_MATCH_CAP,
-  KEYWORD_GROUP_RULE_MODES,
-  buildKeywordGroupRule,
-  filterQueriesByRules,
   type KeywordGroupRuleMode,
+  type KeywordGroupRuleTreeNode,
+  KEYWORD_GROUP_RULE_TREE_OPERATORS,
+  KEYWORD_GROUP_RULE_MODES,
+  filterQueriesByRuleNodes,
 } from "~~/shared/utils/keyword-group-match";
+import {
+  type DraftKeywordGroupRuleActions,
+  type DraftKeywordGroupRuleGroup,
+  type DraftKeywordGroupRuleNode,
+  type DraftKeywordGroupRuleLeaf,
+} from "~/components/app/KeywordGroupRuleBuilderNode.types";
+import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import { formatInt } from "~/utils/prototype-format";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
+  KeywordGroupRuleNodeDto,
 } from "~~/shared/types/keyword-groups";
+
+const OPERATOR_LABELS: Record<
+  (typeof KEYWORD_GROUP_RULE_TREE_OPERATORS)[number],
+  string
+> = {
+  and: "UND",
+  or: "ODER",
+};
 
 const props = defineProps<{
   queries: QueryRow[];
@@ -35,32 +52,364 @@ const MODE_LABELS: Record<KeywordGroupRuleMode, string> = {
   exact: "exakt",
 };
 
-type DraftRule = { mode: KeywordGroupRuleMode; term: string };
-
 const name = ref("");
-const rules = ref<DraftRule[]>([{ mode: "contains", term: "" }]);
+const idSeed = ref(0);
+const simpleMode = ref(true);
+const draft = ref<DraftKeywordGroupRuleGroup | null>(null);
+
+const nextNodeId = (prefix: "group" | "rule") =>
+  `${prefix}-${++idSeed.value}`;
+
+const createLeaf = (): DraftKeywordGroupRuleLeaf => ({
+  kind: "rule",
+  id: nextNodeId("rule"),
+  mode: "contains",
+  term: "",
+  not: false,
+});
+
+const createGroup = (
+  operator: DraftKeywordGroupRuleGroup["operator"] = "or",
+): DraftKeywordGroupRuleGroup => ({
+  kind: "group",
+  id: nextNodeId("group"),
+  operator,
+  not: false,
+  rules: [createLeaf()],
+});
+
+const normalizeDraft = (node: DraftKeywordGroupRuleNode): DraftKeywordGroupRuleNode => {
+  if (node.kind === "group") {
+    if (node.rules.length === 0) node.rules.push(createLeaf());
+    node.rules = node.rules.map((child) => normalizeDraft(child));
+  }
+  return node;
+};
+
+const cloneNodeFromDto = (
+  node: KeywordGroupRuleNodeDto,
+): DraftKeywordGroupRuleNode => {
+  if (node.kind === "group") {
+    const groupNode: DraftKeywordGroupRuleGroup = {
+      kind: "group",
+      id: nextNodeId("group"),
+      operator: node.operator,
+      not: node.not ?? false,
+      rules: node.rules.map((child) => cloneNodeFromDto(child)),
+    };
+    return normalizeDraft(groupNode);
+  }
+
+  const ruleNode: DraftKeywordGroupRuleLeaf = {
+    kind: "rule",
+    id: nextNodeId("rule"),
+    mode: node.mode,
+    term: node.term,
+    not: node.not ?? false,
+  };
+  return ruleNode;
+};
+
+const cloneLegacyRules = (initial: KeywordGroupDetail): DraftKeywordGroupRuleNode => {
+  if (initial.ruleTree.length > 0) {
+    const rootNodes = initial.ruleTree.map((node) => cloneNodeFromDto(node));
+    if (rootNodes.length === 1 && rootNodes[0]!.kind === "group") {
+      return rootNodes[0]!;
+    }
+    return {
+      kind: "group",
+      id: nextNodeId("group"),
+      operator: "or",
+      not: false,
+      rules: rootNodes,
+    };
+  }
+
+  const fallbackRules: DraftKeywordGroupRuleNode[] = initial.rules.length
+    ? initial.rules.map((rule) => ({
+        kind: "rule",
+        id: nextNodeId("rule"),
+        mode: rule.mode,
+        term: rule.term,
+        not: rule.not ?? false,
+      }))
+    : [createLeaf()];
+
+  return {
+    kind: "group",
+    id: nextNodeId("group"),
+    operator: "or",
+    not: false,
+    rules: fallbackRules,
+  };
+};
+
+const buildNewDraft = (isSimple = simpleMode.value): DraftKeywordGroupRuleGroup => {
+  idSeed.value = 0;
+  if (isSimple) {
+    return {
+      kind: "group",
+      id: nextNodeId("group"),
+      operator: "and",
+      not: false,
+      rules: [createLeaf(), createLeaf()],
+    };
+  }
+
+  return {
+    kind: "group",
+    id: nextNodeId("group"),
+    operator: "or",
+    not: false,
+    rules: [
+      {
+        kind: "group",
+        id: nextNodeId("group"),
+        operator: "and",
+        not: false,
+        rules: [createLeaf(), createLeaf()],
+      },
+    ],
+  };
+};
+
+const collectSimpleLeaves = (
+  node: DraftKeywordGroupRuleNode,
+): DraftKeywordGroupRuleLeaf[] => {
+  if (node.kind === "rule") return [node];
+  return node.rules.flatMap((child) => collectSimpleLeaves(child));
+};
+
+const normalizeSimpleDraft = (
+  source: DraftKeywordGroupRuleNode,
+): DraftKeywordGroupRuleGroup => {
+  const rules = collectSimpleLeaves(source).map((leaf) => ({
+    kind: "rule" as const,
+    id: nextNodeId("rule"),
+    mode: leaf.mode,
+    term: leaf.term,
+    not: leaf.not,
+  }));
+
+  const normalizedOperator =
+    source.kind === "group" ? source.operator : "and";
+  const not = source.kind === "group" ? source.not : false;
+
+  while (rules.length < 2) rules.push(createLeaf());
+  return {
+    kind: "group",
+    id: nextNodeId("group"),
+    operator: normalizedOperator,
+    not,
+    rules,
+  };
+};
+
+const setInitialDraft = (initial?: KeywordGroupDetail | null) => {
+  idSeed.value = 0;
+  const baseDraft = initial ? cloneLegacyRules(initial) : buildNewDraft(simpleMode.value);
+  draft.value = simpleMode.value ? normalizeSimpleDraft(baseDraft) : baseDraft;
+  name.value = initial?.name ?? "";
+};
+
+const setSimpleMode = (isSimple: boolean) => {
+  if (!draft.value) return;
+  if (isSimple) {
+    idSeed.value = 0;
+    draft.value = normalizeSimpleDraft(draft.value);
+    return;
+  }
+
+  if (draft.value.rules.length === 0) {
+    draft.value.rules.push(createLeaf());
+  }
+};
+
+const getNode = (path: number[]): DraftKeywordGroupRuleNode | null => {
+  if (!draft.value) return null;
+  let current: DraftKeywordGroupRuleNode = draft.value;
+  for (const index of path) {
+    if (current.kind !== "group") return null;
+    const next = current.rules[index];
+    if (!next) return null;
+    current = next;
+  }
+  return current;
+};
+
+const getParentGroup = (
+  path: number[],
+): DraftKeywordGroupRuleGroup | null => {
+  if (path.length === 0 || !draft.value) return null;
+  const parentPath = path.slice(0, -1);
+  const parent = getNode(parentPath);
+  if (!parent || parent.kind !== "group") return null;
+  return parent;
+};
 
 watch(
   () => props.initial,
   (initial) => {
-    name.value = initial?.name ?? "";
-    rules.value =
-      initial && initial.rules.length > 0
-        ? initial.rules.map((rule) => ({ mode: rule.mode, term: rule.term }))
-        : [{ mode: "contains", term: "" }];
+    setInitialDraft(initial ?? null);
   },
   { immediate: true },
 );
 
+watch(simpleMode, setSimpleMode);
+
 const isEditing = computed(() => Boolean(props.initial));
 
-const addRule = () => rules.value.push({ mode: "contains", term: "" });
-const removeRule = (index: number) => {
-  rules.value.splice(index, 1);
-  if (rules.value.length === 0) {
-    rules.value.push({ mode: "contains", term: "" });
+const ensureNodeHasChildren = (group: DraftKeywordGroupRuleGroup) => {
+  const minimum = simpleMode.value ? 2 : 1;
+  while (group.rules.length < minimum) {
+    group.rules.push(createLeaf());
   }
 };
+
+const addRule = (path: number[]) => {
+  const group = path.length === 0 ? draft.value : getNode(path);
+  if (!group || group.kind !== "group") return;
+  group.rules.push(createLeaf());
+};
+
+const addGroup = (
+  path: number[],
+  operator: DraftKeywordGroupRuleGroup["operator"] = "and",
+) => {
+  if (simpleMode.value) return;
+  if (path.length >= 1) return;
+  const group = path.length === 0 ? draft.value : getNode(path);
+  if (!group || group.kind !== "group") return;
+  group.rules.push(createGroup(operator));
+};
+
+const removeNode = (path: number[]) => {
+  const parent = getParentGroup(path);
+  if (!parent) return;
+  parent.rules.splice(path[path.length - 1] as number, 1);
+  ensureNodeHasChildren(parent);
+};
+
+const setGroupOperator = (
+  path: number[],
+  operator: DraftKeywordGroupRuleGroup["operator"],
+) => {
+  const group = getNode(path);
+  if (!group || group.kind !== "group") return;
+  group.operator = operator;
+};
+
+const toggleGroupNot = (path: number[]) => {
+  const group = getNode(path);
+  if (!group || group.kind !== "group") return;
+  group.not = !group.not;
+};
+
+const setRuleMode = (
+  path: number[],
+  mode: KeywordGroupRuleMode,
+) => {
+  const rule = getNode(path);
+  if (!rule || rule.kind !== "rule") return;
+  rule.mode = mode;
+};
+
+const setRuleTerm = (path: number[], term: string) => {
+  const rule = getNode(path);
+  if (!rule || rule.kind !== "rule") return;
+  rule.term = term;
+};
+
+const toggleRuleNot = (path: number[]) => {
+  const rule = getNode(path);
+  if (!rule || rule.kind !== "rule") return;
+  rule.not = !rule.not;
+};
+
+const treeActions: DraftKeywordGroupRuleActions = {
+  addRule,
+  addGroup,
+  removeNode,
+  setGroupOperator,
+  toggleGroupNot,
+  setRuleMode,
+  setRuleTerm,
+  toggleRuleNot,
+};
+
+const toMatcherNode = (
+  node: DraftKeywordGroupRuleNode,
+): KeywordGroupRuleTreeNode | null => {
+  if (node.kind === "rule") {
+    const normalizedTerm = normalizeProjectKeywordQuery(node.term);
+    if (!normalizedTerm) return null;
+    return {
+      kind: "rule",
+      mode: node.mode,
+      term: node.term,
+      normalizedTerm,
+      not: node.not,
+    };
+  }
+
+  const rules = node.rules
+    .map((child) => toMatcherNode(child))
+    .filter((child): child is KeywordGroupRuleTreeNode => child !== null);
+  if (rules.length === 0) return null;
+
+  return {
+    kind: "group",
+    operator: node.operator,
+    not: node.not,
+    rules,
+  };
+};
+
+const toPayloadNode = (
+  node: DraftKeywordGroupRuleNode,
+): KeywordGroupRuleInput | null => {
+  if (node.kind === "rule") {
+    const term = node.term.trim();
+    if (!term) return null;
+
+    const payload: KeywordGroupRuleInput = {
+      mode: node.mode,
+      term,
+    };
+    if (node.not) {
+      payload.not = true;
+    }
+    return payload;
+  }
+
+  const rules = node.rules
+    .map((child) => toPayloadNode(child))
+    .filter((rule): rule is KeywordGroupRuleInput => rule !== null);
+  if (rules.length === 0) return null;
+
+  return {
+    kind: "group",
+    operator: node.operator,
+    rules,
+    not: node.not || undefined,
+  };
+};
+
+const matcherNodes = computed(() =>
+  draft.value ? [toMatcherNode(draft.value)].filter((node): node is KeywordGroupRuleTreeNode => node !== null) : [],
+);
+
+const payloadRules = computed(() =>
+  draft.value
+    ? [toPayloadNode(draft.value)].filter((rule): rule is KeywordGroupRuleInput => rule !== null)
+    : [],
+);
+
+const simpleRuleCount = computed(() =>
+  simpleMode.value && draft.value
+    ? collectSimpleLeaves(draft.value).filter((rule) => rule.term.trim().length > 0).length
+    : 0,
+);
 
 // Normalize the project's loaded queries once for the live preview. This is the
 // SAME matcher the server uses, so the preview count matches the detail page.
@@ -70,20 +419,14 @@ const normalizedQueries = computed(() =>
   })),
 );
 
-const matcherRules = computed(() =>
-  rules.value
-    .filter((rule) => rule.term.trim().length > 0)
-    .map((rule) => buildKeywordGroupRule(rule.mode, rule.term)),
-);
-
 const preview = computed(() =>
-  matcherRules.value.length === 0
+  matcherNodes.value.length === 0
     ? { matched: [], capped: false }
-    : filterQueriesByRules(normalizedQueries.value, matcherRules.value),
+    : filterQueriesByRuleNodes(normalizedQueries.value, matcherNodes.value),
 );
 
 const previewLabel = computed(() => {
-  if (matcherRules.value.length === 0) return "Noch keine Regel definiert";
+  if (matcherNodes.value.length === 0) return "Noch keine gültige Regel definiert";
   const count = preview.value.matched.length;
   const prefix = preview.value.capped ? "≥ " : "≈ ";
   return `${prefix}${formatInt(count)} passende Keywords`;
@@ -92,17 +435,17 @@ const previewLabel = computed(() => {
 const canSubmit = computed(
   () =>
     name.value.trim().length > 0 &&
-    matcherRules.value.length > 0 &&
+    payloadRules.value.length > 0 &&
+    (!simpleMode.value || simpleRuleCount.value >= 2) &&
     !props.submitting,
 );
 
 const submit = () => {
   if (!canSubmit.value) return;
+  if (!payloadRules.value.length || !draft.value) return;
   emit("submit", {
     name: name.value.trim(),
-    rules: rules.value
-      .filter((rule) => rule.term.trim().length > 0)
-      .map((rule) => ({ mode: rule.mode, term: rule.term.trim() })),
+    rules: payloadRules.value,
   });
 };
 </script>
@@ -126,54 +469,51 @@ const submit = () => {
         </label>
         <input
           id="group-name"
-          v-model="name"
-          type="text"
-          maxlength="120"
-          placeholder="z. B. Hochzeitsfotograf"
-          class="h-8 w-full max-w-sm rounded-sm border border-border bg-secondary px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-        />
-      </div>
+        v-model="name"
+        type="text"
+        maxlength="120"
+        placeholder="z. B. Hochzeitsfotograf"
+        class="h-8 w-full max-w-sm rounded-sm border border-border bg-secondary px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+      />
+    </div>
 
       <div class="space-y-2">
-        <span class="text-xs font-medium text-muted-foreground">Regeln</span>
-        <div
-          v-for="(rule, index) in rules"
-          :key="index"
-          class="flex items-center gap-2"
-        >
-          <select
-            v-model="rule.mode"
-            class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm text-foreground focus:border-primary focus:outline-none"
-            :aria-label="`Regeltyp ${index + 1}`"
-          >
-            <option v-for="mode in KEYWORD_GROUP_RULE_MODES" :key="mode" :value="mode">
-              {{ MODE_LABELS[mode] }}
-            </option>
-          </select>
+        <span class="text-xs font-medium text-muted-foreground">
+          Regeln
+        </span>
+        <label class="inline-flex items-center gap-2 text-xs">
           <input
-            v-model="rule.term"
-            type="text"
-            maxlength="200"
-            placeholder="Begriff, z. B. hochzeitsfotograf"
-            class="h-8 flex-1 rounded-sm border border-border bg-secondary px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            v-model="simpleMode"
+            type="checkbox"
+            class="size-4"
           />
-          <button
-            type="button"
-            class="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-border text-muted-foreground transition-colors hover:text-destructive"
-            :aria-label="`Regel ${index + 1} entfernen`"
-            @click="removeRule(index)"
-          >
-            <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-primary transition-colors hover:underline"
-          @click="addRule"
-        >
-          <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
-          Regel hinzufügen
-        </button>
+          <span>Einfacher Modus</span>
+        </label>
+        <p class="text-xs text-muted-foreground">
+          <template v-if="simpleMode">
+            Flache Kombination von mindestens zwei Suchbegriffen mit
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }},
+            ohne Untergruppen.
+          </template>
+          <template v-else>
+            Knoten können mit {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }} verknüpft
+            werden. "nicht" negiert das Ergebnis der Teilregel oder -gruppe.
+          </template>
+        </p>
+        <p v-if="simpleMode && simpleRuleCount < 2" class="text-xs text-warning">
+          Mindestens 2 gefüllte Suchbegriffe erforderlich.
+        </p>
+        <AppKeywordGroupRuleBuilderNode
+          v-if="draft"
+          :node="draft"
+          :path="[]"
+          :depth="0"
+          :actions="treeActions"
+          :simple-mode="simpleMode"
+          :can-delete="false"
+        />
       </div>
 
       <p class="text-xs text-muted-foreground">
