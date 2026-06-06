@@ -1,7 +1,5 @@
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
-  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-  UNASSIGNED_KEYWORD_QUERY,
 } from "~~/shared/utils/project-unassigned-keyword";
 
 type NumberLike = number | string | null | undefined;
@@ -44,12 +42,6 @@ export type MaterializedUnassignedKeywordPageDailyRow = {
   impressions: number;
   ctr: number;
   position: null;
-};
-
-export {
-  UNASSIGNED_KEYWORD_COUNTRY_ALL,
-  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-  UNASSIGNED_KEYWORD_QUERY,
 };
 
 function toNumber(value: NumberLike) {

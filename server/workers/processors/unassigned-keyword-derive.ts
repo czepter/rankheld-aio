@@ -15,11 +15,13 @@ import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import {
   buildUnassignedKeywordDailyRows,
   buildUnassignedKeywordPageDailyRows,
-  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-  UNASSIGNED_KEYWORD_QUERY,
   type MaterializedUnassignedKeywordDailyRow,
   type MaterializedUnassignedKeywordPageDailyRow,
 } from "#server/utils/project-unassigned-keyword";
+import {
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "~~/shared/utils/project-unassigned-keyword";
 import { queues } from "../queues";
 
 const INSERT_CHUNK_SIZE = 5_000;

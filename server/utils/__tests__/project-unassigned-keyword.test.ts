@@ -3,6 +3,19 @@ import {
   buildUnassignedKeywordDailyRows,
   buildUnassignedKeywordPageDailyRows,
 } from "../project-unassigned-keyword";
+import * as serverUnassignedKeyword from "../project-unassigned-keyword";
+
+describe("project-unassigned-keyword server utility exports", () => {
+  it("does not duplicate shared unassigned keyword constants as server auto-imports", () => {
+    expect("UNASSIGNED_KEYWORD_QUERY" in serverUnassignedKeyword).toBe(false);
+    expect("UNASSIGNED_KEYWORD_NORMALIZED_QUERY" in serverUnassignedKeyword).toBe(
+      false,
+    );
+    expect("UNASSIGNED_KEYWORD_COUNTRY_ALL" in serverUnassignedKeyword).toBe(
+      false,
+    );
+  });
+});
 
 describe("buildUnassignedKeywordDailyRows", () => {
   it("materializes project/date anonymous query metrics from total minus assigned query rows", () => {
