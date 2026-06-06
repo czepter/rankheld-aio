@@ -32,3 +32,29 @@ export const formatOptionalPosition = (value: number | null | undefined) =>
   typeof value === "number" ? formatPosition(value) : "—";
 
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, "");
+
+export type MetricTone = "default" | "success" | "danger" | "warning";
+
+const signedDeltaSign = (change: string | number | undefined) => {
+  if (typeof change === "number") {
+    return change > 0 ? 1 : change < 0 ? -1 : 0;
+  }
+
+  const trimmed = change?.trim();
+  if (!trimmed) return 0;
+  if (trimmed.startsWith("+")) return 1;
+  if (trimmed.startsWith("-")) return -1;
+
+  return 0;
+};
+
+export const metricChangeTone = (
+  change: string | number | undefined,
+  options: { lowerIsBetter?: boolean } = {},
+): MetricTone => {
+  const sign = signedDeltaSign(change);
+  if (sign === 0) return "default";
+
+  const isPositive = options.lowerIsBetter ? sign < 0 : sign > 0;
+  return isPositive ? "success" : "danger";
+};

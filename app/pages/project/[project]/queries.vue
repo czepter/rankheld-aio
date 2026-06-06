@@ -2,6 +2,7 @@
 import {
   displayUrl,
   formatInt,
+  metricChangeTone,
   formatOptionalPosition,
   formatPct,
   formatPosition,
@@ -221,25 +222,29 @@ const queriesExportPath = computed(
           label="Klicks"
           :value="formatInt(performanceSummary.clicks)"
           :change="performanceSummary.clicksDelta"
-          tone="success"
+          :tone="metricChangeTone(performanceSummary.clicksDelta)"
         />
         <AppMetricCard
           label="Impressionen"
           :value="formatInt(performanceSummary.impressions)"
           :change="performanceSummary.impressionsDelta"
-          tone="success"
+          :tone="metricChangeTone(performanceSummary.impressionsDelta)"
         />
         <AppMetricCard
           label="CTR"
           :value="formatPct(performanceSummary.ctr)"
           :change="performanceSummary.ctrDelta"
-          tone="success"
+          :tone="metricChangeTone(performanceSummary.ctrDelta)"
         />
         <AppMetricCard
           label="Ø Position"
           :value="formatPosition(performanceSummary.position)"
           :change="performanceSummary.positionDelta"
-          tone="success"
+          :tone="
+            metricChangeTone(performanceSummary.positionDelta, {
+              lowerIsBetter: true,
+            })
+          "
         />
       </div>
 

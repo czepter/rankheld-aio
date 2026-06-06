@@ -2,6 +2,7 @@
 import {
   displayUrl,
   formatInt,
+  metricChangeTone,
   formatOptionalPosition,
   formatPct,
   formatPosition,
@@ -486,24 +487,30 @@ const performanceMetricCards = computed(() => [
     label: "Klicks",
     value: formatInt(performanceSummary.value.clicks),
     change: performanceSummary.value.clicksDelta,
+    tone: metricChangeTone(performanceSummary.value.clicksDelta),
   },
   {
     key: "impressions" as const,
     label: "Impressionen",
     value: formatInt(performanceSummary.value.impressions),
     change: performanceSummary.value.impressionsDelta,
+    tone: metricChangeTone(performanceSummary.value.impressionsDelta),
   },
   {
     key: "ctr" as const,
     label: "CTR",
     value: formatPct(performanceSummary.value.ctr),
     change: performanceSummary.value.ctrDelta,
+    tone: metricChangeTone(performanceSummary.value.ctrDelta),
   },
   {
     key: "position" as const,
     label: "Ø Position",
     value: formatPosition(performanceSummary.value.position),
     change: performanceSummary.value.positionDelta,
+    tone: metricChangeTone(performanceSummary.value.positionDelta, {
+      lowerIsBetter: true,
+    }),
   },
 ]);
 
@@ -605,7 +612,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           :label="card.label"
           :value="card.value"
           :change="card.change"
-          tone="success"
+          :tone="card.tone"
           selectable
           :selected="isPerformanceMetricSelected(card.key)"
           :accent-color="metricColor(card.key)"
