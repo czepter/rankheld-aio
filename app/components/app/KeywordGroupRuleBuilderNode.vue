@@ -50,6 +50,7 @@ const props = defineProps<{
           <span class="text-muted-foreground">Gruppenlogik:</span>
           <Select
             :model-value="node.operator"
+            size="sm"
             @update:model-value="
               actions.setGroupOperator(
                 path,
@@ -58,10 +59,10 @@ const props = defineProps<{
             "
             aria-label="Gruppenlogik"
           >
-            <SelectTrigger class="h-8 bg-transparent text-foreground outline-none">
+            <SelectTrigger class="w-32 bg-transparent text-xs">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent align="start">
+            <SelectContent align="start" class="min-w-[8rem]">
               <SelectItem value="and">UND</SelectItem>
               <SelectItem value="or">ODER</SelectItem>
             </SelectContent>
@@ -142,9 +143,10 @@ const props = defineProps<{
       <Select
         :model-value="node.mode"
         :aria-label="`Regelmodus`"
+        size="sm"
         @update:model-value="actions.setRuleMode(path, $event as KeywordGroupRuleMode)"
       >
-        <SelectTrigger class="h-8 rounded-sm border border-border bg-background px-2 text-sm text-foreground focus:border-primary focus:outline-none">
+        <SelectTrigger class="w-48 rounded-sm border border-border bg-background text-xs text-foreground">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start">

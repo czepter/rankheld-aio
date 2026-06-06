@@ -407,10 +407,13 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-event-filter">{{
               $t("admin.workers.filters.eventType")
             }}</Label>
-            <Select v-model="filters.eventType">
+            <Select
+              v-model="filters.eventType"
+              size="sm"
+            >
               <SelectTrigger
                 id="worker-event-filter"
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="w-full"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -428,10 +431,13 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-status-filter">{{
               $t("admin.workers.filters.status")
             }}</Label>
-            <Select v-model="filters.status">
+            <Select
+              v-model="filters.status"
+              size="sm"
+            >
               <SelectTrigger
                 id="worker-status-filter"
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="w-full"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -448,10 +454,13 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-source-filter">{{
               $t("admin.workers.filters.source")
             }}</Label>
-            <Select v-model="filters.source">
+            <Select
+              v-model="filters.source"
+              size="sm"
+            >
               <SelectTrigger
                 id="worker-source-filter"
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="w-full"
               >
                 <SelectValue />
               </SelectTrigger>

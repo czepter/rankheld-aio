@@ -166,11 +166,12 @@ const onDelete = async () => {
                 }}</FieldLabel>
                 <Select
                   :model-value="value"
+                  size="sm"
                   @update:model-value="field.onChange(String($event))"
                 >
                   <SelectTrigger
                     id="user-role"
-                    class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    class="h-8 w-full"
                   >
                     <SelectValue />
                   </SelectTrigger>
