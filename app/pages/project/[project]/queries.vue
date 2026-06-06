@@ -228,7 +228,7 @@ const toGroupMatcherRules = (group: KeywordGroupListResponse["groups"][number]) 
   }
 
   return group.rules
-    .map((rule) => {
+    .map((rule): KeywordGroupRuleTreeNode | null => {
       const normalizedTerm = normalizeProjectKeywordQuery(rule.term);
       if (!normalizedTerm) return null;
 
