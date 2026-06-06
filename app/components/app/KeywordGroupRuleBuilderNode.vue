@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from "vue";
+
 import { KEYWORD_GROUP_RULE_MODES } from "~~/shared/utils/keyword-group-match";
 import type { KeywordGroupRuleMode } from "~~/shared/utils/keyword-group-match";
 import type {
@@ -23,9 +25,14 @@ const props = defineProps<{
   path: number[];
   depth: number;
   simpleMode: boolean;
+  showOperator?: boolean;
   canDelete: boolean;
   actions: DraftKeywordGroupRuleActions;
 }>();
+
+const showGroupOperator = computed(() =>
+  props.showOperator ?? true,
+);
 
 </script>
 
@@ -46,7 +53,10 @@ const props = defineProps<{
           <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
         </button>
 
-        <div class="inline-flex min-h-8 items-center gap-2 rounded-sm border border-border bg-background px-2 text-xs">
+        <div
+          v-if="showGroupOperator && node.rules.length >= 2"
+          class="inline-flex min-h-8 items-center gap-2 rounded-sm border border-border bg-background px-2 text-xs"
+        >
           <span class="text-muted-foreground">Gruppenlogik:</span>
         <Select
           :model-value="node.operator"
@@ -65,10 +75,13 @@ const props = defineProps<{
               <SelectItem value="and">UND</SelectItem>
               <SelectItem value="or">ODER</SelectItem>
             </SelectContent>
-          </Select>
+        </Select>
         </div>
 
-        <label class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border px-2 text-xs">
+        <label
+          v-if="showGroupOperator && node.rules.length >= 2"
+          class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border px-2 text-xs"
+        >
           <input
             type="checkbox"
             :checked="node.not"
@@ -107,6 +120,7 @@ const props = defineProps<{
           :depth="depth + 1"
           :actions="actions"
           :simple-mode="simpleMode"
+          :show-operator="showGroupOperator"
           :can-delete="node.rules.length > 1"
         />
         <p v-if="node.rules.length === 0" class="text-xs text-muted-foreground">

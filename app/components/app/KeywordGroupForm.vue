@@ -152,7 +152,7 @@ const buildNewDraft = (isSimple = simpleMode.value): DraftKeywordGroupRuleGroup 
       id: nextNodeId("group"),
       operator: "and",
       not: false,
-      rules: [createLeaf(), createLeaf()],
+      rules: [createLeaf()],
     };
   }
 
@@ -195,7 +195,6 @@ const normalizeSimpleDraft = (
     source.kind === "group" ? source.operator : "and";
   const not = source.kind === "group" ? source.not : false;
 
-  while (rules.length < 2) rules.push(createLeaf());
   return {
     kind: "group",
     id: nextNodeId("group"),
@@ -260,7 +259,7 @@ watch(simpleMode, setSimpleMode);
 const isEditing = computed(() => Boolean(props.initial));
 
 const ensureNodeHasChildren = (group: DraftKeywordGroupRuleGroup) => {
-  const minimum = simpleMode.value ? 2 : 1;
+  const minimum = simpleMode.value ? 1 : 1;
   while (group.rules.length < minimum) {
     group.rules.push(createLeaf());
   }
@@ -436,8 +435,12 @@ const canSubmit = computed(
   () =>
     name.value.trim().length > 0 &&
     payloadRules.value.length > 0 &&
-    (!simpleMode.value || simpleRuleCount.value >= 2) &&
+    (!simpleMode.value || simpleRuleCount.value >= 1) &&
     !props.submitting,
+);
+
+const showSimpleOperator = computed(
+  () => !simpleMode.value || simpleRuleCount.value >= 2,
 );
 
 const submit = () => {
@@ -491,10 +494,15 @@ const submit = () => {
         </label>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">
-            Flache Kombination von mindestens zwei Suchbegriffen mit
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }},
-            ohne Untergruppen.
+            Flache Kombination von Suchbegriffen, ohne Untergruppen.
+            <template v-if="simpleRuleCount >= 2">
+              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
+              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
+              verknüpft Treffer.
+            </template>
+            <template v-else>
+              Ein einzelner Suchbegriff ist ebenfalls erlaubt.
+            </template>
           </template>
           <template v-else>
             Knoten können mit {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
@@ -502,8 +510,8 @@ const submit = () => {
             werden. "nicht" negiert das Ergebnis der Teilregel oder -gruppe.
           </template>
         </p>
-        <p v-if="simpleMode && simpleRuleCount < 2" class="text-xs text-warning">
-          Mindestens 2 gefüllte Suchbegriffe erforderlich.
+        <p v-if="simpleMode && simpleRuleCount < 1" class="text-xs text-warning">
+          Mindestens ein gefüllter Suchbegriff erforderlich.
         </p>
         <AppKeywordGroupRuleBuilderNode
           v-if="draft"
@@ -512,6 +520,7 @@ const submit = () => {
           :depth="0"
           :actions="treeActions"
           :simple-mode="simpleMode"
+          :show-operator="showSimpleOperator"
           :can-delete="false"
         />
       </div>
