@@ -125,12 +125,33 @@ export type PerformanceTrendPoint = {
   newPages?: number;
 };
 
+export type PerformanceChartAnnotation = {
+  id: string;
+  date: string;
+  note: string;
+  keywords: string[];
+  pages: string[];
+  createdAt: string;
+};
+
+export type PerformanceTrendMetricSummary = {
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number | null;
+};
+
 export type PerformanceChartPointOptions = {
   width: number;
   padding: number;
   top: number;
   bottom: number;
   inverted?: boolean;
+};
+
+export type PerformanceChartPointCoordinate = {
+  x: number;
+  y: number;
 };
 
 export type PerformanceChartYAxisTickOptions = {
@@ -142,6 +163,20 @@ export type PerformanceChartXAxisTickOptions = {
   width: number;
   padding: number;
   maxTicks?: number;
+};
+
+export type PerformanceChartHoverIndexOptions = {
+  count: number;
+  width: number;
+  padding: number;
+};
+
+export type PerformanceChartTooltipXOptions = {
+  anchorX: number;
+  chartWidth: number;
+  tooltipWidth: number;
+  padding: number;
+  offset?: number;
 };
 
 export const DEFAULT_SELECTED_PERFORMANCE_METRICS = [
@@ -204,6 +239,100 @@ export function togglePerformanceMetric(
   return normalizePerformanceMetrics(nextMetrics);
 }
 
+export function summarizePerformanceTrendMetrics(
+  trend: readonly PerformanceTrendPoint[],
+): PerformanceTrendMetricSummary {
+  let clicks = 0;
+  let impressions = 0;
+  let weightedPositionTotal = 0;
+  let positionWeightTotal = 0;
+
+  for (const point of trend) {
+    const pointClicks = Number(point.clicks ?? 0);
+    const pointImpressions = Number(point.impressions ?? 0);
+
+    clicks += Number.isFinite(pointClicks) ? pointClicks : 0;
+    impressions += Number.isFinite(pointImpressions) ? pointImpressions : 0;
+
+    if (typeof point.position === "number" && Number.isFinite(point.position)) {
+      const weight = Math.max(pointImpressions, 1);
+      weightedPositionTotal += point.position * weight;
+      positionWeightTotal += weight;
+    }
+  }
+
+  return {
+    clicks,
+    impressions,
+    ctr:
+      impressions > 0
+        ? Math.round((clicks / impressions) * 100 * 100) / 100
+        : 0,
+    position:
+      positionWeightTotal > 0
+        ? Math.round((weightedPositionTotal / positionWeightTotal) * 10) / 10
+        : null,
+  };
+}
+
+function normalizeAnnotationLinks(value: unknown) {
+  const rawLinks = Array.isArray(value) ? value : [];
+  const links = rawLinks.flatMap((item) =>
+    typeof item === "string" ? item.split(/[\n,]+/) : [],
+  );
+
+  return Array.from(
+    new Set(
+      links
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0)
+        .slice(0, 50),
+    ),
+  );
+}
+
+function validChartDate(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime());
+}
+
+export function normalizePerformanceChartAnnotations(
+  value: unknown,
+): PerformanceChartAnnotation[] {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+
+      const annotation = item as Record<string, unknown>;
+      const id = typeof annotation.id === "string" ? annotation.id.trim() : "";
+      const note =
+        typeof annotation.note === "string" ? annotation.note.trim() : "";
+      const createdAt =
+        typeof annotation.createdAt === "string"
+          ? annotation.createdAt.trim()
+          : "";
+
+      if (!id || !validChartDate(annotation.date) || !note || !createdAt) {
+        return null;
+      }
+
+      return {
+        id,
+        date: annotation.date,
+        note,
+        keywords: normalizeAnnotationLinks(annotation.keywords),
+        pages: normalizeAnnotationLinks(annotation.pages),
+        createdAt,
+      };
+    })
+    .filter((item): item is PerformanceChartAnnotation => item !== null);
+}
+
 export function getPerformanceMetricDefinition(metric: PerformanceChartMetric) {
   return PERFORMANCE_CHART_METRICS.find((item) => item.key === metric)!;
 }
@@ -250,6 +379,21 @@ function formatShortDate(value: string) {
   return `${day}.${month}.${year.slice(-2)}`;
 }
 
+const tooltipDateFormatter = new Intl.DateTimeFormat("de-DE", {
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+const tooltipValueFormatter = new Intl.NumberFormat("de-DE", {
+  maximumFractionDigits: 1,
+});
+
+function roundedChartNumber(value: number) {
+  return Math.round(value * 10) / 10;
+}
+
 export function getPerformanceTrendMetricValue(
   point: PerformanceTrendPoint,
   metric: PerformanceChartMetric,
@@ -283,7 +427,76 @@ export function resolvePerformanceChartWidth(
     : fallbackWidth;
 }
 
+export function resolvePerformanceChartHoverIndex(
+  pointerX: number,
+  options: PerformanceChartHoverIndexOptions,
+) {
+  if (options.count <= 0) return null;
+  if (options.count === 1) return 0;
+
+  const plotWidth = options.width - options.padding * 2;
+  if (!Number.isFinite(pointerX) || plotWidth <= 0) return null;
+
+  const ratio = (pointerX - options.padding) / plotWidth;
+  const index = Math.round(ratio * (options.count - 1));
+
+  return Math.max(0, Math.min(options.count - 1, index));
+}
+
+export function resolvePerformanceChartPointX(
+  index: number,
+  options: PerformanceChartHoverIndexOptions,
+) {
+  if (options.count <= 1) return roundedChartNumber(options.padding);
+
+  const step = (options.width - options.padding * 2) / (options.count - 1);
+  return roundedChartNumber(options.padding + index * step);
+}
+
+export function resolvePerformanceChartTooltipX(
+  options: PerformanceChartTooltipXOptions,
+) {
+  const offset = options.offset ?? 12;
+  const minX = options.padding;
+  const maxX = options.chartWidth - options.padding - options.tooltipWidth;
+  const rightX = options.anchorX + offset;
+
+  if (rightX <= maxX) return roundedChartNumber(Math.max(minX, rightX));
+
+  const leftX = options.anchorX - offset - options.tooltipWidth;
+  return roundedChartNumber(Math.max(minX, Math.min(maxX, leftX)));
+}
+
+export function formatPerformanceChartTooltipDate(value: string) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return tooltipDateFormatter.format(date);
+}
+
+export function formatPerformanceChartTooltipValue(
+  value: number | null,
+  metric: PerformanceChartMetric,
+) {
+  if (value === null || !Number.isFinite(value)) return "-";
+
+  const suffix = metric === "ctr" ? " %" : "";
+  return `${tooltipValueFormatter.format(value)}${suffix}`;
+}
+
 export function buildPerformanceChartPoints(
+  values: readonly (number | null)[],
+  options: PerformanceChartPointOptions,
+) {
+  return buildPerformanceChartPointCoordinates(values, options)
+    .map((point) =>
+      point === null ? null : `${point.x.toFixed(1)},${point.y.toFixed(1)}`,
+    )
+    .filter((point): point is string => point !== null)
+    .join(" ");
+}
+
+export function buildPerformanceChartPointCoordinates(
   values: readonly (number | null)[],
   options: PerformanceChartPointOptions,
 ) {
@@ -291,7 +504,7 @@ export function buildPerformanceChartPoints(
     values.length > 1 ? values : [values[0] ?? null, values[0] ?? null];
   const availableValues = finiteValues(source);
 
-  if (availableValues.length === 0) return "";
+  if (availableValues.length === 0) return [];
 
   const { minValue, maxValue } = chartValueDomain(availableValues, {
     inverted: options.inverted,
@@ -303,20 +516,20 @@ export function buildPerformanceChartPoints(
       ? (options.width - options.padding * 2) / (source.length - 1)
       : 0;
 
-  return source
-    .map((value, index) => {
-      if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return source.map((value, index) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
 
-      const x = options.padding + index * step;
-      const ratio = isConstant ? 0.5 : (value - minValue) / range;
-      const y = options.inverted
-        ? options.top + ratio * (options.bottom - options.top)
-        : options.bottom - ratio * (options.bottom - options.top);
+    const x = options.padding + index * step;
+    const ratio = isConstant ? 0.5 : (value - minValue) / range;
+    const y = options.inverted
+      ? options.top + ratio * (options.bottom - options.top)
+      : options.bottom - ratio * (options.bottom - options.top);
 
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .filter((point): point is string => point !== null)
-    .join(" ");
+    return {
+      x: roundedChartNumber(x),
+      y: roundedChartNumber(y),
+    };
+  });
 }
 
 export function buildPerformanceChartBars(

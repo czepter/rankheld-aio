@@ -34,6 +34,7 @@ describe("mostExtremeTrendItems", () => {
       { label: "largest down", change: -8.1 },
       { label: "largest up", change: 5.1 },
       { label: "missing", change: null },
+      { label: "not loaded", change: undefined },
     ];
 
     expect(mostExtremeTrendItems(rows, 3).map((row) => row.label)).toEqual([

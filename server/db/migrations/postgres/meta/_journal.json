@@ -117,6 +117,13 @@
     {
       "idx": 16,
       "version": "7",
+      "when": 1781128800000,
+      "tag": "0016_performance_annotations",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
       "when": 1781132400000,
       "tag": "0017_gsc_ranking_reach_indexes",
       "breakpoints": true

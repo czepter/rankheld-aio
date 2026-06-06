@@ -2,17 +2,48 @@
 import { useElementSize } from "@vueuse/core";
 import {
   buildPerformanceChartBars,
+  buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
   buildPerformanceChartYAxisTicks,
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  formatPerformanceChartTooltipDate,
+  formatPerformanceChartTooltipValue,
   getPerformanceTrendMetricValue,
+  normalizePerformanceChartAnnotations,
   normalizePerformanceMetrics,
   PERFORMANCE_CHART_METRICS,
+  resolvePerformanceChartHoverIndex,
+  resolvePerformanceChartPointX,
+  resolvePerformanceChartTooltipX,
   resolvePerformanceChartWidth,
+  type PerformanceChartAnnotation,
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+
+type AnnotationContext = {
+  keywords?: readonly string[];
+  pages?: readonly string[];
+};
+
+type AnnotationDefaultLinks = {
+  keywords?: readonly string[];
+  pages?: readonly string[];
+};
+
+type AnnotationFilter = {
+  keyword?: string;
+  page?: string;
+};
+
+type AnnotationListResponse = {
+  annotations: unknown;
+};
+
+type AnnotationCreateResponse = {
+  annotation: unknown;
+};
 
 const props = withDefaults(
   defineProps<{
@@ -20,11 +51,17 @@ const props = withDefaults(
     dateRange?: { start: string; end: string };
     dateRangeLabel?: string;
     selectedMetrics?: readonly PerformanceChartMetric[];
+    annotationEndpoint?: string;
+    annotationFilter?: AnnotationFilter;
+    annotationContext?: AnnotationContext;
+    annotationDefaultLinks?: AnnotationDefaultLinks;
   }>(),
   {
     trend: () => [],
     dateRangeLabel: "1. Mrz - 28. Mai 2025",
     selectedMetrics: () => [...DEFAULT_SELECTED_PERFORMANCE_METRICS],
+    annotationContext: () => ({ keywords: [], pages: [] }),
+    annotationDefaultLinks: () => ({ keywords: [], pages: [] }),
   },
 );
 
@@ -42,11 +79,30 @@ const chartBottom = height - 30;
 const yTickCount: number = 5;
 const xAxisLabelY = height - 6;
 const xTickCount = 8;
+const tooltipWidth = 274;
+const tooltipPadding = 16;
+const tooltipTop = 14;
+const tooltipHeaderY = tooltipTop + 27;
+const tooltipRowsTop = tooltipTop + 58;
+const tooltipRowHeight = 26;
+const tooltipFooterHeight = 44;
 const chartContainerRef = ref<HTMLElement | null>(null);
 const { width: chartContainerWidth } = useElementSize(chartContainerRef);
 const chartWidth = computed(() =>
   resolvePerformanceChartWidth(chartContainerWidth.value, fallbackWidth),
 );
+const hoverIndex = ref<number | null>(null);
+const annotations = ref<PerformanceChartAnnotation[]>([]);
+const annotationsPending = ref(false);
+const annotationDialogOpen = ref(false);
+const annotationDate = ref("");
+const annotationNote = ref("");
+const annotationKeywords = ref<string[]>([]);
+const annotationPages = ref<string[]>([]);
+const annotationKeywordQuery = ref("");
+const annotationPageQuery = ref("");
+const annotationKeywordComboboxOpen = ref(false);
+const annotationPageComboboxOpen = ref(false);
 
 const fallbackTrend = computed<PerformanceTrendPoint[]>(() =>
   fallbackClicks.map((clicks, index) => {
@@ -150,12 +206,20 @@ const series = computed(() =>
       );
       const inverted = metric.key === "position";
       const isBar = metric.chartType === "bar";
+      const coordinates = buildPerformanceChartPointCoordinates(values, {
+        width: chartWidth.value,
+        padding,
+        top: chartTop,
+        bottom: chartBottom,
+        inverted,
+      });
 
       return {
         ...metric,
         inverted,
         isBar,
         values,
+        coordinates,
         points: isBar
           ? ""
           : buildPerformanceChartPoints(values, {
@@ -274,8 +338,358 @@ const xTickAnchor = (x: number) => {
   return "middle";
 };
 
-const annotationX = computed(() => Math.max(padding, chartWidth.value * 0.7));
-const annotationVisible = ref(false);
+const activeHoverIndex = computed(() => {
+  if (hoverIndex.value === null || chartTrend.value.length === 0) return null;
+
+  return Math.max(0, Math.min(chartTrend.value.length - 1, hoverIndex.value));
+});
+
+const hoverX = computed(() =>
+  activeHoverIndex.value === null
+    ? null
+    : resolvePerformanceChartPointX(activeHoverIndex.value, {
+        count: chartTrend.value.length,
+        width: chartWidth.value,
+        padding,
+      }),
+);
+
+const hoverRows = computed(() => {
+  const index = activeHoverIndex.value;
+  if (index === null) return [];
+
+  return series.value.map((metricSeries) => ({
+    key: metricSeries.key,
+    label: metricSeries.label,
+    color: metricSeries.color,
+    value: formatPerformanceChartTooltipValue(
+      metricSeries.values[index] ?? null,
+      metricSeries.key,
+    ),
+    coordinate: metricSeries.coordinates[index] ?? null,
+  }));
+});
+
+const hoverPoint = computed(() =>
+  activeHoverIndex.value === null
+    ? null
+    : chartTrend.value[activeHoverIndex.value],
+);
+
+const tooltipX = computed(() =>
+  hoverX.value === null
+    ? tooltipPadding
+    : resolvePerformanceChartTooltipX({
+        anchorX: hoverX.value,
+        chartWidth: chartWidth.value,
+        tooltipWidth,
+        padding: tooltipPadding,
+        offset: 12,
+      }),
+);
+
+const tooltipHeight = computed(
+  () =>
+    tooltipRowsTop -
+    tooltipTop +
+    hoverRows.value.length * tooltipRowHeight +
+    tooltipFooterHeight,
+);
+
+const savedAnnotationMarkers = computed(() =>
+  annotations.value
+    .map((annotation) => {
+      const index = chartTrend.value.findIndex(
+        (point) => point.date === annotation.date,
+      );
+
+      if (index === -1) return null;
+
+      return {
+        ...annotation,
+        x: resolvePerformanceChartPointX(index, {
+          count: chartTrend.value.length,
+          width: chartWidth.value,
+          padding,
+        }),
+      };
+    })
+    .filter(
+      (annotation): annotation is PerformanceChartAnnotation & { x: number } =>
+        annotation !== null,
+    ),
+);
+
+const canCreateAnnotation = computed(() => chartTrend.value.length > 0);
+
+function linkDraft(value: readonly string[] | undefined) {
+  return Array.from(new Set(value ?? []))
+    .filter((item) => item.trim().length > 0)
+    .map((item) => item.trim());
+}
+
+function normalizeLinkList(value: readonly string[]) {
+  return value
+    .flatMap((item) => item.split(/[\n,]+/))
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+function uniqueLinks(value: readonly string[]) {
+  return Array.from(new Set(normalizeLinkList(value)));
+}
+
+const keywordOptions = computed(() =>
+  uniqueLinks([
+    ...(props.annotationContext.keywords ?? []),
+    ...annotations.value.flatMap((annotation) => annotation.keywords),
+    ...annotationKeywords.value,
+  ]),
+);
+
+const pageOptions = computed(() =>
+  uniqueLinks([
+    ...(props.annotationContext.pages ?? []),
+    ...annotations.value.flatMap((annotation) => annotation.pages),
+    ...annotationPages.value,
+  ]),
+);
+
+function filteredLinkOptions(
+  options: readonly string[],
+  selected: readonly string[],
+  query: string,
+) {
+  const normalizedQuery = query.trim().toLocaleLowerCase("de-DE");
+  const selectedSet = new Set(selected);
+
+  return options
+    .filter((option) => !selectedSet.has(option))
+    .filter(
+      (option) =>
+        normalizedQuery.length === 0 ||
+        option.toLocaleLowerCase("de-DE").includes(normalizedQuery),
+    )
+    .slice(0, 8);
+}
+
+const filteredKeywordOptions = computed(() =>
+  filteredLinkOptions(
+    keywordOptions.value,
+    annotationKeywords.value,
+    annotationKeywordQuery.value,
+  ),
+);
+
+const filteredPageOptions = computed(() =>
+  filteredLinkOptions(
+    pageOptions.value,
+    annotationPages.value,
+    annotationPageQuery.value,
+  ),
+);
+
+function addAnnotationKeyword(value: string) {
+  const links = uniqueLinks([...annotationKeywords.value, value]);
+  annotationKeywords.value = links;
+  annotationKeywordQuery.value = "";
+  annotationKeywordComboboxOpen.value = false;
+}
+
+function addAnnotationPage(value: string) {
+  const links = uniqueLinks([...annotationPages.value, value]);
+  annotationPages.value = links;
+  annotationPageQuery.value = "";
+  annotationPageComboboxOpen.value = false;
+}
+
+function removeAnnotationKeyword(value: string) {
+  annotationKeywords.value = annotationKeywords.value.filter(
+    (keyword) => keyword !== value,
+  );
+}
+
+function removeAnnotationPage(value: string) {
+  annotationPages.value = annotationPages.value.filter(
+    (page) => page !== value,
+  );
+}
+
+function addKeywordQuery() {
+  if (annotationKeywordQuery.value.trim()) {
+    addAnnotationKeyword(annotationKeywordQuery.value);
+  }
+}
+
+function addPageQuery() {
+  if (annotationPageQuery.value.trim()) {
+    addAnnotationPage(annotationPageQuery.value);
+  }
+}
+
+function createAnnotationId() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+
+  return `annotation-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function annotationListPath() {
+  if (!props.annotationEndpoint) return null;
+
+  const params = new URLSearchParams();
+  const range = props.dateRange;
+
+  if (range?.start) params.set("startDate", range.start);
+  if (range?.end) params.set("endDate", range.end);
+  if (props.annotationFilter?.keyword) {
+    params.set("keyword", props.annotationFilter.keyword);
+  }
+  if (props.annotationFilter?.page) {
+    params.set("page", props.annotationFilter.page);
+  }
+
+  const query = params.toString();
+  return query
+    ? `${props.annotationEndpoint}?${query}`
+    : props.annotationEndpoint;
+}
+
+async function loadAnnotations() {
+  const path = annotationListPath();
+
+  if (!import.meta.client || !path) {
+    annotations.value = [];
+    return;
+  }
+
+  annotationsPending.value = true;
+  try {
+    const response = await $fetch<AnnotationListResponse>(path);
+    annotations.value = normalizePerformanceChartAnnotations(
+      response.annotations,
+    );
+  } catch (error) {
+    console.error("Failed to load chart annotations", error);
+    annotations.value = [];
+  } finally {
+    annotationsPending.value = false;
+  }
+}
+
+function openAnnotationDialog() {
+  const targetPoint =
+    hoverPoint.value ?? chartTrend.value[chartTrend.value.length - 1] ?? null;
+  if (!targetPoint?.date) return;
+
+  annotationDate.value = targetPoint.date;
+  annotationNote.value = "";
+  annotationKeywords.value = linkDraft(props.annotationDefaultLinks.keywords);
+  annotationPages.value = linkDraft(props.annotationDefaultLinks.pages);
+  annotationKeywordQuery.value = "";
+  annotationPageQuery.value = "";
+  annotationDialogOpen.value = true;
+}
+
+function handleContextMenu(event: MouseEvent) {
+  if (!hoverPoint.value) return;
+
+  event.preventDefault();
+  openAnnotationDialog();
+}
+
+function handleChartKeydown(event: KeyboardEvent) {
+  if (event.key !== "Enter" || (!event.metaKey && !event.ctrlKey)) return;
+
+  event.preventDefault();
+  openAnnotationDialog();
+}
+
+async function saveAnnotation() {
+  const note = annotationNote.value.trim();
+  if (!annotationDate.value || !note) return;
+
+  const nextAnnotation: PerformanceChartAnnotation = {
+    id: createAnnotationId(),
+    date: annotationDate.value,
+    note,
+    keywords: uniqueLinks(annotationKeywords.value),
+    pages: uniqueLinks(annotationPages.value),
+    createdAt: new Date().toISOString(),
+  };
+  annotations.value = [...annotations.value, nextAnnotation].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+
+  if (!import.meta.client || !props.annotationEndpoint) {
+    annotationDialogOpen.value = false;
+    return;
+  }
+
+  annotationsPending.value = true;
+  try {
+    const response = await $fetch<AnnotationCreateResponse>(
+      props.annotationEndpoint,
+      {
+        method: "POST",
+        body: {
+          date: nextAnnotation.date,
+          note: nextAnnotation.note,
+          keywords: nextAnnotation.keywords,
+          pages: nextAnnotation.pages,
+        },
+      },
+    );
+    const saved = normalizePerformanceChartAnnotations([response.annotation]);
+    if (saved[0]) {
+      annotations.value = [
+        ...annotations.value.filter(
+          (annotation) => annotation.id !== nextAnnotation.id,
+        ),
+        saved[0],
+      ].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    annotationDialogOpen.value = false;
+  } catch (error) {
+    console.error("Failed to save chart annotation", error);
+  } finally {
+    annotationsPending.value = false;
+  }
+}
+
+function handlePointerMove(event: PointerEvent) {
+  const svg = event.currentTarget as SVGSVGElement;
+  const rect = svg.getBoundingClientRect();
+
+  if (rect.width <= 0) return;
+
+  const pointerX =
+    (event.clientX - rect.left) * (chartWidth.value / rect.width);
+  hoverIndex.value = resolvePerformanceChartHoverIndex(pointerX, {
+    count: chartTrend.value.length,
+    width: chartWidth.value,
+    padding,
+  });
+}
+
+function clearHover() {
+  hoverIndex.value = null;
+}
+
+watch(
+  () => [
+    props.annotationEndpoint,
+    props.dateRange?.start,
+    props.dateRange?.end,
+    props.annotationFilter?.keyword,
+    props.annotationFilter?.page,
+  ],
+  () => {
+    void loadAnnotations();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -290,11 +704,11 @@ const annotationVisible = ref(false);
           variant="outline"
           size="sm"
           class="h-7 text-xs"
-          :aria-pressed="annotationVisible"
-          @click="annotationVisible = !annotationVisible"
+          :disabled="!canCreateAnnotation || annotationsPending"
+          @click="openAnnotationDialog"
         >
           <Icon name="lucide:plus" class="size-3" aria-hidden="true" />
-          {{ annotationVisible ? "Ausblenden" : "Annotation" }}
+          Annotation
         </Button>
       </div>
     </div>
@@ -304,6 +718,12 @@ const annotationVisible = ref(false);
         :viewBox="`0 0 ${chartWidth} ${height}`"
         role="img"
         aria-label="Trend chart"
+        tabindex="0"
+        @pointermove="handlePointerMove"
+        @pointerleave="clearHover"
+        @pointercancel="clearHover"
+        @contextmenu="handleContextMenu"
+        @keydown="handleChartKeydown"
       >
         <text
           :x="padding"
@@ -393,10 +813,14 @@ const annotationVisible = ref(false);
         >
           Keine Verlaufsdaten für diese Metrik
         </text>
-        <g v-if="annotationVisible">
+        <g
+          v-for="annotation in savedAnnotationMarkers"
+          :key="annotation.id"
+          pointer-events="none"
+        >
           <line
-            :x1="annotationX"
-            :x2="annotationX"
+            :x1="annotation.x"
+            :x2="annotation.x"
             :y1="chartTop"
             :y2="chartBottom"
             stroke="currentColor"
@@ -405,12 +829,15 @@ const annotationVisible = ref(false);
             class="text-primary"
           />
           <text
-            :x="annotationX + 10"
+            :x="Math.min(annotation.x + 10, chartWidth - padding)"
             y="52"
             fill="currentColor"
-            class="text-[11px] text-muted-foreground"
+            class="text-[11px] font-medium text-primary"
+            :text-anchor="
+              annotation.x > chartWidth - padding - 120 ? 'end' : 'start'
+            "
           >
-            Sync
+            {{ annotation.note }}
           </text>
         </g>
         <text
@@ -424,7 +851,302 @@ const annotationVisible = ref(false);
         >
           {{ tick.label }}
         </text>
+        <g v-if="hoverPoint && hoverX !== null" pointer-events="none">
+          <line
+            :x1="hoverX"
+            :x2="hoverX"
+            :y1="chartTop"
+            :y2="chartBottom"
+            stroke="currentColor"
+            stroke-dasharray="1 2"
+            stroke-width="1"
+            class="text-border"
+          />
+          <template v-for="row in hoverRows" :key="`dot-${row.key}`">
+            <circle
+              v-if="row.coordinate"
+              :cx="row.coordinate.x"
+              :cy="row.coordinate.y"
+              r="4"
+              fill="var(--card)"
+              :stroke="row.color"
+              stroke-width="2.5"
+            />
+          </template>
+          <g
+            :transform="`translate(${tooltipX}, ${tooltipTop})`"
+            style="filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.28))"
+          >
+            <rect
+              :width="tooltipWidth"
+              :height="tooltipHeight"
+              rx="4"
+              fill="var(--popover)"
+              stroke="var(--border)"
+            />
+            <text
+              x="16"
+              :y="tooltipHeaderY - tooltipTop"
+              class="text-[12px] font-semibold"
+              fill="var(--popover-foreground)"
+            >
+              {{ formatPerformanceChartTooltipDate(hoverPoint.date) }}
+            </text>
+            <g
+              v-for="(row, rowIndex) in hoverRows"
+              :key="`tooltip-${row.key}`"
+              :transform="`translate(0, ${tooltipRowsTop - tooltipTop + rowIndex * tooltipRowHeight})`"
+            >
+              <line
+                x1="16"
+                x2="25"
+                y1="0"
+                y2="0"
+                :stroke="row.color"
+                stroke-linecap="round"
+                stroke-width="4"
+              />
+              <text
+                x="39"
+                y="4"
+                class="text-[12px]"
+                fill="var(--muted-foreground)"
+              >
+                {{ row.label }}
+              </text>
+              <text
+                x="240"
+                y="4"
+                text-anchor="end"
+                class="text-[12px] font-semibold"
+                fill="var(--popover-foreground)"
+              >
+                {{ row.value }}
+              </text>
+            </g>
+            <text
+              x="16"
+              :y="tooltipHeight - 26"
+              class="text-[11px]"
+              fill="var(--muted-foreground)"
+            >
+              Rechtsklicken oder ⌘ + Enter verwenden, um
+            </text>
+            <text
+              x="16"
+              :y="tooltipHeight - 8"
+              class="text-[11px]"
+              fill="var(--muted-foreground)"
+            >
+              eine Anmerkung hinzuzufügen
+            </text>
+          </g>
+        </g>
       </svg>
     </div>
+  </div>
+  <div
+    v-if="annotationDialogOpen"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4"
+    @click.self="annotationDialogOpen = false"
+  >
+    <form
+      class="w-full max-w-lg rounded-md border border-border bg-card p-5 shadow-xl"
+      @submit.prevent="saveAnnotation"
+    >
+      <div class="mb-4 flex items-start justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-semibold">Anmerkung erstellen</h3>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {{ formatPerformanceChartTooltipDate(annotationDate) }}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-8"
+          aria-label="Schließen"
+          @click="annotationDialogOpen = false"
+        >
+          <Icon name="lucide:x" class="size-4" aria-hidden="true" />
+        </Button>
+      </div>
+
+      <label class="mb-4 block">
+        <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
+          Notiz
+        </span>
+        <textarea
+          v-model="annotationNote"
+          class="min-h-24 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          placeholder="Was ist an diesem Datum passiert?"
+          required
+        />
+      </label>
+
+      <div class="grid gap-4">
+        <div class="block">
+          <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
+            Keywords
+          </span>
+          <div class="relative">
+            <div
+              class="min-h-24 rounded-md border border-input bg-transparent px-2 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+            >
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="keyword in annotationKeywords"
+                  :key="keyword"
+                  class="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-secondary px-2 py-1 text-xs"
+                >
+                  <span class="truncate">{{ keyword }}</span>
+                  <button
+                    type="button"
+                    class="text-muted-foreground hover:text-foreground"
+                    :aria-label="`${keyword} entfernen`"
+                    @click="removeAnnotationKeyword(keyword)"
+                  >
+                    <Icon name="lucide:x" class="size-3" aria-hidden="true" />
+                  </button>
+                </span>
+                <input
+                  v-model="annotationKeywordQuery"
+                  class="min-w-28 flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-muted-foreground"
+                  placeholder="Keyword suchen"
+                  autocomplete="off"
+                  @focus="annotationKeywordComboboxOpen = true"
+                  @input="annotationKeywordComboboxOpen = true"
+                  @keydown.enter.prevent="addKeywordQuery"
+                  @keydown.comma.prevent="addKeywordQuery"
+                />
+              </div>
+            </div>
+            <div
+              v-if="
+                annotationKeywordComboboxOpen &&
+                (filteredKeywordOptions.length > 0 ||
+                  annotationKeywordQuery.trim())
+              "
+              class="absolute z-10 mt-1 max-h-44 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-lg"
+            >
+              <button
+                v-for="option in filteredKeywordOptions"
+                :key="option"
+                type="button"
+                class="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-secondary"
+                @mousedown.prevent="addAnnotationKeyword(option)"
+              >
+                <span class="truncate">{{ option }}</span>
+                <Icon
+                  name="lucide:plus"
+                  class="size-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                v-if="
+                  annotationKeywordQuery.trim() &&
+                  !annotationKeywords.includes(annotationKeywordQuery.trim())
+                "
+                type="button"
+                class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
+                @mousedown.prevent="addKeywordQuery"
+              >
+                <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
+                <span class="truncate">{{
+                  annotationKeywordQuery.trim()
+                }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="block">
+          <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
+            Seiten
+          </span>
+          <div class="relative">
+            <div
+              class="min-h-24 rounded-md border border-input bg-transparent px-2 py-2 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+            >
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="page in annotationPages"
+                  :key="page"
+                  class="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-secondary px-2 py-1 text-xs"
+                >
+                  <span class="truncate">{{ page }}</span>
+                  <button
+                    type="button"
+                    class="text-muted-foreground hover:text-foreground"
+                    :aria-label="`${page} entfernen`"
+                    @click="removeAnnotationPage(page)"
+                  >
+                    <Icon name="lucide:x" class="size-3" aria-hidden="true" />
+                  </button>
+                </span>
+                <input
+                  v-model="annotationPageQuery"
+                  class="min-w-28 flex-1 bg-transparent px-1 py-1 text-sm outline-none placeholder:text-muted-foreground"
+                  placeholder="Seite suchen"
+                  autocomplete="off"
+                  @focus="annotationPageComboboxOpen = true"
+                  @input="annotationPageComboboxOpen = true"
+                  @keydown.enter.prevent="addPageQuery"
+                  @keydown.comma.prevent="addPageQuery"
+                />
+              </div>
+            </div>
+            <div
+              v-if="
+                annotationPageComboboxOpen &&
+                (filteredPageOptions.length > 0 || annotationPageQuery.trim())
+              "
+              class="absolute z-10 mt-1 max-h-44 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-lg"
+            >
+              <button
+                v-for="option in filteredPageOptions"
+                :key="option"
+                type="button"
+                class="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-secondary"
+                @mousedown.prevent="addAnnotationPage(option)"
+              >
+                <span class="truncate">{{ option }}</span>
+                <Icon
+                  name="lucide:plus"
+                  class="size-3.5 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                v-if="
+                  annotationPageQuery.trim() &&
+                  !annotationPages.includes(annotationPageQuery.trim())
+                "
+                type="button"
+                class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
+                @mousedown.prevent="addPageQuery"
+              >
+                <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
+                <span class="truncate">{{ annotationPageQuery.trim() }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          @click="annotationDialogOpen = false"
+        >
+          Abbrechen
+        </Button>
+        <Button type="submit" :disabled="annotationsPending">
+          Speichern
+        </Button>
+      </div>
+    </form>
   </div>
 </template>

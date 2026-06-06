@@ -167,6 +167,62 @@ export const projects = pgTable("projects", {
   ...timestamps,
 });
 
+export const performanceAnnotations = pgTable(
+  "performance_annotations",
+  {
+    ...idColumns("performance_annotations"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    note: text("note").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDateIdx: index("performance_annotations_project_date_idx").on(
+      table.projectId,
+      table.date,
+    ),
+    userProjectIdx: index("performance_annotations_user_project_idx").on(
+      table.userId,
+      table.projectId,
+    ),
+  }),
+);
+
+export const performanceAnnotationKeywords = pgTable(
+  "performance_annotation_keywords",
+  {
+    annotationId: integer("annotation_id")
+      .notNull()
+      .references(() => performanceAnnotations.id, { onDelete: "cascade" }),
+    keyword: text("keyword").notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.annotationId, table.keyword] }),
+    keywordIdx: index("performance_annotation_keywords_keyword_idx").on(
+      table.keyword,
+    ),
+  }),
+);
+
+export const performanceAnnotationPages = pgTable(
+  "performance_annotation_pages",
+  {
+    annotationId: integer("annotation_id")
+      .notNull()
+      .references(() => performanceAnnotations.id, { onDelete: "cascade" }),
+    page: text("page").notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.annotationId, table.page] }),
+    pageIdx: index("performance_annotation_pages_page_idx").on(table.page),
+  }),
+);
+
 // GSC OAuth connections (per-user)
 export const gscConnections = pgTable("gsc_connections", {
   ...idColumns("gsc_connections"),

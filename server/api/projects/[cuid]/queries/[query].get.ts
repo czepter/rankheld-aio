@@ -12,7 +12,10 @@ import {
 } from "#server/db/schema.postgres";
 import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
-import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import {
+  getProjectPerformanceComparisonDateRange,
+  getProjectPerformanceRequestFilters,
+} from "#server/utils/project-performance-filters";
 import {
   aggregateProjectQueryDetail,
   type DailyProjectQueryTrendRow,
@@ -48,6 +51,7 @@ function decodeRouteParam(value: string) {
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   const filters = getProjectPerformanceRequestFilters(event);
+  const comparisonFilters = getProjectPerformanceComparisonDateRange(filters);
 
   if (!session?.user?.id) {
     throw createError({ statusCode: 401 });
@@ -199,6 +203,51 @@ export default defineEventHandler(async (event) => {
             )
             .execute()) as HistoricalProjectQueryPageRow[])
         : [];
+    const comparisonTrendRows = (await db
+      .select({
+        date: sql<string>`${unassignedKeywordDaily.date}`,
+        clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`,
+      })
+      .from(unassignedKeywordDaily)
+      .where(
+        and(
+          inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
+          gte(unassignedKeywordDaily.date, comparisonFilters.startDate),
+          lte(unassignedKeywordDaily.date, comparisonFilters.endDate),
+          eq(unassignedKeywordDaily.country, country),
+        ),
+      )
+      .groupBy(sql`${unassignedKeywordDaily.date}`)
+      .execute()) as DailyProjectQueryTrendRow[];
+    const comparisonPageRows =
+      filters.country === "all"
+        ? ((await db
+            .select({
+              pageId: sql<
+                number | null
+              >`MAX(${unassignedKeywordPageDaily.pageId})`,
+              pageUrl: sql<string>`${unassignedKeywordPageDaily.pageUrl}`,
+              clicks: sql<number>`SUM(${unassignedKeywordPageDaily.clicks})`,
+              impressions: sql<number>`SUM(${unassignedKeywordPageDaily.impressions})`,
+              position: sql<null>`NULL`,
+            })
+            .from(unassignedKeywordPageDaily)
+            .where(
+              and(
+                inArray(
+                  unassignedKeywordPageDaily.projectGscPropertyId,
+                  propertyIds,
+                ),
+                gte(
+                  unassignedKeywordPageDaily.date,
+                  comparisonFilters.startDate,
+                ),
+                lte(unassignedKeywordPageDaily.date, comparisonFilters.endDate),
+              ),
+            )
+            .groupBy(sql`${unassignedKeywordPageDaily.pageUrl}`)
+            .execute()) as DailyProjectPageRow[])
+        : [];
 
     return {
       keywordQuery: keywordQuery
@@ -215,6 +264,8 @@ export default defineEventHandler(async (event) => {
         pageRows,
         pageIdentities,
         historicalPageRows,
+        comparisonTrendRows,
+        comparisonPageRows,
       ),
     };
   }
@@ -255,6 +306,47 @@ export default defineEventHandler(async (event) => {
         inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
         gte(gscDailyQueryPage.date, filters.startDate),
         lte(gscDailyQueryPage.date, filters.endDate),
+        eq(gscDailyQueryPage.query, queryText),
+      ),
+    )
+    .execute();
+
+  const comparisonTrendRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyQuery)
+          .where(
+            and(
+              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+              gte(gscDailyQuery.date, comparisonFilters.startDate),
+              lte(gscDailyQuery.date, comparisonFilters.endDate),
+              eq(gscDailyQuery.query, queryText),
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyQueryCountry)
+          .where(
+            and(
+              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryCountry.date, comparisonFilters.startDate),
+              lte(gscDailyQueryCountry.date, comparisonFilters.endDate),
+              eq(gscDailyQueryCountry.country, filters.country),
+              eq(gscDailyQueryCountry.query, queryText),
+            ),
+          )
+          .execute();
+
+  const comparisonPageRows = await db
+    .select()
+    .from(gscDailyQueryPage)
+    .where(
+      and(
+        inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+        gte(gscDailyQueryPage.date, comparisonFilters.startDate),
+        lte(gscDailyQueryPage.date, comparisonFilters.endDate),
         eq(gscDailyQueryPage.query, queryText),
       ),
     )
@@ -302,6 +394,8 @@ export default defineEventHandler(async (event) => {
       pageRows,
       pageIdentities,
       historicalPageRows,
+      comparisonTrendRows,
+      comparisonPageRows,
     ),
   };
 });

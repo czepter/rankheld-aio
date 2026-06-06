@@ -1,6 +1,50 @@
 import { describe, expect, it } from "vitest";
 
 describe("project performance chart metric selection", () => {
+  it("summarizes page detail metric cards from the detail trend instead of stale list totals", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    expect(
+      chartUtils.summarizePerformanceTrendMetrics([
+        {
+          date: "2026-03-07",
+          clicks: 4,
+          impressions: 14,
+          ctr: 0,
+          position: 20,
+          keywordsTop1: 0,
+          keywordsTop3: 0,
+          keywordsTop10: 0,
+          pagesTop10: 0,
+          newKeywords: 0,
+          newPages: 0,
+        },
+        {
+          date: "2026-03-08",
+          clicks: 6,
+          impressions: 5,
+          ctr: 0,
+          position: 15.44,
+          keywordsTop1: 0,
+          keywordsTop3: 0,
+          keywordsTop10: 0,
+          pagesTop10: 0,
+          newKeywords: 0,
+          newPages: 0,
+        },
+      ]),
+    ).toEqual({
+      clicks: 10,
+      impressions: 19,
+      ctr: 52.63,
+      position: 18.8,
+    });
+  });
+
   it("starts with clicks and impressions selected like Google Search Console", async () => {
     const modulePath = "../project-performance-chart";
     const chartUtils = await import(modulePath).catch(() => null);
@@ -338,6 +382,120 @@ describe("project performance ranking-count metrics", () => {
 
     expect(bars[0]).toBeNull();
     expect(bars[1]).toMatchObject({ x: 270, height: 180 });
+  });
+});
+
+describe("project performance chart hover tooltip", () => {
+  const modulePath = "../project-performance-chart";
+
+  it("selects the nearest trend index from a pointer x-coordinate", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.resolvePerformanceChartHoverIndex(91, {
+        count: 6,
+        width: 300,
+        padding: 30,
+      }),
+    ).toBe(1);
+    expect(
+      chartUtils.resolvePerformanceChartHoverIndex(500, {
+        count: 6,
+        width: 300,
+        padding: 30,
+      }),
+    ).toBe(5);
+    expect(
+      chartUtils.resolvePerformanceChartHoverIndex(40, {
+        count: 0,
+        width: 300,
+        padding: 30,
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps tooltip boxes inside the chart viewport", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.resolvePerformanceChartTooltipX({
+        anchorX: 35,
+        chartWidth: 300,
+        tooltipWidth: 120,
+        padding: 16,
+        offset: 12,
+      }),
+    ).toBe(47);
+    expect(
+      chartUtils.resolvePerformanceChartTooltipX({
+        anchorX: 270,
+        chartWidth: 300,
+        tooltipWidth: 120,
+        padding: 16,
+        offset: 12,
+      }),
+    ).toBe(138);
+  });
+
+  it("formats tooltip dates and metric values for the German UI", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(chartUtils.formatPerformanceChartTooltipDate("2026-04-15")).toBe(
+      "Mittwoch, 15. Apr.",
+    );
+    expect(
+      chartUtils.formatPerformanceChartTooltipValue(40, "impressions"),
+    ).toBe("40");
+    expect(chartUtils.formatPerformanceChartTooltipValue(0.123, "ctr")).toBe(
+      "0,1 %",
+    );
+    expect(chartUtils.formatPerformanceChartTooltipValue(null, "clicks")).toBe(
+      "-",
+    );
+  });
+
+  it("builds point coordinates while preserving missing-value indexes", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.buildPerformanceChartPointCoordinates([0, null, 10], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toEqual([{ x: 30, y: 220 }, null, { x: 270, y: 40 }]);
+  });
+
+  it("normalizes saved annotations with multiple keyword and page links", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.normalizePerformanceChartAnnotations([
+        {
+          id: "note-1",
+          date: "2026-04-15",
+          note: " Core update ",
+          keywords: ["shoes", "shoes", " boots\nsandals "],
+          pages: ["/a", "/a", "/b\n/c"],
+          createdAt: "2026-04-16T10:00:00.000Z",
+        },
+        {
+          id: "",
+          date: "bad",
+          note: "missing identity",
+        },
+      ]),
+    ).toEqual([
+      {
+        id: "note-1",
+        date: "2026-04-15",
+        note: "Core update",
+        keywords: ["shoes", "boots", "sandals"],
+        pages: ["/a", "/b", "/c"],
+        createdAt: "2026-04-16T10:00:00.000Z",
+      },
+    ]);
   });
 });
 

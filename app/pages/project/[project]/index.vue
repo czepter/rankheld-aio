@@ -257,7 +257,9 @@ const pageTrendColumns = [
   { key: "impressions", label: "Impressions", align: "right" as const },
 ];
 
-const topQueryChanges = computed(() => mostExtremeTrendItems(topQueries.value, 5));
+const topQueryChanges = computed(() =>
+  mostExtremeTrendItems(topQueries.value, 5),
+);
 
 const topQueryUpChanges = computed(() =>
   [...topQueries.value]
@@ -650,6 +652,11 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         :date-range="trendDateRange"
         :date-range-label="trendDateRangeLabel"
         :selected-metrics="selectedPerformanceMetrics"
+        :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
+        :annotation-context="{
+          keywords: topQueries.map((query) => query.query),
+          pages: topPages.map((page) => page.url),
+        }"
       />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">

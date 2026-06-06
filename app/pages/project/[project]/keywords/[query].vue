@@ -5,14 +5,20 @@ import {
   formatInt,
   formatOptionalPosition,
   formatPct,
+  metricChangeTone,
 } from "~/utils/prototype-format";
 import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,
 } from "~~/shared/utils/project-keyword-query-paths";
-import type { ProjectPerformanceFilterQuery } from "~/utils/project-performance-filters";
+import type {
+  ProjectPerformanceFilterQuery,
+  ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
 import {
   normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
@@ -55,11 +61,21 @@ type QueryDetailData = {
     date: string;
     clicks: number;
   }>;
+  deltas: {
+    clicks: number | null;
+    impressions: number | null;
+    ctr: number;
+    position: number;
+  };
   coverage: {
     pageCount: number;
+    pageCountDelta: number;
     bestPosition: number | null;
+    bestPositionDelta: number;
     top3Count: number;
+    top3CountDelta: number;
     top10Count: number;
+    top10CountDelta: number;
   };
   bestPage: PageRow | null;
   lastDate: string | null;
@@ -71,11 +87,21 @@ const emptyQueryDetail = (): QueryDetailData => ({
   pages: [],
   historicalPages: [],
   trend: [],
+  deltas: {
+    clicks: null,
+    impressions: null,
+    ctr: 0,
+    position: 0,
+  },
   coverage: {
     pageCount: 0,
+    pageCountDelta: 0,
     bestPosition: null,
+    bestPositionDelta: 0,
     top3Count: 0,
+    top3CountDelta: 0,
     top10Count: 0,
+    top10CountDelta: 0,
   },
   bestPage: null,
   lastDate: null,
@@ -132,13 +158,124 @@ const relatedQueries = computed(() =>
 
 const pageCoverage = computed(() => ({
   pages: formatInt(queryDetail.value.coverage.pageCount),
+  pagesDelta: queryDetail.value.coverage.pageCountDelta,
   bestPosition:
     queryDetail.value.coverage.bestPosition === null
       ? "—"
       : formatOptionalPosition(queryDetail.value.coverage.bestPosition),
+  bestPositionDelta: queryDetail.value.coverage.bestPositionDelta,
   top3: formatInt(queryDetail.value.coverage.top3Count),
+  top3Delta: queryDetail.value.coverage.top3CountDelta,
   top10: formatInt(queryDetail.value.coverage.top10Count),
+  top10Delta: queryDetail.value.coverage.top10CountDelta,
 }));
+
+const updatePerformanceFilters = async (
+  nextFilters: Partial<ProjectPerformanceFilters>,
+) => {
+  await navigateTo({
+    path: route.path,
+    query: {
+      ...route.query,
+      period: undefined,
+      ...projectPerformanceFiltersToQuery({
+        ...performanceFilters.value,
+        ...nextFilters,
+      }),
+    },
+  });
+};
+
+const signedDeltaFormatter = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const formatSignedDelta = (value: number | null | undefined) =>
+  typeof value === "number" && Number.isFinite(value)
+    ? `${value >= 0 ? "+" : ""}${signedDeltaFormatter.format(value)}`
+    : undefined;
+
+const formatSignedPercentDelta = (value: number | null | undefined) => {
+  const formatted = formatSignedDelta(value);
+
+  return formatted ? `${formatted} %` : undefined;
+};
+
+const formatSignedPointDelta = (value: number | null | undefined) => {
+  const formatted = formatSignedDelta(value);
+
+  return formatted ? `${formatted} pp` : undefined;
+};
+
+const nullableDelta = (value: number | null | undefined) =>
+  value === null ? undefined : value;
+
+const queryMetricCards = computed(() => [
+  {
+    key: "clicks",
+    label: "Klicks",
+    value: formatInt(keyword.value?.clicks ?? 0),
+    change: formatSignedPercentDelta(queryDetail.value.deltas.clicks),
+    tone: metricChangeTone(nullableDelta(queryDetail.value.deltas.clicks)),
+  },
+  {
+    key: "impressions",
+    label: "Impressions",
+    value: formatInt(keyword.value?.impressions ?? 0),
+    change: formatSignedPercentDelta(queryDetail.value.deltas.impressions),
+    tone: metricChangeTone(nullableDelta(queryDetail.value.deltas.impressions)),
+  },
+  {
+    key: "ctr",
+    label: "CTR",
+    value: formatPct(keyword.value?.ctr ?? 0),
+    change: formatSignedPointDelta(queryDetail.value.deltas.ctr),
+    tone: metricChangeTone(queryDetail.value.deltas.ctr),
+  },
+  {
+    key: "position",
+    label: "Position",
+    value: formatOptionalPosition(keyword.value?.position),
+    change: formatSignedDelta(queryDetail.value.deltas.position),
+    tone: metricChangeTone(queryDetail.value.deltas.position, {
+      lowerIsBetter: true,
+    }),
+  },
+]);
+
+const queryCoverageMetricCards = computed(() => [
+  {
+    key: "pages",
+    label: "Seiten",
+    value: pageCoverage.value.pages,
+    change: pageCoverage.value.pagesDelta,
+    tone: metricChangeTone(pageCoverage.value.pagesDelta),
+  },
+  {
+    key: "bestPosition",
+    label: "Beste Pos.",
+    value: pageCoverage.value.bestPosition,
+    change: formatSignedDelta(pageCoverage.value.bestPositionDelta),
+    tone: metricChangeTone(pageCoverage.value.bestPositionDelta, {
+      lowerIsBetter: true,
+    }),
+  },
+  {
+    key: "top3",
+    label: "Top 3 Seiten",
+    value: pageCoverage.value.top3,
+    change: pageCoverage.value.top3Delta,
+    tone: metricChangeTone(pageCoverage.value.top3Delta),
+  },
+  {
+    key: "top10",
+    label: "Top 10 Seiten",
+    value: pageCoverage.value.top10,
+    change: pageCoverage.value.top10Delta,
+    tone: metricChangeTone(pageCoverage.value.top10Delta),
+  },
+]);
 
 const rankedPageRows = computed(() =>
   rankedPages.value.map((pageRow) => ({
@@ -193,9 +330,6 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
-const formatTrend = (change: number | null) =>
-  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
-
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "short",
@@ -239,7 +373,26 @@ function formatOptionalDate(value: string | null) {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="title" :crumbs="crumbs" />
+    <AppPrototypePageHeader :title="title" :crumbs="crumbs">
+      <template #actions>
+        <AppPrototypeDateRangeFilter
+          label="Zeitraum"
+          :compare="performanceFilters.compare"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:filters="updatePerformanceFilters"
+        />
+        <AppPrototypeSelectFilter
+          label="Land"
+          :model-value="performanceFilters.country"
+          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          @update:model-value="updatePerformanceFilters({ country: $event })"
+        />
+      </template>
+    </AppPrototypePageHeader>
 
     <section class="prototype-content space-y-4">
       <div class="flex items-center justify-between gap-3">
@@ -259,25 +412,22 @@ function formatOptionalDate(value: string | null) {
         <div
           class="grid gap-0 overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4"
         >
-          <AppMetricCard label="Klicks" :value="formatInt(keyword.clicks)" />
           <AppMetricCard
-            label="Impressions"
-            :value="formatInt(keyword.impressions)"
+            v-for="card in queryMetricCards"
+            :key="card.key"
+            :label="card.label"
+            :value="card.value"
+            :change="card.change"
+            :tone="card.tone"
           />
-          <AppMetricCard label="CTR" :value="formatPct(keyword.ctr)" />
           <AppMetricCard
-            label="Position"
-            :value="formatOptionalPosition(keyword.position)"
-            :change="formatTrend(keyword.change)"
-            :tone="(keyword.change ?? 0) >= 0 ? 'danger' : 'success'"
+            v-for="card in queryCoverageMetricCards"
+            :key="card.key"
+            :label="card.label"
+            :value="card.value"
+            :change="card.change"
+            :tone="card.tone"
           />
-          <AppMetricCard label="Seiten" :value="pageCoverage.pages" />
-          <AppMetricCard
-            label="Beste Pos."
-            :value="pageCoverage.bestPosition"
-          />
-          <AppMetricCard label="Top 3 Seiten" :value="pageCoverage.top3" />
-          <AppMetricCard label="Top 10 Seiten" :value="pageCoverage.top10" />
         </div>
 
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -286,6 +436,15 @@ function formatOptionalDate(value: string | null) {
               v-if="queryDetail.trend.length > 0"
               :trend="queryDetail.trend"
               :date-range-label="trendDateRangeLabel"
+              :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
+              :annotation-filter="{ keyword: queryText }"
+              :annotation-context="{
+                keywords: [queryText],
+                pages: rankedPages.map((page) => page.url),
+              }"
+              :annotation-default-links="{
+                keywords: [queryText],
+              }"
             />
 
             <div v-else class="prototype-card overflow-hidden">

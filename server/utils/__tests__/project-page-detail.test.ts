@@ -50,8 +50,8 @@ describe("aggregateProjectPageDetail", () => {
           position: 11,
         },
       ],
-      "2026-04-02",
-      "2026-04-01",
+      [],
+      [],
     );
 
     expect(detail.trend).toEqual([
@@ -93,17 +93,135 @@ describe("aggregateProjectPageDetail", () => {
         impressions: 40,
         ctr: 7.5,
         position: 4,
-        change: -4,
+        change: 0,
       },
     ]);
     expect(detail.coverage).toEqual({
       queryCount: 2,
+      queryCountDelta: 2,
       top1Count: 0,
+      top1CountDelta: 0,
       top3Count: 0,
+      top3CountDelta: 0,
       top10Count: 1,
+      top10CountDelta: 1,
     });
     expect(detail.topQuery?.query).toBe("beta");
     expect(detail.lastDate).toBe("2026-04-02");
+  });
+
+  it("sorts query rows by clicks desc, then impressions desc", () => {
+    const detail = aggregateProjectPageDetail(
+      [{ date: "2026-04-01", clicks: 2, impressions: 145 }],
+      [
+        {
+          date: "2026-04-01",
+          query: "low-impressions",
+          clicks: 0,
+          impressions: 5,
+          position: 10,
+        },
+        {
+          date: "2026-04-01",
+          query: "high-impressions",
+          clicks: 0,
+          impressions: 100,
+          position: 20,
+        },
+        {
+          date: "2026-04-01",
+          query: "mid-impressions",
+          clicks: 0,
+          impressions: 30,
+          position: 30,
+        },
+        {
+          date: "2026-04-01",
+          query: "fewer-impressions-but-clicks",
+          clicks: 2,
+          impressions: 10,
+          position: 5,
+        },
+      ],
+      [],
+      [],
+    );
+
+    expect(detail.queries.map((row) => row.query)).toEqual([
+      "fewer-impressions-but-clicks",
+      "high-impressions",
+      "mid-impressions",
+      "low-impressions",
+    ]);
+  });
+
+  it("calculates metric and query coverage deltas from comparison rows", () => {
+    const detail = aggregateProjectPageDetail(
+      [
+        {
+          date: "2026-04-01",
+          clicks: 4,
+          impressions: 20,
+          position: 8,
+        },
+        {
+          date: "2026-04-02",
+          clicks: 6,
+          impressions: 30,
+          position: 4,
+        },
+      ],
+      [
+        {
+          date: "2026-04-01",
+          query: "alpha",
+          clicks: 4,
+          impressions: 20,
+          position: 8,
+        },
+        {
+          date: "2026-04-02",
+          query: "beta",
+          clicks: 6,
+          impressions: 30,
+          position: 4,
+        },
+      ],
+      [
+        {
+          date: "2026-03-01",
+          clicks: 5,
+          impressions: 25,
+          position: 10,
+        },
+      ],
+      [
+        {
+          date: "2026-03-01",
+          query: "alpha",
+          clicks: 5,
+          impressions: 25,
+          position: 10,
+        },
+      ],
+    );
+
+    expect(detail.deltas).toEqual({
+      clicks: 100,
+      impressions: 100,
+      ctr: 0,
+      position: -4.4,
+    });
+    expect(detail.coverage).toEqual({
+      queryCount: 2,
+      queryCountDelta: 1,
+      top1Count: 0,
+      top1CountDelta: 0,
+      top3Count: 0,
+      top3CountDelta: 0,
+      top10Count: 2,
+      top10CountDelta: 1,
+    });
   });
 
   it("keeps unassigned query rows out of position coverage buckets", () => {
@@ -118,8 +236,8 @@ describe("aggregateProjectPageDetail", () => {
           position: null,
         },
       ],
-      "2026-04-01",
-      "2026-03-25",
+      [],
+      [],
     );
 
     expect(detail.queries).toEqual([
@@ -134,9 +252,13 @@ describe("aggregateProjectPageDetail", () => {
     ]);
     expect(detail.coverage).toEqual({
       queryCount: 1,
+      queryCountDelta: 1,
       top1Count: 0,
+      top1CountDelta: 0,
       top3Count: 0,
+      top3CountDelta: 0,
       top10Count: 0,
+      top10CountDelta: 0,
     });
   });
 });

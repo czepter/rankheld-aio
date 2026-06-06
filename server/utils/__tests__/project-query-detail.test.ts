@@ -98,9 +98,13 @@ describe("aggregateProjectQueryDetail", () => {
     ]);
     expect(detail.coverage).toEqual({
       pageCount: 2,
+      pageCountDelta: 2,
       bestPosition: 5,
+      bestPositionDelta: 0,
       top3Count: 0,
+      top3CountDelta: 0,
       top10Count: 1,
+      top10CountDelta: 1,
     });
     expect(detail.bestPage).toEqual({
       id: "page-a",
@@ -122,5 +126,80 @@ describe("aggregateProjectQueryDetail", () => {
       },
     ]);
     expect(detail.lastDate).toBe("2026-04-02");
+  });
+
+  it("calculates metric and coverage deltas from comparison rows", () => {
+    const detail = aggregateProjectQueryDetail(
+      [
+        {
+          date: "2026-04-01",
+          clicks: 4,
+          impressions: 20,
+          position: 8,
+        },
+        {
+          date: "2026-04-02",
+          clicks: 6,
+          impressions: 30,
+          position: 4,
+        },
+      ],
+      [
+        {
+          pageId: 10,
+          pageUrl: "https://example.com/a",
+          clicks: 4,
+          impressions: 20,
+          position: 8,
+        },
+        {
+          pageId: 11,
+          pageUrl: "https://example.com/b",
+          clicks: 6,
+          impressions: 30,
+          position: 4,
+        },
+      ],
+      [
+        { id: 10, cuid: "page-a", url: "https://example.com/a" },
+        { id: 11, cuid: "page-b", url: "https://example.com/b" },
+        { id: 12, cuid: "page-c", url: "https://example.com/c" },
+      ],
+      [],
+      [
+        {
+          date: "2026-03-01",
+          clicks: 5,
+          impressions: 25,
+          position: 10,
+        },
+      ],
+      [
+        {
+          pageId: 10,
+          pageUrl: "https://example.com/a",
+          clicks: 5,
+          impressions: 25,
+          position: 10,
+        },
+      ],
+    );
+
+    expect(detail.deltas).toEqual({
+      clicks: 100,
+      impressions: 100,
+      ctr: 0,
+      position: -4.4,
+    });
+    expect(detail.coverage).toEqual({
+      pageCount: 2,
+      pageCountDelta: 1,
+      bestPosition: 4,
+      bestPositionDelta: -6,
+      top3Count: 0,
+      top3CountDelta: 0,
+      top10Count: 2,
+      top10CountDelta: 1,
+    });
   });
 });

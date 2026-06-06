@@ -72,12 +72,16 @@ export const metricChangeTone = (
   return isPositive ? "success" : "danger";
 };
 
-export const mostExtremeTrendItems = <T extends { change: number | null }>(
+export const mostExtremeTrendItems = <
+  T extends { change?: number | null | undefined },
+>(
   rows: readonly T[],
   limit: number,
 ) =>
   [...rows]
-    .filter((row): row is T & { change: number } => row.change !== null)
+    .filter(
+      (row): row is T & { change: number } => typeof row.change === "number",
+    )
     .filter((row) => row.change !== 0)
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
     .slice(0, limit);

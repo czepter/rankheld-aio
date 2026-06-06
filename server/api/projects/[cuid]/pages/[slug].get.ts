@@ -13,7 +13,10 @@ import {
 } from "#server/db/schema.postgres";
 import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
-import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import {
+  getProjectPerformanceComparisonDateRange,
+  getProjectPerformanceRequestFilters,
+} from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPageDetail,
   buildProjectPageStatus,
@@ -53,24 +56,10 @@ type PropertyRow = {
   id: number;
 };
 
-function sevenAndFourteenDayWindows() {
-  const now = new Date();
-
-  const sevenDaysAgo = new Date(now);
-  sevenDaysAgo.setDate(now.getDate() - 7);
-
-  const fourteenDaysAgo = new Date(now);
-  fourteenDaysAgo.setDate(now.getDate() - 14);
-
-  return {
-    recentSince: sevenDaysAgo.toISOString().split("T")[0] as string,
-    previousSince: fourteenDaysAgo.toISOString().split("T")[0] as string,
-  };
-}
-
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   const filters = getProjectPerformanceRequestFilters(event);
+  const comparisonFilters = getProjectPerformanceComparisonDateRange(filters);
 
   if (!session?.user?.id) {
     throw createError({ statusCode: 401 });
@@ -204,7 +193,7 @@ export default defineEventHandler(async (event) => {
   );
 
   if (propertyIds.length === 0) {
-    const detail = aggregateProjectPageDetail([], [], "", "");
+    const detail = aggregateProjectPageDetail([], [], [], []);
 
     return {
       ...detail,
@@ -297,13 +286,75 @@ export default defineEventHandler(async (event) => {
           )
           .execute()) as DailyProjectPageQueryRow[])
       : [];
+  const comparisonTrendRows =
+    filters.country === "all"
+      ? await db
+          .select()
+          .from(gscDailyPage)
+          .where(
+            and(
+              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyPage.date, comparisonFilters.startDate),
+              lte(gscDailyPage.date, comparisonFilters.endDate),
+              pagePredicate,
+            ),
+          )
+          .execute()
+      : await db
+          .select()
+          .from(gscDailyPageCountry)
+          .where(
+            and(
+              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyPageCountry.date, comparisonFilters.startDate),
+              lte(gscDailyPageCountry.date, comparisonFilters.endDate),
+              eq(gscDailyPageCountry.country, filters.country),
+              pageCountryPredicate,
+            ),
+          )
+          .execute();
+  const comparisonQueryRows = await db
+    .select()
+    .from(gscDailyQueryPage)
+    .where(
+      and(
+        inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+        gte(gscDailyQueryPage.date, comparisonFilters.startDate),
+        lte(gscDailyQueryPage.date, comparisonFilters.endDate),
+        queryPagePredicate,
+      ),
+    )
+    .execute();
+  const comparisonUnassignedQueryRows =
+    filters.country === "all"
+      ? ((await db
+          .select({
+            date: sql<string>`${unassignedKeywordPageDaily.date}`,
+            query: sql<string>`${UNASSIGNED_KEYWORD_QUERY}`,
+            clicks: sql<number>`${unassignedKeywordPageDaily.clicks}`,
+            impressions: sql<number>`${unassignedKeywordPageDaily.impressions}`,
+            position: sql<null>`NULL`,
+          })
+          .from(unassignedKeywordPageDaily)
+          .where(
+            and(
+              inArray(
+                unassignedKeywordPageDaily.projectGscPropertyId,
+                propertyIds,
+              ),
+              gte(unassignedKeywordPageDaily.date, comparisonFilters.startDate),
+              lte(unassignedKeywordPageDaily.date, comparisonFilters.endDate),
+              unassignedQueryPagePredicate,
+            ),
+          )
+          .execute()) as DailyProjectPageQueryRow[])
+      : [];
 
-  const { recentSince, previousSince } = sevenAndFourteenDayWindows();
   const detail = aggregateProjectPageDetail(
     trendRows,
     [...queryRows, ...unassignedQueryRows],
-    recentSince,
-    previousSince,
+    comparisonTrendRows,
+    [...comparisonQueryRows, ...comparisonUnassignedQueryRows],
   );
   const targetPageById = new Map(pageIdentities.map((page) => [page.id, page]));
   const queries = detail.queries.map((query) => {

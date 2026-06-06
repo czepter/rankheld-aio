@@ -38,11 +38,21 @@ export type ProjectPageTrendPoint = {
 export type ProjectPageDetail = {
   queries: ProjectPageQueryRow[];
   trend: ProjectPageTrendPoint[];
+  deltas: {
+    clicks: number | null;
+    impressions: number | null;
+    ctr: number;
+    position: number;
+  };
   coverage: {
     queryCount: number;
+    queryCountDelta: number;
     top1Count: number;
+    top1CountDelta: number;
     top3Count: number;
+    top3CountDelta: number;
     top10Count: number;
+    top10CountDelta: number;
   };
   topQuery: ProjectPageQueryRow | null;
   lastDate: string | null;
@@ -87,10 +97,6 @@ type QueryBucket = {
   impressions: number;
   weightedPositionTotal: number;
   weightTotal: number;
-  recentWeightedPositionTotal: number;
-  recentWeightTotal: number;
-  previousWeightedPositionTotal: number;
-  previousWeightTotal: number;
 };
 
 type TrendBucket = {
@@ -99,6 +105,20 @@ type TrendBucket = {
   impressions: number;
   weightedPositionTotal: number;
   weightTotal: number;
+};
+
+type PageMetrics = {
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number | null;
+};
+
+type PageQueryCoverage = {
+  queryCount: number;
+  top1Count: number;
+  top3Count: number;
+  top10Count: number;
 };
 
 type DailyQueryBucket = {
@@ -164,8 +184,8 @@ export function buildProjectPageStatus(
 export function aggregateProjectPageDetail(
   trendRows: DailyProjectPageTrendRow[],
   queryRows: DailyProjectPageQueryRow[],
-  recentSince: string,
-  previousSince: string,
+  comparisonTrendRows: DailyProjectPageTrendRow[] = [],
+  comparisonQueryRows: DailyProjectPageQueryRow[] = [],
 ): ProjectPageDetail {
   const trendMap = new Map<string, TrendBucket>();
 
@@ -205,10 +225,6 @@ export function aggregateProjectPageDetail(
         impressions: 0,
         weightedPositionTotal: 0,
         weightTotal: 0,
-        recentWeightedPositionTotal: 0,
-        recentWeightTotal: 0,
-        previousWeightedPositionTotal: 0,
-        previousWeightTotal: 0,
       });
     }
 
@@ -228,14 +244,6 @@ export function aggregateProjectPageDetail(
       bucket.weightTotal += weight;
       dailyQuery.weightedPositionTotal += row.position * weight;
       dailyQuery.weightTotal += weight;
-
-      if (row.date >= recentSince) {
-        bucket.recentWeightedPositionTotal += row.position * weight;
-        bucket.recentWeightTotal += weight;
-      } else if (row.date >= previousSince) {
-        bucket.previousWeightedPositionTotal += row.position * weight;
-        bucket.previousWeightTotal += weight;
-      }
     }
 
     dailyQueries.set(row.query, dailyQuery);
@@ -293,19 +301,15 @@ export function aggregateProjectPageDetail(
         bucket.weightTotal > 0
           ? bucket.weightedPositionTotal / bucket.weightTotal
           : null;
-      const recentPosition =
-        bucket.recentWeightTotal > 0
-          ? bucket.recentWeightedPositionTotal / bucket.recentWeightTotal
-          : null;
-      const previousPosition =
-        bucket.previousWeightTotal > 0
-          ? bucket.previousWeightedPositionTotal / bucket.previousWeightTotal
-          : null;
+      const comparisonPosition = averageQueryPosition(
+        comparisonQueryRows,
+        bucket.query,
+      );
       const change =
         position === null
           ? null
-          : recentPosition !== null && previousPosition !== null
-            ? previousPosition - recentPosition
+          : comparisonPosition !== null
+            ? comparisonPosition - position
             : 0;
 
       return {
@@ -320,24 +324,156 @@ export function aggregateProjectPageDetail(
         change: change === null ? null : Math.round(change * 10) / 10,
       };
     })
-    .sort((a, b) => b.clicks - a.clicks);
+    .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
+  const metrics = summarizePageMetrics(trendRows);
+  const comparisonMetrics = summarizePageMetrics(comparisonTrendRows);
+  const coverage = summarizePageQueryCoverage(queries);
+  const comparisonCoverage =
+    summarizePageQueryCoverageFromDailyRows(comparisonQueryRows);
 
   return {
     queries,
     trend,
+    deltas: {
+      clicks: percentageDelta(metrics.clicks, comparisonMetrics.clicks),
+      impressions: percentageDelta(
+        metrics.impressions,
+        comparisonMetrics.impressions,
+      ),
+      ctr: Math.round((metrics.ctr - comparisonMetrics.ctr) * 100) / 100,
+      position:
+        metrics.position !== null && comparisonMetrics.position !== null
+          ? Math.round((metrics.position - comparisonMetrics.position) * 10) /
+            10
+          : 0,
+    },
     coverage: {
-      queryCount: queries.length,
-      top1Count: queries.filter(
-        (query) => typeof query.position === "number" && query.position <= 1,
-      ).length,
-      top3Count: queries.filter(
-        (query) => typeof query.position === "number" && query.position <= 3,
-      ).length,
-      top10Count: queries.filter(
-        (query) => typeof query.position === "number" && query.position <= 10,
-      ).length,
+      queryCount: coverage.queryCount,
+      queryCountDelta: coverage.queryCount - comparisonCoverage.queryCount,
+      top1Count: coverage.top1Count,
+      top1CountDelta: coverage.top1Count - comparisonCoverage.top1Count,
+      top3Count: coverage.top3Count,
+      top3CountDelta: coverage.top3Count - comparisonCoverage.top3Count,
+      top10Count: coverage.top10Count,
+      top10CountDelta: coverage.top10Count - comparisonCoverage.top10Count,
     },
     topQuery: queries[0] ?? null,
     lastDate: trend.at(-1)?.date ?? null,
+  };
+}
+
+function percentageDelta(current: number, previous: number) {
+  if (previous <= 0) return null;
+
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
+function averageQueryPosition(
+  rows: DailyProjectPageQueryRow[],
+  query: string,
+): number | null {
+  let weightedPositionTotal = 0;
+  let weightTotal = 0;
+
+  for (const row of rows) {
+    if (row.query !== query || typeof row.position !== "number") continue;
+
+    const weight = Math.max(row.impressions || 0, 1);
+    weightedPositionTotal += row.position * weight;
+    weightTotal += weight;
+  }
+
+  return weightTotal > 0 ? weightedPositionTotal / weightTotal : null;
+}
+
+function summarizePageMetrics(rows: DailyProjectPageTrendRow[]): PageMetrics {
+  let clicks = 0;
+  let impressions = 0;
+  let weightedPositionTotal = 0;
+  let weightTotal = 0;
+
+  for (const row of rows) {
+    const rowClicks = Number(row.clicks ?? 0);
+    const rowImpressions = Number(row.impressions ?? 0);
+    const weight = Math.max(rowImpressions, 1);
+
+    clicks += Number.isFinite(rowClicks) ? rowClicks : 0;
+    impressions += Number.isFinite(rowImpressions) ? rowImpressions : 0;
+
+    if (typeof row.position === "number") {
+      weightedPositionTotal += row.position * weight;
+      weightTotal += weight;
+    }
+  }
+
+  return {
+    clicks,
+    impressions,
+    ctr:
+      impressions > 0
+        ? Math.round((clicks / impressions) * 100 * 100) / 100
+        : 0,
+    position:
+      weightTotal > 0
+        ? Math.round((weightedPositionTotal / weightTotal) * 100) / 100
+        : null,
+  };
+}
+
+function summarizePageQueryCoverage(
+  queries: ProjectPageQueryRow[],
+): PageQueryCoverage {
+  const positionedQueries = queries.filter(
+    (query) => typeof query.position === "number",
+  );
+
+  return {
+    queryCount: queries.length,
+    top1Count: positionedQueries.filter((query) => query.position! <= 1).length,
+    top3Count: positionedQueries.filter((query) => query.position! <= 3).length,
+    top10Count: positionedQueries.filter((query) => query.position! <= 10)
+      .length,
+  };
+}
+
+function summarizePageQueryCoverageFromDailyRows(
+  rows: DailyProjectPageQueryRow[],
+): PageQueryCoverage {
+  const queryBuckets = new Map<
+    string,
+    {
+      weightedPositionTotal: number;
+      weightTotal: number;
+    }
+  >();
+
+  for (const row of rows) {
+    const bucket = queryBuckets.get(row.query) ?? {
+      weightedPositionTotal: 0,
+      weightTotal: 0,
+    };
+
+    if (typeof row.position === "number") {
+      const weight = Math.max(row.impressions || 0, 1);
+      bucket.weightedPositionTotal += row.position * weight;
+      bucket.weightTotal += weight;
+    }
+
+    queryBuckets.set(row.query, bucket);
+  }
+
+  const positions = Array.from(queryBuckets.values())
+    .map((bucket) =>
+      bucket.weightTotal > 0
+        ? bucket.weightedPositionTotal / bucket.weightTotal
+        : null,
+    )
+    .filter((position): position is number => position !== null);
+
+  return {
+    queryCount: queryBuckets.size,
+    top1Count: positions.filter((position) => position <= 1).length,
+    top3Count: positions.filter((position) => position <= 3).length,
+    top10Count: positions.filter((position) => position <= 10).length,
   };
 }
