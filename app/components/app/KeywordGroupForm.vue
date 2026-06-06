@@ -2,6 +2,8 @@
 import { computed, ref, watch } from "vue";
 
 import type { QueryRow } from "~/composables/useProjectData";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   KEYWORD_GROUP_MATCH_CAP,
@@ -467,18 +469,16 @@ const submit = () => {
 
     <form class="space-y-4 px-4 py-4" @submit.prevent="submit">
       <div class="space-y-1.5">
-        <label for="group-name" class="text-xs font-medium text-muted-foreground">
-          Name
-        </label>
-        <input
+        <Label for="group-name">Name</Label>
+        <Input
           id="group-name"
-        v-model="name"
-        type="text"
-        maxlength="120"
-        placeholder="z. B. Hochzeitsfotograf"
-        class="h-8 w-full max-w-sm rounded-sm border border-border bg-secondary px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-      />
-    </div>
+          v-model="name"
+          type="text"
+          maxlength="120"
+          placeholder="z. B. Hochzeitsfotograf"
+          class="h-8 max-w-sm"
+        />
+      </div>
 
       <div class="space-y-2">
         <span class="text-xs font-medium text-muted-foreground">
