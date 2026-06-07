@@ -674,6 +674,7 @@ export const pages = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
+    title: text("title"),
     firstSeenDate: date("first_seen_date"),
     lastSeenDate: date("last_seen_date"),
     renderingMode: text("rendering_mode"),
