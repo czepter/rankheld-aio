@@ -8,6 +8,8 @@
  */
 import type { H3Event } from "h3";
 import { db } from "#server/db";
+import { withDbRetry } from "./db-retry";
+import { HISTORICAL_PAGE_LOOKBACK_DAYS, subtractDaysIso } from "./date-window";
 import {
   gscDailyQuery,
   gscDailyQueryCountry,
@@ -145,7 +147,9 @@ export async function loadKeywordGroupByCuid(
   const groupRows = await db
     .select()
     .from(keywordGroups)
-    .where(and(eq(keywordGroups.projectId, projectId), eq(keywordGroups.cuid, cuid)))
+    .where(
+      and(eq(keywordGroups.projectId, projectId), eq(keywordGroups.cuid, cuid)),
+    )
     .limit(1)
     .execute();
   const group = groupRows[0];
@@ -275,7 +279,10 @@ export function matchGroupQueries(
   group: KeywordGroupRecord,
   candidates: readonly KeywordQueryCandidate[],
 ) {
-  return filterQueriesByRuleNodes(candidates, toKeywordGroupRuleNodes(group.rules));
+  return filterQueriesByRuleNodes(
+    candidates,
+    toKeywordGroupRuleNodes(group.rules),
+  );
 }
 
 function changeWindowDates() {
@@ -305,7 +312,7 @@ export async function fetchKeywordGroupQueryMetrics(args: {
 
   const { sevenDaysAgoStr, fourteenDaysAgoStr } = changeWindowDates();
 
-  const rows = (
+  const rows = (await withDbRetry(async () =>
     filters.country === "all"
       ? await db
           .select({
@@ -353,10 +360,99 @@ export async function fetchKeywordGroupQueryMetrics(args: {
             ),
           )
           .groupBy(sql`${gscDailyQueryCountry.query}`)
-          .execute()
-  ) as KeywordGroupQueryMetricRow[];
+          .execute(),
+  )) as KeywordGroupQueryMetricRow[];
 
   return new Map(rows.map((row) => [row.query, row]));
+}
+
+/**
+ * Distinct (query, pageUrl) pairs for the matched set in the window. The caller
+ * folds these per group into a distinct-page count. One bounded
+ * `query IN (...)` pass over the query/page hypertable (country-agnostic, same
+ * as the detail endpoint's page roll-up).
+ */
+export async function fetchKeywordGroupQueryPagePairs(args: {
+  propertyIds: number[];
+  queries: string[];
+  startDate: string;
+  endDate: string;
+}): Promise<{ query: string; pageUrl: string }[]> {
+  const { propertyIds, queries, startDate, endDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return [];
+
+  return (await withDbRetry(async () =>
+    db
+      .select({
+        query: sql<string>`${gscDailyQueryPage.query}`,
+        pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+      })
+      .from(gscDailyQueryPage)
+      .where(
+        and(
+          inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+          gte(gscDailyQueryPage.date, startDate),
+          lte(gscDailyQueryPage.date, endDate),
+          inArray(gscDailyQueryPage.query, queries),
+        ),
+      )
+      .groupBy(
+        sql`${gscDailyQueryPage.query}`,
+        sql`${gscDailyQueryPage.pageUrl}`,
+      )
+      .execute(),
+  )) as { query: string; pageUrl: string }[];
+}
+
+/**
+ * Subset of `queries` that had any impressions in the window (period-active).
+ * Used to compute the active-keyword delta vs the previous window. One bounded
+ * `query IN (...)` pass; `HAVING SUM(impressions) > 0` keeps it server-side.
+ */
+export async function fetchActiveQueries(args: {
+  propertyIds: number[];
+  country: string;
+  queries: string[];
+  startDate: string;
+  endDate: string;
+}): Promise<Set<string>> {
+  const { propertyIds, country, queries, startDate, endDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return new Set();
+
+  const rows = (await withDbRetry(async () =>
+    country === "all"
+      ? await db
+          .select({ query: sql<string>`${gscDailyQuery.query}` })
+          .from(gscDailyQuery)
+          .where(
+            and(
+              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+              gte(gscDailyQuery.date, startDate),
+              lte(gscDailyQuery.date, endDate),
+              inArray(gscDailyQuery.query, queries),
+            ),
+          )
+          .groupBy(sql`${gscDailyQuery.query}`)
+          .having(sql`SUM(${gscDailyQuery.impressions}) > 0`)
+          .execute()
+      : await db
+          .select({ query: sql<string>`${gscDailyQueryCountry.query}` })
+          .from(gscDailyQueryCountry)
+          .where(
+            and(
+              inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryCountry.date, startDate),
+              lte(gscDailyQueryCountry.date, endDate),
+              eq(gscDailyQueryCountry.country, country),
+              inArray(gscDailyQueryCountry.query, queries),
+            ),
+          )
+          .groupBy(sql`${gscDailyQueryCountry.query}`)
+          .having(sql`SUM(${gscDailyQueryCountry.impressions}) > 0`)
+          .execute(),
+  )) as { query: string }[];
+
+  return new Set(rows.map((row) => row.query));
 }
 
 /** Daily group trend over the matched query set (summed per date). */
@@ -370,7 +466,7 @@ export async function fetchKeywordGroupTrendRows(args: {
   const { propertyIds, country, queries, startDate, endDate } = args;
   if (queries.length === 0 || propertyIds.length === 0) return [];
 
-  return (
+  return (await withDbRetry(async () =>
     country === "all"
       ? await db
           .select({
@@ -408,8 +504,8 @@ export async function fetchKeywordGroupTrendRows(args: {
             ),
           )
           .groupBy(sql`${gscDailyQueryCountry.date}`)
-          .execute()
-  ) as DailyProjectQueryTrendRow[];
+          .execute(),
+  )) as DailyProjectQueryTrendRow[];
 }
 
 /** Ranking pages for the matched query set, summed per page URL. */
@@ -422,25 +518,27 @@ export async function fetchKeywordGroupPageRows(args: {
   const { propertyIds, queries, startDate, endDate } = args;
   if (queries.length === 0 || propertyIds.length === 0) return [];
 
-  return (await db
-    .select({
-      pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
-      pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
-      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
-      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-      position: sql<number>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
-    })
-    .from(gscDailyQueryPage)
-    .where(
-      and(
-        inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
-        gte(gscDailyQueryPage.date, startDate),
-        lte(gscDailyQueryPage.date, endDate),
-        inArray(gscDailyQueryPage.query, queries),
-      ),
-    )
-    .groupBy(sql`${gscDailyQueryPage.pageUrl}`)
-    .execute()) as DailyProjectPageRow[];
+  return (await withDbRetry(async () =>
+    db
+      .select({
+        pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+        pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+        clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
+        impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
+        position: sql<number>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
+      })
+      .from(gscDailyQueryPage)
+      .where(
+        and(
+          inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+          gte(gscDailyQueryPage.date, startDate),
+          lte(gscDailyQueryPage.date, endDate),
+          inArray(gscDailyQueryPage.query, queries),
+        ),
+      )
+      .groupBy(sql`${gscDailyQueryPage.pageUrl}`)
+      .execute(),
+  )) as DailyProjectPageRow[];
 }
 
 /** Pages that ranked for the matched set before the current window (per page/day). */
@@ -452,25 +550,34 @@ export async function fetchKeywordGroupHistoricalPageRows(args: {
   const { propertyIds, queries, beforeDate } = args;
   if (queries.length === 0 || propertyIds.length === 0) return [];
 
-  return (await db
-    .select({
-      date: sql<string>`${gscDailyQueryPage.date}`,
-      pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
-      pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
-      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
-      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-      position: sql<number>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
-    })
-    .from(gscDailyQueryPage)
-    .where(
-      and(
-        inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
-        lt(gscDailyQueryPage.date, beforeDate),
-        inArray(gscDailyQueryPage.query, queries),
-      ),
-    )
-    .groupBy(sql`${gscDailyQueryPage.pageUrl}`, sql`${gscDailyQueryPage.date}`)
-    .execute()) as HistoricalProjectQueryPageRow[];
+  return (await withDbRetry(async () =>
+    db
+      .select({
+        date: sql<string>`${gscDailyQueryPage.date}`,
+        pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+        pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+        clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
+        impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
+        position: sql<number>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
+      })
+      .from(gscDailyQueryPage)
+      .where(
+        and(
+          inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+          gte(
+            gscDailyQueryPage.date,
+            subtractDaysIso(beforeDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
+          ),
+          lt(gscDailyQueryPage.date, beforeDate),
+          inArray(gscDailyQueryPage.query, queries),
+        ),
+      )
+      .groupBy(
+        sql`${gscDailyQueryPage.pageUrl}`,
+        sql`${gscDailyQueryPage.date}`,
+      )
+      .execute(),
+  )) as HistoricalProjectQueryPageRow[];
 }
 
 /**
@@ -486,7 +593,7 @@ export async function fetchProjectQuerySuggestionInputs(args: {
   const { propertyIds, filters, limit = 2000 } = args;
   if (propertyIds.length === 0) return [];
 
-  const rows = (
+  const rows = (await withDbRetry(async () =>
     filters.country === "all"
       ? await db
           .select({
@@ -524,8 +631,8 @@ export async function fetchProjectQuerySuggestionInputs(args: {
           .groupBy(sql`${gscDailyQueryCountry.query}`)
           .orderBy(desc(sql`SUM(${gscDailyQueryCountry.clicks})`))
           .limit(limit)
-          .execute()
-  ) as { query: string; clicks: unknown; impressions: unknown }[];
+          .execute(),
+  )) as { query: string; clicks: unknown; impressions: unknown }[];
 
   return rows.map((row) => ({
     normalizedQuery: normalizeProjectKeywordQuery(row.query),

@@ -1,12 +1,15 @@
 import {
   buildKeywordGroupDetail,
+  fetchActiveQueries,
   fetchKeywordGroupQueryMetrics,
+  fetchKeywordGroupQueryPagePairs,
   loadKeywordGroupsWithRules,
   loadKeywordQueryCandidates,
   loadProjectPropertyIds,
   matchGroupQueries,
   resolveOwnedProject,
 } from "#server/utils/keyword-groups";
+import { previousWindow } from "#server/utils/date-window";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 
@@ -37,16 +40,71 @@ export default defineEventHandler(
       ),
     );
 
-    const metricsByQuery = await fetchKeywordGroupQueryMetrics({
-      propertyIds,
-      filters,
-      queries: unionQueries,
-    });
+    const previous = previousWindow(filters.startDate, filters.endDate);
+
+    const [metricsByQuery, pagePairs, previousActiveQueries] = await Promise.all(
+      [
+        fetchKeywordGroupQueryMetrics({
+          propertyIds,
+          filters,
+          queries: unionQueries,
+        }),
+        fetchKeywordGroupQueryPagePairs({
+          propertyIds,
+          queries: unionQueries,
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        }),
+        fetchActiveQueries({
+          propertyIds,
+          country: filters.country,
+          queries: unionQueries,
+          startDate: previous.startDate,
+          endDate: previous.endDate,
+        }),
+      ],
+    );
+
+    // query -> distinct pages it ranked on this window.
+    const pagesByQuery = new Map<string, Set<string>>();
+    for (const { query, pageUrl } of pagePairs) {
+      const set = pagesByQuery.get(query) ?? new Set<string>();
+      set.add(pageUrl);
+      pagesByQuery.set(query, set);
+    }
+
+    // A query is active now if it summed any impressions this window.
+    const currentActiveQueries = new Set(
+      unionQueries.filter(
+        (query) => Number(metricsByQuery.get(query)?.impressions ?? 0) > 0,
+      ),
+    );
 
     const summaries = matchesByGroup
-      .map(({ group, matched, capped }) =>
-        buildKeywordGroupDetail({ group, matched, capped, metricsByQuery }),
-      )
+      .map(({ group, matched, capped }) => {
+        const summary = buildKeywordGroupDetail({
+          group,
+          matched,
+          capped,
+          metricsByQuery,
+        });
+
+        const pages = new Set<string>();
+        let activeNow = 0;
+        let activePrevious = 0;
+        for (const candidate of matched) {
+          const queryPages = pagesByQuery.get(candidate.query);
+          if (queryPages) for (const url of queryPages) pages.add(url);
+          if (currentActiveQueries.has(candidate.query)) activeNow += 1;
+          if (previousActiveQueries.has(candidate.query)) activePrevious += 1;
+        }
+
+        return {
+          ...summary,
+          pageCount: pages.size,
+          activeKeywordDelta: activeNow - activePrevious,
+        };
+      })
       .sort((a, b) => b.clicks - a.clicks || a.name.localeCompare(b.name));
 
     return { groups: summaries };
