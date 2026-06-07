@@ -11,6 +11,10 @@ import {
   unassignedKeywordPageDaily,
 } from "#server/db/schema.postgres";
 import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import {
+  HISTORICAL_PAGE_LOOKBACK_DAYS,
+  subtractDaysIso,
+} from "#server/utils/date-window";
 import { auth } from "#server/utils/auth";
 import {
   getProjectPerformanceComparisonDateRange,
@@ -198,6 +202,13 @@ export default defineEventHandler(async (event) => {
                   unassignedKeywordPageDaily.projectGscPropertyId,
                   propertyIds,
                 ),
+                gte(
+                  unassignedKeywordPageDaily.date,
+                  subtractDaysIso(
+                    filters.startDate,
+                    HISTORICAL_PAGE_LOOKBACK_DAYS,
+                  ),
+                ),
                 lt(unassignedKeywordPageDaily.date, filters.startDate),
               ),
             )
@@ -358,6 +369,10 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+        gte(
+          gscDailyQueryPage.date,
+          subtractDaysIso(filters.startDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
+        ),
         lt(gscDailyQueryPage.date, filters.startDate),
         eq(gscDailyQueryPage.query, queryText),
       ),
