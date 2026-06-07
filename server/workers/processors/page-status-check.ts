@@ -18,6 +18,7 @@ interface RedirectChain {
   finalUrl: string;
   canonicalUrl: string | null;
   metaRobots: string | null;
+  title: string | null;
   robotsBlocked: boolean | null;
   redirectCount: number;
 }
@@ -86,9 +87,32 @@ export function extractMetaRobotsContent(html: string) {
   return null;
 }
 
+const TITLE_MAX_LENGTH = 512;
+
+export function extractTitle(html: string): string | null {
+  const match = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  if (!match) return null;
+
+  // Decode &amp; last so escaped entities (e.g. &amp;lt;) survive intact.
+  const decoded = match[1]!
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&(?:apos|#0*39|#x0*27);/gi, "'")
+    .replace(/&amp;/gi, "&");
+
+  const normalized = decoded.replace(/\s+/g, " ").trim();
+  if (!normalized) return null;
+
+  return normalized.length > TITLE_MAX_LENGTH
+    ? normalized.slice(0, TITLE_MAX_LENGTH)
+    : normalized;
+}
+
 type HtmlIndexSignals = {
   canonicalUrl: string | null;
   metaRobots: string | null;
+  title: string | null;
 };
 
 async function readHtmlIndexSignals(
@@ -97,7 +121,7 @@ async function readHtmlIndexSignals(
 ): Promise<HtmlIndexSignals> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("text/html")) {
-    return { canonicalUrl: null, metaRobots: null };
+    return { canonicalUrl: null, metaRobots: null, title: null };
   }
 
   const html = await response.text();
@@ -105,6 +129,7 @@ async function readHtmlIndexSignals(
   return {
     canonicalUrl: extractCanonicalHref(html, finalUrl),
     metaRobots: extractMetaRobotsContent(html),
+    title: extractTitle(html),
   };
 }
 
@@ -199,6 +224,7 @@ async function fetchUrlWithRedirectTracking(
           finalUrl: url,
           canonicalUrl: null,
           metaRobots: null,
+          title: null,
           robotsBlocked: null,
           redirectCount: 0,
         };
@@ -232,6 +258,7 @@ async function fetchUrlWithRedirectTracking(
             finalUrl: currentUrl,
             canonicalUrl: null,
             metaRobots: null,
+            title: null,
             robotsBlocked: null,
             redirectCount,
           };
@@ -250,6 +277,7 @@ async function fetchUrlWithRedirectTracking(
             finalUrl: currentUrl,
             canonicalUrl: null,
             metaRobots: null,
+            title: null,
             robotsBlocked: null,
             redirectCount,
           };
@@ -268,6 +296,7 @@ async function fetchUrlWithRedirectTracking(
               finalUrl: currentUrl,
               canonicalUrl: null,
               metaRobots: null,
+              title: null,
               robotsBlocked: null,
               redirectCount,
             };
@@ -285,6 +314,7 @@ async function fetchUrlWithRedirectTracking(
           finalUrl: currentUrl,
           canonicalUrl: htmlSignals.canonicalUrl,
           metaRobots: htmlSignals.metaRobots,
+          title: htmlSignals.title,
           robotsBlocked: await readRobotsBlocked(currentUrl),
           redirectCount,
         };
@@ -300,6 +330,7 @@ async function fetchUrlWithRedirectTracking(
       finalUrl: currentUrl,
       canonicalUrl: null,
       metaRobots: null,
+      title: null,
       robotsBlocked: null,
       redirectCount,
     };
@@ -314,6 +345,7 @@ async function fetchUrlWithRedirectTracking(
         finalUrl: url,
         canonicalUrl: null,
         metaRobots: null,
+        title: null,
         robotsBlocked: null,
         redirectCount: 0,
       };
@@ -324,6 +356,7 @@ async function fetchUrlWithRedirectTracking(
       finalUrl: url,
       canonicalUrl: null,
       metaRobots: null,
+      title: null,
       robotsBlocked: null,
       redirectCount: 0,
     };
@@ -343,6 +376,7 @@ async function fetchUrlWithBrowserless(
   finalUrl: string;
   canonicalUrl: string | null;
   metaRobots: string | null;
+  title: string | null;
   robotsBlocked: boolean | null;
 }> {
   if (!isBrowserlessConfigured()) {
@@ -366,6 +400,7 @@ async function fetchUrlWithBrowserless(
           finalUrl: url,
           canonicalUrl: null,
           metaRobots: null,
+          title: null,
           robotsBlocked: null,
         };
       }
@@ -405,6 +440,7 @@ async function fetchUrlWithBrowserless(
       finalUrl,
       canonicalUrl: null,
       metaRobots: null,
+      title: null,
       robotsBlocked: null,
     };
   } catch (error: unknown) {
@@ -418,6 +454,7 @@ async function fetchUrlWithBrowserless(
         finalUrl: url,
         canonicalUrl: null,
         metaRobots: null,
+        title: null,
         robotsBlocked: null,
       };
     }
@@ -427,6 +464,7 @@ async function fetchUrlWithBrowserless(
       finalUrl: url,
       canonicalUrl: null,
       metaRobots: null,
+      title: null,
       robotsBlocked: null,
     };
   } finally {
@@ -514,6 +552,7 @@ export async function processPageStatusCheck(job: {
     let finalUrl: string;
     let canonicalUrl: string | null;
     let metaRobots: string | null;
+    let title: string | null;
     let robotsBlocked: boolean | null;
 
     // Check based on rendering mode
@@ -531,6 +570,7 @@ export async function processPageStatusCheck(job: {
         finalUrl = redirectChain.finalUrl;
         canonicalUrl = redirectChain.canonicalUrl;
         metaRobots = redirectChain.metaRobots;
+        title = redirectChain.title;
         robotsBlocked = redirectChain.robotsBlocked;
       } else {
         try {
@@ -539,6 +579,7 @@ export async function processPageStatusCheck(job: {
           finalUrl = browserlessResult.finalUrl;
           canonicalUrl = browserlessResult.canonicalUrl;
           metaRobots = browserlessResult.metaRobots;
+          title = browserlessResult.title;
           robotsBlocked = browserlessResult.robotsBlocked;
         } catch {
           console.error(
@@ -549,6 +590,7 @@ export async function processPageStatusCheck(job: {
           finalUrl = redirectChain.finalUrl;
           canonicalUrl = redirectChain.canonicalUrl;
           metaRobots = redirectChain.metaRobots;
+          title = redirectChain.title;
           robotsBlocked = redirectChain.robotsBlocked;
         }
       }
@@ -562,6 +604,7 @@ export async function processPageStatusCheck(job: {
       finalUrl = redirectChain.finalUrl;
       canonicalUrl = redirectChain.canonicalUrl;
       metaRobots = redirectChain.metaRobots;
+      title = redirectChain.title;
       robotsBlocked = redirectChain.robotsBlocked;
     }
 
@@ -574,6 +617,7 @@ export async function processPageStatusCheck(job: {
         statusCode,
         canonicalUrl,
         metaRobots,
+        title,
         robotsBlocked,
         lastStatusCheckAt: now,
         updatedAt: now,

@@ -10,6 +10,7 @@ export type ProjectPageIdentity = {
   id: number;
   cuid: string;
   url: string;
+  title?: string | null;
   canonicalUrl?: string | null;
   statusCode?: number | null;
 };
@@ -17,6 +18,7 @@ export type ProjectPageIdentity = {
 export type ProjectPageRow = {
   id: string;
   url: string;
+  title?: string | null;
   statusCode?: number | null;
   clicks: number;
   impressions: number;
@@ -268,6 +270,7 @@ export function aggregateProjectPages(
     {
       id: string;
       url: string;
+      title?: string | null;
       statusCode?: number | null;
       clicks: number;
       impressions: number;
@@ -297,6 +300,7 @@ export function aggregateProjectPages(
       pageMap.set(page.url, {
         id: page.cuid,
         url: page.url,
+        title: page.title,
         statusCode: page.statusCode,
         clicks: 0,
         impressions: 0,
@@ -335,9 +339,12 @@ export function aggregateProjectPages(
             : null,
       };
 
+      const withTitle =
+        bucket.title !== undefined ? { ...page, title: bucket.title } : page;
+
       return bucket.statusCode !== undefined
-        ? { ...page, statusCode: bucket.statusCode }
-        : page;
+        ? { ...withTitle, statusCode: bucket.statusCode }
+        : withTitle;
     })
     .sort((a, b) => b.clicks - a.clicks);
 }

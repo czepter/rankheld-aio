@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   extractCanonicalHref,
   extractMetaRobotsContent,
+  extractTitle,
   isBlockedByRobotsTxt,
 } from "./page-status-check";
 // import { processPageStatusCheck } from "./page-status-check";
@@ -54,6 +55,47 @@ describe("extractCanonicalHref", () => {
         "https://50mm-freunde.de/",
       ),
     ).toBeNull();
+  });
+});
+
+describe("extractTitle", () => {
+  it("returns the trimmed title text", () => {
+    expect(
+      extractTitle("<html><head><title>Hochzeitsfotograf Jena</title></head>"),
+    ).toBe("Hochzeitsfotograf Jena");
+  });
+
+  it("is case-insensitive on the tag and ignores tag attributes", () => {
+    expect(extractTitle('<TITLE data-x="y">Foo</TITLE>')).toBe("Foo");
+  });
+
+  it("decodes common HTML entities", () => {
+    expect(
+      extractTitle("<title>Tom &amp; Jerry &lt;3 &#39;Q&quot;</title>"),
+    ).toBe("Tom & Jerry <3 'Q\"");
+  });
+
+  it("does not double-decode escaped entities", () => {
+    expect(extractTitle("<title>&amp;lt;tag&amp;gt;</title>")).toBe(
+      "&lt;tag&gt;",
+    );
+  });
+
+  it("collapses whitespace across multiple lines", () => {
+    expect(extractTitle("<title>\n  Foo   Bar\n  Baz\n</title>")).toBe(
+      "Foo Bar Baz",
+    );
+  });
+
+  it("returns null when the title is missing or empty", () => {
+    expect(extractTitle("<html><head></head></html>")).toBeNull();
+    expect(extractTitle("<title></title>")).toBeNull();
+    expect(extractTitle("<title>   </title>")).toBeNull();
+  });
+
+  it("caps very long titles at 512 characters", () => {
+    const long = "a".repeat(600);
+    expect(extractTitle(`<title>${long}</title>`)).toHaveLength(512);
   });
 });
 
