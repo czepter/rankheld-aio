@@ -1,6 +1,7 @@
-import type { KeywordGroupRuleMode } from "../utils/keyword-group-match";
-
-export type KeywordGroupRuleTreeOperator = "and" | "or";
+import type {
+  KeywordGroupRuleMode,
+  KeywordGroupRuleTreeOperator,
+} from "../utils/keyword-group-match";
 
 export type KeywordGroupRuleInputLeaf = {
   /**
@@ -71,6 +72,16 @@ export type KeywordGroupSummary = {
   ctr: number;
   position: number | null;
   change: number | null;
+  /**
+   * Distinct pages the group's keywords ranked on in the window. List endpoint
+   * only — the detail endpoint carries this as `coverage.pageCount` instead.
+   */
+  pageCount?: number;
+  /**
+   * Active-keyword count (impressions > 0) change vs the equal-length previous
+   * window. Positive = the group gained ranking keywords. List endpoint only.
+   */
+  activeKeywordDelta?: number | null;
   /** Flat rules for legacy rendering (e.g. quick displays). */
   rules: KeywordGroupRuleDto[];
   /** Full logical structure for exact matching and structured editing. */

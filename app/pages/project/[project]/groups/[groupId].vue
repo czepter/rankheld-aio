@@ -11,6 +11,7 @@ import {
   projectKeywordQueryPath,
   type ProjectKeywordQueryPathRow,
 } from "~~/shared/utils/project-keyword-query-paths";
+import { formatKeywordGroupRuleText } from "~/utils/keyword-group-rule-display";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -21,10 +22,8 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
-import type { KeywordGroupRuleMode } from "~~/shared/utils/keyword-group-match";
 import type {
   KeywordGroupDetailResponse,
-  KeywordGroupRuleNodeDto,
   KeywordGroupRuleInput,
 } from "~~/shared/types/keyword-groups";
 import {
@@ -55,13 +54,6 @@ const filterQueryString = computed(() =>
 // Loaded for the edit form's live match preview.
 const { queries } = await useProjectData(projectId, normalizedFilterQuery);
 
-const MODE_LABELS: Record<KeywordGroupRuleMode, string> = {
-  contains: "enthält",
-  starts_with: "beginnt mit",
-  ends_with: "endet mit",
-  exact: "exakt",
-};
-
 const emptyDetail = (): KeywordGroupDetailResponse => ({
   group: null,
   members: [],
@@ -88,7 +80,8 @@ const fetchOptions = import.meta.server
   : undefined;
 
 const detailKey = computed(
-  () => `project-group-detail:${projectId}:${groupId}:${filterQueryString.value}`,
+  () =>
+    `project-group-detail:${projectId}:${groupId}:${filterQueryString.value}`,
 );
 
 const { data: detail, refresh: refreshDetail } = await useAsyncData(
@@ -226,7 +219,10 @@ const coverageMetricCards = computed(() => [
 
 // KPI selection for the trend chart: the top metric cards are clickable and
 // drive which series the chart plots (local to this view).
-const selectedMetrics = ref<PerformanceChartMetric[]>(["clicks", "impressions"]);
+const selectedMetrics = ref<PerformanceChartMetric[]>([
+  "clicks",
+  "impressions",
+]);
 const isMetricSelected = (metric: string) =>
   selectedMetrics.value.includes(metric as PerformanceChartMetric);
 const toggleMetric = (metric: string) => {
@@ -279,52 +275,9 @@ const memberColumns = [
   { key: "trend", label: "Trend", align: "right" as const },
 ];
 
-type RuleDisplayLine = {
-  id: string;
-  text: string;
-  depth: number;
-};
-
-const ruleLines = computed<RuleDisplayLine[]>(() => {
-  if (!group.value) return [];
-
-  const lines: RuleDisplayLine[] = [];
-  const walk = (nodes: readonly KeywordGroupRuleNodeDto[], depth: number) => {
-    for (let index = 0; index < nodes.length; index++) {
-      const node = nodes[index]!;
-      if (node.kind === "group") {
-        lines.push({
-          id: `${index}-group-${depth}`,
-          depth,
-          text: `${node.not ? "Nicht " : ""}${node.operator.toUpperCase()}-Block`,
-        });
-        walk(node.rules, depth + 1);
-        continue;
-      }
-
-      lines.push({
-        id: `${index}-leaf-${depth}`,
-        depth,
-        text: `${node.not ? "Nicht " : ""}${MODE_LABELS[node.mode]} ${node.term}`,
-      });
-    }
-  };
-
-  if (group.value.ruleTree.length > 0) {
-    walk(group.value.ruleTree, 0);
-    return lines;
-  }
-
-  for (let index = 0; index < group.value.rules.length; index++) {
-    const rule = group.value.rules[index]!;
-    lines.push({
-      id: `${index}-legacy`,
-      depth: 0,
-      text: `${rule.not ? "Nicht " : ""}${MODE_LABELS[rule.mode]} ${rule.term}`,
-    });
-  }
-
-  return lines;
+const ruleText = computed(() => {
+  if (!group.value) return null;
+  return formatKeywordGroupRuleText(group.value.ruleTree, group.value.rules);
 });
 
 const rowDestination = (row: Record<string, string | number>) =>
@@ -405,8 +358,9 @@ const deleteGroup = async () => {
 };
 
 function resolveGroupErrorMessage(error: unknown): string {
-  const data = (error as { data?: { statusMessage?: string; message?: string } })
-    ?.data;
+  const data = (
+    error as { data?: { statusMessage?: string; message?: string } }
+  )?.data;
   const statusMessage =
     data?.statusMessage ??
     data?.message ??
@@ -580,22 +534,18 @@ function resolveGroupErrorMessage(error: unknown): string {
                 </div>
                 <div class="py-3">
                   <dt class="mb-2 text-muted-foreground">Regeln</dt>
-                  <dd class="space-y-1.5">
-                    <div v-if="ruleLines.length === 0">
-                      <span class="text-muted-foreground">Keine Regeln definiert.</span>
-                    </div>
-                    <template v-else>
-                      <div
-                        v-for="ruleLine in ruleLines"
-                        :key="ruleLine.id"
-                        class="truncate text-sm text-foreground"
-                        :style="{
-                          marginLeft: `${ruleLine.depth * 0.75}rem`,
-                        }"
+                  <dd>
+                    <div v-if="!ruleText">
+                      <span class="text-muted-foreground"
+                        >Keine Regeln definiert.</span
                       >
-                        {{ ruleLine.text }}
-                      </div>
-                    </template>
+                    </div>
+                    <p
+                      v-else
+                      class="break-words text-sm leading-6 text-foreground"
+                    >
+                      {{ ruleText }}
+                    </p>
                   </dd>
                 </div>
               </dl>

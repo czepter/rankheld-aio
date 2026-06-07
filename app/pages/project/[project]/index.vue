@@ -10,7 +10,9 @@ import {
   mostExtremeTrendItems,
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
+import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
+import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -183,21 +185,6 @@ const updatePerformanceFilters = async (
   });
 };
 
-const queryColumns = [
-  { key: "query", label: "Suchanfrage" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Pos.", align: "right" as const },
-];
-
-const pageColumns = [
-  { key: "page", label: "Seite" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Pos.", align: "right" as const },
-];
-
 const topQueries = computed<OverviewData["topQueries"] | typeof queries.value>(
   () => overview.value?.topQueries ?? queries.value,
 );
@@ -206,31 +193,6 @@ const topPages = computed<OverviewData["topPages"] | typeof pages.value>(() =>
   (overview.value?.topPages ?? pages.value).filter(
     (page) => typeof page.id === "string" && page.id.length > 0,
   ),
-);
-
-const topQueryRows = computed(() =>
-  topQueries.value.slice(0, 8).map((query) => ({
-    query: query.query,
-    clicks: formatInt(query.clicks),
-    ctr: formatPct(query.ctr),
-    position: formatOptionalPosition(query.position),
-    to: localePath(
-      `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
-    ),
-  })),
-);
-
-const topPageRows = computed(() =>
-  topPages.value.slice(0, 8).map((page) => ({
-    page: displayUrl(page.url),
-    clicks: formatInt(page.clicks),
-    impressions: formatInt(page.impressions),
-    ctr: formatPct(page.ctr),
-    position: formatOptionalPosition(page.position),
-    to: localePath(
-      `${projectPagePath(projectId, page)}?${filterQueryString.value}`,
-    ),
-  })),
 );
 
 type TrendTab = "top" | "up" | "down";
@@ -390,6 +352,99 @@ const pageTrendEmptyText = computed(() => {
     return "Keine Seiten im Abwärtstrend.";
   }
   return emptyPageDataText.value;
+});
+
+const groupsFetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+const groupsKey = computed(
+  () => `project-overview-groups:${projectId}:${filterQueryString.value}`,
+);
+
+const { data: groupsData } = await useAsyncData(
+  groupsKey,
+  () =>
+    $fetch<KeywordGroupListResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
+      groupsFetchOptions,
+    ),
+  { default: () => ({ groups: [] }), watch: [filterQueryString] },
+);
+
+const groups = computed(() => groupsData.value.groups);
+
+const activeGroupTrendTab = ref<TrendTab>("top");
+
+const groupTrendColumns = [
+  { key: "name", label: "Gruppe" },
+  { key: "change", label: "Trend", align: "right" as const },
+  { key: "keywords", label: "Keywords", align: "right" as const },
+  { key: "keywordDelta", label: "Δ Keywords", align: "right" as const },
+  { key: "pages", label: "Seiten", align: "right" as const },
+  { key: "clicks", label: "Klicks", align: "right" as const },
+  { key: "impressions", label: "Impressionen", align: "right" as const },
+  { key: "ctr", label: "CTR", align: "right" as const },
+  { key: "position", label: "Ø Position", align: "right" as const },
+];
+
+const groupToRow = (group: KeywordGroupListResponse["groups"][number]) => ({
+  name: group.name,
+  change: formatTrendChange(group.change ?? 0),
+  keywords: group.capped
+    ? `≥ ${formatInt(group.matchedQueryCount)}`
+    : formatInt(group.matchedQueryCount),
+  keywordDelta: formatTrendChange(group.activeKeywordDelta ?? 0),
+  pages: formatInt(group.pageCount ?? 0),
+  clicks: formatInt(group.clicks),
+  impressions: formatInt(group.impressions),
+  ctr: formatPct(group.ctr),
+  position: formatOptionalPosition(group.position),
+  to: localePath(
+    `${projectKeywordGroupPath(projectId, group)}?${filterQueryString.value}`,
+  ),
+});
+
+const topGroupRows = computed(() =>
+  [...groups.value]
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, 8)
+    .map(groupToRow),
+);
+
+const upGroupRows = computed(() =>
+  [...groups.value]
+    .filter((group) => (group.change ?? 0) > 0)
+    .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
+    .slice(0, 8)
+    .map(groupToRow),
+);
+
+const downGroupRows = computed(() =>
+  [...groups.value]
+    .filter((group) => (group.change ?? 0) < 0)
+    .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
+    .slice(0, 8)
+    .map(groupToRow),
+);
+
+const activeGroupTrendRows = computed(() => {
+  if (activeGroupTrendTab.value === "up") return upGroupRows.value;
+  if (activeGroupTrendTab.value === "down") return downGroupRows.value;
+  return topGroupRows.value;
+});
+
+const noGroupsText = 'Noch keine Keyword-Gruppen. Lege im Tab „Gruppen" welche an.';
+
+const groupTrendEmptyText = computed(() => {
+  if (groups.value.length === 0) return noGroupsText;
+  if (activeGroupTrendTab.value === "up") {
+    return "Keine Gruppen im Aufwärtstrend.";
+  }
+  if (activeGroupTrendTab.value === "down") {
+    return "Keine Gruppen im Abwärtstrend.";
+  }
+  return noGroupsText;
 });
 
 const trendTabClass = (active: boolean) => [
@@ -730,42 +785,35 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
+      <div class="prototype-card overflow-hidden">
+        <div
+          class="flex items-center justify-between border-b border-border px-4 py-3"
+        >
+          <h2 class="text-sm font-semibold">Keyword-Gruppen mit Trend</h2>
+          <NuxtLink
+            :to="performancePath(`/project/${projectId}/groups`)"
+            class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
           >
-            <h2 class="text-sm font-semibold">Suchanfragen</h2>
-            <span class="text-xs text-muted-foreground">Top 8 nach Klicks</span>
-          </div>
-          <AppPrototypeDataTable
-            :columns="queryColumns"
-            :rows="topQueryRows"
-            :empty-text="emptyQueryDataText"
-            :row-to="rowDestination"
-          />
-          <div
-            v-if="anonymizedQueryClicks > 0"
-            class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
-          >
-            {{ anonymizedQueryClickText }}
-          </div>
+            Mehr anzeigen
+          </NuxtLink>
         </div>
-
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
+        <div class="flex border-b border-border px-2">
+          <button
+            v-for="tab in trendTabs"
+            :key="`group-${tab.key}`"
+            type="button"
+            :class="trendTabClass(activeGroupTrendTab === tab.key)"
+            @click="activeGroupTrendTab = tab.key"
           >
-            <h2 class="text-sm font-semibold">Seiten</h2>
-            <span class="text-xs text-muted-foreground">Top 8 nach Klicks</span>
-          </div>
-          <AppPrototypeDataTable
-            :columns="pageColumns"
-            :rows="topPageRows"
-            :empty-text="emptyPageDataText"
-            :row-to="rowDestination"
-          />
+            {{ tab.label }}
+          </button>
         </div>
+        <AppPrototypeDataTable
+          :columns="groupTrendColumns"
+          :rows="activeGroupTrendRows"
+          :empty-text="groupTrendEmptyText"
+          :row-to="rowDestination"
+        />
       </div>
     </section>
   </div>
