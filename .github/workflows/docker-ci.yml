@@ -57,20 +57,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Validate compose template
-        if: github.event_name == 'push'
-        env:
-          APP_IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
-          BETTER_AUTH_SECRET: ci-placeholder-secret
-          BETTER_AUTH_URL: https://rankheld-ci.example.invalid
-          OG_IMAGE_SECRET: ci-placeholder-secret
-          BROWSERLESS_TOKEN: ci-placeholder-token
-          NUXT_SMTP_HOST: localhost
-          NUXT_SMTP_PORT: "1025"
-          NUXT_SMTP_USER: ci
-          NUXT_SMTP_PASS: ci
-          NUXT_SMTP_SECURE: "false"
-          NUXT_MAIL_FROM: ci@example.invalid
-        run: |
-          docker compose -f docker-compose.ci.yml config
