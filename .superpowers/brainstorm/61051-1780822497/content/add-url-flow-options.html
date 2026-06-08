@@ -1,0 +1,579 @@
+<style>
+  .rankheld-mockups {
+    --mock-bg: #f5f7fa;
+    --mock-panel: #ffffff;
+    --mock-line: #d9dee6;
+    --mock-ink: #171717;
+    --mock-muted: #667085;
+    --mock-nav: #111827;
+    --mock-blue: #2458d3;
+    --mock-green: #157347;
+    color: var(--mock-ink);
+  }
+
+  .rankheld-mockups .cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(300px, 1fr));
+    gap: 18px;
+  }
+
+  .rankheld-mockups .card {
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--mock-panel);
+    border: 1px solid var(--mock-line);
+    cursor: pointer;
+  }
+
+  .rankheld-mockups .card:hover {
+    border-color: #111827;
+  }
+
+  .rankheld-mockups .card-body {
+    border-top: 1px solid var(--mock-line);
+    padding: 14px 16px;
+  }
+
+  .rankheld-mockups .card-body h3 {
+    margin: 0 0 4px;
+    font-size: 16px;
+  }
+
+  .rankheld-mockups .card-body p {
+    margin: 0;
+    color: var(--mock-muted);
+    font-size: 12px;
+  }
+
+  .rankheld-mockups .screen {
+    height: 610px;
+    display: grid;
+    grid-template-columns: 58px 1fr;
+    background: var(--mock-bg);
+    position: relative;
+  }
+
+  .rankheld-mockups .side {
+    background: var(--mock-nav);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+
+  .rankheld-mockups .dot {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .rankheld-mockups .dot.active {
+    background: #fff;
+  }
+
+  .rankheld-mockups .main {
+    padding: 16px;
+    overflow: hidden;
+  }
+
+  .rankheld-mockups .crumb {
+    color: var(--mock-muted);
+    font-size: 11px;
+    margin-bottom: 7px;
+  }
+
+  .rankheld-mockups .titlebar,
+  .rankheld-mockups .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .rankheld-mockups .titlebar h4 {
+    margin: 0;
+    font-size: 19px;
+  }
+
+  .rankheld-mockups .tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid var(--mock-line);
+    margin: 12px 0;
+  }
+
+  .rankheld-mockups .tab {
+    padding: 8px 9px;
+    color: #4b5563;
+    font-size: 11px;
+  }
+
+  .rankheld-mockups .tab.active {
+    color: #111827;
+    border-bottom: 2px solid #111827;
+  }
+
+  .rankheld-mockups .btn {
+    height: 31px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--mock-line);
+    border-radius: 5px;
+    background: #fff;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .rankheld-mockups .btn.primary {
+    background: #111827;
+    border-color: #111827;
+    color: #fff;
+  }
+
+  .rankheld-mockups .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border: 1px solid var(--mock-line);
+    border-radius: 7px;
+    overflow: hidden;
+    background: #fff;
+    margin-bottom: 11px;
+  }
+
+  .rankheld-mockups .kpi {
+    padding: 9px;
+    border-right: 1px solid var(--mock-line);
+  }
+
+  .rankheld-mockups .kpi:last-child {
+    border-right: 0;
+  }
+
+  .rankheld-mockups .kpi small,
+  .rankheld-mockups .muted {
+    color: var(--mock-muted);
+    font-size: 10px;
+  }
+
+  .rankheld-mockups .kpi b {
+    display: block;
+    font-size: 16px;
+  }
+
+  .rankheld-mockups .search {
+    width: 170px;
+    height: 31px;
+    border: 1px solid var(--mock-line);
+    border-radius: 5px;
+    background: #fff;
+    color: #9aa3af;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .rankheld-mockups .table {
+    margin-top: 11px;
+    background: #fff;
+    border: 1px solid var(--mock-line);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+
+  .rankheld-mockups .row {
+    display: grid;
+    grid-template-columns: 1.55fr 0.55fr 0.72fr 0.48fr 0.7fr;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 11px;
+    border-bottom: 1px solid #edf0f4;
+    font-size: 11px;
+  }
+
+  .rankheld-mockups .row:last-child {
+    border-bottom: 0;
+  }
+
+  .rankheld-mockups .row.head {
+    background: #f9fafb;
+    color: var(--mock-muted);
+    text-transform: uppercase;
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+
+  .rankheld-mockups .url {
+    font-weight: 700;
+  }
+
+  .rankheld-mockups .path {
+    color: var(--mock-muted);
+    font-size: 10px;
+  }
+
+  .rankheld-mockups .pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: 10px;
+    background: #eef6ff;
+    color: #1f55c8;
+  }
+
+  .rankheld-mockups .field-label {
+    margin: 9px 0 5px;
+    color: #344054;
+    font-weight: 700;
+    font-size: 10px;
+  }
+
+  .rankheld-mockups .input,
+  .rankheld-mockups .textarea {
+    width: 100%;
+    border: 1px solid var(--mock-line);
+    border-radius: 5px;
+    padding: 8px;
+    background: #fff;
+    font-size: 11px;
+  }
+
+  .rankheld-mockups .textarea {
+    height: 78px;
+    resize: none;
+  }
+
+  .rankheld-mockups .drawer {
+    position: absolute;
+    right: 16px;
+    top: 120px;
+    width: 310px;
+    background: #fff;
+    border: 1px solid var(--mock-line);
+    border-radius: 8px;
+    box-shadow: 0 16px 42px rgba(15, 23, 42, 0.16);
+    padding: 13px;
+  }
+
+  .rankheld-mockups .drawer h4,
+  .rankheld-mockups .modal h4,
+  .rankheld-mockups .panel h4 {
+    margin: 0 0 3px;
+    font-size: 15px;
+  }
+
+  .rankheld-mockups .queue {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    border: 1px solid var(--mock-line);
+    border-radius: 7px;
+    background: #fbfcfe;
+    padding: 8px;
+    font-size: 11px;
+  }
+
+  .rankheld-mockups .spin {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid #cdd5df;
+    border-top-color: #111827;
+  }
+
+  .rankheld-mockups .shade {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(15, 23, 42, 0.22);
+  }
+
+  .rankheld-mockups .modal {
+    width: 390px;
+    border: 1px solid var(--mock-line);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 18px 50px rgba(15, 23, 42, 0.24);
+    padding: 15px;
+  }
+
+  .rankheld-mockups .steps {
+    display: flex;
+    gap: 5px;
+    margin: 10px 0 13px;
+  }
+
+  .rankheld-mockups .step {
+    height: 4px;
+    flex: 1;
+    border-radius: 99px;
+    background: #dfe5ec;
+  }
+
+  .rankheld-mockups .step.active {
+    background: #111827;
+  }
+
+  .rankheld-mockups .split-layout {
+    display: grid;
+    grid-template-columns: 1fr 245px;
+    gap: 12px;
+  }
+
+  .rankheld-mockups .panel {
+    border: 1px solid var(--mock-line);
+    border-radius: 7px;
+    background: #fff;
+    padding: 12px;
+  }
+
+  .rankheld-mockups .mini-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 11px;
+  }
+
+  .rankheld-mockups .mini {
+    border: 1px solid var(--mock-line);
+    border-radius: 6px;
+    background: #fbfcfe;
+    padding: 8px;
+    font-size: 11px;
+  }
+
+  .rankheld-mockups .chip {
+    display: inline-flex;
+    margin: 3px 2px;
+    border-radius: 999px;
+    border: 1px solid #b9ccfb;
+    background: #eef4ff;
+    color: #1e4fbf;
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  @media (max-width: 1200px) {
+    .rankheld-mockups .cards {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<div class="rankheld-mockups">
+  <h2>Where should “Add URL + target keywords” live?</h2>
+  <p class="subtitle">
+    Click one mockup or reply with A, B, or C. All three use the existing
+    project Pages area and reuse the current crawl/status infrastructure.
+  </p>
+
+  <div class="cards">
+    <div class="card" data-choice="A toolbar drawer" onclick="toggleSelect(this)">
+      <div class="screen">
+        <div class="side">
+          <div class="dot active"></div>
+          <div class="dot"></div>
+          <div class="dot"></div>
+          <div class="dot"></div>
+        </div>
+        <main class="main">
+          <div class="crumb">Performance / Seiten</div>
+          <div class="titlebar">
+            <h4>Seiten</h4>
+            <div>
+              <button class="btn">Export</button>
+              <button class="btn primary">+ URL hinzufügen</button>
+            </div>
+          </div>
+          <div class="tabs">
+            <div class="tab">Übersicht</div>
+            <div class="tab">Suchanfragen</div>
+            <div class="tab">Gruppen</div>
+            <div class="tab active">Seiten</div>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><small>Seiten Top 10</small><b>41</b></div>
+            <div class="kpi"><small>Entdeckte Seiten</small><b>196</b></div>
+            <div class="kpi"><small>HTTP 2xx</small><b>181</b></div>
+            <div class="kpi"><small>Unbekannt</small><b>3</b></div>
+          </div>
+          <div class="toolbar">
+            <div class="search">Seite filtern</div>
+            <button class="btn">Spalten</button>
+          </div>
+          <div class="table">
+            <div class="row head">
+              <div>Seite</div><div>Klicks</div><div>Impressionen</div><div>CTR</div><div>Status</div>
+            </div>
+            <div class="row">
+              <div><div class="url">/leistungen/seo-audit</div><div class="path">rankheld.de/leistungen/seo-audit</div></div>
+              <div>348</div><div>8.904</div><div>3,9%</div><div><span class="pill">HTTP 200</span></div>
+            </div>
+            <div class="row">
+              <div><div class="url">/blog/keyword-research</div><div class="path">rankheld.de/blog/keyword-research</div></div>
+              <div>211</div><div>6.771</div><div>3,1%</div><div><span class="pill">HTTP 200</span></div>
+            </div>
+          </div>
+          <aside class="drawer">
+            <h4>Neue URL hinzufügen</h4>
+            <div class="muted">Wird nach dem Speichern direkt gecrawlt.</div>
+            <div class="field-label">URL</div>
+            <input class="input" value="https://rankheld.de/leistungen/local-seo" />
+            <div class="field-label">Target Keywords</div>
+            <textarea class="textarea">local seo agentur
+lokale suchmaschinenoptimierung
+google maps ranking</textarea>
+            <div class="queue">
+              <div class="spin"></div>
+              <div><strong>Crawl wird vorbereitet</strong><br /><span class="muted">Status, Canonical und Robots werden geprüft.</span></div>
+            </div>
+            <div style="margin-top: 12px; text-align: right">
+              <button class="btn">Abbrechen</button>
+              <button class="btn primary">Speichern & crawlen</button>
+            </div>
+          </aside>
+        </main>
+      </div>
+      <div class="card-body">
+        <h3>A. Toolbar Drawer</h3>
+        <p>Fastest workflow. Best when users are adding one or two known URLs while reviewing pages.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="B guided modal" onclick="toggleSelect(this)">
+      <div class="screen">
+        <div class="side">
+          <div class="dot active"></div>
+          <div class="dot"></div>
+          <div class="dot"></div>
+          <div class="dot"></div>
+        </div>
+        <main class="main">
+          <div class="crumb">Performance / Seiten</div>
+          <div class="titlebar">
+            <h4>Seiten</h4>
+            <button class="btn primary">+ URL hinzufügen</button>
+          </div>
+          <div class="tabs">
+            <div class="tab">Übersicht</div>
+            <div class="tab">Suchanfragen</div>
+            <div class="tab">Gruppen</div>
+            <div class="tab active">Seiten</div>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><small>Seiten Top 10</small><b>41</b></div>
+            <div class="kpi"><small>Entdeckte Seiten</small><b>196</b></div>
+            <div class="kpi"><small>HTTP 4xx</small><b>7</b></div>
+            <div class="kpi"><small>Unbekannt</small><b>3</b></div>
+          </div>
+          <div class="table">
+            <div class="row head">
+              <div>Seite</div><div>Klicks</div><div>Impressionen</div><div>CTR</div><div>Status</div>
+            </div>
+            <div class="row">
+              <div><div class="url">/preise</div><div class="path">rankheld.de/preise</div></div>
+              <div>92</div><div>3.442</div><div>2,7%</div><div><span class="pill">HTTP 200</span></div>
+            </div>
+          </div>
+        </main>
+        <div class="shade">
+          <div class="modal">
+            <h4>URL zum Projekt hinzufügen</h4>
+            <div class="muted">Schritt 2 von 3: Target Keywords</div>
+            <div class="steps"><div class="step active"></div><div class="step active"></div><div class="step"></div></div>
+            <div class="field-label">Geprüfte URL</div>
+            <input class="input" value="https://rankheld.de/leistungen/local-seo" />
+            <div class="field-label">Target Keywords</div>
+            <textarea class="textarea">local seo agentur
+lokale suchmaschinenoptimierung
+google maps ranking</textarea>
+            <div class="mini-grid">
+              <div class="mini"><span class="muted">Domain</span><br /><strong>passt zum Projekt</strong></div>
+              <div class="mini"><span class="muted">Nächster Schritt</span><br /><strong>Crawl starten</strong></div>
+            </div>
+            <div style="margin-top: 13px; display: flex; justify-content: space-between">
+              <button class="btn">Zurück</button>
+              <button class="btn primary">Weiter</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>B. Guided Modal</h3>
+        <p>More deliberate and validation-heavy. Best if bad URL/domain input is a common risk.</p>
+      </div>
+    </div>
+
+    <div class="card" data-choice="C page detail first" onclick="toggleSelect(this)">
+      <div class="screen">
+        <div class="side">
+          <div class="dot active"></div>
+          <div class="dot"></div>
+          <div class="dot"></div>
+          <div class="dot"></div>
+        </div>
+        <main class="main">
+          <div class="crumb">Performance / Seiten / local-seo</div>
+          <div class="titlebar">
+            <div>
+              <h4>/leistungen/local-seo</h4>
+              <div class="muted">https://rankheld.de/leistungen/local-seo</div>
+            </div>
+            <button class="btn primary">Crawl erneut starten</button>
+          </div>
+          <div class="tabs">
+            <div class="tab active">Detail</div>
+            <div class="tab">Keywords</div>
+            <div class="tab">Statusverlauf</div>
+          </div>
+          <div class="split-layout">
+            <div>
+              <div class="kpis" style="grid-template-columns: repeat(3, 1fr)">
+                <div class="kpi"><small>Status</small><b>Wartet</b></div>
+                <div class="kpi"><small>Canonical</small><b>offen</b></div>
+                <div class="kpi"><small>Robots</small><b>offen</b></div>
+              </div>
+              <div class="panel">
+                <h4>Direkter Crawl</h4>
+                <div class="queue">
+                  <div class="spin"></div>
+                  <div><strong>Job in Queue</strong><br /><span class="muted">Die URL wird gerade geprüft.</span></div>
+                </div>
+                <div class="mini-grid">
+                  <div class="mini"><span class="muted">HTTP</span><br /><strong>pending</strong></div>
+                  <div class="mini"><span class="muted">CWV</span><br /><strong>geplant</strong></div>
+                </div>
+              </div>
+              <div class="table">
+                <div class="row head" style="grid-template-columns: 1fr 0.6fr 0.7fr">
+                  <div>Verwandte Queries</div><div>Klicks</div><div>Zielseite</div>
+                </div>
+                <div class="row" style="grid-template-columns: 1fr 0.6fr 0.7fr">
+                  <div>local seo agentur</div><div>0</div><div>geplant</div>
+                </div>
+              </div>
+            </div>
+            <aside class="panel">
+              <h4>Target Keywords</h4>
+              <span class="chip">local seo agentur</span>
+              <span class="chip">lokale suchmaschinenoptimierung</span>
+              <span class="chip">google maps ranking</span>
+              <div class="field-label">Keyword hinzufügen</div>
+              <input class="input" placeholder="Keyword eingeben" />
+              <button class="btn primary" style="width: 100%; margin-top: 8px">Keyword speichern</button>
+              <p class="muted" style="margin-top: 9px">Keywords bleiben auch ohne GSC-Daten sichtbar.</p>
+            </aside>
+          </div>
+        </main>
+      </div>
+      <div class="card-body">
+        <h3>C. Page Detail First</h3>
+        <p>Most contextual. Best if target keywords become a long-lived page planning area.</p>
+      </div>
+    </div>
+  </div>
+</div>
