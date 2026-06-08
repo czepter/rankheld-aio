@@ -4,6 +4,7 @@ FROM node:20-alpine AS deps
 WORKDIR /app
 
 ENV COREPACK_ENABLE_STRICT=0
+RUN apk add --no-cache python3 make g++
 RUN corepack enable
 
 COPY package.json pnpm-lock.yaml .npmrc ./
