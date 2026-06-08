@@ -1,0 +1,104 @@
+services:
+  timescaledb:
+    image: 'timescale/timescaledb:latest-pg18'
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=app
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}
+      - POSTGRES_DB=app
+    volumes:
+      - 'timescaledb_data:/var/lib/postgresql/data'
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U app -d app'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: 'redis:7-alpine'
+    restart: unless-stopped
+    volumes:
+      - 'redis_data:/data'
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  browserless:
+    image: 'browserless/chrome:latest'
+    restart: unless-stopped
+    environment:
+      - CONCURRENT=10
+      - TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+
+  app:
+    image: 'ghcr.io/rankheld/rankheld-aio:latest'
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_started
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3000
+      - APP_KEY=${SERVICE_BASE64_APPKEY}
+      - SERVICE_URL_APP_3000
+      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
+      - DB_DIALECT=postgres
+      - REDIS_URL=redis://redis:6379
+      - BROWSERLESS_URL=http://browserless:3000
+      - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
+      - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
+      - GSC_TOKEN_ENC_KEY=${SERVICE_BASE64_GSC_TOKEN}
+      - BETTER_AUTH_SECRET=${SERVICE_BASE64_BETTER_AUTH}
+      - BETTER_AUTH_URL=${SERVICE_URL_APP_3000}
+      - OG_IMAGE_SECRET=${SERVICE_BASE64_OGIMAGE}
+      - NUXT_SMTP_HOST=${NUXT_SMTP_HOST:?NUXT_SMTP_HOST is required}
+      - NUXT_SMTP_PORT=${NUXT_SMTP_PORT:?NUXT_SMTP_PORT is required}
+      - NUXT_SMTP_USER=${NUXT_SMTP_USER:?NUXT_SMTP_USER is required}
+      - NUXT_SMTP_PASS=${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
+      - NUXT_SMTP_SECURE=${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
+      - NUXT_MAIL_FROM=${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
+
+  worker:
+    image: 'ghcr.io/rankheld/rankheld-aio:latest'
+    restart: unless-stopped
+    command: 'node .output/server/workers/index.mjs'
+    depends_on:
+      app:
+        condition: service_started
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_started
+    environment:
+      - NODE_ENV=production
+      - APP_KEY=${SERVICE_BASE64_APPKEY}
+      - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
+      - DB_DIALECT=postgres
+      - REDIS_URL=redis://redis:6379
+      - BROWSERLESS_URL=http://browserless:3000
+      - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - BROWSERLESS_API_KEY=rankheld-browserless-api-key
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
+      - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
+      - GSC_TOKEN_ENC_KEY=${SERVICE_BASE64_GSC_TOKEN}
+
+volumes:
+  timescaledb_data:
+  redis_data:
