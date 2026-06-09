@@ -45,10 +45,6 @@ import {
   aggregateKeywordGroupMetrics,
   type KeywordGroupQueryMetricRow,
 } from "#server/utils/project-group-detail";
-export {
-  fetchActiveQueries,
-  fetchKeywordGroupQueryPagePairs,
-} from "#server/utils/keyword-group-list-metrics";
 import type { DailyProjectPageRow } from "#server/utils/project-pages";
 import type {
   DailyProjectQueryTrendRow,
