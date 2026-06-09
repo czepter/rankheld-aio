@@ -86,9 +86,6 @@ importers:
       nuxt:
         specifier: ^4.4.5
         version: 4.4.6(@babel/plugin-syntax-jsx@7.28.6(@babel/core@7.29.0))(@babel/plugin-syntax-typescript@7.28.6(@babel/core@7.29.0))(@parcel/watcher@2.5.6)(@types/node@25.9.0)(@vue/compiler-sfc@3.5.34)(better-sqlite3@12.10.0)(cac@6.7.14)(db0@0.3.4(better-sqlite3@12.10.0)(drizzle-orm@0.45.2(@types/better-sqlite3@7.6.13)(better-sqlite3@12.10.0)(kysely@0.28.17)(postgres@3.4.9)))(drizzle-orm@0.45.2(@types/better-sqlite3@7.6.13)(better-sqlite3@12.10.0)(kysely@0.28.17)(postgres@3.4.9))(eslint@10.4.0(jiti@2.7.0))(ioredis@5.11.0)(lightningcss@1.32.0)(magicast@0.5.3)(optionator@0.9.4)(pinia@3.0.4(typescript@6.0.3)(vue@3.5.34(typescript@6.0.3)))(rollup-plugin-visualizer@7.0.1(rollup@4.60.4))(rollup@4.60.4)(terser@5.47.1)(tsx@4.22.2)(typescript@6.0.3)(vite@7.3.3(@types/node@25.9.0)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.47.1)(tsx@4.22.2)(yaml@2.9.0))(vue-tsc@3.3.0(typescript@6.0.3))(xml2js@0.6.2)(yaml@2.9.0)
-      nuxt-ai-ready:
-        specifier: ^1.3.2
-        version: 1.3.7(ktw3wccepiubahq4qpfivk663a)
       nuxt-security:
         specifier: ^2.6.0
         version: 2.6.0(magicast@0.5.3)(rollup@4.60.4)
@@ -1511,82 +1508,6 @@ packages:
     resolution: {integrity: sha512-uwPAhccfFJlsfCxMYTwOdVfOz3xqyj8xYL3zJj8f0pb30tLohnnFPhLuqp4/qoEz8sNxe4SESZedcBojRefIzg==}
     engines: {node: '>=18'}
     hasBin: true
-
-  '@mdream/js@1.1.2':
-    resolution: {integrity: sha512-HKOJF/Ged+NYRUJZpzPUJCo7v/v6ZbjfpgR2Pqu3dZFdLlYDb27AO1nmYtsXYagrhVwasUWlQuwY9bVVcFgv9g==}
-    hasBin: true
-
-  '@mdream/rust-android-arm-eabi@1.1.2':
-    resolution: {integrity: sha512-5YfQAnMPDNNWT6y9dG48QUCfY58ThvYQgdF6qTLHueTuE+SFiuMulRvXX7LZAXl0nqLLICL/1tVLrLFbt5e5Mg==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm]
-    os: [android]
-
-  '@mdream/rust-android-arm64@1.1.2':
-    resolution: {integrity: sha512-CrSfrCeDFRL0LQgi2CQIHJ+HYJt1O7PPMzXToRXT5nRFZmY6DBydCFgBNCeiyGYJ+HfB5CT4mvTt09wjzdPMlg==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm64]
-    os: [android]
-
-  '@mdream/rust-darwin-arm64@1.1.2':
-    resolution: {integrity: sha512-oQ4748PaA87oAxaknk5cEdobcVZRWd86JufhU7MW/OqGaLei7Cc3UPgZpNoaQhxVEX9m9itEVIImghWM6CipmQ==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@mdream/rust-darwin-x64@1.1.2':
-    resolution: {integrity: sha512-CcW7nGZ8VjUCsIW3NiQfgdDV8MJK7QAip83K1Pi5kcZS7ymbk3GEJTV19OuK/V+qHrRmrl24IPuGyFlTLZD5tw==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@mdream/rust-freebsd-x64@1.1.2':
-    resolution: {integrity: sha512-194gvrZskZejHunhz0hxtlK4b2SPKNZjFy8+xEihiDRi4BpL7J1cWqgj1SBLm0dWypSiot/xA/rYJ5IrIkBQog==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@mdream/rust-linux-arm-gnueabihf@1.1.2':
-    resolution: {integrity: sha512-2PgczaBLYd4T0/Tkq5NBPxHvJTR9KmbFDJY/yKDnp24mEI6rHMRLfr9Udga6HiV+5Z3MC7ZeKysuWXKhkOtQ4Q==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm]
-    os: [linux]
-
-  '@mdream/rust-linux-arm64-gnu@1.1.2':
-    resolution: {integrity: sha512-AjnGvrRG/88+mldN0ZinQN6LNn6YRMFpLUqlgFIzhnAHLbap/GlXe1yzOxKtcVql4IyDV1FMgrRqH5L5yWOp+Q==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@mdream/rust-linux-arm64-musl@1.1.2':
-    resolution: {integrity: sha512-XT+njomGa58no0P49GrX14bquyz+42U2tuMF52x7wEGhB4cYMvAOjibc5VULbndiTNgIugqaoiIbIYmyE/jiwA==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@mdream/rust-linux-x64-gnu@1.1.2':
-    resolution: {integrity: sha512-vdaTiAXfkP/cAMxCj19J+f+qT/Wn5HQ+K5dI9F7++2H/3loJR/Nln5m9TDoOlixslr+ox0vzpdESQIKIbq6eag==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [x64]
-    os: [linux]
-
-  '@mdream/rust-linux-x64-musl@1.1.2':
-    resolution: {integrity: sha512-xV6IWOGyapaLgB8EkPlp1fjma7hEQHWpN4No0K9w06CqntBI4YiHpAcCM6+ZTsHbWftN3nzha+fXbsz9qRO/+w==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [x64]
-    os: [linux]
-
-  '@mdream/rust-win32-arm64-msvc@1.1.2':
-    resolution: {integrity: sha512-lU8uQwwi36tTud66pzYoO7FkGcrjU7c+RnRM2+buiHM2ld5fPFTINhn2eZi6DQsCR7xdlkpis2OPQKVMnpDdVA==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@mdream/rust-win32-x64-msvc@1.1.2':
-    resolution: {integrity: sha512-Pjmbt42DI46d/ftt/GttVw0rKRsVlIUs8njlcq2fRKL8MB0+v9yXXL16RJCobqvN1m32VcECNmUztvT+G+cgOw==}
-    engines: {node: '>= 22.0.0'}
-    cpu: [x64]
-    os: [win32]
 
   '@miyaneee/rollup-plugin-json5@1.2.0':
     resolution: {integrity: sha512-JjTIaXZp9WzhUHpElrqPnl1AzBi/rvRs065F71+aTmlqvTMVkdbjZ8vfFl4nRlgJy+TPBw69ZK4pwFdmOAt4aA==}
@@ -6473,10 +6394,6 @@ packages:
   mdn-data@2.27.1:
     resolution: {integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==}
 
-  mdream@1.1.2:
-    resolution: {integrity: sha512-23fWpwNOn/OwkG7hvUPOCfTo8grMv3BN2PcjQKPqh4rdt26Dq+AWWdIkrV2mGRVmJrnyT2ywRbtBIpwxuUpddg==}
-    hasBin: true
-
   mensch@0.3.4:
     resolution: {integrity: sha512-IAeFvcOnV9V0Yk+bFhYR07O3yNina9ANIN5MoXBKYJ/RLYPurd2d0yw14MDhpr9/momp0WofT1bPUh3hkzdi/g==}
 
@@ -6805,22 +6722,6 @@ packages:
 
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
-
-  nuxt-ai-ready@1.3.7:
-    resolution: {integrity: sha512-oOizR/A2DGKIFzgbNQ8p0Y5iDgjUt/tQKESl7ifYiam518XO+i6bvRhklRF0b9scpPoTUP23lp7DhR4FabQ0aA==}
-    hasBin: true
-    peerDependencies:
-      '@libsql/client': ^0.14.0
-      '@neondatabase/serverless': ^1.0.0
-      '@nuxtjs/sitemap': '>=7.0.0'
-      better-sqlite3: ^11.0.0 || ^12.0.0
-    peerDependenciesMeta:
-      '@libsql/client':
-        optional: true
-      '@neondatabase/serverless':
-        optional: true
-      better-sqlite3:
-        optional: true
 
   nuxt-csurf@1.6.5:
     resolution: {integrity: sha512-/DMNTON8LIVhntamKbBmAuM879B0QnuSJa7ZAkmkZe+21m+1QGcjVUxtSkizaM48NUvkuAGYOG0ncn+kqEgrzw==}
@@ -9949,47 +9850,6 @@ snapshots:
     transitivePeerDependencies:
       - encoding
       - supports-color
-
-  '@mdream/js@1.1.2':
-    dependencies:
-      cac: 7.0.0
-      pathe: 2.0.3
-
-  '@mdream/rust-android-arm-eabi@1.1.2':
-    optional: true
-
-  '@mdream/rust-android-arm64@1.1.2':
-    optional: true
-
-  '@mdream/rust-darwin-arm64@1.1.2':
-    optional: true
-
-  '@mdream/rust-darwin-x64@1.1.2':
-    optional: true
-
-  '@mdream/rust-freebsd-x64@1.1.2':
-    optional: true
-
-  '@mdream/rust-linux-arm-gnueabihf@1.1.2':
-    optional: true
-
-  '@mdream/rust-linux-arm64-gnu@1.1.2':
-    optional: true
-
-  '@mdream/rust-linux-arm64-musl@1.1.2':
-    optional: true
-
-  '@mdream/rust-linux-x64-gnu@1.1.2':
-    optional: true
-
-  '@mdream/rust-linux-x64-musl@1.1.2':
-    optional: true
-
-  '@mdream/rust-win32-arm64-msvc@1.1.2':
-    optional: true
-
-  '@mdream/rust-win32-x64-msvc@1.1.2':
-    optional: true
 
   '@miyaneee/rollup-plugin-json5@1.2.0(rollup@4.60.4)':
     dependencies:
@@ -15063,21 +14923,6 @@ snapshots:
 
   mdn-data@2.27.1: {}
 
-  mdream@1.1.2:
-    optionalDependencies:
-      '@mdream/rust-android-arm-eabi': 1.1.2
-      '@mdream/rust-android-arm64': 1.1.2
-      '@mdream/rust-darwin-arm64': 1.1.2
-      '@mdream/rust-darwin-x64': 1.1.2
-      '@mdream/rust-freebsd-x64': 1.1.2
-      '@mdream/rust-linux-arm-gnueabihf': 1.1.2
-      '@mdream/rust-linux-arm64-gnu': 1.1.2
-      '@mdream/rust-linux-arm64-musl': 1.1.2
-      '@mdream/rust-linux-x64-gnu': 1.1.2
-      '@mdream/rust-linux-x64-musl': 1.1.2
-      '@mdream/rust-win32-arm64-msvc': 1.1.2
-      '@mdream/rust-win32-x64-msvc': 1.1.2
-
   mensch@0.3.4: {}
 
   merge-stream@2.0.0: {}
@@ -15942,59 +15787,6 @@ snapshots:
   nth-check@2.1.1:
     dependencies:
       boolbase: 1.0.0
-
-  nuxt-ai-ready@1.3.7(ktw3wccepiubahq4qpfivk663a):
-    dependencies:
-      '@mdream/js': 1.1.2
-      '@nuxt/kit': 4.4.6(magicast@0.5.3)
-      '@nuxtjs/sitemap': 8.0.15(3j5vublumanj42fqnwlhy3u2zm)
-      citty: 0.2.2
-      consola: 3.4.2
-      defu: 6.1.7
-      drizzle-orm: 0.45.2(@types/better-sqlite3@7.6.13)(better-sqlite3@12.10.0)(kysely@0.28.17)(postgres@3.4.9)
-      mdream: 1.1.2
-      nuxt-site-config: 4.0.8(3j5vublumanj42fqnwlhy3u2zm)
-      nuxtseo-shared: 5.1.3(2npyrtv4baoz26l6uq4iv2unq4)
-      pathe: 2.0.3
-      pkg-types: 2.3.1
-      site-config-stack: 4.0.8(vue@3.5.34(typescript@6.0.3))
-      ufo: 1.6.4
-      uncrypto: 0.1.3
-    optionalDependencies:
-      better-sqlite3: 12.10.0
-    transitivePeerDependencies:
-      - '@aws-sdk/client-rds-data'
-      - '@cloudflare/workers-types'
-      - '@electric-sql/pglite'
-      - '@libsql/client-wasm'
-      - '@nuxt/schema'
-      - '@op-engineering/op-sqlite'
-      - '@opentelemetry/api'
-      - '@planetscale/database'
-      - '@prisma/client'
-      - '@tidbcloud/serverless'
-      - '@types/better-sqlite3'
-      - '@types/pg'
-      - '@types/sql.js'
-      - '@upstash/redis'
-      - '@vercel/postgres'
-      - '@xata.io/client'
-      - bun-types
-      - expo-sqlite
-      - gel
-      - knex
-      - kysely
-      - magicast
-      - mysql2
-      - nuxt
-      - pg
-      - postgres
-      - prisma
-      - sql.js
-      - sqlite3
-      - vite
-      - vue
-      - zod
 
   nuxt-csurf@1.6.5(magicast@0.5.3):
     dependencies:
