@@ -14,6 +14,23 @@ import { db, schema } from "../db";
 import { sendEmail } from "../emails/send";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+
+// Origins Better Auth accepts for CSRF/cookie checks. The reverse proxy
+// serves the app on the bare host (no :3000), but BETTER_AUTH_URL may carry
+// the internal port. List every public origin so the port mismatch between
+// baseURL and the browser Origin header does not trip "Invalid origin".
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      baseURL,
+      process.env.SERVICE_URL_APP,
+      process.env.SERVICE_FQDN_APP && `https://${process.env.SERVICE_FQDN_APP}`,
+      ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? []),
+    ]
+      .map((origin) => origin?.trim())
+      .filter((origin): origin is string => !!origin),
+  ),
+);
 const requireEmailVerification =
   process.env.AUTH_REQUIRE_EMAIL_VERIFICATION === "true" ||
   (process.env.NODE_ENV === "production" &&
@@ -21,6 +38,7 @@ const requireEmailVerification =
 
 export const auth = betterAuth({
   baseURL,
+  trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: "pg",
