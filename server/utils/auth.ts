@@ -1,6 +1,6 @@
 // Better Auth server instance.
 //
-// Bootstraps Better Auth against the dialect-aware Drizzle client.
+// Bootstraps Better Auth against the PostgreSQL Drizzle client.
 // Enables email + password with mandatory email verification and password
 // reset. Email-sending hooks are wired to the EmailService (see
 // server/emails/send.ts). The first registered user is atomically promoted
@@ -10,7 +10,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
 
-import { db, dialect, schema } from "../db";
+import { db, schema } from "../db";
 import { sendEmail } from "../emails/send";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
@@ -23,7 +23,7 @@ export const auth = betterAuth({
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
-    provider: dialect === "postgres" ? "pg" : "sqlite",
+    provider: "pg",
     schema: {
       user: schema.user,
       session: schema.session,
@@ -117,12 +117,9 @@ export const auth = betterAuth({
         after: async (user: { id: string }) => {
           // First-user-becomes-admin promotion.
           //
-          // We deliberately do NOT wrap this in db.transaction(): the
-          // better-sqlite3 driver only supports SYNCHRONOUS transaction
-          // callbacks, which prevents us from awaiting Drizzle's
-          // promise-returning select/update. The race window between
-          // SELECT COUNT and UPDATE is microseconds and only matters at
-          // first deploy. Documented in README.
+          // The race window between SELECT COUNT and UPDATE is tiny and only
+          // matters at first deploy. Deploy privately, register the admin,
+          // then expose the app.
           const rows = await db
             .select({ id: schema.user.id })
             .from(schema.user);

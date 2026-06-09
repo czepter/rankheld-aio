@@ -1,4 +1,4 @@
-import { db, dialect } from "#server/db";
+import { db } from "#server/db";
 import { pages, projects } from "#server/db/schema";
 import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
@@ -630,21 +630,19 @@ export async function processPageStatusCheck(job: {
     );
 
     // Append page_state_events entry with event_type='status_changed'
-    if (dialect === "postgres") {
-      const { pageStateEvents } = await import("#server/db/schema.postgres");
-      await db
-        .insert(pageStateEvents)
-        .values({
-          pageId,
-          projectId: effectiveProjectId,
-          statusCode,
-          finalUrl,
-          canonicalUrl,
-          metaRobots,
-          robotsBlocked,
-        })
-        .execute();
-    }
+    const { pageStateEvents } = await import("#server/db/schema.postgres");
+    await db
+      .insert(pageStateEvents)
+      .values({
+        pageId,
+        projectId: effectiveProjectId,
+        statusCode,
+        finalUrl,
+        canonicalUrl,
+        metaRobots,
+        robotsBlocked,
+      })
+      .execute();
 
     console.log(
       `[pageStatusCheck] Recorded status_changed event for page ${pageId}`,
@@ -669,7 +667,7 @@ export async function processPageStatusCheck(job: {
 
     // Log error event
     try {
-      if (effectiveProjectId !== undefined && dialect === "postgres") {
+      if (effectiveProjectId !== undefined) {
         const { pageStateEvents } = await import("#server/db/schema.postgres");
         await db
           .insert(pageStateEvents)

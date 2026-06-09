@@ -54,7 +54,6 @@ services:
       - APP_KEY=${SERVICE_BASE64_APPKEY}
       - SERVICE_URL_APP_3000
       - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
-      - DB_DIALECT=postgres
       - REDIS_URL=redis://redis:6379
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
@@ -89,7 +88,6 @@ services:
       - NODE_ENV=production
       - APP_KEY=${SERVICE_BASE64_APPKEY}
       - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
-      - DB_DIALECT=postgres
       - REDIS_URL=redis://redis:6379
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
