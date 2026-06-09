@@ -1,26 +1,26 @@
 services:
   timescaledb:
-    image: 'timescale/timescaledb:latest-pg18'
+    image: "timescale/timescaledb:latest-pg18"
     restart: unless-stopped
     environment:
       - POSTGRES_USER=app
       - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}
       - POSTGRES_DB=app
     volumes:
-      - 'timescaledb_data:/var/lib/postgresql/data'
+      - "timescaledb_data:/var/lib/postgresql"
     healthcheck:
       test:
         - CMD-SHELL
-        - 'pg_isready -U app -d app'
+        - "pg_isready -U app -d app"
       interval: 5s
       timeout: 5s
       retries: 20
 
   redis:
-    image: 'redis:7-alpine'
+    image: "redis:7-alpine"
     restart: unless-stopped
     volumes:
-      - 'redis_data:/data'
+      - "redis_data:/data"
     healthcheck:
       test:
         - CMD
@@ -31,14 +31,14 @@ services:
       retries: 20
 
   browserless:
-    image: 'browserless/chrome:latest'
+    image: "browserless/chrome:latest"
     restart: unless-stopped
     environment:
       - CONCURRENT=10
       - TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
 
   app:
-    image: 'ghcr.io/rankheld/rankheld-aio:latest'
+    image: "ghcr.io/czepter/rankheld-aio:latest"
     restart: unless-stopped
     depends_on:
       timescaledb:
@@ -73,9 +73,9 @@ services:
       - NUXT_MAIL_FROM=${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
 
   worker:
-    image: 'ghcr.io/rankheld/rankheld-aio:latest'
+    image: "ghcr.io/czepter/rankheld-aio:latest"
     restart: unless-stopped
-    command: 'node .output/server/workers/index.mjs'
+    command: "node .output/server/workers/index.mjs"
     depends_on:
       app:
         condition: service_started
