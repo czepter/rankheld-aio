@@ -25,8 +25,13 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV COREPACK_ENABLE_STRICT=0
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
 COPY --from=build /app/.output ./.output
 COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/server/db/migrate.ts ./server/db/migrate.ts
+COPY --from=build /app/server/db/migrations/postgres ./server/db/migrations/postgres
 
 EXPOSE 3000
-CMD ["node", ".output/server/index.mjs"]
+CMD ["sh", "-c", "pnpm run db:migrate && exec node .output/server/index.mjs"]
