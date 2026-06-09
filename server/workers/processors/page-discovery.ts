@@ -1,4 +1,4 @@
-import { db, dialect } from "#server/db";
+import { db } from "#server/db";
 import {
   pages,
   gscDailyPage,
@@ -498,17 +498,14 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     for (const { id: pageId } of discoveryPageIds) {
       try {
-        if (dialect === "postgres") {
-          const { pageStateEvents } =
-            await import("#server/db/schema.postgres");
-          await db
-            .insert(pageStateEvents)
-            .values({
-              pageId,
-              projectId,
-            })
-            .execute();
-        }
+        const { pageStateEvents } = await import("#server/db/schema.postgres");
+        await db
+          .insert(pageStateEvents)
+          .values({
+            pageId,
+            projectId,
+          })
+          .execute();
       } catch {
         // Skip if event already exists for this page
         console.log(

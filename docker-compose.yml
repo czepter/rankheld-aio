@@ -3,8 +3,7 @@
 # Mailpit: catches all outbound email from Nodemailer when SMTP_HOST=localhost
 # and SMTP_PORT=1025. Visit http://localhost:8025 to inspect rendered emails.
 #
-# Postgres: commented out by default — the boilerplate ships with SQLite.
-# Uncomment when DATABASE_URL points at postgres://... and set DB_DIALECT=postgres.
+# Postgres: local database for development when DATABASE_URL points at postgres://...
 
 services:
   mailpit:

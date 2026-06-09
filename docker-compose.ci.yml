@@ -57,7 +57,6 @@ services:
       HOST: 0.0.0.0
       PORT: 3000
       DATABASE_URL: postgres://app:app@timescaledb:5432/app
-      DB_DIALECT: postgres
       REDIS_URL: redis://redis:6379
       BROWSERLESS_URL: http://browserless:3000
       BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
@@ -86,7 +85,6 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://app:app@timescaledb:5432/app
-      DB_DIALECT: postgres
       REDIS_URL: redis://redis:6379
       BROWSERLESS_URL: http://browserless:3000
       BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}

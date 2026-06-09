@@ -23,10 +23,8 @@ Opinionated full-stack starter built on Nuxt 4 and shadcn-vue. Includes authenti
 
 ### Database (Drizzle)
 
-- Dialect auto-detected from `DATABASE_URL`:
-  - `file:./local.db` / `sqlite:...` → **better-sqlite3** (default, zero setup)
-  - `postgres://...` / `postgresql://...` → **postgres-js**
-- Per-dialect schema files (`server/db/schema.sqlite.ts`, `schema.postgres.ts`) and migration folders
+- PostgreSQL via **postgres-js**
+- Schema in `server/db/schema.postgres.ts`; migrations in `server/db/migrations/postgres`
 - `drizzle-kit` for generation/migration, `drizzle studio` for inspection
 
 ### Email (Nodemailer + MJML)
@@ -72,8 +70,8 @@ openssl rand -base64 32   # OG_IMAGE_SECRET
 ### Run
 
 ```bash
-docker compose up -d mailpit redis browserless # local dev services
-pnpm db:migrate                   # applies SQLite migrations to ./local.db
+docker compose up -d mailpit postgres redis browserless # local dev services
+pnpm db:migrate                   # applies PostgreSQL migrations
 pnpm dev                          # Nuxt/API only: http://localhost:9999
 pnpm dev:worker                   # BullMQ workers + cron schedules
 ```
@@ -103,8 +101,7 @@ Register a second account in incognito to verify it gets `role: user` and is den
 BETTER_AUTH_URL=http://localhost:9999        # canonical app URL, auth callbacks, OAuth redirects
 OG_IMAGE_SECRET=…                            # signs OG image URLs (optional in dev)
 
-DATABASE_URL=file:./local.db                 # or postgres://user:pass@host:5432/db
-DB_DIALECT=sqlite                            # or "postgres" — used by drizzle-kit CLI
+DATABASE_URL=postgres://app:app@localhost:5432/app
 REDIS_URL=redis://localhost:6379             # queue/cache backend for workers
 BROWSERLESS_URL=http://localhost:3000        # local Browserless; use http://browserless:3000 inside docker
 BROWSERLESS_TOKEN=changeme-local-dev         # sent as ?token=... to self-hosted Browserless
@@ -152,22 +149,14 @@ REDIS_IMAGE=redis:7-alpine
 BROWSERLESS_IMAGE=browserless/chrome:latest
 ```
 
-## Switching to Postgres
+## Database Changes
 
-1. Uncomment the `postgres` service in `docker-compose.yml` and `docker compose up -d postgres`
-2. Set in `.env`:
-   ```
-   DATABASE_URL=postgres://app:app@localhost:5432/app
-   DB_DIALECT=postgres
-   ```
-3. Generate and apply Postgres migrations:
-   ```bash
-   pnpm db:generate
-   pnpm db:migrate
-   ```
-4. Restart `pnpm dev` and `pnpm dev:worker`.
+When you add or change tables, update `server/db/schema.postgres.ts`, then generate and apply migrations:
 
-When you add new tables, mirror them in **both** `server/db/schema.sqlite.ts` and `server/db/schema.postgres.ts` — there's no shared base because sqlite-core and pg-core have different table builders. The Better Auth tables already follow this convention.
+```bash
+pnpm db:generate
+pnpm db:migrate
+```
 
 ## Scripts
 
@@ -210,8 +199,8 @@ server/
     admin/users/{index.get,[id].get,[id].patch,[id].delete}.ts
     admin/stats.get.ts
   db/
-    {index,schema,schema.sqlite,schema.postgres,migrate,types}.ts
-    migrations/{sqlite,postgres}/
+    {index,schema,schema.postgres,migrate,types}.ts
+    migrations/postgres/
   emails/
     send.ts                       # EmailService (Nodemailer + MJML compile)
     i18n.ts                       # per-locale email strings
@@ -219,16 +208,14 @@ server/
   utils/
     auth.ts                       # Better Auth server config
     require-admin.ts              # 401/403 helper for admin endpoints
-docker-compose.yml                # mailpit (default), postgres (commented)
-drizzle.config.ts                 # dialect-aware drizzle-kit config
+docker-compose.yml                # local mailpit, postgres, redis, browserless
+drizzle.config.ts                 # PostgreSQL drizzle-kit config
 ```
 
 ## Design notes
 
 - **MJML over vue-email**: vue-email was evaluated first (the brainstorm picked it for Vue DX) but pivoted to MJML once it became clear Nitro can't compile `.vue` files imported from `server/` without a non-trivial custom Rollup plugin. MJML is a pure-JS server-side compiler that bundles cleanly in Nitro, was the original ask, and gives stronger Outlook/Gmail compatibility guarantees than hand-rolled HTML. Templates are TypeScript functions that return MJML XML — typed props, no extra build step, async compile during send. The `mjml` package v5 is async (`await mjml2html(source)`); the EmailService awaits it before handing HTML to Nodemailer.
-- **First-user-becomes-admin** is intentionally **not wrapped in a transaction**. The better-sqlite3 driver only supports synchronous transaction callbacks, which would prevent us from awaiting Drizzle's promise-returning ops. The race window between the SELECT-COUNT and UPDATE is microseconds and only matters at first deploy. Mitigation: deploy with no public URL, register your admin account, then expose the URL — the standard pattern used by GitLab, Discourse, and Outline.
-- **Dialect typing**: `db` and `schema` are typed against the SQLite shapes for editor experience. Postgres works at runtime; deep type introspection on Postgres-specific column types may look slightly off but operations match.
-- **Drizzle schemas live in two files** rather than a single dialect-portable schema because sqlite-core and pg-core use different `table` builders. Keep them in sync when adding application tables.
+- **First-user-becomes-admin** is intentionally lightweight: the race window between SELECT COUNT and UPDATE is microseconds and only matters at first deploy. Mitigation: deploy with no public URL, register your admin account, then expose the URL — the standard pattern used by GitLab, Discourse, and Outline.
 
 ## Out of scope (deliberate omissions)
 
@@ -248,7 +235,7 @@ pnpm dev:all                      # Nuxt/API and workers together
 pnpm db:generate                  # after schema changes
 pnpm db:migrate                   # apply pending migrations
 pnpm db:studio                    # open Drizzle Studio
-docker compose up -d mailpit redis browserless # local dev services
+docker compose up -d mailpit postgres redis browserless # local dev services
 docker compose down               # stop docker services
 ```
 
