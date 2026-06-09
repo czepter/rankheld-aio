@@ -9,7 +9,6 @@ export default defineNuxtConfig({
     "vue-sonner/nuxt",
     "nuxt-vitalizer",
     "nuxt-security",
-    "nuxt-ai-ready",
     "@nuxt/eslint",
     "@nuxtjs/i18n",
     "@vueuse/nuxt",
