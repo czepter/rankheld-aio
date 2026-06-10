@@ -51,13 +51,14 @@ const onSubmit = handleSubmit(async (values) => {
 
   if (result.error) {
     // Hard email-verification gate: Better Auth refuses the sign-in for an
-    // unverified user (no session created) and re-sends the verification
-    // email. Route to the waiting room instead of dead-ending on a raw error
-    // toast. `sent=1` tells that page the email is already out, so it does not
-    // fire a duplicate send.
+    // unverified user (no session created) and sends nothing — it only sends a
+    // verification email on sign-in when `sendOnSignIn` is enabled, which we do
+    // not. Route to the waiting room instead of dead-ending on a raw error
+    // toast; that page performs the throttled send itself and reports the real
+    // delivery outcome.
     if (result.error.code === "EMAIL_NOT_VERIFIED" || result.error.status === 403) {
       await router.push(
-        `${localePath("/verify-email-pending")}?email=${encodeURIComponent(values.email)}&sent=1`,
+        `${localePath("/verify-email-pending")}?email=${encodeURIComponent(values.email)}`,
       );
       return;
     }
