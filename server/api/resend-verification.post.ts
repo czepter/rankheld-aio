@@ -13,6 +13,7 @@
 
 import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
+import { createError, defineEventHandler, readBody } from "h3";
 
 import { db } from "#server/db";
 import { user as userTable } from "#server/db/schema.postgres";
@@ -22,6 +23,23 @@ const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 const VERIFY_EMAIL_EXPIRES_IN_HOURS = 24;
 
 type ResendBody = { email?: string; callbackURL?: string };
+
+// Only accept same-origin relative paths for the post-verification redirect.
+// `callbackURL` is embedded in the link Better Auth redirects to after
+// verifying, so an absolute or protocol-relative value (`https://evil.com`,
+// `//evil.com`) would turn a link on our own domain into an open redirect.
+// Mirrors the `redirect` check in app/pages/login.vue; falls back to "/".
+function safeCallbackPath(value: unknown): string {
+  if (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/\\")
+  ) {
+    return value;
+  }
+  return "/";
+}
 
 export default defineEventHandler(async (event) => {
   const body = ((await readBody(event).catch(() => ({}))) as ResendBody) ?? {};
@@ -65,10 +83,7 @@ export default defineEventHandler(async (event) => {
     undefined,
     expiresIn,
   );
-  const callbackURL =
-    typeof body.callbackURL === "string" && body.callbackURL
-      ? body.callbackURL
-      : "/";
+  const callbackURL = safeCallbackPath(body.callbackURL);
   const link = `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(
     callbackURL,
   )}`;
