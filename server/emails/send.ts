@@ -79,7 +79,13 @@ function resolveSmtpConfig() {
 function getTransporter(): Transporter {
   if (cachedTransporter) return cachedTransporter;
 
-  cachedTransporter = nodemailer.createTransport(resolveSmtpConfig());
+  const config = resolveSmtpConfig();
+  // Log the resolved transport once (no credentials) so misconfigured SMTP is
+  // diagnosable from server logs — the #1 cause of "email never arrives".
+  console.info(
+    `[email] SMTP transport configured host=${config.host} port=${config.port} secure=${config.secure} auth=${config.auth ? "yes" : "no"}`,
+  );
+  cachedTransporter = nodemailer.createTransport(config);
 
   return cachedTransporter;
 }
@@ -112,10 +118,28 @@ export async function sendEmail<T extends TemplateName>(args: {
     process.env.NUXT_MAIL_FROM ??
     "App <noreply@example.com>";
 
-  await getTransporter().sendMail({
-    from,
-    to: args.to,
-    subject,
-    html,
-  });
+  console.info(
+    `[email] sending template=${args.template} to=${args.to} from=${from}`,
+  );
+  try {
+    const info = await getTransporter().sendMail({
+      from,
+      to: args.to,
+      subject,
+      html,
+    });
+    console.info(
+      `[email] sent template=${args.template} to=${args.to} messageId=${
+        info.messageId ?? "n/a"
+      } accepted=${JSON.stringify(info.accepted ?? [])} rejected=${JSON.stringify(
+        info.rejected ?? [],
+      )} response=${info.response ?? "n/a"}`,
+    );
+  } catch (error) {
+    console.error(
+      `[email] send failed template=${args.template} to=${args.to}:`,
+      error,
+    );
+    throw error;
+  }
 }
