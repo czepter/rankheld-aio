@@ -1,16 +1,25 @@
 <script setup lang="ts">
 definePageMeta({
+  // Public on purpose: under the hard verification gate a sign-in attempt
+  // creates no session, so the "auth" middleware would bounce this page back
+  // to /login in a loop. The email arrives via the query string instead.
   title: "auth.verifyEmailPending.title",
   description: "auth.verifyEmailPending.description",
-  middleware: "auth",
   layout: "auth",
 });
 
 const { user, client, signOut } = useAuth();
 const router = useRouter();
+const route = useRoute();
 const localePath = useLocalePath();
 
-const email = computed(() => user.value?.email ?? "");
+// Email comes from the live session (soft-gate arrival) or, when no session
+// exists, the query string set by /login (hard-gate arrival).
+const email = computed(
+  () =>
+    user.value?.email ??
+    (typeof route.query.email === "string" ? route.query.email : ""),
+);
 
 const state = ref<"idle" | "sending" | "sent" | "throttled" | "error">("idle");
 const errorMsg = ref("");
@@ -47,6 +56,18 @@ async function send() {
 }
 
 onMounted(() => {
+  // Verified users have no business here — send them home.
+  if (user.value?.emailVerified) {
+    void router.replace(localePath("/dashboard"));
+    return;
+  }
+  // Arrived from /login, where Better Auth's hard gate already re-sent the
+  // email. Show the sent state without firing a duplicate.
+  if (route.query.sent) {
+    sentCookie.value = "1";
+    state.value = "sent";
+    return;
+  }
   // Auto-send once per throttle window; otherwise show the "already sent" state
   // with a manual resend escape hatch.
   if (sentCookie.value) {
