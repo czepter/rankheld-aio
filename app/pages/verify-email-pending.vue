@@ -8,7 +8,7 @@ definePageMeta({
   layout: "auth",
 });
 
-const { user, client, signOut, session } = useAuth();
+const { user, signOut, session } = useAuth();
 const router = useRouter();
 const route = useRoute();
 const localePath = useLocalePath();
@@ -40,14 +40,19 @@ async function send() {
   }
 
   state.value = "sending";
-  const result = await client.sendVerificationEmail({
-    email: email.value,
-    callbackURL: localePath("/dashboard"),
-  });
-
-  if (result.error) {
+  // Routes through our own endpoint (not client.sendVerificationEmail) because
+  // Better Auth swallows the send hook's errors — this one awaits SMTP and
+  // reports the real outcome.
+  try {
+    await $fetch("/api/resend-verification", {
+      method: "POST",
+      body: { email: email.value, callbackURL: localePath("/dashboard") },
+    });
+  } catch (error) {
     state.value = "error";
-    errorMsg.value = result.error.message ?? "Send failed";
+    errorMsg.value =
+      (error as { data?: { message?: string } }).data?.message ??
+      (error instanceof Error ? error.message : "Send failed");
     return;
   }
 
@@ -70,15 +75,10 @@ onMounted(async () => {
     void router.replace(localePath("/dashboard"));
     return;
   }
-  // Arrived from /login, where Better Auth's hard gate already re-sent the
-  // email. Show the sent state without firing a duplicate.
-  if (route.query.sent) {
-    sentCookie.value = "1";
-    state.value = "sent";
-    return;
-  }
   // Auto-send once per throttle window; otherwise show the "already sent" state
-  // with a manual resend escape hatch.
+  // with a manual resend escape hatch. (We send here rather than trusting a
+  // `?sent=1` flag from /login — Better Auth does not send on sign-in unless
+  // `sendOnSignIn` is enabled, so that flag claimed success without delivery.)
   if (sentCookie.value) {
     state.value = "throttled";
     return;
