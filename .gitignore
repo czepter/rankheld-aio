@@ -9,6 +9,9 @@ dist
 # Node dependencies
 node_modules
 
+# Node V8 compile cache
+node-compile-cache
+
 # Logs
 logs
 *.log

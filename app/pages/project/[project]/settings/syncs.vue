@@ -6,7 +6,7 @@ import {
   shouldShowDisconnectedPropertyState,
 } from "~/utils/project-syncs-state";
 
-definePageMeta({ middleware: "auth", layout: "app" });
+definePageMeta({ middleware: "auth", layout: "app", title: "Syncs" });
 
 type SyncStatus =
   | "not-connected"
