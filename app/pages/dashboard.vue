@@ -4,6 +4,7 @@ import { formatInt } from "~/utils/prototype-format";
 definePageMeta({
   middleware: "auth",
   layout: "app",
+  title: "Properties",
 });
 
 const { projects } = await useProjectData();

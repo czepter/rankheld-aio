@@ -69,6 +69,10 @@ const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
 const { project, queries, pages, performanceSummary, overview } =
   await useProjectData(projectId, normalizedFilterQuery);
 
+useHead({
+  title: () => project.value?.name ?? project.value?.domain ?? "Projekt",
+});
+
 type OverviewData = NonNullable<typeof overview.value>;
 type UserPropertyResponse = {
   key: string;

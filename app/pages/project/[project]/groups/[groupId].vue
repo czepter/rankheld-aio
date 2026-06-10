@@ -97,6 +97,8 @@ const { data: detail, refresh: refreshDetail } = await useAsyncData(
 const group = computed(() => detail.value.group);
 const title = computed(() => group.value?.name ?? "Gruppe");
 
+useHead({ title: () => title.value });
+
 const crumbs = computed(() => [
   {
     label: "Performance",

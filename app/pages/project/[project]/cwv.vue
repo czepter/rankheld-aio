@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import type { CwvStatus } from "~/composables/useProjectData";
 
-definePageMeta({ middleware: "auth", layout: "app" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "Core Web Vitals",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();

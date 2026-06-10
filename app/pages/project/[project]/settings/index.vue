@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ middleware: "auth", layout: "app" });
+definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
 
 const route = useRoute();
 const localePath = useLocalePath();
