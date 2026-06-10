@@ -27,7 +27,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // never sends, avoiding the SSR+hydration double-fire.
   const pendingPath = localePath("/verify-email-pending");
   if (!data.user?.emailVerified) {
-    return to.path === pendingPath ? undefined : navigateTo(pendingPath);
+    if (to.path === pendingPath) return undefined;
+    return navigateTo(pendingPath);
   }
   // Already verified but still parked on the pending page → move along.
   if (to.path === pendingPath) return navigateTo(localePath("/dashboard"));

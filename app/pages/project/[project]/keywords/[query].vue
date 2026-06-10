@@ -129,6 +129,8 @@ const queryText = computed(
   () => keyword.value?.query ?? queryDetail.value.query ?? keywordQueryId,
 );
 
+useHead({ title: () => queryText.value });
+
 const title = computed(() =>
   keyword.value ? `"${keyword.value.query}"` : `"${queryText.value}"`,
 );

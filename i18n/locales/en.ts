@@ -1,7 +1,7 @@
 export default {
   nuxtSiteConfig: {
-    name: "Nuxt 4 + Shadcn Boilerplate",
-    description: "Nuxt 4 boilerplate with Shadcn.",
+    name: "rankheld",
+    description: "Google Search Console analytics and rank tracking.",
   },
   meta: {
     home: {

@@ -2,7 +2,7 @@
 import type { SitemapStatus } from "~/composables/useProjectData";
 import { formatInt } from "~/utils/prototype-format";
 
-definePageMeta({ middleware: "auth", layout: "app" });
+definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
 
 const route = useRoute();
 const localePath = useLocalePath();
