@@ -57,6 +57,13 @@ export default defineNuxtConfig({
     },
   },
 
+  site: {
+    // Canonical/OG base URL plus a non-i18n fallback site name. The localized
+    // `%siteName` shown in the title template is sourced from each locale's
+    // `nuxtSiteConfig` key (i18n integration takes precedence over this name).
+    name: "rankheld",
+    url: process.env.BETTER_AUTH_URL,
+  },
   i18n: {
     baseUrl: process.env.BETTER_AUTH_URL,
     defaultLocale: "de",
