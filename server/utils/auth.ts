@@ -69,6 +69,9 @@ export const auth = betterAuth({
   emailVerification: {
     sendOnSignUp: requireEmailVerification,
     autoSignInAfterVerification: true,
+    // Keep the token lifetime in sync with the "expires in 24 hours" copy in the
+    // email templates (Better Auth otherwise defaults to 1 hour).
+    expiresIn: 60 * 60 * 24,
     sendVerificationEmail: async (data: {
       user: { email: string; name: string; locale?: "de" | "en" };
       url: string;
