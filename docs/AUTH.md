@@ -15,7 +15,7 @@ This doc covers the module layout, the design decisions, the **full change histo
 | `app/lib/auth-client.ts` | Better Auth Vue client. Importable from middleware (not just composables). Absolute `baseURL` on server, same-origin in browser. |
 | `app/composables/useAuth.ts` | Thin reactive wrapper: `session`, `user`, `isAuthenticated`, `isAdmin`, `isPending`, plus `signUp`/`signIn`/`signOut` and the raw `client`. |
 | `app/middleware/auth.ts` | Route guard: session → email-verified → onboarding gates. |
-| `app/middleware/sensitive-auth-query.global.ts` | Strips sensitive tokens (reset/verify) from the URL query after consumption. |
+| `app/middleware/sensitive-auth-query.global.ts` | **Global**, runs on every route. Strips sensitive keys (`password`, `email`, `phone`, reset/verify tokens — see `app/utils/sensitive-query.ts`) from the URL query via a `replace` navigation. |
 | `app/layouts/auth.vue` | Layout for login/register/reset pages. |
 | `server/utils/__tests__/sensitive-auth-query.test.ts` | Tests. |
 
@@ -26,6 +26,7 @@ This doc covers the module layout, the design decisions, the **full change histo
 - **No DB-level enums.** `role` is a `TEXT` column; the enum lives in TS/Zod. (Project-wide rule.)
 - **`additionalFields` mirrored on client.** `auth-client.ts` re-declares `locale` via `inferAdditionalFields` so typed `signUp`/`updateUser` accept it — without pulling server code into the client bundle.
 - **Two verification gates.** Better Auth's hard `requireEmailVerification` (blocks session creation) plus a *soft* gate in `middleware/auth.ts` that lets an unverified session exist but parks the user on `/verify-email-pending`. The pending page does the throttled resend, so middleware only redirects — avoids the SSR+hydration double-send.
+- **Unverified email handed off via cookie, not URL.** Under the *hard* gate a sign-in creates no session, so `/login` must tell `/verify-email-pending` *which* address to resend to. It can't use the URL (the global `sensitive-auth-query` middleware strips `email`) and there's no session to read it from — so it writes a short-lived `vep_email` cookie (same channel as the `vep_sent` throttle cookie) and the pending page reads it. See the gotcha below.
 - **First-user-becomes-admin** via a `databaseHooks.user.create.after` `COUNT`-then-`UPDATE`. Race window is tiny; deploy privately, register admin, then expose.
 - **Soft-ban** via `databaseHooks.session.create.before` throwing for users with `bannedAt` set.
 - **Email is decoupled.** Better Auth's `sendEmail` is a noop; all mail flows through `server/emails/send.ts` (nodemailer + MJML).
@@ -101,6 +102,27 @@ Load the login page and submit from the public domain. Watch logs for `ERROR [Be
 
 ---
 
+## Gotcha — sign-in silently dead-ends for unverified users
+
+**Symptom.** With the hard gate on (prod: `NODE_ENV=production` + SMTP set), submitting login as an *unverified* user does nothing: `403 EMAIL_NOT_VERIFIED`, no toast, no navigation — you stay on `/login`.
+
+**Root cause.** Two features collide. `/login` routes the unverified user to the waiting room with `/verify-email-pending?email=…`, but the **global** `sensitive-auth-query.global.ts` middleware lists `email` as sensitive and strips it from *every* query (via a `replace` nav). The waiting room then arrives with no `email`, and under the hard gate there's **no session** to recover it from, so its `onMounted` falls through to `router.replace('/login')` → bounce loop.
+
+Live navigation trail that pinned it:
+
+```
+/login → replace:/verify-email-pending  (email stripped by middleware)
+       → replace:/login                 (no email, no session → bounce)
+```
+
+Note the diagnostic tell: the final URL is **`/login` with no `?redirect=` query**. A middleware bounce from `/dashboard` (the "logged in but no session" path) would have left `?redirect=/dashboard`; a clean `/login` is the waiting room's *own* `router.replace('/login')`, which is what isolated the bounce to `/verify-email-pending`.
+
+**Fix.** Hand the address off via the `vep_email` cookie instead of the URL (commit `bf3882a`, PR #8). Keeps email out of the URL as the middleware intends, and survives the absence of a session.
+
+**Watch for this when** adding any auth redirect that needs to carry `email`/`phone`/`password`/a token through the URL — the global stripper will silently eat it. Use a cookie (or a non-sensitive opaque key), never a sensitive query param.
+
+---
+
 ## Change history
 
 Project-relevant commits touching the auth module (t3 checkpoints omitted):
@@ -113,3 +135,4 @@ Project-relevant commits touching the auth module (t3 checkpoints omitted):
 | 2026-06-04 | `119360d` | Local SMTP env support; email verification auto-enables in prod when SMTP present. |
 | 2026-06-09 | `78a1d17` | Removed SQLite support — Postgres-only adapter. |
 | 2026-06-09 | `2c924b8` | **`trustedOrigins` fix** — accept proxy origin, resolve `Invalid origin` behind reverse proxy. |
+| 2026-06-10 | `bf3882a` | **Unverified sign-in unblocked** (PR #8). `sensitive-auth-query` was stripping `email` from the `/verify-email-pending` handoff → bounce loop back to `/login`. Pass it via the `vep_email` cookie instead. See the gotcha above. |
