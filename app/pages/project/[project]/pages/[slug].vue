@@ -217,6 +217,8 @@ const pageTitle = computed(() =>
   page.value ? displayUrl(page.value.url) : pageCuid,
 );
 
+useHead({ title: () => pageTitle.value });
+
 const crumbs = computed(() => [
   {
     label: "Performance",
