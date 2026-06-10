@@ -1,0 +1,234 @@
+# Fix: Verification email "sent" but never delivered (Better Auth)
+
+A boilerplate-wide bug. Applies to any project using **Better Auth** email/password
+with `requireEmailVerification` and a custom SMTP send hook.
+
+## Symptom
+
+- The "check your inbox" / verify-email-pending page shows a green **"Verification
+  email sent."** confirmation, but **no email ever arrives**.
+- **No error in the browser console** — the UI reports success.
+- Often the address is blank in the body ("We sent a link to **.**") because the
+  page had no email to show either.
+
+## Root cause (two compounding bugs)
+
+### 1. Nothing is actually sent on the sign-in path
+
+Better Auth only sends a verification email during a **sign-in attempt** when
+`emailVerification.sendOnSignIn` is enabled. In the boilerplate it is **not** set,
+so an unverified sign-in just throws `EMAIL_NOT_VERIFIED` and sends nothing:
+
+```js
+// node_modules/better-auth/dist/api/routes/sign-in.mjs
+if (options?.emailAndPassword?.requireEmailVerification && !user.emailVerified) {
+  if (!options?.emailVerification?.sendVerificationEmail)
+    throw APIError.from("FORBIDDEN", EMAIL_NOT_VERIFIED);
+  if (options?.emailVerification?.sendOnSignIn) {   // ⬅️ only sends if this is true
+    ...send...
+  }
+  throw APIError.from("FORBIDDEN", EMAIL_NOT_VERIFIED);
+}
+```
+
+The boilerplate's login page nonetheless redirected to
+`/verify-email-pending?...&sent=1`, and the pending page treated `?sent=1` as
+"already sent" and rendered success **without sending anything**. The confirmation
+was effectively hardcoded.
+
+### 2. SMTP errors are swallowed, so success is meaningless
+
+Even when the hook *does* run (sign-up, or `client.sendVerificationEmail()`), Better
+Auth invokes it through `runInBackgroundOrAwait`, which **awaits but catches and
+discards** the rejection:
+
+```js
+// node_modules/better-auth/dist/context/create-context.mjs
+async runInBackgroundOrAwait(promise) {
+  try {
+    if (options.advanced?.backgroundTasks?.handler) { ... }
+    else await promise;          // awaited…
+  } catch (e) {
+    logger.error("Failed to run background task:", e);   // …but error is swallowed
+  }
+}
+```
+
+Consequence: `client.sendVerificationEmail()` (and Better Auth's own sign-up send)
+**resolve successfully even when SMTP throws**. You can never learn from the client
+whether delivery actually happened. A misconfigured SMTP (wrong host/port/TLS, bad
+creds) fails silently with only a server-side log line.
+
+## Solution
+
+Stop trusting Better Auth's send result for delivery confirmation. Add a small
+server route that mints the **same verification token** Better Auth's `/verify-email`
+endpoint expects, then calls your email service **directly with `await`** so real
+SMTP failures surface. Have the pending page send through that route and show the
+real outcome.
+
+### Step 1 — Honest resend endpoint
+
+`server/api/resend-verification.post.ts` (Nuxt/Nitro; adapt the handler shape to
+your framework):
+
+```ts
+import { createEmailVerificationToken } from "better-auth/api";
+import { eq } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { user as userTable } from "#server/db/schema.postgres";
+import { sendEmail } from "#server/emails/send";
+
+const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+const VERIFY_EMAIL_EXPIRES_IN_HOURS = 24;
+
+type ResendBody = { email?: string; callbackURL?: string };
+
+export default defineEventHandler(async (event) => {
+  const body = ((await readBody(event).catch(() => ({}))) as ResendBody) ?? {};
+  const email =
+    typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!email) throw createError({ statusCode: 400, statusMessage: "Missing email" });
+
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret)
+    throw createError({ statusCode: 500, statusMessage: "Auth secret not configured" });
+
+  const [account] = await db
+    .select({
+      name: userTable.name,
+      email: userTable.email,
+      emailVerified: userTable.emailVerified,
+      locale: userTable.locale,
+    })
+    .from(userTable)
+    .where(eq(userTable.email, email))
+    .limit(1);
+
+  // Enumeration-safe: silent success when there is nothing to send. Only a real,
+  // unverified account triggers a delivery whose failure we surface.
+  if (!account || account.emailVerified) return { ok: true };
+
+  const token = await createEmailVerificationToken(
+    secret,
+    account.email,
+    undefined,
+    VERIFY_EMAIL_EXPIRES_IN_HOURS * 60 * 60,
+  );
+  const callbackURL =
+    typeof body.callbackURL === "string" && body.callbackURL ? body.callbackURL : "/";
+  const link = `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(
+    callbackURL,
+  )}`;
+
+  try {
+    await sendEmail({
+      template: "VerifyEmail",
+      to: account.email,
+      locale: account.locale ?? "en",
+      props: { name: account.name, link, expiresInHours: VERIFY_EMAIL_EXPIRES_IN_HOURS },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown email delivery error";
+    console.error("[resend-verification] SMTP delivery failed:", error);
+    throw createError({ statusCode: 502, statusMessage: "Email delivery failed", message });
+  }
+
+  return { ok: true };
+});
+```
+
+Why this works:
+
+- The token is created with `createEmailVerificationToken(secret, email, undefined,
+  expiresIn)` — the exact JWT format Better Auth's `/verify-email` validates — and the
+  URL matches `${baseURL}/verify-email?token=...&callbackURL=...`, so the link still
+  verifies through Better Auth normally.
+- `sendEmail` is awaited inside our own `try/catch`, so SMTP errors become a real
+  `502` with a message instead of being swallowed.
+
+### Step 2 — Pending page sends through the endpoint and shows the truth
+
+```ts
+async function send() {
+  if (!email.value) { state.value = "error"; errorMsg.value = "Missing email"; return; }
+
+  state.value = "sending";
+  try {
+    await $fetch("/api/resend-verification", {
+      method: "POST",
+      body: { email: email.value, callbackURL: localePath("/dashboard") },
+    });
+  } catch (error) {
+    state.value = "error";
+    errorMsg.value =
+      (error as { data?: { message?: string } }).data?.message ??
+      (error instanceof Error ? error.message : "Send failed");
+    return;
+  }
+  state.value = "sent";
+}
+```
+
+- **Delete the `?sent=1` shortcut** that rendered success without sending.
+- A short-lived "recently sent" cookie still throttles auto-resends; the manual
+  "Resend" button bypasses it.
+
+### Step 3 — Login redirect no longer lies
+
+```diff
+- `${localePath("/verify-email-pending")}?email=${encodeURIComponent(email)}&sent=1`
++ `${localePath("/verify-email-pending")}?email=${encodeURIComponent(email)}`
+```
+
+The pending page now performs the (throttled) send and reports the real result, so
+there is no `sent=1` flag to fake success.
+
+### Step 4 — Make the token lifetime match the email copy
+
+Better Auth defaults verification tokens to **1 hour**, but the templates usually say
+"expires in 24 hours". Align them:
+
+```ts
+emailVerification: {
+  sendOnSignUp: requireEmailVerification,
+  expiresIn: 60 * 60 * 24, // match the "24 hours" promised in the email
+  sendVerificationEmail: async (data) => { /* ... */ },
+},
+```
+
+## Files to change (per project)
+
+| File | Change |
+| --- | --- |
+| `server/api/resend-verification.post.ts` | **New.** Honest, awaited send (Step 1). |
+| `app/pages/verify-email-pending.vue` (or equivalent) | Send via the endpoint; drop the `?sent=1` success branch (Step 2). |
+| `app/pages/login.vue` | Remove `&sent=1` from the redirect (Step 3). |
+| `server/utils/auth.ts` | Add `emailVerification.expiresIn: 60 * 60 * 24` (Step 4). |
+
+## Verify the fix
+
+1. **Validation:** `POST /api/resend-verification` with `{}` → `400 "Missing email"`.
+2. **Routing/import:** `POST` with an email reaches the DB query (confirms
+   `better-auth/api` loads and the route is wired).
+3. **Honest failure:** point SMTP at a dead host and resend → UI shows a real error
+   (e.g. `connect ECONNREFUSED`), server logs `[resend-verification] SMTP delivery
+   failed`.
+4. **Happy path:** with working SMTP, the mail arrives and the verify link logs the
+   user in.
+5. `eslint` + typecheck clean.
+
+## Notes / caveats
+
+- **Sign-up email still goes through Better Auth** (`sendOnSignUp`), which also
+  swallows SMTP errors. It *attempts* delivery (unlike the sign-in path), so it is
+  usually not the failing case — but if you want sign-up to be honest too, disable
+  `sendOnSignUp` and call this same endpoint right after `signUp.email()` succeeds.
+- **Don't** "fix" this by only enabling `sendOnSignIn: true`. That makes the email
+  send, but its failure is still swallowed by `runInBackgroundOrAwait` — you'd be back
+  to a silent failure. The point is to own the awaited send.
+- The endpoint is **enumeration-safe**: unknown or already-verified addresses get a
+  silent `{ ok: true }`; only genuine unverified accounts can produce a `502`.
+- Pin behavior to your Better Auth version. Verified against **better-auth 1.6.x**;
+  re-check `sign-in.mjs` and `runInBackgroundOrAwait` if you upgrade.
