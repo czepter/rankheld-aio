@@ -27,7 +27,7 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 
-definePageMeta({ middleware: "auth", layout: "app" });
+definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
 
 const route = useRoute();
 const localePath = useLocalePath();

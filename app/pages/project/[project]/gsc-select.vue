@@ -2,6 +2,7 @@
 definePageMeta({
   middleware: "auth",
   layout: false,
+  title: "GSC-Property auswählen",
 });
 
 type GscSite = {

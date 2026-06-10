@@ -23,7 +23,7 @@ import type {
   KeywordGroupSuggestionsResponse,
 } from "~~/shared/types/keyword-groups";
 
-definePageMeta({ middleware: "auth", layout: "app" });
+definePageMeta({ middleware: "auth", layout: "app", title: "Gruppen" });
 
 const route = useRoute();
 const localePath = useLocalePath();
