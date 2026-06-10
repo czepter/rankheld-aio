@@ -85,6 +85,19 @@ const VERIFY_EMAIL_EXPIRES_IN_HOURS = 24;
 
 type ResendBody = { email?: string; callbackURL?: string };
 
+// `callbackURL` is embedded in the link Better Auth redirects to after
+// verifying. Only accept same-origin relative paths so an absolute or
+// protocol-relative value (`https://evil.com`, `//evil.com`) can't turn a link
+// on your own domain into an open redirect. Falls back to "/".
+function safeCallbackPath(value: unknown): string {
+  return typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/\\")
+    ? value
+    : "/";
+}
+
 export default defineEventHandler(async (event) => {
   const body = ((await readBody(event).catch(() => ({}))) as ResendBody) ?? {};
   const email =
@@ -116,8 +129,7 @@ export default defineEventHandler(async (event) => {
     undefined,
     VERIFY_EMAIL_EXPIRES_IN_HOURS * 60 * 60,
   );
-  const callbackURL =
-    typeof body.callbackURL === "string" && body.callbackURL ? body.callbackURL : "/";
+  const callbackURL = safeCallbackPath(body.callbackURL);
   const link = `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(
     callbackURL,
   )}`;
@@ -206,6 +218,20 @@ emailVerification: {
 | `app/pages/verify-email-pending.vue` (or equivalent) | Send via the endpoint; drop the `?sent=1` success branch (Step 2). |
 | `app/pages/login.vue` | Remove `&sent=1` from the redirect (Step 3). |
 | `server/utils/auth.ts` | Add `emailVerification.expiresIn: 60 * 60 * 24` (Step 4). |
+| `server/api/__tests__/resend-verification.test.ts` | **New.** Lock in the guarantees (Step 5). |
+
+## Step 5 — Cover the guarantees with a unit test
+
+The endpoint has security-relevant behavior worth pinning against regressions: it
+must stay enumeration-safe, surface SMTP failures as `502`, and never embed an
+unvalidated `callbackURL`. Mock `#server/db`, `#server/emails/send`,
+`better-auth/api`, and `h3`, import the handler, and assert:
+
+- missing email → `400`;
+- unknown / already-verified email → `{ ok: true }` **and `sendEmail` not called**;
+- unverified email → `sendEmail` called once with the expected link;
+- `callbackURL` of `https://evil.com` / `//evil.com` → link falls back to `/`;
+- `sendEmail` rejects → handler throws `502`.
 
 ## Verify the fix
 
@@ -217,7 +243,7 @@ emailVerification: {
    failed`.
 4. **Happy path:** with working SMTP, the mail arrives and the verify link logs the
    user in.
-5. `eslint` + typecheck clean.
+5. `eslint` + typecheck + unit tests clean.
 
 ## Notes / caveats
 
