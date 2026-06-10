@@ -57,9 +57,17 @@ const onSubmit = handleSubmit(async (values) => {
     // toast; that page performs the throttled send itself and reports the real
     // delivery outcome.
     if (result.error.code === "EMAIL_NOT_VERIFIED" || result.error.status === 403) {
-      await router.push(
-        `${localePath("/verify-email-pending")}?email=${encodeURIComponent(values.email)}`,
-      );
+      // The address can't ride the URL: the global `sensitive-auth-query`
+      // middleware strips `email` from every query (leaking it in logs/referrers
+      // is the very thing it guards against), and under the hard gate there is
+      // no session for the waiting room to read it back from. Hand it off via a
+      // short-lived cookie instead — same channel as the page's `vep_sent`.
+      const pendingEmail = useCookie<string | null>("vep_email", {
+        maxAge: 60 * 10,
+        sameSite: "lax",
+      });
+      pendingEmail.value = values.email;
+      await router.push(localePath("/verify-email-pending"));
       return;
     }
     $toast.error(t("auth.errors.signInFailed"), {
