@@ -67,6 +67,11 @@ const onSubmit = handleSubmit(async (values) => {
         sameSite: "lax",
       });
       pendingEmail.value = values.email;
+      // `useCookie` is reactive: it only writes `document.cookie` on the next
+      // flush, not on assignment. Without this tick the navigation wins the race
+      // and the waiting room reads an empty cookie ("Missing email"). nextTick
+      // flushes the pre-watcher so the cookie is committed before we leave.
+      await nextTick();
       await router.push(localePath("/verify-email-pending"));
       return;
     }
