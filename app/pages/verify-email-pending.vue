@@ -2,23 +2,27 @@
 definePageMeta({
   // Public on purpose: under the hard verification gate a sign-in attempt
   // creates no session, so the "auth" middleware would bounce this page back
-  // to /login in a loop. The email arrives via the query string instead.
+  // to /login in a loop. The address comes from the ?email query or an explicit
+  // session fetch on mount.
   title: "auth.verifyEmailPending.title",
   description: "auth.verifyEmailPending.description",
   layout: "auth",
 });
 
-const { user, signOut, session } = useAuth();
+const { user, client, signOut } = useAuth();
 const router = useRouter();
 const route = useRoute();
 const localePath = useLocalePath();
 
-// Email comes from the live session (soft-gate arrival) or, when no session
-// exists, the query string set by /login (hard-gate arrival).
+// The address can arrive three ways, in priority order: the ?email query (set
+// by /login), the live reactive session, or the explicit session fetch we run
+// on mount for soft-gate / direct arrivals that carry no query.
+const queryEmail = computed(() =>
+  typeof route.query.email === "string" ? route.query.email : "",
+);
+const sessionEmail = ref("");
 const email = computed(
-  () =>
-    user.value?.email ??
-    (typeof route.query.email === "string" ? route.query.email : ""),
+  () => queryEmail.value || user.value?.email || sessionEmail.value,
 );
 
 const state = ref<"idle" | "sending" | "sent" | "throttled" | "error">("idle");
@@ -61,13 +65,17 @@ async function send() {
 }
 
 onMounted(async () => {
-  // Soft-gate arrivals carry no ?email query and lean on the live session for
-  // the address. `useSession()` hydrates asynchronously, so without this wait
-  // onMounted runs while `user` is still null and send() would fail with a
-  // spurious "Missing email". Block until the session settles (or an email is
-  // already known from the query string).
-  if (!email.value && session.value.isPending) {
-    await until(() => session.value.isPending).toBe(false);
+  // Soft-gate redirects and direct navigation arrive with no ?email query and
+  // lean on the session for the address. The reactive `useSession()` may still
+  // be unhydrated here, so resolve it explicitly instead of racing it — racing
+  // it is what previously left the page stuck on "Missing email".
+  if (!email.value) {
+    const { data } = await client.getSession();
+    sessionEmail.value = data?.user?.email ?? "";
+    if (data?.user?.emailVerified) {
+      void router.replace(localePath("/dashboard"));
+      return;
+    }
   }
 
   // Verified users have no business here — send them home.
@@ -75,6 +83,14 @@ onMounted(async () => {
     void router.replace(localePath("/dashboard"));
     return;
   }
+
+  // No address anywhere (logged out, nothing in the query): we can't verify an
+  // unknown account, so route to login instead of dead-ending on an error.
+  if (!email.value) {
+    void router.replace(localePath("/login"));
+    return;
+  }
+
   // Auto-send once per throttle window; otherwise show the "already sent" state
   // with a manual resend escape hatch. (We send here rather than trusting a
   // `?sent=1` flag from /login — Better Auth does not send on sign-in unless
