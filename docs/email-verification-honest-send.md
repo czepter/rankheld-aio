@@ -11,7 +11,10 @@ with `requireEmailVerification` and a custom SMTP send hook.
 - Often the address is blank in the body ("We sent a link to **.**") because the
   page had no email to show either.
 
-## Root cause (two compounding bugs)
+## Root causes & findings
+
+Two compounding bugs explain the symptom (1, 2); a third item (3) is a hardening
+finding surfaced in code review of the fix.
 
 ### 1. Nothing is actually sent on the sign-in path
 
@@ -58,6 +61,23 @@ Consequence: `client.sendVerificationEmail()` (and Better Auth's own sign-up sen
 **resolve successfully even when SMTP throws**. You can never learn from the client
 whether delivery actually happened. A misconfigured SMTP (wrong host/port/TLS, bad
 creds) fails silently with only a server-side log line.
+
+### 3. (Surfaced in review) the resend `callbackURL` is an open-redirect surface
+
+Once you add a resend endpoint (the fix below), watch the `callbackURL` you forward
+into the verification link. Better Auth redirects to that `callbackURL` after
+verifying, so a caller-supplied, unvalidated value is a phishing pivot: an attacker
+requests a verification email for a victim's address with
+`callbackURL=https://evil.com` (or the protocol-relative `//evil.com`). The email
+genuinely comes from your domain and the link is on your domain, but the
+post-verification redirect lands on the attacker's site.
+
+Better Auth's own `/verify-email` route does wrap the redirect in an `originCheck`
+middleware (`use: [originCheck((ctx) => ctx.query.callbackURL)]`), so a redirect to an
+untrusted origin is blocked *at verify time*. Don't rely on that alone: (a) it's
+verify-time, not send-time — the hostile URL is already embedded in a link you
+emailed, and (b) a single downstream guard is brittle. Validate `callbackURL` to
+same-origin relative paths where you build the link (see `safeCallbackPath` in Step 1).
 
 ## Solution
 
@@ -210,17 +230,7 @@ emailVerification: {
 },
 ```
 
-## Files to change (per project)
-
-| File | Change |
-| --- | --- |
-| `server/api/resend-verification.post.ts` | **New.** Honest, awaited send (Step 1). |
-| `app/pages/verify-email-pending.vue` (or equivalent) | Send via the endpoint; drop the `?sent=1` success branch (Step 2). |
-| `app/pages/login.vue` | Remove `&sent=1` from the redirect (Step 3). |
-| `server/utils/auth.ts` | Add `emailVerification.expiresIn: 60 * 60 * 24` (Step 4). |
-| `server/api/__tests__/resend-verification.test.ts` | **New.** Lock in the guarantees (Step 5). |
-
-## Step 5 — Cover the guarantees with a unit test
+### Step 5 — Cover the guarantees with a unit test
 
 The endpoint has security-relevant behavior worth pinning against regressions: it
 must stay enumeration-safe, surface SMTP failures as `502`, and never embed an
@@ -232,6 +242,16 @@ unvalidated `callbackURL`. Mock `#server/db`, `#server/emails/send`,
 - unverified email → `sendEmail` called once with the expected link;
 - `callbackURL` of `https://evil.com` / `//evil.com` → link falls back to `/`;
 - `sendEmail` rejects → handler throws `502`.
+
+## Files to change (per project)
+
+| File | Change |
+| --- | --- |
+| `server/api/resend-verification.post.ts` | **New.** Honest, awaited send (Step 1). |
+| `app/pages/verify-email-pending.vue` (or equivalent) | Send via the endpoint; drop the `?sent=1` success branch (Step 2). |
+| `app/pages/login.vue` | Remove `&sent=1` from the redirect (Step 3). |
+| `server/utils/auth.ts` | Add `emailVerification.expiresIn: 60 * 60 * 24` (Step 4). |
+| `server/api/__tests__/resend-verification.test.ts` | **New.** Lock in the guarantees (Step 5). |
 
 ## Verify the fix
 
