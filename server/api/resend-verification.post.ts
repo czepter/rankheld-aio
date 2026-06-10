@@ -1,0 +1,99 @@
+// Honest verification-email resend.
+//
+// Better Auth runs its `sendVerificationEmail` hook through
+// `runInBackgroundOrAwait`, which awaits the promise but *swallows* any
+// rejection (it logs and resolves). As a result `client.sendVerificationEmail`
+// — and Better Auth's own sign-in/sign-up sends — always report success even
+// when SMTP delivery fails. That is why the pending page could claim a mail was
+// sent while nothing arrived.
+//
+// This route mints the exact verification token Better Auth's `/verify-email`
+// endpoint expects, then calls the EmailService directly and *awaits* it, so a
+// real SMTP failure surfaces to the caller instead of being hidden.
+
+import { createEmailVerificationToken } from "better-auth/api";
+import { eq } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { user as userTable } from "#server/db/schema.postgres";
+import { sendEmail } from "#server/emails/send";
+
+const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+const VERIFY_EMAIL_EXPIRES_IN_HOURS = 24;
+
+type ResendBody = { email?: string; callbackURL?: string };
+
+export default defineEventHandler(async (event) => {
+  const body = ((await readBody(event).catch(() => ({}))) as ResendBody) ?? {};
+  const email =
+    typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!email) {
+    throw createError({ statusCode: 400, statusMessage: "Missing email" });
+  }
+
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: "Auth secret not configured",
+    });
+  }
+
+  const rows = await db
+    .select({
+      name: userTable.name,
+      email: userTable.email,
+      emailVerified: userTable.emailVerified,
+      locale: userTable.locale,
+    })
+    .from(userTable)
+    .where(eq(userTable.email, email))
+    .limit(1);
+  const account = rows[0];
+
+  // Enumeration-safe: report success without sending when there is nothing to
+  // send. Only a real, still-unverified account triggers an actual delivery —
+  // and that delivery's failure is the one we deliberately surface below.
+  if (!account || account.emailVerified) {
+    return { ok: true };
+  }
+
+  const expiresIn = VERIFY_EMAIL_EXPIRES_IN_HOURS * 60 * 60;
+  const token = await createEmailVerificationToken(
+    secret,
+    account.email,
+    undefined,
+    expiresIn,
+  );
+  const callbackURL =
+    typeof body.callbackURL === "string" && body.callbackURL
+      ? body.callbackURL
+      : "/";
+  const link = `${baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(
+    callbackURL,
+  )}`;
+
+  try {
+    await sendEmail({
+      template: "VerifyEmail",
+      to: account.email,
+      locale: account.locale ?? "en",
+      props: {
+        name: account.name,
+        link,
+        expiresInHours: VERIFY_EMAIL_EXPIRES_IN_HOURS,
+      },
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Unknown email delivery error";
+    console.error("[resend-verification] SMTP delivery failed:", error);
+    throw createError({
+      statusCode: 502,
+      statusMessage: "Email delivery failed",
+      message,
+    });
+  }
+
+  return { ok: true };
+});
