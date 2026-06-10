@@ -8,7 +8,7 @@ definePageMeta({
   layout: "auth",
 });
 
-const { user, client, signOut } = useAuth();
+const { user, client, signOut, session } = useAuth();
 const router = useRouter();
 const route = useRoute();
 const localePath = useLocalePath();
@@ -55,7 +55,16 @@ async function send() {
   state.value = "sent";
 }
 
-onMounted(() => {
+onMounted(async () => {
+  // Soft-gate arrivals carry no ?email query and lean on the live session for
+  // the address. `useSession()` hydrates asynchronously, so without this wait
+  // onMounted runs while `user` is still null and send() would fail with a
+  // spurious "Missing email". Block until the session settles (or an email is
+  // already known from the query string).
+  if (!email.value && session.value.isPending) {
+    await until(() => session.value.isPending).toBe(false);
+  }
+
   // Verified users have no business here — send them home.
   if (user.value?.emailVerified) {
     void router.replace(localePath("/dashboard"));
