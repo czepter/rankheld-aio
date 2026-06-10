@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="de" class="h-full">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>rankheld · Organischer Erfolg (Prototyp)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ['"Hanken Grotesk"','ui-sans-serif','system-ui','sans-serif'], mono: ['"JetBrains Mono"','ui-monospace','monospace'] },
+    colors: {
+      bg:'hsl(40 16% 97%)', card:'hsl(0 0% 100%)', border:'hsl(40 8% 89%)', muted:'hsl(40 6% 45%)', ink:'hsl(220 14% 12%)',
+      brand:{ DEFAULT:'hsl(174 72% 28%)', soft:'hsl(174 50% 94%)', ink:'hsl(174 80% 18%)' },
+      gsc:{ DEFAULT:'hsl(28 90% 52%)', soft:'hsl(28 90% 95%)' },
+      up:'hsl(150 60% 34%)', down:'hsl(2 72% 52%)',
+    },
+    boxShadow:{ card:'0 1px 2px hsl(40 10% 10% / 0.04), 0 1px 1px hsl(40 10% 10% / 0.03)', pop:'0 12px 40px -8px hsl(40 10% 10% / 0.18)' },
+  } } };
+</script>
+<style>
+  html,body{ background:hsl(40 16% 97%); }
+  ::-webkit-scrollbar{ width:10px;height:10px; } ::-webkit-scrollbar-thumb{ background:hsl(40 8% 80%);border-radius:99px;border:2px solid hsl(40 16% 97%); }
+  .tnum{ font-variant-numeric:tabular-nums; }
+  [data-view]{ display:none; } [data-view].active{ display:block; animation:fade .22s ease both; }
+  @keyframes fade{ from{opacity:0;transform:translateY(4px);} to{opacity:1;transform:none;} }
+  .sheet-wrap{ visibility:hidden; } .sheet-wrap.open{ visibility:visible; }
+  .sheet-wrap.open .sheet-scrim{ opacity:1; } .sheet-wrap.open .sheet-panel{ transform:none; }
+  .sheet-scrim{ opacity:0;transition:opacity .25s ease; } .sheet-panel{ transform:translateX(100%);transition:transform .3s cubic-bezier(.32,.72,0,1); }
+  .row-hover:hover{ background:hsl(174 50% 97%); }
+  .seg[data-on="true"]{ background:#fff;box-shadow:0 1px 2px rgb(0 0 0/.06);color:hsl(174 80% 18%); }
+  .navitem{ display:flex;align-items:center;gap:.6rem;border-radius:.5rem;padding:.5rem .7rem;color:hsl(40 6% 38%);cursor:pointer;font-weight:500; }
+  .navitem:hover{ background:hsl(40 16% 96%);color:hsl(220 14% 12%); }
+  .navitem.active{ background:hsl(174 50% 94%);color:hsl(174 80% 18%);font-weight:600; }
+  .tab{ padding:.55rem .85rem;margin-bottom:-1px;border-bottom:2px solid transparent;color:hsl(40 6% 45%);font-weight:500;cursor:pointer; }
+  .tab:hover{ color:hsl(220 14% 12%); }
+  .tab-on{ color:hsl(174 80% 18%);border-bottom-color:hsl(174 72% 28%);font-weight:700; }
+</style>
+</head>
+<body class="h-full font-sans text-ink antialiased">
+<div class="grid h-full" style="grid-template-columns:248px 1fr;grid-template-rows:56px 1fr;grid-template-areas:'sidebar topbar' 'sidebar main';">
+
+  <!-- TOPBAR -->
+  <header style="grid-area:topbar" class="flex items-center justify-between border-b border-border bg-card/80 px-5 backdrop-blur">
+    <div class="flex items-center gap-2 text-sm text-muted">
+      <span class="cursor-pointer hover:text-ink" onclick="go('rankings')">acme.de</span><span>/</span>
+      <span class="font-medium text-ink" id="crumbLeaf">Performance · Übersicht</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <button onclick="go('admin')" class="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-bg hover:text-ink">Admin-Konsole</button>
+      <div class="h-5 w-px bg-border"></div>
+      <div class="flex items-center gap-2"><div class="grid h-7 w-7 place-items-center rounded-full bg-brand text-[11px] font-bold text-white">CZ</div><span class="text-sm font-medium">acme.de</span></div>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside style="grid-area:sidebar" class="flex flex-col border-r border-border bg-card">
+    <div class="flex items-center gap-2.5 px-5 py-4">
+      <div class="grid h-8 w-8 place-items-center rounded-lg bg-brand font-extrabold text-white">r</div>
+      <div class="leading-tight"><div class="text-sm font-bold tracking-tight">rankheld</div><div class="text-[11px] text-muted">SEO Intelligence</div></div>
+    </div>
+    <div class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted/70">Projekt · acme.de</div>
+    <nav class="flex flex-col gap-0.5 px-2.5 text-sm" id="projNav">
+      <a class="navitem active" data-nav="perf" onclick="go('overview')">📊 Performance</a>
+      <a class="navitem" data-nav="queries" onclick="go('queries')">🔎 Suchanfragen</a>
+      <a class="navitem" data-nav="groups">🗂 Gruppen</a>
+      <a class="navitem" data-nav="pages" onclick="openPage()">📄 Seiten</a>
+      <a class="navitem" data-nav="cwv">🩺 Core Web Vitals</a>
+      <a class="navitem" data-nav="settings">⚙️ Einstellungen</a>
+    </nav>
+    <div class="mt-auto px-4 py-4 text-[11px] leading-relaxed text-muted/70">Prototyp · Mock-Daten<br/>Rankings als Performance-Tab</div>
+  </aside>
+
+  <!-- MAIN -->
+  <main style="grid-area:main" class="overflow-y-auto">
+
+    <!-- ===================== PERFORMANCE · ÜBERSICHT (adapted) ===================== -->
+    <section data-view="overview" class="active">
+      <div class="mx-auto max-w-[1180px] px-7 pt-7">
+        <h1 class="text-[26px] font-extrabold tracking-tight">Performance</h1>
+        <p class="mt-1 text-sm text-muted">acme.de · organische Leistung</p>
+        <div class="mt-5 flex items-center gap-1 border-b border-border text-sm">
+          <button class="tab tab-on">Übersicht</button>
+          <button class="tab" onclick="go('queries')">Suchanfragen</button>
+          <button class="tab" onclick="toast('Prototyp: Übersicht + Rankings')">Gruppen</button>
+          <button class="tab" onclick="openPage()">Seiten</button>
+          <button class="tab" onclick="toast('Prototyp: Übersicht + Rankings')">Länder</button>
+          <button class="tab" onclick="go('rankings')">Rankings</button>
+        </div>
+      </div>
+      <div class="mx-auto max-w-[1180px] px-7 py-6">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold tracking-tight">Übersicht</h2>
+          <button class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted hover:text-ink">Letzte 90 Tage ▾</button>
+        </div>
+
+        <!-- GSC + Sichtbarkeit metrics together -->
+        <div class="mt-4 grid grid-cols-5 gap-3.5" id="ovMetrics"></div>
+
+        <!-- trend: GSC clicks (bars) + Sichtbarkeit (line) -->
+        <div class="mt-5 rounded-xl border border-border bg-card p-5 shadow-card">
+          <div class="flex items-center justify-between">
+            <div><h3 class="text-sm font-bold">Organische Entwicklung</h3><p class="text-xs text-muted">GSC-Klicks (Balken) × Sichtbarkeitsindex (Linie) · Marker = SEO-Maßnahmen</p></div>
+            <div class="flex items-center gap-3 text-xs text-muted">
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-3 rounded-sm bg-gsc"></span>Klicks</span>
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-brand"></span>Sichtbarkeit</span>
+            </div>
+          </div>
+          <div id="ovTrend" class="mt-3"></div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-3 gap-4">
+          <!-- rank distribution -->
+          <div class="rounded-xl border border-border bg-card p-5 shadow-card">
+            <h3 class="text-sm font-bold">Rang-Verteilung</h3>
+            <p class="text-xs text-muted">verfolgte Keywords</p>
+            <div id="ovDist" class="mt-4"></div>
+          </div>
+          <!-- movers -->
+          <div class="col-span-2 rounded-xl border border-border bg-card p-5 shadow-card">
+            <div class="flex items-center justify-between"><h3 class="text-sm font-bold">Ranking-Bewegungen</h3><button onclick="go('rankings')" class="text-xs font-medium text-brand hover:underline">Alle Rankings →</button></div>
+            <p class="text-xs text-muted">größte Veränderungen · letzte 7 Tage</p>
+            <div class="mt-3 grid grid-cols-2 gap-5">
+              <div><div class="mb-2 text-xs font-semibold text-up">▲ Gewinner</div><div class="space-y-1.5" id="ovWinners"></div></div>
+              <div><div class="mb-2 text-xs font-semibold text-down">▼ Verlierer</div><div class="space-y-1.5" id="ovLosers"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- top GSC queries (existing-style) -->
+        <div class="mt-4 rounded-xl border border-border bg-card p-5 shadow-card">
+          <div class="flex items-center justify-between"><h3 class="text-sm font-bold">Top-Suchanfragen <span class="font-normal text-muted">(GSC)</span></h3><button onclick="go('queries')" class="text-xs font-medium text-brand hover:underline">Alle →</button></div>
+          <div class="mt-3 overflow-hidden rounded-lg border border-border">
+            <table class="w-full text-sm"><thead><tr class="border-b border-border bg-bg/60 text-left text-[11px] uppercase tracking-wider text-muted"><th class="px-3 py-2.5 font-semibold">Anfrage</th><th class="px-3 py-2.5 text-right font-semibold">Klicks</th><th class="px-3 py-2.5 text-right font-semibold">GSC Ø-Pos</th><th class="px-3 py-2.5 text-right font-semibold">SERP-Rang</th></tr></thead><tbody id="ovQueries"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== PERFORMANCE · RANKINGS TAB ===================== -->
+    <section data-view="rankings">
+      <div class="mx-auto max-w-[1180px] px-7 pt-7">
+        <h1 class="text-[26px] font-extrabold tracking-tight">Performance</h1>
+        <p class="mt-1 text-sm text-muted">acme.de · organische Leistung</p>
+        <!-- Performance tab bar -->
+        <div class="mt-5 flex items-center gap-1 border-b border-border text-sm">
+          <button class="tab" onclick="go('overview')">Übersicht</button>
+          <button class="tab" onclick="go('queries')">Suchanfragen</button>
+          <button class="tab" onclick="toast('Prototyp: Übersicht + Rankings')">Gruppen</button>
+          <button class="tab" onclick="openPage()">Seiten</button>
+          <button class="tab" onclick="toast('Prototyp: Übersicht + Rankings')">Länder</button>
+          <button class="tab tab-on">Rankings</button>
+        </div>
+      </div>
+      <div class="mx-auto max-w-[1180px] px-7 py-6">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">SERP-Rankings</h2>
+            <p class="mt-0.5 text-sm text-muted">Exakte Tagesposition deiner verfolgten Keywords über DataForSEO — was GSC nicht zeigt. Klicks &amp; Erfolg im Keyword-Detail.</p>
+          </div>
+          <button onclick="openSheet()" class="flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-white shadow-card hover:bg-brand-ink"><span class="text-base leading-none">＋</span> Keyword verfolgen</button>
+        </div>
+
+        <div class="mt-5 grid grid-cols-4 gap-3.5" id="metricRow"></div>
+
+        <div class="mt-6 flex items-center justify-between gap-3">
+          <div class="relative w-72">
+            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">⌕</span>
+            <input id="kwSearch" oninput="renderTable()" placeholder="Keywords durchsuchen…" class="w-full rounded-lg border border-border bg-card py-2 pl-9 pr-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="flex rounded-lg border border-border bg-bg p-0.5 text-xs font-medium text-muted">
+              <button class="seg rounded-md px-3 py-1.5" data-dev="all" data-on="true" onclick="setDevice('all')">Alle</button>
+              <button class="seg rounded-md px-3 py-1.5" data-dev="desktop" data-on="false" onclick="setDevice('desktop')">Desktop</button>
+              <button class="seg rounded-md px-3 py-1.5" data-dev="mobile" data-on="false" onclick="setDevice('mobile')">Mobil</button>
+            </div>
+            <button class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted hover:text-ink">Letzte 90 Tage ▾</button>
+          </div>
+        </div>
+
+        <div class="mt-3.5 overflow-hidden rounded-xl border border-border bg-card shadow-card">
+          <table class="w-full text-sm">
+            <thead><tr class="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted">
+              <th class="px-4 py-3 font-semibold">Keyword</th><th class="px-3 py-3 font-semibold">Zielseite</th>
+              <th class="px-3 py-3 text-right font-semibold">SERP-Rang</th><th class="px-3 py-3 text-right font-semibold">Δ 7T</th>
+              <th class="px-3 py-3 font-semibold">Rang-Verlauf</th><th class="px-3 py-3 font-semibold">SERP-Features</th>
+              <th class="px-3 py-3 font-semibold">Zyklus</th><th class="px-3 py-3 font-semibold">Status</th><th class="px-3 py-3"></th>
+            </tr></thead>
+            <tbody id="kwBody"></tbody>
+          </table>
+        </div>
+        <p class="mt-3 text-xs text-muted">Ein geteilter Fetch je Begriff·Standort·Sprache·Gerät — projektübergreifend dedupliziert. SERP-Rang = eigene Domain. → Keyword öffnen für Klicks &amp; Maßnahmen-Erfolg.</p>
+      </div>
+    </section>
+
+    <!-- ===================== KEYWORD = FUSED SUCCESS UNIT ===================== -->
+    <section data-view="detail">
+      <div class="mx-auto max-w-[1180px] px-7 py-7">
+        <button onclick="go('rankings')" class="mb-4 text-sm text-muted hover:text-ink">← Zurück</button>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h1 class="text-[26px] font-extrabold tracking-tight" id="dTerm">—</h1>
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span class="rounded-md bg-bg px-2 py-1 font-medium text-muted" id="dLoc"></span>
+              <span class="rounded-md bg-bg px-2 py-1 font-medium text-muted" id="dLang"></span>
+              <span class="rounded-md bg-bg px-2 py-1 font-medium text-muted" id="dDev"></span>
+              <span class="rounded-md bg-bg px-2 py-1 font-medium text-muted" id="dPage"></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted hover:text-ink">7T</button>
+            <button class="rounded-lg border border-brand bg-brand-soft px-3 py-2 text-xs font-semibold text-brand-ink">90T</button>
+            <button class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted hover:text-ink">1J</button>
+          </div>
+        </div>
+
+        <div class="mt-5 grid grid-cols-4 gap-3.5" id="dMetricRow"></div>
+
+        <!-- FUSED success chart: rank line + GSC clicks bars + action markers -->
+        <div class="mt-5 rounded-xl border border-border bg-card p-5 shadow-card">
+          <div class="flex items-center justify-between">
+            <div><h3 class="text-sm font-bold">Erfolgsverlauf · Rang trifft Traffic</h3>
+              <p class="text-xs text-muted">SERP-Position (Linie, invertiert) × GSC-Klicks (Balken) auf einer Zeitachse · vertikale Marker = SEO-Maßnahmen</p></div>
+            <div class="flex items-center gap-3 text-xs text-muted">
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-brand"></span>SERP-Rang</span>
+              <span class="flex items-center gap-1.5"><span class="h-2.5 w-3 rounded-sm bg-gsc"></span>GSC-Klicks</span>
+              <span class="flex items-center gap-1.5"><span class="h-3 w-0.5 bg-ink"></span>Maßnahme</span>
+            </div>
+          </div>
+          <div id="fusedChart" class="mt-3"></div>
+          <div class="mt-2 flex flex-wrap gap-2" id="annoChips"></div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-3 gap-4">
+          <!-- reality check: GSC avg pos vs SERP abs -->
+          <div class="rounded-xl border border-border bg-card p-5 shadow-card">
+            <h3 class="text-sm font-bold">Realitäts-Check</h3>
+            <p class="text-xs text-muted">GSC-Durchschnitt vs. exakter SERP-Rang</p>
+            <div class="mt-4 space-y-3">
+              <div><div class="flex justify-between text-xs"><span class="text-gsc">GSC Ø-Position</span><span class="font-mono font-semibold tnum" id="cmpGsc">4,8</span></div><div class="mt-1 h-2 rounded-full bg-gsc-soft"><div class="h-full rounded-full bg-gsc" style="width:52%"></div></div></div>
+              <div><div class="flex justify-between text-xs"><span class="text-brand">SERP-Rang (exakt)</span><span class="font-mono font-semibold tnum" id="cmpSerp">3</span></div><div class="mt-1 h-2 rounded-full bg-brand-soft"><div class="h-full rounded-full bg-brand" style="width:70%"></div></div></div>
+            </div>
+            <p class="mt-3 rounded-lg bg-bg p-2.5 text-[11px] leading-relaxed text-muted">GSC mittelt über Geräte/Standorte/Zeit. Der SERP-Fetch zeigt die echte Tagesposition — erklärt Traffic-Sprünge.</p>
+          </div>
+          <!-- competitor SERP -->
+          <div class="col-span-2 rounded-xl border border-border bg-card p-5 shadow-card">
+            <h3 class="text-sm font-bold">Aktuelle SERP · Top 10 <span class="font-normal text-muted">(globaler Roh-Snapshot)</span></h3>
+            <div class="mt-3 space-y-1.5" id="serpList"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-xl border border-border bg-card p-5 shadow-card">
+          <h3 class="text-sm font-bold">SERP-Features</h3>
+          <div class="mt-3 flex flex-wrap gap-2" id="featBadges"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SPOKE 1: SUCHANFRAGEN (GSC firehose + track CTA + inline rank) ===================== -->
+    <section data-view="queries">
+      <div class="mx-auto max-w-[1180px] px-7 py-7">
+        <h1 class="text-[26px] font-extrabold tracking-tight">Suchanfragen</h1>
+        <p class="mt-1 text-sm text-muted">Alles, wofür Google dich zeigt (GSC). Verfolgte Begriffe zeigen den exakten SERP-Rang — den Rest mit einem Klick aufnehmen.</p>
+        <div class="mt-3 inline-flex items-center gap-2 rounded-lg bg-gsc-soft px-3 py-2 text-xs font-medium text-gsc">ℹ︎ GSC-Datenquelle · automatisch befüllt, kostenlos</div>
+        <div class="mt-5 overflow-hidden rounded-xl border border-border bg-card shadow-card">
+          <table class="w-full text-sm">
+            <thead><tr class="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted">
+              <th class="px-4 py-3 font-semibold">Suchanfrage</th><th class="px-3 py-3 text-right font-semibold">Klicks</th>
+              <th class="px-3 py-3 text-right font-semibold">Impr.</th><th class="px-3 py-3 text-right font-semibold">GSC Ø-Pos</th>
+              <th class="px-3 py-3 text-right font-semibold">SERP-Rang</th><th class="px-3 py-3 text-right font-semibold">SERP-Tracking</th>
+            </tr></thead>
+            <tbody id="qBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SPOKE 2: SEITE = AKTION → ERGEBNIS ===================== -->
+    <section data-view="page">
+      <div class="mx-auto max-w-[1180px] px-7 py-7">
+        <button onclick="go('rankings')" class="mb-4 text-sm text-muted hover:text-ink">← Zurück</button>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2"><h1 class="text-[24px] font-extrabold tracking-tight">/preise</h1><span class="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">CWV gut</span></div>
+            <p class="mt-1 text-sm text-muted">Preisübersicht · acme.de/preise — Maßnahmen und ihr organischer Effekt</p>
+          </div>
+        </div>
+
+        <div class="mt-5 grid grid-cols-4 gap-3.5" id="pgMetricRow"></div>
+
+        <div class="mt-5 grid grid-cols-3 gap-4">
+          <div class="col-span-2 rounded-xl border border-border bg-card p-5 shadow-card">
+            <div class="flex items-center justify-between"><div><h3 class="text-sm font-bold">Seiten-Traffic & beste Rang-Position</h3><p class="text-xs text-muted">GSC-Klicks (Balken) × beste SERP-Position dieser Seite (Linie)</p></div></div>
+            <div id="pgChart" class="mt-3"></div>
+            <div class="mt-2 flex flex-wrap gap-2" id="pgAnnoChips"></div>
+          </div>
+          <div class="rounded-xl border border-border bg-card p-5 shadow-card">
+            <h3 class="text-sm font-bold">SEO-Maßnahmen</h3>
+            <p class="text-xs text-muted">Protokoll (performance_annotations)</p>
+            <ol class="mt-3 space-y-3" id="pgTimeline"></ol>
+            <button class="mt-3 w-full rounded-lg border border-dashed border-border py-2 text-xs font-medium text-muted hover:text-ink">＋ Maßnahme protokollieren</button>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-xl border border-border bg-card p-5 shadow-card">
+          <h3 class="text-sm font-bold">Keywords, für die diese Seite rankt <span class="font-normal text-muted">(aus SERP-Ergebnissen, domain = acme.de)</span></h3>
+          <div class="mt-3 overflow-hidden rounded-lg border border-border">
+            <table class="w-full text-sm">
+              <thead><tr class="border-b border-border bg-bg/60 text-left text-[11px] uppercase tracking-wider text-muted">
+                <th class="px-3 py-2.5 font-semibold">Keyword</th><th class="px-3 py-2.5 text-right font-semibold">SERP-Rang</th>
+                <th class="px-3 py-2.5 text-right font-semibold">Δ seit Maßnahme</th><th class="px-3 py-2.5 font-semibold">Verlauf</th>
+                <th class="px-3 py-2.5 text-right font-semibold">GSC-Klicks</th><th class="px-3 py-2.5"></th>
+              </tr></thead>
+              <tbody id="pgKwRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ADMIN ===================== -->
+    <section data-view="admin">
+      <div class="mx-auto max-w-[1180px] px-7 py-7">
+        <button onclick="go('rankings')" class="mb-4 text-sm text-muted hover:text-ink">← Zurück zur App</button>
+        <h1 class="text-[26px] font-extrabold tracking-tight">DataForSEO · Konsole</h1>
+        <p class="mt-1 text-sm text-muted">Kosten, Kontingent, Fetch-Zustandsmaschine & API-Protokoll</p>
+        <div class="mt-6 grid grid-cols-4 gap-3.5" id="adminMetricRow"></div>
+        <div class="mt-5 grid grid-cols-3 gap-4">
+          <div class="rounded-xl border border-border bg-card p-5 shadow-card">
+            <h3 class="text-sm font-bold">Kontingent</h3><p class="text-xs text-muted">appendix/user_data</p>
+            <div class="mt-4 flex items-end justify-between"><div><div class="font-mono text-3xl font-bold tnum text-brand">412,80 $</div><div class="text-xs text-muted">Guthaben</div></div><div class="text-right text-xs text-muted">heute<br/><span class="font-mono font-semibold text-ink">−6,12 $</span></div></div>
+            <div class="mt-4 h-2 overflow-hidden rounded-full bg-bg"><div class="h-full rounded-full bg-brand" style="width:71%"></div></div>
+            <div class="mt-1.5 flex justify-between text-[11px] text-muted"><span>Tagesbudget</span><span>1.420 / 2.000 Tasks</span></div>
+          </div>
+          <div class="col-span-2 rounded-xl border border-border bg-card p-5 shadow-card"><h3 class="text-sm font-bold">Tägliche Kosten · 30 Tage</h3><div id="spendChart" class="mt-3"></div></div>
+        </div>
+        <div class="mt-4 rounded-xl border border-border bg-card p-5 shadow-card">
+          <div class="flex items-center justify-between"><h3 class="text-sm font-bold">Fetch-Zustandsmaschine · heute</h3><div class="flex gap-1.5 text-xs" id="fetchFilter"></div></div>
+          <div class="mt-3 grid grid-cols-5 gap-2.5" id="fetchCounts"></div>
+          <div class="mt-4 overflow-hidden rounded-lg border border-border"><table class="w-full text-sm">
+            <thead><tr class="border-b border-border bg-bg/60 text-left text-[11px] uppercase tracking-wider text-muted">
+              <th class="px-3 py-2.5 font-semibold">Task-ID</th><th class="px-3 py-2.5 font-semibold">Keyword</th><th class="px-3 py-2.5 font-semibold">Gerät</th><th class="px-3 py-2.5 font-semibold">Status</th><th class="px-3 py-2.5 font-semibold">Fehler</th><th class="px-3 py-2.5 text-right font-semibold">Aktion</th></tr></thead>
+            <tbody id="fetchRows"></tbody></table></div>
+        </div>
+        <div class="mt-4 rounded-xl border border-border bg-card p-5 shadow-card">
+          <h3 class="text-sm font-bold">API-Protokoll <span class="font-normal text-muted">(d4s_api_call_logs)</span></h3>
+          <div class="mt-3 overflow-hidden rounded-lg border border-border"><table class="w-full text-sm">
+            <thead><tr class="border-b border-border bg-bg/60 text-left text-[11px] uppercase tracking-wider text-muted"><th class="px-3 py-2.5 font-semibold">Zeit</th><th class="px-3 py-2.5 font-semibold">Endpoint</th><th class="px-3 py-2.5 font-semibold">Status</th><th class="px-3 py-2.5 text-right font-semibold">Kosten</th><th class="px-3 py-2.5 text-right font-semibold">Dauer</th></tr></thead>
+            <tbody id="logRows"></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ADD-KEYWORD SHEET -->
+<div class="sheet-wrap fixed inset-0 z-50" id="sheet">
+  <div class="sheet-scrim absolute inset-0 bg-black/30" onclick="closeSheet()"></div>
+  <div class="sheet-panel absolute right-0 top-0 flex h-full w-[440px] flex-col bg-card shadow-pop">
+    <div class="flex items-start justify-between border-b border-border px-6 py-5"><div><h2 class="text-lg font-bold" id="sheetTitle">Keyword verfolgen</h2><p class="mt-0.5 text-xs text-muted">Verbindet mit geteiltem Keyword-Speicher — kein Doppel-Tracking.</p></div><button onclick="closeSheet()" class="rounded-md p-1 text-muted hover:bg-bg">✕</button></div>
+    <div class="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+      <div><label class="text-xs font-semibold text-ink">Suchbegriff</label><input id="fTerm" value="seo software" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" /><p id="dupHint" class="mt-1.5 hidden text-xs text-up">✓ Bereits global getrackt (von 3 Projekten) — wird geteilt, kein neuer Fetch.</p></div>
+      <div><label class="text-xs font-semibold text-ink">Zielseite <span class="font-normal text-muted">(optional)</span></label><select class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>/preise</option><option>/features</option><option>— keine —</option></select><p class="mt-1 text-[11px] text-muted">Verknüpft Rang-Erfolg mit der optimierten Seite.</p></div>
+      <div><label class="text-xs font-semibold text-ink">Standort</label><select id="fLoc" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option><option>United States</option><option>München, Bayern, DE</option></select><p class="mt-1 text-[11px] text-muted">aus serp_locations · DataForSEO-Referenz (~1.000+)</p></div>
+      <div><label class="text-xs font-semibold text-ink">Sprache</label><select id="fLang" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Deutsch</option><option>English</option><option>Français</option></select></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-xs font-semibold text-ink">Gerät</label><select id="fDev" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option value="desktop">Desktop</option><option value="mobile">Mobil</option><option value="both">Beide</option></select></div>
+        <div><label class="text-xs font-semibold text-ink">Tracking-Zyklus</label><select id="fCycle" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option></select></div>
+      </div>
+      <div class="rounded-lg border border-border bg-bg/60 p-3 text-xs text-muted"><div class="font-semibold text-ink">Kostenschätzung</div><div class="mt-1 flex justify-between"><span>1 Keyword × <span id="estDev">Desktop</span> · wöchentlich</span><span class="font-mono text-ink">~0,006 $ / Fetch</span></div></div>
+    </div>
+    <div class="flex gap-2 border-t border-border px-6 py-4"><button onclick="closeSheet()" class="flex-1 rounded-lg border border-border bg-card py-2 text-sm font-medium text-muted hover:text-ink">Abbrechen</button><button onclick="submitKw()" class="flex-1 rounded-lg bg-brand py-2 text-sm font-semibold text-white hover:bg-brand-ink">Tracking starten</button></div>
+  </div>
+</div>
+<div id="toast" class="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 translate-y-3 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-white opacity-0 shadow-pop transition-all"></div>
+
+<script>
+// ---------- mock data ----------
+const KW = [
+  { id:'kq1', term:'seo tools', loc:'Deutschland', langShort:'de', lang:'Deutsch', dev:'both', page:'/preise', pos:3, prev:5, cycle:'Täglich', status:'aktiv', clicks:1240, clicksPrev:880, gscPos:4.8,
+    rank:[12,11,9,9,8,7,7,6,5,5,4,3], gscClicks:[300,320,360,360,520,560,620,700,820,900,1080,1240], top3:true,
+    annos:[{i:4,t:'Content erweitert'},{i:8,t:'Interne Links'}],
+    serp:[['ahrefs.com',1],['sistrix.com',2],['acme.de',3],['semrush.com',4],['moz.com',5],['xovi.de',6],['seobility.net',7],['ryte.com',8],['searchmetrics.com',9],['ubersuggest.de',10]],
+    feats:{snippet:true,paa:true,knowledge:false,localpack:false,images:true} },
+  { id:'kq2', term:'keyword recherche', loc:'Deutschland', langShort:'de', lang:'Deutsch', dev:'desktop', page:'/features', pos:7, prev:6, cycle:'Wöchentlich', status:'aktiv', clicks:410, clicksPrev:450, gscPos:7.9,
+    rank:[9,8,8,7,7,6,6,6,7,7,7,7], gscClicks:[470,460,455,470,450,440,430,425,418,415,412,410], top3:false, annos:[{i:6,t:'Meta-Title'}],
+    serp:[['hubspot.de',1],['ahrefs.com',2],['neilpatel.com',3],['semrush.com',4],['sistrix.com',5],['t3n.de',6],['acme.de',7],['seokratie.de',8],['evergreenmedia.at',9],['onpage.org',10]],
+    feats:{snippet:false,paa:true,knowledge:false,localpack:false,images:false} },
+  { id:'kq3', term:'serp analyse', loc:'Österreich', langShort:'de', lang:'Deutsch', dev:'mobile', page:'/preise', pos:14, prev:19, cycle:'Wöchentlich', status:'aktiv', clicks:90, clicksPrev:40, gscPos:15.2,
+    rank:[28,26,24,22,21,20,19,18,17,16,15,14], gscClicks:[20,24,30,33,38,45,55,62,70,78,84,90], top3:false, annos:[{i:3,t:'Neue Sektion'}],
+    serp:[['ahrefs.com',1],['sistrix.com',2],['semrush.com',3],['ryte.com',4],['xovi.de',5],['acme.de',14],['seobility.net',6],['moz.com',7],['advanced-web-ranking.com',8],['serpwatch.io',9]],
+    feats:{snippet:false,paa:false,knowledge:true,localpack:false,images:false} },
+  { id:'kq4', term:'rank tracker', loc:'Deutschland', langShort:'de', lang:'Deutsch', dev:'desktop', page:'—', pos:null, prev:null, cycle:'Monatlich', status:'aktiv', clicks:0, clicksPrev:0, gscPos:null,
+    rank:[55,60,48,52,null,null,null,null,null,null,null,null], gscClicks:[5,4,8,6,0,0,0,0,0,0,0,0], top3:false, annos:[],
+    serp:[['ahrefs.com',1],['semrush.com',2],['accuranker.com',3],['sistrix.com',4],['serpwatch.io',5],['nightwatch.io',6],['wincher.com',7],['seranking.com',8],['proranktracker.com',9],['advancedwebranking.com',10]],
+    feats:{snippet:false,paa:true,knowledge:false,localpack:false,images:false} },
+  { id:'kq5', term:'local seo münchen', loc:'München, Bayern, DE', langShort:'de', lang:'Deutsch', dev:'mobile', page:'/preise', pos:2, prev:2, cycle:'Täglich', status:'pausiert', clicks:610, clicksPrev:600, gscPos:2.4,
+    rank:[4,3,3,2,2,2,3,2,2,2,2,2], gscClicks:[520,540,560,600,610,600,580,600,610,605,608,610], top3:true, annos:[{i:3,t:'GMB optimiert'}],
+    serp:[['localseo-muenchen.de',1],['acme.de',2],['gelbeseiten.de',3],['11880.com',4],['yelp.de',5],['google.com/maps',6],['meinestadt.de',7],['dasoertliche.de',8],['firmenwissen.de',9],['cylex.de',10]],
+    feats:{snippet:false,paa:false,knowledge:false,localpack:true,images:false} },
+];
+const QUERIES = [
+  ['seo tools',1240,18400,4.8,'kq1'],['local seo münchen',610,4200,2.4,'kq5'],['keyword recherche',410,9800,7.9,'kq2'],
+  ['serp analyse',90,2100,15.2,'kq3'],['seo agentur münchen',320,7600,8.1,null],['backlink aufbau',210,5400,11.3,null],
+  ['seo audit kostenlos',155,6100,9.7,null],['google ranking verbessern',98,3300,14.0,null],
+];
+const FETCHES=[['a3f9…21d','seo tools','desktop','processed','—'],['b7c2…88e','seo tools','mobile','processed','—'],['c1d4…45a','keyword recherche','desktop','received','—'],['d9e6…12b','serp analyse','mobile','submitted','—'],['e2f8…77c','rank tracker','desktop','failed','40501 · task timeout'],['f4a1…03d','local seo münchen','mobile','pending','—']];
+const STATUS_TONE={pending:'bg-bg text-muted',submitted:'bg-amber-100 text-amber-700',received:'bg-sky-100 text-sky-700',processed:'bg-emerald-100 text-emerald-700',failed:'bg-red-100 text-red-700'};
+const STATUS_DE={pending:'wartend',submitted:'gesendet',received:'empfangen',processed:'verarbeitet',failed:'fehler'};
+const LOGS=[['10:32:14','serp/.../task_post','20000',0.006,'420 ms'],['10:32:09','serp/.../task_post','20000',0.006,'388 ms'],['10:30:55','serp/.../task_get/advanced','20000',0.000,'612 ms'],['10:18:02','keywords_data/.../search_volume/task_post','20000',0.075,'540 ms'],['09:55:41','serp/.../task_post','40501',0.000,'30.0 s'],['09:40:18','appendix/user_data','20000',0.000,'120 ms']];
+
+// ---------- chart helpers ----------
+function linePts(vals,w,h,pad,invert,max,min){ const n=vals.length,pts=[]; vals.forEach((v,i)=>{ if(v==null){pts.push(null);return;} const x=pad+(i/(n-1))*(w-2*pad); const t=(v-min)/(max-min||1); const y=invert?pad+t*(h-2*pad):h-pad-t*(h-2*pad); pts.push([x,y]); }); return pts; }
+function pathFrom(pts){ let d='',s=false; pts.forEach(p=>{ if(!p){s=false;return;} d+=(s?' L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1); s=true; }); return d; }
+// fused: bars=clicks (right), line=rank (left,inverted), markers=annos
+function fusedSVG(rank,clicks,annos){
+  const w=1080,h=260,pad=30,padB=34;
+  const rA=rank.filter(v=>v!=null); const rMax=Math.max(...rA,10),rMin=1;
+  const cMax=Math.max(...clicks,1); const n=rank.length, bw=(w-2*pad)/n;
+  const bars=clicks.map((v,i)=>{ const bh=(v/cMax)*(h-pad-padB); return `<rect x="${(pad+i*bw+bw*0.18).toFixed(1)}" y="${(h-padB-bh).toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="hsl(28 90% 52%)" opacity="0.85"/>`; }).join('');
+  const rpts=linePts(rank,w,h-padB+pad,pad,true,rMax,rMin).map(p=>p?[p[0],p[1]]:null);
+  const line=`<path d="${pathFrom(rpts)}" fill="none" stroke="hsl(174 72% 28%)" stroke-width="2.75" stroke-linejoin="round"/>`+rpts.filter(Boolean).map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="hsl(174 72% 28%)"/>`).join('');
+  const yfor=v=>{ const t=(v-rMin)/(rMax-rMin||1); return pad+t*((h-padB+pad)-2*pad); };
+  const grid=[1,3,10].map(v=>`<line x1="${pad}" y1="${yfor(v).toFixed(1)}" x2="${w-pad}" y2="${yfor(v).toFixed(1)}" stroke="hsl(40 8% 91%)"/><text x="4" y="${(yfor(v)+4).toFixed(1)}" font-size="11" fill="hsl(40 6% 55%)" font-family="JetBrains Mono">#${v}</text>`).join('');
+  const marks=annos.map(a=>{ const x=pad+(a.i/(n-1))*(w-2*pad); return `<line x1="${x.toFixed(1)}" y1="${pad-6}" x2="${x.toFixed(1)}" y2="${h-padB}" stroke="hsl(220 14% 12%)" stroke-width="1.25" stroke-dasharray="3 3"/><circle cx="${x.toFixed(1)}" cy="${pad-6}" r="4" fill="hsl(220 14% 12%)"/>`; }).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" class="w-full" style="height:260px">${grid}${bars}${marks}${line}</svg>`;
+}
+function sparkSVG(vals){ const v=vals.filter(x=>x!=null); if(v.length<2) return '<span class="text-xs text-muted">—</span>'; const max=Math.max(...v,10),min=1; const pts=linePts(vals,120,30,3,true,max,min); const last=v.slice(-1)[0],first=v[0]; const col=last<=first?'hsl(150 60% 34%)':'hsl(2 72% 52%)'; return `<svg viewBox="0 0 120 30" style="width:120px;height:30px"><path d="${pathFrom(pts)}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/></svg>`; }
+function miniBars(vals){ const max=Math.max(...vals,1); return `<svg viewBox="0 0 90 28" style="width:90px;height:28px">${vals.map((v,i)=>{const bh=(v/max)*24;return `<rect x="${i*(90/vals.length)+1}" y="${(26-bh).toFixed(1)}" width="${(90/vals.length-2).toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="hsl(28 90% 60%)"/>`;}).join('')}</svg>`; }
+function spendChartSVG(){ const vals=Array.from({length:30},(_,i)=>3+Math.sin(i/3)*1.4+(i>22?i-22:0)*0.6+(i%7===0?2:0)); const max=Math.max(...vals),w=720,h=170,pad=14,bw=(w-2*pad)/vals.length; return `<svg viewBox="0 0 ${w} ${h}" class="w-full" style="height:170px">${vals.map((v,i)=>{const bh=(v/max)*(h-2*pad);return `<rect x="${(pad+i*bw+1).toFixed(1)}" y="${(h-pad-bh).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${i>=23?'hsl(174 72% 28%)':'hsl(174 40% 72%)'}"/>`;}).join('')}</svg>`; }
+
+// ---------- formatters ----------
+const pos=v=>v==null?'—':v; const num=v=>v.toLocaleString('de-DE');
+function delta(p,pr){ if(p==null||pr==null) return {t:'—',c:'text-muted',a:''}; const d=pr-p; if(d===0) return {t:'0',c:'text-muted',a:'•'}; return d>0?{t:'+'+d,c:'text-up',a:'▲'}:{t:''+d,c:'text-down',a:'▼'}; }
+function pctDelta(c,p){ if(!p) return {t:'',c:'text-muted'}; const d=Math.round((c-p)/p*100); return d>=0?{t:'▲ +'+d+'%',c:'text-up'}:{t:'▼ '+d+'%',c:'text-down'}; }
+function metricCard(label,value,sub,tone){ return `<div class="rounded-xl border border-border bg-card p-4 shadow-card"><div class="text-xs font-medium text-muted">${label}</div><div class="mt-1.5 font-mono text-2xl font-bold tnum">${value}</div><div class="mt-0.5 text-xs ${tone||'text-muted'}">${sub}</div></div>`; }
+function badge(t,c){ return `<span class="rounded-md px-2 py-0.5 text-[11px] font-medium ${c}">${t}</span>`; }
+
+// ---------- hub metrics + table ----------
+document.getElementById('metricRow').innerHTML =
+  metricCard('Ø SERP-Rang','5,4','▲ +1,2 vs. Vorwoche','text-up')+
+  metricCard('Top 3','2','von 5 Keywords','text-muted')+
+  metricCard('Top 10','3','60 % Abdeckung','text-muted')+
+  metricCard('Sichtbarkeitsindex','38,6','▲ +4,1','text-up');
+let deviceFilter='all';
+function setDevice(d){ deviceFilter=d; document.querySelectorAll('.seg[data-dev]').forEach(b=>b.dataset.on=(b.dataset.dev===d)); renderTable(); }
+function featDots(f){ const items=[['snippet','FS','Featured Snippet'],['paa','PAA','People also ask'],['knowledge','KP','Knowledge Panel'],['localpack','LP','Local Pack'],['images','IMG','Image Pack']];
+  const on=items.filter(([k])=>f[k]); if(!on.length) return '<span class="text-xs text-muted">—</span>';
+  return on.map(([,ab,title])=>`<span title="${title}" class="rounded bg-brand-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-brand-ink">${ab}</span>`).join(' '); }
+function renderTable(){ const q=(document.getElementById('kwSearch').value||'').toLowerCase();
+  const rows=KW.filter(k=>k.term.includes(q)&&(deviceFilter==='all'||k.dev===deviceFilter||k.dev==='both')).map(k=>{
+    const D=delta(k.pos,k.prev);
+    const dv=k.dev==='both'?'🖥📱':(k.dev==='desktop'?'🖥':'📱');
+    const st=k.status==='aktiv'?badge('aktiv','bg-emerald-100 text-emerald-700'):badge('pausiert','bg-bg text-muted');
+    return `<tr class="row-hover cursor-pointer border-b border-border/70 last:border-0" onclick="openDetail('${k.id}')">
+      <td class="px-4 py-3 font-semibold">${k.term}<div class="text-[11px] font-normal text-muted">${k.loc} · ${k.langShort} · ${dv}</div></td>
+      <td class="px-3 py-3 text-muted">${k.page}</td>
+      <td class="px-3 py-3 text-right font-mono text-base font-semibold tnum">${pos(k.pos)}</td>
+      <td class="px-3 py-3 text-right font-mono ${D.c} tnum">${D.a} ${D.t}</td>
+      <td class="px-3 py-3">${sparkSVG(k.rank)}</td>
+      <td class="px-3 py-3">${featDots(k.feats)}</td>
+      <td class="px-3 py-3 text-muted">${k.cycle}</td>
+      <td class="px-3 py-3">${st}</td>
+      <td class="px-3 py-3 text-right text-muted" onclick="event.stopPropagation();toast('Verwalten: Zyklus · Gerät · pausieren')">⋯</td></tr>`; }).join('');
+  document.getElementById('kwBody').innerHTML=rows||`<tr><td colspan="9" class="px-4 py-10 text-center text-muted">Keine Keywords gefunden.</td></tr>`; }
+renderTable();
+
+// ---------- keyword detail (fused) ----------
+function featChip(on,l){ return `<span class="rounded-lg border px-3 py-1.5 text-xs font-medium ${on?'border-brand bg-brand-soft text-brand-ink':'border-border bg-bg text-muted line-through opacity-60'}">${l}</span>`; }
+function openDetail(id){ const k=KW.find(x=>x.id===id); if(!k) return;
+  document.getElementById('dTerm').textContent=k.term;
+  document.getElementById('dLoc').textContent='📍 '+k.loc;
+  document.getElementById('dLang').textContent='🌐 '+k.lang;
+  document.getElementById('dDev').textContent='🖥 '+(k.dev==='both'?'Desktop + Mobil':k.dev==='desktop'?'Desktop':'Mobil');
+  document.getElementById('dPage').textContent='🎯 '+k.page;
+  const D=delta(k.pos,k.prev), C=pctDelta(k.clicks,k.clicksPrev); const best=Math.min(...k.rank.filter(v=>v!=null));
+  document.getElementById('dMetricRow').innerHTML =
+    metricCard('SERP-Rang',pos(k.pos),D.a+' '+D.t+' (7T)',D.c)+
+    metricCard('GSC-Klicks',num(k.clicks),C.t+' (28T)',C.c)+
+    metricCard('Beste Position',best,'letzte 90T','text-muted')+
+    metricCard('GSC Ø-Pos',k.gscPos==null?'—':(''+k.gscPos).replace('.',','),'gemittelt','text-muted');
+  document.getElementById('fusedChart').innerHTML=fusedSVG(k.rank,k.gscClicks,k.annos);
+  document.getElementById('annoChips').innerHTML=k.annos.map(a=>`<span class="rounded-md bg-bg px-2 py-1 text-[11px] font-medium text-ink">⚑ ${a.t}</span>`).join('')||'<span class="text-[11px] text-muted">keine Maßnahmen protokolliert</span>';
+  document.getElementById('cmpGsc').textContent=k.gscPos==null?'—':(''+k.gscPos).replace('.',',');
+  document.getElementById('cmpSerp').textContent=pos(k.pos);
+  document.getElementById('serpList').innerHTML=k.serp.map(([dom,rank])=>{ const me=dom==='acme.de'; return `<div class="flex items-center gap-3 rounded-lg px-2 py-1.5 ${me?'bg-brand-soft':''}"><span class="grid h-6 w-6 shrink-0 place-items-center rounded-md ${me?'bg-brand text-white':'bg-bg text-muted'} font-mono text-xs font-semibold tnum">${rank}</span><span class="text-sm ${me?'font-bold text-brand-ink':''}">${dom}</span>${me?'<span class="ml-auto text-[11px] font-semibold text-brand">deine Domain</span>':''}</div>`; }).join('');
+  document.getElementById('featBadges').innerHTML=featChip(k.feats.snippet,'Featured Snippet')+featChip(k.feats.paa,'People also ask')+featChip(k.feats.knowledge,'Knowledge Panel')+featChip(k.feats.localpack,'Local Pack')+featChip(k.feats.images,'Image Pack');
+  go('detail'); document.getElementById('crumbLeaf').textContent=k.term; }
+
+// ---------- spoke 1: suchanfragen ----------
+function renderQueries(){ document.getElementById('qBody').innerHTML=QUERIES.map(([q,cl,im,gp,id])=>{
+  const tracked=!!id; const k=tracked?KW.find(x=>x.id===id):null;
+  const serpCell=tracked?`<span class="font-mono text-base font-semibold tnum">${pos(k.pos)}</span>`:'<span class="text-muted">—</span>';
+  const action=tracked?`<button onclick="openDetail('${id}')" class="rounded-md bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">verfolgt ✓</button>`:`<button onclick="openSheet('${q}')" class="rounded-md border border-brand px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand-soft">＋ verfolgen</button>`;
+  return `<tr class="border-b border-border/70 last:border-0 ${tracked?'bg-brand-soft/30':''}"><td class="px-4 py-3 font-medium">${q}</td><td class="px-3 py-3 text-right font-mono tnum">${num(cl)}</td><td class="px-3 py-3 text-right font-mono text-muted tnum">${num(im)}</td><td class="px-3 py-3 text-right font-mono text-gsc tnum">${(''+gp).replace('.',',')}</td><td class="px-3 py-3 text-right">${serpCell}</td><td class="px-3 py-3 text-right">${action}</td></tr>`; }).join(''); }
+renderQueries();
+
+// ---------- spoke 2: page outcome ----------
+function renderPage(){ const pk=KW.filter(k=>k.page==='/preise');
+  document.getElementById('pgMetricRow').innerHTML =
+    metricCard('Seiten-Klicks (28T)','1.940','▲ +52 %','text-up')+
+    metricCard('Rankende Keywords',pk.length,'davon 2 in Top 3','text-muted')+
+    metricCard('Beste Position','2','local seo münchen','text-muted')+
+    metricCard('Maßnahmen','3','letzte 90T','text-muted');
+  document.getElementById('pgChart').innerHTML=fusedSVG([10,9,9,8,7,6,5,4,3,3,3,3],[300,340,360,400,520,640,820,1100,1500,1700,1850,1940],[{i:3,t:'Content'},{i:7,t:'Interne Links'}]);
+  document.getElementById('pgAnnoChips').innerHTML=['⚑ Content erweitert · 12. Mär','⚑ Interne Links · 2. Apr'].map(t=>`<span class="rounded-md bg-bg px-2 py-1 text-[11px] font-medium text-ink">${t}</span>`).join('');
+  document.getElementById('pgTimeline').innerHTML=[['2. Apr','Interne Verlinkung','5 kontextuelle Links von Blog-Artikeln'],['12. Mär','Content erweitert','+800 Wörter, FAQ-Sektion, Vergleichstabelle'],['28. Feb','Meta-Title optimiert','Keyword nach vorne, CTA ergänzt']].map(([d,t,desc])=>`<li class="relative border-l-2 border-brand/30 pl-4"><div class="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-brand"></div><div class="text-xs font-semibold text-muted">${d}</div><div class="text-sm font-semibold">${t}</div><div class="text-xs text-muted">${desc}</div></li>`).join('');
+  document.getElementById('pgKwRows').innerHTML=pk.map(k=>{ const D=delta(k.pos,k.prev); return `<tr class="row-hover cursor-pointer border-b border-border/70 last:border-0" onclick="openDetail('${k.id}')"><td class="px-3 py-2.5 font-medium">${k.term}</td><td class="px-3 py-2.5 text-right font-mono font-semibold tnum">${pos(k.pos)}</td><td class="px-3 py-2.5 text-right font-mono ${D.c} tnum">${D.a} ${D.t}</td><td class="px-3 py-2.5">${sparkSVG(k.rank)}</td><td class="px-3 py-2.5 text-right font-mono tnum">${num(k.clicks)}</td><td class="px-3 py-2.5 text-right text-muted">→</td></tr>`; }).join(''); }
+function openPage(){ renderPage(); go('page'); document.getElementById('crumbLeaf').textContent='/preise'; }
+
+// ---------- admin ----------
+document.getElementById('adminMetricRow').innerHTML=metricCard('Unique Keywords','1.284','globaler Speicher','text-muted')+metricCard('Projekt-Keywords','3.910','142 Projekte','text-muted')+metricCard('Fetches heute','1.420','82 % verarbeitet','text-muted')+metricCard('Fehlerquote','1,3 %','▼ −0,4 %','text-up');
+const counts={pending:18,submitted:64,received:31,processed:1166,failed:19};
+document.getElementById('fetchCounts').innerHTML=Object.entries(counts).map(([s,n])=>`<div class="rounded-lg border border-border bg-bg/50 p-3 text-center"><div class="font-mono text-xl font-bold tnum">${n}</div><div class="mt-0.5 text-[11px] font-medium ${STATUS_TONE[s].split(' ')[1]}">${STATUS_DE[s]}</div></div>`).join('');
+document.getElementById('fetchFilter').innerHTML=['alle','failed','pending'].map((f,i)=>`<button class="rounded-md border border-border px-2.5 py-1 ${i===0?'bg-bg font-medium text-ink':'text-muted'}">${f}</button>`).join('');
+document.getElementById('fetchRows').innerHTML=FETCHES.map(([id,kw,dev,st,err])=>`<tr class="border-b border-border/70 last:border-0"><td class="px-3 py-2.5 font-mono text-xs text-muted">${id}</td><td class="px-3 py-2.5 font-medium">${kw}</td><td class="px-3 py-2.5 text-muted">${dev}</td><td class="px-3 py-2.5">${badge(STATUS_DE[st],STATUS_TONE[st])}</td><td class="px-3 py-2.5 text-xs ${err==='—'?'text-muted':'text-down'}">${err}</td><td class="px-3 py-2.5 text-right">${st==='failed'?'<button class="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-bg">Retry</button>':'<span class="text-muted">—</span>'}</td></tr>`).join('');
+document.getElementById('logRows').innerHTML=LOGS.map(([t,ep,sc,cost,dur])=>`<tr class="border-b border-border/70 last:border-0"><td class="px-3 py-2.5 font-mono text-xs text-muted">${t}</td><td class="px-3 py-2.5 font-mono text-xs">${ep}</td><td class="px-3 py-2.5">${badge(sc,sc==='20000'?'bg-emerald-100 text-emerald-700':'bg-red-100 text-red-700')}</td><td class="px-3 py-2.5 text-right font-mono tnum">${cost.toFixed(3)} $</td><td class="px-3 py-2.5 text-right font-mono text-muted tnum">${dur}</td></tr>`).join('');
+document.getElementById('spendChart').innerHTML=spendChartSVG();
+
+// ---------- performance · übersicht ----------
+function ovTrendSVG(clicks,vis,annos){ const w=1080,h=240,pad=28,padB=30,n=clicks.length;
+  const cMax=Math.max(...clicks,1),bw=(w-2*pad)/n;
+  const bars=clicks.map((v,i)=>{const bh=(v/cMax)*(h-pad-padB);return `<rect x="${(pad+i*bw+bw*0.18).toFixed(1)}" y="${(h-padB-bh).toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="hsl(28 90% 52%)" opacity="0.8"/>`;}).join('');
+  const vMax=Math.max(...vis),vMin=Math.min(...vis,0); const pts=vis.map((v,i)=>{const x=pad+(i/(n-1))*(w-2*pad);const t=(v-vMin)/(vMax-vMin||1);return [x,(h-padB)-t*((h-padB)-pad)];});
+  const line=`<path d="${pathFrom(pts)}" fill="none" stroke="hsl(174 72% 28%)" stroke-width="2.75" stroke-linejoin="round"/>`+pts.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="hsl(174 72% 28%)"/>`).join('');
+  const marks=(annos||[]).map(a=>{const x=pad+(a.i/(n-1))*(w-2*pad);return `<line x1="${x.toFixed(1)}" y1="${pad-6}" x2="${x.toFixed(1)}" y2="${h-padB}" stroke="hsl(220 14% 12%)" stroke-width="1.1" stroke-dasharray="3 3"/><circle cx="${x.toFixed(1)}" cy="${pad-6}" r="3.5" fill="hsl(220 14% 12%)"/>`;}).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" class="w-full" style="height:240px">${bars}${marks}${line}</svg>`; }
+function distBar(seg){ const tot=seg.reduce((a,s)=>a+s.n,0)||1; const bar=seg.map(s=>`<div style="width:${(s.n/tot*100).toFixed(1)}%;background:${s.c}" class="h-full"></div>`).join('');
+  const legend=seg.map(s=>`<div class="flex items-center justify-between text-xs"><span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background:${s.c}"></span>${s.l}</span><span class="font-mono font-semibold tnum">${s.n}</span></div>`).join('');
+  return `<div class="flex h-3 overflow-hidden rounded-full">${bar}</div><div class="mt-3 space-y-1.5">${legend}</div>`; }
+function renderOverview(){
+  document.getElementById('ovMetrics').innerHTML =
+    metricCard('Klicks (28T)','2.350','▲ +34 %','text-up')+
+    metricCard('Impressionen','41.200','▲ +12 %','text-up')+
+    metricCard('CTR','5,7 %','▲ +0,8 pp','text-up')+
+    metricCard('GSC Ø-Pos','6,2','▲ +1,1','text-up')+
+    metricCard('Sichtbarkeit','38,6','▲ +4,1','text-up');
+  document.getElementById('ovTrend').innerHTML=ovTrendSVG([300,330,360,390,520,560,640,720,860,980,1120,1240],[22,23,24,25,28,29,31,33,35,36,37,38.6],[{i:4,t:'Content'},{i:8,t:'Links'}]);
+  const tracked=KW; const top3=tracked.filter(k=>k.pos!=null&&k.pos<=3).length; const top10=tracked.filter(k=>k.pos!=null&&k.pos>3&&k.pos<=10).length; const top100=tracked.filter(k=>k.pos!=null&&k.pos>10).length; const none=tracked.filter(k=>k.pos==null).length;
+  document.getElementById('ovDist').innerHTML=distBar([{l:'Top 3',n:top3,c:'hsl(174 72% 28%)'},{l:'Rang 4–10',n:top10,c:'hsl(174 55% 55%)'},{l:'Rang 11–100',n:top100,c:'hsl(28 90% 60%)'},{l:'nicht rankend',n:none,c:'hsl(40 8% 80%)'}]);
+  const moved=tracked.filter(k=>k.pos!=null&&k.prev!=null&&k.pos!==k.prev).map(k=>({k,d:k.prev-k.pos}));
+  const mover=(m)=>`<div onclick="openDetail('${m.k.id}')" class="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 hover:bg-bg"><span class="text-sm font-medium">${m.k.term}</span><span class="flex items-center gap-2 font-mono text-xs tnum"><span class="text-muted">#${m.k.prev}→#${m.k.pos}</span><span class="${m.d>0?'text-up':'text-down'} font-semibold">${m.d>0?'▲ +'+m.d:'▼ '+m.d}</span></span></div>`;
+  document.getElementById('ovWinners').innerHTML=moved.filter(m=>m.d>0).sort((a,b)=>b.d-a.d).map(mover).join('')||'<span class="text-xs text-muted">—</span>';
+  document.getElementById('ovLosers').innerHTML=moved.filter(m=>m.d<0).sort((a,b)=>a.d-b.d).map(mover).join('')||'<span class="text-xs text-muted">keine</span>';
+  document.getElementById('ovQueries').innerHTML=QUERIES.slice(0,4).map(([q,cl,im,gp,id])=>{const k=id?KW.find(x=>x.id===id):null;const serp=k?pos(k.pos):'—';return `<tr class="border-b border-border/70 last:border-0"><td class="px-3 py-2.5 font-medium">${q}</td><td class="px-3 py-2.5 text-right font-mono tnum">${num(cl)}</td><td class="px-3 py-2.5 text-right font-mono text-gsc tnum">${(''+gp).replace('.',',')}</td><td class="px-3 py-2.5 text-right font-mono ${k?'font-semibold':'text-muted'} tnum">${serp}</td></tr>`;}).join('');
+}
+renderOverview();
+
+// ---------- nav + sheet ----------
+function go(view){ document.querySelectorAll('[data-view]').forEach(s=>s.classList.toggle('active',s.dataset.view===view));
+  const map={overview:'perf',rankings:'perf',detail:'perf',queries:'queries',page:'pages',admin:null};
+  document.querySelectorAll('#projNav .navitem').forEach(n=>n.classList.toggle('active',n.dataset.nav===map[view]));
+  const crumb={overview:'Performance · Übersicht',rankings:'Performance · Rankings',queries:'Suchanfragen',admin:'DataForSEO'};
+  if(crumb[view]) document.getElementById('crumbLeaf').textContent=crumb[view];
+  document.querySelector('main').scrollTo(0,0); }
+function openSheet(term){ if(typeof term==='string'){ document.getElementById('fTerm').value=term; document.getElementById('fTerm').dispatchEvent(new Event('input')); } document.getElementById('sheet').classList.add('open'); }
+function closeSheet(){ document.getElementById('sheet').classList.remove('open'); }
+document.getElementById('fTerm').addEventListener('input',e=>document.getElementById('dupHint').classList.toggle('hidden',e.target.value.trim().toLowerCase()!=='seo tools'));
+document.getElementById('fDev').addEventListener('change',e=>document.getElementById('estDev').textContent=e.target.selectedOptions[0].text);
+document.getElementById('fTerm').dispatchEvent(new Event('input'));
+function submitKw(){ closeSheet(); toast('„'+document.getElementById('fTerm').value+'" wird verfolgt — geteilter Fetch.'); }
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.opacity=1; t.style.transform='translate(-50%,0)'; setTimeout(()=>{t.style.opacity=0;t.style.transform='translate(-50%,12px)';},2600); }
+</script>
+</body>
+</html>

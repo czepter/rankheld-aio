@@ -51,9 +51,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
 
 let cachedTransporter: Transporter | null = null;
 
-function getTransporter(): Transporter {
-  if (cachedTransporter) return cachedTransporter;
-
+function resolveSmtpConfig() {
   const host =
     process.env.SMTP_HOST ?? process.env.NUXT_SMTP_HOST ?? "localhost";
   const port = Number(
@@ -64,12 +62,24 @@ function getTransporter(): Transporter {
   const user = process.env.SMTP_USER ?? process.env.NUXT_SMTP_USER ?? "";
   const pass = process.env.SMTP_PASS ?? process.env.NUXT_SMTP_PASS ?? "";
 
-  cachedTransporter = nodemailer.createTransport({
+  if (secure && (port === 587 || port === 25)) {
+    throw new Error(
+      `Invalid SMTP configuration: SMTP_SECURE=true with port ${port} tries implicit TLS on a plaintext/STARTTLS submission port. Set SMTP_SECURE=false for port ${port}, or use port 465 for implicit TLS.`,
+    );
+  }
+
+  return {
     host,
     port,
     secure,
     auth: user || pass ? { user, pass } : undefined,
-  });
+  };
+}
+
+function getTransporter(): Transporter {
+  if (cachedTransporter) return cachedTransporter;
+
+  cachedTransporter = nodemailer.createTransport(resolveSmtpConfig());
 
   return cachedTransporter;
 }
