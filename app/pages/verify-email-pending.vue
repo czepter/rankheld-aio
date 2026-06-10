@@ -20,9 +20,20 @@ const localePath = useLocalePath();
 const queryEmail = computed(() =>
   typeof route.query.email === "string" ? route.query.email : "",
 );
+// /login hands the unverified address off here via this cookie: the URL can't
+// carry it (the global `sensitive-auth-query` middleware strips `email`) and
+// the hard verification gate leaves no session to read it from.
+const pendingEmailCookie = useCookie<string | null>("vep_email", {
+  maxAge: 60 * 10,
+  sameSite: "lax",
+});
 const sessionEmail = ref("");
 const email = computed(
-  () => queryEmail.value || user.value?.email || sessionEmail.value,
+  () =>
+    queryEmail.value ||
+    pendingEmailCookie.value ||
+    user.value?.email ||
+    sessionEmail.value,
 );
 
 const state = ref<"idle" | "sending" | "sent" | "throttled" | "error">("idle");
