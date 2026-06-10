@@ -45,12 +45,19 @@ export default defineEventHandler(async (event) => {
   const body = ((await readBody(event).catch(() => ({}))) as ResendBody) ?? {};
   const email =
     typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  console.info(
+    `[resend-verification] request received email=${email || "(none)"}`,
+  );
   if (!email) {
+    console.warn("[resend-verification] rejected: missing email in body");
     throw createError({ statusCode: 400, statusMessage: "Missing email" });
   }
 
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret) {
+    console.error(
+      "[resend-verification] rejected: BETTER_AUTH_SECRET is not set",
+    );
     throw createError({
       statusCode: 500,
       statusMessage: "Auth secret not configured",
@@ -72,7 +79,16 @@ export default defineEventHandler(async (event) => {
   // Enumeration-safe: report success without sending when there is nothing to
   // send. Only a real, still-unverified account triggers an actual delivery —
   // and that delivery's failure is the one we deliberately surface below.
-  if (!account || account.emailVerified) {
+  if (!account) {
+    console.info(
+      `[resend-verification] no account for email=${email} — returning ok without sending`,
+    );
+    return { ok: true };
+  }
+  if (account.emailVerified) {
+    console.info(
+      `[resend-verification] account email=${email} already verified — returning ok without sending`,
+    );
     return { ok: true };
   }
 
@@ -88,6 +104,9 @@ export default defineEventHandler(async (event) => {
     callbackURL,
   )}`;
 
+  console.info(
+    `[resend-verification] sending verification email to=${account.email} locale=${account.locale ?? "en"} callbackURL=${callbackURL}`,
+  );
   try {
     await sendEmail({
       template: "VerifyEmail",
@@ -110,5 +129,8 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  console.info(
+    `[resend-verification] verification email delivered to=${account.email}`,
+  );
   return { ok: true };
 });

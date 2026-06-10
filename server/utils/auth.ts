@@ -76,6 +76,11 @@ export const auth = betterAuth({
       user: { email: string; name: string; locale?: "de" | "en" };
       url: string;
     }) => {
+      // Confirms Better Auth actually invoked the hook (it does not on sign-in
+      // unless `sendOnSignIn` is set — the original "no mail" bug).
+      console.info(
+        `[auth] sendVerificationEmail hook fired for ${data.user.email}`,
+      );
       await sendEmail({
         template: "VerifyEmail",
         to: data.user.email,
