@@ -2,8 +2,8 @@
 definePageMeta({
   // Public on purpose: under the hard verification gate a sign-in attempt
   // creates no session, so the "auth" middleware would bounce this page back
-  // to /login in a loop. The address comes from the ?email query or an explicit
-  // session fetch on mount.
+  // to /login in a loop. The address comes from the live session, or — under
+  // the hard gate where there is none — the `vep_email` cookie /login writes.
   title: "auth.verifyEmailPending.title",
   description: "auth.verifyEmailPending.description",
   layout: "auth",
@@ -11,29 +11,23 @@ definePageMeta({
 
 const { user, client, signOut } = useAuth();
 const router = useRouter();
-const route = useRoute();
 const localePath = useLocalePath();
 
-// The address can arrive three ways, in priority order: the ?email query (set
-// by /login), the live reactive session, or the explicit session fetch we run
-// on mount for soft-gate / direct arrivals that carry no query.
-const queryEmail = computed(() =>
-  typeof route.query.email === "string" ? route.query.email : "",
-);
 // /login hands the unverified address off here via this cookie: the URL can't
 // carry it (the global `sensitive-auth-query` middleware strips `email`) and
-// the hard verification gate leaves no session to read it from.
+// under the hard gate there is no session to read it from. (No `?email` query
+// path: that same middleware would strip it before this page mounts.)
 const pendingEmailCookie = useCookie<string | null>("vep_email", {
   maxAge: 60 * 10,
   sameSite: "lax",
 });
 const sessionEmail = ref("");
+// Address sources, in priority order: the reactive session, the explicit
+// session fetch on mount, then the cookie. Session-derived addresses win so a
+// stale `vep_email` cookie can never override the real signed-in user — the
+// cookie is only the fallback for the hard-gate case where no session exists.
 const email = computed(
-  () =>
-    queryEmail.value ||
-    pendingEmailCookie.value ||
-    user.value?.email ||
-    sessionEmail.value,
+  () => user.value?.email || sessionEmail.value || pendingEmailCookie.value || "",
 );
 
 const state = ref<"idle" | "sending" | "sent" | "throttled" | "error">("idle");
