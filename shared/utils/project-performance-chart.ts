@@ -299,6 +299,16 @@ function validChartDate(value: unknown): value is string {
   return !Number.isNaN(date.getTime());
 }
 
+export function resolvePerformanceAnnotationDate(
+  point: PerformanceTrendPoint | null | undefined,
+  trend: readonly PerformanceTrendPoint[],
+) {
+  if (validChartDate(point?.date)) return point.date;
+
+  const latestPoint = trend.findLast((item) => validChartDate(item.date));
+  return latestPoint?.date ?? "";
+}
+
 export function normalizePerformanceChartAnnotations(
   value: unknown,
 ): PerformanceChartAnnotation[] {

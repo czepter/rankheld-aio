@@ -1,6 +1,7 @@
 export type SitemapStatus = "ok" | "warn" | "error";
 
 export interface Sitemap {
+  cuid?: string;
   url: string;
   submitted: string;
   lastRead?: string;

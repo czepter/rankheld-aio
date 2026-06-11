@@ -421,6 +421,13 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
         </template>
 
         <template #actions>
+          <Button
+            as="a"
+            variant="outline"
+            :href="localePath(`/project/${projectId}/pages/groups?${filterQueryString}`)"
+          >
+            Seitengruppen
+          </Button>
           <Button as="a" variant="outline" :href="pagesExportPath" download>
             Export
           </Button>

@@ -18,6 +18,7 @@ export {
   resolvePerformanceChartPointX,
   resolvePerformanceChartTooltipX,
   resolvePerformanceChartWidth,
+  resolvePerformanceAnnotationDate,
   summarizePerformanceTrendMetrics,
   togglePerformanceMetric,
   type PerformanceChartAnnotation,
