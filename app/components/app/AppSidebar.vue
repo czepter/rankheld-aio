@@ -103,7 +103,7 @@ const bottomNav = computed(() => {
 const isActive = (
   to: string,
   exact?: boolean,
-  excludePrefixes: string[] = [],
+  excludePrefixes: string[] | undefined = [],
 ) => {
   if (excludePrefixes.some((prefix) => route.path.startsWith(prefix))) {
     return false;
