@@ -8,6 +8,7 @@ type NavItem = {
   label: string;
   icon: string;
   exact?: boolean;
+  excludePrefixes?: string[];
 };
 
 const projectId = computed(() => route.params.project as string | undefined);
@@ -38,13 +39,19 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
       },
       {
         to: localePath(`${projectBase.value}/groups`),
-        label: "Gruppen",
+        label: "Keyword-Gruppen",
         icon: "lucide:tags",
       },
       {
         to: localePath(`${projectBase.value}/pages`),
         label: "Seiten",
         icon: "lucide:file-text",
+        excludePrefixes: [localePath(`${projectBase.value}/pages/groups`)],
+      },
+      {
+        to: localePath(`${projectBase.value}/pages/groups`),
+        label: "Seitengruppen",
+        icon: "lucide:folder-tree",
       },
       {
         to: localePath(`${projectBase.value}/sitemaps`),
@@ -93,8 +100,17 @@ const bottomNav = computed(() => {
   return items;
 });
 
-const isActive = (to: string, exact?: boolean) =>
-  exact ? route.path === to : route.path.startsWith(to);
+const isActive = (
+  to: string,
+  exact?: boolean,
+  excludePrefixes: string[] = [],
+) => {
+  if (excludePrefixes.some((prefix) => route.path.startsWith(prefix))) {
+    return false;
+  }
+
+  return exact ? route.path === to : route.path.startsWith(to);
+};
 </script>
 
 <template>
@@ -122,7 +138,7 @@ const isActive = (to: string, exact?: boolean) =>
             :to="item.to"
             :class="[
               'flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium transition-colors border-l-2',
-              isActive(item.to, item.exact)
+              isActive(item.to, item.exact, item.excludePrefixes)
                 ? 'border-primary text-primary bg-[rgb(250_255_105/0.08)]'
                 : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
             ]"
@@ -131,7 +147,7 @@ const isActive = (to: string, exact?: boolean) =>
               :name="item.icon"
               class="size-4 shrink-0"
               :class="
-                isActive(item.to, item.exact)
+                isActive(item.to, item.exact, item.excludePrefixes)
                   ? 'opacity-100 text-primary'
                   : 'opacity-60'
               "
