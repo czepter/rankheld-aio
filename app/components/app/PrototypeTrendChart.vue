@@ -948,7 +948,6 @@ watch(
   <div
     v-if="annotationDialogOpen"
     class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4"
-    @click.self="annotationDialogOpen = false"
   >
     <form
       class="w-full max-w-lg rounded-md border border-border bg-card p-5 shadow-xl"
