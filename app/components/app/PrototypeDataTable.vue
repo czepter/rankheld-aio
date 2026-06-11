@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from "vue-router";
 import {
   compareTableCellValues,
   type TableCellValue,
@@ -17,7 +18,7 @@ const props = withDefaults(
     columns: Column[];
     rows: DataRow[];
     emptyText?: string;
-    rowTo?: (row: DataRow) => string | undefined;
+    rowTo?: (row: DataRow) => RouteLocationRaw | undefined;
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",

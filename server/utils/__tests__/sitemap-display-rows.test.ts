@@ -32,9 +32,11 @@ describe("buildDetectedSitemapRows", () => {
           },
         ],
         capturedAt,
+        (url) => `sitemap-id:${url}`,
       ),
-    ).toEqual([
-      {
+      ).toEqual([
+        {
+        cuid: "sitemap-id:https://50mm-freunde.de/sitemap.xml",
         url: "https://50mm-freunde.de/sitemap.xml",
         isIndex: true,
         submitted: "2026-06-05",
@@ -45,6 +47,7 @@ describe("buildDetectedSitemapRows", () => {
         source: "robots.txt, sitemap.xml",
       },
       {
+        cuid: "sitemap-id:https://50mm-freunde.de/sitemap_pages.xml",
         url: "https://50mm-freunde.de/sitemap_pages.xml",
         isIndex: false,
         submitted: "2026-06-05",
@@ -55,6 +58,7 @@ describe("buildDetectedSitemapRows", () => {
         source: "sitemap.xml",
       },
       {
+        cuid: "sitemap-id:https://50mm-freunde.de/sitemap_stories.xml",
         url: "https://50mm-freunde.de/sitemap_stories.xml",
         isIndex: false,
         submitted: "2026-06-05",

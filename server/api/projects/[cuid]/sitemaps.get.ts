@@ -11,6 +11,7 @@ import {
   detectSitemapUrls,
   inspectSitemapUrl,
 } from "#server/utils/sitemap-detection";
+import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
 type SitemapStatus = "ok" | "warn" | "error";
 
@@ -79,7 +80,9 @@ export default defineEventHandler(async (event) => {
     );
 
     return {
-      sitemaps: buildDetectedSitemapRows(inspectedSitemaps, inspectedAt),
+      sitemaps: buildDetectedSitemapRows(inspectedSitemaps, inspectedAt, (url) =>
+        projectSitemapCuid(cuid as string, url),
+      ),
     };
   }
 
@@ -138,6 +141,7 @@ export default defineEventHandler(async (event) => {
 
       return {
         url: sitemapId,
+        cuid: projectSitemapCuid(cuid as string, sitemapId),
         isIndex: false,
         submitted: latest.capturedAt.toISOString().split("T")[0],
         lastRead: latest.capturedAt.toISOString().split("T")[0],
