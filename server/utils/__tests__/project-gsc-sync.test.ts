@@ -3,6 +3,12 @@ import { db } from "#server/db";
 import {
   gscConnections,
   gscDaily,
+  gscDailyCountry,
+  gscDailyPage,
+  gscDailyPageCountry,
+  gscDailyQuery,
+  gscDailyQueryCountry,
+  gscDailyQueryPage,
   projectGscProperties,
   projects,
   syncEvents,
@@ -366,6 +372,85 @@ describe("queueProjectGscBackfillForProject", () => {
       }),
     );
     expect(result.lastActivity).toEqual(result.events.items[0]);
+  });
+
+  it("reports covered backfill levels as completed when job records are missing", async () => {
+    const baseMetrics = {
+      projectGscPropertyId: propertyId,
+      date: "2026-06-03",
+      clicks: 1,
+      impressions: 10,
+      ctr: 0.1,
+      position: 4,
+    };
+
+    await db.insert(gscDaily).values(baseMetrics);
+    await db.insert(gscDailyQuery).values({
+      ...baseMetrics,
+      query: "example",
+    });
+    await db.insert(gscDailyPage).values({
+      ...baseMetrics,
+      pageUrl: "https://example.com/",
+    });
+    await db.insert(gscDailyQueryPage).values({
+      ...baseMetrics,
+      query: "example",
+      pageUrl: "https://example.com/",
+    });
+    await db.insert(gscDailyCountry).values({
+      ...baseMetrics,
+      country: "deu",
+    });
+    await db.insert(gscDailyQueryCountry).values({
+      ...baseMetrics,
+      query: "example",
+      country: "deu",
+    });
+    await db.insert(gscDailyPageCountry).values({
+      ...baseMetrics,
+      pageUrl: "https://example.com/",
+      country: "deu",
+    });
+
+    await db.insert(syncEvents).values({
+      cuid: "test-project-gsc-sync-event-complete-without-job",
+      projectId,
+      projectGscPropertyId: propertyId,
+      type: "gsc-backfill-complete",
+      title: "Backfill daily_page_country abgeschlossen",
+      detail: "1 Zeilen",
+      metadata: {
+        level: "daily_page_country",
+        total_rows_written: 1,
+      },
+      createdAt: new Date("2026-06-03T18:00:00.000Z"),
+    });
+
+    const result = await getProjectGscSyncOverview({
+      projectCuid,
+      userId: testUserId,
+      quotaStatusForEmail: async () => ({
+        allowed: true,
+        remaining: 997,
+        resetAt: 1_800_000_000,
+      }),
+    });
+
+    expect(result.backfill.status).toBe("completed");
+    expect(result.backfill.levels).toHaveLength(7);
+    expect(result.backfill.levels).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: "daily_page_country",
+          status: "completed",
+          rowsSynced: 1,
+        }),
+      ]),
+    );
+    expect(
+      result.backfill.levels.every((level) => level.status === "completed"),
+    ).toBe(true);
   });
 
   it("lists sync events with descending cursor pagination", async () => {

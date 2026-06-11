@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SitemapStatus } from "~/composables/useProjectData";
 import { formatInt } from "~/utils/prototype-format";
+import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
 
@@ -37,6 +38,8 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
 
 const sitemapRows = computed(() =>
   sitemaps.value.map((sitemap) => ({
+    cuid: sitemap.cuid,
+    detailPath: projectSitemapPath(projectId, sitemap),
     sitemap: sitemap.url,
     source: sitemap.source ?? "Eingetragen",
     type: sitemap.isIndex ? "Sitemap-Index" : "Sitemap",
@@ -44,9 +47,12 @@ const sitemapRows = computed(() =>
     lastRead: lastReadAt(sitemap.lastRead),
     discovered: formatInt(sitemap.discovered),
     status: statusConfig[sitemap.status].label,
-    action: "Neu abrufen",
+    action: "Details anzeigen",
   })),
 );
+
+const sitemapRowTo = (row: Record<string, unknown>) =>
+  typeof row.detailPath === "string" ? row.detailPath : undefined;
 
 const sitemapColumns = [
   { key: "sitemap", label: "Sitemap" },
@@ -97,6 +103,7 @@ const sitemapColumns = [
           <AppPrototypeDataTable
             :columns="sitemapColumns"
             :rows="sitemapRows"
+            :row-to="sitemapRowTo"
             empty-text="Keine Sitemaps gefunden."
           />
         </div>

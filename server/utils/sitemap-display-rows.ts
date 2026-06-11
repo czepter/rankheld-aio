@@ -20,6 +20,7 @@ export type DetectedSitemapWithInspection = {
 };
 
 export type SitemapDisplayRow = {
+  cuid: string;
   url: string;
   isIndex: boolean;
   submitted: string;
@@ -77,6 +78,7 @@ function upsertRow(
 export function buildDetectedSitemapRows(
   detectedSitemaps: DetectedSitemapWithInspection[],
   capturedAt: Date,
+  cuidForUrl: (url: string) => string = (url) => url,
 ): SitemapDisplayRow[] {
   const capturedDate = capturedAt.toISOString().split("T")[0] ?? "";
   const rowsByUrl = new Map<string, InternalSitemapDisplayRow>();
@@ -85,6 +87,7 @@ export function buildDetectedSitemapRows(
   for (const sitemap of detectedSitemaps) {
     upsertRow(rowsByUrl, order, {
       url: sitemap.url,
+      cuid: cuidForUrl(sitemap.url),
       isIndex: sitemap.inspection.isIndex,
       submitted: capturedDate,
       lastRead: capturedDate,
@@ -97,6 +100,7 @@ export function buildDetectedSitemapRows(
     for (const discoveredSitemap of sitemap.inspection.discoveredSitemaps) {
       upsertRow(rowsByUrl, order, {
         url: discoveredSitemap.url,
+        cuid: cuidForUrl(discoveredSitemap.url),
         isIndex: discoveredSitemap.isIndex,
         submitted: capturedDate,
         lastRead: capturedDate,

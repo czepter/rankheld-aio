@@ -6,6 +6,7 @@ import { sitemaps as prototypeSitemaps } from "~/data/sitemaps";
 import type { MaybeRefOrGetter } from "vue";
 import { toValue } from "vue";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
+import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
 export type ProjectSummary = {
   id: string;
@@ -79,6 +80,7 @@ export type CwvRow = {
 export type SitemapStatus = "ok" | "warn" | "error";
 
 export type SitemapRow = {
+  cuid: string;
   url: string;
   isIndex?: boolean;
   source?: string;
@@ -302,7 +304,12 @@ export async function useProjectData(
       ),
       pagesSummary: prototypePagesSummary,
       cwvData: computed<CwvRow[]>(() => prototypeCwvData),
-      sitemaps: computed<SitemapRow[]>(() => prototypeSitemaps),
+      sitemaps: computed<SitemapRow[]>(() =>
+        prototypeSitemaps.map((sitemap) => ({
+          ...sitemap,
+          cuid: projectSitemapCuid(projectId ?? "prototype", sitemap.url),
+        })),
+      ),
       overview: computed(() => null as ProjectOverviewData | null),
     };
   }
