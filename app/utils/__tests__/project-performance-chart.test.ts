@@ -497,6 +497,27 @@ describe("project performance chart hover tooltip", () => {
       },
     ]);
   });
+
+  it("preselects annotation dialog dates from the active point or latest chart date", async () => {
+    const chartUtils = await import(modulePath);
+    const trend = [
+      { date: "bad-date", clicks: 1 },
+      { date: "2026-06-08", clicks: 2 },
+      { date: "2026-06-10", clicks: 3 },
+    ];
+
+    expect(chartUtils.resolvePerformanceAnnotationDate(trend[1], trend)).toBe(
+      "2026-06-08",
+    );
+    expect(chartUtils.resolvePerformanceAnnotationDate(null, trend)).toBe(
+      "2026-06-10",
+    );
+    expect(
+      chartUtils.resolvePerformanceAnnotationDate(null, [
+        { date: "", clicks: 1 },
+      ]),
+    ).toBe("");
+  });
 });
 
 describe("project page detail chart metrics", () => {

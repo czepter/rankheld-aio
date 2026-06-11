@@ -65,10 +65,10 @@
     <nav class="flex flex-col gap-0.5 px-2.5 text-sm" id="projNav">
       <a class="navitem active" data-nav="perf" onclick="go('overview')">📊 Performance</a>
       <a class="navitem" data-nav="queries" onclick="go('queries')">🔎 Suchanfragen</a>
-      <a class="navitem" data-nav="groups">🗂 Gruppen</a>
+      <a class="navitem" data-nav="groups" onclick="openGroup()">🗂 Gruppen</a>
       <a class="navitem" data-nav="pages" onclick="openPage()">📄 Seiten</a>
       <a class="navitem" data-nav="cwv">🩺 Core Web Vitals</a>
-      <a class="navitem" data-nav="settings">⚙️ Einstellungen</a>
+      <a class="navitem" data-nav="settings" onclick="go('settings')">⚙️ Einstellungen</a>
     </nav>
     <div class="mt-auto px-4 py-4 text-[11px] leading-relaxed text-muted/70">Prototyp · Mock-Daten<br/>Rankings als Performance-Tab</div>
   </aside>
@@ -91,50 +91,49 @@
         </div>
       </div>
       <div class="mx-auto max-w-[1180px] px-7 py-6">
-        <div class="flex items-center justify-between">
-          <h2 class="text-lg font-bold tracking-tight">Übersicht</h2>
-          <button class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted hover:text-ink">Letzte 90 Tage ▾</button>
+        <div class="mb-4 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="rounded-md bg-bg px-2.5 py-1.5 text-xs font-medium text-muted">📅 Letzte 90 Tage · vs. Vorperiode ▾</span>
+            <span class="rounded-md bg-bg px-2.5 py-1.5 text-xs font-medium text-muted">🌍 Land: alle ▾</span>
+          </div>
+          <span class="rounded-md border border-brand/30 bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-ink">＋ DataForSEO-Zusätze hervorgehoben</span>
         </div>
 
-        <!-- GSC + Sichtbarkeit metrics together -->
-        <div class="mt-4 grid grid-cols-5 gap-3.5" id="ovMetrics"></div>
+        <!-- existing GSC metric card row (4, selectable) -->
+        <div class="overflow-hidden rounded-xl border border-border bg-card" id="ovGsc"></div>
 
-        <!-- trend: GSC clicks (bars) + Sichtbarkeit (line) -->
-        <div class="mt-5 rounded-xl border border-border bg-card p-5 shadow-card">
+        <!-- existing ranking metric card row (+ 2 NEU: Sichtbarkeit, SERP Top 3) -->
+        <div class="mt-3 grid grid-cols-3 overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-6" id="ovRank"></div>
+
+        <!-- existing selectable trend chart (Sichtbarkeit als zusätzliche umschaltbare Metrik) -->
+        <div class="mt-3 rounded-xl border border-border bg-card p-5 shadow-card">
           <div class="flex items-center justify-between">
-            <div><h3 class="text-sm font-bold">Organische Entwicklung</h3><p class="text-xs text-muted">GSC-Klicks (Balken) × Sichtbarkeitsindex (Linie) · Marker = SEO-Maßnahmen</p></div>
-            <div class="flex items-center gap-3 text-xs text-muted">
-              <span class="flex items-center gap-1.5"><span class="h-2.5 w-3 rounded-sm bg-gsc"></span>Klicks</span>
-              <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-brand"></span>Sichtbarkeit</span>
-            </div>
+            <div><h3 class="text-sm font-bold">Trend</h3><p class="text-xs text-muted">ausgewählte Metriken über Zeit · Annotations = SEO-Maßnahmen (bestehend)</p></div>
+            <div class="flex items-center gap-2 text-xs" id="ovLegend"></div>
           </div>
           <div id="ovTrend" class="mt-3"></div>
         </div>
 
-        <div class="mt-4 grid grid-cols-3 gap-4">
-          <!-- rank distribution -->
-          <div class="rounded-xl border border-border bg-card p-5 shadow-card">
-            <h3 class="text-sm font-bold">Rang-Verteilung</h3>
-            <p class="text-xs text-muted">verfolgte Keywords</p>
-            <div id="ovDist" class="mt-4"></div>
+        <!-- existing "… mit Trend" tables -->
+        <div class="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+          <div class="overflow-hidden rounded-xl border border-border bg-card">
+            <div class="flex items-center justify-between border-b border-border px-4 py-3"><h3 class="text-sm font-semibold">Suchanfragen mit Trend</h3><button onclick="go('queries')" class="text-xs font-medium text-brand hover:underline">Mehr anzeigen</button></div>
+            <table class="w-full text-sm"><tbody id="ovTq"></tbody></table>
           </div>
-          <!-- movers -->
-          <div class="col-span-2 rounded-xl border border-border bg-card p-5 shadow-card">
-            <div class="flex items-center justify-between"><h3 class="text-sm font-bold">Ranking-Bewegungen</h3><button onclick="go('rankings')" class="text-xs font-medium text-brand hover:underline">Alle Rankings →</button></div>
-            <p class="text-xs text-muted">größte Veränderungen · letzte 7 Tage</p>
-            <div class="mt-3 grid grid-cols-2 gap-5">
-              <div><div class="mb-2 text-xs font-semibold text-up">▲ Gewinner</div><div class="space-y-1.5" id="ovWinners"></div></div>
-              <div><div class="mb-2 text-xs font-semibold text-down">▼ Verlierer</div><div class="space-y-1.5" id="ovLosers"></div></div>
-            </div>
+          <div class="overflow-hidden rounded-xl border border-border bg-card">
+            <div class="flex items-center justify-between border-b border-border px-4 py-3"><h3 class="text-sm font-semibold">Seiten mit Trend</h3><button onclick="openPage()" class="text-xs font-medium text-brand hover:underline">Mehr anzeigen</button></div>
+            <table class="w-full text-sm"><tbody id="ovTp"></tbody></table>
           </div>
         </div>
+        <div class="mt-3 overflow-hidden rounded-xl border border-border bg-card">
+          <div class="flex items-center justify-between border-b border-border px-4 py-3"><h3 class="text-sm font-semibold">Keyword-Gruppen mit Trend</h3><button onclick="toast('zu Gruppen')" class="text-xs font-medium text-brand hover:underline">Mehr anzeigen</button></div>
+          <table class="w-full text-sm"><tbody id="ovTg"></tbody></table>
+        </div>
 
-        <!-- top GSC queries (existing-style) -->
-        <div class="mt-4 rounded-xl border border-border bg-card p-5 shadow-card">
-          <div class="flex items-center justify-between"><h3 class="text-sm font-bold">Top-Suchanfragen <span class="font-normal text-muted">(GSC)</span></h3><button onclick="go('queries')" class="text-xs font-medium text-brand hover:underline">Alle →</button></div>
-          <div class="mt-3 overflow-hidden rounded-lg border border-border">
-            <table class="w-full text-sm"><thead><tr class="border-b border-border bg-bg/60 text-left text-[11px] uppercase tracking-wider text-muted"><th class="px-3 py-2.5 font-semibold">Anfrage</th><th class="px-3 py-2.5 text-right font-semibold">Klicks</th><th class="px-3 py-2.5 text-right font-semibold">GSC Ø-Pos</th><th class="px-3 py-2.5 text-right font-semibold">SERP-Rang</th></tr></thead><tbody id="ovQueries"></tbody></table>
-          </div>
+        <!-- NEW additive table, same pattern -->
+        <div class="mt-3 overflow-hidden rounded-xl border-2 border-brand/40 bg-card">
+          <div class="flex items-center justify-between border-b border-border bg-brand-soft/40 px-4 py-3"><h3 class="flex items-center gap-2 text-sm font-semibold">SERP-Rankings mit Trend <span class="rounded bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white">NEU</span></h3><button onclick="go('rankings')" class="text-xs font-medium text-brand hover:underline">Mehr anzeigen</button></div>
+          <table class="w-full text-sm"><tbody id="ovTr"></tbody></table>
         </div>
       </div>
     </section>
@@ -171,6 +170,9 @@
             <input id="kwSearch" oninput="renderTable()" placeholder="Keywords durchsuchen…" class="w-full rounded-lg border border-border bg-card py-2 pl-9 pr-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
           </div>
           <div class="flex items-center gap-2">
+            <select id="grpFilter" onchange="renderTable()" class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted outline-none hover:text-ink focus:border-brand">
+              <option value="all">Alle Gruppen</option><option value="money">Money-Keywords</option><option value="local">Local</option><option value="marken">Marken</option>
+            </select>
             <div class="flex rounded-lg border border-border bg-bg p-0.5 text-xs font-medium text-muted">
               <button class="seg rounded-md px-3 py-1.5" data-dev="all" data-on="true" onclick="setDevice('all')">Alle</button>
               <button class="seg rounded-md px-3 py-1.5" data-dev="desktop" data-on="false" onclick="setDevice('desktop')">Desktop</button>
@@ -320,6 +322,53 @@
       </div>
     </section>
 
+    <!-- ===================== GROUP · SERP ===================== -->
+    <section data-view="group">
+      <div class="mx-auto max-w-[1180px] px-7 py-7">
+        <button onclick="go('rankings')" class="mb-4 text-sm text-muted hover:text-ink">← Zurück</button>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2"><h1 class="text-[24px] font-extrabold tracking-tight">Money-Keywords</h1><span class="rounded-md bg-bg px-2 py-0.5 text-[11px] font-medium text-muted">Gruppe</span></div>
+            <p class="mt-1 text-sm text-muted">Regel: enthält „seo" ODER „keyword" ODER „rank" · 4 verfolgte Mitglieder</p>
+          </div>
+          <button onclick="toast('Bulk: 7 Regel-Treffer → ~0,042 $ — bestätigen')" class="flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-white shadow-card hover:bg-brand-ink">＋ Gruppe in SERP verfolgen</button>
+        </div>
+        <div class="mt-3 inline-flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-xs font-medium text-brand-ink">ℹ︎ Mitgliedschaft regelbasiert — getrackte Keywords fallen automatisch rein (keyword-group-match)</div>
+
+        <div class="mt-5 grid grid-cols-4 gap-3.5" id="grpMetrics"></div>
+
+        <div class="mt-4 grid grid-cols-3 gap-4">
+          <div class="rounded-xl border border-border bg-card p-5 shadow-card"><h3 class="text-sm font-bold">Rang-Verteilung</h3><p class="text-xs text-muted">Gruppen-Mitglieder</p><div id="grpDist" class="mt-4"></div></div>
+          <div class="col-span-2 rounded-xl border border-border bg-card p-5 shadow-card"><h3 class="text-sm font-bold">Gruppen-Rang · Ø über Zeit</h3><p class="text-xs text-muted">invertiert · niedriger besser</p><div id="grpTrend" class="mt-3"></div></div>
+        </div>
+
+        <div class="mt-4 overflow-hidden rounded-xl border border-border bg-card">
+          <div class="border-b border-border px-4 py-3"><h3 class="text-sm font-semibold">Mitglieder · SERP-Rang</h3></div>
+          <table class="w-full text-sm"><thead><tr class="border-b border-border bg-bg/60 text-left text-[11px] uppercase tracking-wider text-muted"><th class="px-4 py-2.5 font-semibold">Keyword</th><th class="px-3 py-2.5 text-right font-semibold">SERP-Rang</th><th class="px-3 py-2.5 text-right font-semibold">Δ 7T</th><th class="px-3 py-2.5 font-semibold">Verlauf</th><th class="px-3 py-2.5 font-semibold">Status</th></tr></thead><tbody id="grpRows"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SETTINGS · SERP ===================== -->
+    <section data-view="settings">
+      <div class="mx-auto max-w-[760px] px-7 py-7">
+        <button onclick="go('rankings')" class="mb-4 text-sm text-muted hover:text-ink">← Zurück</button>
+        <h1 class="text-[24px] font-extrabold tracking-tight">Einstellungen · SERP-Tracking</h1>
+        <p class="mt-1 text-sm text-muted">Markt einmal pro Projekt definieren — gilt für alle verfolgten Keywords.</p>
+        <div class="mt-5 space-y-4 rounded-xl border border-border bg-card p-6 shadow-card">
+          <div class="flex items-center justify-between rounded-lg bg-bg/60 px-4 py-3"><div><div class="text-sm font-semibold">SERP-Tracking aktiv</div><div class="text-xs text-muted">DataForSEO-Fetches für dieses Projekt</div></div><div class="relative h-6 w-11 rounded-full bg-brand"><div class="absolute right-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow"></div></div></div>
+          <div class="grid grid-cols-2 gap-4">
+            <div><label class="text-xs font-semibold text-ink">Standort</label><select class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option><option>United States</option><option>München, Bayern, DE</option></select><p class="mt-1 text-[11px] text-muted">serp_locations · DataForSEO-Referenz (~1.000+)</p></div>
+            <div><label class="text-xs font-semibold text-ink">Sprache</label><select class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Deutsch</option><option>English</option><option>Français</option></select></div>
+            <div><label class="text-xs font-semibold text-ink">Gerät</label><select class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Desktop</option><option>Mobil</option><option>Beide</option></select></div>
+            <div><label class="text-xs font-semibold text-ink">Standard-Zyklus</label><select class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Täglich</option><option selected>Wöchentlich</option><option>Monatlich</option></select></div>
+          </div>
+          <div class="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-700">Änderung des Marktes legt neue globale Keywords an (Begriff+Standort+Sprache) — bestehende Verläufe bleiben am alten Markt.</div>
+          <div class="flex justify-end"><button onclick="toast('SERP-Einstellungen gespeichert')" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-ink">Speichern</button></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== ADMIN ===================== -->
     <section data-view="admin">
       <div class="mx-auto max-w-[1180px] px-7 py-7">
@@ -364,13 +413,13 @@
     <div class="flex-1 space-y-5 overflow-y-auto px-6 py-5">
       <div><label class="text-xs font-semibold text-ink">Suchbegriff</label><input id="fTerm" value="seo software" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" /><p id="dupHint" class="mt-1.5 hidden text-xs text-up">✓ Bereits global getrackt (von 3 Projekten) — wird geteilt, kein neuer Fetch.</p></div>
       <div><label class="text-xs font-semibold text-ink">Zielseite <span class="font-normal text-muted">(optional)</span></label><select class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>/preise</option><option>/features</option><option>— keine —</option></select><p class="mt-1 text-[11px] text-muted">Verknüpft Rang-Erfolg mit der optimierten Seite.</p></div>
-      <div><label class="text-xs font-semibold text-ink">Standort</label><select id="fLoc" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Deutschland</option><option>Österreich</option><option>Schweiz</option><option>United States</option><option>München, Bayern, DE</option></select><p class="mt-1 text-[11px] text-muted">aus serp_locations · DataForSEO-Referenz (~1.000+)</p></div>
-      <div><label class="text-xs font-semibold text-ink">Sprache</label><select id="fLang" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option>Deutsch</option><option>English</option><option>Français</option></select></div>
-      <div class="grid grid-cols-2 gap-3">
-        <div><label class="text-xs font-semibold text-ink">Gerät</label><select id="fDev" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option value="desktop">Desktop</option><option value="mobile">Mobil</option><option value="both">Beide</option></select></div>
-        <div><label class="text-xs font-semibold text-ink">Tracking-Zyklus</label><select id="fCycle" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option></select></div>
+      <div class="rounded-lg border border-border bg-bg/60 p-3">
+        <div class="flex items-center justify-between"><span class="text-xs font-semibold text-ink">Markt (Projekt-Einstellung)</span><button onclick="go('settings');closeSheet()" class="text-[11px] font-medium text-brand hover:underline">ändern</button></div>
+        <div class="mt-2 flex flex-wrap gap-1.5"><span class="rounded-md bg-card px-2 py-1 text-[11px] font-medium text-muted">📍 Deutschland</span><span class="rounded-md bg-card px-2 py-1 text-[11px] font-medium text-muted">🌐 Deutsch</span><span class="rounded-md bg-card px-2 py-1 text-[11px] font-medium text-muted">🖥 Desktop</span></div>
+        <p class="mt-2 text-[11px] text-muted">Location · Sprache · Gerät gelten projektweit — einmal definiert, nicht je Keyword.</p>
       </div>
-      <div class="rounded-lg border border-border bg-bg/60 p-3 text-xs text-muted"><div class="font-semibold text-ink">Kostenschätzung</div><div class="mt-1 flex justify-between"><span>1 Keyword × <span id="estDev">Desktop</span> · wöchentlich</span><span class="font-mono text-ink">~0,006 $ / Fetch</span></div></div>
+      <div><label class="text-xs font-semibold text-ink">Tracking-Zyklus</label><select id="fCycle" class="mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option></select></div>
+      <div class="rounded-lg border border-border bg-bg/60 p-3 text-xs text-muted"><div class="font-semibold text-ink">Kostenschätzung</div><div class="mt-1 flex justify-between"><span>1 Keyword × Desktop · wöchentlich</span><span class="font-mono text-ink">~0,006 $ / Fetch</span></div></div>
     </div>
     <div class="flex gap-2 border-t border-border px-6 py-4"><button onclick="closeSheet()" class="flex-1 rounded-lg border border-border bg-card py-2 text-sm font-medium text-muted hover:text-ink">Abbrechen</button><button onclick="submitKw()" class="flex-1 rounded-lg bg-brand py-2 text-sm font-semibold text-white hover:bg-brand-ink">Tracking starten</button></div>
   </div>
@@ -445,13 +494,15 @@ document.getElementById('metricRow').innerHTML =
   metricCard('Top 3','2','von 5 Keywords','text-muted')+
   metricCard('Top 10','3','60 % Abdeckung','text-muted')+
   metricCard('Sichtbarkeitsindex','38,6','▲ +4,1','text-up');
+const GROUPS={ money:['kq1','kq2','kq3','kq4'], local:['kq5'], marken:[] };
 let deviceFilter='all';
 function setDevice(d){ deviceFilter=d; document.querySelectorAll('.seg[data-dev]').forEach(b=>b.dataset.on=(b.dataset.dev===d)); renderTable(); }
 function featDots(f){ const items=[['snippet','FS','Featured Snippet'],['paa','PAA','People also ask'],['knowledge','KP','Knowledge Panel'],['localpack','LP','Local Pack'],['images','IMG','Image Pack']];
   const on=items.filter(([k])=>f[k]); if(!on.length) return '<span class="text-xs text-muted">—</span>';
   return on.map(([,ab,title])=>`<span title="${title}" class="rounded bg-brand-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-brand-ink">${ab}</span>`).join(' '); }
 function renderTable(){ const q=(document.getElementById('kwSearch').value||'').toLowerCase();
-  const rows=KW.filter(k=>k.term.includes(q)&&(deviceFilter==='all'||k.dev===deviceFilter||k.dev==='both')).map(k=>{
+  const gf=(document.getElementById('grpFilter')||{}).value||'all'; const gset=gf==='all'?null:new Set(GROUPS[gf]||[]);
+  const rows=KW.filter(k=>k.term.includes(q)&&(deviceFilter==='all'||k.dev===deviceFilter||k.dev==='both')&&(!gset||gset.has(k.id))).map(k=>{
     const D=delta(k.pos,k.prev);
     const dv=k.dev==='both'?'🖥📱':(k.dev==='desktop'?'🖥':'📱');
     const st=k.status==='aktiv'?badge('aktiv','bg-emerald-100 text-emerald-700'):badge('pausiert','bg-bg text-muted');
@@ -531,35 +582,71 @@ function ovTrendSVG(clicks,vis,annos){ const w=1080,h=240,pad=28,padB=30,n=click
 function distBar(seg){ const tot=seg.reduce((a,s)=>a+s.n,0)||1; const bar=seg.map(s=>`<div style="width:${(s.n/tot*100).toFixed(1)}%;background:${s.c}" class="h-full"></div>`).join('');
   const legend=seg.map(s=>`<div class="flex items-center justify-between text-xs"><span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background:${s.c}"></span>${s.l}</span><span class="font-mono font-semibold tnum">${s.n}</span></div>`).join('');
   return `<div class="flex h-3 overflow-hidden rounded-full">${bar}</div><div class="mt-3 space-y-1.5">${legend}</div>`; }
+function selCard(label,value,sub,tone,opt){ opt=opt||{}; const dot=opt.color?`<span class="h-2 w-2 rounded-full" style="background:${opt.color}"></span>`:'';
+  return `<div class="relative border-b border-r border-border p-4 last:border-r-0 ${opt.sel?'bg-brand-soft/25':''}">
+    ${opt.neu?'<span class="absolute right-2 top-2 rounded bg-brand px-1.5 py-0.5 text-[9px] font-bold text-white">NEU</span>':''}
+    <div class="flex items-center gap-1.5 text-[11px] font-medium text-muted">${dot}${label}</div>
+    <div class="mt-1 font-mono text-lg font-bold tnum">${value}</div>
+    <div class="text-[11px] ${tone||'text-muted'}">${sub}</div></div>`; }
+function trendRow(name,sub,clicks,spark,pos,go){ return `<tr class="row-hover cursor-pointer border-b border-border/70 last:border-0" onclick="${go||''}">
+  <td class="px-4 py-2.5"><div class="font-medium">${name}</div>${sub?`<div class="text-[11px] text-muted">${sub}</div>`:''}</td>
+  <td class="px-3 py-2.5 text-right font-mono tnum">${clicks}</td>
+  <td class="px-3 py-2.5">${spark}</td>
+  <td class="px-3 py-2.5 text-right font-mono font-semibold tnum">${pos}</td></tr>`; }
 function renderOverview(){
-  document.getElementById('ovMetrics').innerHTML =
-    metricCard('Klicks (28T)','2.350','▲ +34 %','text-up')+
-    metricCard('Impressionen','41.200','▲ +12 %','text-up')+
-    metricCard('CTR','5,7 %','▲ +0,8 pp','text-up')+
-    metricCard('GSC Ø-Pos','6,2','▲ +1,1','text-up')+
-    metricCard('Sichtbarkeit','38,6','▲ +4,1','text-up');
+  // existing GSC row (4 selectable)
+  document.getElementById('ovGsc').innerHTML='<div class="grid grid-cols-4">'+
+    selCard('Klicks','2.350','▲ +34 %','text-up',{sel:true,color:'hsl(28 90% 52%)'})+
+    selCard('Impressionen','41.200','▲ +12 %','text-up',{})+
+    selCard('CTR','5,7 %','▲ +0,8 pp','text-up',{})+
+    selCard('Ø Position','6,2','▲ +1,1','text-up',{})+'</div>';
+  // existing ranking row (4 bestehend + 2 NEU)
+  document.getElementById('ovRank').innerHTML=
+    selCard('Keywords Top 10','312','▲ +24','text-up',{})+
+    selCard('Seiten Top 10','148','▲ +9','text-up',{})+
+    selCard('Neue Keywords','57','▲ +57','text-up',{})+
+    selCard('Neue Seiten','12','▲ +12','text-up',{})+
+    selCard('Sichtbarkeit','38,6','▲ +4,1','text-up',{sel:true,neu:true,color:'hsl(174 72% 28%)'})+
+    selCard('SERP Top 3','2','▲ +1','text-up',{neu:true});
+  // legend reflects selected metrics on the existing chart
+  document.getElementById('ovLegend').innerHTML=
+    '<span class="flex items-center gap-1.5 text-muted"><span class="h-2.5 w-3 rounded-sm bg-gsc"></span>Klicks</span>'+
+    '<span class="flex items-center gap-1.5 text-brand-ink"><span class="h-2.5 w-2.5 rounded-full bg-brand"></span>Sichtbarkeit <span class="rounded bg-brand px-1 text-[8px] font-bold text-white">NEU</span></span>';
   document.getElementById('ovTrend').innerHTML=ovTrendSVG([300,330,360,390,520,560,640,720,860,980,1120,1240],[22,23,24,25,28,29,31,33,35,36,37,38.6],[{i:4,t:'Content'},{i:8,t:'Links'}]);
-  const tracked=KW; const top3=tracked.filter(k=>k.pos!=null&&k.pos<=3).length; const top10=tracked.filter(k=>k.pos!=null&&k.pos>3&&k.pos<=10).length; const top100=tracked.filter(k=>k.pos!=null&&k.pos>10).length; const none=tracked.filter(k=>k.pos==null).length;
-  document.getElementById('ovDist').innerHTML=distBar([{l:'Top 3',n:top3,c:'hsl(174 72% 28%)'},{l:'Rang 4–10',n:top10,c:'hsl(174 55% 55%)'},{l:'Rang 11–100',n:top100,c:'hsl(28 90% 60%)'},{l:'nicht rankend',n:none,c:'hsl(40 8% 80%)'}]);
-  const moved=tracked.filter(k=>k.pos!=null&&k.prev!=null&&k.pos!==k.prev).map(k=>({k,d:k.prev-k.pos}));
-  const mover=(m)=>`<div onclick="openDetail('${m.k.id}')" class="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 hover:bg-bg"><span class="text-sm font-medium">${m.k.term}</span><span class="flex items-center gap-2 font-mono text-xs tnum"><span class="text-muted">#${m.k.prev}→#${m.k.pos}</span><span class="${m.d>0?'text-up':'text-down'} font-semibold">${m.d>0?'▲ +'+m.d:'▼ '+m.d}</span></span></div>`;
-  document.getElementById('ovWinners').innerHTML=moved.filter(m=>m.d>0).sort((a,b)=>b.d-a.d).map(mover).join('')||'<span class="text-xs text-muted">—</span>';
-  document.getElementById('ovLosers').innerHTML=moved.filter(m=>m.d<0).sort((a,b)=>a.d-b.d).map(mover).join('')||'<span class="text-xs text-muted">keine</span>';
-  document.getElementById('ovQueries').innerHTML=QUERIES.slice(0,4).map(([q,cl,im,gp,id])=>{const k=id?KW.find(x=>x.id===id):null;const serp=k?pos(k.pos):'—';return `<tr class="border-b border-border/70 last:border-0"><td class="px-3 py-2.5 font-medium">${q}</td><td class="px-3 py-2.5 text-right font-mono tnum">${num(cl)}</td><td class="px-3 py-2.5 text-right font-mono text-gsc tnum">${(''+gp).replace('.',',')}</td><td class="px-3 py-2.5 text-right font-mono ${k?'font-semibold':'text-muted'} tnum">${serp}</td></tr>`;}).join('');
+  // existing "mit Trend" tables (unchanged pattern)
+  document.getElementById('ovTq').innerHTML=QUERIES.slice(0,4).map(([q,cl,,gp])=>trendRow(q,'',num(cl),sparkSVG([9,8,8,7,7,6]),(''+gp).replace('.',','),"go('queries')")).join('');
+  document.getElementById('ovTp').innerHTML=[['/preise','1.940'],['/features','820'],['/blog/seo-guide','610'],['/preise/team','280']].map(([u,c])=>trendRow(u,'',c,sparkSVG([10,9,8,7,6,5]),'—',"openPage()")).join('');
+  document.getElementById('ovTg').innerHTML=[['Marken-Keywords','1.420','3,1'],['Money-Keywords','980','5,4'],['Long-Tail','540','12,8']].map(([g,c,r])=>trendRow(g,'',c,sparkSVG([8,7,7,6,6,5]),r,"openGroup()")).join('');
+  // NEW additive table, same shape
+  document.getElementById('ovTr').innerHTML=KW.filter(k=>k.pos!=null).slice(0,4).map(k=>{const D=delta(k.pos,k.prev);return `<tr class="row-hover cursor-pointer border-b border-border/70 last:border-0" onclick="openDetail('${k.id}')">
+    <td class="px-4 py-2.5"><div class="font-medium">${k.term}</div><div class="text-[11px] text-muted">${k.page} · ${k.loc}</div></td>
+    <td class="px-3 py-2.5 text-right font-mono ${D.c} tnum">${D.a} ${D.t}</td>
+    <td class="px-3 py-2.5">${sparkSVG(k.rank)}</td>
+    <td class="px-3 py-2.5 text-right font-mono font-semibold tnum">${k.pos}</td></tr>`;}).join('');
 }
 renderOverview();
 
+// ---------- group · serp ----------
+function renderGroup(){ const mem=GROUPS.money.map(id=>KW.find(k=>k.id===id)).filter(Boolean);
+  const ranked=mem.filter(k=>k.pos!=null); const avg=(ranked.reduce((a,k)=>a+k.pos,0)/ranked.length).toFixed(1).replace('.',',');
+  const t3=mem.filter(k=>k.pos!=null&&k.pos<=3).length,t10=mem.filter(k=>k.pos!=null&&k.pos>3&&k.pos<=10).length,t100=mem.filter(k=>k.pos!=null&&k.pos>10).length,none=mem.filter(k=>k.pos==null).length;
+  document.getElementById('grpMetrics').innerHTML=metricCard('Ø Gruppen-Rang',avg,'▲ +2,1 (7T)','text-up')+metricCard('Top 3',t3,'von '+mem.length,'text-muted')+metricCard('Top 10',t3+t10,'Mitglieder','text-muted')+metricCard('Sichtbarkeit','29,4','▲ +3,8','text-up');
+  document.getElementById('grpDist').innerHTML=distBar([{l:'Top 3',n:t3,c:'hsl(174 72% 28%)'},{l:'Rang 4–10',n:t10,c:'hsl(174 55% 55%)'},{l:'Rang 11–100',n:t100,c:'hsl(28 90% 60%)'},{l:'nicht rankend',n:none,c:'hsl(40 8% 80%)'}]);
+  const avgSeries=[11,10,10,9,8,8,7,7,6,6,6,5]; const max=Math.max(...avgSeries),min=1,pts=avgSeries.map((v,i)=>{const x=28+(i/(avgSeries.length-1))*(1080-56);const t=(v-min)/(max-min||1);return[x,28+t*(200-56)];});
+  document.getElementById('grpTrend').innerHTML=`<svg viewBox="0 0 1080 200" class="w-full" style="height:200px"><path d="${pathFrom(pts)}" fill="none" stroke="hsl(174 72% 28%)" stroke-width="2.75" stroke-linejoin="round"/>${pts.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="hsl(174 72% 28%)"/>`).join('')}</svg>`;
+  document.getElementById('grpRows').innerHTML=mem.map(k=>{const D=delta(k.pos,k.prev);const st=k.status==='aktiv'?badge('aktiv','bg-emerald-100 text-emerald-700'):badge('pausiert','bg-bg text-muted');return `<tr class="row-hover cursor-pointer border-b border-border/70 last:border-0" onclick="openDetail('${k.id}')"><td class="px-4 py-2.5 font-medium">${k.term}</td><td class="px-3 py-2.5 text-right font-mono font-semibold tnum">${pos(k.pos)}</td><td class="px-3 py-2.5 text-right font-mono ${D.c} tnum">${D.a} ${D.t}</td><td class="px-3 py-2.5">${sparkSVG(k.rank)}</td><td class="px-3 py-2.5">${st}</td></tr>`;}).join(''); }
+function openGroup(){ renderGroup(); go('group'); document.getElementById('crumbLeaf').textContent='Gruppe · Money-Keywords'; }
+
 // ---------- nav + sheet ----------
 function go(view){ document.querySelectorAll('[data-view]').forEach(s=>s.classList.toggle('active',s.dataset.view===view));
-  const map={overview:'perf',rankings:'perf',detail:'perf',queries:'queries',page:'pages',admin:null};
+  const map={overview:'perf',rankings:'perf',detail:'perf',queries:'queries',page:'pages',group:'groups',settings:'settings',admin:null};
   document.querySelectorAll('#projNav .navitem').forEach(n=>n.classList.toggle('active',n.dataset.nav===map[view]));
-  const crumb={overview:'Performance · Übersicht',rankings:'Performance · Rankings',queries:'Suchanfragen',admin:'DataForSEO'};
+  const crumb={overview:'Performance · Übersicht',rankings:'Performance · Rankings',queries:'Suchanfragen',group:'Gruppe · Money-Keywords',settings:'Einstellungen',admin:'DataForSEO'};
   if(crumb[view]) document.getElementById('crumbLeaf').textContent=crumb[view];
   document.querySelector('main').scrollTo(0,0); }
 function openSheet(term){ if(typeof term==='string'){ document.getElementById('fTerm').value=term; document.getElementById('fTerm').dispatchEvent(new Event('input')); } document.getElementById('sheet').classList.add('open'); }
 function closeSheet(){ document.getElementById('sheet').classList.remove('open'); }
 document.getElementById('fTerm').addEventListener('input',e=>document.getElementById('dupHint').classList.toggle('hidden',e.target.value.trim().toLowerCase()!=='seo tools'));
-document.getElementById('fDev').addEventListener('change',e=>document.getElementById('estDev').textContent=e.target.selectedOptions[0].text);
 document.getElementById('fTerm').dispatchEvent(new Event('input'));
 function submitKw(){ closeSheet(); toast('„'+document.getElementById('fTerm').value+'" wird verfolgt — geteilter Fetch.'); }
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.style.opacity=1; t.style.transform='translate(-50%,0)'; setTimeout(()=>{t.style.opacity=0;t.style.transform='translate(-50%,12px)';},2600); }

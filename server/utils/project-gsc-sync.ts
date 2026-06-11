@@ -375,10 +375,17 @@ function mergeCoverageWithJobStatus(
 ) {
   return coverage.map((level) => {
     const latestJob = latestJobs.get(level.level);
+    const jobStatus = mapSyncJobStatus(latestJob?.status);
+    const status =
+      jobStatus === "not-started" && level.rowsSynced > 0
+        ? "completed"
+        : jobStatus;
     return {
       ...level,
-      status: mapSyncJobStatus(latestJob?.status),
-      percentComplete: percentFromPayload(latestJob?.payload),
+      status,
+      percentComplete:
+        percentFromPayload(latestJob?.payload) ??
+        (status === "completed" ? 100 : null),
       lastActivityAt:
         latestJob?.updatedAt?.toISOString() ??
         latestJob?.completedAt?.toISOString() ??

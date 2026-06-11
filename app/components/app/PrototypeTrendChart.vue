@@ -13,6 +13,7 @@ import {
   normalizePerformanceChartAnnotations,
   normalizePerformanceMetrics,
   PERFORMANCE_CHART_METRICS,
+  resolvePerformanceAnnotationDate,
   resolvePerformanceChartHoverIndex,
   resolvePerformanceChartPointX,
   resolvePerformanceChartTooltipX,
@@ -422,6 +423,18 @@ const savedAnnotationMarkers = computed(() =>
 
 const canCreateAnnotation = computed(() => chartTrend.value.length > 0);
 
+const annotationDateOptions = computed(() =>
+  chartTrend.value
+    .map((point) => point.date)
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)),
+);
+
+const annotationDateMin = computed(() => annotationDateOptions.value[0] ?? "");
+const annotationDateMax = computed(
+  () =>
+    annotationDateOptions.value[annotationDateOptions.value.length - 1] ?? "",
+);
+
 function linkDraft(value: readonly string[] | undefined) {
   return Array.from(new Set(value ?? []))
     .filter((item) => item.trim().length > 0)
@@ -578,12 +591,14 @@ async function loadAnnotations() {
   }
 }
 
-function openAnnotationDialog() {
-  const targetPoint =
-    hoverPoint.value ?? chartTrend.value[chartTrend.value.length - 1] ?? null;
-  if (!targetPoint?.date) return;
+function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
+  const targetDate = resolvePerformanceAnnotationDate(
+    targetPoint,
+    chartTrend.value,
+  );
+  if (!targetDate) return;
 
-  annotationDate.value = targetPoint.date;
+  annotationDate.value = targetDate;
   annotationNote.value = "";
   annotationKeywords.value = linkDraft(props.annotationDefaultLinks.keywords);
   annotationPages.value = linkDraft(props.annotationDefaultLinks.pages);
@@ -596,14 +611,14 @@ function handleContextMenu(event: MouseEvent) {
   if (!hoverPoint.value) return;
 
   event.preventDefault();
-  openAnnotationDialog();
+  openAnnotationDialog(hoverPoint.value);
 }
 
 function handleChartKeydown(event: KeyboardEvent) {
   if (event.key !== "Enter" || (!event.metaKey && !event.ctrlKey)) return;
 
   event.preventDefault();
-  openAnnotationDialog();
+  openAnnotationDialog(hoverPoint.value);
 }
 
 async function saveAnnotation() {
@@ -705,7 +720,7 @@ watch(
           size="sm"
           class="h-7 text-xs"
           :disabled="!canCreateAnnotation || annotationsPending"
-          @click="openAnnotationDialog"
+          @click="openAnnotationDialog()"
         >
           <Icon name="lucide:plus" class="size-3" aria-hidden="true" />
           Annotation
@@ -948,7 +963,6 @@ watch(
   <div
     v-if="annotationDialogOpen"
     class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4"
-    @click.self="annotationDialogOpen = false"
   >
     <form
       class="w-full max-w-lg rounded-md border border-border bg-card p-5 shadow-xl"
@@ -972,6 +986,21 @@ watch(
           <Icon name="lucide:x" class="size-4" aria-hidden="true" />
         </Button>
       </div>
+
+      <label class="mb-4 block">
+        <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
+          Datum
+        </span>
+        <Input
+          :model-value="annotationDate"
+          type="date"
+          :min="annotationDateMin"
+          :max="annotationDateMax"
+          class="h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          required
+          @update:model-value="annotationDate = String($event)"
+        />
+      </label>
 
       <label class="mb-4 block">
         <span class="mb-1.5 block text-xs font-medium text-muted-foreground">

@@ -665,6 +665,48 @@ export const keywordGroupRules = pgTable(
   }),
 );
 
+// User-defined page groups (clusters over canonical project pages)
+export const pageGroups = pgTable(
+  "page_groups",
+  {
+    ...idColumns("page_groups"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex("page_groups_project_name_unique").on(
+      table.projectId,
+      table.name,
+    ),
+    projectIdx: index("page_groups_project_idx").on(table.projectId),
+  }),
+);
+
+// Match rules defining a page group's canonical page membership.
+export const pageGroupRules = pgTable(
+  "page_group_rules",
+  {
+    ...idColumns("page_group_rules"),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => pageGroups.id, { onDelete: "cascade" }),
+    field: text("field").notNull(),
+    mode: text("mode").notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    groupFieldModeTermUnique: uniqueIndex(
+      "page_group_rules_group_field_mode_term_unique",
+    ).on(table.groupId, table.field, table.mode, table.normalizedTerm),
+    groupIdx: index("page_group_rules_group_idx").on(table.groupId),
+  }),
+);
+
 // Pages table (discovered URLs within a project)
 export const pages = pgTable(
   "pages",
