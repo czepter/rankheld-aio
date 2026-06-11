@@ -14,6 +14,7 @@ import {
 import type {
   PageGroupDetail,
   PageGroupRuleInput,
+  PageGroupRuleInputLeaf,
   PageGroupRuleNodeDto,
 } from "~~/shared/types/page-groups";
 import type { PageRow } from "~/composables/useProjectData";
@@ -99,7 +100,7 @@ const removeRule = (id: string) => {
   rules.value = rules.value.filter((rule) => rule.id !== id);
 };
 
-const payloadRules = computed<PageGroupRuleInput[]>(() =>
+const payloadRules = computed<PageGroupRuleInputLeaf[]>(() =>
   rules.value
     .filter((rule) => rule.term.trim().length > 0)
     .map((rule) => ({
@@ -133,7 +134,8 @@ const preview = computed(() =>
 );
 
 const previewLabel = computed(() => {
-  if (matcherNodes.value.length === 0) return "Noch keine gültige Regel definiert";
+  if (matcherNodes.value.length === 0)
+    return "Noch keine gültige Regel definiert";
   const prefix = preview.value.capped ? "≥ " : "≈ ";
   return `${prefix}${formatInt(preview.value.matched.length)} passende Seiten`;
 });
@@ -158,7 +160,8 @@ const submit = () => {
         {{ initial ? "Seitengruppe bearbeiten" : "Neue Seitengruppe" }}
       </h2>
       <p class="mt-1 text-xs text-muted-foreground">
-        Regeln laufen gegen kanonische Seiten nach URL- und Canonical-Zusammenführung.
+        Regeln laufen gegen kanonische Seiten nach URL- und
+        Canonical-Zusammenführung.
       </p>
     </div>
 
