@@ -427,6 +427,52 @@ describe("aggregateProjectPages", () => {
       },
     ]);
   });
+
+  it("coerces string SQL aggregate values before summing canonical page variants", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 1,
+          pageUrl: "https://50mm-freunde.de/story",
+          clicks: "2" as unknown as number,
+          impressions: "7" as unknown as number,
+          position: "10" as unknown as number,
+        },
+        {
+          pageId: 2,
+          pageUrl: "https://50mm-freunde.de/story/",
+          clicks: "10" as unknown as number,
+          impressions: "408" as unknown as number,
+          position: "20" as unknown as number,
+        },
+      ],
+      [
+        {
+          id: 1,
+          cuid: "page-story",
+          url: "https://50mm-freunde.de/story",
+          canonicalUrl: "https://50mm-freunde.de/story/",
+        },
+        {
+          id: 2,
+          cuid: "page-story-slash",
+          url: "https://50mm-freunde.de/story/",
+          canonicalUrl: "https://50mm-freunde.de/story/",
+        },
+      ],
+    );
+
+    expect(pages).toEqual([
+      {
+        id: "page-story-slash",
+        url: "https://50mm-freunde.de/story/",
+        clicks: 12,
+        impressions: 415,
+        ctr: 2.89,
+        position: 19.83,
+      },
+    ]);
+  });
 });
 
 describe("aggregateProjectPagePerformanceRows", () => {
