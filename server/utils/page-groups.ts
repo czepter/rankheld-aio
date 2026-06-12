@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -12,6 +12,7 @@ import {
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
+  resolveEquivalentProjectPageIdentities,
   type DailyProjectPagePerformanceRow,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
@@ -32,6 +33,7 @@ import type {
   PageGroupRuleDto,
   PageGroupRuleNodeDto,
   PageGroupSummary,
+  PageGroupTrendPoint,
 } from "~~/shared/types/page-groups";
 
 export type PageGroupRuleRecord = {
@@ -234,6 +236,123 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
   ).map((page) => ({ ...page, change: 0 }));
 }
 
+export async function fetchPageGroupTrendRows(args: {
+  projectId: number;
+  filters: ProjectPerformanceRequestFilters;
+  pages: readonly PageGroupPageMetricRow[];
+}): Promise<PageGroupTrendPoint[]> {
+  if (args.pages.length === 0) return [];
+
+  const [propertyRows, pageIdentityRows] = await Promise.all([
+    db
+      .select({ id: sql<number>`${projectGscProperties.id}` })
+      .from(projectGscProperties)
+      .where(eq(projectGscProperties.projectId, args.projectId))
+      .execute(),
+    db
+      .select()
+      .from(projectPages)
+      .where(eq(projectPages.projectId, args.projectId))
+      .execute(),
+  ]);
+  const propertyIds = propertyRows.map((row) => row.id);
+  if (propertyIds.length === 0) return [];
+
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map((page) => ({
+    id: page.id,
+    cuid: page.cuid,
+    url: page.url,
+    title: page.title,
+    canonicalUrl: page.canonicalUrl,
+    statusCode: page.statusCode,
+  }));
+  const pageIdentityByCuid = new Map(
+    pageIdentities.map((page) => [page.cuid, page]),
+  );
+  const equivalentPages = args.pages.flatMap((page) => {
+    const identity = pageIdentityByCuid.get(page.id);
+    return identity
+      ? resolveEquivalentProjectPageIdentities(identity, pageIdentities)
+      : [];
+  });
+  const pageIds = [...new Set(equivalentPages.map((page) => page.id))];
+  const pageUrls = [...new Set(equivalentPages.map((page) => page.url))];
+  if (pageIds.length === 0 && pageUrls.length === 0) return [];
+  const pagePredicate =
+    pageIds.length > 0 && pageUrls.length > 0
+      ? or(
+          inArray(gscDailyPage.pageId, pageIds),
+          inArray(gscDailyPage.pageUrl, pageUrls),
+        )
+      : pageIds.length > 0
+        ? inArray(gscDailyPage.pageId, pageIds)
+        : inArray(gscDailyPage.pageUrl, pageUrls);
+  const pageCountryPredicate =
+    pageIds.length > 0 && pageUrls.length > 0
+      ? or(
+          inArray(gscDailyPageCountry.pageId, pageIds),
+          inArray(gscDailyPageCountry.pageUrl, pageUrls),
+        )
+      : pageIds.length > 0
+        ? inArray(gscDailyPageCountry.pageId, pageIds)
+        : inArray(gscDailyPageCountry.pageUrl, pageUrls);
+
+  const rows =
+    args.filters.country === "all"
+      ? await db
+          .select({
+            date: sql<string>`${gscDailyPage.date}`,
+            clicks: sql`SUM(${gscDailyPage.clicks})`,
+            impressions: sql`SUM(${gscDailyPage.impressions})`,
+            position: sql`
+              SUM(${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END), 0)
+            `,
+          })
+          .from(gscDailyPage)
+          .where(
+            and(
+              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyPage.date, args.filters.startDate),
+              lte(gscDailyPage.date, args.filters.endDate),
+              pagePredicate,
+            ),
+          )
+          .groupBy(sql`${gscDailyPage.date}`)
+          .orderBy(asc(sql`${gscDailyPage.date}`))
+          .execute()
+      : await db
+          .select({
+            date: sql<string>`${gscDailyPageCountry.date}`,
+            clicks: sql`SUM(${gscDailyPageCountry.clicks})`,
+            impressions: sql`SUM(${gscDailyPageCountry.impressions})`,
+            position: sql`
+              SUM(${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END), 0)
+            `,
+          })
+          .from(gscDailyPageCountry)
+          .where(
+            and(
+              inArray(gscDailyPageCountry.projectGscPropertyId, propertyIds),
+              gte(gscDailyPageCountry.date, args.filters.startDate),
+              lte(gscDailyPageCountry.date, args.filters.endDate),
+              eq(gscDailyPageCountry.country, args.filters.country),
+              pageCountryPredicate,
+            ),
+          )
+          .groupBy(sql`${gscDailyPageCountry.date}`)
+          .orderBy(asc(sql`${gscDailyPageCountry.date}`))
+          .execute();
+
+  return rows.map((row) => ({
+    date: row.date,
+    clicks: toNumber(row.clicks),
+    impressions: toNumber(row.impressions),
+    position: toNullableNumber(row.position) ?? undefined,
+  }));
+}
+
 export function toPageGroupRuleDtos(
   rules: readonly PageGroupRuleRecord[],
 ): PageGroupRuleDto[] {
@@ -314,14 +433,26 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 function weightedAveragePosition(rows: readonly PageGroupPageMetricRow[]) {
   let total = 0;
   let weightTotal = 0;
 
   for (const row of rows) {
-    if (typeof row.position !== "number") continue;
-    const weight = Math.max(row.impressions || 0, 1);
-    total += row.position * weight;
+    const position = toNullableNumber(row.position);
+    if (position === null) continue;
+    const weight = Math.max(toNumber(row.impressions), 1);
+    total += position * weight;
     weightTotal += weight;
   }
 
@@ -334,7 +465,43 @@ function averageChange(rows: readonly PageGroupPageMetricRow[]) {
     .filter((change): change is number => typeof change === "number");
   if (changes.length === 0) return null;
 
-  return round2(changes.reduce((sum, change) => sum + change, 0) / changes.length);
+  return round2(
+    changes.reduce((sum, change) => sum + change, 0) / changes.length,
+  );
+}
+
+function percentageDelta(current: number, previous: number) {
+  if (previous <= 0) return null;
+
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
+function summarizePageGroupMetrics(rows: readonly PageGroupPageMetricRow[]) {
+  const clicks = rows.reduce((sum, row) => sum + toNumber(row.clicks), 0);
+  const impressions = rows.reduce(
+    (sum, row) => sum + toNumber(row.impressions),
+    0,
+  );
+
+  return {
+    clicks,
+    impressions,
+    ctr: impressions > 0 ? round2((clicks / impressions) * 100) : 0,
+    position: weightedAveragePosition(rows),
+  };
+}
+
+function summarizePageGroupCoverage(rows: readonly PageGroupPageMetricRow[]) {
+  const positions = rows
+    .map((row) => toNullableNumber(row.position))
+    .filter((position): position is number => position !== null);
+
+  return {
+    pageCount: rows.length,
+    bestPosition: positions.length > 0 ? Math.min(...positions) : null,
+    top3Count: positions.filter((position) => position <= 3).length,
+    top10Count: positions.filter((position) => position <= 10).length,
+  };
 }
 
 export function findMatchingPageGroupPages<T extends PageGroupPageMetricRow>(
@@ -349,9 +516,12 @@ export function buildPageGroupSummary(args: {
   matched: readonly PageGroupPageMetricRow[];
   capped: boolean;
 }): PageGroupSummary {
-  const clicks = args.matched.reduce((sum, row) => sum + row.clicks, 0);
+  const clicks = args.matched.reduce(
+    (sum, row) => sum + toNumber(row.clicks),
+    0,
+  );
   const impressions = args.matched.reduce(
-    (sum, row) => sum + row.impressions,
+    (sum, row) => sum + toNumber(row.impressions),
     0,
   );
 
@@ -374,9 +544,58 @@ export function buildPageGroupSummary(args: {
 export function buildPageGroupDetail(args: {
   group: PageGroupRecord;
   matched: readonly PageGroupPageMetricRow[];
+  comparisonMatched?: readonly PageGroupPageMetricRow[];
+  trend?: PageGroupTrendPoint[];
   capped: boolean;
 }): PageGroupDetail {
-  return buildPageGroupSummary(args);
+  const summary = buildPageGroupSummary(args);
+  const comparisonMatched = args.comparisonMatched ?? [];
+  const metrics = summarizePageGroupMetrics(args.matched);
+  const comparisonMetrics = summarizePageGroupMetrics(comparisonMatched);
+  const coverage = summarizePageGroupCoverage(args.matched);
+  const comparisonCoverage = summarizePageGroupCoverage(comparisonMatched);
+  const bestPage =
+    args.matched.length > 0
+      ? toPageGroupPageRows(args.matched)
+          .filter((page) => page.position !== null)
+          .sort((a, b) => a.position! - b.position!)[0] ?? null
+      : null;
+
+  return {
+    ...summary,
+    trend: args.trend ?? [],
+    deltas: {
+      clicks: percentageDelta(metrics.clicks, comparisonMetrics.clicks),
+      impressions: percentageDelta(
+        metrics.impressions,
+        comparisonMetrics.impressions,
+      ),
+      ctr: round2(metrics.ctr - comparisonMetrics.ctr),
+      position:
+        metrics.position !== null && comparisonMetrics.position !== null
+          ? Math.round((metrics.position - comparisonMetrics.position) * 10) /
+            10
+          : 0,
+    },
+    coverage: {
+      pageCount: coverage.pageCount,
+      pageCountDelta: coverage.pageCount - comparisonCoverage.pageCount,
+      bestPosition: coverage.bestPosition,
+      bestPositionDelta:
+        coverage.bestPosition !== null &&
+        comparisonCoverage.bestPosition !== null
+          ? Math.round(
+              (coverage.bestPosition - comparisonCoverage.bestPosition) * 10,
+            ) / 10
+          : 0,
+      top3Count: coverage.top3Count,
+      top3CountDelta: coverage.top3Count - comparisonCoverage.top3Count,
+      top10Count: coverage.top10Count,
+      top10CountDelta: coverage.top10Count - comparisonCoverage.top10Count,
+    },
+    bestPage,
+    lastDate: args.trend?.at(-1)?.date ?? null,
+  };
 }
 
 export function toPageGroupPageRows(

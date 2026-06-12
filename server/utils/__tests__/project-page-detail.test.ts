@@ -155,6 +155,59 @@ describe("aggregateProjectPageDetail", () => {
     ]);
   });
 
+  it("coerces string SQL values before aggregating detail trend and query rows", () => {
+    const detail = aggregateProjectPageDetail(
+      [
+        {
+          date: "2026-04-01",
+          clicks: "2" as unknown as number,
+          impressions: "74" as unknown as number,
+          position: "6.7" as unknown as number,
+        },
+        {
+          date: "2026-04-01",
+          clicks: "1" as unknown as number,
+          impressions: "8" as unknown as number,
+          position: "7.8" as unknown as number,
+        },
+      ],
+      [
+        {
+          date: "2026-04-01",
+          query: "alpha",
+          clicks: "2" as unknown as number,
+          impressions: "74" as unknown as number,
+          position: "6.7" as unknown as number,
+        },
+        {
+          date: "2026-04-01",
+          query: "alpha",
+          clicks: "1" as unknown as number,
+          impressions: "8" as unknown as number,
+          position: "7.8" as unknown as number,
+        },
+      ],
+      [],
+      [],
+    );
+
+    expect(detail.trend[0]).toMatchObject({
+      clicks: 3,
+      impressions: 82,
+      ctr: 0.0366,
+      position: 6.81,
+      queries: 1,
+      queriesTop10: 1,
+    });
+    expect(detail.queries[0]).toMatchObject({
+      query: "alpha",
+      clicks: 3,
+      impressions: 82,
+      ctr: 3.66,
+      position: 6.81,
+    });
+  });
+
   it("calculates metric and query coverage deltas from comparison rows", () => {
     const detail = aggregateProjectPageDetail(
       [

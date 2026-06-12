@@ -140,6 +140,17 @@ function normalizeRedirectChain(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === "string");
 }
 
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function buildProjectPageStatus(
   page: {
     firstSeenDate: Date | string | null;
@@ -191,12 +202,12 @@ export function aggregateProjectPageDetail(
 
   for (const row of trendRows) {
     const existing = trendMap.get(row.date);
-    const clicks = row.clicks || 0;
-    const impressions = row.impressions || 0;
+    const clicks = toNumber(row.clicks);
+    const impressions = toNumber(row.impressions);
+    const position = toNullableNumber(row.position);
     const weight = Math.max(impressions, 1);
-    const weightedPosition =
-      typeof row.position === "number" ? row.position * weight : 0;
-    const weightTotal = typeof row.position === "number" ? weight : 0;
+    const weightedPosition = position !== null ? position * weight : 0;
+    const weightTotal = position !== null ? weight : 0;
 
     if (existing) {
       existing.clicks += clicks;
@@ -229,7 +240,10 @@ export function aggregateProjectPageDetail(
     }
 
     const bucket = queryMap.get(row.query)!;
-    const weight = Math.max(row.impressions || 0, 1);
+    const clicks = toNumber(row.clicks);
+    const impressions = toNumber(row.impressions);
+    const position = toNullableNumber(row.position);
+    const weight = Math.max(impressions, 1);
     const dailyQueries =
       dailyQueryMap.get(row.date) ?? new Map<string, DailyQueryBucket>();
     const dailyQuery = dailyQueries.get(row.query) ?? {
@@ -237,12 +251,12 @@ export function aggregateProjectPageDetail(
       weightTotal: 0,
     };
 
-    bucket.clicks += row.clicks || 0;
-    bucket.impressions += row.impressions || 0;
-    if (typeof row.position === "number") {
-      bucket.weightedPositionTotal += row.position * weight;
+    bucket.clicks += clicks;
+    bucket.impressions += impressions;
+    if (position !== null) {
+      bucket.weightedPositionTotal += position * weight;
       bucket.weightTotal += weight;
-      dailyQuery.weightedPositionTotal += row.position * weight;
+      dailyQuery.weightedPositionTotal += position * weight;
       dailyQuery.weightTotal += weight;
     }
 
@@ -376,10 +390,13 @@ function averageQueryPosition(
   let weightTotal = 0;
 
   for (const row of rows) {
-    if (row.query !== query || typeof row.position !== "number") continue;
+    if (row.query !== query) continue;
 
-    const weight = Math.max(row.impressions || 0, 1);
-    weightedPositionTotal += row.position * weight;
+    const position = toNullableNumber(row.position);
+    if (position === null) continue;
+
+    const weight = Math.max(toNumber(row.impressions), 1);
+    weightedPositionTotal += position * weight;
     weightTotal += weight;
   }
 
@@ -393,15 +410,16 @@ function summarizePageMetrics(rows: DailyProjectPageTrendRow[]): PageMetrics {
   let weightTotal = 0;
 
   for (const row of rows) {
-    const rowClicks = Number(row.clicks ?? 0);
-    const rowImpressions = Number(row.impressions ?? 0);
+    const rowClicks = toNumber(row.clicks);
+    const rowImpressions = toNumber(row.impressions);
+    const position = toNullableNumber(row.position);
     const weight = Math.max(rowImpressions, 1);
 
-    clicks += Number.isFinite(rowClicks) ? rowClicks : 0;
-    impressions += Number.isFinite(rowImpressions) ? rowImpressions : 0;
+    clicks += rowClicks;
+    impressions += rowImpressions;
 
-    if (typeof row.position === "number") {
-      weightedPositionTotal += row.position * weight;
+    if (position !== null) {
+      weightedPositionTotal += position * weight;
       weightTotal += weight;
     }
   }
@@ -453,9 +471,10 @@ function summarizePageQueryCoverageFromDailyRows(
       weightTotal: 0,
     };
 
-    if (typeof row.position === "number") {
-      const weight = Math.max(row.impressions || 0, 1);
-      bucket.weightedPositionTotal += row.position * weight;
+    const position = toNullableNumber(row.position);
+    if (position !== null) {
+      const weight = Math.max(toNumber(row.impressions), 1);
+      bucket.weightedPositionTotal += position * weight;
       bucket.weightTotal += weight;
     }
 
