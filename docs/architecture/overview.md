@@ -12,7 +12,7 @@ The architecture is organized as:
 6. **Cross-cutting concerns** — i18n, secrets, observability
 7. **Implementation roadmap** — P1–P5 phased rollout
 
-For detailed decisions on architecture, consult the ADRs in `./decisions/`. For subsystem implementation guides, see `../superpowers/specs/`.
+For detailed decisions on architecture, consult the ADRs in `./decisions/`. For subsystem implementation guides, see `../superpowers/specs/`. For the planned Codex/Claude Code MCP integration, see `./mcp-oauth-server-plan.md`.
 
 ## Vision and non-goals
 
