@@ -31,7 +31,7 @@ services:
       retries: 20
 
   browserless:
-    image: "browserless/chrome:latest"
+    image: "ghcr.io/browserless/chromium:latest"
     restart: unless-stopped
     environment:
       - CONCURRENT=10

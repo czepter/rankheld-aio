@@ -146,7 +146,7 @@ BROWSERLESS_API_KEY=
 VERSION=latest                               # optional override for image tag in prod compose
 TIMESCALE_IMAGE=timescale/timescaledb:latest-pg18
 REDIS_IMAGE=redis:7-alpine
-BROWSERLESS_IMAGE=browserless/chrome:latest
+BROWSERLESS_IMAGE=ghcr.io/browserless/chromium:latest
 ```
 
 ## Database Changes

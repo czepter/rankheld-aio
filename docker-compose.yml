@@ -41,7 +41,7 @@ services:
       - rankheld-network
 
   browserless:
-    image: browserless/chrome:latest
+    image: ghcr.io/browserless/chromium:latest
     container_name: nuxt-boilerplate-browserless
     restart: unless-stopped
     environment:
