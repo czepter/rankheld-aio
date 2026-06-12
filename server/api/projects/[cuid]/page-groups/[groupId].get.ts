@@ -17,7 +17,10 @@ export default defineEventHandler(
   async (event): Promise<PageGroupDetailResponse> => {
     const { project } = await resolveOwnedProject(event);
     const filters = getProjectPerformanceRequestFilters(event);
-    const comparisonFilters = getProjectPerformanceComparisonDateRange(filters);
+    const comparisonFilters = {
+      ...filters,
+      ...getProjectPerformanceComparisonDateRange(filters),
+    };
     const groupId = getRouterParam(event, "groupId") as string;
 
     const group = await loadPageGroupByCuid(project.id, groupId);

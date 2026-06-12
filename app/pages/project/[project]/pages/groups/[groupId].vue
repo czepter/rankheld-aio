@@ -395,7 +395,9 @@ const formatRuleNode = (
   };
 };
 
-const formatLegacyRule = (rule: PageGroupRuleDto) => {
+const formatLegacyRule = (
+  rule: PageGroupRuleDto,
+): RuleTextExpression | null => {
   const text = formatLeafRule(rule);
   return text ? { text, operator: null, partCount: 1 } : null;
 };
@@ -427,7 +429,9 @@ const ruleText = computed(() => {
   return joinTopLevel(legacyExpressions);
 });
 
-const annotationPages = computed(() => detail.value.pages.map((page) => page.url));
+const annotationPages = computed(() =>
+  detail.value.pages.map((page) => page.url),
+);
 const bestPageLabel = computed(() =>
   detail.value.bestPage ? displayUrl(detail.value.bestPage.url) : null,
 );

@@ -1,165 +1,86 @@
-# MCP-Server mit OAuth für Codex und Claude Code — Plan
+# MCP OAuth Server Implementation Plan
 
-Stand: 2026-06-11
+> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-## Zielbild
+**Goal:** Rankheld exposes a protected remote MCP server that Claude Code and Codex can use to read project context, analyze performance data, create performance annotations, and persist project-specific agent context.
 
-Rankheld soll einen **remote MCP-Server über Streamable HTTP** bereitstellen, der von Claude Code und Codex genutzt werden kann, um projektbezogenen Rankheld-Kontext sicher abzufragen und kontrollierte Schreiboperationen auszuführen.
+**Architecture:** Implement the MCP server inside the existing Nuxt/Nitro app as a Streamable HTTP resource server at `/api/mcp`. Rankheld also acts as the OAuth authorization server for MCP clients, using existing Better Auth sessions only for browser login and consent while issuing separate MCP bearer tokens. Existing `performance_annotations` remain the single write model for annotations and measures.
 
-Der Server soll vier Kernfähigkeiten abdecken:
+**Tech Stack:** Nuxt 4 + Nitro/h3, TypeScript, Drizzle ORM, Postgres 16/TimescaleDB, Better Auth session lookup, `jose` for JWT/JWKS, Zod 4, Vitest, MCP TypeScript SDK packages after the Phase 0 compatibility spike.
 
-1. **Bereitstellen**: Ein öffentlich erreichbarer, versionierter MCP-Endpunkt `/api/mcp` mit OAuth-geschütztem Zugriff.
-2. **Analysieren**: Tools, die Projekt-, GSC-, CWV-, Sitemap-, Sync- und Worker-Daten in agententauglichen Kontextpaketen zusammenfassen.
-3. **Maßnahmen & Annotations erstellen**: Tools, die Maßnahmen als Performance-Annotations anlegen und damit das bestehende Annotation-Modell wiederverwenden, statt parallele Action-Tabellen einzuführen.
-4. **Context setzen**: Persistente, projektspezifische Agent-Kontexte definieren, die spätere MCP-Aufrufe als Arbeitsrahmen verwenden.
+Stand: 2026-06-12
 
-## Aktuelle Ausgangslage im Repository
+---
 
-Die bestehende Architektur ist für einen MCP-Server gut vorbereitet:
+## Current Repo Baseline
 
-- Nuxt/Nitro stellt bereits API-Endpunkte und Server-Utilities bereit; die Zielarchitektur beschreibt eine App-Server/Worker/Postgres/Redis/Browserless-Topologie.
-- Better Auth ist die primäre App-Authentifizierung; OAuth-Anteile existieren bereits für Google Search Console.
-- PostgreSQL/Drizzle enthält bereits nutzbare Projekt-, GSC-, CWV-, Sync-, Annotation- und Worker-Event-Modelle.
-- Die vorhandenen `performance_annotations` Tabellen sind das zentrale Schreibziel für MCP-Annotations und Maßnahmen; es sollen keine separaten `project_actions`-Tabellen entstehen.
-- `sync_events` und `worker_task_events` bilden eine Audit- und Analysebasis für Maßnahmenvorschläge, die anschließend als Performance-Annotations persistiert werden.
+The repo already contains the core surfaces this plan should build on:
 
-## Externe Vorgaben und Interop-Annahmen
+| Area           | Existing files                                                                                           | Current state                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App auth       | `server/utils/auth.ts`, `server/api/auth/[...all].ts`                                                    | Better Auth email/password sessions with `user.id` as TEXT.                                                                                                               |
+| GSC OAuth      | `server/api/gsc/oauth-start.get.ts`, `server/api/gsc/oauth-callback.get.ts`, `server/utils/gsc-oauth.ts` | Google OAuth is a downstream data-source OAuth flow. MCP must not reuse or pass through these tokens.                                                                     |
+| Domain schema  | `server/db/schema.postgres.ts`                                                                           | `projects`, `gsc_connections`, `project_gsc_properties`, GSC raw tables, CWV/page tables, `sync_events`, `worker_task_events`, and `performance_annotations` are present. |
+| Annotation API | `server/api/projects/[cuid]/annotations.get.ts`, `server/api/projects/[cuid]/annotations.post.ts`        | Existing UI-facing annotations write to `performance_annotations` with keyword/page link tables.                                                                          |
+| Rate limiting  | `server/utils/rate-limiter.ts`                                                                           | Reusable in production hardening for per-user/client/tool limits.                                                                                                         |
+| Tests          | `server/utils/__tests__`, `server/api/**/__tests__`, `app/**.test.ts`                                    | Vitest is the primary test runner.                                                                                                                                        |
 
-Die Umsetzung sollte sich am MCP Authorization Standard orientieren:
+Important consequence: the MCP plan starts from an implemented Rankheld backend, not from a greenfield API. Do not introduce parallel action tables such as `project_actions`.
 
-- OAuth ist bei MCP optional, für diesen Server aber erforderlich, weil Projekt- und Performance-Daten geschützt sind.
-- Für HTTP-Transporte muss der Server OAuth Protected Resource Metadata bereitstellen und bei fehlender/ungültiger Authentifizierung über `WWW-Authenticate` auf diese Metadata verweisen.
-- Clients senden den Zugriffstoken per `Authorization: Bearer <token>`; Tokens gehören nicht in Query-Strings.
-- Resource Indicators (`resource=<canonical MCP URI>`) sind wichtig, damit Tokens an den MCP-Server als Zielressource gebunden sind.
-- Access Tokens müssen serverseitig auf Gültigkeit, Scope und Audience/Resource geprüft werden; Token-Passthrough zu Downstream-APIs ist zu vermeiden.
+## External Requirements Snapshot
 
-Claude Code ist aktuell der stabilere Zielclient für remote HTTP MCP mit OAuth:
+Use the 2025-06-18 MCP Authorization specification as the normative baseline for HTTP MCP authorization:
 
-- HTTP ist dort der empfohlene Transport für remote MCP.
-- OAuth wird über `/mcp` im Client ausgelöst.
-- Claude Code unterstützt feste Callback-Ports, vorab konfigurierte OAuth-Clientdaten, Metadata-Overrides und Scope-Pinning.
+- HTTP MCP servers that support auth must expose OAuth Protected Resource Metadata and point clients to the authorization server.
+- Unauthorized MCP responses must use `WWW-Authenticate` with a protected-resource metadata URL.
+- Clients send `Authorization: Bearer <access-token>` on every HTTP request; tokens must not appear in query strings.
+- OAuth requests use Resource Indicators; Rankheld validates the token audience/resource against the canonical MCP URI.
+- Rankheld must reject token passthrough. Google Search Console access continues through stored Rankheld GSC connections.
 
-Codex sollte als zweiter Zielclient eingeplant werden, aber mit Interop-Risiko:
+Client assumptions for implementation:
 
-- Für Codex existieren öffentliche Hinweise auf aktive OAuth-/Remote-MCP-Themen rund um `oauth_resource`, Dynamic Client Registration und Token-Refresh.
-- Deshalb sollte der Server standardkonform sein, DCR anbieten, eine manuelle Client-Registrierung ermöglichen und eine fallback-fähige Bearer-Token/CLI-Dokumentation für frühe Tests enthalten.
+- Claude Code supports HTTP/SSE MCP transports, OAuth, fixed callback ports, Dynamic Client Registration, and preconfigured `client_id`/`client_secret`.
+- Codex supports Streamable HTTP MCP servers, bearer-token env fallback, OAuth login via `codex mcp login`, optional `scopes`, optional `oauth_resource`, and top-level MCP OAuth callback overrides.
+- The first supported remote clients are Claude Code and Codex CLI/IDE. Claude Desktop, ChatGPT connectors, and generic API clients are compatibility follow-ups, not Phase 1 blockers.
 
-Referenzen:
+References:
 
 - MCP Authorization: <https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization>
-- Claude Code MCP: <https://code.claude.com/docs/en/mcp>
-- OpenAI Docs MCP: <https://developers.openai.com/learn/docs-mcp>
-- Codex MCP OAuth Resource Issue: <https://github.com/openai/codex/issues/23846>
+- MCP TypeScript SDK: <https://github.com/modelcontextprotocol/typescript-sdk>
+- Claude Code MCP: <https://docs.anthropic.com/en/docs/claude-code/mcp>
+- Codex MCP config reference: <https://developers.openai.com/codex/config-reference>
 
-## Architekturentscheidung
+## Decisions
 
-### Empfohlener Pfad: In-App MCP Resource Server + interner OAuth Authorization Server
+| Decision               | Chosen path                                                                                  | Reason                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime placement      | In-app Nitro routes, not a separate service                                                  | Reuses auth, DB, runtime config, deployment, and project authorization.                                                                            |
+| OAuth ownership        | Rankheld-owned MCP OAuth tables and endpoints                                                | Better Auth remains the app session authority; MCP bearer tokens need resource-bound claims, scopes, refresh rotation, consent, and audit state.   |
+| MCP endpoint           | `/api/mcp` for GET and POST Streamable HTTP                                                  | Keeps client config simple and matches Codex/Claude remote MCP expectations.                                                                       |
+| Protected resource URI | `runtimeConfig.public.betterAuthUrl + "/api/mcp"` with lowercase scheme/host and no fragment | One canonical resource value for metadata, `resource` request parameters, and JWT `aud`; falls back to `BETTER_AUTH_URL` in server-only utilities. |
+| Annotation model       | Extend `performance_annotations` minimally                                                   | Measures are annotations with metadata, not a second action domain.                                                                                |
+| Context model          | Add `mcp_project_contexts`                                                                   | Agent-authored project constraints need their own lifecycle without altering generated analysis context.                                           |
+| Tool audit             | Add `mcp_tool_invocations`                                                                   | Security and debugging need durable summaries without logging full sensitive payloads.                                                             |
+| Client registration    | Support DCR and manual seeded clients                                                        | DCR gives Claude/Codex the smooth path; manual clients cover fixed redirect URI and early-client gaps.                                             |
 
-Der MCP-Server sollte in der bestehenden Nuxt/Nitro-App laufen, nicht als separater Dienst. Das minimiert Deployment-Aufwand, nutzt bestehende Session-, DB- und Utility-Schichten und vermeidet zusätzliche Container.
+## Target Route Map
 
-```text
-Claude Code / Codex
-        │
-        │ Streamable HTTP + Bearer Token
-        ▼
-/api/mcp  ───────────────► MCP Tools
-        │                  ├─ Analyse: Projekt/GSC/CWV/Sitemap/Sync
-        │                  ├─ Maßnahmen: performance_annotations schreiben
-        │                  ├─ Annotation-Timeline: performance_annotations lesen/aktualisieren
-        │                  └─ Context: agent context setzen/lesen
-        │
-        ├─ /.well-known/oauth-protected-resource
-        ├─ /.well-known/oauth-authorization-server
-        ├─ /api/oauth/authorize
-        ├─ /api/oauth/token
-        └─ /api/oauth/register optional DCR
-```
+| Route                                         | File                                                          | Purpose                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-protected-resource`   | `server/routes/.well-known/oauth-protected-resource.get.ts`   | RFC 9728 protected resource metadata for `/api/mcp`.                       |
+| `GET /.well-known/oauth-authorization-server` | `server/routes/.well-known/oauth-authorization-server.get.ts` | RFC 8414 authorization server metadata.                                    |
+| `GET /api/oauth/authorize`                    | `server/api/oauth/authorize.get.ts`                           | Authorization-code + PKCE browser flow using existing Better Auth session. |
+| `POST /api/oauth/token`                       | `server/api/oauth/token.post.ts`                              | Code exchange and refresh-token rotation.                                  |
+| `POST /api/oauth/register`                    | `server/api/oauth/register.post.ts`                           | Dynamic Client Registration for public MCP clients.                        |
+| `POST /api/oauth/revoke`                      | `server/api/oauth/revoke.post.ts`                             | Refresh-token revocation.                                                  |
+| `GET /api/mcp`                                | `server/api/mcp/index.get.ts`                                 | Streamable HTTP GET/SSE side when the selected SDK transport requires it.  |
+| `POST /api/mcp`                               | `server/api/mcp/index.post.ts`                                | Streamable HTTP JSON-RPC request handling.                                 |
 
-OAuth sollte in zwei Schichten betrachtet werden:
+## Data Model
 
-1. **Resource Server**: `/api/mcp` prüft Bearer Tokens, Scopes, Audience/Resource und User/Projekt-Zugriff.
-2. **Authorization Server**: Rankheld stellt Tokens für eingeloggte Rankheld-User aus. Bestehende Better-Auth-Sessions dienen nur zur Login-/Consent-Phase, nicht als MCP Bearer Tokens.
+### New OAuth and MCP Tables
 
-### Alternative: OAuth-Gateway vor MCP
-
-Ein externes Gateway vor `/api/mcp` wäre nur sinnvoll, wenn ein vorhandener Identity Provider zwingend vorgeschrieben ist. Für Rankheld erhöht es aktuell die Komplexität, erschwert Tool-spezifische Scopes und macht Projekt-Autorisierung schwieriger nachvollziehbar.
-
-## OAuth-Design
-
-### Endpunkte
-
-| Endpunkt                                      | Zweck                                                                                        |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `GET /.well-known/oauth-protected-resource`   | RFC 9728 Resource Metadata mit `resource`, `authorization_servers` und unterstützten Scopes. |
-| `GET /.well-known/oauth-authorization-server` | RFC 8414 Metadata für Authorize/Token/Register/JWKS.                                         |
-| `POST /api/oauth/register`                    | Dynamic Client Registration für Claude/Codex, sofern Client es unterstützt.                  |
-| `GET /api/oauth/authorize`                    | Authorization-Code-Flow mit PKCE; nutzt bestehende Rankheld-Session und Consent-Seite.       |
-| `POST /api/oauth/token`                       | Code-gegen-Token und Refresh-Token-Flow.                                                     |
-| `POST /api/oauth/revoke`                      | Token widerrufen.                                                                            |
-| `GET /api/mcp` und `POST /api/mcp`            | Streamable HTTP MCP-Endpunkt.                                                                |
-
-### Tokenformat
-
-Empfohlen: signierte JWT Access Tokens mit kurzer Laufzeit und rotierende Refresh Tokens.
-
-Access Token Claims:
-
-| Claim                 | Inhalt                                                                     |
-| --------------------- | -------------------------------------------------------------------------- |
-| `iss`                 | `BETTER_AUTH_URL` bzw. kanonische Rankheld-URL.                            |
-| `sub`                 | Rankheld `user.id`.                                                        |
-| `aud`                 | Kanonische MCP Resource URI, z. B. `https://rankheld.example.com/api/mcp`. |
-| `scope`               | Leerzeichengetrennte MCP-Scopes.                                           |
-| `client_id`           | Registrierter MCP-Client.                                                  |
-| `exp` / `iat` / `jti` | Laufzeit und Widerrufsbarkeit.                                             |
-
-Refresh Tokens sollten gehasht in Postgres gespeichert werden. Access Tokens sollten nicht persistiert werden; für Audit reicht `jti`, Client, User und Scope.
-
-### Scopes
-
-Minimaler Scope-Satz für die erste Version:
-
-| Scope                       | Bedeutung                                                            |
-| --------------------------- | -------------------------------------------------------------------- |
-| `rankheld:project:read`     | Projekte, Metriken, Snapshots und Basisdaten lesen.                  |
-| `rankheld:analysis:read`    | Analysepakete, Sync-/Worker-Events und abgeleitete Insights lesen.   |
-| `rankheld:annotation:write` | Performance-Annotations inklusive Maßnahmen erstellen/aktualisieren. |
-| `rankheld:context:write`    | Agent-Kontext für ein Projekt setzen.                                |
-| `offline_access`            | Refresh Tokens für wiederkehrende Client-Nutzung.                    |
-
-### Client-Registrierung
-
-Für beste Interoperabilität sollten beide Wege unterstützt werden:
-
-1. **Dynamic Client Registration**: Standardpfad für Clients, die DCR nutzen.
-2. **Manuelle Client-Registrierung**: Admin-UI oder Seed-Konfiguration für feste `client_id`, optionale `client_secret`, feste Callback-Ports und erlaubte Redirect-URIs.
-
-Claude Code kann damit direkt über `--client-id`, `--client-secret` und `--callback-port` angebunden werden. Für Codex kann zusätzlich dokumentiert werden, wie `oauth_resource` bzw. die kanonische Resource-URI gesetzt wird, falls der jeweilige Codex-Stand dies benötigt.
-
-## MCP-Tool-Katalog
-
-### Read-only Tools
-
-| Tool                               | Zweck                                                                                                        | Benötigter Scope         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| `rankheld_list_projects`           | Projekte des Users mit CUID, Root-URL und Status auflisten.                                                  | `rankheld:project:read`  |
-| `rankheld_get_project_context`     | Kompakten Projektkontext liefern: Domain, GSC-Property, letzte Syncs, wichtigste KPIs, bekannte Constraints. | `rankheld:project:read`  |
-| `rankheld_analyze_performance`     | Performance-Zeitraum analysieren: Gewinner/Verlierer, Query/Page-Korrelation, CWV-Bezug.                     | `rankheld:analysis:read` |
-| `rankheld_list_sync_events`        | Sync- und Worker-Ereignisse für Diagnose bereitstellen.                                                      | `rankheld:analysis:read` |
-| `rankheld_get_annotation_timeline` | Bestehende Performance-Annotations für einen Zeitraum laden.                                                 | `rankheld:analysis:read` |
-| `rankheld_get_measure_board`       | Maßnahmen-Annotations nach Status, Priorität und Zielobjekten gruppiert laden.                               | `rankheld:analysis:read` |
-
-### Write Tools
-
-| Tool                           | Zweck                                                                                                                                    | Benötigter Scope            | Sicherheitsregel                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------- |
-| `rankheld_create_annotation`   | Eintrag in `performance_annotations` plus Keyword/Page-Zuordnungen erstellen; Maßnahmen werden über Annotation-Typ/Metadaten abgebildet. | `rankheld:annotation:write` | Nur für Projekte des Token-Users.                 |
-| `rankheld_update_annotation`   | Bestehende Performance-Annotation aktualisieren, z. B. Maßnahmenstatus oder Evidenz.                                                     | `rankheld:annotation:write` | Nur für Annotationen des Token-Users/Projekts.    |
-| `rankheld_set_project_context` | Persistenten Agent-Kontext setzen/ersetzen.                                                                                              | `rankheld:context:write`    | Kontextgröße begrenzen, sensible Inhalte blocken. |
-
-## Datenmodell-Erweiterungen
-
-### Neue Tabellen
+Add these tables to `server/db/schema.postgres.ts` and a migration after the current highest migration:
 
 ```text
 mcp_oauth_clients
@@ -170,176 +91,661 @@ mcp_tool_invocations
 mcp_project_contexts
 ```
 
-### `performance_annotations` als Maßnahmenmodell
+Required columns:
 
-Maßnahmen dürfen nicht als separates Action-Modell dupliziert werden. Stattdessen bleibt `performance_annotations` die fachliche Quelle für:
+| Table                           | Columns                                                                                                                                                                                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp_oauth_clients`             | `id`, `cuid`, `client_id`, `client_secret_hash`, `client_name`, `redirect_uris` JSON, `grant_types` text array, `response_types` text array, `scope` text, `token_endpoint_auth_method`, `created_by_user_id`, `created_at`, `updated_at`, `revoked_at` |
+| `mcp_oauth_authorization_codes` | `id`, `code_hash`, `client_id`, `user_id`, `redirect_uri`, `code_challenge`, `code_challenge_method`, `resource`, `scope`, `consent_id`, `expires_at`, `used_at`, `created_at`                                                                          |
+| `mcp_oauth_refresh_tokens`      | `id`, `token_hash`, `family_id`, `client_id`, `user_id`, `resource`, `scope`, `expires_at`, `rotated_at`, `revoked_at`, `created_at`                                                                                                                    |
+| `mcp_oauth_consents`            | `id`, `client_id`, `user_id`, `resource`, `scope`, `created_at`, `revoked_at`, unique active consent per `(client_id, user_id, resource)`                                                                                                               |
+| `mcp_tool_invocations`          | `id`, `cuid`, `user_id`, `client_id`, `tool_name`, `project_id`, `request_id`, `scopes`, `status`, `duration_ms`, `input_hash`, `output_summary`, `error_message`, `created_at`                                                                         |
+| `mcp_project_contexts`          | `id`, `cuid`, `project_id`, `user_id`, `context_key`, `content`, `content_type`, `visibility`, `source_client_id`, `created_at`, `updated_at`                                                                                                           |
 
-- klassische Ereignisnotizen, z. B. Relaunch, Content-Update, technische Änderung;
-- agentenerstellte Maßnahmenvorschläge;
-- geplante, laufende oder erledigte Maßnahmen;
-- Evidenz zu Queries, Pages, CWV-Metriken, Sync-Events und Worker-Events.
+### Extend `performance_annotations`
 
-Falls die bestehenden Felder `date`, `note` sowie Keyword-/Page-Zuordnungen für Maßnahmenstatus und Evidenz nicht ausreichen, sollte `performance_annotations` gezielt erweitert werden, z. B. um optionale Felder wie:
+`performance_annotations` currently has `date` and `note` only, plus keyword/page link tables. Add optional measure metadata:
 
-- `kind`: `note`, `measure`, `incident`, `experiment`;
-- `status`: `suggested`, `planned`, `in_progress`, `done`, `dismissed`;
-- `priority`: `low`, `medium`, `high`, `critical`;
-- `evidence`: JSON mit Metriken, Zeitraum, betroffenen URLs/Queries und Tool-Input-Zusammenfassung;
-- `created_by_client_id` für MCP-Audit.
+| Column                 | Type           | Values                                                                 |
+| ---------------------- | -------------- | ---------------------------------------------------------------------- |
+| `kind`                 | text           | `note`, `measure`, `incident`, `experiment`; default `note`.           |
+| `status`               | text nullable  | `suggested`, `planned`, `in_progress`, `done`, `dismissed`.            |
+| `priority`             | text nullable  | `low`, `medium`, `high`, `critical`.                                   |
+| `evidence`             | jsonb nullable | Metrics, date range, affected URLs/queries, and summarized tool input. |
+| `created_by_client_id` | text nullable  | MCP OAuth client ID that created the row.                              |
 
-Die bestehenden Tabellen `performance_annotation_keywords` und `performance_annotation_pages` bleiben die Zielobjekt-Zuordnung. Ein separates `project_actions`/`project_action_targets`-Modell ist ausdrücklich nicht vorgesehen.
+Existing `performance_annotation_keywords` and `performance_annotation_pages` remain the target mapping tables.
 
-### `mcp_project_contexts`
+## Token and Scope Design
 
-Vorgeschlagene Felder:
+Access tokens are signed JWTs with short lifetimes. Refresh tokens are opaque, random values stored only as hashes and rotated on every refresh.
 
-- `project_id`, `user_id`, `context_key`
-- `content`: Markdown oder JSON, max. z. B. 32 KB.
-- `visibility`: `private`, später optional `team`.
-- `source_client_id`
-- `created_at`, `updated_at`
+Access token claims:
 
-### `mcp_tool_invocations`
+| Claim         | Value                                  |
+| ------------- | -------------------------------------- |
+| `iss`         | Rankheld canonical app URL.            |
+| `sub`         | Better Auth `user.id`.                 |
+| `aud`         | Canonical MCP resource URI.            |
+| `scope`       | Space-separated granted MCP scopes.    |
+| `client_id`   | Registered MCP client ID.              |
+| `jti`         | Unique token ID for audit correlation. |
+| `iat` / `exp` | Issued-at and expiry.                  |
 
-Auditfelder:
+Scopes:
 
-- `user_id`, `client_id`, `tool_name`, `project_id`
-- `request_id`, `scopes`, `status`, `duration_ms`
-- `input_hash`, `output_summary`, `error_message`
-- Keine vollständigen Token, keine vollständigen sensiblen Payloads.
+| Scope                       | Purpose                                             |
+| --------------------------- | --------------------------------------------------- |
+| `rankheld:project:read`     | List projects and read compact project metadata.    |
+| `rankheld:analysis:read`    | Read GSC/CWV/sitemap/sync/worker analysis packages. |
+| `rankheld:annotation:write` | Create and update `performance_annotations`.        |
+| `rankheld:context:write`    | Create and update `mcp_project_contexts`.           |
+| `offline_access`            | Issue refresh tokens.                               |
 
-## Context-Strategie
+## MCP Tools
 
-Der MCP-Server sollte bei jedem Analyseaufruf einen deterministischen Kontext zusammensetzen:
+### Read Tools
 
-1. **Identity Context**: User-ID, Locale, freigegebene Scopes, Client-ID.
-2. **Project Context**: Projekt-CUID, Root-URL, GSC-Property, Backfill-/Sync-Status.
-3. **Metric Context**: Zeitraum, Top Queries/Pages, CWV-Verteilung, Sitemap-Deltas.
-4. **Operational Context**: letzte Sync-/Worker-Events, aktive Jobs, bekannte Fehler.
-5. **Persisted Agent Context**: vom User oder Agent gesetzte Projektregeln, z. B. „keine Maßnahmen für `/blog/legacy/*`“.
-6. **Safety Context**: erlaubte Schreiboperationen, verlangte Confirmation-Ebene, Datenschutzregeln.
+| Tool                               | Scope                    | Input                                                                    | Output                                                                                               |
+| ---------------------------------- | ------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `rankheld_list_projects`           | `rankheld:project:read`  | `{ limit?: number, cursor?: string }`                                    | Project CUIDs, names, root URLs, sync status, capability flags.                                      |
+| `rankheld_get_project_context`     | `rankheld:project:read`  | `{ project_cuid: string }`                                               | Domain, root URL, GSC property, latest syncs, available metric ranges, stored agent context summary. |
+| `rankheld_analyze_performance`     | `rankheld:analysis:read` | Project CUID, date range, optional focus: queries, pages, cwv, or mixed. | Winners/losers, query-page correlations, CWV signals, data freshness notes.                          |
+| `rankheld_list_sync_events`        | `rankheld:analysis:read` | `{ project_cuid: string, limit?: number, cursor?: string }`              | Paged `sync_events` and related worker status summaries.                                             |
+| `rankheld_get_annotation_timeline` | `rankheld:analysis:read` | `{ project_cuid: string, date_range: { from: string, to: string } }`     | Existing annotations and linked keywords/pages.                                                      |
+| `rankheld_get_measure_board`       | `rankheld:analysis:read` | `{ project_cuid: string, status?: string[], priority?: string[] }`       | Measure annotations grouped by status, priority, and target.                                         |
 
-`rankheld_set_project_context` sollte nur den persistierten Agent-Kontext ändern. Der restliche Kontext wird serverseitig berechnet und bleibt dadurch reproduzierbar.
+### Write Tools
 
-## Sicherheits- und Datenschutzregeln
+| Tool                           | Scope                       | Input                                                                                              | Safety rule                                                                                          |
+| ------------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `rankheld_create_annotation`   | `rankheld:annotation:write` | Date, note, optional `kind`, `status`, `priority`, `evidence`, keywords, pages, `idempotency_key`. | Project must belong to `token.sub`; Zod validation; idempotency key required for `kind = "measure"`. |
+| `rankheld_update_annotation`   | `rankheld:annotation:write` | Annotation CUID, mutable note/status/priority/evidence/targets, `idempotency_key`.                 | Annotation project and user must match token user; no cross-project target links.                    |
+| `rankheld_set_project_context` | `rankheld:context:write`    | Project CUID, context key, content, content type, replacement mode.                                | Max 32 KB per context row; reject secret-like keys and values; project must belong to token user.    |
 
-- MCP-Endpunkt ausschließlich über HTTPS veröffentlichen.
-- Jeder MCP-Request muss Bearer Token, Scope und Audience prüfen.
-- Kein Token-Passthrough zu Google APIs; Google-Zugriffe laufen weiter über gespeicherte `gsc_connections` des Rankheld-Users.
-- Schreibtools müssen idempotent werden oder einen `idempotency_key` akzeptieren.
-- Tool-Ausgaben sollten begrenzt und paginiert sein, damit Clients nicht unnötig viele personenbezogene oder geschäftskritische Daten erhalten.
-- Tool-Inputs und Tool-Outputs nicht ungefiltert loggen; stattdessen Hashes und Zusammenfassungen speichern.
-- Projektzugriff immer über `projects.userId = token.sub` validieren.
-- Für `rankheld_create_annotation` und `rankheld_update_annotation` klare Servervalidierung mit Zod-Schemas verwenden.
+Every tool response should include `request_id`, `data_freshness`, and a compact `warnings` array when data is partial.
 
-## Maßnahmenplan
+## Context Assembly
 
-### Phase 0 — Spezifikation und Spike
+Analysis tools compose context deterministically:
 
-- MCP SDK auswählen: TypeScript SDK bevorzugt, sofern Nitro/Node-Deployment kompatibel ist.
-- Minimalen `/api/mcp` Streamable-HTTP-Prototyp lokal ohne OAuth gegen MCP Inspector testen.
-- Prüfen, ob Better Auth als OAuth Authorization Server erweitert werden kann oder ob schlanke eigene OAuth-Tabellen schneller und kontrollierbarer sind.
+1. Identity context: user ID, client ID, granted scopes, locale.
+2. Project context: project CUID, root URL, GSC property, project capabilities.
+3. Metric context: requested date range, top queries/pages, CWV distribution, sitemap deltas.
+4. Operational context: recent `sync_events`, `worker_task_events`, active sync jobs.
+5. Persisted agent context: `mcp_project_contexts` rows for the project and user.
+6. Safety context: allowed write tools, idempotency requirements, output limits.
 
-Exit: `tools/list` funktioniert lokal; OAuth-Entscheidung dokumentiert.
+`rankheld_set_project_context` only mutates persisted agent context. Generated metric and safety context stays server-derived.
 
-### Phase 1 — OAuth Foundation
+## Security Rules
 
-- DDL/Migrationen für OAuth-Clients, Codes, Refresh Tokens, Consents und Tool-Audit anlegen.
-- Protected Resource Metadata und Authorization Server Metadata ausliefern.
-- Authorization-Code-Flow mit PKCE implementieren.
-- DCR plus manuelle Client-Registrierung unterstützen.
-- JWT-Signatur/JWKS und Token-Validation implementieren.
+- Serve public MCP/OAuth endpoints only over HTTPS outside local development.
+- Validate bearer token signature, expiry, issuer, audience/resource, client, refresh-token family state, and scopes before tool dispatch.
+- Return 401 with `WWW-Authenticate` for missing/invalid tokens; return 403 for valid tokens with insufficient scope or project access.
+- Validate every project lookup with `projects.userId = token.sub`.
+- Never pass MCP access tokens to Google or any downstream API.
+- Never log full access tokens, refresh tokens, authorization codes, tool inputs, or tool outputs.
+- Hash authorization codes, refresh tokens, idempotency keys, and large tool inputs before persistence.
+- Cap read tool date ranges and result sizes.
+- Require exact redirect URI matches.
+- Use PKCE for public clients.
+- Rotate refresh tokens and revoke the token family on reuse detection.
 
-Exit: Claude Code kann sich gegen Staging authentifizieren und `tools/list` abrufen.
+## Implementation Tasks
 
-### Phase 2 — Read-only Analyse
+### Task 0: SDK and Nitro Compatibility Spike
 
-- `rankheld_list_projects`, `rankheld_get_project_context`, `rankheld_analyze_performance` und `rankheld_list_sync_events` implementieren.
-- Tool-Ausgaben auf kompakte, agentenfreundliche JSON-Schemas normalisieren.
-- Paginierung und `date_range`-Limits erzwingen.
+**Files:**
 
-Exit: Ein Agent kann ohne Copy/Paste eine Projektanalyse erstellen.
+- Modify: `package.json`
+- Modify: `pnpm-lock.yaml`
+- Create: `server/utils/mcp/spike-notes.md`
+- Create: `server/utils/mcp/__tests__/metadata.test.ts`
+- Do not commit throwaway runtime prototypes.
 
-### Phase 3 — Annotations und Maßnahmen
+- [ ] **Step 1: Inspect SDK package exports**
 
-- Bestehende `performance_annotations` als einziges Schreibmodell für Annotations und Maßnahmen verwenden.
-- Nur falls nötig: `performance_annotations` minimal um optionale Felder für `kind`, `status`, `priority`, `evidence` und `created_by_client_id` erweitern.
-- `rankheld_create_annotation` und `rankheld_update_annotation` implementieren; Maßnahmen sind Annotationen mit `kind = measure`.
-- Bestehende Annotation-Timeline bzw. eine darauf aufbauende Maßnahmenansicht ergänzen, damit agentenerstellte Maßnahmen in Rankheld sichtbar werden.
-
-Exit: Agent erstellt eine Maßnahmen-Annotation, die auditierbar ist und im bestehenden Annotation-Konzept sichtbar bleibt.
-
-### Phase 4 — Persistenter Projektkontext
-
-- `mcp_project_contexts` einführen.
-- `rankheld_set_project_context` und Kontextauflösung in Analyse-Tools integrieren.
-- Sicherheitsfilter gegen Secrets, zu große Inhalte und fremde Projekt-IDs einbauen.
-
-Exit: Ein Agent kann Projektregeln setzen, und spätere Analysen berücksichtigen diese Regeln.
-
-### Phase 5 — Produktionshärtung
-
-- Rate Limits pro User, Client und Tool.
-- Observability: Tool-Latenz, Fehlerquote, Scope-Denials, Token-Refresh-Erfolge.
-- E2E-Tests mit Claude Code und Codex CLI dokumentieren.
-- Runbook für Client-Registration, Token-Revoke und Incident Response erstellen.
-
-Exit: Stabile Nutzung in produktionsähnlicher Umgebung mit dokumentierter Wiederherstellung.
-
-## Teststrategie
-
-| Ebene       | Checks                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| Unit        | OAuth-State, PKCE, JWT-Claims, Scope-Guard, Tool-Zod-Schemas.                                          |
-| Integration | Nitro-Endpunkte für Metadata, Authorize, Token, MCP `tools/list`, einzelne Tool Calls.                 |
-| Security    | Audience mismatch, abgelaufener Token, fehlender Scope, fremde Projekt-CUID, ungültige Redirect-URI.   |
-| Client E2E  | Claude Code: `claude mcp add --transport http ...`; Codex: Config mit `url` und ggf. `oauth_resource`. |
-| Regression  | Bestehende GSC-, CWV- und Worker-Tests unverändert grün.                                               |
-
-## Beispiel-Konfigurationen
-
-### Claude Code
+Run:
 
 ```bash
-claude mcp add --transport http \
-  --callback-port 8080 \
-  rankheld https://rankheld.example.com/api/mcp
+rtk pnpm view @modelcontextprotocol/server version
+rtk pnpm view @modelcontextprotocol/node version
+rtk pnpm view @modelcontextprotocol/express version
 ```
 
-Mit vorab registriertem Client:
+Expected: packages resolve from npm. Record package names and versions in `server/utils/mcp/spike-notes.md`.
+
+- [ ] **Step 2: Add direct dependencies**
+
+Run:
 
 ```bash
-claude mcp add --transport http \
-  --client-id rankheld-claude-code \
-  --client-secret \
-  --callback-port 8080 \
-  rankheld https://rankheld.example.com/api/mcp
+rtk pnpm add @modelcontextprotocol/server @modelcontextprotocol/node jose
 ```
 
-### Codex
+Expected: `package.json` contains direct MCP SDK and `jose` dependencies; `pnpm-lock.yaml` updates.
+
+- [ ] **Step 3: Decide transport integration**
+
+Create `server/utils/mcp/spike-notes.md` with:
+
+```markdown
+# MCP SDK Spike Notes
+
+Decision: Use the MCP TypeScript SDK packages that expose `McpServer` and a Node/HTTP Streamable HTTP transport if they can be adapted to h3 event request/response objects. If the transport requires raw Node `IncomingMessage`/`ServerResponse`, keep Nitro routes as thin adapters and isolate SDK binding in `server/utils/mcp/server.ts`.
+
+Rejected: separate Express service. It violates the in-app deployment decision and adds another runtime.
+
+Verification:
+
+- Package versions checked with `pnpm view`.
+- Nitro adapter shape checked against h3 event node request/response.
+```
+
+- [ ] **Step 4: Add metadata unit tests first**
+
+Create `server/utils/mcp/__tests__/metadata.test.ts`:
+
+```ts
+import { describe, expect, it } from "vitest";
+import {
+  buildMcpAuthorizationServerMetadata,
+  buildMcpProtectedResourceMetadata,
+} from "../metadata";
+
+describe("MCP OAuth metadata", () => {
+  it("uses one canonical MCP resource URI across protected resource metadata", () => {
+    const metadata = buildMcpProtectedResourceMetadata(
+      "https://rankheld.example.com",
+    );
+    expect(metadata.resource).toBe("https://rankheld.example.com/api/mcp");
+    expect(metadata.authorization_servers).toEqual([
+      "https://rankheld.example.com",
+    ]);
+  });
+
+  it("publishes authorization endpoints and supported scopes", () => {
+    const metadata = buildMcpAuthorizationServerMetadata(
+      "https://rankheld.example.com",
+    );
+    expect(metadata.authorization_endpoint).toBe(
+      "https://rankheld.example.com/api/oauth/authorize",
+    );
+    expect(metadata.token_endpoint).toBe(
+      "https://rankheld.example.com/api/oauth/token",
+    );
+    expect(metadata.registration_endpoint).toBe(
+      "https://rankheld.example.com/api/oauth/register",
+    );
+    expect(metadata.scopes_supported).toContain("rankheld:project:read");
+  });
+});
+```
+
+Run:
+
+```bash
+rtk pnpm test server/utils/mcp/__tests__/metadata.test.ts
+```
+
+Expected: fails because `server/utils/mcp/metadata.ts` does not exist.
+
+### Task 1: OAuth Metadata and Discovery
+
+**Files:**
+
+- Create: `server/utils/mcp/metadata.ts`
+- Create: `server/routes/.well-known/oauth-protected-resource.get.ts`
+- Create: `server/routes/.well-known/oauth-authorization-server.get.ts`
+- Test: `server/utils/mcp/__tests__/metadata.test.ts`
+
+- [ ] **Step 1: Implement metadata builders**
+
+Create `server/utils/mcp/metadata.ts`:
+
+```ts
+const MCP_SCOPES = [
+  "rankheld:project:read",
+  "rankheld:analysis:read",
+  "rankheld:annotation:write",
+  "rankheld:context:write",
+  "offline_access",
+] as const;
+
+export function canonicalMcpResource(baseUrl: string) {
+  const url = new URL("/api/mcp", baseUrl);
+  url.protocol = url.protocol.toLowerCase();
+  url.hostname = url.hostname.toLowerCase();
+  url.hash = "";
+  return url.toString();
+}
+
+export function buildMcpProtectedResourceMetadata(baseUrl: string) {
+  const issuer = new URL(baseUrl).origin;
+  return {
+    resource: canonicalMcpResource(baseUrl),
+    authorization_servers: [issuer],
+    scopes_supported: MCP_SCOPES,
+    bearer_methods_supported: ["header"],
+  };
+}
+
+export function buildMcpAuthorizationServerMetadata(baseUrl: string) {
+  const issuer = new URL(baseUrl).origin;
+  return {
+    issuer,
+    authorization_endpoint: `${issuer}/api/oauth/authorize`,
+    token_endpoint: `${issuer}/api/oauth/token`,
+    registration_endpoint: `${issuer}/api/oauth/register`,
+    revocation_endpoint: `${issuer}/api/oauth/revoke`,
+    jwks_uri: `${issuer}/api/oauth/jwks`,
+    response_types_supported: ["code"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    code_challenge_methods_supported: ["S256"],
+    token_endpoint_auth_methods_supported: [
+      "none",
+      "client_secret_basic",
+      "client_secret_post",
+    ],
+    scopes_supported: MCP_SCOPES,
+  };
+}
+```
+
+- [ ] **Step 2: Expose well-known routes**
+
+Each route reads `useRuntimeConfig().public.betterAuthUrl` when available, falling back to `BETTER_AUTH_URL`.
+
+Run:
+
+```bash
+rtk pnpm test server/utils/mcp/__tests__/metadata.test.ts
+```
+
+Expected: metadata tests pass.
+
+### Task 2: MCP OAuth Schema
+
+**Files:**
+
+- Modify: `server/db/schema.postgres.ts`
+- Create: `server/db/migrations/postgres/0021_mcp_oauth.sql`
+- Modify: `server/db/migrations/postgres/meta/_journal.json`
+- Test: `server/db/schema.postgres.ts` typecheck through `nuxi typecheck`
+
+- [ ] **Step 1: Add Drizzle tables**
+
+Add the six tables listed in "Data Model" with indexes on:
+
+- `mcp_oauth_clients.client_id`
+- `mcp_oauth_authorization_codes.code_hash`
+- `mcp_oauth_refresh_tokens.token_hash`
+- `mcp_oauth_refresh_tokens.family_id`
+- `mcp_tool_invocations.user_id, created_at`
+- `mcp_tool_invocations.client_id, created_at`
+- `mcp_project_contexts.project_id, user_id, context_key`
+
+- [ ] **Step 2: Add performance annotation columns**
+
+Extend `performanceAnnotations` with `kind`, `status`, `priority`, `evidence`, and `createdByClientId` using nullable/default-compatible columns so existing annotation rows remain valid.
+
+- [ ] **Step 3: Write SQL migration**
+
+Create `0021_mcp_oauth.sql` with the new tables, indexes, and annotation column additions. Use `ON DELETE CASCADE` for user/project-owned MCP state and preserve existing annotation rows.
+
+- [ ] **Step 4: Verify schema**
+
+Run:
+
+```bash
+rtk pnpm exec nuxi typecheck
+```
+
+Expected: typecheck exits 0.
+
+### Task 3: OAuth Token Utilities
+
+**Files:**
+
+- Create: `server/utils/mcp/token.ts`
+- Create: `server/utils/mcp/scope.ts`
+- Create: `server/utils/mcp/crypto.ts`
+- Create: `server/utils/mcp/__tests__/token.test.ts`
+- Create: `server/utils/mcp/__tests__/scope.test.ts`
+
+- [ ] **Step 1: Test PKCE and token hashing**
+
+Add tests proving:
+
+- S256 PKCE verifier matches a stored challenge.
+- Plain PKCE is rejected.
+- Token hashes are deterministic for lookup and do not expose token material.
+
+- [ ] **Step 2: Test JWT validation**
+
+Add tests proving:
+
+- Correct `iss`, `aud`, `scope`, and `exp` validates.
+- Wrong audience fails.
+- Expired token fails.
+- Missing scope fails through `requireMcpScope`.
+
+- [ ] **Step 3: Implement utilities**
+
+Implement:
+
+- `createOpaqueToken(bytes = 32)`
+- `hashToken(value: string)`
+- `verifyPkceS256(verifier: string, challenge: string)`
+- `signMcpAccessToken(payload)`
+- `verifyMcpAccessToken(token, expectedResource)`
+- `parseScopes(scope: string)`
+- `hasScope(scopes, requiredScope)`
+- `requireMcpScope(scopes, requiredScope)`
+
+- [ ] **Step 4: Run focused tests**
+
+```bash
+rtk pnpm test server/utils/mcp/__tests__/token.test.ts server/utils/mcp/__tests__/scope.test.ts
+```
+
+Expected: tests pass.
+
+### Task 4: OAuth Endpoints
+
+**Files:**
+
+- Create: `server/api/oauth/register.post.ts`
+- Create: `server/api/oauth/authorize.get.ts`
+- Create: `server/api/oauth/token.post.ts`
+- Create: `server/api/oauth/revoke.post.ts`
+- Create: `server/api/oauth/jwks.get.ts`
+- Create: `server/api/oauth/__tests__/register.test.ts`
+- Create: `server/api/oauth/__tests__/token.test.ts`
+
+- [ ] **Step 1: Register client tests**
+
+Cover:
+
+- DCR accepts HTTPS redirect URIs and localhost callback URIs.
+- DCR rejects wildcard redirect URIs.
+- Manual confidential clients can be seeded later by inserting `client_secret_hash`.
+
+- [ ] **Step 2: Token flow tests**
+
+Cover:
+
+- Authorization code can be exchanged once.
+- Redirect URI must match exactly.
+- `resource` must match `/api/mcp`.
+- Refresh token rotation revokes the previous token.
+- Reuse of a rotated refresh token revokes the token family.
+
+- [ ] **Step 3: Implement endpoints**
+
+Use existing Better Auth session lookup in `authorize.get.ts`. If no session exists, redirect to login with a safe return URL. If session exists and consent is missing, render a minimal consent response or reuse the app shell route selected during implementation.
+
+- [ ] **Step 4: Run endpoint tests**
+
+```bash
+rtk pnpm test server/api/oauth/__tests__/register.test.ts server/api/oauth/__tests__/token.test.ts
+```
+
+Expected: tests pass.
+
+### Task 5: MCP Server Skeleton
+
+**Files:**
+
+- Create: `server/utils/mcp/server.ts`
+- Create: `server/utils/mcp/auth.ts`
+- Create: `server/utils/mcp/audit.ts`
+- Create: `server/api/mcp/index.get.ts`
+- Create: `server/api/mcp/index.post.ts`
+- Create: `server/api/mcp/__tests__/auth.test.ts`
+- Create: `server/api/mcp/__tests__/tools-list.test.ts`
+
+- [ ] **Step 1: Auth gate tests**
+
+Cover:
+
+- Missing bearer token returns 401 and includes `WWW-Authenticate`.
+- Invalid token returns 401.
+- Valid token with missing scope returns 403 for a scoped tool.
+- Valid token can call MCP `tools/list`.
+
+- [ ] **Step 2: Implement `requireMcpBearerAuth`**
+
+Parse the `Authorization` header, validate JWT, load client state, and return `{ userId, clientId, scopes, resource, tokenId }`.
+
+- [ ] **Step 3: Implement MCP server factory**
+
+Register the server with stable `name`, `version`, and `instructions`. Keep the first 512 instruction characters self-contained:
+
+```text
+Use Rankheld MCP tools only for the authenticated user's projects. Read tools return compact SEO/GSC/CWV context. Write tools may create or update performance annotations and project agent context only when the token has the matching scope. Never request secrets in tool input.
+```
+
+- [ ] **Step 4: Implement route adapters**
+
+Connect GET/POST h3 events to the selected MCP Streamable HTTP transport. Keep SDK-specific code isolated in `server/utils/mcp/server.ts`.
+
+- [ ] **Step 5: Run focused tests**
+
+```bash
+rtk pnpm test server/api/mcp/__tests__/auth.test.ts server/api/mcp/__tests__/tools-list.test.ts
+```
+
+Expected: tests pass.
+
+### Task 6: Read Tools
+
+**Files:**
+
+- Create: `server/utils/mcp/tools/projects.ts`
+- Create: `server/utils/mcp/tools/performance.ts`
+- Create: `server/utils/mcp/tools/sync-events.ts`
+- Create: `server/utils/mcp/tools/annotations.ts`
+- Create: `server/utils/mcp/tools/__tests__/projects.test.ts`
+- Create: `server/utils/mcp/tools/__tests__/performance.test.ts`
+- Create: `server/utils/mcp/tools/__tests__/sync-events.test.ts`
+
+- [ ] **Step 1: Write read-tool tests**
+
+Cover owner scoping, limit clamping, date-range clamping, empty-project responses, and response shape stability.
+
+- [ ] **Step 2: Implement `rankheld_list_projects`**
+
+Query `projects` by `userId`, return CUIDs only externally, and include sync status from `project_gsc_properties`/`sync_jobs`.
+
+- [ ] **Step 3: Implement `rankheld_get_project_context`**
+
+Compose project, GSC, CWV, sync, and persisted context summaries.
+
+- [ ] **Step 4: Implement `rankheld_analyze_performance`**
+
+Use existing GSC/CWV/page utilities where possible. Hard-cap date ranges and top-N rows.
+
+- [ ] **Step 5: Implement timeline and sync tools**
+
+Read from `sync_events`, `worker_task_events`, and `performance_annotations`.
+
+- [ ] **Step 6: Run read-tool tests**
+
+```bash
+rtk pnpm test server/utils/mcp/tools/__tests__/projects.test.ts server/utils/mcp/tools/__tests__/performance.test.ts server/utils/mcp/tools/__tests__/sync-events.test.ts
+```
+
+Expected: tests pass.
+
+### Task 7: Write Tools and Annotation Reuse
+
+**Files:**
+
+- Create: `server/utils/mcp/tools/write-annotations.ts`
+- Create: `server/utils/mcp/tools/project-context.ts`
+- Create: `server/utils/mcp/tools/__tests__/write-annotations.test.ts`
+- Create: `server/utils/mcp/tools/__tests__/project-context.test.ts`
+- Modify: `server/api/projects/[cuid]/annotations.get.ts`
+- Modify: `server/api/projects/[cuid]/annotations.post.ts`
+
+- [ ] **Step 1: Write annotation tool tests**
+
+Cover:
+
+- Measures are stored in `performance_annotations` with `kind = "measure"`.
+- Keywords/pages are written to existing link tables.
+- Foreign project CUID fails.
+- Missing idempotency key for measures fails.
+- Repeated idempotency key returns the first created annotation.
+
+- [ ] **Step 2: Implement annotation writes**
+
+Create shared insertion/update helpers so MCP and UI annotation routes do not diverge.
+
+- [ ] **Step 3: Write project context tests**
+
+Cover:
+
+- Context content over 32 KB fails.
+- Secret-like content fails.
+- Same `(project_id, user_id, context_key)` replaces existing content.
+- Foreign project CUID fails.
+
+- [ ] **Step 4: Implement project context writes**
+
+Persist context in `mcp_project_contexts` and include `source_client_id`.
+
+- [ ] **Step 5: Run write-tool tests**
+
+```bash
+rtk pnpm test server/utils/mcp/tools/__tests__/write-annotations.test.ts server/utils/mcp/tools/__tests__/project-context.test.ts
+```
+
+Expected: tests pass.
+
+### Task 8: Audit, Rate Limits, and Operational Docs
+
+**Files:**
+
+- Modify: `server/utils/mcp/audit.ts`
+- Modify: `server/utils/rate-limiter.ts` only if the existing API cannot express per-client/tool limits.
+- Create: `docs/architecture/mcp-runbook.md`
+- Create: `docs/architecture/mcp-client-setup.md`
+- Create: `server/utils/mcp/__tests__/audit.test.ts`
+
+- [ ] **Step 1: Test audit summaries**
+
+Prove audit rows store `input_hash` and `output_summary`, not full payloads.
+
+- [ ] **Step 2: Add rate limits**
+
+Apply conservative defaults:
+
+- `tools/list`: 60/min per user/client.
+- Read tools: 30/min per user/client/tool.
+- Write tools: 10/min per user/client/tool.
+
+- [ ] **Step 3: Write runbook**
+
+`docs/architecture/mcp-runbook.md` must include client registration, revoke, refresh-token family revocation, key rotation, and incident response.
+
+- [ ] **Step 4: Write client setup docs**
+
+`docs/architecture/mcp-client-setup.md` must include:
+
+```bash
+claude mcp add --transport http --callback-port 8080 rankheld https://rankheld.example.com/api/mcp
+```
+
+```toml
+mcp_oauth_callback_port = 5555
+
+[mcp_servers.rankheld]
+url = "https://rankheld.example.com/api/mcp"
+oauth_resource = "https://rankheld.example.com/api/mcp"
+scopes = [
+  "rankheld:project:read",
+  "rankheld:analysis:read",
+  "rankheld:annotation:write",
+  "rankheld:context:write",
+  "offline_access",
+]
+```
+
+Bearer fallback for short-lived test tokens:
 
 ```toml
 [mcp_servers.rankheld]
 url = "https://rankheld.example.com/api/mcp"
-oauth_resource = "https://rankheld.example.com/api/mcp"
+bearer_token_env_var = "RANKHELD_MCP_TOKEN"
 ```
 
-Anschließend, abhängig vom installierten Codex-Stand:
+- [ ] **Step 5: Run audit tests**
 
 ```bash
-codex mcp login rankheld
+rtk pnpm test server/utils/mcp/__tests__/audit.test.ts
 ```
 
-Falls der verwendete Codex-Stand DCR oder `oauth_resource` nicht korrekt unterstützt, sollte für Tests ein kurzlebiger, manuell erstellter Bearer Token mit eng begrenzten Scopes vorgesehen werden.
+Expected: tests pass.
 
-## Offene Entscheidungen
+### Task 9: Final Verification
 
-1. Soll OAuth vollständig in Rankheld implementiert werden oder über eine Better-Auth-Erweiterung laufen?
-2. Werden MCP-Clients pro User, pro Deployment oder global registriert?
-3. Welche optionalen Felder braucht `performance_annotations`, damit Maßnahmenstatus und Evidenz ohne separates Action-Modell abgebildet werden können?
-4. Welche maximale Kontextgröße ist pro Projekt zulässig?
-5. Soll ein Admin alle MCP-Consents organisationsweit widerrufen können?
+**Files:**
 
-## Empfohlener nächster Schritt
+- All files changed in Tasks 0-8.
 
-Als nächstes sollte Phase 0 umgesetzt werden: ein kleiner MCP-HTTP-Spike ohne produktive Schreibtools, aber mit finaler URL-Struktur, Metadata-Formaten und einem read-only `rankheld_list_projects` Tool. Dadurch werden Client-Interop-Fragen früh sichtbar, bevor OAuth-Felder und mögliche Annotation-Erweiterungen festgeschrieben werden.
+- [ ] **Step 1: Run focused MCP tests**
+
+```bash
+rtk pnpm test server/utils/mcp server/api/oauth server/api/mcp
+```
+
+Expected: all focused MCP tests pass.
+
+- [ ] **Step 2: Run related regression tests**
+
+```bash
+rtk pnpm test server/utils/__tests__/gsc-oauth.test.ts server/api/projects/__tests__/overview.test.ts app/utils/__tests__/project-performance-chart.test.ts
+```
+
+Expected: existing GSC and performance annotation behavior remains unchanged.
+
+- [ ] **Step 3: Run typecheck**
+
+```bash
+rtk pnpm exec nuxi typecheck
+```
+
+Expected: typecheck exits 0.
+
+- [ ] **Step 4: Manual client verification against a user-started service**
+
+Do not start app, worker, Docker, or temporary dev servers from an agent session. Ask the user to start the app in the normal project environment, then verify against the already-running service:
+
+```bash
+rtk codex mcp login rankheld
+rtk claude mcp get rankheld
+```
+
+Expected: both clients can authenticate and call `tools/list`.
+
+## Rollout Gates
+
+| Gate             | Requirement                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| Phase 0 complete | SDK binding path documented; metadata tests passing.                                        |
+| Phase 1 complete | OAuth metadata, DCR, code flow, refresh rotation, JWKS, and auth tests passing.             |
+| Phase 2 complete | `tools/list` and read tools work with bearer auth and audit rows.                           |
+| Phase 3 complete | Annotation and context write tools pass owner, scope, idempotency, and payload-limit tests. |
+| Phase 4 complete | Claude Code and Codex client docs verified against an already-running staging service.      |
+| Phase 5 complete | Runbook, revoke path, rate limits, metrics, and incident steps are documented.              |
+
+## Non-Goals
+
+- No separate MCP container or Express-only service.
+- No `project_actions` or parallel action-target tables.
+- No Google token passthrough.
+- No broad organization/team authorization in this plan; project access remains `projects.userId = token.sub`.
+- No background agent execution. MCP tools only serve explicit client calls.

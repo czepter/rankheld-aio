@@ -1,0 +1,383 @@
+import type { McpScope } from "./metadata";
+import { MCP_SCOPES } from "./metadata";
+import { createOpaqueToken, hashToken, verifyPkceS256 } from "./crypto";
+import { signMcpAccessToken } from "./token";
+
+const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+
+export type McpOAuthClientRecord = {
+  clientId: string;
+  clientSecretHash: string | null;
+  clientName: string;
+  redirectUris: string[];
+  grantTypes: string[];
+  responseTypes: string[];
+  scope: string;
+  tokenEndpointAuthMethod: string;
+  createdByUserId: string | null;
+  revokedAt?: Date | null;
+};
+
+export type McpAuthorizationCodeRecord = {
+  codeHash: string;
+  clientId: string;
+  userId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  resource: string;
+  scope: string;
+  consentId: number | null;
+  expiresAt: Date;
+  usedAt?: Date | null;
+};
+
+export type McpRefreshTokenRecord = {
+  tokenHash: string;
+  familyId: string;
+  clientId: string;
+  userId: string;
+  resource: string;
+  scope: string;
+  expiresAt: Date;
+  rotatedAt?: Date | null;
+  revokedAt?: Date | null;
+};
+
+export type McpOAuthStore = {
+  createClient(input: McpOAuthClientRecord): Promise<McpOAuthClientRecord>;
+  findClient(clientId: string): Promise<McpOAuthClientRecord | null>;
+  createAuthorizationCode(
+    input: McpAuthorizationCodeRecord,
+  ): Promise<McpAuthorizationCodeRecord>;
+  findAuthorizationCodeByHash(
+    codeHash: string,
+  ): Promise<McpAuthorizationCodeRecord | null>;
+  markAuthorizationCodeUsed(codeHash: string, usedAt: Date): Promise<void>;
+  createRefreshToken(
+    input: McpRefreshTokenRecord,
+  ): Promise<McpRefreshTokenRecord>;
+  findRefreshTokenByHash(
+    tokenHash: string,
+  ): Promise<McpRefreshTokenRecord | null>;
+  rotateRefreshToken(tokenHash: string, rotatedAt: Date): Promise<void>;
+  revokeRefreshTokenFamily(familyId: string, revokedAt: Date): Promise<void>;
+  revokeRefreshToken(tokenHash: string, revokedAt: Date): Promise<void>;
+};
+
+export type McpTokenIssuerOptions = {
+  issuer: string;
+  audience: string;
+  secret: string;
+};
+
+type RegisterClientRequest = {
+  client_name?: unknown;
+  redirect_uris?: unknown;
+  scope?: unknown;
+  token_endpoint_auth_method?: unknown;
+};
+
+type AuthorizationCodeExchangeRequest = {
+  code: string;
+  clientId: string;
+  redirectUri: string;
+  codeVerifier: string;
+  resource: string;
+};
+
+type RefreshTokenRequest = {
+  refreshToken: string;
+  clientId: string;
+  resource: string;
+};
+
+function oauthError(statusCode: number, message: string) {
+  const error = new Error(message) as Error & { statusCode: number };
+  error.statusCode = statusCode;
+  return error;
+}
+
+function assertKnownScopes(scope: string) {
+  const allowed = new Set<string>(MCP_SCOPES);
+  const scopes = scope.split(/\s+/).filter(Boolean);
+  for (const item of scopes) {
+    if (!allowed.has(item)) {
+      throw oauthError(400, `Unsupported scope: ${item}`);
+    }
+  }
+  return scopes.join(" ");
+}
+
+function isLocalhost(hostname: string) {
+  return (
+    hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
+  );
+}
+
+function validateRedirectUri(value: unknown) {
+  if (typeof value !== "string" || value.includes("*")) {
+    throw oauthError(400, "Invalid redirect URI");
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw oauthError(400, "Invalid redirect URI");
+  }
+
+  if (url.protocol === "https:") return value;
+  if (url.protocol === "http:" && isLocalhost(url.hostname)) return value;
+
+  throw oauthError(400, "Invalid redirect URI");
+}
+
+export async function registerMcpClient(
+  body: RegisterClientRequest,
+  store: McpOAuthStore,
+) {
+  if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length === 0) {
+    throw oauthError(400, "redirect_uris is required");
+  }
+
+  const redirectUris = body.redirect_uris.map(validateRedirectUri);
+  const clientName =
+    typeof body.client_name === "string" && body.client_name.trim()
+      ? body.client_name.trim()
+      : "Rankheld MCP Client";
+  const scope = assertKnownScopes(
+    typeof body.scope === "string" && body.scope.trim()
+      ? body.scope
+      : "rankheld:project:read",
+  );
+  const tokenEndpointAuthMethod =
+    body.token_endpoint_auth_method === "client_secret_post" ||
+    body.token_endpoint_auth_method === "client_secret_basic"
+      ? body.token_endpoint_auth_method
+      : "none";
+
+  const clientId = `mcp_${createOpaqueToken(18)}`;
+  await store.createClient({
+    clientId,
+    clientSecretHash: null,
+    clientName,
+    redirectUris,
+    grantTypes: ["authorization_code", "refresh_token"],
+    responseTypes: ["code"],
+    scope,
+    tokenEndpointAuthMethod,
+    createdByUserId: null,
+  });
+
+  return {
+    client_id: clientId,
+    client_name: clientName,
+    redirect_uris: redirectUris,
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    scope,
+    token_endpoint_auth_method: tokenEndpointAuthMethod,
+  };
+}
+
+function assertFreshClient(client: McpOAuthClientRecord | null) {
+  if (!client || client.revokedAt)
+    throw oauthError(400, "Invalid OAuth client");
+  return client;
+}
+
+function assertResource(resource: string, audience: string) {
+  if (resource !== audience) {
+    throw oauthError(400, "Invalid OAuth resource");
+  }
+}
+
+function assertCodeUsable(code: McpAuthorizationCodeRecord | null) {
+  if (!code || code.usedAt || code.expiresAt.getTime() <= Date.now()) {
+    throw oauthError(400, "Invalid authorization code");
+  }
+  return code;
+}
+
+async function buildTokenResponse(
+  input: {
+    userId: string;
+    clientId: string;
+    resource: string;
+    scope: string;
+    familyId?: string;
+    issueRefreshToken: boolean;
+  },
+  store: McpOAuthStore,
+  tokenOptions: McpTokenIssuerOptions,
+) {
+  const scopes = input.scope.split(/\s+/).filter(Boolean) as McpScope[];
+  const accessToken = await signMcpAccessToken(
+    {
+      issuer: tokenOptions.issuer,
+      subject: input.userId,
+      audience: tokenOptions.audience,
+      scopes,
+      clientId: input.clientId,
+      tokenId: createOpaqueToken(16),
+      expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
+    },
+    tokenOptions.secret,
+  );
+
+  let refreshToken: string | undefined;
+  if (input.issueRefreshToken) {
+    refreshToken = createOpaqueToken();
+    await store.createRefreshToken({
+      tokenHash: hashToken(refreshToken),
+      familyId: input.familyId ?? createOpaqueToken(16),
+      clientId: input.clientId,
+      userId: input.userId,
+      resource: input.resource,
+      scope: input.scope,
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    });
+  }
+
+  return {
+    access_token: accessToken,
+    token_type: "Bearer" as const,
+    expires_in: ACCESS_TOKEN_TTL_SECONDS,
+    scope: input.scope,
+    refresh_token: refreshToken,
+  };
+}
+
+export async function exchangeAuthorizationCode(
+  request: AuthorizationCodeExchangeRequest,
+  store: McpOAuthStore,
+  tokenOptions: McpTokenIssuerOptions,
+) {
+  assertResource(request.resource, tokenOptions.audience);
+  const client = assertFreshClient(await store.findClient(request.clientId));
+  if (!client.redirectUris.includes(request.redirectUri)) {
+    throw oauthError(400, "Invalid redirect URI");
+  }
+
+  const code = assertCodeUsable(
+    await store.findAuthorizationCodeByHash(hashToken(request.code)),
+  );
+  if (
+    code.clientId !== request.clientId ||
+    code.redirectUri !== request.redirectUri ||
+    code.resource !== request.resource ||
+    code.codeChallengeMethod !== "S256" ||
+    !verifyPkceS256(request.codeVerifier, code.codeChallenge)
+  ) {
+    throw oauthError(400, "Invalid authorization code");
+  }
+
+  await store.markAuthorizationCodeUsed(code.codeHash, new Date());
+
+  return buildTokenResponse(
+    {
+      userId: code.userId,
+      clientId: code.clientId,
+      resource: code.resource,
+      scope: code.scope,
+      issueRefreshToken: code.scope.split(/\s+/).includes("offline_access"),
+    },
+    store,
+    tokenOptions,
+  );
+}
+
+export async function refreshMcpAccessToken(
+  request: RefreshTokenRequest,
+  store: McpOAuthStore,
+  tokenOptions: McpTokenIssuerOptions,
+) {
+  assertResource(request.resource, tokenOptions.audience);
+  assertFreshClient(await store.findClient(request.clientId));
+
+  const tokenHash = hashToken(request.refreshToken);
+  const token = await store.findRefreshTokenByHash(tokenHash);
+  if (
+    !token ||
+    token.clientId !== request.clientId ||
+    token.resource !== request.resource
+  ) {
+    throw oauthError(400, "Invalid refresh token");
+  }
+
+  if (token.rotatedAt) {
+    await store.revokeRefreshTokenFamily(token.familyId, new Date());
+    throw oauthError(400, "Refresh token reuse detected");
+  }
+
+  if (token.revokedAt || token.expiresAt.getTime() <= Date.now()) {
+    throw oauthError(400, "Invalid refresh token");
+  }
+
+  await store.rotateRefreshToken(tokenHash, new Date());
+
+  return buildTokenResponse(
+    {
+      userId: token.userId,
+      clientId: token.clientId,
+      resource: token.resource,
+      scope: token.scope,
+      familyId: token.familyId,
+      issueRefreshToken: true,
+    },
+    store,
+    tokenOptions,
+  );
+}
+
+export function createMemoryMcpOAuthStore(): McpOAuthStore {
+  const clients = new Map<string, McpOAuthClientRecord>();
+  const codes = new Map<string, McpAuthorizationCodeRecord>();
+  const refreshTokens = new Map<string, McpRefreshTokenRecord>();
+
+  return {
+    async createClient(input) {
+      clients.set(input.clientId, { ...input });
+      return { ...input };
+    },
+    async findClient(clientId) {
+      const client = clients.get(clientId);
+      return client ? { ...client } : null;
+    },
+    async createAuthorizationCode(input) {
+      codes.set(input.codeHash, { ...input });
+      return { ...input };
+    },
+    async findAuthorizationCodeByHash(codeHash) {
+      const code = codes.get(codeHash);
+      return code ? { ...code } : null;
+    },
+    async markAuthorizationCodeUsed(codeHash, usedAt) {
+      const code = codes.get(codeHash);
+      if (code) code.usedAt = usedAt;
+    },
+    async createRefreshToken(input) {
+      refreshTokens.set(input.tokenHash, { ...input });
+      return { ...input };
+    },
+    async findRefreshTokenByHash(tokenHash) {
+      const token = refreshTokens.get(tokenHash);
+      return token ? { ...token } : null;
+    },
+    async rotateRefreshToken(tokenHash, rotatedAt) {
+      const token = refreshTokens.get(tokenHash);
+      if (token) token.rotatedAt = rotatedAt;
+    },
+    async revokeRefreshTokenFamily(familyId, revokedAt) {
+      for (const token of refreshTokens.values()) {
+        if (token.familyId === familyId) token.revokedAt = revokedAt;
+      }
+    },
+    async revokeRefreshToken(tokenHash, revokedAt) {
+      const token = refreshTokens.get(tokenHash);
+      if (token) token.revokedAt = revokedAt;
+    },
+  };
+}
