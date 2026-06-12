@@ -54,6 +54,13 @@ export type PageGroupPageRow = {
   change?: number | null;
 };
 
+export type PageGroupTrendPoint = {
+  date: string;
+  clicks: number;
+  impressions?: number;
+  position?: number;
+};
+
 export type PageGroupSummary = {
   id: string;
   name: string;
@@ -69,7 +76,31 @@ export type PageGroupSummary = {
   ruleTree: PageGroupRuleNodeDto[];
 };
 
-export type PageGroupDetail = PageGroupSummary;
+export type PageGroupDeltas = {
+  clicks: number | null;
+  impressions: number | null;
+  ctr: number;
+  position: number;
+};
+
+export type PageGroupCoverage = {
+  pageCount: number;
+  pageCountDelta: number;
+  bestPosition: number | null;
+  bestPositionDelta: number;
+  top3Count: number;
+  top3CountDelta: number;
+  top10Count: number;
+  top10CountDelta: number;
+};
+
+export type PageGroupDetail = PageGroupSummary & {
+  trend: PageGroupTrendPoint[];
+  deltas: PageGroupDeltas;
+  coverage: PageGroupCoverage;
+  bestPage: PageGroupPageRow | null;
+  lastDate: string | null;
+};
 
 export type PageGroupListResponse = { groups: PageGroupSummary[] };
 export type PageGroupMutationResponse = { group: PageGroupDetail };
@@ -79,4 +110,8 @@ export type PageGroupDetailResponse = {
   pages: PageGroupPageRow[];
   capped: boolean;
   bestPage: PageGroupPageRow | null;
+  trend: PageGroupTrendPoint[];
+  deltas: PageGroupDeltas;
+  coverage: PageGroupCoverage;
+  lastDate: string | null;
 };

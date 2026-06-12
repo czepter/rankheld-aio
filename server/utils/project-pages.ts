@@ -310,12 +310,15 @@ export function aggregateProjectPages(
     }
 
     const bucket = pageMap.get(page.url)!;
-    const weight = Math.max(row.impressions || 0, 1);
+    const clicks = toNumber(row.clicks);
+    const impressions = toNumber(row.impressions);
+    const position = toNullableNumber(row.position);
+    const weight = Math.max(impressions, 1);
 
-    bucket.clicks += row.clicks || 0;
-    bucket.impressions += row.impressions || 0;
-    if (typeof row.position === "number") {
-      bucket.weightedPositionTotal += row.position * weight;
+    bucket.clicks += clicks;
+    bucket.impressions += impressions;
+    if (position !== null) {
+      bucket.weightedPositionTotal += position * weight;
       bucket.weightTotal += weight;
     }
   }
