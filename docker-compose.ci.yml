@@ -32,7 +32,7 @@ services:
       - rankheld-ci-network
 
   browserless:
-    image: ${BROWSERLESS_IMAGE:-browserless/chrome:latest}
+    image: ${BROWSERLESS_IMAGE:-ghcr.io/browserless/chromium:latest}
     container_name: rankheld-ci-browserless
     restart: unless-stopped
     environment:
