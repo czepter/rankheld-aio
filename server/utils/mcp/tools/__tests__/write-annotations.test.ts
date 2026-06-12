@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { rankheldCreateAnnotation } from "../write-annotations";
+import {
+  rankheldCreateAnnotation,
+  rankheldUpdateAnnotation,
+} from "../write-annotations";
 
 const auth = {
   userId: "user_1",
@@ -15,6 +18,7 @@ describe("MCP annotation write tools", () => {
     const repo = {
       createAnnotationForUser: vi.fn(async () => ({ cuid: "ann_1" })),
       findAnnotationByIdempotencyKey: vi.fn(async () => null),
+      updateAnnotationForUser: vi.fn(),
     };
 
     await expect(
@@ -51,6 +55,7 @@ describe("MCP annotation write tools", () => {
     const repo = {
       createAnnotationForUser: vi.fn(),
       findAnnotationByIdempotencyKey: vi.fn(),
+      updateAnnotationForUser: vi.fn(),
     };
 
     await expect(
@@ -71,6 +76,7 @@ describe("MCP annotation write tools", () => {
     const repo = {
       createAnnotationForUser: vi.fn(),
       findAnnotationByIdempotencyKey: vi.fn(async () => ({ cuid: "ann_old" })),
+      updateAnnotationForUser: vi.fn(),
     };
 
     await expect(
@@ -87,5 +93,55 @@ describe("MCP annotation write tools", () => {
       ),
     ).resolves.toEqual({ annotation: { cuid: "ann_old" }, idempotent: true });
     expect(repo.createAnnotationForUser).not.toHaveBeenCalled();
+  });
+
+  it("updates owned annotations", async () => {
+    const repo = {
+      createAnnotationForUser: vi.fn(),
+      findAnnotationByIdempotencyKey: vi.fn(),
+      updateAnnotationForUser: vi.fn(async () => ({
+        cuid: "ann_1",
+        status: "done",
+      })),
+    };
+
+    await expect(
+      rankheldUpdateAnnotation(
+        {
+          annotation_cuid: "ann_1",
+          project_cuid: "project_1",
+          status: "done",
+          keywords: ["shop"],
+        },
+        auth,
+        repo,
+      ),
+    ).resolves.toEqual({
+      annotation: { cuid: "ann_1", status: "done" },
+      updated: true,
+    });
+
+    expect(repo.updateAnnotationForUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user_1",
+        clientId: "client_1",
+        annotationCuid: "ann_1",
+        projectCuid: "project_1",
+        status: "done",
+        keywords: ["shop"],
+      }),
+    );
+  });
+
+  it("requires an update patch", async () => {
+    const repo = {
+      createAnnotationForUser: vi.fn(),
+      findAnnotationByIdempotencyKey: vi.fn(),
+      updateAnnotationForUser: vi.fn(),
+    };
+
+    await expect(
+      rankheldUpdateAnnotation({ annotation_cuid: "ann_1" }, auth, repo),
+    ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

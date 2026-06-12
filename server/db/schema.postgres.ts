@@ -184,6 +184,7 @@ export const performanceAnnotations = pgTable(
     priority: text("priority"),
     evidence: jsonb("evidence"),
     createdByClientId: text("created_by_client_id"),
+    idempotencyKey: text("idempotency_key"),
     ...timestamps,
   },
   (table) => ({
@@ -195,6 +196,9 @@ export const performanceAnnotations = pgTable(
       table.userId,
       table.projectId,
     ),
+    userProjectIdempotencyIdx: uniqueIndex(
+      "performance_annotations_user_project_idempotency_idx",
+    ).on(table.userId, table.projectId, table.idempotencyKey),
   }),
 );
 
