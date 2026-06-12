@@ -8,6 +8,8 @@ ALTER TABLE "performance_annotations" ADD COLUMN "evidence" jsonb;
 --> statement-breakpoint
 ALTER TABLE "performance_annotations" ADD COLUMN "created_by_client_id" text;
 --> statement-breakpoint
+ALTER TABLE "performance_annotations" ADD COLUMN "idempotency_key" text;
+--> statement-breakpoint
 CREATE TABLE "mcp_oauth_clients" (
   "id" bigserial PRIMARY KEY NOT NULL,
   "cuid" text NOT NULL,
@@ -125,3 +127,5 @@ CREATE INDEX "mcp_tool_invocations_user_created_at_idx" ON "mcp_tool_invocations
 CREATE INDEX "mcp_tool_invocations_client_created_at_idx" ON "mcp_tool_invocations" ("client_id","created_at" DESC);
 --> statement-breakpoint
 CREATE UNIQUE INDEX "mcp_project_contexts_project_user_key_idx" ON "mcp_project_contexts" ("project_id","user_id","context_key");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "performance_annotations_user_project_idempotency_idx" ON "performance_annotations" ("user_id","project_id","idempotency_key");
