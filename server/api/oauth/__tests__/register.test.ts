@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createMemoryMcpOAuthStore,
+  registerMcpClient,
+} from "#server/utils/mcp/oauth";
+
+describe("MCP OAuth dynamic client registration", () => {
+  it("accepts HTTPS redirect URIs and localhost callback URIs", async () => {
+    const store = createMemoryMcpOAuthStore();
+
+    const client = await registerMcpClient(
+      {
+        client_name: "Claude Code",
+        redirect_uris: [
+          "https://client.example.com/callback",
+          "http://localhost:8080/callback",
+        ],
+        scope: "rankheld:project:read offline_access",
+      },
+      store,
+    );
+
+    expect(client.client_id).toMatch(/^mcp_/);
+    expect(client.redirect_uris).toEqual([
+      "https://client.example.com/callback",
+      "http://localhost:8080/callback",
+    ]);
+    expect(client.token_endpoint_auth_method).toBe("none");
+    expect(await store.findClient(client.client_id)).toMatchObject({
+      clientName: "Claude Code",
+      clientSecretHash: null,
+    });
+  });
+
+  it("rejects wildcard redirect URIs", async () => {
+    const store = createMemoryMcpOAuthStore();
+
+    await expect(
+      registerMcpClient(
+        {
+          client_name: "Bad Client",
+          redirect_uris: ["https://*.example.com/callback"],
+        },
+        store,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("keeps confidential clients seedable outside dynamic registration", async () => {
+    const store = createMemoryMcpOAuthStore();
+    await store.createClient({
+      clientId: "rankheld-claude-code",
+      clientSecretHash: "sha256:secret",
+      clientName: "Claude Code",
+      redirectUris: ["http://localhost:8080/callback"],
+      grantTypes: ["authorization_code", "refresh_token"],
+      responseTypes: ["code"],
+      scope: "rankheld:project:read",
+      tokenEndpointAuthMethod: "client_secret_post",
+      createdByUserId: "admin",
+    });
+
+    await expect(
+      store.findClient("rankheld-claude-code"),
+    ).resolves.toMatchObject({
+      clientSecretHash: "sha256:secret",
+      tokenEndpointAuthMethod: "client_secret_post",
+    });
+  });
+});
