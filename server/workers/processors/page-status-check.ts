@@ -8,6 +8,7 @@ import {
   createPageStatusCheckCompleteEvent,
 } from "#server/utils/events";
 import {
+  createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   getBrowserlessMissingConfigMessage,
   isBrowserlessConfigured,
@@ -416,9 +417,7 @@ async function fetchUrlWithBrowserless(
         "Content-Type": "application/json",
         ...browserlessRequest.headers,
       },
-      body: JSON.stringify({
-        url,
-      }),
+      body: JSON.stringify(createBrowserlessPerformancePayload(url)),
     });
 
     if (!response.ok) {

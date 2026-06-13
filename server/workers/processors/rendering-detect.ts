@@ -9,6 +9,7 @@ import {
   createRenderingDetectCompleteEvent,
 } from "#server/utils/events";
 import {
+  createBrowserlessContentPayload,
   createBrowserlessRequest,
   isBrowserlessConfigured,
 } from "../lib/browserless";
@@ -69,20 +70,28 @@ async function fetchUrl(
     const headers: HeadersInit = {
       "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
     };
+    const requestInit: RequestInit = {
+      signal: controller.signal,
+      headers,
+    };
 
     const shouldUseBrowserless = useBrowserless && isBrowserlessConfigured();
 
     if (shouldUseBrowserless) {
       // Use Browserless /content endpoint for rendered content
-      const browserlessRequest = createBrowserlessRequest("/content", { url });
+      const browserlessRequest = createBrowserlessRequest("/content");
       fetchUrl = browserlessRequest.url;
-      Object.assign(headers, browserlessRequest.headers);
+      Object.assign(headers, {
+        "Content-Type": "application/json",
+        ...browserlessRequest.headers,
+      });
+      requestInit.method = "POST";
+      requestInit.body = JSON.stringify(
+        createBrowserlessContentPayload({ url }),
+      );
     }
 
-    const response = await fetch(fetchUrl, {
-      signal: controller.signal,
-      headers,
-    });
+    const response = await fetch(fetchUrl, requestInit);
 
     const executionTime = performance.now() - startTime;
 
