@@ -152,8 +152,12 @@ export async function registerMcpClient(
       ? body.scope
       : "rankheld:project:read",
   );
+  const hasTokenEndpointAuthMethod = Object.prototype.hasOwnProperty.call(
+    body,
+    "token_endpoint_auth_method",
+  );
   if (
-    body.token_endpoint_auth_method &&
+    hasTokenEndpointAuthMethod &&
     body.token_endpoint_auth_method !== "none"
   ) {
     throw oauthError(
