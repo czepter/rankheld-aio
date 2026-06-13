@@ -152,11 +152,21 @@ export async function registerMcpClient(
       ? body.scope
       : "rankheld:project:read",
   );
-  const tokenEndpointAuthMethod =
-    body.token_endpoint_auth_method === "client_secret_post" ||
-    body.token_endpoint_auth_method === "client_secret_basic"
-      ? body.token_endpoint_auth_method
-      : "none";
+  const hasTokenEndpointAuthMethod = Object.prototype.hasOwnProperty.call(
+    body,
+    "token_endpoint_auth_method",
+  );
+  if (
+    hasTokenEndpointAuthMethod &&
+    body.token_endpoint_auth_method !== "none"
+  ) {
+    throw oauthError(
+      400,
+      "Only public-client token endpoint authentication is supported",
+    );
+  }
+
+  const tokenEndpointAuthMethod = "none";
 
   const clientId = `mcp_${createOpaqueToken(18)}`;
   await store.createClient({
