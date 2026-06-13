@@ -71,7 +71,7 @@ For clients that expose a custom MCP form like "STDIO / Streamable HTTP", use:
 | --------------------------------- | ------------------------------------------------------- |
 | Name                              | `rankheld`                                              |
 | Transport                         | `Streamable HTTP`                                       |
-| URL                               | `https://rankheld.example.com/api/mcp`                  |
+| URL                               | `https://aio.rankheld.de/api/mcp`                       |
 | Bearer token environment variable | `RANKHELD_MCP_TOKEN`                                    |
 | Header                            | Leave empty unless the client requires a static header. |
 | Environment header                | `Authorization` / `Bearer ${RANKHELD_MCP_TOKEN}`        |
