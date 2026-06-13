@@ -47,6 +47,21 @@ describe("MCP OAuth dynamic client registration", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it("rejects dynamic confidential-client registration", async () => {
+    const store = createMemoryMcpOAuthStore();
+
+    await expect(
+      registerMcpClient(
+        {
+          client_name: "ChatGPT",
+          redirect_uris: ["https://chatgpt.com/connector/oauth/callback"],
+          token_endpoint_auth_method: "client_secret_post",
+        },
+        store,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it("keeps confidential clients seedable outside dynamic registration", async () => {
     const store = createMemoryMcpOAuthStore();
     await store.createClient({
