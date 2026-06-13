@@ -31,6 +31,7 @@ describe("MCP OAuth metadata", () => {
     expect(metadata.registration_endpoint).toBe(
       "https://rankheld.example.com/api/oauth/register",
     );
+    expect(metadata.token_endpoint_auth_methods_supported).toEqual(["none"]);
     expect(metadata.scopes_supported).toContain("rankheld:project:read");
   });
 });

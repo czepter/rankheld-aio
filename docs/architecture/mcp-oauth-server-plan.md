@@ -343,11 +343,7 @@ export function buildMcpAuthorizationServerMetadata(baseUrl: string) {
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
-    token_endpoint_auth_methods_supported: [
-      "none",
-      "client_secret_basic",
-      "client_secret_post",
-    ],
+    token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: MCP_SCOPES,
   };
 }
@@ -681,6 +677,17 @@ Bearer fallback for short-lived test tokens:
 url = "https://rankheld.example.com/api/mcp"
 bearer_token_env_var = "RANKHELD_MCP_TOKEN"
 ```
+
+Custom Streamable HTTP form options:
+
+| Field                             | Value                                                   |
+| --------------------------------- | ------------------------------------------------------- |
+| Name                              | `rankheld`                                              |
+| Transport                         | `Streamable HTTP`                                       |
+| URL                               | `https://rankheld.example.com/api/mcp`                  |
+| Bearer token environment variable | `RANKHELD_MCP_TOKEN`                                    |
+| Header                            | Leave empty unless the client requires a static header. |
+| Environment header                | `Authorization` / `Bearer ${RANKHELD_MCP_TOKEN}`        |
 
 - [ ] **Step 5: Run audit tests**
 
