@@ -125,10 +125,7 @@ const updatePerformanceFilters = async (
   });
 };
 
-const updatePerformanceFilter = async (
-  key: "country",
-  value: string,
-) =>
+const updatePerformanceFilter = async (key: "country", value: string) =>
   updatePerformanceFilters({
     [key]: value,
   } as Partial<ProjectPerformanceFilters>);
@@ -226,7 +223,9 @@ const toMatcherRuleNode = (
   };
 };
 
-const toGroupMatcherRules = (group: KeywordGroupListResponse["groups"][number]) => {
+const toGroupMatcherRules = (
+  group: KeywordGroupListResponse["groups"][number],
+) => {
   if (group.ruleTree.length > 0) {
     const nodes = group.ruleTree
       .map((node) => toMatcherRuleNode(node))
@@ -267,7 +266,11 @@ const { data: groupsData, execute: loadGroups } = useAsyncData(
         ? { headers: useRequestHeaders(["cookie"]) }
         : undefined,
     ),
-  { default: () => ({ groups: [] }), immediate: false, watch: [filterQueryString] },
+  {
+    default: () => ({ groups: [] }),
+    immediate: false,
+    watch: [filterQueryString],
+  },
 );
 
 const toggleGroupBy = async () => {
@@ -276,9 +279,7 @@ const toggleGroupBy = async () => {
 };
 
 const allMatcherRules = computed(() =>
-  groupsData.value.groups.flatMap((group) =>
-    toGroupMatcherRules(group),
-  ),
+  groupsData.value.groups.flatMap((group) => toGroupMatcherRules(group)),
 );
 
 const groupPath = (group: { id: string }) =>
@@ -388,7 +389,7 @@ const groupRowDestination = (row: Record<string, string | number>) =>
 
     <section class="prototype-content space-y-4">
       <div
-        class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
+        class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"
       >
         <AppMetricCard
           label="Klicks"

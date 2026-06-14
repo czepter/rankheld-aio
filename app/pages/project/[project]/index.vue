@@ -438,7 +438,8 @@ const activeGroupTrendRows = computed(() => {
   return topGroupRows.value;
 });
 
-const noGroupsText = 'Noch keine Keyword-Gruppen. Lege im Tab „Gruppen" welche an.';
+const noGroupsText =
+  'Noch keine Keyword-Gruppen. Lege im Tab „Gruppen" welche an.';
 
 const groupTrendEmptyText = computed(() => {
   if (groups.value.length === 0) return noGroupsText;
@@ -673,7 +674,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
       </div>
 
       <div
-        class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
+        class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"
       >
         <AppMetricCard
           v-for="card in performanceMetricCards"
@@ -691,7 +692,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
       </div>
 
       <div
-        class="grid grid-cols-2 gap-0 overflow-hidden rounded-md border border-border md:grid-cols-3 lg:grid-cols-6"
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
       >
         <AppMetricCard
           v-for="card in rankingMetricCards"

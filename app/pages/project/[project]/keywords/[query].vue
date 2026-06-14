@@ -502,7 +502,7 @@ function formatOptionalDate(value: string | null) {
 
       <template v-if="keyword">
         <div
-          class="grid gap-0 overflow-hidden rounded-md border border-border sm:grid-cols-2 xl:grid-cols-4"
+          class="grid gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-2 xl:grid-cols-4"
         >
           <AppMetricCard
             v-for="card in queryMetricCards"
