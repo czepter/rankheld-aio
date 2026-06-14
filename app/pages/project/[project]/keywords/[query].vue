@@ -46,9 +46,17 @@ const normalizedFilterQuery = computed(() =>
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
-const queriesDataKey = computed(
+const queryListFilterQuery = computed(() =>
+  new URLSearchParams({
+    country: performanceFilters.value.country,
+    startDate: performanceFilters.value.startDate,
+    endDate: performanceFilters.value.endDate,
+    compare: performanceFilters.value.compare,
+  }).toString(),
+);
+const queryListDataKey = computed(
   () =>
-    `project-data:${projectId}:queries${filterQueryString.value ? `?${filterQueryString.value}` : ""}`,
+    `project-data:${projectId}:queries${queryListFilterQuery.value ? `?${queryListFilterQuery.value}` : ""}`,
 );
 
 const { queries } = await useProjectData(projectId, normalizedFilterQuery);
@@ -224,7 +232,7 @@ async function saveTargetPage(pageId: string) {
         body: { targetPageCuid: pageId },
       },
     );
-    await refreshNuxtData(queriesDataKey.value);
+    await refreshNuxtData(queryListDataKey.value);
     await refreshQueryDetail();
     targetPageDialogOpen.value = false;
   } catch {

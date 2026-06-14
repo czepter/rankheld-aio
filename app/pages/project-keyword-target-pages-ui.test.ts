@@ -35,6 +35,13 @@ describe("keyword target page UI contract", () => {
 
     expect(source).toContain("refreshNuxtData");
     expect(source).toContain("project-data:${projectId}:queries");
+    expect(source).toContain("queryListFilterQuery");
+    expect(source).toContain("country: performanceFilters.value.country");
+    expect(source).toContain("startDate: performanceFilters.value.startDate");
+    expect(source).toContain("endDate: performanceFilters.value.endDate");
+    expect(source).toContain("compare: performanceFilters.value.compare");
+    expect(source).toContain("queryListDataKey");
+    expect(source).toContain("refreshNuxtData(queryListDataKey.value)");
   });
 
   it("keeps target-page status summary copy in the shared helper", () => {
