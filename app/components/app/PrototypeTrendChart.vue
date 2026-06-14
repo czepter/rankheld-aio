@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
 import {
+  buildPerformanceAnnotationMarkers,
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
   buildPerformanceChartYAxisTicks,
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  formatPerformanceChartScaleDateRange,
   formatPerformanceChartTooltipDate,
   formatPerformanceChartTooltipValue,
   getPerformanceTrendMetricValue,
@@ -18,10 +20,10 @@ import {
   resolvePerformanceChartHoverIndex,
   resolvePerformanceChartPointX,
   resolvePerformanceChartScale,
-  resolvePerformanceChartScaleDate,
   resolvePerformanceChartTooltipX,
   resolvePerformanceChartWidth,
   scalePerformanceTrend,
+  type PerformanceAnnotationMarker,
   type PerformanceChartAnnotation,
   type PerformanceChartMetric,
   type PerformanceChartScale,
@@ -92,6 +94,11 @@ const tooltipHeaderY = tooltipTop + 27;
 const tooltipRowsTop = tooltipTop + 58;
 const tooltipRowHeight = 26;
 const tooltipFooterHeight = 44;
+const annotationTooltipWidth = 300;
+const annotationTooltipPadding = 16;
+const annotationTooltipTop = 18;
+const annotationTooltipHeaderHeight = 50;
+const annotationTooltipRowHeight = 42;
 const chartContainerRef = ref<HTMLElement | null>(null);
 const { width: chartContainerWidth } = useElementSize(chartContainerRef);
 const chartWidth = computed(() =>
@@ -112,6 +119,8 @@ const annotationPageComboboxOpen = ref(false);
 const selectedChartScale = ref<PerformanceChartScale>(
   resolvePerformanceChartScale(props.dateRange),
 );
+const hoveredAnnotationMarkerId = ref<string | null>(null);
+const pinnedAnnotationMarkerId = ref<string | null>(null);
 
 const fallbackTrend = computed<PerformanceTrendPoint[]>(() =>
   fallbackClicks.map((clicks, index) => {
@@ -412,61 +421,73 @@ const tooltipHeight = computed(
     tooltipFooterHeight,
 );
 
-const savedAnnotationMarkers = computed(() => {
-  const markers = annotations.value
-    .map((annotation) => {
-      const markerDate = resolvePerformanceChartScaleDate(
-        annotation.date,
-        selectedChartScale.value,
-      );
-      const index = chartTrend.value.findIndex(
-        (point) => point.date === markerDate,
-      );
+const savedAnnotationMarkers = computed(() =>
+  buildPerformanceAnnotationMarkers({
+    annotations: annotations.value,
+    trend: chartTrend.value,
+    scale: selectedChartScale.value,
+    width: chartWidth.value,
+    padding,
+  }),
+);
 
-      if (index === -1) return null;
+const activeAnnotationMarker = computed(() => {
+  const markerId =
+    pinnedAnnotationMarkerId.value ?? hoveredAnnotationMarkerId.value;
+  if (!markerId) return null;
 
-      return {
-        ...annotation,
-        date: markerDate,
-        sourceDate: annotation.date,
-        x: resolvePerformanceChartPointX(index, {
-          count: chartTrend.value.length,
-          width: chartWidth.value,
-          padding,
-        }),
-      };
-    })
-    .filter(
-      (
-        annotation,
-      ): annotation is PerformanceChartAnnotation & {
-        sourceDate: string;
-        x: number;
-      } => annotation !== null,
-    );
-
-  const markersByDate = new Map<
-    string,
-    (PerformanceChartAnnotation & { sourceDate: string; x: number })[]
-  >();
-
-  for (const marker of markers) {
-    markersByDate.set(marker.date, [
-      ...(markersByDate.get(marker.date) ?? []),
-      marker,
-    ]);
-  }
-
-  return Array.from(markersByDate.entries())
-    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-    .map(([date, dateMarkers], index) => ({
-      id: dateMarkers.map((marker) => marker.id).join("-"),
-      date,
-      x: dateMarkers[0]!.x,
-      number: index + 1,
-      label: dateMarkers.map((marker) => marker.note).join(", "),
-    }));
+  return (
+    savedAnnotationMarkers.value.find((marker) => marker.id === markerId) ??
+    null
+  );
 });
+
+const annotationTooltipHeight = computed(() =>
+  activeAnnotationMarker.value
+    ? annotationTooltipHeaderHeight +
+      activeAnnotationMarker.value.annotations.length *
+        annotationTooltipRowHeight +
+      annotationTooltipPadding
+    : 0,
+);
+
+const annotationTooltipX = computed(() =>
+  activeAnnotationMarker.value === null
+    ? annotationTooltipPadding
+    : resolvePerformanceChartTooltipX({
+        anchorX: activeAnnotationMarker.value.x,
+        chartWidth: chartWidth.value,
+        tooltipWidth: annotationTooltipWidth,
+        padding: annotationTooltipPadding,
+        offset: 12,
+      }),
+);
+
+function showAnnotationMarker(marker: PerformanceAnnotationMarker) {
+  hoveredAnnotationMarkerId.value = marker.id;
+}
+
+function hideAnnotationMarker(marker: PerformanceAnnotationMarker) {
+  if (hoveredAnnotationMarkerId.value === marker.id) {
+    hoveredAnnotationMarkerId.value = null;
+  }
+}
+
+function toggleAnnotationMarker(marker: PerformanceAnnotationMarker) {
+  pinnedAnnotationMarkerId.value =
+    pinnedAnnotationMarkerId.value === marker.id ? null : marker.id;
+  hoveredAnnotationMarkerId.value = marker.id;
+}
+
+function handleAnnotationMarkerKeydown(
+  event: KeyboardEvent,
+  marker: PerformanceAnnotationMarker,
+) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+
+  event.preventDefault();
+  toggleAnnotationMarker(marker);
+}
 
 const annotationDateOptions = computed(() =>
   chartTrend.value
@@ -918,15 +939,30 @@ watch(
         <g
           v-for="annotation in savedAnnotationMarkers"
           :key="annotation.id"
-          pointer-events="none"
+          class="cursor-pointer outline-none"
+          role="button"
+          tabindex="0"
+          :aria-label="`Annotation ${annotation.number}: ${annotation.label}`"
+          @pointerenter="showAnnotationMarker(annotation)"
+          @pointerleave="hideAnnotationMarker(annotation)"
+          @focus="showAnnotationMarker(annotation)"
+          @blur="hideAnnotationMarker(annotation)"
+          @click.stop="toggleAnnotationMarker(annotation)"
+          @keydown="handleAnnotationMarkerKeydown($event, annotation)"
         >
           <title>{{ annotation.label }}</title>
           <circle
             :cx="annotation.x"
             :cy="chartBottom + 14"
             r="8"
-            fill="var(--muted-foreground)"
-            fill-opacity="0.72"
+            :fill="
+              activeAnnotationMarker?.id === annotation.id
+                ? 'var(--primary)'
+                : 'var(--muted-foreground)'
+            "
+            :fill-opacity="
+              activeAnnotationMarker?.id === annotation.id ? 1 : 0.72
+            "
             stroke="var(--card)"
             stroke-width="2"
           />
@@ -939,6 +975,63 @@ watch(
           >
             {{ annotation.number }}
           </text>
+        </g>
+        <g
+          v-if="activeAnnotationMarker"
+          :transform="`translate(${annotationTooltipX}, ${annotationTooltipTop})`"
+          pointer-events="none"
+          style="filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.28))"
+        >
+          <rect
+            :width="annotationTooltipWidth"
+            :height="annotationTooltipHeight"
+            rx="4"
+            fill="var(--popover)"
+            stroke="var(--border)"
+          />
+          <text
+            x="16"
+            y="28"
+            class="text-[12px] font-semibold"
+            fill="var(--popover-foreground)"
+          >
+            Annotation {{ activeAnnotationMarker.number }}
+          </text>
+          <text
+            x="16"
+            y="46"
+            class="text-[11px]"
+            fill="var(--muted-foreground)"
+          >
+            {{
+              formatPerformanceChartScaleDateRange(
+                activeAnnotationMarker.date,
+                selectedChartScale,
+              )
+            }}
+          </text>
+          <g
+            v-for="(item, itemIndex) in activeAnnotationMarker.annotations"
+            :key="item.id"
+            :transform="`translate(0, ${annotationTooltipHeaderHeight + itemIndex * annotationTooltipRowHeight})`"
+          >
+            <text
+              x="16"
+              y="12"
+              class="text-[12px] font-medium"
+              fill="var(--popover-foreground)"
+            >
+              {{ item.note }}
+            </text>
+            <text
+              x="16"
+              y="30"
+              class="text-[11px]"
+              fill="var(--muted-foreground)"
+            >
+              {{ formatPerformanceChartTooltipDate(item.sourceDate) }}
+            </text>
+          </g>
         </g>
         <text
           v-for="tick in xAxisTicks"
@@ -990,7 +1083,12 @@ watch(
               class="text-[12px] font-semibold"
               fill="var(--popover-foreground)"
             >
-              {{ formatPerformanceChartTooltipDate(hoverPoint.date) }}
+              {{
+                formatPerformanceChartScaleDateRange(
+                  hoverPoint.date,
+                  selectedChartScale,
+                )
+              }}
             </text>
             <g
               v-for="(row, rowIndex) in hoverRows"
