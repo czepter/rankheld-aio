@@ -24,7 +24,10 @@ import {
 } from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { getRelatedProjectQueries } from "~/utils/project-related-queries";
-import { targetStatusClass } from "~/utils/project-keyword-target-pages";
+import {
+  targetStatusClass,
+  targetStatusSummary,
+} from "~/utils/project-keyword-target-pages";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -44,10 +47,7 @@ const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
-const { queries, pages: projectPages } = await useProjectData(
-  projectId,
-  normalizedFilterQuery,
-);
+const { queries } = await useProjectData(projectId, normalizedFilterQuery);
 
 type QueryDetailData = {
   query: string | null;
@@ -118,6 +118,16 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
+const { data: targetPickerPages } = await useAsyncData(
+  `project-target-picker-pages:${projectId}`,
+  () =>
+    $fetch<{ pages: PageRow[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/pages?mode=all`,
+      fetchOptions,
+    ),
+  { default: () => ({ pages: [] }) },
+);
+
 const { data: queryDetail, refresh: refreshQueryDetail } = await useAsyncData(
   `project-query-detail:${projectId}:${keywordQueryId}`,
   () =>
@@ -172,9 +182,9 @@ const targetPageError = ref<string | null>(null);
 
 const filteredTargetPages = computed(() => {
   const searchTerm = targetPageSearch.value.trim().toLowerCase();
-  if (!searchTerm) return projectPages.value;
+  if (!searchTerm) return targetPickerPages.value.pages;
 
-  return projectPages.value.filter((page) =>
+  return targetPickerPages.value.pages.filter((page) =>
     page.url.toLowerCase().includes(searchTerm),
   );
 });
@@ -188,18 +198,9 @@ const targetPageRanks = computed(() =>
   rankedPages.value.some((page) => isTargetRankingRow(page)),
 );
 
-const targetPageSummary = computed(() => {
-  if (queryDetail.value.targetStatus === "ok") {
-    return "Zielseite ist beste rankende Seite";
-  }
-  if (queryDetail.value.targetStatus === "mismatch" && targetPageRanks.value) {
-    return "Eine andere Seite rankt vor der Zielseite";
-  }
-  if (queryDetail.value.targetStatus === "mismatch") {
-    return "Zielseite rankt aktuell nicht";
-  }
-  return "Keine Zielseite festgelegt";
-});
+const targetPageSummary = computed(() =>
+  targetStatusSummary(queryDetail.value.targetStatus, targetPageRanks.value),
+);
 
 function openTargetPageDialog() {
   targetPageSearch.value = "";
