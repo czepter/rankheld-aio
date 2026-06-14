@@ -27,11 +27,10 @@ import type {
   ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import {
+  DEFAULT_PROJECT_PERFORMANCE_FILTERS,
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
-  PROJECT_PERFORMANCE_DEVICE_OPTIONS,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
-  PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 
@@ -45,9 +44,24 @@ const performanceFilters = computed(() =>
     route.query as ProjectPerformanceFilterQuery,
   ),
 );
-const normalizedFilterQuery = computed(() =>
-  projectPerformanceFiltersToQuery(performanceFilters.value),
-);
+const visiblePerformanceFilterQuery = (
+  filters: Partial<ProjectPerformanceFilters>,
+) => {
+  const query = projectPerformanceFiltersToQuery({
+    ...performanceFilters.value,
+    ...filters,
+    searchType: DEFAULT_PROJECT_PERFORMANCE_FILTERS.searchType,
+    device: DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
+  });
+
+  return {
+    country: query.country,
+    startDate: query.startDate,
+    endDate: query.endDate,
+    compare: query.compare,
+  };
+};
+const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
 const { queries, performanceSummary } = await useProjectData(
   projectId,
   normalizedFilterQuery,
@@ -85,15 +99,6 @@ const performanceTabsWithQueriesActive = computed(() => [
   { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
   { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
   {
-    label: "Geräte",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "device",
-      }).toString()}`,
-    ),
-  },
-  {
     label: "Länder",
     to: localePath(
       `/project/${projectId}/pages?${new URLSearchParams({
@@ -112,16 +117,15 @@ const updatePerformanceFilters = async (
     query: {
       ...route.query,
       period: undefined,
-      ...projectPerformanceFiltersToQuery({
-        ...performanceFilters.value,
-        ...nextFilters,
-      }),
+      searchType: undefined,
+      device: undefined,
+      ...visiblePerformanceFilterQuery(nextFilters),
     },
   });
 };
 
 const updatePerformanceFilter = async (
-  key: "searchType" | "country" | "device",
+  key: "country",
   value: string,
 ) =>
   updatePerformanceFilters({
@@ -370,22 +374,10 @@ const groupRowDestination = (row: Record<string, string | number>) =>
           @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
-          label="Gerät"
-          :model-value="performanceFilters.device"
-          :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
-          @update:model-value="updatePerformanceFilter('device', $event)"
-        />
-        <AppPrototypeSelectFilter
           label="Land"
           :model-value="performanceFilters.country"
           :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
           @update:model-value="updatePerformanceFilter('country', $event)"
-        />
-        <AppPrototypeSelectFilter
-          label="Suchtyp"
-          :model-value="performanceFilters.searchType"
-          :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
-          @update:model-value="updatePerformanceFilter('searchType', $event)"
         />
       </template>
     </AppPrototypePageHeader>

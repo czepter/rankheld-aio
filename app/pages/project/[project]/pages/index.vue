@@ -19,11 +19,10 @@ import type {
   ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import {
+  DEFAULT_PROJECT_PERFORMANCE_FILTERS,
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
-  PROJECT_PERFORMANCE_DEVICE_OPTIONS,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
-  PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 
@@ -37,9 +36,24 @@ const performanceFilters = computed(() =>
     route.query as ProjectPerformanceFilterQuery,
   ),
 );
-const normalizedFilterQuery = computed(() =>
-  projectPerformanceFiltersToQuery(performanceFilters.value),
-);
+const visiblePerformanceFilterQuery = (
+  filters: Partial<ProjectPerformanceFilters>,
+) => {
+  const query = projectPerformanceFiltersToQuery({
+    ...performanceFilters.value,
+    ...filters,
+    searchType: DEFAULT_PROJECT_PERFORMANCE_FILTERS.searchType,
+    device: DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
+  });
+
+  return {
+    country: query.country,
+    startDate: query.startDate,
+    endDate: query.endDate,
+    compare: query.compare,
+  };
+};
+const normalizedFilterQuery = computed(() => visiblePerformanceFilterQuery({}));
 const activeHttpStatusFilter = computed(() =>
   normalizeHttpStatusFilter(route.query.httpStatus),
 );
@@ -50,9 +64,7 @@ const projectDataFilters = computed(() => ({
     : {}),
 }));
 const dimension = computed(() =>
-  route.query.dimension === "device" || route.query.dimension === "country"
-    ? route.query.dimension
-    : "page",
+  route.query.dimension === "country" ? route.query.dimension : "page",
 );
 const { pages, pagesSummary, performanceSummary } = await useProjectData(
   projectId,
@@ -105,12 +117,7 @@ const rowDestination = (row: Record<string, string | number>) =>
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
   {
-    label:
-      dimension.value === "device"
-        ? "Geräte"
-        : dimension.value === "country"
-          ? "Länder"
-          : "Seiten",
+    label: dimension.value === "country" ? "Länder" : "Seiten",
   },
 ]);
 
@@ -134,16 +141,6 @@ const performanceTabsWithPagesActive = computed(() => [
     active: dimension.value === "page",
   },
   {
-    label: "Geräte",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "device",
-      }).toString()}`,
-    ),
-    active: dimension.value === "device",
-  },
-  {
     label: "Länder",
     to: localePath(
       `/project/${projectId}/pages?${new URLSearchParams({
@@ -163,16 +160,15 @@ const updatePerformanceFilters = async (
     query: {
       ...route.query,
       period: undefined,
-      ...projectPerformanceFiltersToQuery({
-        ...performanceFilters.value,
-        ...nextFilters,
-      }),
+      searchType: undefined,
+      device: undefined,
+      ...visiblePerformanceFilterQuery(nextFilters),
     },
   });
 };
 
 const updatePerformanceFilter = async (
-  key: "searchType" | "country" | "device",
+  key: "country",
   value: string,
 ) =>
   updatePerformanceFilters({
@@ -252,11 +248,9 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
   <div class="prototype-screen">
     <AppPrototypePageHeader
       :title="
-        dimension === 'device'
-          ? 'Geräte'
-          : dimension === 'country'
-            ? 'Länder'
-            : 'Seiten'
+        dimension === 'country'
+          ? 'Länder'
+          : 'Seiten'
       "
       :crumbs="crumbs"
     >
@@ -272,22 +266,10 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
           @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
-          label="Gerät"
-          :model-value="performanceFilters.device"
-          :options="PROJECT_PERFORMANCE_DEVICE_OPTIONS"
-          @update:model-value="updatePerformanceFilter('device', $event)"
-        />
-        <AppPrototypeSelectFilter
           label="Land"
           :model-value="performanceFilters.country"
           :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
           @update:model-value="updatePerformanceFilter('country', $event)"
-        />
-        <AppPrototypeSelectFilter
-          label="Suchtyp"
-          :model-value="performanceFilters.searchType"
-          :options="PROJECT_PERFORMANCE_SEARCH_TYPE_OPTIONS"
-          @update:model-value="updatePerformanceFilter('searchType', $event)"
         />
       </template>
     </AppPrototypePageHeader>
@@ -435,13 +417,10 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
         </template>
       </AppPrototypeToolbar>
 
-      <div v-if="dimension !== 'page'" class="prototype-card p-6 text-sm">
+      <div v-if="dimension === 'country'" class="prototype-card p-6 text-sm">
         <p class="text-muted-foreground">
-          {{
-            dimension === "device"
-              ? "Geräte-Daten sind im aktuellen GSC-Datenmodell noch nicht verfügbar."
-              : "Länder-Daten werden über die Filter auf Suchanfragen und Seiten angewendet."
-          }}
+          Länder-Daten werden über die Filter auf Suchanfragen und Seiten
+          angewendet.
         </p>
       </div>
 
