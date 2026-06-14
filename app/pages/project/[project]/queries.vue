@@ -33,6 +33,7 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import { targetStatusLabel } from "~/utils/project-keyword-target-pages";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Suchanfragen" });
 
@@ -151,6 +152,7 @@ const queryRows = computed(() =>
     targetPage: q.targetPage?.url
       ? displayUrl(q.targetPage.url)
       : "Nicht verfügbar",
+    targetStatus: targetStatusLabel(q.targetStatus),
     firstSeen: formatOptionalDate(q.firstSeenDate),
     lastSeen: formatOptionalDate(q.lastSeenDate),
     to: keywordPath(q),
@@ -165,6 +167,7 @@ const queryColumns = [
   { key: "position", label: "Ø Position", align: "right" as const },
   { key: "trend", label: "Trend", align: "right" as const },
   { key: "targetPage", label: "Ziel-Seite" },
+  { key: "targetStatus", label: "Zielstatus" },
   { key: "firstSeen", label: "Erste Daten", align: "right" as const },
   { key: "lastSeen", label: "Letzte Daten", align: "right" as const },
 ];

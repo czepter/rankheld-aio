@@ -1,0 +1,30 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const repoRoot = resolve(import.meta.dirname, "../..");
+
+function readAppFile(path: string) {
+  return readFileSync(resolve(repoRoot, path), "utf8");
+}
+
+describe("keyword target page UI contract", () => {
+  it("renders target status in the query list", () => {
+    const source = readAppFile("app/pages/project/[project]/queries.vue");
+
+    expect(source).toContain("targetStatusLabel");
+    expect(source).toContain('{ key: "targetStatus", label: "Zielstatus"');
+  });
+
+  it("provides target-page editing in keyword detail", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("Zielseite festlegen");
+    expect(source).toContain("targetPageSearch");
+    expect(source).toContain("saveTargetPage");
+    expect(source).toContain("Zielseite ist beste rankende Seite");
+    expect(source).toContain("Zielseite rankt aktuell nicht");
+  });
+});

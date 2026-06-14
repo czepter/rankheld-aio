@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PageRow } from "~/composables/useProjectData";
+import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import {
   displayUrl,
   formatInt,
@@ -23,6 +24,7 @@ import {
 } from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { getRelatedProjectQueries } from "~/utils/project-related-queries";
+import { targetStatusClass } from "~/utils/project-keyword-target-pages";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -42,7 +44,10 @@ const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
-const { queries } = await useProjectData(projectId, normalizedFilterQuery);
+const { queries, pages: projectPages } = await useProjectData(
+  projectId,
+  normalizedFilterQuery,
+);
 
 type QueryDetailData = {
   query: string | null;
@@ -55,6 +60,7 @@ type QueryDetailData = {
       url: string;
     } | null;
   } | null;
+  targetStatus: KeywordTargetStatus;
   pages: PageRow[];
   historicalPages: Array<PageRow & { lastDate: string }>;
   trend: Array<{
@@ -84,6 +90,7 @@ type QueryDetailData = {
 const emptyQueryDetail = (): QueryDetailData => ({
   query: null,
   keywordQuery: null,
+  targetStatus: "unset",
   pages: [],
   historicalPages: [],
   trend: [],
@@ -111,7 +118,7 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
-const { data: queryDetail } = await useAsyncData(
+const { data: queryDetail, refresh: refreshQueryDetail } = await useAsyncData(
   `project-query-detail:${projectId}:${keywordQueryId}`,
   () =>
     $fetch<QueryDetailData>(
@@ -157,6 +164,69 @@ const historicalPages = computed(() => queryDetail.value.historicalPages);
 const relatedQueries = computed(() =>
   getRelatedProjectQueries(keyword.value, queries.value),
 );
+
+const targetPageDialogOpen = ref(false);
+const targetPageSearch = ref("");
+const targetPageSaving = ref(false);
+const targetPageError = ref<string | null>(null);
+
+const filteredTargetPages = computed(() => {
+  const searchTerm = targetPageSearch.value.trim().toLowerCase();
+  if (!searchTerm) return projectPages.value;
+
+  return projectPages.value.filter((page) =>
+    page.url.toLowerCase().includes(searchTerm),
+  );
+});
+
+const isCurrentTargetPage = (page: PageRow) =>
+  queryDetail.value.keywordQuery?.targetPage?.id === page.id;
+
+const isTargetRankingRow = (page: PageRow) => isCurrentTargetPage(page);
+
+const targetPageRanks = computed(() =>
+  rankedPages.value.some((page) => isTargetRankingRow(page)),
+);
+
+const targetPageSummary = computed(() => {
+  if (queryDetail.value.targetStatus === "ok") {
+    return "Zielseite ist beste rankende Seite";
+  }
+  if (queryDetail.value.targetStatus === "mismatch" && targetPageRanks.value) {
+    return "Eine andere Seite rankt vor der Zielseite";
+  }
+  if (queryDetail.value.targetStatus === "mismatch") {
+    return "Zielseite rankt aktuell nicht";
+  }
+  return "Keine Zielseite festgelegt";
+});
+
+function openTargetPageDialog() {
+  targetPageSearch.value = "";
+  targetPageError.value = null;
+  targetPageDialogOpen.value = true;
+}
+
+async function saveTargetPage(pageId: string) {
+  targetPageSaving.value = true;
+  targetPageError.value = null;
+
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(keywordQueryId)}/target-page?${filterQueryString.value}`,
+      {
+        method: "PATCH",
+        body: { targetPageCuid: pageId },
+      },
+    );
+    await refreshQueryDetail();
+    targetPageDialogOpen.value = false;
+  } catch {
+    targetPageError.value = "Zielseite konnte nicht gespeichert werden.";
+  } finally {
+    targetPageSaving.value = false;
+  }
+}
 
 const pageCoverage = computed(() => ({
   pages: formatInt(queryDetail.value.coverage.pageCount),
@@ -286,7 +356,7 @@ const rankedPageRows = computed(() =>
     impressions: formatInt(pageRow.impressions),
     ctr: formatPct(pageRow.ctr),
     position: formatOptionalPosition(pageRow.position),
-    status: "Aktiv",
+    status: isTargetRankingRow(pageRow) ? "Aktiv · Zielseite" : "Aktiv",
     to: pagePath(pageRow),
   })),
 );
@@ -470,9 +540,17 @@ function formatOptionalDate(value: string | null) {
                 <h2 class="text-sm font-semibold">
                   Seiten, die für diese Suchanfrage ranken
                 </h2>
-                <span class="text-xs text-muted-foreground">
-                  {{ formatInt(rankedPages.length) }} Seiten
-                </span>
+                <div class="flex items-center gap-2">
+                  <span
+                    class="inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium"
+                    :class="targetStatusClass(queryDetail.targetStatus)"
+                  >
+                    {{ targetPageSummary }}
+                  </span>
+                  <span class="text-xs text-muted-foreground">
+                    {{ formatInt(rankedPages.length) }} Seiten
+                  </span>
+                </div>
               </div>
               <div class="overflow-x-auto">
                 <AppPrototypeDataTable
@@ -527,20 +605,30 @@ function formatOptionalDate(value: string | null) {
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                   <dt class="text-muted-foreground">Ziel-Seite</dt>
-                  <dd
-                    class="max-w-[180px] truncate font-mono"
-                    :title="
-                      queryDetail.keywordQuery?.targetPage?.url ??
-                      queryDetail.bestPage?.url
-                    "
-                  >
-                    {{
-                      queryDetail.keywordQuery?.targetPage
-                        ? displayUrl(queryDetail.keywordQuery.targetPage.url)
-                        : queryDetail.bestPage
-                          ? displayUrl(queryDetail.bestPage.url)
+                  <dd class="flex max-w-[190px] flex-col items-end gap-1">
+                    <span
+                      class="max-w-full truncate font-mono"
+                      :title="queryDetail.keywordQuery?.targetPage?.url"
+                    >
+                      {{
+                        queryDetail.keywordQuery?.targetPage
+                          ? displayUrl(queryDetail.keywordQuery.targetPage.url)
                           : "Nicht verfügbar"
-                    }}
+                      }}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      class="h-7 px-2 text-xs"
+                      @click="openTargetPageDialog"
+                    >
+                      {{
+                        queryDetail.keywordQuery?.targetPage
+                          ? "Ändern"
+                          : "Zielseite festlegen"
+                      }}
+                    </Button>
                   </dd>
                 </div>
                 <div class="flex justify-between gap-4 py-3">
@@ -623,6 +711,98 @@ function formatOptionalDate(value: string | null) {
           >
             Zurück zu Suchanfragen
           </NuxtLink>
+        </div>
+      </div>
+
+      <div
+        v-if="targetPageDialogOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+        @click.self="targetPageDialogOpen = false"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="target-page-dialog-title"
+          class="prototype-card w-full max-w-2xl overflow-hidden"
+        >
+          <div
+            class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
+          >
+            <h2 id="target-page-dialog-title" class="text-sm font-semibold">
+              Zielseite festlegen
+            </h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              class="size-8"
+              @click="targetPageDialogOpen = false"
+            >
+              <Icon name="lucide:x" class="size-4" aria-hidden="true" />
+              <span class="sr-only">Schließen</span>
+            </Button>
+          </div>
+
+          <div class="space-y-3 p-4">
+            <div class="relative">
+              <label for="target-page-search" class="sr-only">
+                Zielseite suchen
+              </label>
+              <Icon
+                name="lucide:search"
+                class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                id="target-page-search"
+                v-model="targetPageSearch"
+                type="search"
+                placeholder="Zielseite suchen"
+                class="h-9 w-full rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <p v-if="targetPageError" class="text-sm text-danger">
+              {{ targetPageError }}
+            </p>
+
+            <div
+              class="max-h-[420px] divide-y divide-border overflow-y-auto rounded-md border border-border"
+            >
+              <button
+                v-for="page in filteredTargetPages"
+                :key="page.id"
+                type="button"
+                class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-secondary/50 disabled:cursor-wait disabled:opacity-70"
+                :disabled="targetPageSaving"
+                @click="saveTargetPage(page.id)"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate font-mono">
+                    {{ displayUrl(page.url) }}
+                  </span>
+                  <span
+                    v-if="page.title"
+                    class="mt-0.5 block truncate text-xs text-muted-foreground"
+                  >
+                    {{ page.title }}
+                  </span>
+                </span>
+                <span
+                  v-if="isCurrentTargetPage(page)"
+                  class="shrink-0 rounded-sm border border-border bg-secondary px-2 py-0.5 text-xs text-muted-foreground"
+                >
+                  Aktuell
+                </span>
+              </button>
+              <p
+                v-if="filteredTargetPages.length === 0"
+                class="px-3 py-6 text-sm text-muted-foreground"
+              >
+                Keine Seiten gefunden.
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
