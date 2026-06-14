@@ -1,10 +1,10 @@
 import type { McpRequestAuth } from "../auth";
 
 type SetKeywordTargetPageInput = {
-  project_cuid: string;
-  keyword_query?: string;
-  keyword_query_cuid?: string;
-  target_page_cuid: string;
+  project_cuid: unknown;
+  keyword_query?: unknown;
+  keyword_query_cuid?: unknown;
+  target_page_cuid: unknown;
 };
 
 export type McpKeywordTargetPageRepository = {
@@ -22,27 +22,47 @@ function toolError(statusCode: number, message: string) {
   return error;
 }
 
+function stringInput(value: unknown, name: string) {
+  if (typeof value !== "string") {
+    throw toolError(400, `${name} must be a non-empty string`);
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw toolError(400, `${name} must be a non-empty string`);
+  }
+
+  return trimmed;
+}
+
+function optionalStringInput(value: unknown, name: string) {
+  return value === undefined ? undefined : stringInput(value, name);
+}
+
 export async function rankheldSetKeywordTargetPage(
   input: SetKeywordTargetPageInput,
   auth: McpRequestAuth,
   repository: McpKeywordTargetPageRepository,
 ) {
-  if (!input.project_cuid) {
-    throw toolError(400, "project_cuid is required");
-  }
-  if (!input.target_page_cuid) {
-    throw toolError(400, "target_page_cuid is required");
-  }
-
-  const keywordQueryCuidOrText = input.keyword_query ?? input.keyword_query_cuid;
+  const projectCuid = stringInput(input.project_cuid, "project_cuid");
+  const targetPageCuid = stringInput(
+    input.target_page_cuid,
+    "target_page_cuid",
+  );
+  const keywordQuery = optionalStringInput(input.keyword_query, "keyword_query");
+  const keywordQueryCuid = optionalStringInput(
+    input.keyword_query_cuid,
+    "keyword_query_cuid",
+  );
+  const keywordQueryCuidOrText = keywordQueryCuid ?? keywordQuery;
   if (!keywordQueryCuidOrText) {
     throw toolError(400, "keyword_query or keyword_query_cuid is required");
   }
 
   return repository.setKeywordTargetPageForUser({
     userId: auth.userId,
-    projectCuid: input.project_cuid,
+    projectCuid,
     keywordQueryCuidOrText,
-    targetPageCuid: input.target_page_cuid,
+    targetPageCuid,
   });
 }

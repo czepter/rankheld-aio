@@ -61,6 +61,26 @@ describe("MCP JSON-RPC skeleton", () => {
     ).toContain("rankheld_list_projects");
   });
 
+  it("advertises keyword target page keyword selector requirements", async () => {
+    const result = await handleMcpJsonRpc(
+      { jsonrpc: "2.0", id: 5, method: "tools/list" },
+      await createAuth(["rankheld:project:read"]),
+    );
+
+    const tool = result.result.tools.find(
+      (item: { name: string }) =>
+        item.name === "rankheld_set_keyword_target_page",
+    );
+
+    expect(tool.inputSchema).toMatchObject({
+      required: ["project_cuid", "target_page_cuid"],
+      anyOf: [
+        { required: ["keyword_query"] },
+        { required: ["keyword_query_cuid"] },
+      ],
+    });
+  });
+
   it("returns 403 when a scoped tool call lacks its required scope", async () => {
     await expect(
       handleMcpJsonRpc(

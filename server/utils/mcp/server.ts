@@ -88,6 +88,10 @@ export const RANKHELD_MCP_TOOLS: McpToolDefinition[] = [
     inputSchema: {
       type: "object",
       required: ["project_cuid", "target_page_cuid"],
+      anyOf: [
+        { required: ["keyword_query"] },
+        { required: ["keyword_query_cuid"] },
+      ],
       properties: {
         project_cuid: { type: "string" },
         keyword_query: { type: "string" },
