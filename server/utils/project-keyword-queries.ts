@@ -235,8 +235,6 @@ export async function refreshProjectKeywordQueriesFromGsc(args: {
           normalizedQuery: row.normalizedQuery,
           firstSeenDate: row.firstSeenDate,
           lastSeenDate: row.lastSeenDate,
-          targetPageId: row.targetPageId,
-          targetPageUrl: row.targetPageUrl,
         })),
       )
       .onConflictDoUpdate({
@@ -248,8 +246,6 @@ export async function refreshProjectKeywordQueriesFromGsc(args: {
           query: sql.raw(`EXCLUDED.query`),
           firstSeenDate: sql.raw(`EXCLUDED.first_seen_date`),
           lastSeenDate: sql.raw(`EXCLUDED.last_seen_date`),
-          targetPageId: sql.raw(`EXCLUDED.target_page_id`),
-          targetPageUrl: sql.raw(`EXCLUDED.target_page_url`),
           updatedAt: sql`now()`,
         },
       })

@@ -1,5 +1,67 @@
 const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 
+const ANALYTICS_REJECT_REQUEST_PATTERNS = [
+  "/\\/api\\/send(?:[?#].*)?$",
+  "/\\/api\\/collect(?:[?#].*)?$",
+  "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:g\\/)?collect(?:[?#].*)?$/",
+  "/https?:\\/\\/stats\\.g\\.doubleclick\\.net\\/g\\/collect(?:[?#].*)?$/",
+  "/https?:\\/\\/([^/]+\\.)?googletagmanager\\.com\\/(?:gtag\\/js|gtm\\.js)(?:[?#].*)?$/",
+  "/https?:\\/\\/plausible\\.io\\/api\\/event(?:[?#].*)?$/",
+  "/\\/matomo\\.php(?:[?#].*)?$/",
+  "/https?:\\/\\/[^/]*(?:posthog\\.com|posthog\\.host)\\/(?:capture|batch|i\\/v0\\/e)(?:[?#].*)?$/",
+  "/https?:\\/\\/api\\.segment\\.io\\/v1\\//",
+  "/https?:\\/\\/cdn\\.segment\\.com\\//",
+  "/https?:\\/\\/api(?:-js)?\\.mixpanel\\.com\\//",
+  "/https?:\\/\\/api(?:2|\\.eu)?\\.amplitude\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.clarity\\.ms\\//",
+  "/https?:\\/\\/[^/]*\\.hotjar\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.fullstory\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.(?:use)?fathom\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.simpleanalytics(?:cdn)?\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.pirsch\\.io\\//",
+];
+
+const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
+  "*/api/send*",
+  "*/api/collect*",
+  "*.google-analytics.com/*",
+  "stats.g.doubleclick.net/*",
+  "*.googletagmanager.com/*",
+  "plausible.io/api/event*",
+  "*/matomo.php*",
+  "*.posthog.com/*",
+  "*.posthog.host/*",
+  "api.segment.io/*",
+  "cdn.segment.com/*",
+  "api.mixpanel.com/*",
+  "api-js.mixpanel.com/*",
+  "api2.amplitude.com/*",
+  "api.eu.amplitude.com/*",
+  "*.clarity.ms/*",
+  "*.hotjar.com/*",
+  "*.fullstory.com/*",
+  "*.fathom.com/*",
+  "*.usefathom.com/*",
+  "*.simpleanalytics.com/*",
+  "*.simpleanalyticscdn.com/*",
+  "*.cloudflareinsights.com/*",
+  "*.pirsch.io/*",
+];
+
+type BrowserlessPayload = Record<string, unknown> & {
+  rejectRequestPattern?: string[];
+};
+
+type LighthouseConfig = {
+  extends?: string;
+  settings?: {
+    blockedUrlPatterns?: string[];
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+};
+
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
@@ -48,4 +110,45 @@ export function createBrowserlessRequest(
     url: url.toString(),
     headers,
   };
+}
+
+function mergeUniquePatterns(
+  existing: string[] | undefined,
+  defaults: string[],
+) {
+  return Array.from(new Set([...(existing ?? []), ...defaults]));
+}
+
+export function createBrowserlessContentPayload<T extends BrowserlessPayload>(
+  payload: T,
+): T & { rejectRequestPattern: string[] } {
+  return {
+    ...payload,
+    rejectRequestPattern: mergeUniquePatterns(
+      payload.rejectRequestPattern,
+      ANALYTICS_REJECT_REQUEST_PATTERNS,
+    ),
+  };
+}
+
+export function createBrowserlessPerformancePayload(
+  url: string,
+  config: LighthouseConfig = {},
+) {
+  const { settings, ...configRest } = config;
+
+  return createBrowserlessContentPayload({
+    url,
+    config: {
+      extends: "lighthouse:default",
+      ...configRest,
+      settings: {
+        ...(settings ?? {}),
+        blockedUrlPatterns: mergeUniquePatterns(
+          settings?.blockedUrlPatterns,
+          ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS,
+        ),
+      },
+    },
+  });
 }

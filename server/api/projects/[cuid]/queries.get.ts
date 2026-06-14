@@ -5,12 +5,18 @@ import {
   projectGscProperties,
   gscDailyQuery,
   gscDailyQueryCountry,
+  gscDailyQueryPage,
   keywordQueries,
   unassignedKeywordDaily,
 } from "#server/db/schema.postgres";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
+import { computeKeywordTargetStatus } from "#server/utils/project-keyword-target-pages";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import type {
+  KeywordTargetPageDto,
+  KeywordTargetRankingPage,
+} from "~~/shared/types/keyword-target-pages";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
@@ -25,6 +31,15 @@ type AggregatedQueryRow = {
   position: unknown;
   recentPosition: unknown;
   previousPosition: unknown;
+};
+
+type AggregatedQueryPageRow = {
+  query: string;
+  pageId: number | null;
+  pageUrl: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
 };
 
 type AggregatedUnassignedKeywordRow = {
@@ -105,15 +120,6 @@ export default defineEventHandler(async (event) => {
   const targetPageIds = keywordQueryRows
     .map((row) => row.targetPageId)
     .filter((id): id is number => typeof id === "number");
-  const targetPages =
-    targetPageIds.length > 0
-      ? await db
-          .select()
-          .from(projectPages)
-          .where(inArray(projectPages.id, targetPageIds))
-          .execute()
-      : [];
-  const targetPageById = new Map(targetPages.map((page) => [page.id, page]));
 
   const now = new Date();
 
@@ -192,6 +198,92 @@ export default defineEventHandler(async (event) => {
           .execute()
   ) as AggregatedQueryRow[];
 
+  const visibleQueryTexts = Array.from(
+    new Set(queryRows.map((row) => row.query)),
+  );
+  const queryPageRows =
+    visibleQueryTexts.length > 0
+      ? ((await db
+          .select({
+            query: sql<string>`${gscDailyQueryPage.query}`,
+            pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+            pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+            clicks: sql`SUM(${gscDailyQueryPage.clicks})`,
+            impressions: sql`SUM(${gscDailyQueryPage.impressions})`,
+            position: sql`
+              SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 /
+              NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)
+            `,
+          })
+          .from(gscDailyQueryPage)
+          .where(
+            and(
+              inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+              gte(gscDailyQueryPage.date, filters.startDate),
+              lte(gscDailyQueryPage.date, filters.endDate),
+              inArray(gscDailyQueryPage.query, visibleQueryTexts),
+            ),
+          )
+          .groupBy(
+            sql`${gscDailyQueryPage.query}`,
+            sql`${gscDailyQueryPage.pageUrl}`,
+          )
+          .execute()) as AggregatedQueryPageRow[])
+      : [];
+  const rankingPageIds = queryPageRows
+    .map((row) => row.pageId)
+    .filter((id): id is number => typeof id === "number");
+  const rankingPageUrls = Array.from(
+    new Set(queryPageRows.map((row) => row.pageUrl)),
+  );
+  const projectPageIds = Array.from(
+    new Set([...targetPageIds, ...rankingPageIds]),
+  );
+  const projectPageRows =
+    projectPageIds.length > 0 || rankingPageUrls.length > 0
+      ? await db
+          .select()
+          .from(projectPages)
+          .where(
+            and(
+              eq(projectPages.projectId, project.id),
+              projectPageIds.length > 0 && rankingPageUrls.length > 0
+                ? or(
+                    inArray(projectPages.id, projectPageIds),
+                    inArray(projectPages.url, rankingPageUrls),
+                  )
+                : projectPageIds.length > 0
+                  ? inArray(projectPages.id, projectPageIds)
+                  : inArray(projectPages.url, rankingPageUrls),
+            ),
+          )
+          .execute()
+      : [];
+  const projectPageById = new Map(
+    projectPageRows.map((page) => [page.id, page]),
+  );
+  const projectPageByUrl = new Map(
+    projectPageRows.map((page) => [page.url, page]),
+  );
+  const rankingPagesByQuery = new Map<string, KeywordTargetRankingPage[]>();
+
+  for (const row of queryPageRows) {
+    const rankingPages = rankingPagesByQuery.get(row.query) ?? [];
+    const pageById =
+      typeof row.pageId === "number" ? projectPageById.get(row.pageId) : null;
+    const page =
+      pageById ?? projectPageByUrl.get(row.pageUrl);
+
+    rankingPages.push({
+      id: page?.cuid ?? null,
+      url: row.pageUrl,
+      clicks: toNumber(row.clicks),
+      impressions: toNumber(row.impressions),
+      position: toNullableNumber(row.position),
+    });
+    rankingPagesByQuery.set(row.query, rankingPages);
+  }
+
   const unassignedCountry =
     filters.country === "all"
       ? UNASSIGNED_KEYWORD_COUNTRY_ALL
@@ -230,7 +322,18 @@ export default defineEventHandler(async (event) => {
     );
     const targetPage =
       typeof keywordQuery?.targetPageId === "number"
-        ? targetPageById.get(keywordQuery.targetPageId)
+        ? projectPageById.get(keywordQuery.targetPageId)
+        : null;
+    const targetPageDto: KeywordTargetPageDto | null = targetPage
+      ? {
+          id: targetPage.cuid,
+          url: targetPage.url,
+        }
+      : keywordQuery?.targetPageUrl
+        ? {
+            id: null,
+            url: keywordQuery.targetPageUrl,
+          }
         : null;
 
     return {
@@ -238,17 +341,11 @@ export default defineEventHandler(async (event) => {
       query: row.query,
       firstSeenDate: keywordQuery?.firstSeenDate ?? null,
       lastSeenDate: keywordQuery?.lastSeenDate ?? null,
-      targetPage: targetPage
-        ? {
-            id: targetPage.cuid,
-            url: targetPage.url,
-          }
-        : keywordQuery?.targetPageUrl
-          ? {
-              id: null,
-              url: keywordQuery.targetPageUrl,
-            }
-          : null,
+      targetPage: targetPageDto,
+      targetStatus: computeKeywordTargetStatus(
+        targetPageDto,
+        rankingPagesByQuery.get(row.query) ?? [],
+      ),
       clicks,
       impressions,
       ctr:
@@ -280,6 +377,7 @@ export default defineEventHandler(async (event) => {
               unassignedRow?.lastSeenDate ??
               null,
             targetPage: null,
+            targetStatus: "unset",
             clicks: unassignedClicks,
             impressions: unassignedImpressions,
             ctr:

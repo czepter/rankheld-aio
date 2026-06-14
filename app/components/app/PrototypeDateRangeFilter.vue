@@ -124,7 +124,7 @@ function formatDisplayDate(value: string) {
     <PopoverTrigger as-child>
       <button
         type="button"
-        class="inline-flex h-8 w-full items-center justify-between gap-2 rounded-sm border border-primary bg-secondary/80 px-2.5 py-1.5 text-xs font-medium text-foreground whitespace-nowrap transition-colors hover:border-primary focus:outline-none sm:w-auto sm:min-w-[230px]"
+        class="inline-flex h-8 w-full items-center justify-between gap-2 rounded-sm border border-border bg-secondary/80 px-2.5 py-1.5 text-xs font-medium text-foreground whitespace-nowrap transition-colors hover:border-primary/50 focus:border-primary focus:outline-none sm:w-auto sm:min-w-[230px]"
         :aria-label="label"
       >
         <span class="flex min-w-0 items-center gap-1.5">

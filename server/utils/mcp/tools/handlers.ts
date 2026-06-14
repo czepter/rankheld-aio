@@ -12,6 +12,7 @@ import {
   projects,
   syncEvents,
 } from "#server/db/schema.postgres";
+import { setKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
 
 import type { McpRequestAuth } from "../auth";
 import {
@@ -21,6 +22,7 @@ import {
 import { rankheldAnalyzePerformance } from "./performance";
 import { rankheldGetProjectContext, rankheldListProjects } from "./projects";
 import { rankheldSetProjectContext } from "./project-context";
+import { rankheldSetKeywordTargetPage } from "./keyword-target-pages";
 import { rankheldListSyncEvents } from "./sync-events";
 import {
   rankheldCreateAnnotation,
@@ -644,6 +646,10 @@ export function createRankheldMcpToolHandlers() {
     },
   };
 
+  const keywordTargetPageRepository = {
+    setKeywordTargetPageForUser: setKeywordQueryTargetPageForUser,
+  };
+
   return {
     rankheld_list_projects: ({ input, auth }: ToolHandlerInput) =>
       rankheldListProjects(input, auth, projectRepository),
@@ -694,6 +700,12 @@ export function createRankheldMcpToolHandlers() {
         input as Parameters<typeof rankheldSetProjectContext>[0],
         auth,
         projectContextRepository,
+      ),
+    rankheld_set_keyword_target_page: ({ input, auth }: ToolHandlerInput) =>
+      rankheldSetKeywordTargetPage(
+        input as Parameters<typeof rankheldSetKeywordTargetPage>[0],
+        auth,
+        keywordTargetPageRepository,
       ),
   };
 }

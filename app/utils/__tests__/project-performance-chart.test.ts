@@ -518,6 +518,111 @@ describe("project performance chart hover tooltip", () => {
       ]),
     ).toBe("");
   });
+
+  it("chooses an intelligent default chart scale from the selected date range", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.resolvePerformanceChartScale({
+        start: "2026-05-15",
+        end: "2026-06-14",
+      }),
+    ).toBe("day");
+    expect(
+      chartUtils.resolvePerformanceChartScale({
+        start: "2026-03-15",
+        end: "2026-06-14",
+      }),
+    ).toBe("week");
+    expect(
+      chartUtils.resolvePerformanceChartScale({
+        start: "2025-06-15",
+        end: "2026-06-14",
+      }),
+    ).toBe("month");
+  });
+
+  it("aggregates chart trend points by week and month", async () => {
+    const chartUtils = await import(modulePath);
+    const trend = [
+      {
+        date: "2026-03-30",
+        clicks: 2,
+        impressions: 20,
+        ctr: 0.1,
+        position: 6,
+        newKeywords: 1,
+      },
+      {
+        date: "2026-03-31",
+        clicks: 4,
+        impressions: 40,
+        ctr: 0.1,
+        position: 9,
+        newKeywords: 2,
+      },
+      {
+        date: "2026-04-01",
+        clicks: 6,
+        impressions: 60,
+        ctr: 0.1,
+        position: 12,
+        newKeywords: 3,
+      },
+    ];
+
+    expect(chartUtils.scalePerformanceTrend(trend, "week")).toEqual([
+      {
+        date: "2026-03-30",
+        clicks: 12,
+        impressions: 120,
+        ctr: 0.1,
+        position: 10,
+        newKeywords: 6,
+      },
+    ]);
+
+    expect(chartUtils.scalePerformanceTrend(trend, "month")).toEqual([
+      {
+        date: "2026-03-01",
+        clicks: 6,
+        impressions: 60,
+        ctr: 0.1,
+        position: 8,
+        newKeywords: 3,
+      },
+      {
+        date: "2026-04-01",
+        clicks: 6,
+        impressions: 60,
+        ctr: 0.1,
+        position: 12,
+        newKeywords: 3,
+      },
+    ]);
+  });
+
+  it("ignores impossible calendar dates when aggregating chart trend points", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.scalePerformanceTrend(
+        [
+          { date: "2026-02-28", clicks: 2, impressions: 20 },
+          { date: "2026-02-31", clicks: 100, impressions: 1000 },
+          { date: "2026-03-01", clicks: 4, impressions: 40 },
+        ],
+        "week",
+      ),
+    ).toEqual([
+      {
+        date: "2026-02-23",
+        clicks: 6,
+        impressions: 60,
+        ctr: 0.1,
+      },
+    ]);
+  });
 });
 
 describe("project page detail chart metrics", () => {
