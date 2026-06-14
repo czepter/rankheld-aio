@@ -104,13 +104,32 @@ export async function setKeywordQueryTargetPageForUser({
 
   const rawQueryText = decodeRouteParam(keywordQueryCuidOrText);
   const normalizedQuery = normalizeProjectKeywordQuery(rawQueryText);
-  const keywordRows = await db
+
+  const [keywordQueryByCuid] = await db
     .select()
     .from(keywordQueries)
-    .where(eq(keywordQueries.projectId, project.id));
-  const keywordQuery =
-    keywordRows.find((row) => row.cuid === keywordQueryCuidOrText) ??
-    keywordRows.find((row) => row.normalizedQuery === normalizedQuery);
+    .where(
+      and(
+        eq(keywordQueries.projectId, project.id),
+        eq(keywordQueries.cuid, keywordQueryCuidOrText),
+      ),
+    )
+    .limit(1);
+  let keywordQuery = keywordQueryByCuid;
+
+  if (!keywordQuery) {
+    const [keywordQueryByText] = await db
+      .select()
+      .from(keywordQueries)
+      .where(
+        and(
+          eq(keywordQueries.projectId, project.id),
+          eq(keywordQueries.normalizedQuery, normalizedQuery),
+        ),
+      )
+      .limit(1);
+    keywordQuery = keywordQueryByText;
+  }
 
   if (!keywordQuery) throw createError({ statusCode: 404 });
   if (keywordQuery.normalizedQuery === UNASSIGNED_KEYWORD_NORMALIZED_QUERY) {
@@ -164,7 +183,9 @@ export async function setKeywordQueryTargetPageForUser({
             pageUrl: gscDailyQueryPage.pageUrl,
             clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
             impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-            position: sql<number | null>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
+            position: sql<
+              number | null
+            >`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
           })
           .from(gscDailyQueryPage)
           .where(

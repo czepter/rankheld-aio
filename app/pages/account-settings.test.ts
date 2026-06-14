@@ -38,6 +38,18 @@ describe("account settings routes", () => {
     expect(shell).not.toContain("bg-card p-");
   });
 
+  it("uses localized labels for settings navigation", () => {
+    const shell = read("app/components/app/AccountSettingsShell.vue");
+    const de = read("i18n/locales/de.ts");
+    const en = read("i18n/locales/en.ts");
+
+    expect(shell).toContain('t("account.nav.profile")');
+    expect(shell).toContain("{{ item.label }}");
+    expect(shell).not.toContain('label: "Profile"');
+    expect(de).toContain("nav:");
+    expect(en).toContain("nav:");
+  });
+
   it("keeps existing Better Auth account operations on dedicated pages", () => {
     expect(read("app/pages/account/profile.vue")).toContain("updateUser");
     expect(read("app/pages/account/email.vue")).toContain("changeEmail");
@@ -53,6 +65,32 @@ describe("account settings routes", () => {
     expect(setup).toContain("Custom MCP");
     expect(setup).toContain("/api/oauth/authorize");
     expect(setup).toContain("rankheld:project:read");
+    expect(setup).toContain("rankheld:keyword:write");
     expect(setup).toContain("offline_access");
+  });
+
+  it("advertises keyword write scope on the MCP access page", () => {
+    const access = read("app/pages/account/mcp/index.vue");
+
+    expect(access).toContain("rankheld:keyword:write");
+  });
+
+  it("initializes MCP URLs from the request origin during SSR", () => {
+    for (const route of [
+      "app/pages/account/mcp/index.vue",
+      "app/pages/account/mcp/setup.vue",
+    ]) {
+      const page = read(route);
+
+      expect(page).toContain("useRequestURL");
+      expect(page).not.toContain('ref("https://aio.rankheld.de")');
+    }
+  });
+
+  it("exposes a visible chart annotation creation control", () => {
+    const chart = read("app/components/app/PrototypeTrendChart.vue");
+
+    expect(chart).toContain('aria-label="Anmerkung hinzufügen"');
+    expect(chart).toContain("openAnnotationDialog(hoverPoint)");
   });
 });

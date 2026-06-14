@@ -601,6 +601,28 @@ describe("project performance chart hover tooltip", () => {
       },
     ]);
   });
+
+  it("ignores impossible calendar dates when aggregating chart trend points", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.scalePerformanceTrend(
+        [
+          { date: "2026-02-28", clicks: 2, impressions: 20 },
+          { date: "2026-02-31", clicks: 100, impressions: 1000 },
+          { date: "2026-03-01", clicks: 4, impressions: 40 },
+        ],
+        "week",
+      ),
+    ).toEqual([
+      {
+        date: "2026-02-23",
+        clicks: 6,
+        impressions: 60,
+        ctr: 0.1,
+      },
+    ]);
+  });
 });
 
 describe("project page detail chart metrics", () => {
