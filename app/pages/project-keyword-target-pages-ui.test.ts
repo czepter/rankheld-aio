@@ -22,6 +22,7 @@ describe("keyword target page UI contract", () => {
     );
 
     expect(source).toContain("Zielseite festlegen");
+    expect(source).toContain("canEditTargetPage");
     expect(source).toContain("targetPageSearch");
     expect(source).toContain("saveTargetPage");
     expect(source).toContain("targetStatusSummary");

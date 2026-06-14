@@ -187,6 +187,10 @@ const relatedQueries = computed(() =>
   getRelatedProjectQueries(keyword.value, queries.value),
 );
 
+const canEditTargetPage = computed(
+  () => !!keyword.value && !keyword.value.isSynthetic,
+);
+
 const targetPageDialogOpen = ref(false);
 const targetPageSearch = ref("");
 const targetPageSaving = ref(false);
@@ -215,6 +219,8 @@ const targetPageSummary = computed(() =>
 );
 
 function openTargetPageDialog() {
+  if (!canEditTargetPage.value) return;
+
   targetPageSearch.value = "";
   targetPageError.value = null;
   targetPageDialogOpen.value = true;
@@ -631,6 +637,7 @@ function formatOptionalDate(value: string | null) {
                       }}
                     </span>
                     <Button
+                      v-if="canEditTargetPage"
                       type="button"
                       variant="outline"
                       size="sm"
