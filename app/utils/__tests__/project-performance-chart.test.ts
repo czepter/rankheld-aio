@@ -623,6 +623,78 @@ describe("project performance chart hover tooltip", () => {
       },
     ]);
   });
+
+  it("builds visible annotation marker details for grouped chart annotations", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.buildPerformanceAnnotationMarkers({
+        annotations: [
+          {
+            id: "note-1",
+            date: "2026-05-25",
+            note: "2 neue Babybauch Stories",
+            keywords: ["babybauch"],
+            pages: ["/stories"],
+            createdAt: "2026-05-25T09:00:00.000Z",
+          },
+          {
+            id: "note-2",
+            date: "2026-05-26",
+            note: "SERP Layout geändert",
+            keywords: [],
+            pages: [],
+            createdAt: "2026-05-26T09:00:00.000Z",
+          },
+        ],
+        scale: "week",
+        trend: [
+          { date: "2026-05-18", clicks: 1 },
+          { date: "2026-05-25", clicks: 1 },
+        ],
+        width: 300,
+        padding: 30,
+      }),
+    ).toEqual([
+      {
+        id: "note-1-note-2",
+        date: "2026-05-25",
+        x: 270,
+        number: 1,
+        label: "2 neue Babybauch Stories, SERP Layout geändert",
+        annotations: [
+          {
+            id: "note-1",
+            sourceDate: "2026-05-25",
+            note: "2 neue Babybauch Stories",
+            keywords: ["babybauch"],
+            pages: ["/stories"],
+          },
+          {
+            id: "note-2",
+            sourceDate: "2026-05-26",
+            note: "SERP Layout geändert",
+            keywords: [],
+            pages: [],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("formats aggregated chart bucket ranges for weekly and monthly views", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.formatPerformanceChartScaleDateRange("2026-05-04", "week"),
+    ).toBe("4. Mai - 10. Mai");
+    expect(
+      chartUtils.formatPerformanceChartScaleDateRange("2026-05-01", "month"),
+    ).toBe("1. Mai - 31. Mai");
+    expect(
+      chartUtils.formatPerformanceChartScaleDateRange("2026-05-04", "day"),
+    ).toBe("Montag, 4. Mai");
+  });
 });
 
 describe("project page detail chart metrics", () => {

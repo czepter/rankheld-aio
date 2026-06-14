@@ -186,6 +186,31 @@ export type PerformanceChartTooltipXOptions = {
   offset?: number;
 };
 
+export type PerformanceAnnotationMarkerDetail = {
+  id: string;
+  sourceDate: string;
+  note: string;
+  keywords: string[];
+  pages: string[];
+};
+
+export type PerformanceAnnotationMarker = {
+  id: string;
+  date: string;
+  x: number;
+  number: number;
+  label: string;
+  annotations: PerformanceAnnotationMarkerDetail[];
+};
+
+export type PerformanceAnnotationMarkerOptions = {
+  annotations: readonly PerformanceChartAnnotation[];
+  trend: readonly PerformanceTrendPoint[];
+  scale: PerformanceChartScale;
+  width: number;
+  padding: number;
+};
+
 export const PERFORMANCE_CHART_SCALE_OPTIONS = [
   { value: "day", label: "Täglich" },
   { value: "week", label: "Wöchentlich" },
@@ -470,6 +495,57 @@ export function scalePerformanceTrend(
     });
 }
 
+export function buildPerformanceAnnotationMarkers(
+  options: PerformanceAnnotationMarkerOptions,
+): PerformanceAnnotationMarker[] {
+  const markersByDate = new Map<string, PerformanceAnnotationMarkerDetail[]>();
+
+  for (const annotation of options.annotations) {
+    const markerDate = resolvePerformanceChartScaleDate(
+      annotation.date,
+      options.scale,
+    );
+    const index = options.trend.findIndex((point) => point.date === markerDate);
+
+    if (index === -1) continue;
+
+    markersByDate.set(markerDate, [
+      ...(markersByDate.get(markerDate) ?? []),
+      {
+        id: annotation.id,
+        sourceDate: annotation.date,
+        note: annotation.note,
+        keywords: annotation.keywords,
+        pages: annotation.pages,
+      },
+    ]);
+  }
+
+  return Array.from(markersByDate.entries())
+    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+    .map(([date, markerAnnotations], index) => {
+      const trendIndex = options.trend.findIndex(
+        (point) => point.date === date,
+      );
+
+      return {
+        id: markerAnnotations.map((annotation) => annotation.id).join("-"),
+        date,
+        x: resolvePerformanceChartPointX(trendIndex, {
+          count: options.trend.length,
+          width: options.width,
+          padding: options.padding,
+        }),
+        number: index + 1,
+        label: markerAnnotations
+          .map((annotation) => annotation.note)
+          .filter((note) => note.length > 0)
+          .join(", "),
+        annotations: markerAnnotations,
+      };
+    });
+}
+
 export function resolvePerformanceAnnotationDate(
   point: PerformanceTrendPoint | null | undefined,
   trend: readonly PerformanceTrendPoint[],
@@ -567,6 +643,12 @@ const tooltipDateFormatter = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
 });
 
+const scaleRangeDateFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
 const tooltipValueFormatter = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 1,
 });
@@ -653,6 +735,26 @@ export function formatPerformanceChartTooltipDate(value: string) {
   if (Number.isNaN(date.getTime())) return value;
 
   return tooltipDateFormatter.format(date);
+}
+
+export function formatPerformanceChartScaleDateRange(
+  value: string,
+  scale: PerformanceChartScale,
+) {
+  if (scale === "day") return formatPerformanceChartTooltipDate(value);
+
+  const start = chartDateFromIso(value);
+  if (!start) return value;
+
+  const end = new Date(start);
+
+  if (scale === "week") {
+    end.setUTCDate(start.getUTCDate() + 6);
+  } else {
+    end.setUTCMonth(start.getUTCMonth() + 1, 0);
+  }
+
+  return `${scaleRangeDateFormatter.format(start)} - ${scaleRangeDateFormatter.format(end)}`;
 }
 
 export function formatPerformanceChartTooltipValue(
