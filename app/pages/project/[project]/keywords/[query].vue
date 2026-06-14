@@ -46,6 +46,10 @@ const normalizedFilterQuery = computed(() =>
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
+const queriesDataKey = computed(
+  () =>
+    `project-data:${projectId}:queries${filterQueryString.value ? `?${filterQueryString.value}` : ""}`,
+);
 
 const { queries } = await useProjectData(projectId, normalizedFilterQuery);
 
@@ -220,6 +224,7 @@ async function saveTargetPage(pageId: string) {
         body: { targetPageCuid: pageId },
       },
     );
+    await refreshNuxtData(queriesDataKey.value);
     await refreshQueryDetail();
     targetPageDialogOpen.value = false;
   } catch {

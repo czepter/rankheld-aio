@@ -28,6 +28,15 @@ describe("keyword target page UI contract", () => {
     expect(source).toContain("mode=all");
   });
 
+  it("invalidates query-list data after saving a target page", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("refreshNuxtData");
+    expect(source).toContain("project-data:${projectId}:queries");
+  });
+
   it("keeps target-page status summary copy in the shared helper", () => {
     const source = readAppFile("app/utils/project-keyword-target-pages.ts");
 
