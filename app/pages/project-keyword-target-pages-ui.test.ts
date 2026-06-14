@@ -1,0 +1,54 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const repoRoot = resolve(import.meta.dirname, "../..");
+
+function readAppFile(path: string) {
+  return readFileSync(resolve(repoRoot, path), "utf8");
+}
+
+describe("keyword target page UI contract", () => {
+  it("renders target status in the query list", () => {
+    const source = readAppFile("app/pages/project/[project]/queries.vue");
+
+    expect(source).toContain("targetStatusLabel");
+    expect(source).toContain('{ key: "targetStatus", label: "Zielstatus"');
+  });
+
+  it("provides target-page editing in keyword detail", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("Zielseite festlegen");
+    expect(source).toContain("canEditTargetPage");
+    expect(source).toContain("targetPageSearch");
+    expect(source).toContain("saveTargetPage");
+    expect(source).toContain("targetStatusSummary");
+    expect(source).toContain("mode=all");
+  });
+
+  it("invalidates query-list data after saving a target page", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("refreshNuxtData");
+    expect(source).toContain("project-data:${projectId}:queries");
+    expect(source).toContain("queryListFilterQuery");
+    expect(source).toContain("country: performanceFilters.value.country");
+    expect(source).toContain("startDate: performanceFilters.value.startDate");
+    expect(source).toContain("endDate: performanceFilters.value.endDate");
+    expect(source).toContain("compare: performanceFilters.value.compare");
+    expect(source).toContain("queryListDataKey");
+    expect(source).toContain("refreshNuxtData(queryListDataKey.value)");
+  });
+
+  it("keeps target-page status summary copy in the shared helper", () => {
+    const source = readAppFile("app/utils/project-keyword-target-pages.ts");
+
+    expect(source).toContain("Zielseite ist beste rankende Seite");
+    expect(source).toContain("Zielseite rankt aktuell nicht");
+  });
+});

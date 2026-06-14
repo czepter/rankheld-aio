@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import { publishProjectEvent } from "#server/utils/events";
 import {
+  createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   getBrowserlessMissingConfigMessage,
   isBrowserlessConfigured,
@@ -144,9 +145,7 @@ async function fetchBrowserlessPerformance(
         "Content-Type": "application/json",
         ...browserlessRequest.headers,
       },
-      body: JSON.stringify({
-        url: pageUrl,
-      }),
+      body: JSON.stringify(createBrowserlessPerformancePayload(pageUrl)),
     });
 
     if (!response.ok) {

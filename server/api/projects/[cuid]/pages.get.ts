@@ -106,9 +106,10 @@ function calculateTrendWindows() {
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
+  const query = getQuery(event);
   const filters = getProjectPerformanceRequestFilters(event);
   const httpStatusFilter = normalizeProjectPageHttpStatusFilter(
-    getQuery(event).httpStatus,
+    query.httpStatus,
   );
 
   if (!session?.user?.id) {
@@ -159,6 +160,23 @@ export default defineEventHandler(async (event) => {
       statusCode: page.statusCode,
     }),
   );
+
+  if (getQuery(event).mode === "all") {
+    return {
+      pages: pageIdentities.map((page) => ({
+        id: page.cuid,
+        title: page.title,
+        url: page.url,
+        statusCode: page.statusCode,
+        clicks: 0,
+        impressions: 0,
+        ctr: 0,
+        position: null,
+        change: 0,
+      })),
+      summary: summarizeProjectPages([], pageIdentities),
+    };
+  }
 
   if (propertyIds.length === 0) {
     return {

@@ -33,5 +33,6 @@ describe("MCP OAuth metadata", () => {
     );
     expect(metadata.token_endpoint_auth_methods_supported).toEqual(["none"]);
     expect(metadata.scopes_supported).toContain("rankheld:project:read");
+    expect(metadata.scopes_supported).toContain("rankheld:keyword:write");
   });
 });
