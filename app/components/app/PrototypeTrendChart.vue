@@ -12,14 +12,19 @@ import {
   getPerformanceTrendMetricValue,
   normalizePerformanceChartAnnotations,
   normalizePerformanceMetrics,
+  PERFORMANCE_CHART_SCALE_OPTIONS,
   PERFORMANCE_CHART_METRICS,
   resolvePerformanceAnnotationDate,
   resolvePerformanceChartHoverIndex,
   resolvePerformanceChartPointX,
+  resolvePerformanceChartScale,
+  resolvePerformanceChartScaleDate,
   resolvePerformanceChartTooltipX,
   resolvePerformanceChartWidth,
+  scalePerformanceTrend,
   type PerformanceChartAnnotation,
   type PerformanceChartMetric,
+  type PerformanceChartScale,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
 
@@ -104,6 +109,9 @@ const annotationKeywordQuery = ref("");
 const annotationPageQuery = ref("");
 const annotationKeywordComboboxOpen = ref(false);
 const annotationPageComboboxOpen = ref(false);
+const selectedChartScale = ref<PerformanceChartScale>(
+  resolvePerformanceChartScale(props.dateRange),
+);
 
 const fallbackTrend = computed<PerformanceTrendPoint[]>(() =>
   fallbackClicks.map((clicks, index) => {
@@ -119,8 +127,12 @@ const fallbackTrend = computed<PerformanceTrendPoint[]>(() =>
   }),
 );
 
-const chartTrend = computed(() =>
+const sourceTrend = computed(() =>
   props.trend.length > 0 ? props.trend : fallbackTrend.value,
+);
+
+const chartTrend = computed(() =>
+  scalePerformanceTrend(sourceTrend.value, selectedChartScale.value),
 );
 
 const activeMetricKeys = computed(() =>
@@ -256,7 +268,10 @@ const series = computed(() =>
 const xAxisTicks = computed(() => {
   if (props.dateRange) {
     return buildPerformanceChartXAxisTicks(
-      buildDateRangeTickTrend(props.dateRange),
+      scalePerformanceTrend(
+        buildDateRangeTickTrend(props.dateRange),
+        selectedChartScale.value,
+      ),
       {
         width: chartWidth.value,
         padding,
@@ -397,17 +412,23 @@ const tooltipHeight = computed(
     tooltipFooterHeight,
 );
 
-const savedAnnotationMarkers = computed(() =>
-  annotations.value
+const savedAnnotationMarkers = computed(() => {
+  const markers = annotations.value
     .map((annotation) => {
+      const markerDate = resolvePerformanceChartScaleDate(
+        annotation.date,
+        selectedChartScale.value,
+      );
       const index = chartTrend.value.findIndex(
-        (point) => point.date === annotation.date,
+        (point) => point.date === markerDate,
       );
 
       if (index === -1) return null;
 
       return {
         ...annotation,
+        date: markerDate,
+        sourceDate: annotation.date,
         x: resolvePerformanceChartPointX(index, {
           count: chartTrend.value.length,
           width: chartWidth.value,
@@ -416,12 +437,36 @@ const savedAnnotationMarkers = computed(() =>
       };
     })
     .filter(
-      (annotation): annotation is PerformanceChartAnnotation & { x: number } =>
-        annotation !== null,
-    ),
-);
+      (
+        annotation,
+      ): annotation is PerformanceChartAnnotation & {
+        sourceDate: string;
+        x: number;
+      } => annotation !== null,
+    );
 
-const canCreateAnnotation = computed(() => chartTrend.value.length > 0);
+  const markersByDate = new Map<
+    string,
+    (PerformanceChartAnnotation & { sourceDate: string; x: number })[]
+  >();
+
+  for (const marker of markers) {
+    markersByDate.set(marker.date, [
+      ...(markersByDate.get(marker.date) ?? []),
+      marker,
+    ]);
+  }
+
+  return Array.from(markersByDate.entries())
+    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+    .map(([date, dateMarkers], index) => ({
+      id: dateMarkers.map((marker) => marker.id).join("-"),
+      date,
+      x: dateMarkers[0]!.x,
+      number: index + 1,
+      label: dateMarkers.map((marker) => marker.note).join(", "),
+    }));
+});
 
 const annotationDateOptions = computed(() =>
   chartTrend.value
@@ -705,6 +750,13 @@ watch(
   },
   { immediate: true },
 );
+
+watch(
+  () => [props.dateRange?.start, props.dateRange?.end],
+  () => {
+    selectedChartScale.value = resolvePerformanceChartScale(props.dateRange);
+  },
+);
 </script>
 
 <template>
@@ -713,18 +765,32 @@ watch(
       class="flex items-center justify-between border-b border-border px-4 py-3"
     >
       <h2 class="text-sm font-semibold">{{ chartTitle }}</h2>
-      <div class="flex items-center gap-2 text-xs text-muted-foreground">
+      <div class="flex items-center gap-3 text-xs text-muted-foreground">
         <span>{{ props.dateRangeLabel }}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-7 text-xs"
-          :disabled="!canCreateAnnotation || annotationsPending"
-          @click="openAnnotationDialog()"
+        <Select v-model="selectedChartScale">
+          <SelectTrigger
+            class="h-8 w-32 bg-transparent text-xs text-foreground shadow-none"
+            aria-label="Chart-Skalierung"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            <SelectItem
+              v-for="option in PERFORMANCE_CHART_SCALE_OPTIONS"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <span
+          v-if="annotationsPending"
+          class="sr-only"
+          aria-live="polite"
         >
-          <Icon name="lucide:plus" class="size-3" aria-hidden="true" />
-          Annotation
-        </Button>
+          Annotationen werden geladen
+        </span>
       </div>
     </div>
     <div ref="chartContainerRef" class="px-5 pb-2 pt-5">
@@ -833,26 +899,24 @@ watch(
           :key="annotation.id"
           pointer-events="none"
         >
-          <line
-            :x1="annotation.x"
-            :x2="annotation.x"
-            :y1="chartTop"
-            :y2="chartBottom"
-            stroke="currentColor"
-            stroke-dasharray="4 5"
-            stroke-width="1.5"
-            class="text-primary"
+          <title>{{ annotation.label }}</title>
+          <circle
+            :cx="annotation.x"
+            :cy="chartBottom + 14"
+            r="8"
+            fill="var(--muted-foreground)"
+            fill-opacity="0.72"
+            stroke="var(--card)"
+            stroke-width="2"
           />
           <text
-            :x="Math.min(annotation.x + 10, chartWidth - padding)"
-            y="52"
-            fill="currentColor"
-            class="text-[11px] font-medium text-primary"
-            :text-anchor="
-              annotation.x > chartWidth - padding - 120 ? 'end' : 'start'
-            "
+            :x="annotation.x"
+            :y="chartBottom + 18"
+            text-anchor="middle"
+            class="text-[10px] font-semibold"
+            fill="var(--card)"
           >
-            {{ annotation.note }}
+            {{ annotation.number }}
           </text>
         </g>
         <text

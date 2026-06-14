@@ -134,6 +134,13 @@ export type PerformanceChartAnnotation = {
   createdAt: string;
 };
 
+export type PerformanceChartScale = "day" | "week" | "month";
+
+export type PerformanceChartDateRange = {
+  start: string;
+  end: string;
+};
+
 export type PerformanceTrendMetricSummary = {
   clicks: number;
   impressions: number;
@@ -178,6 +185,15 @@ export type PerformanceChartTooltipXOptions = {
   padding: number;
   offset?: number;
 };
+
+export const PERFORMANCE_CHART_SCALE_OPTIONS = [
+  { value: "day", label: "Täglich" },
+  { value: "week", label: "Wöchentlich" },
+  { value: "month", label: "Monatlich" },
+] as const satisfies readonly {
+  value: PerformanceChartScale;
+  label: string;
+}[];
 
 export const DEFAULT_SELECTED_PERFORMANCE_METRICS = [
   "clicks",
@@ -297,6 +313,162 @@ function validChartDate(value: unknown): value is string {
 
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime());
+}
+
+function chartDateFromIso(value: string) {
+  if (!validChartDate(value)) return null;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return date.toISOString().slice(0, 10) === value ? date : null;
+}
+
+function isoDateFromChartDate(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function daysBetweenInclusive(start: Date, end: Date) {
+  return Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+}
+
+export function resolvePerformanceChartScale(
+  range: PerformanceChartDateRange | null | undefined,
+): PerformanceChartScale {
+  const start = range?.start ? chartDateFromIso(range.start) : null;
+  const end = range?.end ? chartDateFromIso(range.end) : null;
+
+  if (!start || !end || end < start) return "day";
+
+  const days = daysBetweenInclusive(start, end);
+
+  if (days <= 45) return "day";
+  if (days <= 120) return "week";
+  return "month";
+}
+
+export function resolvePerformanceChartScaleDate(
+  dateValue: string,
+  scale: PerformanceChartScale,
+) {
+  const date = chartDateFromIso(dateValue);
+  if (!date || scale === "day") return dateValue;
+
+  if (scale === "month") {
+    return isoDateFromChartDate(
+      new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)),
+    );
+  }
+
+  const weekday = date.getUTCDay();
+  const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
+  const weekStart = new Date(date);
+  weekStart.setUTCDate(date.getUTCDate() + mondayOffset);
+
+  return isoDateFromChartDate(weekStart);
+}
+
+type TrendAccumulator = {
+  date: string;
+  clicks: number;
+  impressions: number;
+  ctrSourceClicks: number;
+  ctrSourceImpressions: number;
+  positionTotal: number;
+  positionWeight: number;
+  optionalSums: Partial<Record<PerformanceChartMetric, number>>;
+};
+
+const additiveTrendMetrics = [
+  "queries",
+  "queriesTop1",
+  "queriesTop3",
+  "queriesTop10",
+  "keywordsTop1",
+  "keywordsTop3",
+  "keywordsTop10",
+  "pagesTop10",
+  "newKeywords",
+  "newPages",
+] as const satisfies readonly PerformanceChartMetric[];
+
+export function scalePerformanceTrend(
+  trend: readonly PerformanceTrendPoint[],
+  scale: PerformanceChartScale,
+): PerformanceTrendPoint[] {
+  if (scale === "day") return [...trend];
+
+  const groups = new Map<string, TrendAccumulator>();
+
+  for (const point of trend) {
+    if (!validChartDate(point.date)) continue;
+
+    const date = resolvePerformanceChartScaleDate(point.date, scale);
+    const group =
+      groups.get(date) ??
+      ({
+        date,
+        clicks: 0,
+        impressions: 0,
+        ctrSourceClicks: 0,
+        ctrSourceImpressions: 0,
+        positionTotal: 0,
+        positionWeight: 0,
+        optionalSums: {},
+      } satisfies TrendAccumulator);
+
+    const clicks = finiteOrNull(point.clicks) ?? 0;
+    const impressions = finiteOrNull(point.impressions) ?? 0;
+
+    group.clicks += clicks;
+    group.impressions += impressions;
+    group.ctrSourceClicks += clicks;
+    group.ctrSourceImpressions += impressions;
+
+    if (typeof point.position === "number" && Number.isFinite(point.position)) {
+      const weight = Math.max(impressions, 1);
+      group.positionTotal += point.position * weight;
+      group.positionWeight += weight;
+    }
+
+    for (const metric of additiveTrendMetrics) {
+      const value = finiteOrNull(point[metric]);
+      if (value !== null) {
+        group.optionalSums[metric] = (group.optionalSums[metric] ?? 0) + value;
+      }
+    }
+
+    groups.set(date, group);
+  }
+
+  return Array.from(groups.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((group) => {
+      const point: PerformanceTrendPoint = {
+        date: group.date,
+        clicks: group.clicks,
+      };
+
+      if (group.ctrSourceImpressions > 0 || group.impressions > 0) {
+        point.impressions = group.impressions;
+        point.ctr =
+          group.ctrSourceImpressions > 0
+            ? group.ctrSourceClicks / group.ctrSourceImpressions
+            : 0;
+      }
+
+      if (group.positionWeight > 0) {
+        point.position =
+          Math.round((group.positionTotal / group.positionWeight) * 10) / 10;
+      }
+
+      for (const metric of additiveTrendMetrics) {
+        const value = group.optionalSums[metric];
+        if (typeof value === "number") {
+          point[metric] = value;
+        }
+      }
+
+      return point;
+    });
 }
 
 export function resolvePerformanceAnnotationDate(
