@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as targetPageUtils from "#server/utils/project-keyword-target-pages";
@@ -11,6 +13,12 @@ const mocks = vi.hoisted(() => ({
   authGetSession: vi.fn(),
   getFilters: vi.fn(),
 }));
+
+const repoRoot = resolve(import.meta.dirname, "../../../..");
+
+function readRepoFile(path: string) {
+  return readFileSync(resolve(repoRoot, path), "utf8");
+}
 
 vi.mock("#server/db", () => ({
   db: mocks.db,
@@ -179,6 +187,18 @@ describe("setKeywordQueryTargetPageForUser", () => {
     });
 
     expect(result.targetStatus).toBe("ok");
+  });
+
+  it("uses zero-impression-safe weighted position SQL for ranking rows", () => {
+    const source = readRepoFile("server/utils/project-keyword-target-pages.ts");
+
+    expect(source).toContain(
+      "CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END",
+    );
+    expect(source).toContain("* 1.0 / NULLIF");
+    expect(source).not.toContain(
+      "NULLIF(SUM(${gscDailyQueryPage.impressions}), 0)",
+    );
   });
 });
 
