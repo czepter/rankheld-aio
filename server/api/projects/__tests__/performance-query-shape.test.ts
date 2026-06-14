@@ -76,4 +76,18 @@ describe("project performance API query shape", () => {
     expect(source).toContain("pageById ?? projectPageByUrl.get(row.pageUrl)");
     expect(source).toContain("id: page?.cuid ?? null");
   });
+
+  it("supports all known project pages for target page pickers", () => {
+    const source = readApiFile("server/api/projects/[cuid]/pages.get.ts");
+
+    expect(source).toContain('getQuery(event).mode === "all"');
+    expect(source).toContain("pageIdentities.map((page)");
+    expect(source).toContain("id: page.cuid");
+    expect(source).toContain("clicks: 0");
+    expect(source).toContain("impressions: 0");
+    expect(source).toContain("ctr: 0");
+    expect(source).toContain("position: null");
+    expect(source).toContain("change: 0");
+    expect(source).toContain("summarizeProjectPages([], pageIdentities)");
+  });
 });

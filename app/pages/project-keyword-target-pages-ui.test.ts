@@ -24,6 +24,13 @@ describe("keyword target page UI contract", () => {
     expect(source).toContain("Zielseite festlegen");
     expect(source).toContain("targetPageSearch");
     expect(source).toContain("saveTargetPage");
+    expect(source).toContain("targetStatusSummary");
+    expect(source).toContain("mode=all");
+  });
+
+  it("keeps target-page status summary copy in the shared helper", () => {
+    const source = readAppFile("app/utils/project-keyword-target-pages.ts");
+
     expect(source).toContain("Zielseite ist beste rankende Seite");
     expect(source).toContain("Zielseite rankt aktuell nicht");
   });
