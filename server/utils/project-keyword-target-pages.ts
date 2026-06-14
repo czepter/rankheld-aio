@@ -160,6 +160,7 @@ export async function setKeywordQueryTargetPageForUser({
       ? []
       : await db
           .select({
+            pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
             pageUrl: gscDailyQueryPage.pageUrl,
             clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
             impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
@@ -177,7 +178,7 @@ export async function setKeywordQueryTargetPageForUser({
           .groupBy(gscDailyQueryPage.pageUrl);
 
   const rankingPages: KeywordTargetRankingPage[] = rankingRows.map((row) => ({
-    id: null,
+    id: Number(row.pageId) === targetPageRow.id ? targetPageRow.cuid : null,
     url: row.pageUrl,
     clicks: Number(row.clicks),
     impressions: Number(row.impressions),
