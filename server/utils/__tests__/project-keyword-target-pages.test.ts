@@ -42,6 +42,14 @@ describe("keyword target page status", () => {
     ).toBe("mismatch");
   });
 
+  it("returns mismatch when the target page has no finite ranking position", () => {
+    expect(
+      computeKeywordTargetStatus(target, [
+        { id: target.id, url: target.url, position: null },
+      ]),
+    ).toBe("mismatch");
+  });
+
   it("matches rows by page id first and URL fallback", () => {
     expect(
       isTargetPageRow(
@@ -55,5 +63,14 @@ describe("keyword target page status", () => {
         { id: null, url: "https://example.com/target/" },
       ),
     ).toBe(true);
+  });
+
+  it("preserves path case when matching fallback URLs", () => {
+    expect(
+      isTargetPageRow(
+        { id: null, url: "https://example.com/Foo/" },
+        { id: null, url: "https://example.com/foo/" },
+      ),
+    ).toBe(false);
   });
 });

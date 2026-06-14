@@ -5,7 +5,15 @@ import type {
 } from "~~/shared/types/keyword-target-pages";
 
 function normalizeUrl(value: string) {
-  return value.trim().replace(/\/+$/, "").toLowerCase();
+  return value.trim().replace(/\/+$/, "");
+}
+
+type RankedKeywordTargetPage = KeywordTargetRankingPage & { position: number };
+
+function hasFinitePosition(
+  page: KeywordTargetRankingPage,
+): page is RankedKeywordTargetPage {
+  return typeof page.position === "number" && Number.isFinite(page.position);
 }
 
 export function isTargetPageRow(
@@ -20,18 +28,11 @@ export function isTargetPageRow(
 export function bestRankingPageForTargetStatus(
   pages: KeywordTargetRankingPage[],
 ) {
-  if (pages.length === 0) return null;
+  const rankedPages = pages.filter(hasFinitePosition);
+  if (rankedPages.length === 0) return null;
 
-  return [...pages].sort((left, right) => {
-    const leftPosition =
-      typeof left.position === "number" && Number.isFinite(left.position)
-        ? left.position
-        : Number.POSITIVE_INFINITY;
-    const rightPosition =
-      typeof right.position === "number" && Number.isFinite(right.position)
-        ? right.position
-        : Number.POSITIVE_INFINITY;
-    if (leftPosition !== rightPosition) return leftPosition - rightPosition;
+  return [...rankedPages].sort((left, right) => {
+    if (left.position !== right.position) return left.position - right.position;
     return (
       (right.impressions ?? 0) - (left.impressions ?? 0) ||
       (right.clicks ?? 0) - (left.clicks ?? 0)
