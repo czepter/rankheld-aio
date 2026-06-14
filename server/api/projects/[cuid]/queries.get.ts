@@ -9,7 +9,7 @@ import {
   keywordQueries,
   unassignedKeywordDaily,
 } from "#server/db/schema.postgres";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { computeKeywordTargetStatus } from "#server/utils/project-keyword-target-pages";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -233,26 +233,46 @@ export default defineEventHandler(async (event) => {
   const rankingPageIds = queryPageRows
     .map((row) => row.pageId)
     .filter((id): id is number => typeof id === "number");
+  const rankingPageUrls = Array.from(
+    new Set(queryPageRows.map((row) => row.pageUrl)),
+  );
   const projectPageIds = Array.from(
     new Set([...targetPageIds, ...rankingPageIds]),
   );
   const projectPageRows =
-    projectPageIds.length > 0
+    projectPageIds.length > 0 || rankingPageUrls.length > 0
       ? await db
           .select()
           .from(projectPages)
-          .where(inArray(projectPages.id, projectPageIds))
+          .where(
+            and(
+              eq(projectPages.projectId, project.id),
+              projectPageIds.length > 0 && rankingPageUrls.length > 0
+                ? or(
+                    inArray(projectPages.id, projectPageIds),
+                    inArray(projectPages.url, rankingPageUrls),
+                  )
+                : projectPageIds.length > 0
+                  ? inArray(projectPages.id, projectPageIds)
+                  : inArray(projectPages.url, rankingPageUrls),
+            ),
+          )
           .execute()
       : [];
   const projectPageById = new Map(
     projectPageRows.map((page) => [page.id, page]),
   );
+  const projectPageByUrl = new Map(
+    projectPageRows.map((page) => [page.url, page]),
+  );
   const rankingPagesByQuery = new Map<string, KeywordTargetRankingPage[]>();
 
   for (const row of queryPageRows) {
     const rankingPages = rankingPagesByQuery.get(row.query) ?? [];
-    const page =
+    const pageById =
       typeof row.pageId === "number" ? projectPageById.get(row.pageId) : null;
+    const page =
+      pageById ?? projectPageByUrl.get(row.pageUrl);
 
     rankingPages.push({
       id: page?.cuid ?? null,
