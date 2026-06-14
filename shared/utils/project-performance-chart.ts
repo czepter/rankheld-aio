@@ -312,14 +312,13 @@ function validChartDate(value: unknown): value is string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
 
   const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime());
+  return !Number.isNaN(date.getTime()) && isoDateFromChartDate(date) === value;
 }
 
 function chartDateFromIso(value: string) {
   if (!validChartDate(value)) return null;
 
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return date.toISOString().slice(0, 10) === value ? date : null;
+  return new Date(`${value}T00:00:00.000Z`);
 }
 
 function isoDateFromChartDate(date: Date) {

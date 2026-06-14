@@ -585,6 +585,20 @@ function addPageQuery() {
   }
 }
 
+function handleAnnotationKeywordKeydown(event: KeyboardEvent) {
+  if (event.key !== ",") return;
+
+  event.preventDefault();
+  addKeywordQuery();
+}
+
+function handleAnnotationPageKeydown(event: KeyboardEvent) {
+  if (event.key !== ",") return;
+
+  event.preventDefault();
+  addPageQuery();
+}
+
 function createAnnotationId() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
@@ -767,6 +781,17 @@ watch(
       <h2 class="text-sm font-semibold">{{ chartTitle }}</h2>
       <div class="flex items-center gap-3 text-xs text-muted-foreground">
         <span>{{ props.dateRangeLabel }}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class="h-8 gap-1.5 px-2.5 text-xs"
+          aria-label="Anmerkung hinzufügen"
+          @click="openAnnotationDialog(hoverPoint)"
+        >
+          <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
+          <span class="hidden sm:inline">Anmerkung</span>
+        </Button>
         <Select v-model="selectedChartScale">
           <SelectTrigger
             class="h-8 w-32 bg-transparent text-xs text-foreground shadow-none"
@@ -784,11 +809,7 @@ watch(
             </SelectItem>
           </SelectContent>
         </Select>
-        <span
-          v-if="annotationsPending"
-          class="sr-only"
-          aria-live="polite"
-        >
+        <span v-if="annotationsPending" class="sr-only" aria-live="polite">
           Annotationen werden geladen
         </span>
       </div>
@@ -1111,7 +1132,7 @@ watch(
                   @focus="annotationKeywordComboboxOpen = true"
                   @input="annotationKeywordComboboxOpen = true"
                   @keydown.enter.prevent="addKeywordQuery"
-                  @keydown.comma.prevent="addKeywordQuery"
+                  @keydown="handleAnnotationKeywordKeydown"
                 />
               </div>
             </div>
@@ -1186,7 +1207,7 @@ watch(
                   @focus="annotationPageComboboxOpen = true"
                   @input="annotationPageComboboxOpen = true"
                   @keydown.enter.prevent="addPageQuery"
-                  @keydown.comma.prevent="addPageQuery"
+                  @keydown="handleAnnotationPageKeydown"
                 />
               </div>
             </div>

@@ -13,15 +13,40 @@ defineProps<{
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const { user, signOut } = useAuth();
 
 const navItems = computed<SettingsNavItem[]>(() => [
-  { label: "Profile", to: localePath("/account/profile"), exact: true },
-  { label: "Email", to: localePath("/account/email"), exact: true },
-  { label: "Security", to: localePath("/account/security"), exact: true },
-  { label: "MCP Access", to: localePath("/account/mcp"), exact: true },
-  { label: "Setup Guide", to: localePath("/account/mcp/setup"), exact: true },
-  { label: "Sessions", to: localePath("/account/sessions"), exact: true },
+  {
+    label: t("account.nav.profile"),
+    to: localePath("/account/profile"),
+    exact: true,
+  },
+  {
+    label: t("account.nav.email"),
+    to: localePath("/account/email"),
+    exact: true,
+  },
+  {
+    label: t("account.nav.security"),
+    to: localePath("/account/security"),
+    exact: true,
+  },
+  {
+    label: t("account.nav.mcp"),
+    to: localePath("/account/mcp"),
+    exact: true,
+  },
+  {
+    label: t("account.nav.mcpSetup"),
+    to: localePath("/account/mcp/setup"),
+    exact: true,
+  },
+  {
+    label: t("account.nav.sessions"),
+    to: localePath("/account/sessions"),
+    exact: true,
+  },
 ]);
 
 const isActive = (item: SettingsNavItem) =>
@@ -58,7 +83,7 @@ const onSignOut = async () => {
 
       <div class="grid gap-6 lg:grid-cols-[180px_minmax(0,760px)]">
         <nav
-          aria-label="Account settings"
+          :aria-label="t('account.nav.label')"
           class="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0"
         >
           <NuxtLink

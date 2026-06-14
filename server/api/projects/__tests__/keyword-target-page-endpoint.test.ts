@@ -103,20 +103,17 @@ const keywordRow = {
 async function loadEndpointHandler() {
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
   vi.stubGlobal("createError", createHttpError);
-  vi.stubGlobal("getRouterParams", (event: { params: Record<string, string> }) =>
-    event.params,
+  vi.stubGlobal(
+    "getRouterParams",
+    (event: { params: Record<string, string> }) => event.params,
   );
   vi.stubGlobal(
     "readValidatedBody",
-    async (
-      event: { body: unknown },
-      validate: (body: unknown) => unknown,
-    ) => validate(event.body),
+    async (event: { body: unknown }, validate: (body: unknown) => unknown) =>
+      validate(event.body),
   );
 
-  const endpoint = await import(
-    "../[cuid]/queries/[query]/target-page.patch"
-  );
+  const endpoint = await import("../[cuid]/queries/[query]/target-page.patch");
   return endpoint.default as (event: unknown) => Promise<unknown>;
 }
 
@@ -189,6 +186,47 @@ describe("setKeywordQueryTargetPageForUser", () => {
     expect(result.targetStatus).toBe("ok");
   });
 
+  it("falls back to a normalized query lookup when the route value is not a keyword CUID", async () => {
+    setSelectResults([
+      [{ id: 1 }],
+      [],
+      [keywordRow],
+      [
+        {
+          id: 42,
+          cuid: "page_cuid",
+          url: "https://example.com/canonical/",
+        },
+      ],
+      [],
+    ]);
+    setUpdateResult([{ ...keywordRow, targetPageId: 42, targetPageUrl: null }]);
+
+    const result = await targetPageUtils.setKeywordQueryTargetPageForUser({
+      userId: "user_1",
+      projectCuid: "project_cuid",
+      keywordQueryCuidOrText: "Search%20Term",
+      targetPageCuid: "page_cuid",
+      filters: { startDate: "2026-01-01", endDate: "2026-01-31" },
+    });
+
+    expect(result.keywordQuery.id).toBe("keyword_cuid");
+    expect(mocks.db.select).toHaveBeenCalledTimes(5);
+  });
+
+  it("uses targeted keyword-query lookups instead of loading every project query", () => {
+    const source = readRepoFile("server/utils/project-keyword-target-pages.ts");
+
+    expect(source).toContain("eq(keywordQueries.cuid, keywordQueryCuidOrText)");
+    expect(source).toContain(
+      "eq(keywordQueries.normalizedQuery, normalizedQuery)",
+    );
+    expect(source).toContain(".limit(1)");
+    expect(source).not.toContain(
+      ".where(eq(keywordQueries.projectId, project.id));",
+    );
+  });
+
   it("uses zero-impression-safe weighted position SQL for ranking rows", () => {
     const source = readRepoFile("server/utils/project-keyword-target-pages.ts");
 
@@ -209,7 +247,10 @@ describe("keyword target page PATCH endpoint", () => {
 
   it("requires an authenticated user", async () => {
     mocks.authGetSession.mockResolvedValue(null);
-    const helper = vi.spyOn(targetPageUtils, "setKeywordQueryTargetPageForUser");
+    const helper = vi.spyOn(
+      targetPageUtils,
+      "setKeywordQueryTargetPageForUser",
+    );
     const handler = await loadEndpointHandler();
 
     await expect(

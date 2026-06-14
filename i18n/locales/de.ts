@@ -157,6 +157,15 @@ export default {
     emailChangeFailed: "E-Mail-Änderung fehlgeschlagen",
     passwordChanged: "Passwort geändert",
     passwordChangeFailed: "Passwortänderung fehlgeschlagen",
+    nav: {
+      label: "Kontoeinstellungen",
+      profile: "Profil",
+      email: "E-Mail",
+      security: "Sicherheit",
+      mcp: "MCP-Zugriff",
+      mcpSetup: "Einrichtung",
+      sessions: "Sitzungen",
+    },
     profile: {
       heading: "Profil",
       subheading: "Aktualisiere deinen Namen.",

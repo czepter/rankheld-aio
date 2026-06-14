@@ -7,8 +7,9 @@ definePageMeta({
 
 const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
+const requestUrl = useRequestURL();
 
-const origin = ref("https://aio.rankheld.de");
+const origin = ref(requestUrl.origin);
 
 onMounted(() => {
   origin.value = window.location.origin;
@@ -24,6 +25,7 @@ const scopes = [
   "rankheld:analysis:read",
   "rankheld:annotation:write",
   "rankheld:context:write",
+  "rankheld:keyword:write",
   "offline_access",
 ];
 
