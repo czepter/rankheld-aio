@@ -164,7 +164,7 @@ export async function setKeywordQueryTargetPageForUser({
             pageUrl: gscDailyQueryPage.pageUrl,
             clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
             impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-            position: sql<number | null>`SUM(${gscDailyQueryPage.position} * ${gscDailyQueryPage.impressions}) / NULLIF(SUM(${gscDailyQueryPage.impressions}), 0)`,
+            position: sql<number | null>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
           })
           .from(gscDailyQueryPage)
           .where(
