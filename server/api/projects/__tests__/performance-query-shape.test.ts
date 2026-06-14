@@ -68,4 +68,12 @@ describe("project performance API query shape", () => {
     expect(detailSource).toContain("computeKeywordTargetStatus");
     expect(composableSource).toContain("targetStatus: KeywordTargetStatus");
   });
+
+  it("resolves query list ranking page IDs by URL when page IDs are missing", () => {
+    const source = readApiFile("server/api/projects/[cuid]/queries.get.ts");
+
+    expect(source).toContain("projectPageByUrl");
+    expect(source).toContain("pageById ?? projectPageByUrl.get(row.pageUrl)");
+    expect(source).toContain("id: page?.cuid ?? null");
+  });
 });
