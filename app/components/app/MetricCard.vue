@@ -42,7 +42,7 @@ const displayChange = (change: string | number) =>
 const accentColor = computed(() => props.accentColor ?? "hsl(var(--primary))");
 
 const cardClass = computed(() => [
-  "flex flex-col gap-2 border border-border bg-card px-4 py-3 text-left transition-all",
+  "flex flex-col gap-2 bg-card px-4 py-3 text-left transition-all",
   props.selectable
     ? "group cursor-pointer hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     : "",

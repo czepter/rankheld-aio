@@ -167,10 +167,7 @@ const updatePerformanceFilters = async (
   });
 };
 
-const updatePerformanceFilter = async (
-  key: "country",
-  value: string,
-) =>
+const updatePerformanceFilter = async (key: "country", value: string) =>
   updatePerformanceFilters({
     [key]: value,
   } as Partial<ProjectPerformanceFilters>);
@@ -239,19 +236,15 @@ const statusDistribution = computed(
 const httpStatusCardClass = (value: HttpStatusFilter) => [
   "block text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
   activeHttpStatusFilter.value === value
-    ? "bg-primary/10 [&>div]:border-primary"
-    : "hover:bg-secondary/40",
+    ? "[&>div]:bg-primary/10"
+    : "hover:[&>div]:bg-secondary/40",
 ];
 </script>
 
 <template>
   <div class="prototype-screen">
     <AppPrototypePageHeader
-      :title="
-        dimension === 'country'
-          ? 'Länder'
-          : 'Seiten'
-      "
+      :title="dimension === 'country' ? 'Länder' : 'Seiten'"
       :crumbs="crumbs"
     >
       <template #actions>
@@ -277,7 +270,7 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
 
     <section class="prototype-content space-y-4">
       <div
-        class="grid grid-cols-4 gap-0 overflow-hidden rounded-md border border-border"
+        class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"
       >
         <AppMetricCard
           label="Klicks"
@@ -310,7 +303,7 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
       </div>
 
       <div
-        class="grid grid-cols-2 gap-0 overflow-hidden rounded-md border border-border md:grid-cols-4 xl:grid-cols-7"
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4 xl:grid-cols-7"
       >
         <AppMetricCard
           label="Seiten Top 10"
@@ -406,7 +399,11 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
           <Button
             as="a"
             variant="outline"
-            :href="localePath(`/project/${projectId}/pages/groups?${filterQueryString}`)"
+            :href="
+              localePath(
+                `/project/${projectId}/pages/groups?${filterQueryString}`,
+              )
+            "
           >
             Seitengruppen
           </Button>
