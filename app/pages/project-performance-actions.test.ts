@@ -2,14 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const projectPerformancePagePath = resolve(
-  import.meta.dirname,
-  "project/[project]/index.vue",
-);
+const projectPerformancePagePaths = [
+  resolve(import.meta.dirname, "project/[project]/index.vue"),
+  resolve(import.meta.dirname, "project/[project]/queries.vue"),
+  resolve(import.meta.dirname, "project/[project]/pages/index.vue"),
+];
 
 describe("project performance page controls", () => {
   it("does not render hidden search type, device, GSC, sync, or export controls", () => {
-    const source = readFileSync(projectPerformancePagePath, "utf8");
+    const source = projectPerformancePagePaths
+      .map((path) => readFileSync(path, "utf8"))
+      .join("\n");
 
     expect(source).not.toContain('label="Suchtyp"');
     expect(source).not.toContain('label="Gerät"');
