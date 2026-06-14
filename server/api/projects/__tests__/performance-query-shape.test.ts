@@ -53,4 +53,19 @@ describe("project performance API query shape", () => {
     expect(source).toContain("rankingKeywordReachRows");
     expect(source).toContain("rankingPageReachRows");
   });
+
+  it("returns target status from query list and keyword detail APIs", () => {
+    const listSource = readApiFile("server/api/projects/[cuid]/queries.get.ts");
+    const detailSource = readApiFile(
+      "server/api/projects/[cuid]/queries/[query].get.ts",
+    );
+    const composableSource = readApiFile("app/composables/useProjectData.ts");
+
+    expect(listSource).toContain("targetStatus");
+    expect(listSource).toContain("computeKeywordTargetStatus");
+    expect(listSource).toContain("gscDailyQueryPage");
+    expect(detailSource).toContain("targetStatus");
+    expect(detailSource).toContain("computeKeywordTargetStatus");
+    expect(composableSource).toContain("targetStatus: KeywordTargetStatus");
+  });
 });

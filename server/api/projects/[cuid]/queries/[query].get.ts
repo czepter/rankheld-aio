@@ -20,6 +20,7 @@ import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
 } from "#server/utils/project-performance-filters";
+import { computeKeywordTargetStatus } from "#server/utils/project-keyword-target-pages";
 import {
   aggregateProjectQueryDetail,
   type DailyProjectQueryTrendRow,
@@ -94,6 +95,7 @@ export default defineEventHandler(async (event) => {
     return {
       keywordQuery: null,
       query: decodeRouteParam(keywordQueryId),
+      targetStatus: "unset",
       ...aggregateProjectQueryDetail([], [], []),
     };
   }
@@ -270,6 +272,7 @@ export default defineEventHandler(async (event) => {
           }
         : null,
       query: UNASSIGNED_KEYWORD_QUERY,
+      targetStatus: "unset",
       ...aggregateProjectQueryDetail(
         trendRows,
         pageRows,
@@ -383,6 +386,25 @@ export default defineEventHandler(async (event) => {
     typeof keywordQuery?.targetPageId === "number"
       ? pageIdentities.find((page) => page.id === keywordQuery.targetPageId)
       : null;
+  const targetPageDto = targetPage
+    ? {
+        id: targetPage.cuid,
+        url: targetPage.url,
+      }
+    : keywordQuery?.targetPageUrl
+      ? {
+          id: null,
+          url: keywordQuery.targetPageUrl,
+        }
+      : null;
+  const detail = aggregateProjectQueryDetail(
+    trendRows,
+    pageRows,
+    pageIdentities,
+    historicalPageRows,
+    comparisonTrendRows,
+    comparisonPageRows,
+  );
 
   return {
     keywordQuery: keywordQuery
@@ -390,27 +412,11 @@ export default defineEventHandler(async (event) => {
           id: keywordQuery.cuid,
           firstSeenDate: keywordQuery.firstSeenDate,
           lastSeenDate: keywordQuery.lastSeenDate,
-          targetPage: targetPage
-            ? {
-                id: targetPage.cuid,
-                url: targetPage.url,
-              }
-            : keywordQuery.targetPageUrl
-              ? {
-                  id: null,
-                  url: keywordQuery.targetPageUrl,
-                }
-              : null,
+          targetPage: targetPageDto,
         }
       : null,
     query: queryText,
-    ...aggregateProjectQueryDetail(
-      trendRows,
-      pageRows,
-      pageIdentities,
-      historicalPageRows,
-      comparisonTrendRows,
-      comparisonPageRows,
-    ),
+    targetStatus: computeKeywordTargetStatus(targetPageDto, detail.pages),
+    ...detail,
   };
 });

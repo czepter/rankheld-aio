@@ -5,6 +5,7 @@ import { queries as prototypeQueries } from "~/data/queries";
 import { sitemaps as prototypeSitemaps } from "~/data/sitemaps";
 import type { MaybeRefOrGetter } from "vue";
 import { toValue } from "vue";
+import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
@@ -31,6 +32,7 @@ export type QueryRow = {
     id: string | null;
     url: string;
   } | null;
+  targetStatus: KeywordTargetStatus;
   clicks: number;
   impressions: number;
   ctr: number;
@@ -290,6 +292,7 @@ export async function useProjectData(
           firstSeenDate: null,
           lastSeenDate: null,
           targetPage: null,
+          targetStatus: "unset",
           ...query,
           change: query.change,
         })),
