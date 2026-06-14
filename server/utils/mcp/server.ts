@@ -4,7 +4,7 @@ import { requireMcpBearerAuth } from "./auth";
 import { requireMcpScope } from "./scope";
 
 export const RANKHELD_MCP_INSTRUCTIONS =
-  "Use Rankheld MCP tools only for the authenticated user's projects. Read tools return compact SEO/GSC/CWV context. Write tools may create or update performance annotations and project agent context only when the token has the matching scope. Never request secrets in tool input.";
+  "Use Rankheld MCP tools only for the authenticated user's projects. Read tools return compact SEO/GSC/CWV context. Write tools may create or update performance annotations, keyword target-page mappings, and project agent context only when the token has the matching scope. Never request secrets in tool input.";
 
 type McpToolDefinition = {
   name: string;
@@ -80,6 +80,22 @@ export const RANKHELD_MCP_TOOLS: McpToolDefinition[] = [
     description: "Persist project-specific agent context.",
     requiredScope: "rankheld:context:write",
     inputSchema: { type: "object", additionalProperties: true },
+  },
+  {
+    name: "rankheld_set_keyword_target_page",
+    description: "Set the target page mapping for a project keyword query.",
+    requiredScope: "rankheld:keyword:write",
+    inputSchema: {
+      type: "object",
+      required: ["project_cuid", "target_page_cuid"],
+      properties: {
+        project_cuid: { type: "string" },
+        keyword_query: { type: "string" },
+        keyword_query_cuid: { type: "string" },
+        target_page_cuid: { type: "string" },
+      },
+      additionalProperties: false,
+    },
   },
 ];
 

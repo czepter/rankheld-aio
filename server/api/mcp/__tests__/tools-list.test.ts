@@ -11,7 +11,10 @@ const metadataUrl =
   "https://rankheld.example.com/.well-known/oauth-protected-resource";
 
 async function createAuth(
-  scopes: ["rankheld:project:read"] | ["rankheld:analysis:read"],
+  scopes:
+    | ["rankheld:project:read"]
+    | ["rankheld:analysis:read"]
+    | ["rankheld:keyword:write"],
 ) {
   const store = createMemoryMcpOAuthStore();
   await store.createClient({
@@ -96,5 +99,19 @@ describe("MCP JSON-RPC skeleton", () => {
       projects: [{ cuid: "project_1", requested: 1 }],
       userId: "user_1",
     });
+  });
+
+  it("requires keyword write scope for the keyword target page tool", async () => {
+    await expect(
+      handleMcpJsonRpc(
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: { name: "rankheld_set_keyword_target_page", arguments: {} },
+        },
+        await createAuth(["rankheld:analysis:read"]),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
   });
 });
