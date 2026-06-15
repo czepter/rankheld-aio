@@ -2,6 +2,8 @@ export const PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY =
   "project.performance.selectedMetrics";
 export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.pageDetail.selectedMetrics";
+export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
+  "project.queryDetail.selectedMetrics";
 
 export const PERFORMANCE_CHART_METRICS = [
   {
@@ -209,6 +211,11 @@ export type PerformanceAnnotationMarkerOptions = {
   scale: PerformanceChartScale;
   width: number;
   padding: number;
+};
+
+export type PerformanceAnnotationDateBoundsOptions = {
+  dateRange?: PerformanceChartDateRange | null;
+  trend: readonly PerformanceTrendPoint[];
 };
 
 export const PERFORMANCE_CHART_SCALE_OPTIONS = [
@@ -556,6 +563,50 @@ export function resolvePerformanceAnnotationDate(
   return latestPoint?.date ?? "";
 }
 
+export function resolvePerformanceAnnotationDateBounds(
+  options: PerformanceAnnotationDateBoundsOptions,
+) {
+  const trendDates = options.trend
+    .map((point) => point.date)
+    .filter(validChartDate)
+    .map((date) => ({
+      iso: date,
+      value: chartDateFromIso(date),
+    }));
+
+  if (trendDates.length === 0) {
+    return {
+      min: "",
+      max: "",
+    };
+  }
+
+  const rangeStart = options.dateRange?.start
+    ? chartDateFromIso(options.dateRange.start)
+    : null;
+  const rangeEnd = options.dateRange?.end
+    ? chartDateFromIso(options.dateRange.end)
+    : null;
+  const boundedTrendDates =
+    rangeStart && rangeEnd && rangeEnd >= rangeStart
+      ? trendDates.filter(
+          (date) => date.value >= rangeStart && date.value <= rangeEnd,
+        )
+      : trendDates;
+
+  if (boundedTrendDates.length === 0) {
+    return {
+      min: "",
+      max: "",
+    };
+  }
+
+  return {
+    min: boundedTrendDates[0]!.iso,
+    max: boundedTrendDates[boundedTrendDates.length - 1]!.iso,
+  };
+}
+
 export function normalizePerformanceChartAnnotations(
   value: unknown,
 ): PerformanceChartAnnotation[] {
@@ -740,6 +791,7 @@ export function formatPerformanceChartTooltipDate(value: string) {
 export function formatPerformanceChartScaleDateRange(
   value: string,
   scale: PerformanceChartScale,
+  range?: PerformanceChartDateRange,
 ) {
   if (scale === "day") return formatPerformanceChartTooltipDate(value);
 
@@ -754,7 +806,14 @@ export function formatPerformanceChartScaleDateRange(
     end.setUTCMonth(start.getUTCMonth() + 1, 0);
   }
 
-  return `${scaleRangeDateFormatter.format(start)} - ${scaleRangeDateFormatter.format(end)}`;
+  const rangeStart = range?.start ? chartDateFromIso(range.start) : null;
+  const rangeEnd = range?.end ? chartDateFromIso(range.end) : null;
+  const displayStart =
+    rangeStart && rangeStart > start && rangeStart <= end ? rangeStart : start;
+  const displayEnd =
+    rangeEnd && rangeEnd < end && rangeEnd >= start ? rangeEnd : end;
+
+  return `${scaleRangeDateFormatter.format(displayStart)} - ${scaleRangeDateFormatter.format(displayEnd)}`;
 }
 
 export function formatPerformanceChartTooltipValue(
