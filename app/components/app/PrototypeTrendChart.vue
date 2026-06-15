@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { DateValue } from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
 import { useElementSize } from "@vueuse/core";
 import {
   buildPerformanceAnnotationMarkers,
@@ -17,6 +19,7 @@ import {
   PERFORMANCE_CHART_SCALE_OPTIONS,
   PERFORMANCE_CHART_METRICS,
   resolvePerformanceAnnotationDate,
+  resolvePerformanceAnnotationDateBounds,
   resolvePerformanceChartHoverIndex,
   resolvePerformanceChartPointX,
   resolvePerformanceChartScale,
@@ -108,6 +111,7 @@ const hoverIndex = ref<number | null>(null);
 const annotations = ref<PerformanceChartAnnotation[]>([]);
 const annotationsPending = ref(false);
 const annotationDialogOpen = ref(false);
+const annotationDatePickerOpen = ref(false);
 const annotationDate = ref("");
 const annotationNote = ref("");
 const annotationKeywords = ref<string[]>([]);
@@ -463,6 +467,14 @@ const annotationTooltipX = computed(() =>
       }),
 );
 
+function formatChartScaleDateRange(value: string) {
+  return formatPerformanceChartScaleDateRange(
+    value,
+    selectedChartScale.value,
+    props.dateRange,
+  );
+}
+
 function showAnnotationMarker(marker: PerformanceAnnotationMarker) {
   hoveredAnnotationMarkerId.value = marker.id;
 }
@@ -489,16 +501,38 @@ function handleAnnotationMarkerKeydown(
   toggleAnnotationMarker(marker);
 }
 
-const annotationDateOptions = computed(() =>
-  chartTrend.value
-    .map((point) => point.date)
-    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)),
+const annotationDateBounds = computed(() =>
+  resolvePerformanceAnnotationDateBounds({
+    dateRange: props.dateRange,
+    trend: chartTrend.value,
+  }),
 );
+const annotationDateMin = computed(() => annotationDateBounds.value.min);
+const annotationDateMax = computed(() => annotationDateBounds.value.max);
 
-const annotationDateMin = computed(() => annotationDateOptions.value[0] ?? "");
-const annotationDateMax = computed(
-  () =>
-    annotationDateOptions.value[annotationDateOptions.value.length - 1] ?? "",
+function dateValueFromIso(value: string) {
+  try {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseDate(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const annotationCalendarValue = computed<DateValue | undefined>({
+  get: () => dateValueFromIso(annotationDate.value),
+  set: (value) => {
+    if (value) {
+      annotationDate.value = value.toString();
+    }
+    annotationDatePickerOpen.value = false;
+  },
+});
+
+const annotationDateMinValue = computed(() =>
+  dateValueFromIso(annotationDateMin.value),
+);
+const annotationDateMaxValue = computed(() =>
+  dateValueFromIso(annotationDateMax.value),
 );
 
 function linkDraft(value: readonly string[] | undefined) {
@@ -684,6 +718,7 @@ function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
   annotationPages.value = linkDraft(props.annotationDefaultLinks.pages);
   annotationKeywordQuery.value = "";
   annotationPageQuery.value = "";
+  annotationDatePickerOpen.value = false;
   annotationDialogOpen.value = true;
 }
 
@@ -954,6 +989,12 @@ watch(
           <circle
             :cx="annotation.x"
             :cy="chartBottom + 14"
+            r="16"
+            fill="transparent"
+          />
+          <circle
+            :cx="annotation.x"
+            :cy="chartBottom + 14"
             r="8"
             :fill="
               activeAnnotationMarker?.id === annotation.id
@@ -1003,12 +1044,7 @@ watch(
             class="text-[11px]"
             fill="var(--muted-foreground)"
           >
-            {{
-              formatPerformanceChartScaleDateRange(
-                activeAnnotationMarker.date,
-                selectedChartScale,
-              )
-            }}
+            {{ formatChartScaleDateRange(activeAnnotationMarker.date) }}
           </text>
           <g
             v-for="(item, itemIndex) in activeAnnotationMarker.annotations"
@@ -1044,7 +1080,10 @@ watch(
         >
           {{ tick.label }}
         </text>
-        <g v-if="hoverPoint && hoverX !== null" pointer-events="none">
+        <g
+          v-if="hoverPoint && hoverX !== null && !activeAnnotationMarker"
+          pointer-events="none"
+        >
           <line
             :x1="hoverX"
             :x2="hoverX"
@@ -1083,12 +1122,7 @@ watch(
               class="text-[12px] font-semibold"
               fill="var(--popover-foreground)"
             >
-              {{
-                formatPerformanceChartScaleDateRange(
-                  hoverPoint.date,
-                  selectedChartScale,
-                )
-              }}
+              {{ formatChartScaleDateRange(hoverPoint.date) }}
             </text>
             <g
               v-for="(row, rowIndex) in hoverRows"
@@ -1174,15 +1208,38 @@ watch(
         <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
           Datum
         </span>
-        <Input
-          :model-value="annotationDate"
-          type="date"
-          :min="annotationDateMin"
-          :max="annotationDateMax"
-          class="h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          required
-          @update:model-value="annotationDate = String($event)"
-        />
+        <Popover v-model:open="annotationDatePickerOpen">
+          <PopoverTrigger as-child>
+            <Button
+              type="button"
+              variant="outline"
+              class="h-10 w-full justify-between rounded-md border-input bg-transparent px-3 text-left font-normal"
+            >
+              <span>{{
+                formatPerformanceChartTooltipDate(annotationDate)
+              }}</span>
+              <Icon
+                name="lucide:calendar"
+                class="size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-auto p-0">
+            <Calendar
+              v-model="annotationCalendarValue"
+              locale="de-DE"
+              :min-value="annotationDateMinValue"
+              :max-value="annotationDateMaxValue"
+              :default-placeholder="
+                annotationCalendarValue ??
+                annotationDateMaxValue ??
+                annotationDateMinValue
+              "
+              initial-focus
+            />
+          </PopoverContent>
+        </Popover>
       </label>
 
       <label class="mb-4 block">
