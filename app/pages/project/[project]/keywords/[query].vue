@@ -171,6 +171,11 @@ const selectedQueryDetailMetrics = ref<PerformanceChartMetric[]>(
   normalizePerformanceMetrics(selectedQueryDetailMetricProperty.value?.value),
 );
 const selectedQueryDetailMetricsPending = ref(false);
+const lastSavedQueryDetailMetrics = ref<PerformanceChartMetric[]>([
+  ...selectedQueryDetailMetrics.value,
+]);
+let queuedQueryDetailMetrics: PerformanceChartMetric[] | null = null;
+let persistSelectedQueryDetailMetricsPromise: Promise<void> | null = null;
 
 const { data: targetPickerPages } = await useAsyncData(
   `project-target-picker-pages:${projectId}`,
@@ -399,32 +404,56 @@ const queryMetricCards = computed<QueryMetricCard[]>(() => [
 ]);
 
 watch(selectedQueryDetailMetricProperty, (property) => {
-  selectedQueryDetailMetrics.value = normalizePerformanceMetrics(
-    property?.value,
-  );
+  const normalizedMetrics = normalizePerformanceMetrics(property?.value);
+  selectedQueryDetailMetrics.value = normalizedMetrics;
+  lastSavedQueryDetailMetrics.value = [...normalizedMetrics];
 });
 
 const persistSelectedQueryDetailMetrics = async (
   metrics: readonly PerformanceChartMetric[],
 ) => {
-  selectedQueryDetailMetricsPending.value = true;
-  try {
-    const response = await userPropertyFetch<UserPropertyResponse>(
-      selectedMetricsPropertyPath,
-      {
-        method: "PUT",
-        body: { value: metrics },
-      },
-    );
+  queuedQueryDetailMetrics = [...metrics];
 
-    selectedQueryDetailMetrics.value = normalizePerformanceMetrics(
-      response.value,
-    );
-  } catch (error) {
-    console.error("Failed to save query detail metric selection", error);
-  } finally {
-    selectedQueryDetailMetricsPending.value = false;
+  if (persistSelectedQueryDetailMetricsPromise) {
+    return persistSelectedQueryDetailMetricsPromise;
   }
+
+  persistSelectedQueryDetailMetricsPromise = (async () => {
+    selectedQueryDetailMetricsPending.value = true;
+    try {
+      while (queuedQueryDetailMetrics) {
+        const nextMetrics = queuedQueryDetailMetrics;
+        queuedQueryDetailMetrics = null;
+
+        try {
+          const response = await userPropertyFetch<UserPropertyResponse>(
+            selectedMetricsPropertyPath,
+            {
+              method: "PUT",
+              body: { value: nextMetrics },
+            },
+          );
+
+          const normalizedMetrics = normalizePerformanceMetrics(response.value);
+          selectedQueryDetailMetrics.value = normalizedMetrics;
+          lastSavedQueryDetailMetrics.value = [...normalizedMetrics];
+        } catch (error) {
+          console.error("Failed to save query detail metric selection", error);
+
+          if (!queuedQueryDetailMetrics) {
+            selectedQueryDetailMetrics.value = [
+              ...lastSavedQueryDetailMetrics.value,
+            ];
+          }
+        }
+      }
+    } finally {
+      selectedQueryDetailMetricsPending.value = false;
+      persistSelectedQueryDetailMetricsPromise = null;
+    }
+  })();
+
+  return persistSelectedQueryDetailMetricsPromise;
 };
 
 const toggleSelectedQueryDetailMetric = (metric: PerformanceChartMetric) => {
