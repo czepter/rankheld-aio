@@ -17,6 +17,7 @@ import {
   PERFORMANCE_CHART_SCALE_OPTIONS,
   PERFORMANCE_CHART_METRICS,
   resolvePerformanceAnnotationDate,
+  resolvePerformanceAnnotationDateBounds,
   resolvePerformanceChartHoverIndex,
   resolvePerformanceChartPointX,
   resolvePerformanceChartScale,
@@ -463,6 +464,14 @@ const annotationTooltipX = computed(() =>
       }),
 );
 
+function formatChartScaleDateRange(value: string) {
+  return formatPerformanceChartScaleDateRange(
+    value,
+    selectedChartScale.value,
+    props.dateRange,
+  );
+}
+
 function showAnnotationMarker(marker: PerformanceAnnotationMarker) {
   hoveredAnnotationMarkerId.value = marker.id;
 }
@@ -489,17 +498,14 @@ function handleAnnotationMarkerKeydown(
   toggleAnnotationMarker(marker);
 }
 
-const annotationDateOptions = computed(() =>
-  chartTrend.value
-    .map((point) => point.date)
-    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)),
+const annotationDateBounds = computed(() =>
+  resolvePerformanceAnnotationDateBounds({
+    dateRange: props.dateRange,
+    trend: chartTrend.value,
+  }),
 );
-
-const annotationDateMin = computed(() => annotationDateOptions.value[0] ?? "");
-const annotationDateMax = computed(
-  () =>
-    annotationDateOptions.value[annotationDateOptions.value.length - 1] ?? "",
-);
+const annotationDateMin = computed(() => annotationDateBounds.value.min);
+const annotationDateMax = computed(() => annotationDateBounds.value.max);
 
 function linkDraft(value: readonly string[] | undefined) {
   return Array.from(new Set(value ?? []))
@@ -954,6 +960,12 @@ watch(
           <circle
             :cx="annotation.x"
             :cy="chartBottom + 14"
+            r="16"
+            fill="transparent"
+          />
+          <circle
+            :cx="annotation.x"
+            :cy="chartBottom + 14"
             r="8"
             :fill="
               activeAnnotationMarker?.id === annotation.id
@@ -1003,12 +1015,7 @@ watch(
             class="text-[11px]"
             fill="var(--muted-foreground)"
           >
-            {{
-              formatPerformanceChartScaleDateRange(
-                activeAnnotationMarker.date,
-                selectedChartScale,
-              )
-            }}
+            {{ formatChartScaleDateRange(activeAnnotationMarker.date) }}
           </text>
           <g
             v-for="(item, itemIndex) in activeAnnotationMarker.annotations"
@@ -1044,7 +1051,10 @@ watch(
         >
           {{ tick.label }}
         </text>
-        <g v-if="hoverPoint && hoverX !== null" pointer-events="none">
+        <g
+          v-if="hoverPoint && hoverX !== null && !activeAnnotationMarker"
+          pointer-events="none"
+        >
           <line
             :x1="hoverX"
             :x2="hoverX"
@@ -1082,13 +1092,8 @@ watch(
               :y="tooltipHeaderY - tooltipTop"
               class="text-[12px] font-semibold"
               fill="var(--popover-foreground)"
-            >
-              {{
-                formatPerformanceChartScaleDateRange(
-                  hoverPoint.date,
-                  selectedChartScale,
-                )
-              }}
+          >
+              {{ formatChartScaleDateRange(hoverPoint.date) }}
             </text>
             <g
               v-for="(row, rowIndex) in hoverRows"
