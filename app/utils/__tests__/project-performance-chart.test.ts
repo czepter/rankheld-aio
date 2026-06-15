@@ -519,6 +519,23 @@ describe("project performance chart hover tooltip", () => {
     ).toBe("");
   });
 
+  it("bounds annotation dates by the selected range instead of available GSC trend dates", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.resolvePerformanceAnnotationDateBounds({
+        dateRange: { start: "2026-06-01", end: "2026-06-15" },
+        trend: [
+          { date: "2026-06-01", clicks: 2 },
+          { date: "2026-06-13", clicks: 3 },
+        ],
+      }),
+    ).toEqual({
+      min: "2026-06-01",
+      max: "2026-06-15",
+    });
+  });
+
   it("chooses an intelligent default chart scale from the selected date range", async () => {
     const chartUtils = await import(modulePath);
 
@@ -689,8 +706,20 @@ describe("project performance chart hover tooltip", () => {
       chartUtils.formatPerformanceChartScaleDateRange("2026-05-04", "week"),
     ).toBe("4. Mai - 10. Mai");
     expect(
+      chartUtils.formatPerformanceChartScaleDateRange("2026-06-08", "week", {
+        start: "2026-03-16",
+        end: "2026-06-12",
+      }),
+    ).toBe("8. Juni - 12. Juni");
+    expect(
       chartUtils.formatPerformanceChartScaleDateRange("2026-05-01", "month"),
     ).toBe("1. Mai - 31. Mai");
+    expect(
+      chartUtils.formatPerformanceChartScaleDateRange("2026-03-01", "month", {
+        start: "2026-03-16",
+        end: "2026-06-12",
+      }),
+    ).toBe("16. März - 31. März");
     expect(
       chartUtils.formatPerformanceChartScaleDateRange("2026-05-04", "day"),
     ).toBe("Montag, 4. Mai");

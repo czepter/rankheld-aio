@@ -213,6 +213,11 @@ export type PerformanceAnnotationMarkerOptions = {
   padding: number;
 };
 
+export type PerformanceAnnotationDateBoundsOptions = {
+  dateRange?: PerformanceChartDateRange | null;
+  trend: readonly PerformanceTrendPoint[];
+};
+
 export const PERFORMANCE_CHART_SCALE_OPTIONS = [
   { value: "day", label: "Täglich" },
   { value: "week", label: "Wöchentlich" },
@@ -558,6 +563,33 @@ export function resolvePerformanceAnnotationDate(
   return latestPoint?.date ?? "";
 }
 
+export function resolvePerformanceAnnotationDateBounds(
+  options: PerformanceAnnotationDateBoundsOptions,
+) {
+  const rangeStart = options.dateRange?.start
+    ? chartDateFromIso(options.dateRange.start)
+    : null;
+  const rangeEnd = options.dateRange?.end
+    ? chartDateFromIso(options.dateRange.end)
+    : null;
+
+  if (rangeStart && rangeEnd && rangeEnd >= rangeStart) {
+    return {
+      min: isoDateFromChartDate(rangeStart),
+      max: isoDateFromChartDate(rangeEnd),
+    };
+  }
+
+  const trendDates = options.trend
+    .map((point) => point.date)
+    .filter(validChartDate);
+
+  return {
+    min: trendDates[0] ?? "",
+    max: trendDates[trendDates.length - 1] ?? "",
+  };
+}
+
 export function normalizePerformanceChartAnnotations(
   value: unknown,
 ): PerformanceChartAnnotation[] {
@@ -742,6 +774,7 @@ export function formatPerformanceChartTooltipDate(value: string) {
 export function formatPerformanceChartScaleDateRange(
   value: string,
   scale: PerformanceChartScale,
+  range?: PerformanceChartDateRange,
 ) {
   if (scale === "day") return formatPerformanceChartTooltipDate(value);
 
@@ -756,7 +789,14 @@ export function formatPerformanceChartScaleDateRange(
     end.setUTCMonth(start.getUTCMonth() + 1, 0);
   }
 
-  return `${scaleRangeDateFormatter.format(start)} - ${scaleRangeDateFormatter.format(end)}`;
+  const rangeStart = range?.start ? chartDateFromIso(range.start) : null;
+  const rangeEnd = range?.end ? chartDateFromIso(range.end) : null;
+  const displayStart =
+    rangeStart && rangeStart > start && rangeStart <= end ? rangeStart : start;
+  const displayEnd =
+    rangeEnd && rangeEnd < end && rangeEnd >= start ? rangeEnd : end;
+
+  return `${scaleRangeDateFormatter.format(displayStart)} - ${scaleRangeDateFormatter.format(displayEnd)}`;
 }
 
 export function formatPerformanceChartTooltipValue(
