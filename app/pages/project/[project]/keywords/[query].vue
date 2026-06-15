@@ -28,6 +28,14 @@ import {
   targetStatusClass,
   targetStatusSummary,
 } from "~/utils/project-keyword-target-pages";
+import {
+  getPerformanceMetricDefinition,
+  normalizePerformanceMetrics,
+  PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  togglePerformanceMetric,
+  type PerformanceChartMetric,
+  type PerformanceTrendPoint,
+} from "~/utils/project-performance-chart";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -75,10 +83,7 @@ type QueryDetailData = {
   targetStatus: KeywordTargetStatus;
   pages: PageRow[];
   historicalPages: Array<PageRow & { lastDate: string }>;
-  trend: Array<{
-    date: string;
-    clicks: number;
-  }>;
+  trend: PerformanceTrendPoint[];
   deltas: {
     clicks: number | null;
     impressions: number | null;
@@ -129,6 +134,43 @@ const emptyQueryDetail = (): QueryDetailData => ({
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
+
+type UserPropertyResponse = {
+  key: string;
+  value: unknown;
+};
+type UserPropertyFetchOptions = {
+  body?: unknown;
+  headers?: HeadersInit;
+  method?: string;
+};
+
+const userPropertyFetch = $fetch as <T>(
+  url: string,
+  options?: UserPropertyFetchOptions,
+) => Promise<T>;
+const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+)}`;
+const { data: selectedQueryDetailMetricProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
+    () =>
+      userPropertyFetch<UserPropertyResponse>(
+        selectedMetricsPropertyPath,
+        fetchOptions,
+      ),
+    {
+      default: () => ({
+        key: PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+        value: null,
+      }),
+    },
+  );
+const selectedQueryDetailMetrics = ref<PerformanceChartMetric[]>(
+  normalizePerformanceMetrics(selectedQueryDetailMetricProperty.value?.value),
+);
+const selectedQueryDetailMetricsPending = ref(false);
 
 const { data: targetPickerPages } = await useAsyncData(
   `project-target-picker-pages:${projectId}`,
@@ -303,7 +345,27 @@ const formatSignedPointDelta = (value: number | null | undefined) => {
 const nullableDelta = (value: number | null | undefined) =>
   value === null ? undefined : value;
 
-const queryMetricCards = computed(() => [
+type QueryMetricCard = {
+  key: PerformanceChartMetric;
+  label: string;
+  value: string;
+  change?: string | number;
+  tone?: "default" | "success" | "danger" | "warning";
+};
+
+const queryPerformanceTrend = computed<PerformanceTrendPoint[]>(() =>
+  queryDetail.value.trend.map((point) => ({
+    ...point,
+    ctr:
+      typeof point.ctr === "number"
+        ? point.ctr
+        : typeof point.impressions === "number" && point.impressions > 0
+          ? point.clicks / point.impressions
+          : undefined,
+  })),
+);
+
+const queryMetricCards = computed<QueryMetricCard[]>(() => [
   {
     key: "clicks",
     label: "Klicks",
@@ -335,6 +397,55 @@ const queryMetricCards = computed(() => [
     }),
   },
 ]);
+
+watch(selectedQueryDetailMetricProperty, (property) => {
+  selectedQueryDetailMetrics.value = normalizePerformanceMetrics(
+    property?.value,
+  );
+});
+
+const persistSelectedQueryDetailMetrics = async (
+  metrics: readonly PerformanceChartMetric[],
+) => {
+  selectedQueryDetailMetricsPending.value = true;
+  try {
+    const response = await userPropertyFetch<UserPropertyResponse>(
+      selectedMetricsPropertyPath,
+      {
+        method: "PUT",
+        body: { value: metrics },
+      },
+    );
+
+    selectedQueryDetailMetrics.value = normalizePerformanceMetrics(
+      response.value,
+    );
+  } catch (error) {
+    console.error("Failed to save query detail metric selection", error);
+  } finally {
+    selectedQueryDetailMetricsPending.value = false;
+  }
+};
+
+const toggleSelectedQueryDetailMetric = (metric: PerformanceChartMetric) => {
+  const nextMetrics = togglePerformanceMetric(
+    selectedQueryDetailMetrics.value,
+    metric,
+  );
+
+  if (nextMetrics.join("|") === selectedQueryDetailMetrics.value.join("|")) {
+    return;
+  }
+
+  selectedQueryDetailMetrics.value = nextMetrics;
+  void persistSelectedQueryDetailMetrics(nextMetrics);
+};
+
+const metricColor = (metric: PerformanceChartMetric) =>
+  getPerformanceMetricDefinition(metric).color;
+
+const isQueryDetailMetricSelected = (metric: PerformanceChartMetric) =>
+  selectedQueryDetailMetrics.value.includes(metric);
 
 const queryCoverageMetricCards = computed(() => [
   {
@@ -511,6 +622,11 @@ function formatOptionalDate(value: string | null) {
             :value="card.value"
             :change="card.change"
             :tone="card.tone"
+            selectable
+            :selected="isQueryDetailMetricSelected(card.key)"
+            :accent-color="metricColor(card.key)"
+            :aria-busy="selectedQueryDetailMetricsPending"
+            @toggle="toggleSelectedQueryDetailMetric(card.key)"
           />
           <AppMetricCard
             v-for="card in queryCoverageMetricCards"
@@ -525,9 +641,10 @@ function formatOptionalDate(value: string | null) {
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div class="space-y-4">
             <AppPrototypeTrendChart
-              v-if="queryDetail.trend.length > 0"
-              :trend="queryDetail.trend"
+              v-if="queryPerformanceTrend.length > 0"
+              :trend="queryPerformanceTrend"
               :date-range-label="trendDateRangeLabel"
+              :selected-metrics="selectedQueryDetailMetrics"
               :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
               :annotation-filter="{ keyword: queryText }"
               :annotation-context="{

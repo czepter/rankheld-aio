@@ -2,6 +2,8 @@ export const PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY =
   "project.performance.selectedMetrics";
 export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.pageDetail.selectedMetrics";
+export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
+  "project.queryDetail.selectedMetrics";
 
 export const PERFORMANCE_CHART_METRICS = [
   {
