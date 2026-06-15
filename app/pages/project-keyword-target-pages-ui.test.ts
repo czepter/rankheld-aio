@@ -29,6 +29,18 @@ describe("keyword target page UI contract", () => {
     expect(source).toContain("mode=all");
   });
 
+  it("makes keyword detail metric cards drive the trend chart selection", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("selectedQueryDetailMetrics");
+    expect(source).toContain(":selected-metrics=\"selectedQueryDetailMetrics\"");
+    expect(source).toContain(":selected=\"isQueryDetailMetricSelected(card.key)\"");
+    expect(source).toContain("@toggle=\"toggleSelectedQueryDetailMetric(card.key)\"");
+    expect(source).toContain("selectable");
+  });
+
   it("invalidates query-list data after saving a target page", () => {
     const source = readAppFile(
       "app/pages/project/[project]/keywords/[query].vue",
