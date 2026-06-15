@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { DateValue } from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
 import { useElementSize } from "@vueuse/core";
 import {
   buildPerformanceAnnotationMarkers,
@@ -109,6 +111,7 @@ const hoverIndex = ref<number | null>(null);
 const annotations = ref<PerformanceChartAnnotation[]>([]);
 const annotationsPending = ref(false);
 const annotationDialogOpen = ref(false);
+const annotationDatePickerOpen = ref(false);
 const annotationDate = ref("");
 const annotationNote = ref("");
 const annotationKeywords = ref<string[]>([]);
@@ -507,6 +510,31 @@ const annotationDateBounds = computed(() =>
 const annotationDateMin = computed(() => annotationDateBounds.value.min);
 const annotationDateMax = computed(() => annotationDateBounds.value.max);
 
+function dateValueFromIso(value: string) {
+  try {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseDate(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const annotationCalendarValue = computed<DateValue | undefined>({
+  get: () => dateValueFromIso(annotationDate.value),
+  set: (value) => {
+    if (value) {
+      annotationDate.value = value.toString();
+    }
+    annotationDatePickerOpen.value = false;
+  },
+});
+
+const annotationDateMinValue = computed(() =>
+  dateValueFromIso(annotationDateMin.value),
+);
+const annotationDateMaxValue = computed(() =>
+  dateValueFromIso(annotationDateMax.value),
+);
+
 function linkDraft(value: readonly string[] | undefined) {
   return Array.from(new Set(value ?? []))
     .filter((item) => item.trim().length > 0)
@@ -690,6 +718,7 @@ function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
   annotationPages.value = linkDraft(props.annotationDefaultLinks.pages);
   annotationKeywordQuery.value = "";
   annotationPageQuery.value = "";
+  annotationDatePickerOpen.value = false;
   annotationDialogOpen.value = true;
 }
 
@@ -1092,7 +1121,7 @@ watch(
               :y="tooltipHeaderY - tooltipTop"
               class="text-[12px] font-semibold"
               fill="var(--popover-foreground)"
-          >
+            >
               {{ formatChartScaleDateRange(hoverPoint.date) }}
             </text>
             <g
@@ -1179,15 +1208,38 @@ watch(
         <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
           Datum
         </span>
-        <Input
-          :model-value="annotationDate"
-          type="date"
-          :min="annotationDateMin"
-          :max="annotationDateMax"
-          class="h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          required
-          @update:model-value="annotationDate = String($event)"
-        />
+        <Popover v-model:open="annotationDatePickerOpen">
+          <PopoverTrigger as-child>
+            <Button
+              type="button"
+              variant="outline"
+              class="h-10 w-full justify-between rounded-md border-input bg-transparent px-3 text-left font-normal"
+            >
+              <span>{{
+                formatPerformanceChartTooltipDate(annotationDate)
+              }}</span>
+              <Icon
+                name="lucide:calendar"
+                class="size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" class="w-auto p-0">
+            <Calendar
+              v-model="annotationCalendarValue"
+              locale="de-DE"
+              :min-value="annotationDateMinValue"
+              :max-value="annotationDateMaxValue"
+              :default-placeholder="
+                annotationCalendarValue ??
+                annotationDateMaxValue ??
+                annotationDateMinValue
+              "
+              initial-focus
+            />
+          </PopoverContent>
+        </Popover>
       </label>
 
       <label class="mb-4 block">

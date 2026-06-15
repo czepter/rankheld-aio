@@ -21,4 +21,15 @@ describe("project performance page controls", () => {
     expect(source).not.toContain("Syncs verwalten");
     expect(source).not.toContain("Daten exportieren");
   });
+
+  it("uses a shadcn-vue calendar date picker for chart annotations", () => {
+    const chart = readFileSync(
+      resolve(import.meta.dirname, "../components/app/PrototypeTrendChart.vue"),
+      "utf8",
+    );
+
+    expect(chart).toContain('<Popover v-model:open="annotationDatePickerOpen"');
+    expect(chart).toContain("<Calendar");
+    expect(chart).not.toContain('type="date"');
+  });
 });
