@@ -519,7 +519,7 @@ describe("project performance chart hover tooltip", () => {
     ).toBe("");
   });
 
-  it("bounds annotation dates by the selected range instead of available GSC trend dates", async () => {
+  it("bounds annotation dates to visible trend dates within the selected range", async () => {
     const chartUtils = await import(modulePath);
 
     expect(
@@ -532,7 +532,22 @@ describe("project performance chart hover tooltip", () => {
       }),
     ).toEqual({
       min: "2026-06-01",
-      max: "2026-06-15",
+      max: "2026-06-13",
+    });
+
+    expect(
+      chartUtils.resolvePerformanceAnnotationDateBounds({
+        dateRange: { start: "2026-06-03", end: "2026-06-10" },
+        trend: [
+          { date: "2026-06-01", clicks: 2 },
+          { date: "2026-06-05", clicks: 3 },
+          { date: "2026-06-09", clicks: 4 },
+          { date: "2026-06-13", clicks: 5 },
+        ],
+      }),
+    ).toEqual({
+      min: "2026-06-05",
+      max: "2026-06-09",
     });
   });
 

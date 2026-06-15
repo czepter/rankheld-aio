@@ -566,27 +566,44 @@ export function resolvePerformanceAnnotationDate(
 export function resolvePerformanceAnnotationDateBounds(
   options: PerformanceAnnotationDateBoundsOptions,
 ) {
+  const trendDates = options.trend
+    .map((point) => point.date)
+    .filter(validChartDate)
+    .map((date) => ({
+      iso: date,
+      value: chartDateFromIso(date),
+    }));
+
+  if (trendDates.length === 0) {
+    return {
+      min: "",
+      max: "",
+    };
+  }
+
   const rangeStart = options.dateRange?.start
     ? chartDateFromIso(options.dateRange.start)
     : null;
   const rangeEnd = options.dateRange?.end
     ? chartDateFromIso(options.dateRange.end)
     : null;
+  const boundedTrendDates =
+    rangeStart && rangeEnd && rangeEnd >= rangeStart
+      ? trendDates.filter(
+          (date) => date.value >= rangeStart && date.value <= rangeEnd,
+        )
+      : trendDates;
 
-  if (rangeStart && rangeEnd && rangeEnd >= rangeStart) {
+  if (boundedTrendDates.length === 0) {
     return {
-      min: isoDateFromChartDate(rangeStart),
-      max: isoDateFromChartDate(rangeEnd),
+      min: "",
+      max: "",
     };
   }
 
-  const trendDates = options.trend
-    .map((point) => point.date)
-    .filter(validChartDate);
-
   return {
-    min: trendDates[0] ?? "",
-    max: trendDates[trendDates.length - 1] ?? "",
+    min: boundedTrendDates[0]!.iso,
+    max: boundedTrendDates[boundedTrendDates.length - 1]!.iso,
   };
 }
 
