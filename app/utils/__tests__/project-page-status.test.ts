@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPageStatusTimeline,
   normalizeHttpStatusFilter,
   pageMatchesHttpStatus,
 } from "../project-page-status";
@@ -21,5 +22,108 @@ describe("project page http status filters", () => {
     expect(pageMatchesHttpStatus({ statusCode: null }, "unknown")).toBe(true);
     expect(pageMatchesHttpStatus({}, "unknown")).toBe(true);
     expect(pageMatchesHttpStatus({ statusCode: 404 }, "2xx")).toBe(false);
+  });
+});
+
+describe("project page status timeline", () => {
+  it("collapses repeated website statuses into one visible row", () => {
+    const timeline = buildPageStatusTimeline([
+      {
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        statusCode: 200,
+        finalUrl: "https://example.com/page",
+        errorMessage: null,
+      },
+      {
+        checkedAt: "2026-06-15T04:00:00.000Z",
+        statusCode: 200,
+        finalUrl: "https://example.com/page",
+        errorMessage: null,
+      },
+    ]);
+
+    expect(timeline).toEqual([
+      expect.objectContaining({
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        label: "HTTP 200",
+        kind: "website-status",
+        count: 2,
+        hiddenCount: 1,
+        hiddenLabel: "1 gleiche Website-Checks ausgeblendet",
+      }),
+    ]);
+  });
+
+  it("renders status code zero as a technical rendering error", () => {
+    const timeline = buildPageStatusTimeline([
+      {
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        statusCode: 0,
+        finalUrl: null,
+        errorMessage: "Browserless connection failed",
+      },
+      {
+        checkedAt: "2026-06-15T04:00:00.000Z",
+        statusCode: 0,
+        finalUrl: null,
+        errorMessage: "Browserless connection failed",
+      },
+    ]);
+
+    expect(timeline[0]).toMatchObject({
+      label: "Rendering-Fehler",
+      kind: "technical-error",
+      count: 2,
+      hiddenCount: 1,
+      hiddenLabel: "1 gleiche Fehler ausgeblendet",
+    });
+  });
+
+  it("keeps non-adjacent status changes visible", () => {
+    const timeline = buildPageStatusTimeline([
+      {
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        statusCode: 200,
+        finalUrl: null,
+        errorMessage: null,
+      },
+      {
+        checkedAt: "2026-06-15T04:00:00.000Z",
+        statusCode: 0,
+        finalUrl: null,
+        errorMessage: "Browserless timeout",
+      },
+      {
+        checkedAt: "2026-06-14T04:00:00.000Z",
+        statusCode: 200,
+        finalUrl: null,
+        errorMessage: null,
+      },
+    ]);
+
+    expect(timeline.map((entry) => entry.label)).toEqual([
+      "HTTP 200",
+      "Rendering-Fehler",
+      "HTTP 200",
+    ]);
+  });
+
+  it("tracks visible rows and raw checks without exposing final urls", () => {
+    const timeline = buildPageStatusTimeline([
+      {
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        statusCode: 404,
+        finalUrl: "https://example.com/404",
+        errorMessage: null,
+      },
+    ]);
+
+    expect(timeline).toHaveLength(1);
+    expect(timeline[0]).not.toHaveProperty("finalUrl");
+    expect(timeline[0]).toMatchObject({
+      totalChecks: 1,
+      visibleChanges: 1,
+      hiddenLabel: null,
+    });
   });
 });
