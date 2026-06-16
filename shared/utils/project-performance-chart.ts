@@ -353,6 +353,15 @@ function chartDateFromIso(value: string) {
   return new Date(`${value}T00:00:00.000Z`);
 }
 
+function todayIsoDate() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 function isoDateFromChartDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }
@@ -568,42 +577,11 @@ export function resolvePerformanceAnnotationDateBounds(
 ) {
   const trendDates = options.trend
     .map((point) => point.date)
-    .filter(validChartDate)
-    .map((date) => ({
-      iso: date,
-      value: chartDateFromIso(date),
-    }));
-
-  if (trendDates.length === 0) {
-    return {
-      min: "",
-      max: "",
-    };
-  }
-
-  const rangeStart = options.dateRange?.start
-    ? chartDateFromIso(options.dateRange.start)
-    : null;
-  const rangeEnd = options.dateRange?.end
-    ? chartDateFromIso(options.dateRange.end)
-    : null;
-  const boundedTrendDates =
-    rangeStart && rangeEnd && rangeEnd >= rangeStart
-      ? trendDates.filter(
-          (date) => date.value >= rangeStart && date.value <= rangeEnd,
-        )
-      : trendDates;
-
-  if (boundedTrendDates.length === 0) {
-    return {
-      min: "",
-      max: "",
-    };
-  }
+    .filter(validChartDate);
 
   return {
-    min: boundedTrendDates[0]!.iso,
-    max: boundedTrendDates[boundedTrendDates.length - 1]!.iso,
+    min: trendDates[0] ?? "",
+    max: todayIsoDate(),
   };
 }
 
