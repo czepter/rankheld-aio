@@ -242,6 +242,7 @@ const targetPageDialogOpen = ref(false);
 const targetPageSearch = ref("");
 const targetPageSaving = ref(false);
 const targetPageError = ref<string | null>(null);
+const targetPageRowActionPending = ref<string | null>(null);
 
 const filteredTargetPages = computed(() => {
   const searchTerm = targetPageSearch.value.trim().toLowerCase();
@@ -289,9 +290,40 @@ async function saveTargetPage(pageId: string) {
     await refreshQueryDetail();
     targetPageDialogOpen.value = false;
   } catch {
-    targetPageError.value = "Zielseite konnte nicht gespeichert werden.";
+    targetPageError.value = "Zielseite konnte nicht aktualisiert werden.";
   } finally {
     targetPageSaving.value = false;
+  }
+}
+
+async function removeTargetPage() {
+  targetPageRowActionPending.value = "__remove__";
+  targetPageError.value = null;
+
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(keywordQueryId)}/target-page`,
+      {
+        method: "DELETE",
+      },
+    );
+    await refreshNuxtData(queryListDataKey.value);
+    await refreshQueryDetail();
+  } catch {
+    targetPageError.value = "Zielseite konnte nicht aktualisiert werden.";
+  } finally {
+    targetPageRowActionPending.value = null;
+  }
+}
+
+async function setTargetPageFromRankingRow(pageRow: PageRow) {
+  targetPageRowActionPending.value = pageRow.id;
+  targetPageError.value = null;
+
+  try {
+    await saveTargetPage(pageRow.id);
+  } finally {
+    targetPageRowActionPending.value = null;
   }
 }
 
@@ -509,17 +541,7 @@ const queryCoverageMetricCards = computed(() => [
   },
 ]);
 
-const rankedPageRows = computed(() =>
-  rankedPages.value.map((pageRow) => ({
-    page: displayUrl(pageRow.url),
-    clicks: formatInt(pageRow.clicks),
-    impressions: formatInt(pageRow.impressions),
-    ctr: formatPct(pageRow.ctr),
-    position: formatOptionalPosition(pageRow.position),
-    status: isTargetRankingRow(pageRow) ? "Aktiv · Zielseite" : "Aktiv",
-    to: pagePath(pageRow),
-  })),
-);
+const rankedPageRows = computed(() => rankedPages.value);
 
 const historicalPageRows = computed(() =>
   historicalPages.value.map((pageRow) => ({
@@ -532,15 +554,6 @@ const historicalPageRows = computed(() =>
     to: pagePath(pageRow),
   })),
 );
-
-const pageColumns = [
-  { key: "page", label: "Seite" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressions", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Pos.", align: "right" as const },
-  { key: "status", label: "Status", align: "left" as const },
-];
 
 const historicalColumns = [
   { key: "page", label: "Seite" },
@@ -725,12 +738,117 @@ function formatOptionalDate(value: string | null) {
                 </div>
               </div>
               <div class="overflow-x-auto">
-                <AppPrototypeDataTable
-                  :columns="pageColumns"
-                  :rows="rankedPageRows"
-                  :row-to="rowDestination"
-                  empty-text="Keine query-spezifischen Seitendaten verfügbar."
-                />
+                <table class="w-full text-sm">
+                  <thead>
+                    <tr
+                      class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+                    >
+                      <th class="px-4 py-2 text-left font-medium">Seite</th>
+                      <th class="px-4 py-2 text-right font-medium">Klicks</th>
+                      <th class="px-4 py-2 text-right font-medium">
+                        Impressions
+                      </th>
+                      <th class="px-4 py-2 text-right font-medium">CTR</th>
+                      <th class="px-4 py-2 text-right font-medium">Pos.</th>
+                      <th class="w-10 px-2 py-2">
+                        <span class="sr-only">Aktionen</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="pageRow in rankedPageRows"
+                      :key="`${pageRow.url}:${pageRow.position}`"
+                      class="border-b border-border last:border-0 hover:bg-secondary/40"
+                    >
+                      <td class="px-4 py-2 text-[13px]">
+                        <NuxtLink
+                          :to="pagePath(pageRow)"
+                          class="inline-flex max-w-[360px] items-center gap-2 text-primary/90 hover:underline"
+                        >
+                          <span class="truncate">
+                            {{ displayUrl(pageRow.url) }}
+                          </span>
+                          <span
+                            v-if="isTargetRankingRow(pageRow)"
+                            class="shrink-0 rounded-sm border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+                            >Zielseite</span>
+                        </NuxtLink>
+                      </td>
+                      <td
+                        class="whitespace-nowrap px-4 py-2 text-right text-[13px]"
+                      >
+                        {{ formatInt(pageRow.clicks) }}
+                      </td>
+                      <td
+                        class="whitespace-nowrap px-4 py-2 text-right text-[13px]"
+                      >
+                        {{ formatInt(pageRow.impressions) }}
+                      </td>
+                      <td
+                        class="whitespace-nowrap px-4 py-2 text-right text-[13px]"
+                      >
+                        {{ formatPct(pageRow.ctr) }}
+                      </td>
+                      <td
+                        class="whitespace-nowrap px-4 py-2 text-right text-[13px]"
+                      >
+                        {{ formatOptionalPosition(pageRow.position) }}
+                      </td>
+                      <td class="px-2 py-2 text-right">
+                        <DropdownMenu v-if="canEditTargetPage">
+                          <DropdownMenuTrigger as-child>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              class="size-8"
+                              :aria-label="`Zielseiten-Aktionen für ${displayUrl(pageRow.url)}`"
+                            >
+                              <Icon
+                                name="lucide:ellipsis"
+                                class="size-4"
+                                aria-hidden="true"
+                              />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" class="min-w-44">
+                            <DropdownMenuItem
+                              v-if="isTargetRankingRow(pageRow)"
+                              :disabled="
+                                targetPageRowActionPending === '__remove__'
+                              "
+                              class="text-danger focus:text-danger"
+                              @click="removeTargetPage"
+                            >
+                              Zielseite entfernen
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              v-else
+                              :disabled="
+                                targetPageRowActionPending === pageRow.id
+                              "
+                              @click="setTargetPageFromRankingRow(pageRow)"
+                            >
+                              Als Zielseite setzen
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                    <tr
+                      v-if="rankedPageRows.length === 0"
+                      class="border-b border-border last:border-0"
+                    >
+                      <td
+                        colspan="6"
+                        class="px-4 py-6 text-center text-sm text-muted-foreground"
+                      >
+                        Keine query-spezifischen Seitendaten verfügbar.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
