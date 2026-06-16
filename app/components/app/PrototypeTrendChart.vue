@@ -718,8 +718,7 @@ async function loadAnnotations() {
 function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
   const targetDate = targetPoint
     ? resolvePerformanceAnnotationDate(targetPoint, chartTrend.value)
-    : annotationDateMax.value ||
-      resolvePerformanceAnnotationDate(null, sourceTrend.value);
+    : annotationDateMax.value;
   if (!targetDate) return;
 
   annotationDate.value = targetDate;
