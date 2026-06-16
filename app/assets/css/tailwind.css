@@ -44,6 +44,52 @@
 
 :root {
   --radius: 0.5rem;
+  color-scheme: light;
+  /* core */
+  --background: #f8f8f3;
+  --foreground: #171714;
+  /* card / surface */
+  --card: #ffffff;
+  --card-foreground: #171714;
+  /* popover */
+  --popover: #ffffff;
+  --popover-foreground: #171714;
+  /* primary = accent yellow */
+  --primary: #c6cc00;
+  --primary-foreground: #151515;
+  /* secondary = surface-2 */
+  --secondary: #eeeee6;
+  --secondary-foreground: #171714;
+  /* muted */
+  --muted: #eeeee6;
+  --muted-foreground: #66665f;
+  /* accent highlight for shadcn components */
+  --accent: #eef255;
+  --accent-foreground: #151515;
+  /* destructive */
+  --destructive: #dc2626;
+  /* borders & inputs */
+  --border: rgb(23 23 20 / 0.14);
+  --input: rgb(23 23 20 / 0.22);
+  --ring: #a8ad00;
+  /* semantic */
+  --success: #15803d;
+  --success-foreground: #f0fdf4;
+  --warning: #b45309;
+  --warning-foreground: #fffbeb;
+  /* sidebar */
+  --sidebar: #f8f8f3;
+  --sidebar-foreground: #171714;
+  --sidebar-primary: #c6cc00;
+  --sidebar-primary-foreground: #151515;
+  --sidebar-accent: rgb(198 204 0 / 0.12);
+  --sidebar-accent-foreground: #5f6400;
+  --sidebar-border: rgb(23 23 20 / 0.14);
+  --sidebar-ring: #a8ad00;
+}
+
+.dark {
+  color-scheme: dark;
   /* core */
   --background: #000000;
   --foreground: #ffffff;
