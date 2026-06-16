@@ -519,21 +519,12 @@ describe("project performance chart hover tooltip", () => {
     ).toBe("");
   });
 
-  it("bounds annotation dates to visible trend dates within the selected range", async () => {
+  it("bounds annotation dates from first source data day through today", async () => {
     const chartUtils = await import(modulePath);
-
-    expect(
-      chartUtils.resolvePerformanceAnnotationDateBounds({
-        dateRange: { start: "2026-06-01", end: "2026-06-15" },
-        trend: [
-          { date: "2026-06-01", clicks: 2 },
-          { date: "2026-06-13", clicks: 3 },
-        ],
-      }),
-    ).toEqual({
-      min: "2026-06-01",
-      max: "2026-06-13",
-    });
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(
+      today.getMonth() + 1,
+    ).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
     expect(
       chartUtils.resolvePerformanceAnnotationDateBounds({
@@ -542,12 +533,21 @@ describe("project performance chart hover tooltip", () => {
           { date: "2026-06-01", clicks: 2 },
           { date: "2026-06-05", clicks: 3 },
           { date: "2026-06-09", clicks: 4 },
-          { date: "2026-06-13", clicks: 5 },
         ],
       }),
     ).toEqual({
-      min: "2026-06-05",
-      max: "2026-06-09",
+      min: "2026-06-01",
+      max: todayIso,
+    });
+
+    expect(
+      chartUtils.resolvePerformanceAnnotationDateBounds({
+        dateRange: undefined,
+        trend: [],
+      }),
+    ).toEqual({
+      min: "",
+      max: todayIso,
     });
   });
 
