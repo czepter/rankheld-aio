@@ -592,6 +592,11 @@ const trendDateRangeLabel = computed(() => {
   );
 });
 
+const performanceDateRange = computed(() => ({
+  start: performanceFilters.value.startDate,
+  end: performanceFilters.value.endDate,
+}));
+
 function formatOptionalDate(value: string | null) {
   if (!value) return "Nicht verfügbar";
 
@@ -672,6 +677,7 @@ function formatOptionalDate(value: string | null) {
             <AppPrototypeTrendChart
               v-if="queryPerformanceTrend.length > 0"
               :trend="queryPerformanceTrend"
+              :date-range="performanceDateRange"
               :date-range-label="trendDateRangeLabel"
               :selected-metrics="selectedQueryDetailMetrics"
               :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"

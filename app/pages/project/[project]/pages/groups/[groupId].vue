@@ -308,6 +308,11 @@ const trendDateRangeLabel = computed(() => {
   );
 });
 
+const performanceDateRange = computed(() => ({
+  start: performanceFilters.value.startDate,
+  end: performanceFilters.value.endDate,
+}));
+
 type RuleTextExpression = {
   text: string;
   operator: PageGroupRuleTreeOperator | null;
@@ -593,6 +598,7 @@ function resolveGroupErrorMessage(error: unknown): string {
               v-if="detail.trend.length > 0"
               :trend="chartTrend"
               :selected-metrics="selectedMetrics"
+              :date-range="performanceDateRange"
               :date-range-label="trendDateRangeLabel"
               :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
               :annotation-context="{

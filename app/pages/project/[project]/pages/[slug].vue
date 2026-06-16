@@ -550,6 +550,11 @@ const trendDateRangeLabel = computed(() => {
   );
 });
 
+const performanceDateRange = computed(() => ({
+  start: performanceFilters.value.startDate,
+  end: performanceFilters.value.endDate,
+}));
+
 const pageStatus = computed(() => pageDetail.value.page);
 
 const statusLabel = (statusCode: number | null | undefined) =>
@@ -740,6 +745,7 @@ const redirectTargets = computed(() => {
             <AppPrototypeTrendChart
               v-if="pageDetail.trend.length > 0"
               :trend="pageDetail.trend"
+              :date-range="performanceDateRange"
               :date-range-label="trendDateRangeLabel"
               :selected-metrics="selectedPageDetailMetrics"
               :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
