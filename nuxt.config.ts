@@ -26,7 +26,12 @@ export default defineNuxtConfig({
     head: {
       link: [
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-        { rel: "icon", type: "image/x-icon", href: "/favicon.ico", sizes: "48x48" },
+        {
+          rel: "icon",
+          type: "image/x-icon",
+          href: "/favicon.ico",
+          sizes: "48x48",
+        },
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       ],
     },
@@ -99,10 +104,24 @@ export default defineNuxtConfig({
     },
   },
   typescript: {
-    typeCheck: true,
+    typeCheck: process.env.NUXT_DEV_TYPECHECK === "1",
   },
   imports: {
     dirs: ["types"],
+  },
+  vite: {
+    optimizeDeps: {
+      include: [
+        "@vee-validate/zod",
+        "better-auth/client/plugins",
+        "better-auth/vue",
+        "class-variance-authority",
+        "clsx",
+        "reka-ui",
+        "tailwind-merge",
+        "zod",
+      ],
+    },
   },
   devtools: {
     enabled: true,

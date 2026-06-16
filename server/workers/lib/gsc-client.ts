@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { OAuth2Client } from "google-auth-library";
 import pLimit from "p-limit";
 import type { Redis } from "ioredis";
 import type { GscQueryRow } from "~/shared/types/gsc";
@@ -17,7 +17,7 @@ export class GscClientError extends Error {
 }
 
 export class GscClient {
-  private oauth2Client: InstanceType<typeof google.auth.OAuth2>;
+  private oauth2Client: OAuth2Client;
   private limiter: ReturnType<typeof pLimit>;
 
   constructor(
@@ -26,7 +26,7 @@ export class GscClient {
     private readonly redis: Redis,
     private readonly userEmail: string,
   ) {
-    this.oauth2Client = new google.auth.OAuth2(
+    this.oauth2Client = new OAuth2Client(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
       `${process.env.BETTER_AUTH_URL ?? "http://localhost:9999"}/api/gsc/oauth-callback`,
@@ -106,11 +106,6 @@ export class GscClient {
     }
 
     try {
-      const webmasters = google.webmasters({
-        version: "v3",
-        auth: this.oauth2Client,
-      });
-
       // Map level to dimensions
       const dimensionMap = {
         daily: ["date"],
@@ -122,9 +117,12 @@ export class GscClient {
         daily_page_country: ["date", "page", "country"],
       };
 
-      const response = await webmasters.searchanalytics.query({
-        siteUrl: propertyUrl,
-        requestBody: {
+      const response = await this.oauth2Client.request<{
+        rows?: GscQueryRow[];
+      }>({
+        method: "POST",
+        url: `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(propertyUrl)}/searchAnalytics/query`,
+        data: {
           startDate,
           endDate,
           dimensions: dimensionMap[level],
@@ -141,20 +139,25 @@ export class GscClient {
 
       return (response.data.rows || []) as GscQueryRow[];
     } catch (error) {
-      const err = error as { code?: number; message?: string };
-      if (err.code === 401) {
+      const err = error as {
+        code?: number | string;
+        message?: string;
+        response?: { status?: number };
+      };
+      const status = err.response?.status ?? Number(err.code);
+      if (status === 401) {
         throw new GscClientError(
           "Unauthorized: token may have expired",
           "AUTH_ERROR",
         );
       }
-      if (err.code === 403) {
+      if (status === 403) {
         throw new GscClientError(
           "Forbidden: quota exceeded or property not accessible",
           "QUOTA_ERROR",
         );
       }
-      if (err.code === 404) {
+      if (status === 404) {
         throw new GscClientError("Property not found", "PROPERTY_NOT_FOUND");
       }
       throw new GscClientError(err.message || "Unknown error", "QUERY_ERROR");
