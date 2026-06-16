@@ -214,6 +214,64 @@ describe("setKeywordQueryTargetPageForUser", () => {
     expect(mocks.db.select).toHaveBeenCalledTimes(5);
   });
 
+  it("clears an existing target page and returns unset status", async () => {
+    setSelectResults([
+      [{ id: 1 }],
+      [{ ...keywordRow, targetPageId: 42, targetPageUrl: null }],
+    ]);
+    const updateBuilder = setUpdateResult([
+      { ...keywordRow, targetPageId: null, targetPageUrl: null },
+    ]);
+
+    const result = await targetPageUtils.clearKeywordQueryTargetPageForUser({
+      userId: "user_1",
+      projectCuid: "project_cuid",
+      keywordQueryCuidOrText: "keyword_cuid",
+    });
+
+    expect(updateBuilder.set).toHaveBeenCalledWith({
+      targetPageId: null,
+      targetPageUrl: null,
+      updatedAt: expect.any(Date),
+    });
+    expect(result).toEqual({
+      keywordQuery: {
+        id: "keyword_cuid",
+        firstSeenDate: "2026-01-01",
+        lastSeenDate: "2026-01-31",
+        targetPage: null,
+      },
+      targetPage: null,
+      targetStatus: "unset",
+    });
+  });
+
+  it("rejects synthetic unassigned keyword clearing with statusCode 400", async () => {
+    setSelectResults([
+      [{ id: 1 }],
+      [
+        {
+          ...keywordRow,
+          query: "Nicht zugeordnet",
+          normalizedQuery: UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+        },
+      ],
+    ]);
+    setUpdateResult([]);
+
+    await expect(
+      targetPageUtils.clearKeywordQueryTargetPageForUser({
+        userId: "user_1",
+        projectCuid: "project_cuid",
+        keywordQueryCuidOrText: "keyword_cuid",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      statusMessage: "Synthetic unassigned keywords cannot have target pages",
+    });
+    expect(mocks.db.update).not.toHaveBeenCalled();
+  });
+
   it("uses targeted keyword-query lookups instead of loading every project query", () => {
     const source = readRepoFile("server/utils/project-keyword-target-pages.ts");
 
