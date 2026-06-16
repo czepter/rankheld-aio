@@ -63,7 +63,7 @@
   /* muted */
   --muted: #eeeee6;
   --muted-foreground: #66665f;
-  /* accent (same as primary for shadcn components) */
+  /* accent highlight for shadcn components */
   --accent: #eef255;
   --accent-foreground: #151515;
   /* destructive */
