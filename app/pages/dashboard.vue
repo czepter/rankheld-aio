@@ -48,16 +48,21 @@ const formatProjectMetric = (
 ) => (project.status === "pending" ? "—" : formatInt(project[key]));
 
 const projectRows = computed(() =>
-  filteredProjects.value.map((project) => ({
-    domain: project.domain,
-    type: project.propertyType ?? "Domain",
-    status: projectStatus(project).label,
-    clicks: formatProjectMetric(project, "clicks"),
-    impressions: formatProjectMetric(project, "impressions"),
-    crawled: formatVerifiedAt(project.verifiedAt),
-    action: project.actionLabel ?? "Öffnen",
-    to: localePath(`/project/${project.id}`),
-  })),
+  filteredProjects.value.map((project) => {
+    const statusDetails = projectStatus(project);
+
+    return {
+      domain: project.domain,
+      type: project.propertyType ?? "Domain",
+      status: statusDetails.label,
+      statusClass: statusDetails.class,
+      clicks: formatProjectMetric(project, "clicks"),
+      impressions: formatProjectMetric(project, "impressions"),
+      crawled: formatVerifiedAt(project.verifiedAt),
+      action: project.actionLabel ?? "Öffnen",
+      to: localePath(`/project/${project.id}`),
+    };
+  }),
 );
 
 const projectColumns = [
@@ -77,11 +82,19 @@ const projectColumns = [
 const rowDestination = (row: Record<string, string | number>) =>
   typeof row.to === "string" ? row.to : undefined;
 
+const projectCellContentClass = (
+  row: Record<string, string | number>,
+  key: string,
+) =>
+  key === "status" && typeof row["statusClass"] === "string"
+    ? `inline-flex rounded-sm border px-2 py-1 text-xs font-medium ${row["statusClass"]}`
+    : undefined;
+
 const projectStatus = (project: (typeof projects.value)[number]) =>
   project.status === "pending"
     ? {
         label: "Ausstehend",
-        class: "border-yellow-500/30 bg-yellow-500/10 text-yellow-300",
+        class: "border-warning/30 bg-warning/10 text-warning",
       }
     : {
         label: "Verifiziert",
@@ -169,6 +182,9 @@ const createProject = async () => {
         <AppPrototypeDataTable
           :columns="projectColumns"
           :rows="projectRows"
+          :cell-content-class="
+            (row, column) => projectCellContentClass(row, column.key)
+          "
           :row-to="rowDestination"
         />
       </div>

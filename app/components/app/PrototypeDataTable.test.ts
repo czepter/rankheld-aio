@@ -13,4 +13,16 @@ describe("PrototypeDataTable value columns", () => {
     );
     expect(component).toContain('right: "whitespace-nowrap"');
   });
+
+  it("supports styling rendered cell content", () => {
+    const component = readFileSync(
+      "app/components/app/PrototypeDataTable.vue",
+      "utf8",
+    );
+
+    expect(component).toContain("cellContentClass?:");
+    expect(component).toContain(
+      '<span :class="props.cellContentClass?.(row, column)">',
+    );
+  });
 });

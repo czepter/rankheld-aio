@@ -50,6 +50,7 @@ type AnnotationFilter = {
 
 type AnnotationListResponse = {
   annotations: unknown;
+  dataStartDate?: unknown;
 };
 
 type AnnotationCreateResponse = {
@@ -109,6 +110,7 @@ const chartWidth = computed(() =>
 );
 const hoverIndex = ref<number | null>(null);
 const annotations = ref<PerformanceChartAnnotation[]>([]);
+const annotationDataStartDate = ref("");
 const annotationsPending = ref(false);
 const annotationDialogOpen = ref(false);
 const annotationDatePickerOpen = ref(false);
@@ -504,10 +506,12 @@ function handleAnnotationMarkerKeydown(
 const annotationDateBounds = computed(() =>
   resolvePerformanceAnnotationDateBounds({
     dateRange: props.dateRange,
-    trend: chartTrend.value,
+    trend: sourceTrend.value,
   }),
 );
-const annotationDateMin = computed(() => annotationDateBounds.value.min);
+const annotationDateMin = computed(
+  () => annotationDataStartDate.value || annotationDateBounds.value.min,
+);
 const annotationDateMax = computed(() => annotationDateBounds.value.max);
 
 function dateValueFromIso(value: string) {
@@ -688,6 +692,7 @@ async function loadAnnotations() {
 
   if (!import.meta.client || !path) {
     annotations.value = [];
+    annotationDataStartDate.value = "";
     return;
   }
 
@@ -697,19 +702,23 @@ async function loadAnnotations() {
     annotations.value = normalizePerformanceChartAnnotations(
       response.annotations,
     );
+    annotationDataStartDate.value =
+      typeof response.dataStartDate === "string"
+        ? response.dataStartDate.trim()
+        : "";
   } catch (error) {
     console.error("Failed to load chart annotations", error);
     annotations.value = [];
+    annotationDataStartDate.value = "";
   } finally {
     annotationsPending.value = false;
   }
 }
 
 function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
-  const targetDate = resolvePerformanceAnnotationDate(
-    targetPoint,
-    chartTrend.value,
-  );
+  const targetDate = targetPoint
+    ? resolvePerformanceAnnotationDate(targetPoint, chartTrend.value)
+    : annotationDateMax.value;
   if (!targetDate) return;
 
   annotationDate.value = targetDate;

@@ -19,6 +19,7 @@ const props = withDefaults(
     rows: DataRow[];
     emptyText?: string;
     rowTo?: (row: DataRow) => RouteLocationRaw | undefined;
+    cellContentClass?: (row: DataRow, column: Column) => string | undefined;
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",
@@ -211,7 +212,9 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
           ]"
         >
-          {{ row[column.key] }}
+          <span :class="props.cellContentClass?.(row, column)">
+            {{ row[column.key] }}
+          </span>
         </td>
       </tr>
       <tr v-if="rows.length === 0" class="border-b border-border last:border-0">
