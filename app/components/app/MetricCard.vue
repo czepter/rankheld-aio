@@ -39,7 +39,7 @@ const changeTone = (
 const displayChange = (change: string | number) =>
   typeof change === "number" && change >= 0 ? `+${change}` : change;
 
-const accentColor = computed(() => props.accentColor ?? "hsl(var(--primary))");
+const accentColor = computed(() => props.accentColor ?? "var(--primary)");
 
 const cardClass = computed(() => [
   "flex flex-col gap-2 bg-card px-4 py-3 text-left transition-all",
@@ -84,7 +84,11 @@ const onToggle = () => {
         :style="checkboxStyle"
         aria-hidden="true"
       >
-        <Icon v-if="selected" name="lucide:check" class="size-3 text-white" />
+        <Icon
+          v-if="selected"
+          name="lucide:check"
+          class="size-3 text-primary-foreground"
+        />
       </span>
       <p
         class="text-[11px] font-semibold uppercase text-muted-foreground opacity-70"
