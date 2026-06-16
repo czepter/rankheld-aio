@@ -1,10 +1,12 @@
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
   performanceAnnotationKeywords,
+  gscDaily,
   performanceAnnotationPages,
   performanceAnnotations,
+  projectGscProperties,
   projects,
 } from "#server/db/schema.postgres";
 import { auth } from "#server/utils/auth";
@@ -90,8 +92,17 @@ export default defineEventHandler(async (event) => {
     keyword: keyword || undefined,
     page: page || undefined,
   });
+  const [coverage] = await annotationDb
+    .select({ dataStartDate: sql<string | null>`MIN(${gscDaily.date})` })
+    .from(gscDaily)
+    .innerJoin(
+      projectGscProperties,
+      eq(gscDaily.projectGscPropertyId, projectGscProperties.id),
+    )
+    .where(eq(projectGscProperties.projectId, project.id));
+  const dataStartDate = coverage?.dataStartDate ?? null;
 
-  if (linkedIds?.length === 0) return { annotations: [] };
+  if (linkedIds?.length === 0) return { annotations: [], dataStartDate };
 
   const conditions = [eq(performanceAnnotations.projectId, project.id)];
   if (startDate) conditions.push(gte(performanceAnnotations.date, startDate));
@@ -154,6 +165,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
+    dataStartDate,
     annotations: normalizePerformanceChartAnnotations(
       annotationRows.map((row) => ({
         id: row.cuid,
