@@ -81,7 +81,7 @@ const projectStatus = (project: (typeof projects.value)[number]) =>
   project.status === "pending"
     ? {
         label: "Ausstehend",
-        class: "border-yellow-500/30 bg-yellow-500/10 text-yellow-300",
+        class: "border-warning/30 bg-warning/10 text-warning",
       }
     : {
         label: "Verifiziert",
