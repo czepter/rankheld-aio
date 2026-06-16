@@ -1,12 +1,18 @@
 import { and, eq } from "drizzle-orm";
 import { getQuery, getRouterParams } from "h3";
-import { google } from "googleapis";
 
 import { db } from "#server/db";
 import { gscConnections, projects } from "#server/db/schema.postgres";
 import { auth } from "#server/utils/auth";
 import { decryptToken, getOAuthClient } from "#server/utils/gsc-oauth";
 import { findMatchingGscSite, gscPropertyType } from "#server/utils/gsc-sync";
+
+interface GscSitesListResponse {
+  siteEntry?: Array<{
+    siteUrl?: string;
+    permissionLevel?: string;
+  }>;
+}
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -31,14 +37,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: "GSC connection not found" });
   }
 
-  const oauthClient = getOAuthClient();
+  const oauthClient = await getOAuthClient();
   oauthClient.setCredentials({
     access_token: await decryptToken(connection.accessTokenEncrypted),
     refresh_token: await decryptToken(connection.refreshTokenEncrypted),
   });
 
-  const webmasters = google.webmasters({ version: "v3", auth: oauthClient });
-  const response = await webmasters.sites.list();
+  const response = await oauthClient.request<GscSitesListResponse>({
+    url: "https://www.googleapis.com/webmasters/v3/sites",
+  });
 
   const sites = (response.data.siteEntry ?? [])
     .filter((site) => site.siteUrl)

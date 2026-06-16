@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 
 import { db, schema } from "../db";
 import { sendEmail } from "../emails/send";
+import { buildTrustedOrigins } from "./auth-origins";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 
@@ -19,18 +20,12 @@ const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 // serves the app on the bare host (no :3000), but BETTER_AUTH_URL may carry
 // the internal port. List every public origin so the port mismatch between
 // baseURL and the browser Origin header does not trip "Invalid origin".
-const trustedOrigins = Array.from(
-  new Set(
-    [
-      baseURL,
-      process.env.SERVICE_URL_APP,
-      process.env.SERVICE_FQDN_APP && `https://${process.env.SERVICE_FQDN_APP}`,
-      ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? []),
-    ]
-      .map((origin) => origin?.trim())
-      .filter((origin): origin is string => !!origin),
-  ),
-);
+const trustedOrigins = buildTrustedOrigins({
+  baseURL,
+  serviceURL: process.env.SERVICE_URL_APP,
+  serviceFQDN: process.env.SERVICE_FQDN_APP,
+  extraOrigins: process.env.BETTER_AUTH_TRUSTED_ORIGINS,
+});
 const requireEmailVerification =
   process.env.AUTH_REQUIRE_EMAIL_VERIFICATION === "true" ||
   (process.env.NODE_ENV === "production" &&

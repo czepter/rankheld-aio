@@ -8,6 +8,7 @@ import {
 import {
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 } from "~~/shared/utils/project-performance-chart";
 
 describe("user properties", () => {
@@ -18,6 +19,9 @@ describe("user properties", () => {
     expect(
       parseUserPropertyKey(PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY),
     ).toBe(PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY);
+    expect(
+      parseUserPropertyKey(PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY),
+    ).toBe(PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY);
     expect(parseUserPropertyKey("unknown")).toBeNull();
   });
 
@@ -39,5 +43,16 @@ describe("user properties", () => {
         PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
       ),
     ).toEqual(["clicks", "impressions"]);
+    expect(
+      defaultUserPropertyValue(
+        PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+      ),
+    ).toEqual(["clicks", "impressions"]);
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+        ["position", "impressions", "position"],
+      ),
+    ).toEqual(["impressions", "position"]);
   });
 });

@@ -84,17 +84,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
               class="relative flex size-9 items-center justify-center p-0 text-center text-sm"
             >
               <CalendarCellTrigger
-                v-slot="{ dayValue, disabled, selected, today, outsideView }"
+                v-slot="{ dayValue }"
                 :day="weekDate"
                 :month="month.value"
-                class="inline-flex size-8 items-center justify-center rounded-sm text-sm transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[today]:border data-[today]:border-primary/60 data-[outside-view]:text-muted-foreground/45 disabled:pointer-events-none disabled:opacity-50"
-                :class="{
-                  'pointer-events-none opacity-40': disabled,
-                  'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground':
-                    selected,
-                  'border border-primary/60': today && !selected,
-                  'text-muted-foreground/45': outsideView,
-                }"
+                class="inline-flex size-8 items-center justify-center rounded-sm text-sm transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[outside-view]:text-muted-foreground/45 data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:hover:bg-primary data-[selected]:hover:text-primary-foreground data-[today]:border data-[today]:border-primary/60"
               >
                 {{ dayValue }}
               </CalendarCellTrigger>
