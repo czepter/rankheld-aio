@@ -4,6 +4,7 @@ import {
   canStartSync,
   shouldShowConnectAction,
   shouldShowDisconnectedPropertyState,
+  shouldShowReconnectAction,
 } from "~/utils/project-syncs-state";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Syncs" });
@@ -168,6 +169,9 @@ const connectedProperty = computed(() => data.value.property);
 const hasConnectedProperty = computed(() => connectedProperty.value !== null);
 const showConnectAction = computed(() =>
   shouldShowConnectAction(pending.value, connectedProperty.value),
+);
+const showReconnectAction = computed(() =>
+  shouldShowReconnectAction(pending.value, connectedProperty.value),
 );
 const canRunSync = computed(() =>
   canStartSync(pending.value, connectedProperty.value),
@@ -343,13 +347,21 @@ const disconnectGsc = async () => {
             GSC verbinden
           </a>
           <Button
-            v-else-if="hasConnectedProperty"
+            v-if="hasConnectedProperty"
             variant="outline"
             @click="disconnectDialogOpen = true"
           >
             <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
             Verbindung löschen
           </Button>
+          <a
+            v-if="showReconnectAction"
+            :href="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-syncs`"
+            class="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground"
+          >
+            <Icon name="lucide:key-round" class="size-4" aria-hidden="true" />
+            Verbindung aktualisieren
+          </a>
           <Button
             variant="outline"
             :loading="syncPending"

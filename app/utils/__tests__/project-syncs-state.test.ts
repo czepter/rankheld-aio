@@ -4,6 +4,7 @@ import {
   canStartSync,
   shouldShowConnectAction,
   shouldShowDisconnectedPropertyState,
+  shouldShowReconnectAction,
 } from "../project-syncs-state";
 
 describe("project syncs state", () => {
@@ -11,6 +12,7 @@ describe("project syncs state", () => {
     const property = null;
 
     expect(shouldShowConnectAction(true, property)).toBe(false);
+    expect(shouldShowReconnectAction(true, property)).toBe(false);
     expect(canStartSync(true, property)).toBe(false);
     expect(shouldShowDisconnectedPropertyState(true, property)).toBe(false);
   });
@@ -19,6 +21,7 @@ describe("project syncs state", () => {
     const property = null;
 
     expect(shouldShowConnectAction(false, property)).toBe(true);
+    expect(shouldShowReconnectAction(false, property)).toBe(false);
     expect(canStartSync(false, property)).toBe(false);
     expect(shouldShowDisconnectedPropertyState(false, property)).toBe(true);
   });
@@ -27,6 +30,7 @@ describe("project syncs state", () => {
     const property = { id: 1 };
 
     expect(shouldShowConnectAction(false, property)).toBe(false);
+    expect(shouldShowReconnectAction(false, property)).toBe(true);
     expect(canStartSync(false, property)).toBe(true);
     expect(shouldShowDisconnectedPropertyState(false, property)).toBe(false);
   });

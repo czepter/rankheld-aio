@@ -236,14 +236,17 @@ export async function queueProjectGscBackfillForProject(_args: {
   };
 }
 
-export async function assertProjectHasNoGscAccount(projectId: number) {
+export async function assertProjectHasNoGscAccount(
+  projectId: number,
+  options: { allowExisting?: boolean } = {},
+) {
   const connectedProperties = await db
     .select()
     .from(projectGscProperties)
     .where(eq(projectGscProperties.projectId, projectId))
     .execute();
 
-  if (connectedProperties.length > 0) {
+  if (connectedProperties.length > 0 && !options.allowExisting) {
     throw createHttpError(
       409,
       "Google Search Console account already connected",

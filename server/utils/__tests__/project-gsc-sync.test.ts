@@ -270,6 +270,12 @@ describe("queueProjectGscBackfillForProject", () => {
     );
   });
 
+  it("allows reconnecting an existing GSC account when explicitly requested", async () => {
+    await expect(
+      assertProjectHasNoGscAccount(projectId, { allowExisting: true }),
+    ).resolves.toBeUndefined();
+  });
+
   it("disconnects the project's GSC account and removes orphaned OAuth connections", async () => {
     const result = await disconnectProjectGscAccount({
       projectCuid,
