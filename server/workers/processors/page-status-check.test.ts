@@ -1,13 +1,177 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const updateExecute = vi.fn(async () => undefined);
+  const updateWhere = vi.fn(() => ({ execute: updateExecute }));
+  const updateSet = vi.fn(() => ({ where: updateWhere }));
+  const insertExecute = vi.fn(async () => undefined);
+  const insertValues = vi.fn(() => ({ execute: insertExecute }));
+  const publishProjectEvent = vi.fn(async () => undefined);
+
+  return {
+    db: {
+      query: {
+        pages: {
+          findFirst: vi.fn(async () => ({
+            id: 191,
+            projectId: 50,
+            url: "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+            renderingMode: "dynamic",
+            project: { id: 50 },
+          })),
+        },
+        projects: {
+          findFirst: vi.fn(),
+        },
+      },
+      update: vi.fn(() => ({ set: updateSet })),
+      insert: vi.fn(() => ({ values: insertValues })),
+    },
+    insertValues,
+    publishProjectEvent,
+    updateSet,
+  };
+});
+
+vi.mock("#server/db", () => ({
+  db: mocks.db,
+}));
+
+vi.mock("#server/db/schema", () => ({
+  pages: {
+    id: "pages.id",
+  },
+  projects: {
+    id: "projects.id",
+  },
+}));
+
+vi.mock("#server/db/schema.postgres", () => ({
+  pageStateEvents: {},
+}));
+
+vi.mock("#server/utils/events", async (importActual) => {
+  const actual =
+    await importActual<typeof import("#server/utils/events")>();
+
+  return {
+    ...actual,
+    publishProjectEvent: mocks.publishProjectEvent,
+  };
+});
+
+vi.mock("../lib/url-validator", () => ({
+  UrlValidationError: class UrlValidationError extends Error {},
+  validateUrl: vi.fn(async () => undefined),
+}));
+
+vi.mock("drizzle-orm", () => ({
+  eq: vi.fn((left: unknown, value: unknown) => ({
+    operator: "eq",
+    left,
+    value,
+  })),
+}));
+
 import {
   extractCanonicalHref,
   extractMetaRobotsContent,
   extractTitle,
   isBlockedByRobotsTxt,
+  processPageStatusCheck,
 } from "./page-status-check";
-// import { processPageStatusCheck } from "./page-status-check";
 
 describe("processPageStatusCheck", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.BROWSERLESS_URL = "http://browserless:3000/";
+    process.env.BROWSERLESS_TOKEN = "local-token";
+    delete process.env.BROWSERLESS_API_KEY;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+
+        if (url === "https://50mm-freunde.de/robots.txt") {
+          return new Response(
+            `
+              User-agent: *
+              Disallow: /admin/
+              Allow: /
+            `,
+            {
+              status: 200,
+              headers: { "content-type": "text/plain" },
+            },
+          );
+        }
+
+        if (
+          url ===
+          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/"
+        ) {
+          return new Response(
+            `
+              <html>
+                <head>
+                  <title>Spontane Sommerhochzeit</title>
+                  <link rel="canonical" href="/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/" />
+                  <meta name="robots" content="index, follow" />
+                </head>
+                <body>Wedding story</body>
+              </html>
+            `,
+            {
+              status: 200,
+              headers: { "content-type": "text/html; charset=utf-8" },
+            },
+          );
+        }
+
+        throw new Error("Browserless connection failed");
+      }),
+    );
+  });
+
+  it("stores direct crawl signals for a dynamic page when Browserless fails", async () => {
+    await expect(
+      processPageStatusCheck({ data: { pageId: 191 } }),
+    ).resolves.toEqual({ success: true });
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 200,
+        canonicalUrl:
+          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+        metaRobots: "index, follow",
+        title: "Spontane Sommerhochzeit",
+        robotsBlocked: false,
+      }),
+    );
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 200,
+        finalUrl:
+          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+        canonicalUrl:
+          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+        metaRobots: "index, follow",
+        robotsBlocked: false,
+      }),
+    );
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({
+        type: "page-status-check-complete",
+        metadata: expect.objectContaining({
+          status_code: 200,
+          rendering_mode: "dynamic",
+        }),
+      }),
+    );
+  });
+
   it.skip("should check page status code and final URL", async () => {
     // TODO: Implement test
     expect(true).toBe(true);

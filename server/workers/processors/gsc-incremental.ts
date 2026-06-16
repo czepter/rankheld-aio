@@ -1,4 +1,5 @@
 import { db } from "#server/db";
+import { UnrecoverableError } from "bullmq";
 import {
   gscDaily,
   gscDailyQuery,
@@ -10,7 +11,11 @@ import {
   projectGscProperties,
 } from "#server/db/schema.postgres";
 import { eq, sql } from "drizzle-orm";
-import { GscClient, GscClientError } from "../lib/gsc-client";
+import {
+  GscClient,
+  GscClientError,
+  isGscReauthorizationRequiredError,
+} from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import {
   publishProjectEvent,
@@ -419,6 +424,14 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         err.code,
         err.message,
       );
+
+      if (isGscReauthorizationRequiredError(err)) {
+        const message = `${err.message} Incremental sync stopped until the connection is refreshed.`;
+        const errorEvent = createErrorEvent(message);
+        await publishProjectEvent(projectId, errorEvent);
+
+        throw new UnrecoverableError(message);
+      }
 
       const errorEvent = createErrorEvent(
         `GSC error (${err.code}): ${err.message}`,

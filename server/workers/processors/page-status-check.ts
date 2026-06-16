@@ -31,6 +31,18 @@ interface ProcessPageStatusCheckParams {
   total?: number;
 }
 
+const UNKNOWN_FETCH_ERROR_STATUS = 502;
+
+function normalizeHttpStatusCode(statusCode: number | null | undefined) {
+  return Number.isInteger(statusCode) &&
+    statusCode !== undefined &&
+    statusCode !== null &&
+    statusCode >= 200 &&
+    statusCode <= 599
+    ? statusCode
+    : UNKNOWN_FETCH_ERROR_STATUS;
+}
+
 function parseHtmlAttributes(tag: string) {
   const attributes = new Map<string, string>();
   const attributePattern =
@@ -353,7 +365,7 @@ async function fetchUrlWithRedirectTracking(
     }
 
     return {
-      statusCode: 0, // Unknown error
+      statusCode: UNKNOWN_FETCH_ERROR_STATUS,
       finalUrl: url,
       canonicalUrl: null,
       metaRobots: null,
@@ -431,7 +443,7 @@ async function fetchUrlWithBrowserless(
     };
 
     // Extract status code from performance data
-    const statusCode = data.data?.statusCode || 200;
+    const statusCode = normalizeHttpStatusCode(data.data?.statusCode ?? 200);
     const finalUrl = data.data?.finalUrl || url;
 
     return {
@@ -459,7 +471,7 @@ async function fetchUrlWithBrowserless(
     }
 
     return {
-      statusCode: 0, // Unknown error
+      statusCode: UNKNOWN_FETCH_ERROR_STATUS,
       finalUrl: url,
       canonicalUrl: null,
       metaRobots: null,
@@ -554,57 +566,48 @@ export async function processPageStatusCheck(job: {
     let title: string | null;
     let robotsBlocked: boolean | null;
 
-    // Check based on rendering mode
+    // Always collect website-facing signals without Browserless first.
+    const directResult = await fetchUrlWithRedirectTracking(page.url);
+    statusCode = directResult.statusCode;
+    finalUrl = directResult.finalUrl;
+    canonicalUrl = directResult.canonicalUrl;
+    metaRobots = directResult.metaRobots;
+    title = directResult.title;
+    robotsBlocked = directResult.robotsBlocked;
+
     if (renderingMode === "dynamic") {
       console.log(
-        `[pageStatusCheck] Using Browserless for CSR page: ${page.url}`,
+        `[pageStatusCheck] Running Browserless enhancement for CSR page: ${page.url}`,
       );
 
       if (!isBrowserlessConfigured()) {
         console.warn(
-          `[pageStatusCheck] Browserless not configured, falling back to static check`,
+          `[pageStatusCheck] Browserless not configured, keeping static fetch result`,
         );
-        const redirectChain = await fetchUrlWithRedirectTracking(page.url);
-        statusCode = redirectChain.statusCode;
-        finalUrl = redirectChain.finalUrl;
-        canonicalUrl = redirectChain.canonicalUrl;
-        metaRobots = redirectChain.metaRobots;
-        title = redirectChain.title;
-        robotsBlocked = redirectChain.robotsBlocked;
       } else {
         try {
           const browserlessResult = await fetchUrlWithBrowserless(page.url);
-          statusCode = browserlessResult.statusCode;
-          finalUrl = browserlessResult.finalUrl;
-          canonicalUrl = browserlessResult.canonicalUrl;
-          metaRobots = browserlessResult.metaRobots;
-          title = browserlessResult.title;
-          robotsBlocked = browserlessResult.robotsBlocked;
+          const browserlessStatusLooksSuccessful =
+            browserlessResult.statusCode >= 200 &&
+            browserlessResult.statusCode < 500;
+          const directCrawlSucceeded =
+            directResult.statusCode >= 200 && directResult.statusCode < 500;
+
+          if (browserlessStatusLooksSuccessful || !directCrawlSucceeded) {
+            statusCode = browserlessResult.statusCode;
+          }
+
+          finalUrl = browserlessResult.finalUrl || finalUrl;
+          canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
+          metaRobots = browserlessResult.metaRobots ?? metaRobots;
+          title = browserlessResult.title ?? title;
+          robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
         } catch {
           console.error(
-            `[pageStatusCheck] Browserless failed, falling back to static check`,
+            `[pageStatusCheck] Browserless failed, keeping static fetch result`,
           );
-          const redirectChain = await fetchUrlWithRedirectTracking(page.url);
-          statusCode = redirectChain.statusCode;
-          finalUrl = redirectChain.finalUrl;
-          canonicalUrl = redirectChain.canonicalUrl;
-          metaRobots = redirectChain.metaRobots;
-          title = redirectChain.title;
-          robotsBlocked = redirectChain.robotsBlocked;
         }
       }
-    } else {
-      // Static/server-rendered: use fetch with manual redirect handling
-      console.log(
-        `[pageStatusCheck] Using static fetch for SSR page: ${page.url}`,
-      );
-      const redirectChain = await fetchUrlWithRedirectTracking(page.url);
-      statusCode = redirectChain.statusCode;
-      finalUrl = redirectChain.finalUrl;
-      canonicalUrl = redirectChain.canonicalUrl;
-      metaRobots = redirectChain.metaRobots;
-      title = redirectChain.title;
-      robotsBlocked = redirectChain.robotsBlocked;
     }
 
     const now = new Date();

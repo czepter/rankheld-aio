@@ -30,7 +30,9 @@ const email = computed(
   () => user.value?.email || sessionEmail.value || pendingEmailCookie.value || "",
 );
 
-const state = ref<"idle" | "sending" | "sent" | "throttled" | "error">("idle");
+const state = ref<
+  "idle" | "sending" | "sent" | "notSent" | "throttled" | "error"
+>("idle");
 const errorMsg = ref("");
 
 // Throttle resends: a short-lived cookie marks a recent send so a refresh or
@@ -53,10 +55,15 @@ async function send() {
   // Better Auth swallows the send hook's errors — this one awaits SMTP and
   // reports the real outcome.
   try {
-    await $fetch("/api/resend-verification", {
-      method: "POST",
-      body: { email: email.value, callbackURL: localePath("/dashboard") },
-    });
+    const result = await $fetch<{ ok: boolean; sent: boolean }>(
+      "/api/resend-verification",
+      {
+        method: "POST",
+        body: { email: email.value, callbackURL: localePath("/dashboard") },
+      },
+    );
+    sentCookie.value = "1";
+    state.value = result.sent ? "sent" : "notSent";
   } catch (error) {
     state.value = "error";
     errorMsg.value =
@@ -64,9 +71,10 @@ async function send() {
       (error instanceof Error ? error.message : "Send failed");
     return;
   }
+}
 
-  sentCookie.value = "1";
-  state.value = "sent";
+async function goToLogin() {
+  await router.push(localePath("/login"));
 }
 
 onMounted(async () => {
@@ -171,6 +179,9 @@ async function onSignOut() {
         <p v-else-if="state === 'sent'" class="text-success">
           {{ $t("auth.verifyEmailPending.sent") }}
         </p>
+        <p v-else-if="state === 'notSent'" class="text-muted-foreground">
+          {{ $t("auth.verifyEmailPending.notSent") }}
+        </p>
         <p v-else-if="state === 'throttled'" class="text-muted-foreground">
           {{ $t("auth.verifyEmailPending.throttled") }}
         </p>
@@ -191,9 +202,15 @@ async function onSignOut() {
       <button
         type="button"
         class="mt-5 w-full text-center text-[13px] text-muted-foreground hover:text-foreground transition-colors"
-        @click="onSignOut"
+        @click="state === 'notSent' ? goToLogin() : onSignOut()"
       >
-        {{ $t("auth.verifyEmailPending.signOut") }}
+        {{
+          $t(
+            state === "notSent"
+              ? "auth.verifyEmailPending.goLogin"
+              : "auth.verifyEmailPending.signOut",
+          )
+        }}
       </button>
     </div>
   </div>

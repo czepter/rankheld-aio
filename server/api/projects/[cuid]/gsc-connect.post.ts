@@ -23,12 +23,19 @@ export default defineEventHandler(async (event) => {
   const { cuid } = getRouterParams(event) as { cuid: string };
   const body = await readBody(event);
 
-  const { gscConnectionId, propertyUrl, propertyType, backfillMonths } =
+  const {
+    gscConnectionId,
+    propertyUrl,
+    propertyType,
+    backfillMonths,
+    reconnect,
+  } =
     body as {
       gscConnectionId: number;
       propertyUrl: string;
       propertyType: string;
       backfillMonths: number;
+      reconnect?: boolean;
     };
 
   // Verify user owns the project
@@ -41,7 +48,9 @@ export default defineEventHandler(async (event) => {
   const project = projectRows[0];
   if (!project)
     throw createError({ statusCode: 404, message: "Project not found" });
-  await assertProjectHasNoGscAccount(project.id);
+  await assertProjectHasNoGscAccount(project.id, {
+    allowExisting: reconnect === true,
+  });
 
   // Verify GSC connection belongs to this user
   const connectionRows = await db
@@ -63,10 +72,12 @@ export default defineEventHandler(async (event) => {
     .select()
     .from(projectGscProperties)
     .where(
-      and(
-        eq(projectGscProperties.projectId, project.id),
-        eq(projectGscProperties.propertyUrl, propertyUrl),
-      ),
+      reconnect === true
+        ? eq(projectGscProperties.projectId, project.id)
+        : and(
+            eq(projectGscProperties.projectId, project.id),
+            eq(projectGscProperties.propertyUrl, propertyUrl),
+          ),
     )
     .limit(1);
 
@@ -75,6 +86,7 @@ export default defineEventHandler(async (event) => {
         .update(projectGscProperties)
         .set({
           gscConnectionId: connection.id,
+          propertyUrl,
           propertyType,
           backfillMonths: backfillMonths || existingRows[0].backfillMonths || 3,
           lastSyncStatus: "queued",
