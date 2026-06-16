@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<ToasterProps>(), {
   <Sonner
     :class="cn('toaster group', props.class)"
     v-bind="props"
-    :theme="$colorMode.preference as Theme"
+    :theme="($colorMode.value === 'dark' ? 'dark' : 'light') as Theme"
   >
     <template #success-icon>
       <Icon name="lucide:circle-check" class="size-3" />

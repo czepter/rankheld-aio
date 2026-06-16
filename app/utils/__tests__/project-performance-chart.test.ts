@@ -519,36 +519,35 @@ describe("project performance chart hover tooltip", () => {
     ).toBe("");
   });
 
-  it("bounds annotation dates to visible trend dates within the selected range", async () => {
+  it("bounds annotation dates from first source data day through today", async () => {
     const chartUtils = await import(modulePath);
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(
+      now.getMonth() + 1,
+    ).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    const tomorrowIso = `${tomorrow.getFullYear()}-${String(
+      tomorrow.getMonth() + 1,
+    ).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
 
-    expect(
-      chartUtils.resolvePerformanceAnnotationDateBounds({
-        dateRange: { start: "2026-06-01", end: "2026-06-15" },
-        trend: [
-          { date: "2026-06-01", clicks: 2 },
-          { date: "2026-06-13", clicks: 3 },
-        ],
-      }),
-    ).toEqual({
-      min: "2026-06-01",
-      max: "2026-06-13",
+    const bounds = chartUtils.resolvePerformanceAnnotationDateBounds({
+      dateRange: { start: "2026-06-03", end: "2026-06-10" },
+      trend: [
+        { date: "2026-06-01", clicks: 2 },
+        { date: "2026-06-05", clicks: 3 },
+        { date: "2026-06-09", clicks: 4 },
+      ],
     });
+    expect(bounds.min).toBe("2026-06-01");
+    expect([todayIso, tomorrowIso]).toContain(bounds.max);
 
-    expect(
-      chartUtils.resolvePerformanceAnnotationDateBounds({
-        dateRange: { start: "2026-06-03", end: "2026-06-10" },
-        trend: [
-          { date: "2026-06-01", clicks: 2 },
-          { date: "2026-06-05", clicks: 3 },
-          { date: "2026-06-09", clicks: 4 },
-          { date: "2026-06-13", clicks: 5 },
-        ],
-      }),
-    ).toEqual({
-      min: "2026-06-05",
-      max: "2026-06-09",
+    const emptyBounds = chartUtils.resolvePerformanceAnnotationDateBounds({
+      dateRange: undefined,
+      trend: [],
     });
+    expect(emptyBounds.min).toBe("");
+    expect([todayIso, tomorrowIso]).toContain(emptyBounds.max);
   });
 
   it("chooses an intelligent default chart scale from the selected date range", async () => {
