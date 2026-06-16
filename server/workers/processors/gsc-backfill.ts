@@ -1,4 +1,5 @@
 import { db } from "#server/db";
+import { UnrecoverableError } from "bullmq";
 import {
   gscDaily,
   gscDailyQuery,
@@ -11,7 +12,11 @@ import {
   syncJobs,
 } from "#server/db/schema.postgres";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { GscClient, GscClientError } from "../lib/gsc-client";
+import {
+  GscClient,
+  GscClientError,
+  isGscReauthorizationRequiredError,
+} from "../lib/gsc-client";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import {
   publishProjectEvent,
@@ -597,6 +602,20 @@ export async function processGscBackfill(job: GscBackfillJob) {
         err.code,
         err.message,
       );
+
+      if (isGscReauthorizationRequiredError(err)) {
+        const message = `${err.message} Backfill stopped until the connection is refreshed.`;
+        const errorEvent = createErrorEvent(message);
+        await updateBackfillJobStatus(projectGscPropertyId, level, {
+          status: "failed",
+          errorMessage: message,
+        });
+        await publishProjectEvent(projectId, errorEvent, {
+          projectGscPropertyId,
+        });
+
+        throw new UnrecoverableError(message);
+      }
 
       const errorEvent = createErrorEvent(
         `GSC error (${err.code}): ${err.message}`,

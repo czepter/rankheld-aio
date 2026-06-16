@@ -16,6 +16,52 @@ export class GscClientError extends Error {
   }
 }
 
+type GscRequestErrorShape = {
+  code?: number | string;
+  message?: string;
+  response?: {
+    status?: number;
+    data?: {
+      error?: string;
+      error_description?: string;
+    };
+  };
+};
+
+export function classifyGscRequestError(error: unknown): GscClientError {
+  const err = error as GscRequestErrorShape;
+  const status = err.response?.status ?? Number(err.code);
+  const googleError = err.response?.data?.error;
+  const message = err.message || googleError || "Unknown error";
+
+  if (googleError === "invalid_grant" || message === "invalid_grant") {
+    return new GscClientError(
+      "Google authorization expired or was revoked. Reconnect Google Search Console.",
+      "AUTH_ERROR",
+    );
+  }
+  if (status === 401) {
+    return new GscClientError(
+      "Unauthorized: token may have expired",
+      "AUTH_ERROR",
+    );
+  }
+  if (status === 403) {
+    return new GscClientError(
+      "Forbidden: quota exceeded or property not accessible",
+      "QUOTA_ERROR",
+    );
+  }
+  if (status === 404) {
+    return new GscClientError("Property not found", "PROPERTY_NOT_FOUND");
+  }
+  return new GscClientError(message, "QUERY_ERROR");
+}
+
+export function isGscReauthorizationRequiredError(error: unknown): boolean {
+  return error instanceof GscClientError && error.code === "AUTH_ERROR";
+}
+
 export class GscClient {
   private oauth2Client: OAuth2Client;
   private limiter: ReturnType<typeof pLimit>;
@@ -139,28 +185,7 @@ export class GscClient {
 
       return (response.data.rows || []) as GscQueryRow[];
     } catch (error) {
-      const err = error as {
-        code?: number | string;
-        message?: string;
-        response?: { status?: number };
-      };
-      const status = err.response?.status ?? Number(err.code);
-      if (status === 401) {
-        throw new GscClientError(
-          "Unauthorized: token may have expired",
-          "AUTH_ERROR",
-        );
-      }
-      if (status === 403) {
-        throw new GscClientError(
-          "Forbidden: quota exceeded or property not accessible",
-          "QUOTA_ERROR",
-        );
-      }
-      if (status === 404) {
-        throw new GscClientError("Property not found", "PROPERTY_NOT_FOUND");
-      }
-      throw new GscClientError(err.message || "Unknown error", "QUERY_ERROR");
+      throw classifyGscRequestError(error);
     }
   }
 

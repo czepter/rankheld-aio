@@ -32,7 +32,9 @@ export default defineEventHandler(async (event) => {
   if (!projectRows[0]) {
     throw createError({ statusCode: 404, message: "Project not found" });
   }
-  await assertProjectHasNoGscAccount(projectRows[0].id);
+  await assertProjectHasNoGscAccount(projectRows[0].id, {
+    allowExisting: safeReturnTo === "settings-syncs",
+  });
 
   const client = await getOAuthClient();
   const state = createOAuthState(projectCuid, {

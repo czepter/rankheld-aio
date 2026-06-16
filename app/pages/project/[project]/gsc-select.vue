@@ -97,6 +97,7 @@ const connectSelectedProperty = async () => {
         propertyUrl: selectedSite.value.siteUrl,
         propertyType: selectedSite.value.propertyType,
         backfillMonths: backfillMonths.value,
+        reconnect: returnTo.value === "settings-syncs",
       },
     });
     $toast.success(

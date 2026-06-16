@@ -112,6 +112,7 @@ export default defineNuxtConfig({
   vite: {
     optimizeDeps: {
       include: [
+        "@internationalized/date",
         "@vee-validate/zod",
         "better-auth/client/plugins",
         "better-auth/vue",
