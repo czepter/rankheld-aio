@@ -1,7 +1,124 @@
-import { describe, it, expect } from "vitest";
-// import { processCwvOnDiscovery } from "./cwv-on-discovery";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const returning = vi.fn(async () => [{ cuid: "cwv_123" }]);
+  const values = vi.fn(() => ({ returning }));
+  const insert = vi.fn(() => ({ values }));
+  const publishProjectEvent = vi.fn(async () => undefined);
+
+  return {
+    db: {
+      query: {
+        pages: {
+          findFirst: vi.fn(async () => ({
+            id: 42,
+            projectId: 17,
+            project: { id: 17 },
+          })),
+        },
+      },
+      insert,
+    },
+    insert,
+    publishProjectEvent,
+    returning,
+    values,
+  };
+});
+
+vi.mock("#server/db", () => ({
+  db: mocks.db,
+}));
+
+vi.mock("#server/db/schema.postgres", () => ({
+  cwvRuns: {},
+  pages: {
+    id: "pages.id",
+  },
+}));
+
+vi.mock("#server/utils/events", () => ({
+  publishProjectEvent: mocks.publishProjectEvent,
+}));
+
+vi.mock("drizzle-orm", () => ({
+  eq: vi.fn((left: unknown, value: unknown) => ({
+    operator: "eq",
+    left,
+    value,
+  })),
+}));
 
 describe("processCwvOnDiscovery", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    process.env.BROWSERLESS_URL = "http://browserless:3000/";
+    process.env.BROWSERLESS_TOKEN = "local-token";
+    delete process.env.BROWSERLESS_API_KEY;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          data: {
+            metrics: {
+              lcp: 1200,
+              cls: 0.02,
+              inp: 80,
+              fcp: 700,
+            },
+            lighthouse: {
+              scores: {
+                performance: 0.92,
+                accessibility: 0.88,
+                "best-practices": 0.97,
+                seo: 1,
+              },
+            },
+          },
+        }),
+      })),
+    );
+  });
+
+  it("sends Browserless performance requests with ghost blocking payload", async () => {
+    const { processCwvOnDiscovery } = await import("./cwv-on-discovery");
+
+    await processCwvOnDiscovery({
+      data: {
+        pageId: 42,
+        pageUrl: "https://example.com/",
+      },
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://browserless:3000/performance?stealth=true&blockAds=true&token=local-token",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String),
+      }),
+    );
+    expect(
+      JSON.parse(vi.mocked(fetch).mock.calls[0]?.[1]?.body as string),
+    ).toMatchObject({
+      url: "https://example.com/",
+      rejectRequestPattern: expect.arrayContaining([
+        "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:analytics|gtag)\\.js(?:[?#].*)?$/",
+        "/https?:\\/\\/([^/]+\\.)?googletagmanager\\.com\\/(?:gtag\\/js|gtm\\.js)(?:[?#].*)?$/",
+      ]),
+      config: {
+        settings: {
+          blockedUrlPatterns: expect.arrayContaining([
+            "*.google-analytics.com/*",
+            "*.googletagmanager.com/*",
+          ]),
+        },
+      },
+    });
+  });
+
   it.skip("should fetch Browserless performance metrics and store CWV run", async () => {
     // TODO: Implement test
     expect(true).toBe(true);

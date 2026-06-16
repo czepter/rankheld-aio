@@ -492,16 +492,7 @@ const trendDateRangeLabel = computed(() => {
   );
 });
 
-const trendDateRange = computed(() => {
-  const trend = overview.value?.trend ?? [];
-
-  if (trend.length > 0) {
-    return {
-      start: trend[0]!.date,
-      end: trend[trend.length - 1]!.date,
-    };
-  }
-
+const performanceDateRange = computed(() => {
   return {
     start: performanceFilters.value.startDate,
     end: performanceFilters.value.endDate,
@@ -710,7 +701,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
 
       <AppPrototypeTrendChart
         :trend="overview?.trend ?? []"
-        :date-range="trendDateRange"
+        :date-range="performanceDateRange"
         :date-range-label="trendDateRangeLabel"
         :selected-metrics="selectedPerformanceMetrics"
         :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
