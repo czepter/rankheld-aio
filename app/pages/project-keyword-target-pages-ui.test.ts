@@ -25,8 +25,25 @@ describe("keyword target page UI contract", () => {
     expect(source).toContain("canEditTargetPage");
     expect(source).toContain("targetPageSearch");
     expect(source).toContain("saveTargetPage");
+    expect(source).toContain("removeTargetPage");
     expect(source).toContain("targetStatusSummary");
     expect(source).toContain("mode=all");
+    expect(source).toContain("Als Zielseite setzen");
+    expect(source).toContain("Zielseite entfernen");
+  });
+
+  it("renders ranking page target actions instead of row status text", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("lucide:ellipsis");
+    expect(source).toContain("isTargetRankingRow(pageRow)");
+    expect(source).toContain("Zielseite</span>");
+    expect(source).toContain("removeTargetPage");
+    expect(source).not.toContain('{ key: "status", label: "Status"');
+    expect(source).not.toContain('"Aktiv · Zielseite"');
+    expect(source).not.toContain(':columns="pageColumns"');
   });
 
   it("makes keyword detail metric cards drive the trend chart selection", () => {
