@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: "Project not found" });
   }
 
-  const oauthClient = getOAuthClient();
+  const oauthClient = await getOAuthClient();
   const { tokens } = await oauthClient.getToken(code);
   oauthClient.setCredentials(tokens);
 

@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   }
   await assertProjectHasNoGscAccount(projectRows[0].id);
 
-  const client = getOAuthClient();
+  const client = await getOAuthClient();
   const state = createOAuthState(projectCuid, {
     onboarding: isOnboarding,
     returnTo: safeReturnTo,
