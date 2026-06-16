@@ -1,0 +1,139 @@
+<h2>Was ersetzt die Status-Spalte?</h2>
+<p class="subtitle">Die Tabelle sollte pro Zeile nur etwas zeigen, woraus der Nutzer direkt eine Handlung oder Einordnung ableiten kann.</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">A: Zielseiten-Badge in der Spalte Seite</div>
+        <div class="mockup-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <strong>Seiten, die fuer diese Suchanfrage ranken</strong>
+            <span style="font-size:12px;border:1px solid #7f1d1d;background:#2b1212;color:#fecaca;border-radius:4px;padding:4px 8px">Eine andere Seite rankt vor der Zielseite</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <thead style="color:#9ca3af;text-align:left">
+              <tr>
+                <th style="padding:8px;border-bottom:1px solid #333">Seite</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Klicks</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Impr.</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">CTR</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Pos.</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding:8px;border-bottom:1px solid #262626;color:#d9f99d">50mm-freunde.de/</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">1</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">53</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">1,89 %</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">15,4</td>
+              </tr>
+              <tr>
+                <td style="padding:8px;color:#d9f99d">50mm-freunde.de/hochzeitsfotograf-jena/ <span style="margin-left:6px;border:1px solid #3f3f46;color:#e5e7eb;border-radius:4px;padding:2px 5px;font-size:10px">Zielseite</span></td>
+                <td style="padding:8px;text-align:right">0</td>
+                <td style="padding:8px;text-align:right">8</td>
+                <td style="padding:8px;text-align:right">0,0 %</td>
+                <td style="padding:8px;text-align:right">31,6</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A: Spalte entfernen, Zielseite direkt markieren</h3>
+      <p>Empfohlen. Die Tabelle bleibt neutral; die Bewertung steht oben, die Zielseite ist dort markiert, wo der Nutzer sie sucht.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">B: Spalte in Rolle umbenennen</div>
+        <div class="mockup-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <strong>Seiten, die fuer diese Suchanfrage ranken</strong>
+            <span style="font-size:12px;border:1px solid #7f1d1d;background:#2b1212;color:#fecaca;border-radius:4px;padding:4px 8px">Eine andere Seite rankt vor der Zielseite</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <thead style="color:#9ca3af;text-align:left">
+              <tr>
+                <th style="padding:8px;border-bottom:1px solid #333">Seite</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Klicks</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Impr.</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Pos.</th>
+                <th style="padding:8px;border-bottom:1px solid #333">Rolle</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding:8px;border-bottom:1px solid #262626;color:#d9f99d">50mm-freunde.de/</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">1</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">53</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">15,4</td>
+                <td style="padding:8px;border-bottom:1px solid #262626">Rankt</td>
+              </tr>
+              <tr>
+                <td style="padding:8px;color:#d9f99d">50mm-freunde.de/hochzeitsfotograf-jena/</td>
+                <td style="padding:8px;text-align:right">0</td>
+                <td style="padding:8px;text-align:right">8</td>
+                <td style="padding:8px;text-align:right">31,6</td>
+                <td style="padding:8px">Zielseite</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B: Status zu Rolle machen</h3>
+      <p>Expliziter als heute, aber die Spalte bleibt schwach: "Rankt" ist fuer jede Zeile ohnehin durch die Tabelle impliziert.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">C: Handlung statt Status</div>
+        <div class="mockup-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <strong>Seiten, die fuer diese Suchanfrage ranken</strong>
+            <span style="font-size:12px;border:1px solid #7f1d1d;background:#2b1212;color:#fecaca;border-radius:4px;padding:4px 8px">Eine andere Seite rankt vor der Zielseite</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <thead style="color:#9ca3af;text-align:left">
+              <tr>
+                <th style="padding:8px;border-bottom:1px solid #333">Seite</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Klicks</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Impr.</th>
+                <th style="padding:8px;border-bottom:1px solid #333;text-align:right">Pos.</th>
+                <th style="padding:8px;border-bottom:1px solid #333">Aktion</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding:8px;border-bottom:1px solid #262626;color:#d9f99d">50mm-freunde.de/</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">1</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">53</td>
+                <td style="padding:8px;border-bottom:1px solid #262626;text-align:right">15,4</td>
+                <td style="padding:8px;border-bottom:1px solid #262626"><button class="mock-button" style="font-size:11px;padding:4px 8px">Als Zielseite setzen</button></td>
+              </tr>
+              <tr>
+                <td style="padding:8px;color:#d9f99d">50mm-freunde.de/hochzeitsfotograf-jena/</td>
+                <td style="padding:8px;text-align:right">0</td>
+                <td style="padding:8px;text-align:right">8</td>
+                <td style="padding:8px;text-align:right">31,6</td>
+                <td style="padding:8px">Zielseite</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C: Inline-Aktion anbieten</h3>
+      <p>Nuetzlich, wenn Nutzer haeufig die Zielseite korrigieren sollen. Groesserer Scope, weil Tabellenaktionen, Speichern und Ladezustand in die Zeilen kommen.</p>
+    </div>
+  </div>
+</div>
