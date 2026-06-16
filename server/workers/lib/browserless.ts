@@ -3,11 +3,16 @@ const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 const ANALYTICS_REJECT_REQUEST_PATTERNS = [
   "/\\/api\\/send(?:[?#].*)?$",
   "/\\/api\\/collect(?:[?#].*)?$",
+  "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:analytics|gtag)\\.js(?:[?#].*)?$/",
   "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:g\\/)?collect(?:[?#].*)?$/",
   "/https?:\\/\\/stats\\.g\\.doubleclick\\.net\\/g\\/collect(?:[?#].*)?$/",
   "/https?:\\/\\/([^/]+\\.)?googletagmanager\\.com\\/(?:gtag\\/js|gtm\\.js)(?:[?#].*)?$/",
+  "/https?:\\/\\/www\\.googleadservices\\.com\\//",
+  "/https?:\\/\\/googleads\\.g\\.doubleclick\\.net\\//",
   "/https?:\\/\\/plausible\\.io\\/api\\/event(?:[?#].*)?$/",
+  "/https?:\\/\\/plausible\\.io\\/js\\/script(?:\\.[^/?#]+)?\\.js(?:[?#].*)?$/",
   "/\\/matomo\\.php(?:[?#].*)?$/",
+  "/\\/matomo\\.js(?:[?#].*)?$/",
   "/https?:\\/\\/[^/]*(?:posthog\\.com|posthog\\.host)\\/(?:capture|batch|i\\/v0\\/e)(?:[?#].*)?$/",
   "/https?:\\/\\/api\\.segment\\.io\\/v1\\//",
   "/https?:\\/\\/cdn\\.segment\\.com\\//",
@@ -19,6 +24,8 @@ const ANALYTICS_REJECT_REQUEST_PATTERNS = [
   "/https?:\\/\\/[^/]*\\.(?:use)?fathom\\.com\\//",
   "/https?:\\/\\/[^/]*\\.simpleanalytics(?:cdn)?\\.com\\//",
   "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\//",
+  "/https?:\\/\\/[^/]*\\.cloudflareinsights\\.com\\/cdn-cgi\\/rum(?:[?#].*)?$/",
+  "/https?:\\/\\/[^/]*\\/cdn-cgi\\/zaraz\\//",
   "/https?:\\/\\/[^/]*\\.pirsch\\.io\\//",
 ];
 
@@ -28,8 +35,12 @@ const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
   "*.google-analytics.com/*",
   "stats.g.doubleclick.net/*",
   "*.googletagmanager.com/*",
+  "www.googleadservices.com/*",
+  "googleads.g.doubleclick.net/*",
   "plausible.io/api/event*",
+  "plausible.io/js/script*.js*",
   "*/matomo.php*",
+  "*/matomo.js*",
   "*.posthog.com/*",
   "*.posthog.host/*",
   "api.segment.io/*",
@@ -46,8 +57,14 @@ const ANALYTICS_LIGHTHOUSE_BLOCKED_URL_PATTERNS = [
   "*.simpleanalytics.com/*",
   "*.simpleanalyticscdn.com/*",
   "*.cloudflareinsights.com/*",
+  "*/cdn-cgi/zaraz/*",
   "*.pirsch.io/*",
 ];
+
+const BROWSERLESS_GHOST_QUERY = {
+  stealth: "true",
+  blockAds: "true",
+};
 
 type BrowserlessPayload = Record<string, unknown> & {
   rejectRequestPattern?: string[];
@@ -93,6 +110,10 @@ export function createBrowserlessRequest(
   query: Record<string, string> = {},
 ): { url: string; headers: Record<string, string> } {
   const url = new URL(`${getBrowserlessUrl()}${path}`);
+
+  for (const [key, value] of Object.entries(BROWSERLESS_GHOST_QUERY)) {
+    url.searchParams.set(key, value);
+  }
 
   for (const [key, value] of Object.entries(query)) {
     url.searchParams.set(key, value);

@@ -21,10 +21,22 @@ describe("browserless config", () => {
     const request = createBrowserlessRequest("/performance");
 
     expect(request.url).toBe(
-      "http://browserless:3000/performance?token=local-token",
+      "http://browserless:3000/performance?stealth=true&blockAds=true&token=local-token",
     );
     expect(request.headers).toEqual({});
     expect(isBrowserlessConfigured()).toBe(true);
+  });
+
+  it("enables ghost launch parameters on Browserless REST calls", () => {
+    process.env.BROWSERLESS_URL = "http://browserless:3000/";
+    process.env.BROWSERLESS_TOKEN = "local-token";
+    delete process.env.BROWSERLESS_API_KEY;
+
+    const request = createBrowserlessRequest("/content");
+
+    expect(request.url).toBe(
+      "http://browserless:3000/content?stealth=true&blockAds=true&token=local-token",
+    );
   });
 
   it("keeps Browserless Cloud API key compatibility", () => {
@@ -37,7 +49,7 @@ describe("browserless config", () => {
     });
 
     expect(request.url).toBe(
-      "https://api.browserless.io/v1/content?url=https%3A%2F%2Fexample.com%2F",
+      "https://api.browserless.io/v1/content?stealth=true&blockAds=true&url=https%3A%2F%2Fexample.com%2F",
     );
     expect(request.headers).toEqual({
       Authorization: "Bearer cloud-key",
@@ -67,9 +79,7 @@ describe("browserless config", () => {
   });
 
   it("blocks analytics collector requests during Lighthouse performance runs", () => {
-    const payload = createBrowserlessPerformancePayload(
-      "https://example.com/",
-    );
+    const payload = createBrowserlessPerformancePayload("https://example.com/");
 
     expect(payload).toMatchObject({
       url: "https://example.com/",
