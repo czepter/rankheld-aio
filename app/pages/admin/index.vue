@@ -11,7 +11,7 @@ const { data: stats } = await useFetch("/api/admin/stats");
 
 <template>
   <div class="space-y-6">
-    <header>
+    <header class="flex flex-col gap-1">
       <h1 class="text-3xl font-semibold">
         {{ $t("admin.dashboard.heading") }}
       </h1>

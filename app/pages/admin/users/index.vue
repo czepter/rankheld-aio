@@ -65,7 +65,9 @@ const rowDestination = (row: Record<string, string | number>) =>
 
 <template>
   <div class="space-y-6">
-    <header class="flex items-center justify-between gap-4">
+    <header
+      class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+    >
       <div>
         <h1 class="text-3xl font-semibold">{{ $t("admin.users.heading") }}</h1>
         <p class="text-muted-foreground mt-1">
@@ -75,7 +77,7 @@ const rowDestination = (row: Record<string, string | number>) =>
       <Input
         v-model="search"
         type="search"
-        class="max-w-xs"
+        class="w-full lg:max-w-xs"
         :placeholder="$t('admin.users.searchPlaceholder')"
         @input="page = 1"
       />

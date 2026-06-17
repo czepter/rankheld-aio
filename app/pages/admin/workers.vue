@@ -244,7 +244,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
 <template>
   <div class="space-y-6">
     <header
-      class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+      class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
     >
       <div>
         <h1 class="text-3xl font-semibold">
@@ -254,27 +254,28 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
           {{ $t("admin.workers.subheading") }}
         </p>
       </div>
-      <Button variant="outline" :loading="pending" @click="refresh()">
-        <Icon name="lucide:refresh-cw" class="size-4" />
-        {{ $t("admin.workers.refresh") }}
-      </Button>
+      <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+        <div
+          class="inline-flex w-fit items-center gap-2 rounded-md border px-3 py-1 text-xs"
+          :class="
+            liveConnected
+              ? 'border-success/40 bg-success/10 text-success'
+              : 'border-warning/40 bg-warning/10 text-warning'
+          "
+        >
+          <span class="size-1.5 rounded-full bg-current" />
+          {{
+            liveConnected
+              ? $t("admin.workers.live.connected")
+              : liveError || $t("admin.workers.live.connecting")
+          }}
+        </div>
+        <Button variant="outline" :loading="pending" @click="refresh()">
+          <Icon name="lucide:refresh-cw" class="size-4" />
+          {{ $t("admin.workers.refresh") }}
+        </Button>
+      </div>
     </header>
-
-    <div
-      class="inline-flex w-fit items-center gap-2 rounded-md border px-3 py-1 text-xs"
-      :class="
-        liveConnected
-          ? 'border-success/40 bg-success/10 text-success'
-          : 'border-warning/40 bg-warning/10 text-warning'
-      "
-    >
-      <span class="size-1.5 rounded-full bg-current" />
-      {{
-        liveConnected
-          ? $t("admin.workers.live.connected")
-          : liveError || $t("admin.workers.live.connecting")
-      }}
-    </div>
 
     <Card>
       <CardHeader>
@@ -388,8 +389,12 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
     </Card>
 
     <Card>
-      <CardHeader>
+      <CardHeader class="flex flex-row items-center justify-between gap-3">
         <CardTitle>{{ $t("admin.workers.filters.heading") }}</CardTitle>
+        <Button variant="ghost" size="sm" @click="clearActivityFilters">
+          <Icon name="lucide:x" class="size-4" />
+          {{ $t("admin.workers.filters.clear") }}
+        </Button>
       </CardHeader>
       <CardContent>
         <div class="grid gap-3 sm:grid-cols-4">
