@@ -54,17 +54,17 @@ describe("project page status timeline", () => {
     ]);
   });
 
-  it("renders status code zero as a technical rendering error", () => {
+  it("renders nullable browser errors as technical rendering errors", () => {
     const timeline = buildPageStatusTimeline([
       {
         checkedAt: "2026-06-16T04:00:00.000Z",
-        statusCode: 0,
+        statusCode: null,
         finalUrl: null,
         errorMessage: "Browserless connection failed",
       },
       {
         checkedAt: "2026-06-15T04:00:00.000Z",
-        statusCode: 0,
+        statusCode: null,
         finalUrl: null,
         errorMessage: "Browserless connection failed",
       },
@@ -89,7 +89,7 @@ describe("project page status timeline", () => {
       },
       {
         checkedAt: "2026-06-15T04:00:00.000Z",
-        statusCode: 0,
+        statusCode: null,
         finalUrl: null,
         errorMessage: "Browserless timeout",
       },
@@ -105,6 +105,28 @@ describe("project page status timeline", () => {
       "HTTP 200",
       "Rendering-Fehler",
       "HTTP 200",
+    ]);
+  });
+
+  it("keeps real 5xx website responses separate from crawler errors", () => {
+    const timeline = buildPageStatusTimeline([
+      {
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        statusCode: 502,
+        finalUrl: "https://example.com/",
+        errorMessage: null,
+      },
+      {
+        checkedAt: "2026-06-15T04:00:00.000Z",
+        statusCode: null,
+        finalUrl: null,
+        errorMessage: "fetch failed",
+      },
+    ]);
+
+    expect(timeline.map((entry) => [entry.kind, entry.label])).toEqual([
+      ["website-status", "HTTP 502"],
+      ["technical-error", "Rendering-Fehler"],
     ]);
   });
 

@@ -51,8 +51,7 @@ vi.mock("#server/db/schema.postgres", () => ({
 }));
 
 vi.mock("#server/utils/events", async (importActual) => {
-  const actual =
-    await importActual<typeof import("#server/utils/events")>();
+  const actual = await importActual<typeof import("#server/utils/events")>();
 
   return {
     ...actual,
@@ -166,6 +165,41 @@ describe("processPageStatusCheck", () => {
         type: "page-status-check-complete",
         metadata: expect.objectContaining({
           status_code: 200,
+          rendering_mode: "dynamic",
+        }),
+      }),
+    );
+  });
+
+  it("stores crawler failures without pretending they are website HTTP statuses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("Browserless connection failed");
+      }),
+    );
+
+    await expect(
+      processPageStatusCheck({ data: { pageId: 191 } }),
+    ).resolves.toEqual({ success: true });
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: null,
+      }),
+    );
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: null,
+        errorMessage: "Browserless connection failed",
+      }),
+    );
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({
+        type: "page-status-check-complete",
+        metadata: expect.objectContaining({
+          status_code: null,
           rendering_mode: "dynamic",
         }),
       }),
