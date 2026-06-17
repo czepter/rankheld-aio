@@ -68,7 +68,10 @@ const renderingErrorPattern = /browserless|render|crawler|fetch|timeout/i;
 function classifyPageStatusEvent(
   event: PageStatusHistoryEvent,
 ): ClassifiedPageStatusEvent {
-  if (event.statusCode === 0) {
+  if (
+    event.statusCode === 0 ||
+    (event.statusCode === null && event.errorMessage)
+  ) {
     const label = renderingErrorPattern.test(event.errorMessage ?? "")
       ? "Rendering-Fehler"
       : "Check-Fehler";

@@ -278,7 +278,7 @@ export function createPageStatusCheckProgressEvent(
 export function createPageStatusCheckCompleteEvent(
   pageId: number,
   pageUrl: string,
-  statusCode: number,
+  statusCode: number | null,
   finalUrl: string,
   renderingMode: "static" | "dynamic",
 ): ProjectEvent {
