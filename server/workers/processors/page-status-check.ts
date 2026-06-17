@@ -15,13 +15,14 @@ import {
 } from "../lib/browserless";
 
 interface RedirectChain {
-  statusCode: number;
+  statusCode: number | null;
   finalUrl: string;
   canonicalUrl: string | null;
   metaRobots: string | null;
   title: string | null;
   robotsBlocked: boolean | null;
   redirectCount: number;
+  errorMessage: string | null;
 }
 
 interface ProcessPageStatusCheckParams {
@@ -29,6 +30,20 @@ interface ProcessPageStatusCheckParams {
   projectId?: number;
   index?: number;
   total?: number;
+}
+
+function normalizeWebsiteStatusCode(statusCode: number | null | undefined) {
+  return Number.isInteger(statusCode) &&
+    statusCode !== undefined &&
+    statusCode !== null &&
+    statusCode >= 200 &&
+    statusCode <= 599
+    ? statusCode
+    : null;
+}
+
+function errorMessageFromUnknown(error: unknown, fallback: string) {
+  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 function parseHtmlAttributes(tag: string) {
@@ -221,13 +236,14 @@ async function fetchUrlWithRedirectTracking(
           `[pageStatusCheck] URL validation failed for ${url}: ${error.message}`,
         );
         return {
-          statusCode: 400, // Bad Request
+          statusCode: null,
           finalUrl: url,
           canonicalUrl: null,
           metaRobots: null,
           title: null,
           robotsBlocked: null,
           redirectCount: 0,
+          errorMessage: error.message,
         };
       }
       throw error;
@@ -235,7 +251,7 @@ async function fetchUrlWithRedirectTracking(
 
     let currentUrl = url;
     let redirectCount = 0;
-    let statusCode = 0;
+    let statusCode: number | null = null;
     const maxRedirects = 10;
 
     while (redirectCount < maxRedirects) {
@@ -247,10 +263,13 @@ async function fetchUrlWithRedirectTracking(
         },
       });
 
-      statusCode = response.status;
+      statusCode = normalizeWebsiteStatusCode(response.status);
 
       // Check if it's a redirect status code
-      if ([301, 302, 303, 307, 308].includes(statusCode)) {
+      if (
+        statusCode !== null &&
+        [301, 302, 303, 307, 308].includes(statusCode)
+      ) {
         const location = response.headers.get("location");
         if (!location) {
           // No Location header, treat as final response
@@ -262,6 +281,7 @@ async function fetchUrlWithRedirectTracking(
             title: null,
             robotsBlocked: null,
             redirectCount,
+            errorMessage: null,
           };
         }
 
@@ -281,6 +301,7 @@ async function fetchUrlWithRedirectTracking(
             title: null,
             robotsBlocked: null,
             redirectCount,
+            errorMessage: null,
           };
         }
 
@@ -293,13 +314,14 @@ async function fetchUrlWithRedirectTracking(
               `[pageStatusCheck] Redirect URL validation failed for ${newUrl}: ${error.message}`,
             );
             return {
-              statusCode: 400, // Bad Request
+              statusCode: null,
               finalUrl: currentUrl,
               canonicalUrl: null,
               metaRobots: null,
               title: null,
               robotsBlocked: null,
               redirectCount,
+              errorMessage: error.message,
             };
           }
           throw error;
@@ -318,6 +340,10 @@ async function fetchUrlWithRedirectTracking(
           title: htmlSignals.title,
           robotsBlocked: await readRobotsBlocked(currentUrl),
           redirectCount,
+          errorMessage:
+            statusCode === null
+              ? "Fetch returned an invalid HTTP status"
+              : null,
         };
       }
     }
@@ -334,6 +360,7 @@ async function fetchUrlWithRedirectTracking(
       title: null,
       robotsBlocked: null,
       redirectCount,
+      errorMessage: "Too many redirects",
     };
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
@@ -342,24 +369,26 @@ async function fetchUrlWithRedirectTracking(
     // Return a timeout or connection error status
     if (err.name === "AbortError") {
       return {
-        statusCode: 408, // Request Timeout
+        statusCode: null,
         finalUrl: url,
         canonicalUrl: null,
         metaRobots: null,
         title: null,
         robotsBlocked: null,
         redirectCount: 0,
+        errorMessage: "Request timed out",
       };
     }
 
     return {
-      statusCode: 0, // Unknown error
+      statusCode: null,
       finalUrl: url,
       canonicalUrl: null,
       metaRobots: null,
       title: null,
       robotsBlocked: null,
       redirectCount: 0,
+      errorMessage: errorMessageFromUnknown(error, "Fetch failed"),
     };
   } finally {
     clearTimeout(timeout);
@@ -373,12 +402,13 @@ async function fetchUrlWithBrowserless(
   url: string,
   timeoutMs: number = 30000,
 ): Promise<{
-  statusCode: number;
+  statusCode: number | null;
   finalUrl: string;
   canonicalUrl: string | null;
   metaRobots: string | null;
   title: string | null;
   robotsBlocked: boolean | null;
+  errorMessage: string | null;
 }> {
   if (!isBrowserlessConfigured()) {
     throw new Error(getBrowserlessMissingConfigMessage());
@@ -397,12 +427,13 @@ async function fetchUrlWithBrowserless(
           `[pageStatusCheck] URL validation failed for Browserless ${error.message}`,
         );
         return {
-          statusCode: 400, // Bad Request
+          statusCode: null,
           finalUrl: url,
           canonicalUrl: null,
           metaRobots: null,
           title: null,
           robotsBlocked: null,
+          errorMessage: error.message,
         };
       }
       throw error;
@@ -431,7 +462,7 @@ async function fetchUrlWithBrowserless(
     };
 
     // Extract status code from performance data
-    const statusCode = data.data?.statusCode || 200;
+    const statusCode = normalizeWebsiteStatusCode(data.data?.statusCode);
     const finalUrl = data.data?.finalUrl || url;
 
     return {
@@ -441,6 +472,10 @@ async function fetchUrlWithBrowserless(
       metaRobots: null,
       title: null,
       robotsBlocked: null,
+      errorMessage:
+        statusCode === null
+          ? "Browserless response did not include a valid page status code"
+          : null,
     };
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
@@ -449,22 +484,27 @@ async function fetchUrlWithBrowserless(
 
     if (err.name === "AbortError") {
       return {
-        statusCode: 408, // Request Timeout
+        statusCode: null,
         finalUrl: url,
         canonicalUrl: null,
         metaRobots: null,
         title: null,
         robotsBlocked: null,
+        errorMessage: "Browserless request timed out",
       };
     }
 
     return {
-      statusCode: 0, // Unknown error
+      statusCode: null,
       finalUrl: url,
       canonicalUrl: null,
       metaRobots: null,
       title: null,
       robotsBlocked: null,
+      errorMessage: errorMessageFromUnknown(
+        error,
+        "Browserless request failed",
+      ),
     };
   } finally {
     clearTimeout(timeout);
@@ -547,64 +587,62 @@ export async function processPageStatusCheck(job: {
     // Resolve rendering mode
     const renderingMode = await resolveRenderingMode(page);
 
-    let statusCode: number;
+    let statusCode: number | null;
     let finalUrl: string;
     let canonicalUrl: string | null;
     let metaRobots: string | null;
     let title: string | null;
     let robotsBlocked: boolean | null;
+    let errorMessage: string | null;
 
-    // Check based on rendering mode
+    // Always collect website-facing signals without Browserless first.
+    const directResult = await fetchUrlWithRedirectTracking(page.url);
+    statusCode = directResult.statusCode;
+    finalUrl = directResult.finalUrl;
+    canonicalUrl = directResult.canonicalUrl;
+    metaRobots = directResult.metaRobots;
+    title = directResult.title;
+    robotsBlocked = directResult.robotsBlocked;
+    errorMessage = directResult.errorMessage;
+
     if (renderingMode === "dynamic") {
       console.log(
-        `[pageStatusCheck] Using Browserless for CSR page: ${page.url}`,
+        `[pageStatusCheck] Running Browserless enhancement for CSR page: ${page.url}`,
       );
 
       if (!isBrowserlessConfigured()) {
         console.warn(
-          `[pageStatusCheck] Browserless not configured, falling back to static check`,
+          `[pageStatusCheck] Browserless not configured, keeping static fetch result`,
         );
-        const redirectChain = await fetchUrlWithRedirectTracking(page.url);
-        statusCode = redirectChain.statusCode;
-        finalUrl = redirectChain.finalUrl;
-        canonicalUrl = redirectChain.canonicalUrl;
-        metaRobots = redirectChain.metaRobots;
-        title = redirectChain.title;
-        robotsBlocked = redirectChain.robotsBlocked;
       } else {
         try {
           const browserlessResult = await fetchUrlWithBrowserless(page.url);
-          statusCode = browserlessResult.statusCode;
-          finalUrl = browserlessResult.finalUrl;
-          canonicalUrl = browserlessResult.canonicalUrl;
-          metaRobots = browserlessResult.metaRobots;
-          title = browserlessResult.title;
-          robotsBlocked = browserlessResult.robotsBlocked;
+          const browserlessStatusLooksSuccessful =
+            browserlessResult.statusCode !== null &&
+            browserlessResult.statusCode >= 200 &&
+            browserlessResult.statusCode < 500;
+          const directCrawlReturnedHttpStatus =
+            directResult.statusCode !== null;
+
+          if (
+            browserlessStatusLooksSuccessful ||
+            !directCrawlReturnedHttpStatus
+          ) {
+            statusCode = browserlessResult.statusCode;
+            errorMessage = browserlessResult.errorMessage;
+          }
+
+          finalUrl = browserlessResult.finalUrl || finalUrl;
+          canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
+          metaRobots = browserlessResult.metaRobots ?? metaRobots;
+          title = browserlessResult.title ?? title;
+          robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
         } catch {
           console.error(
-            `[pageStatusCheck] Browserless failed, falling back to static check`,
+            `[pageStatusCheck] Browserless failed, keeping static fetch result`,
           );
-          const redirectChain = await fetchUrlWithRedirectTracking(page.url);
-          statusCode = redirectChain.statusCode;
-          finalUrl = redirectChain.finalUrl;
-          canonicalUrl = redirectChain.canonicalUrl;
-          metaRobots = redirectChain.metaRobots;
-          title = redirectChain.title;
-          robotsBlocked = redirectChain.robotsBlocked;
         }
       }
-    } else {
-      // Static/server-rendered: use fetch with manual redirect handling
-      console.log(
-        `[pageStatusCheck] Using static fetch for SSR page: ${page.url}`,
-      );
-      const redirectChain = await fetchUrlWithRedirectTracking(page.url);
-      statusCode = redirectChain.statusCode;
-      finalUrl = redirectChain.finalUrl;
-      canonicalUrl = redirectChain.canonicalUrl;
-      metaRobots = redirectChain.metaRobots;
-      title = redirectChain.title;
-      robotsBlocked = redirectChain.robotsBlocked;
     }
 
     const now = new Date();
@@ -640,6 +678,7 @@ export async function processPageStatusCheck(job: {
         canonicalUrl,
         metaRobots,
         robotsBlocked,
+        errorMessage: statusCode === null ? errorMessage : null,
       })
       .execute();
 

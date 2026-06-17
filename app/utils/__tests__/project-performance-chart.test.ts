@@ -180,6 +180,30 @@ describe("project performance chart metric selection", () => {
     ).toBe("30.0,183.7 150.0,111.8 270.0,40.0");
   });
 
+  it("keeps all-zero regular series and their only y-axis label on the bottom baseline", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    expect(
+      chartUtils.buildPerformanceChartPoints([0, 0, 0], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toBe("30.0,220.0 150.0,220.0 270.0,220.0");
+    expect(
+      chartUtils.buildPerformanceChartYAxisRows(["0"], {
+        top: 40,
+        bottom: 220,
+        tickPositions: [40, 85, 130, 175, 220],
+      }),
+    ).toEqual([{ label: "0", y: 220 }]);
+  });
+
   it("starts inverted position y-axis scales at one", async () => {
     const modulePath = "../project-performance-chart";
     const chartUtils = await import(modulePath).catch(() => null);

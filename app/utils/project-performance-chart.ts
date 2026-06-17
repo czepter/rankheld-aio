@@ -5,6 +5,7 @@ export {
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
+  buildPerformanceChartYAxisRows,
   buildPerformanceChartYAxisTicks,
   formatPerformanceChartTooltipDate,
   formatPerformanceChartScaleDateRange,
@@ -40,6 +41,8 @@ export {
   type PerformanceChartPointCoordinate,
   type PerformanceChartScale,
   type PerformanceChartTooltipXOptions,
+  type PerformanceChartYAxisRow,
+  type PerformanceChartYAxisRowOptions,
   type PerformanceTrendMetricSummary,
   type PerformanceTrendPoint,
 } from "~~/shared/utils/project-performance-chart";

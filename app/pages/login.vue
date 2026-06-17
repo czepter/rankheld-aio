@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { Switch } from "~/components/ui/switch";
+
 definePageMeta({
   title: "auth.login.title",
   description: "auth.login.description",
@@ -15,6 +17,8 @@ const localePath = useLocalePath();
 const route = useRoute();
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
+const forgotPasswordPath = localePath("/forgot-password");
+const registerPath = localePath("/register");
 
 const redirect = computed(() => {
   const raw =
@@ -34,9 +38,15 @@ const schema = toTypedSchema(
   z.object({
     email: z.string().email(),
     password: z.string().min(8),
+    rememberMe: z.boolean(),
   }),
 );
-const { handleSubmit } = useForm({ validationSchema: schema });
+const { handleSubmit } = useForm({
+  validationSchema: schema,
+  initialValues: {
+    rememberMe: false,
+  },
+});
 
 const loading = ref(false);
 
@@ -45,6 +55,7 @@ const onSubmit = handleSubmit(async (values) => {
   const result = await signIn.email({
     email: values.email,
     password: values.password,
+    rememberMe: values.rememberMe,
     callbackURL: redirect.value,
   });
   loading.value = false;
@@ -56,7 +67,10 @@ const onSubmit = handleSubmit(async (values) => {
     // not. Route to the waiting room instead of dead-ending on a raw error
     // toast; that page performs the throttled send itself and reports the real
     // delivery outcome.
-    if (result.error.code === "EMAIL_NOT_VERIFIED" || result.error.status === 403) {
+    if (
+      result.error.code === "EMAIL_NOT_VERIFIED" ||
+      result.error.status === 403
+    ) {
       // The address can't ride the URL: the global `sensitive-auth-query`
       // middleware strips `email` from every query (leaking it in logs/referrers
       // is the very thing it guards against), and under the hard gate there is
@@ -156,7 +170,7 @@ const onSubmit = handleSubmit(async (values) => {
                 {{ $t("auth.fields.password") }}
               </FieldLabel>
               <NuxtLink
-                :to="localePath('/forgot-password')"
+                :to="forgotPasswordPath"
                 class="text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
                 {{ $t("auth.login.forgot") }}
@@ -174,6 +188,23 @@ const onSubmit = handleSubmit(async (values) => {
           </Field>
         </VeeField>
 
+        <VeeField v-slot="{ value, handleChange }" name="rememberMe">
+          <div class="flex items-center justify-between gap-4 py-1">
+            <FieldLabel
+              for="login-remember-me"
+              class="text-xs text-muted-foreground"
+            >
+              {{ $t("auth.login.rememberMe") }}
+            </FieldLabel>
+            <Switch
+              id="login-remember-me"
+              name="rememberMe"
+              :model-value="value"
+              @update:model-value="handleChange"
+            />
+          </div>
+        </VeeField>
+
         <Button type="submit" form="login-form" class="w-full mt-1" :loading>
           {{ $t("auth.login.submit") }}
         </Button>
@@ -182,7 +213,7 @@ const onSubmit = handleSubmit(async (values) => {
       <p class="mt-5 text-center text-[13px] text-muted-foreground">
         {{ $t("auth.register.haveAccount") }}
         <NuxtLink
-          :to="localePath('/register')"
+          :to="registerPath"
           class="text-foreground font-medium hover:text-primary transition-colors ml-1"
         >
           {{ $t("auth.login.noAccount") }} →

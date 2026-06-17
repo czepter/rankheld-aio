@@ -56,7 +56,9 @@ const event = (body: unknown) => ({ _body: body }) as never;
 
 async function loadHandler() {
   const mod = await import("../resend-verification.post");
-  return mod.default as (event: never) => Promise<{ ok: boolean }>;
+  return mod.default as (
+    event: never,
+  ) => Promise<{ ok: boolean; sent: boolean }>;
 }
 
 const unverified: Row = {
@@ -87,7 +89,7 @@ describe("POST /api/resend-verification", () => {
     const handler = await loadHandler();
     await expect(
       handler(event({ email: "nobody@example.com" })),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, sent: false });
     expect(mocks.sendEmail).not.toHaveBeenCalled();
   });
 
@@ -96,7 +98,7 @@ describe("POST /api/resend-verification", () => {
     const handler = await loadHandler();
     await expect(
       handler(event({ email: unverified.email })),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, sent: false });
     expect(mocks.sendEmail).not.toHaveBeenCalled();
   });
 
@@ -106,7 +108,7 @@ describe("POST /api/resend-verification", () => {
 
     await expect(
       handler(event({ email: unverified.email, callbackURL: "/dashboard" })),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, sent: true });
 
     expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
     const arg = mocks.sendEmail.mock.calls[0][0] as {

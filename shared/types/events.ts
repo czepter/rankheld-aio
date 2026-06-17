@@ -105,7 +105,7 @@ export interface PageStatusCheckCompleteEvent {
   metadata: {
     page_id: number;
     page_url: string;
-    status_code: number;
+    status_code: number | null;
     final_url: string;
     rendering_mode: "static" | "dynamic";
   };

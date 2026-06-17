@@ -83,13 +83,13 @@ export default defineEventHandler(async (event) => {
     console.info(
       `[resend-verification] no account for email=${email} — returning ok without sending`,
     );
-    return { ok: true };
+    return { ok: true, sent: false };
   }
   if (account.emailVerified) {
     console.info(
       `[resend-verification] account email=${email} already verified — returning ok without sending`,
     );
-    return { ok: true };
+    return { ok: true, sent: false };
   }
 
   const expiresIn = VERIFY_EMAIL_EXPIRES_IN_HOURS * 60 * 60;
@@ -132,5 +132,5 @@ export default defineEventHandler(async (event) => {
   console.info(
     `[resend-verification] verification email delivered to=${account.email}`,
   );
-  return { ok: true };
+  return { ok: true, sent: true };
 });

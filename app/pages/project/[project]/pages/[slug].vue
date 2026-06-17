@@ -31,6 +31,7 @@ import {
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import { buildPageStatusTimeline } from "~/utils/project-page-status";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -558,7 +559,21 @@ const performanceDateRange = computed(() => ({
 const pageStatus = computed(() => pageDetail.value.page);
 
 const statusLabel = (statusCode: number | null | undefined) =>
-  typeof statusCode === "number" ? `HTTP ${statusCode}` : "Nicht verfügbar";
+  typeof statusCode === "number" && statusCode !== 0
+    ? `HTTP ${statusCode}`
+    : "Nicht verfügbar";
+
+const statusTimeline = computed(() =>
+  buildPageStatusTimeline(pageStatus.value?.statusHistory ?? []),
+);
+
+const statusTimelineSummary = computed(() => {
+  const firstEntry = statusTimeline.value[0];
+
+  if (!firstEntry) return "0 Änderungen";
+
+  return `${formatInt(firstEntry.visibleChanges)} Änderungen aus ${formatInt(firstEntry.totalChecks)} Checks`;
+});
 
 const hasNoindexMeta = (metaRobots: string | null | undefined) =>
   metaRobots
@@ -611,6 +626,16 @@ const statusBadgeClass = (statusCode: number | null | undefined) => {
   }
 
   return "border-border text-muted-foreground";
+};
+
+const statusTimelineBadgeClass = (
+  entry: (typeof statusTimeline.value)[number],
+) => {
+  if (entry.kind === "technical-error") {
+    return "border-warning/40 bg-warning/10 text-warning";
+  }
+
+  return statusBadgeClass(entry.statusCode);
 };
 
 const formatDateTime = (value: string | null) => {
@@ -983,41 +1008,44 @@ const redirectTargets = computed(() => {
               <div
                 class="flex items-center justify-between border-b border-border px-4 py-3"
               >
-                <h2 class="text-sm font-semibold">Status-Checks</h2>
+                <h2 class="text-sm font-semibold">Status-Verlauf</h2>
                 <span class="text-xs text-muted-foreground">
-                  {{ formatInt(pageStatus?.statusHistory.length ?? 0) }}
+                  {{ statusTimelineSummary }}
                 </span>
               </div>
               <div
-                v-if="pageStatus?.statusHistory.length"
+                v-if="statusTimeline.length"
                 class="divide-y divide-border px-4 text-xs"
               >
                 <div
-                  v-for="event in pageStatus.statusHistory"
-                  :key="`${event.checkedAt}-${event.statusCode}-${event.finalUrl ?? ''}`"
+                  v-for="(entry, index) in statusTimeline"
+                  :key="`${entry.checkedAt}-${entry.label}-${index}`"
                   class="py-3"
                 >
                   <div class="flex items-center justify-between gap-4">
                     <span class="text-muted-foreground">
-                      {{ formatDateTime(event.checkedAt) }}
+                      {{ formatDateTime(entry.checkedAt) }}
                     </span>
                     <span
                       :class="[
                         'rounded-sm border px-2 py-0.5 font-mono font-medium',
-                        statusBadgeClass(event.statusCode),
+                        statusTimelineBadgeClass(entry),
                       ]"
-                    >
-                      {{ statusLabel(event.statusCode) }}
-                    </span>
-                  </div>
-                  <p
-                    v-if="event.finalUrl"
-                    class="mt-2 truncate font-mono text-muted-foreground"
                   >
-                    {{ displayUrl(event.finalUrl) }}
-                  </p>
-                  <p v-if="event.errorMessage" class="mt-2 text-destructive">
-                    {{ event.errorMessage }}
+                    {{ entry.label }}
+                  </span>
+                </div>
+                <p
+                  v-if="entry.detail"
+                  class="mt-2 break-words text-muted-foreground"
+                >
+                  {{ entry.detail }}
+                </p>
+                <p
+                  v-if="entry.hiddenLabel"
+                  class="mt-2 text-muted-foreground"
+                  >
+                    {{ entry.hiddenLabel }}
                   </p>
                 </div>
               </div>

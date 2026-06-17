@@ -87,13 +87,14 @@ function finiteNumberOrNull(value: unknown) {
   return Number.isFinite(numericValue) ? numericValue : null;
 }
 
-export async function setKeywordQueryTargetPageForUser({
+async function resolveProjectAndKeywordQueryForUser({
   userId,
   projectCuid,
   keywordQueryCuidOrText,
-  targetPageCuid,
-  filters,
-}: KeywordQueryTargetPageArgs) {
+}: Pick<
+  KeywordQueryTargetPageArgs,
+  "keywordQueryCuidOrText" | "projectCuid" | "userId"
+>) {
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
@@ -138,6 +139,22 @@ export async function setKeywordQueryTargetPageForUser({
       statusMessage: "Synthetic unassigned keywords cannot have target pages",
     });
   }
+
+  return { keywordQuery, project };
+}
+
+export async function setKeywordQueryTargetPageForUser({
+  userId,
+  projectCuid,
+  keywordQueryCuidOrText,
+  targetPageCuid,
+  filters,
+}: KeywordQueryTargetPageArgs) {
+  const { keywordQuery, project } = await resolveProjectAndKeywordQueryForUser({
+    userId,
+    projectCuid,
+    keywordQueryCuidOrText,
+  });
 
   const [targetPageRow] = await db
     .select({
@@ -219,5 +236,43 @@ export async function setKeywordQueryTargetPageForUser({
     },
     targetPage,
     targetStatus: computeKeywordTargetStatus(targetPage, rankingPages),
+  };
+}
+
+export async function clearKeywordQueryTargetPageForUser({
+  userId,
+  projectCuid,
+  keywordQueryCuidOrText,
+}: Pick<
+  KeywordQueryTargetPageArgs,
+  "keywordQueryCuidOrText" | "projectCuid" | "userId"
+>) {
+  const { keywordQuery } = await resolveProjectAndKeywordQueryForUser({
+    userId,
+    projectCuid,
+    keywordQueryCuidOrText,
+  });
+
+  const [updatedKeywordQuery] = await db
+    .update(keywordQueries)
+    .set({
+      targetPageId: null,
+      targetPageUrl: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(keywordQueries.id, keywordQuery.id))
+    .returning();
+
+  if (!updatedKeywordQuery) throw createError({ statusCode: 500 });
+
+  return {
+    keywordQuery: {
+      id: updatedKeywordQuery.cuid,
+      firstSeenDate: updatedKeywordQuery.firstSeenDate,
+      lastSeenDate: updatedKeywordQuery.lastSeenDate,
+      targetPage: null,
+    },
+    targetPage: null,
+    targetStatus: "unset" as const,
   };
 }

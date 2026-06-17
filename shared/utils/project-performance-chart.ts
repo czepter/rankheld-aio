@@ -168,6 +168,18 @@ export type PerformanceChartYAxisTickOptions = {
   tickCount?: number;
 };
 
+export type PerformanceChartYAxisRowOptions = {
+  top: number;
+  bottom: number;
+  tickPositions: readonly number[];
+  inverted?: boolean;
+};
+
+export type PerformanceChartYAxisRow = {
+  label: string;
+  y: number;
+};
+
 export type PerformanceChartXAxisTickOptions = {
   width: number;
   padding: number;
@@ -840,7 +852,7 @@ export function buildPerformanceChartPointCoordinates(
     if (typeof value !== "number" || !Number.isFinite(value)) return null;
 
     const x = options.padding + index * step;
-    const ratio = isConstant ? 0.5 : (value - minValue) / range;
+    const ratio = isConstant ? 0 : (value - minValue) / range;
     const y = options.inverted
       ? options.top + ratio * (options.bottom - options.top)
       : options.bottom - ratio * (options.bottom - options.top);
@@ -909,6 +921,27 @@ export function buildPerformanceChartYAxisTicks(
     : [...ascendingTicks].reverse();
 
   return visualTicks.map(formatAxisNumber);
+}
+
+export function buildPerformanceChartYAxisRows(
+  labels: readonly string[],
+  options: PerformanceChartYAxisRowOptions,
+): PerformanceChartYAxisRow[] {
+  if (labels.length === 0) return [];
+
+  if (labels.length === 1) {
+    return [
+      {
+        label: labels[0]!,
+        y: options.inverted ? options.top : options.bottom,
+      },
+    ];
+  }
+
+  return labels.map((label, index) => ({
+    label,
+    y: options.tickPositions[index] ?? options.top,
+  }));
 }
 
 export function buildPerformanceChartXAxisTicks(

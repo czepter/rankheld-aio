@@ -66,6 +66,7 @@ export default {
       subheading: "Sign in to continue.",
       submit: "Sign in",
       forgot: "Forgot password?",
+      rememberMe: "Remember me",
       noAccount: "Create account",
     },
     register: {
@@ -115,8 +116,11 @@ export default {
         "We sent a verification link to {email}. Click it to finish signing in.",
       sending: "Sending verification email…",
       sent: "Verification email sent.",
+      notSent:
+        "No email was sent. If your account is already verified, sign in.",
       failure: "Could not send the email",
       resend: "Resend email",
+      goLogin: "Back to sign in",
       throttled: "Already sent — check your inbox or try again shortly.",
       signOut: "Use a different account",
     },
@@ -163,6 +167,7 @@ export default {
     profile: {
       heading: "Profile",
       subheading: "Update your name.",
+      emailManaged: "Email changes are managed in the Email section.",
     },
     email: {
       heading: "Email address",
@@ -178,6 +183,12 @@ export default {
     },
   },
   admin: {
+    shell: {
+      controlPlane: "Control Plane",
+      operations: "Operations",
+      backToApp: "Back to app",
+      mobileMenu: "Open admin navigation",
+    },
     nav: {
       heading: "Admin",
       dashboard: "Dashboard",
@@ -270,6 +281,7 @@ export default {
         status: "Status",
         source: "Source",
         all: "All",
+        clear: "Clear",
       },
       table: {
         heading: "Activity",
