@@ -182,6 +182,12 @@ export default {
     },
   },
   admin: {
+    shell: {
+      controlPlane: "Control Plane",
+      operations: "Operations",
+      backToApp: "Back to app",
+      mobileMenu: "Open admin navigation",
+    },
     nav: {
       heading: "Admin",
       dashboard: "Dashboard",
@@ -274,6 +280,7 @@ export default {
         status: "Status",
         source: "Source",
         all: "All",
+        clear: "Clear",
       },
       table: {
         heading: "Activity",

@@ -1,4 +1,13 @@
 <script setup lang="ts">
+withDefaults(
+  defineProps<{
+    mobile?: boolean;
+  }>(),
+  {
+    mobile: false,
+  },
+);
+
 const localePath = useLocalePath();
 const { t } = useI18n();
 
@@ -33,28 +42,59 @@ const isActive = (to: string, exact?: boolean) =>
 
 <template>
   <aside
-    class="w-56 shrink-0 border-r bg-card/40 backdrop-blur-sm py-6 flex flex-col gap-1 sticky top-0 self-start"
+    :class="[
+      'shrink-0 border-r border-border bg-background',
+      mobile ? 'w-full border-r-0 py-3' : 'w-60 py-3',
+    ]"
   >
-    <p
-      class="px-4 mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider"
-    >
-      {{ $t("admin.nav.heading") }}
-    </p>
-    <nav class="flex flex-col gap-0.5 px-2">
-      <NuxtLink
-        v-for="item in items"
-        :key="item.to"
-        :to="item.to"
-        :class="[
-          'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
-          isActive(item.to, item.exact)
-            ? 'bg-primary/10 text-primary font-medium'
-            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-        ]"
+    <nav class="flex flex-col">
+      <p
+        class="px-4 pb-1 pt-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground opacity-70"
       >
-        <Icon :name="item.icon" class="size-4" />
-        <span>{{ item.label }}</span>
-      </NuxtLink>
+        {{ $t("admin.nav.heading") }}
+      </p>
+
+      <template v-for="item in items" :key="item.to">
+        <SheetClose v-if="mobile" as-child>
+          <NuxtLink
+            :to="item.to"
+            :class="[
+              'flex items-center gap-2.5 border-l-2 px-4 py-2 text-[13px] font-medium transition-colors',
+              isActive(item.to, item.exact)
+                ? 'border-primary bg-[rgb(250_255_105/0.08)] text-primary'
+                : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
+            ]"
+          >
+            <Icon
+              :name="item.icon"
+              class="size-4 shrink-0"
+              :class="
+                isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'
+              "
+            />
+            <span>{{ item.label }}</span>
+          </NuxtLink>
+        </SheetClose>
+        <NuxtLink
+          v-else
+          :to="item.to"
+          :class="[
+            'flex items-center gap-2.5 border-l-2 px-4 py-2 text-[13px] font-medium transition-colors',
+            isActive(item.to, item.exact)
+              ? 'border-primary bg-[rgb(250_255_105/0.08)] text-primary'
+              : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
+          ]"
+        >
+          <Icon
+            :name="item.icon"
+            class="size-4 shrink-0"
+            :class="
+              isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'
+            "
+          />
+          <span>{{ item.label }}</span>
+        </NuxtLink>
+      </template>
     </nav>
   </aside>
 </template>
