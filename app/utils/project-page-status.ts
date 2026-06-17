@@ -48,6 +48,7 @@ export type PageStatusTimelineEntry = {
   checkedAt: string;
   kind: "website-status" | "technical-error";
   label: string;
+  detail: string | null;
   statusCode: number | null;
   count: number;
   hiddenCount: number;
@@ -65,6 +66,13 @@ type ClassifiedPageStatusEvent = Omit<
 
 const renderingErrorPattern = /browserless|render|crawler|fetch|timeout/i;
 
+function normalizeTechnicalErrorSignature(message: string | null | undefined) {
+  return (message ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 function classifyPageStatusEvent(
   event: PageStatusHistoryEvent,
 ): ClassifiedPageStatusEvent {
@@ -80,8 +88,9 @@ function classifyPageStatusEvent(
       checkedAt: event.checkedAt,
       kind: "technical-error",
       label,
+      detail: event.errorMessage,
       statusCode: null,
-      signature: `technical-error:${label}`,
+      signature: `technical-error:${label}:${normalizeTechnicalErrorSignature(event.errorMessage)}`,
     };
   }
 
@@ -90,6 +99,7 @@ function classifyPageStatusEvent(
       checkedAt: event.checkedAt,
       kind: "website-status",
       label: `HTTP ${event.statusCode}`,
+      detail: null,
       statusCode: event.statusCode,
       signature: `website-status:${event.statusCode}`,
     };
@@ -99,6 +109,7 @@ function classifyPageStatusEvent(
     checkedAt: event.checkedAt,
     kind: "website-status",
     label: "Nicht verfügbar",
+    detail: null,
     statusCode: null,
     signature: "website-status:unknown",
   };
@@ -124,6 +135,7 @@ export function buildPageStatusTimeline(
       checkedAt: classified.checkedAt,
       kind: classified.kind,
       label: classified.label,
+      detail: classified.detail,
       statusCode: classified.statusCode,
       count: 1,
       hiddenCount: 0,

@@ -1031,13 +1031,19 @@ const redirectTargets = computed(() => {
                         'rounded-sm border px-2 py-0.5 font-mono font-medium',
                         statusTimelineBadgeClass(entry),
                       ]"
-                    >
-                      {{ entry.label }}
-                    </span>
-                  </div>
-                  <p
-                    v-if="entry.hiddenLabel"
-                    class="mt-2 text-muted-foreground"
+                  >
+                    {{ entry.label }}
+                  </span>
+                </div>
+                <p
+                  v-if="entry.detail"
+                  class="mt-2 break-words text-muted-foreground"
+                >
+                  {{ entry.detail }}
+                </p>
+                <p
+                  v-if="entry.hiddenLabel"
+                  class="mt-2 text-muted-foreground"
                   >
                     {{ entry.hiddenLabel }}
                   </p>

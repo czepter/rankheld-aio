@@ -79,6 +79,37 @@ describe("project page status timeline", () => {
     });
   });
 
+  it("keeps adjacent technical failures with different messages visible", () => {
+    const timeline = buildPageStatusTimeline([
+      {
+        checkedAt: "2026-06-16T04:00:00.000Z",
+        statusCode: null,
+        finalUrl: null,
+        errorMessage: "Browserless request timed out",
+      },
+      {
+        checkedAt: "2026-06-15T04:00:00.000Z",
+        statusCode: null,
+        finalUrl: null,
+        errorMessage: "Browserless error: 500 Internal Server Error",
+      },
+    ]);
+
+    expect(timeline).toHaveLength(2);
+    expect(timeline).toEqual([
+      expect.objectContaining({
+        label: "Rendering-Fehler",
+        detail: "Browserless request timed out",
+        hiddenCount: 0,
+      }),
+      expect.objectContaining({
+        label: "Rendering-Fehler",
+        detail: "Browserless error: 500 Internal Server Error",
+        hiddenCount: 0,
+      }),
+    ]);
+  });
+
   it("keeps non-adjacent status changes visible", () => {
     const timeline = buildPageStatusTimeline([
       {
