@@ -167,6 +167,7 @@ export default {
     profile: {
       heading: "Profile",
       subheading: "Update your name.",
+      emailManaged: "Email changes are managed in the Email section.",
     },
     email: {
       heading: "Email address",

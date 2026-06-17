@@ -61,7 +61,7 @@ const copyValue = async (value: string) => {
 </script>
 
 <template>
-  <AccountSettingsShell
+  <AppAccountSettingsShell
     title="MCP Setup Guide"
     description="Use OAuth where your MCP client supports it."
   >
@@ -199,5 +199,5 @@ const copyValue = async (value: string) => {
         </CardContent>
       </Card>
     </div>
-  </AccountSettingsShell>
+  </AppAccountSettingsShell>
 </template>

@@ -173,6 +173,8 @@ export default {
     profile: {
       heading: "Profil",
       subheading: "Aktualisiere deinen Namen.",
+      emailManaged:
+        "E-Mail-Änderungen werden im Bereich E-Mail verwaltet.",
     },
     email: {
       heading: "E-Mail-Adresse",

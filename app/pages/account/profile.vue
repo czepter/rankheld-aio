@@ -50,9 +50,9 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AccountSettingsShell
-    title="Profile"
-    description="Manage your visible account identity."
+  <AppAccountSettingsShell
+    :title="$t('account.profile.heading')"
+    :description="$t('account.profile.subheading')"
   >
     <Card>
       <CardHeader>
@@ -88,7 +88,7 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
                 readonly
               />
               <FieldDescription>
-                Email changes are managed in the Email section.
+                {{ $t("account.profile.emailManaged") }}
               </FieldDescription>
             </Field>
           </FieldGroup>
@@ -104,5 +104,5 @@ const submitProfile = profileForm.handleSubmit(async (values) => {
         </Button>
       </CardFooter>
     </Card>
-  </AccountSettingsShell>
+  </AppAccountSettingsShell>
 </template>
