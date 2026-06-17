@@ -8,6 +8,7 @@ import {
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
   buildPerformanceChartXAxisTicks,
+  buildPerformanceChartYAxisRows,
   buildPerformanceChartYAxisTicks,
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
   formatPerformanceChartScaleDateRange,
@@ -310,28 +311,22 @@ const xAxisTicks = computed(() => {
   ].filter((tick) => tick.label);
 });
 
-function yAxisRows(labels: readonly string[]) {
-  if (labels.length === 1) {
-    return [
-      {
-        label: labels[0]!,
-        y: chartTop + (chartBottom - chartTop) / 2,
-      },
-    ];
-  }
-
-  return labels.map((label, index) => ({
-    label,
-    y: yTickPositions.value[index] ?? chartTop,
-  }));
-}
-
 const primaryYAxisTicks = computed(() =>
-  yAxisRows(series.value[0]?.yAxisTicks ?? []),
+  buildPerformanceChartYAxisRows(series.value[0]?.yAxisTicks ?? [], {
+    top: chartTop,
+    bottom: chartBottom,
+    tickPositions: yTickPositions.value,
+    inverted: series.value[0]?.inverted,
+  }),
 );
 
 const secondaryYAxisTicks = computed(() =>
-  yAxisRows(series.value[1]?.yAxisTicks ?? []),
+  buildPerformanceChartYAxisRows(series.value[1]?.yAxisTicks ?? [], {
+    top: chartTop,
+    bottom: chartBottom,
+    tickPositions: yTickPositions.value,
+    inverted: series.value[1]?.inverted,
+  }),
 );
 
 const chartTitle = computed(() =>

@@ -46,7 +46,7 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AccountSettingsShell
+  <AppAccountSettingsShell
     title="Email"
     description="Change the address used for sign-in and notifications."
   >
@@ -84,5 +84,5 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
         </Button>
       </CardFooter>
     </Card>
-  </AccountSettingsShell>
+  </AppAccountSettingsShell>
 </template>

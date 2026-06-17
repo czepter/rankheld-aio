@@ -66,6 +66,7 @@ export default {
       subheading: "Melde dich an, um fortzufahren.",
       submit: "Anmelden",
       forgot: "Passwort vergessen?",
+      rememberMe: "Angemeldet bleiben",
       noAccount: "Konto erstellen",
     },
     register: {
@@ -118,8 +119,11 @@ export default {
         "Wir haben einen Bestätigungslink an {email} gesendet. Klicke ihn an, um die Anmeldung abzuschließen.",
       sending: "Bestätigungs-E-Mail wird gesendet …",
       sent: "Bestätigungs-E-Mail gesendet.",
+      notSent:
+        "Es wurde keine E-Mail gesendet. Falls dein Konto bereits bestätigt ist, melde dich an.",
       failure: "E-Mail konnte nicht gesendet werden",
       resend: "E-Mail erneut senden",
+      goLogin: "Zur Anmeldung",
       throttled:
         "Bereits gesendet – prüfe dein Postfach oder versuche es gleich erneut.",
       signOut: "Anderes Konto verwenden",
@@ -169,6 +173,8 @@ export default {
     profile: {
       heading: "Profil",
       subheading: "Aktualisiere deinen Namen.",
+      emailManaged:
+        "E-Mail-Änderungen werden im Bereich E-Mail verwaltet.",
     },
     email: {
       heading: "E-Mail-Adresse",
@@ -185,6 +191,12 @@ export default {
     },
   },
   admin: {
+    shell: {
+      controlPlane: "Control Plane",
+      operations: "Operations",
+      backToApp: "Zur App",
+      mobileMenu: "Admin-Navigation öffnen",
+    },
     nav: {
       heading: "Admin",
       dashboard: "Übersicht",
@@ -278,6 +290,7 @@ export default {
         status: "Status",
         source: "Quelle",
         all: "Alle",
+        clear: "Zurücksetzen",
       },
       table: {
         heading: "Aktivitäten",

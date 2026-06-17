@@ -36,3 +36,131 @@ export function pageMatchesHttpStatus(
 ) {
   return filter === null || httpStatusBucket(page.statusCode) === filter;
 }
+
+export type PageStatusHistoryEvent = {
+  checkedAt: string;
+  statusCode: number | null;
+  finalUrl?: string | null;
+  errorMessage: string | null;
+};
+
+export type PageStatusTimelineEntry = {
+  checkedAt: string;
+  kind: "website-status" | "technical-error";
+  label: string;
+  detail: string | null;
+  statusCode: number | null;
+  count: number;
+  hiddenCount: number;
+  hiddenLabel: string | null;
+  visibleChanges: number;
+  totalChecks: number;
+};
+
+type ClassifiedPageStatusEvent = Omit<
+  PageStatusTimelineEntry,
+  "count" | "hiddenCount" | "hiddenLabel" | "visibleChanges" | "totalChecks"
+> & {
+  signature: string;
+};
+
+const renderingErrorPattern = /browserless|render|crawler|fetch|timeout/i;
+
+function normalizeTechnicalErrorSignature(message: string | null | undefined) {
+  return (message ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function classifyPageStatusEvent(
+  event: PageStatusHistoryEvent,
+): ClassifiedPageStatusEvent {
+  if (
+    event.statusCode === 0 ||
+    (event.statusCode === null && event.errorMessage)
+  ) {
+    const label = renderingErrorPattern.test(event.errorMessage ?? "")
+      ? "Rendering-Fehler"
+      : "Check-Fehler";
+
+    return {
+      checkedAt: event.checkedAt,
+      kind: "technical-error",
+      label,
+      detail: event.errorMessage,
+      statusCode: null,
+      signature: `technical-error:${label}:${normalizeTechnicalErrorSignature(event.errorMessage)}`,
+    };
+  }
+
+  if (typeof event.statusCode === "number") {
+    return {
+      checkedAt: event.checkedAt,
+      kind: "website-status",
+      label: `HTTP ${event.statusCode}`,
+      detail: null,
+      statusCode: event.statusCode,
+      signature: `website-status:${event.statusCode}`,
+    };
+  }
+
+  return {
+    checkedAt: event.checkedAt,
+    kind: "website-status",
+    label: "Nicht verfügbar",
+    detail: null,
+    statusCode: null,
+    signature: "website-status:unknown",
+  };
+}
+
+export function buildPageStatusTimeline(
+  events: PageStatusHistoryEvent[],
+): PageStatusTimelineEntry[] {
+  const totalChecks = events.length;
+  const timeline: Array<PageStatusTimelineEntry & { signature: string }> = [];
+
+  for (const event of events) {
+    const classified = classifyPageStatusEvent(event);
+    const current = timeline[timeline.length - 1];
+
+    if (current?.signature === classified.signature) {
+      current.count += 1;
+      current.hiddenCount += 1;
+      continue;
+    }
+
+    timeline.push({
+      checkedAt: classified.checkedAt,
+      kind: classified.kind,
+      label: classified.label,
+      detail: classified.detail,
+      statusCode: classified.statusCode,
+      count: 1,
+      hiddenCount: 0,
+      hiddenLabel: null,
+      visibleChanges: 0,
+      totalChecks,
+      signature: classified.signature,
+    });
+  }
+
+  const visibleChanges = timeline.length;
+
+  return timeline.map(({ signature: _signature, ...entry }) => {
+    const hiddenSuffix =
+      entry.kind === "technical-error"
+        ? "gleiche Fehler"
+        : "gleiche Website-Checks";
+
+    return {
+      ...entry,
+      hiddenLabel:
+        entry.hiddenCount > 0
+          ? `${entry.hiddenCount} ${hiddenSuffix} ausgeblendet`
+          : null,
+      visibleChanges,
+    };
+  });
+}

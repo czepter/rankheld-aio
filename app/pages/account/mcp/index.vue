@@ -40,7 +40,7 @@ const copyValue = async (value: string) => {
 </script>
 
 <template>
-  <AccountSettingsShell
+  <AppAccountSettingsShell
     title="MCP Access"
     description="Connect Rankheld to OAuth-capable MCP clients."
   >
@@ -144,5 +144,5 @@ const copyValue = async (value: string) => {
         </CardHeader>
       </Card>
     </div>
-  </AccountSettingsShell>
+  </AppAccountSettingsShell>
 </template>

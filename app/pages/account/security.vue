@@ -58,7 +58,7 @@ const submitPw = pwForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AccountSettingsShell
+  <AppAccountSettingsShell
     title="Security"
     description="Update your password and revoke other sessions."
   >
@@ -126,5 +126,5 @@ const submitPw = pwForm.handleSubmit(async (values) => {
         </Button>
       </CardFooter>
     </Card>
-  </AccountSettingsShell>
+  </AppAccountSettingsShell>
 </template>
