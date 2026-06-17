@@ -24,8 +24,17 @@ describe("account settings routes", () => {
 
     for (const route of routes) {
       expect(existsSync(route), `${route} should exist`).toBe(true);
-      expect(read(route)).toContain("AccountSettingsShell");
+      expect(read(route)).toContain("AppAccountSettingsShell");
     }
+  });
+
+  it("uses Nuxt's resolved app component name for the settings shell", () => {
+    const components = read(".nuxt/components.d.ts");
+    const profile = read("app/pages/account/profile.vue");
+
+    expect(components).toContain("AppAccountSettingsShell");
+    expect(profile).toContain("<AppAccountSettingsShell");
+    expect(profile).not.toContain("<AccountSettingsShell");
   });
 
   it("renders the settings nav as an unframed side nav", () => {
@@ -54,6 +63,17 @@ describe("account settings routes", () => {
     expect(read("app/pages/account/profile.vue")).toContain("updateUser");
     expect(read("app/pages/account/email.vue")).toContain("changeEmail");
     expect(read("app/pages/account/security.vue")).toContain("changePassword");
+  });
+
+  it("keeps profile page copy localized", () => {
+    const profile = read("app/pages/account/profile.vue");
+    const de = read("i18n/locales/de.ts");
+    const en = read("i18n/locales/en.ts");
+
+    expect(profile).toContain("$t(\"account.profile.emailManaged\")");
+    expect(profile).not.toContain("Email changes are managed");
+    expect(de).toContain("emailManaged:");
+    expect(en).toContain("emailManaged:");
   });
 
   it("adds an MCP setup guide with OAuth client examples and scopes", () => {

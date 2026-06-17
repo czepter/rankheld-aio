@@ -16,7 +16,7 @@ const onSignOut = async () => {
 </script>
 
 <template>
-  <AccountSettingsShell
+  <AppAccountSettingsShell
     title="Sessions"
     description="Review current account access."
   >
@@ -45,5 +45,5 @@ const onSignOut = async () => {
         </Button>
       </CardFooter>
     </Card>
-  </AccountSettingsShell>
+  </AppAccountSettingsShell>
 </template>
