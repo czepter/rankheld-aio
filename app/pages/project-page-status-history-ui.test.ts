@@ -15,6 +15,7 @@ describe("project page status history UI", () => {
     expect(source).toContain("buildPageStatusTimeline");
     expect(source).toContain("statusTimeline");
     expect(source).toContain("Status-Verlauf");
+    expect(source).toContain("entry.detail");
     expect(source).not.toContain("event.finalUrl");
   });
 });
