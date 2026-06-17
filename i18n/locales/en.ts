@@ -66,6 +66,7 @@ export default {
       subheading: "Sign in to continue.",
       submit: "Sign in",
       forgot: "Forgot password?",
+      rememberMe: "Remember me",
       noAccount: "Create account",
     },
     register: {

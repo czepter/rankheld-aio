@@ -66,6 +66,7 @@ export default {
       subheading: "Melde dich an, um fortzufahren.",
       submit: "Anmelden",
       forgot: "Passwort vergessen?",
+      rememberMe: "Angemeldet bleiben",
       noAccount: "Konto erstellen",
     },
     register: {

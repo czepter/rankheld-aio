@@ -15,6 +15,7 @@ import { sendEmail } from "../emails/send";
 import { buildTrustedOrigins } from "./auth-origins";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+const REMEMBER_ME_MAX_AGE = 60 * 60 * 24 * 400;
 
 // Origins Better Auth accepts for CSRF/cookie checks. The reverse proxy
 // serves the app on the bare host (no :3000), but BETTER_AUTH_URL may carry
@@ -35,6 +36,9 @@ export const auth = betterAuth({
   baseURL,
   trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
+  session: {
+    expiresIn: REMEMBER_ME_MAX_AGE,
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
