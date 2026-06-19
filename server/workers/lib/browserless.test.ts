@@ -83,17 +83,6 @@ describe("browserless config", () => {
 
     expect(payload).toMatchObject({
       url: "https://example.com/",
-      rejectRequestPattern: expect.arrayContaining([
-        "/\\/api\\/send(?:[?#].*)?$",
-        "/\\/api\\/collect(?:[?#].*)?$",
-        "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:g\\/)?collect(?:[?#].*)?$/",
-        "/https?:\\/\\/plausible\\.io\\/api\\/event(?:[?#].*)?$/",
-        "/\\/matomo\\.php(?:[?#].*)?$/",
-        "/https?:\\/\\/[^/]*(?:posthog\\.com|posthog\\.host)\\/(?:capture|batch|i\\/v0\\/e)(?:[?#].*)?$/",
-        "/https?:\\/\\/api\\.segment\\.io\\/v1\\//",
-        "/https?:\\/\\/api(?:2|\\.eu)?\\.amplitude\\.com\\//",
-        "/https?:\\/\\/[^/]*\\.clarity\\.ms\\//",
-      ]),
       config: {
         extends: "lighthouse:default",
         settings: {
@@ -111,5 +100,6 @@ describe("browserless config", () => {
         },
       },
     });
+    expect(payload).not.toHaveProperty("rejectRequestPattern");
   });
 });
