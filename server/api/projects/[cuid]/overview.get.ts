@@ -1054,6 +1054,7 @@ export default defineEventHandler(async (event) => {
       id: page.id,
       cuid: page.cuid,
       url: page.url,
+      title: page.title,
       canonicalUrl: page.canonicalUrl,
     }),
   );
