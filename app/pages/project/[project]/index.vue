@@ -313,7 +313,7 @@ const topPageChanges = computed(() => mostExtremeTrendItems(topPages.value, 5));
 
 const topPageTrendRows = computed(() =>
   topPageChanges.value.map((page) => ({
-    page: displayUrl(page.url),
+    page: page.title ?? displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
     change: formatTrendChange(page.change ?? 0),
@@ -323,7 +323,7 @@ const topPageTrendRows = computed(() =>
 
 const topPageUpTrendRows = computed(() =>
   topPageUpChanges.value.map((page) => ({
-    page: displayUrl(page.url),
+    page: page.title ?? displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
     change: formatTrendChange(page.change ?? 0),
@@ -333,7 +333,7 @@ const topPageUpTrendRows = computed(() =>
 
 const topPageDownTrendRows = computed(() =>
   topPageDownChanges.value.map((page) => ({
-    page: displayUrl(page.url),
+    page: page.title ?? displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
     change: formatTrendChange(page.change ?? 0),
