@@ -180,7 +180,7 @@ export function buildProjectPageStatus(
     firstFoundAt:
       toIsoString(page.firstSeenDate) ?? toIsoString(page.createdAt),
     discoveredVia,
-    statusCode: page.statusCode ?? newestEvent?.statusCode ?? null,
+    statusCode: newestEvent ? newestEvent.statusCode : page.statusCode,
     redirectChain: newestEvent?.redirectChain ?? [],
     finalUrl: newestEvent?.finalUrl ?? null,
     canonicalUrl: page.canonicalUrl ?? newestEvent?.canonicalUrl ?? null,

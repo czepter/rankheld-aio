@@ -441,4 +441,38 @@ describe("buildProjectPageStatus", () => {
       lastStatusCheckAt: "2026-04-21T10:30:00.000Z",
     });
   });
+
+  it("uses the newest event status with its redirect metadata", () => {
+    expect(
+      buildProjectPageStatus(
+        {
+          firstSeenDate: null,
+          createdAt: null,
+          canonicalUrl: null,
+          metaRobots: null,
+          robotsBlocked: null,
+          statusCode: 200,
+          lastStatusCheckAt: null,
+        },
+        null,
+        [
+          {
+            capturedAt: "2026-06-20T07:09:00.000Z",
+            statusCode: 301,
+            redirectChain: [],
+            finalUrl: "https://50mm-freunde.de/story/redirect-target/",
+            canonicalUrl: null,
+            metaRobots: null,
+            robotsBlocked: null,
+            errorMessage: null,
+          },
+        ],
+      ),
+    ).toMatchObject({
+      statusCode: 301,
+      redirectChain: [],
+      finalUrl: "https://50mm-freunde.de/story/redirect-target/",
+      lastStatusCheckAt: "2026-06-20T07:09:00.000Z",
+    });
+  });
 });
