@@ -17,6 +17,7 @@ import {
 interface RedirectChain {
   statusCode: number | null;
   finalUrl: string;
+  redirectChain: string[];
   canonicalUrl: string | null;
   metaRobots: string | null;
   title: string | null;
@@ -238,6 +239,7 @@ async function fetchUrlWithRedirectTracking(
         return {
           statusCode: null,
           finalUrl: url,
+          redirectChain: [],
           canonicalUrl: null,
           metaRobots: null,
           title: null,
@@ -252,6 +254,8 @@ async function fetchUrlWithRedirectTracking(
     let currentUrl = url;
     let redirectCount = 0;
     let statusCode: number | null = null;
+    let checkedUrlStatusCode: number | null = null;
+    const redirectTargets: string[] = [];
     const maxRedirects = 10;
 
     while (redirectCount < maxRedirects) {
@@ -264,6 +268,7 @@ async function fetchUrlWithRedirectTracking(
       });
 
       statusCode = normalizeWebsiteStatusCode(response.status);
+      checkedUrlStatusCode ??= statusCode;
 
       // Check if it's a redirect status code
       if (
@@ -276,6 +281,7 @@ async function fetchUrlWithRedirectTracking(
           return {
             statusCode,
             finalUrl: currentUrl,
+            redirectChain: redirectTargets.slice(0, -1),
             canonicalUrl: null,
             metaRobots: null,
             title: null,
@@ -296,6 +302,7 @@ async function fetchUrlWithRedirectTracking(
           return {
             statusCode,
             finalUrl: currentUrl,
+            redirectChain: redirectTargets.slice(0, -1),
             canonicalUrl: null,
             metaRobots: null,
             title: null,
@@ -316,6 +323,7 @@ async function fetchUrlWithRedirectTracking(
             return {
               statusCode: null,
               finalUrl: currentUrl,
+              redirectChain: redirectTargets.slice(0, -1),
               canonicalUrl: null,
               metaRobots: null,
               title: null,
@@ -327,14 +335,16 @@ async function fetchUrlWithRedirectTracking(
           throw error;
         }
 
+        redirectTargets.push(newUrl);
         currentUrl = newUrl;
         redirectCount++;
       } else {
         // Final response (non-redirect status)
         const htmlSignals = await readHtmlIndexSignals(response, currentUrl);
         return {
-          statusCode,
+          statusCode: checkedUrlStatusCode ?? statusCode,
           finalUrl: currentUrl,
+          redirectChain: redirectTargets.slice(0, -1),
           canonicalUrl: htmlSignals.canonicalUrl,
           metaRobots: htmlSignals.metaRobots,
           title: htmlSignals.title,
@@ -353,8 +363,9 @@ async function fetchUrlWithRedirectTracking(
       `[pageStatusCheck] Max redirects (${maxRedirects}) reached for ${url}`,
     );
     return {
-      statusCode,
+      statusCode: checkedUrlStatusCode ?? statusCode,
       finalUrl: currentUrl,
+      redirectChain: redirectTargets.slice(0, -1),
       canonicalUrl: null,
       metaRobots: null,
       title: null,
@@ -371,6 +382,7 @@ async function fetchUrlWithRedirectTracking(
       return {
         statusCode: null,
         finalUrl: url,
+        redirectChain: [],
         canonicalUrl: null,
         metaRobots: null,
         title: null,
@@ -383,6 +395,7 @@ async function fetchUrlWithRedirectTracking(
     return {
       statusCode: null,
       finalUrl: url,
+      redirectChain: [],
       canonicalUrl: null,
       metaRobots: null,
       title: null,
@@ -593,6 +606,7 @@ export async function processPageStatusCheck(job: {
     let metaRobots: string | null;
     let title: string | null;
     let robotsBlocked: boolean | null;
+    let redirectChain: string[];
     let errorMessage: string | null;
 
     // Always collect website-facing signals without Browserless first.
@@ -603,6 +617,7 @@ export async function processPageStatusCheck(job: {
     metaRobots = directResult.metaRobots;
     title = directResult.title;
     robotsBlocked = directResult.robotsBlocked;
+    redirectChain = directResult.redirectChain;
     errorMessage = directResult.errorMessage;
 
     if (renderingMode === "dynamic") {
@@ -623,9 +638,14 @@ export async function processPageStatusCheck(job: {
             browserlessResult.statusCode < 500;
           const directCrawlReturnedHttpStatus =
             directResult.statusCode !== null;
+          const directCrawlReturnedRedirect =
+            directResult.statusCode !== null &&
+            directResult.statusCode >= 300 &&
+            directResult.statusCode < 400;
 
           if (
-            browserlessStatusLooksSuccessful ||
+            (browserlessStatusLooksSuccessful &&
+              !directCrawlReturnedRedirect) ||
             !directCrawlReturnedHttpStatus
           ) {
             statusCode = browserlessResult.statusCode;
@@ -675,6 +695,7 @@ export async function processPageStatusCheck(job: {
         projectId: effectiveProjectId,
         statusCode,
         finalUrl,
+        redirectChain,
         canonicalUrl,
         metaRobots,
         robotsBlocked,

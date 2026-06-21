@@ -87,29 +87,6 @@ const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
-const performancePath = (path: string) =>
-  localePath(`${path}?${filterQueryString.value}`);
-
-const performanceTabsWithQueriesActive = computed(() => [
-  { label: "Übersicht", to: performancePath(`/project/${projectId}`) },
-  {
-    label: "Suchanfragen",
-    to: performancePath(`/project/${projectId}/queries`),
-    active: true,
-  },
-  { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
-  { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
-  {
-    label: "Länder",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "country",
-      }).toString()}`,
-    ),
-  },
-]);
-
 const updatePerformanceFilters = async (
   nextFilters: Partial<ProjectPerformanceFilters>,
 ) => {
@@ -385,8 +362,6 @@ const groupRowDestination = (row: Record<string, string | number>) =>
         />
       </template>
     </AppPrototypePageHeader>
-    <AppPrototypeTabs :tabs="performanceTabsWithQueriesActive" />
-
     <section class="prototype-content space-y-4">
       <div
         class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"

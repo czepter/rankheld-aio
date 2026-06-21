@@ -1,5 +1,7 @@
 export const PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY =
   "project.performance.selectedMetrics";
+export const PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY =
+  "project.performance.chartScale";
 export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.pageDetail.selectedMetrics";
 export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
@@ -239,10 +241,17 @@ export const PERFORMANCE_CHART_SCALE_OPTIONS = [
   label: string;
 }[];
 
+export const DEFAULT_PERFORMANCE_CHART_SCALE =
+  "day" as const satisfies PerformanceChartScale;
+
 export const DEFAULT_SELECTED_PERFORMANCE_METRICS = [
   "clicks",
   "impressions",
 ] as const satisfies readonly PerformanceChartMetric[];
+
+const allowedPerformanceChartScales = new Set<PerformanceChartScale>(
+  PERFORMANCE_CHART_SCALE_OPTIONS.map((option) => option.value),
+);
 
 const allowedPerformanceMetrics = new Set<PerformanceChartMetric>(
   PERFORMANCE_CHART_METRICS.map((metric) => metric.key),
@@ -259,6 +268,23 @@ export function isPerformanceChartMetric(
     typeof value === "string" &&
     allowedPerformanceMetrics.has(value as PerformanceChartMetric)
   );
+}
+
+export function isPerformanceChartScale(
+  value: unknown,
+): value is PerformanceChartScale {
+  return (
+    typeof value === "string" &&
+    allowedPerformanceChartScales.has(value as PerformanceChartScale)
+  );
+}
+
+export function normalizePerformanceChartScale(
+  value: unknown,
+): PerformanceChartScale {
+  return isPerformanceChartScale(value)
+    ? value
+    : DEFAULT_PERFORMANCE_CHART_SCALE;
 }
 
 export function normalizePerformanceMetrics(

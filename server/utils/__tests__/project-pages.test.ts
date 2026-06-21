@@ -265,6 +265,30 @@ describe("aggregateProjectPages", () => {
     expect(pages[0]?.statusCode).toBe(404);
   });
 
+  it("includes the discovered page title on page rows", () => {
+    const pages = aggregateProjectPages(
+      [
+        {
+          pageId: 7,
+          pageUrl: "https://50mm-freunde.de/babybauchshooting-jena/",
+          clicks: 2,
+          impressions: 20,
+          position: 12,
+        },
+      ],
+      [
+        {
+          id: 7,
+          cuid: "page-cuid-babybauch",
+          url: "https://50mm-freunde.de/babybauchshooting-jena/",
+          title: "Babybauchshooting in Jena",
+        },
+      ],
+    );
+
+    expect(pages[0]?.title).toBe("Babybauchshooting in Jena");
+  });
+
   it("summarizes top 10 pages from aggregated ranking positions", () => {
     const pages = aggregateProjectPages(
       [
