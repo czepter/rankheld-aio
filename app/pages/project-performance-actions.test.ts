@@ -78,4 +78,17 @@ describe("project performance page controls", () => {
     expect(chart).toContain("update:modelValue");
     expect(chart).toContain("handleChartScaleUpdate");
   });
+
+  it("rolls back optimistic chart annotations when persistence fails", () => {
+    const chart = readFileSync(
+      resolve(import.meta.dirname, "../components/app/PrototypeTrendChart.vue"),
+      "utf8",
+    );
+
+    expect(chart).toContain("const previousAnnotations = annotations.value");
+    expect(chart).toContain("annotations.value = previousAnnotations");
+    expect(chart).toContain(
+      'annotationCreateError.value = "Annotation konnte nicht gespeichert werden."',
+    );
+  });
 });

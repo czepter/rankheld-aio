@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => ({
   db: {
@@ -16,9 +16,11 @@ import {
   ANNOTATION_TIMELINE_LIMIT,
   buildAnnotationEvaluationWindow,
   buildAnnotationResponse,
+  buildAnnotationTimelineSummary,
   buildAnnotationTimelineItemsFromDailyRows,
   buildAnnotationTimelineItem,
   calculatePositionDelta,
+  createProjectAnnotationForUser,
   normalizeAnnotationLinks,
   resolveAnnotationTimelineLimit,
   summarizeAnnotationStatus,
@@ -26,6 +28,10 @@ import {
 } from "#server/utils/project-performance-annotations";
 
 describe("project performance annotations", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("normalizes annotation links from comma and newline separated values", () => {
     expect(
       normalizeAnnotationLinks([
@@ -249,12 +255,110 @@ describe("project performance annotations", () => {
     expect(rootDb.insert).not.toHaveBeenCalled();
   });
 
+  it("creates annotation row and links inside a transaction", async () => {
+    const rootDb = dbMock.db;
+    const transactionDb = {
+      insert: vi.fn(),
+    };
+    const projectLimit = vi.fn(async () => [{ id: 17 }]);
+    const projectWhere = vi.fn(() => ({ limit: projectLimit }));
+    const projectFrom = vi.fn(() => ({ where: projectWhere }));
+
+    rootDb.select.mockReturnValue({ from: projectFrom });
+    rootDb.transaction.mockImplementation(async (callback) =>
+      callback(transactionDb),
+    );
+
+    const annotationReturning = vi.fn(async () => [
+      {
+        id: 31,
+        cuid: "annotation_new",
+        date: "2026-06-16",
+        note: "new note",
+        createdAt: new Date("2026-06-16T08:30:00.000Z"),
+      },
+    ]);
+    const annotationValues = vi.fn(() => ({ returning: annotationReturning }));
+    const insertKeywordsOnConflict = vi.fn(async () => undefined);
+    const insertKeywordValues = vi.fn(() => ({
+      onConflictDoNothing: insertKeywordsOnConflict,
+    }));
+    const insertPagesOnConflict = vi.fn(async () => undefined);
+    const insertPageValues = vi.fn(() => ({
+      onConflictDoNothing: insertPagesOnConflict,
+    }));
+    transactionDb.insert
+      .mockReturnValueOnce({ values: annotationValues })
+      .mockReturnValueOnce({ values: insertKeywordValues })
+      .mockReturnValueOnce({ values: insertPageValues });
+
+    const result = await createProjectAnnotationForUser({
+      date: "2026-06-16",
+      keywords: ["rank tracker"],
+      note: "new note",
+      pages: ["/features/position-tracking"],
+      projectCuid: "project_cuid",
+      userId: "user_1",
+    });
+
+    expect(result).toMatchObject({
+      id: "annotation_new",
+      date: "2026-06-16",
+      note: "new note",
+      keywords: ["rank tracker"],
+      pages: ["/features/position-tracking"],
+    });
+    expect(rootDb.transaction).toHaveBeenCalledTimes(1);
+    expect(transactionDb.insert).toHaveBeenCalledTimes(3);
+    expect(rootDb.insert).not.toHaveBeenCalled();
+  });
+
   it("caps annotation timeline requests to a bounded page size", () => {
     expect(ANNOTATION_TIMELINE_LIMIT).toBe(100);
     expect(resolveAnnotationTimelineLimit()).toBe(ANNOTATION_TIMELINE_LIMIT);
     expect(resolveAnnotationTimelineLimit(25)).toBe(25);
     expect(resolveAnnotationTimelineLimit(250)).toBe(ANNOTATION_TIMELINE_LIMIT);
     expect(resolveAnnotationTimelineLimit(0)).toBe(1);
+  });
+
+  it("separates total annotation count from returned timeline count", () => {
+    expect(
+      buildAnnotationTimelineSummary({
+        items: [
+          buildAnnotationTimelineItem({
+            annotation: {
+              id: "annotation_1",
+              date: "2026-06-15",
+              note: "Positive change",
+              keywords: ["rank tracker"],
+              pages: [],
+              createdAt: "2026-06-15T08:30:00.000Z",
+            },
+            isPartial: false,
+            keywordMetrics: [
+              {
+                target: "rank tracker",
+                beforePosition: 10,
+                afterPosition: 5,
+                currentPosition: 5,
+                beforeClicks: 10,
+                afterClicks: 15,
+              },
+            ],
+            pageMetrics: [],
+          }),
+        ],
+        limit: 100,
+        total: 138,
+      }),
+    ).toEqual({
+      total: 138,
+      returned: 1,
+      limit: 100,
+      hasMore: true,
+      positive: 1,
+      withoutRanking: 0,
+    });
   });
 
   it("builds timeline metrics from batched daily rows for production-sized annotation sets", () => {

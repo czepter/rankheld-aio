@@ -155,6 +155,13 @@
       "when": 1781395200000,
       "tag": "0021_mcp_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1782000000000,
+      "tag": "0022_annotation_timeline_target_indexes",
+      "breakpoints": true
     }
   ]
 }
