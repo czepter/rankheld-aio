@@ -1,4 +1,5 @@
 export {
+  DEFAULT_PERFORMANCE_CHART_SCALE,
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
   buildPerformanceAnnotationMarkers,
   buildPerformanceChartBars,
@@ -13,10 +14,12 @@ export {
   getPerformanceMetricDefinition,
   getPerformanceTrendMetricValue,
   normalizePerformanceChartAnnotations,
+  normalizePerformanceChartScale,
   normalizePerformanceMetrics,
   PERFORMANCE_CHART_SCALE_OPTIONS,
   PERFORMANCE_CHART_METRICS,
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   resolvePerformanceAnnotationDateBounds,

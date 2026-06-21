@@ -12,6 +12,7 @@ import {
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
+import type { PageRow } from "~/composables/useProjectData";
 import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
@@ -26,9 +27,12 @@ import {
 } from "~/utils/project-performance-filters";
 import {
   getPerformanceMetricDefinition,
+  normalizePerformanceChartScale,
   normalizePerformanceMetrics,
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
   togglePerformanceMetric,
+  type PerformanceChartScale,
   type PerformanceChartMetric,
 } from "~/utils/project-performance-chart";
 
@@ -74,6 +78,7 @@ useHead({
 });
 
 type OverviewData = NonNullable<typeof overview.value>;
+type OverviewPageRow = PageRow | OverviewData["topPages"][number];
 type UserPropertyResponse = {
   key: string;
   value: unknown;
@@ -94,6 +99,9 @@ const userPropertyFetch = $fetch as <T>(
 const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
 )}`;
+const selectedChartScalePropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
+)}`;
 const { data: selectedPerformanceMetricProperty } =
   await useAsyncData<UserPropertyResponse>(
     `user-property:${PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY}`,
@@ -109,8 +117,30 @@ const { data: selectedPerformanceMetricProperty } =
       }),
     },
   );
+const { data: selectedPerformanceChartScaleProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY}`,
+    () =>
+      userPropertyFetch<UserPropertyResponse>(
+        selectedChartScalePropertyPath,
+        userPropertyFetchOptions,
+      ),
+    {
+      default: () => ({
+        key: PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
+        value: null,
+      }),
+    },
+  );
 const selectedPerformanceMetrics = ref<PerformanceChartMetric[]>(
   normalizePerformanceMetrics(selectedPerformanceMetricProperty.value?.value),
+);
+const normalizePersistedPerformanceChartScale = (value: unknown) =>
+  typeof value === "string" ? normalizePerformanceChartScale(value) : null;
+const selectedPerformanceChartScale = ref<PerformanceChartScale | null>(
+  normalizePersistedPerformanceChartScale(
+    selectedPerformanceChartScaleProperty.value?.value,
+  ),
 );
 const selectedPerformanceMetricsPending = ref(false);
 
@@ -170,8 +200,8 @@ const topQueries = computed<OverviewData["topQueries"] | typeof queries.value>(
   () => overview.value?.topQueries ?? queries.value,
 );
 
-const topPages = computed<OverviewData["topPages"] | typeof pages.value>(() =>
-  (overview.value?.topPages ?? pages.value).filter(
+const topPages = computed<OverviewPageRow[]>(() =>
+  ((overview.value?.topPages ?? pages.value) as OverviewPageRow[]).filter(
     (page) => typeof page.id === "string" && page.id.length > 0,
   ),
 );
@@ -482,6 +512,12 @@ watch(selectedPerformanceMetricProperty, (property) => {
   );
 });
 
+watch(selectedPerformanceChartScaleProperty, (property) => {
+  selectedPerformanceChartScale.value = normalizePersistedPerformanceChartScale(
+    property?.value,
+  );
+});
+
 const persistSelectedPerformanceMetrics = async (
   metrics: readonly PerformanceChartMetric[],
 ) => {
@@ -502,6 +538,26 @@ const persistSelectedPerformanceMetrics = async (
     console.error("Failed to save performance metric selection", error);
   } finally {
     selectedPerformanceMetricsPending.value = false;
+  }
+};
+
+const persistSelectedPerformanceChartScale = async (
+  scale: PerformanceChartScale,
+) => {
+  selectedPerformanceChartScale.value = scale;
+  try {
+    const response = await userPropertyFetch<UserPropertyResponse>(
+      selectedChartScalePropertyPath,
+      {
+        method: "PUT",
+        body: { value: scale },
+      },
+    );
+
+    selectedPerformanceChartScale.value =
+      normalizePersistedPerformanceChartScale(response.value);
+  } catch (error) {
+    console.error("Failed to save performance chart scale", error);
   }
 };
 
@@ -678,12 +734,14 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         :trend="overview?.trend ?? []"
         :date-range="performanceDateRange"
         :date-range-label="trendDateRangeLabel"
+        :model-value="selectedPerformanceChartScale"
         :selected-metrics="selectedPerformanceMetrics"
         :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
         :annotation-context="{
           keywords: topQueries.map((query) => query.query),
           pages: topPages.map((page) => page.url),
         }"
+        @update:model-value="persistSelectedPerformanceChartScale"
       />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
