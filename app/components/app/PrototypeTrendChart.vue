@@ -15,6 +15,7 @@ import {
   formatPerformanceChartTooltipDate,
   formatPerformanceChartTooltipValue,
   getPerformanceTrendMetricValue,
+  normalizePerformanceChartScale,
   normalizePerformanceChartAnnotations,
   normalizePerformanceMetrics,
   PERFORMANCE_CHART_SCALE_OPTIONS,
@@ -71,6 +72,7 @@ const props = withDefaults(
     trend?: readonly PerformanceTrendPoint[];
     dateRange?: { start: string; end: string };
     dateRangeLabel?: string;
+    modelValue?: PerformanceChartScale | null;
     selectedMetrics?: readonly PerformanceChartMetric[];
     annotationEndpoint?: string;
     annotationFilter?: AnnotationFilter;
@@ -85,6 +87,10 @@ const props = withDefaults(
     annotationDefaultLinks: () => ({ keywords: [], pages: [] }),
   },
 );
+
+const emit = defineEmits<{
+  "update:modelValue": [value: PerformanceChartScale];
+}>();
 
 const fallbackClicks = [
   112, 116, 109, 121, 118, 126, 132, 124, 139, 133, 146, 141, 152, 148, 158,
@@ -143,8 +149,16 @@ const annotationDetailItems = ref<
   }>
 >([]);
 const annotationDetailError = ref("");
+function resolveSelectedChartScale(
+  value: PerformanceChartScale | null | undefined,
+) {
+  return value
+    ? normalizePerformanceChartScale(value)
+    : resolvePerformanceChartScale(props.dateRange);
+}
+
 const selectedChartScale = ref<PerformanceChartScale>(
-  resolvePerformanceChartScale(props.dateRange),
+  resolveSelectedChartScale(props.modelValue),
 );
 const hoveredAnnotationMarkerId = ref<string | null>(null);
 const pinnedAnnotationMarkerId = ref<string | null>(null);
@@ -775,6 +789,13 @@ function handleChartKeydown(event: KeyboardEvent) {
   openAnnotationDialog(hoverPoint.value);
 }
 
+function handleChartScaleUpdate(value: unknown) {
+  const nextScale = normalizePerformanceChartScale(value);
+
+  selectedChartScale.value = nextScale;
+  emit("update:modelValue", nextScale);
+}
+
 async function saveAnnotation() {
   const note = annotationNote.value.trim();
   if (!annotationDate.value || !note) return;
@@ -899,7 +920,18 @@ watch(
 watch(
   () => [props.dateRange?.start, props.dateRange?.end],
   () => {
-    selectedChartScale.value = resolvePerformanceChartScale(props.dateRange);
+    if (!props.modelValue) {
+      selectedChartScale.value = resolvePerformanceChartScale(props.dateRange);
+    }
+  },
+);
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (value) {
+      selectedChartScale.value = normalizePerformanceChartScale(value);
+    }
   },
 );
 </script>
@@ -923,7 +955,10 @@ watch(
           <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
           <span class="hidden sm:inline">Anmerkung</span>
         </Button>
-        <Select v-model="selectedChartScale">
+        <Select
+          :model-value="selectedChartScale"
+          @update:model-value="handleChartScaleUpdate"
+        >
           <SelectTrigger
             class="h-8 w-32 bg-transparent text-xs text-foreground shadow-none"
             aria-label="Chart-Skalierung"

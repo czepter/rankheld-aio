@@ -6,6 +6,7 @@ import {
   parseUserPropertyKey,
 } from "../user-properties";
 import {
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
@@ -22,6 +23,9 @@ describe("user properties", () => {
     expect(
       parseUserPropertyKey(PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY),
     ).toBe(PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY);
+    expect(
+      parseUserPropertyKey(PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY),
+    ).toBe(PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY);
     expect(parseUserPropertyKey("unknown")).toBeNull();
   });
 
@@ -54,5 +58,23 @@ describe("user properties", () => {
         ["position", "impressions", "position"],
       ),
     ).toEqual(["impressions", "position"]);
+  });
+
+  it("normalizes the persisted performance chart scale", () => {
+    expect(
+      defaultUserPropertyValue(PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY),
+    ).toBeNull();
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
+        "week",
+      ),
+    ).toBe("week");
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
+        "invalid",
+      ),
+    ).toBe("day");
   });
 });
