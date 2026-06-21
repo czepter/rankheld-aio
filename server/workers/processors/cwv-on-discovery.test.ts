@@ -104,10 +104,6 @@ describe("processCwvOnDiscovery", () => {
       JSON.parse(vi.mocked(fetch).mock.calls[0]?.[1]?.body as string),
     ).toMatchObject({
       url: "https://example.com/",
-      rejectRequestPattern: expect.arrayContaining([
-        "/https?:\\/\\/([^/]+\\.)?google-analytics\\.com\\/(?:analytics|gtag)\\.js(?:[?#].*)?$/",
-        "/https?:\\/\\/([^/]+\\.)?googletagmanager\\.com\\/(?:gtag\\/js|gtm\\.js)(?:[?#].*)?$/",
-      ]),
       config: {
         settings: {
           blockedUrlPatterns: expect.arrayContaining([
@@ -117,6 +113,9 @@ describe("processCwvOnDiscovery", () => {
         },
       },
     });
+    expect(
+      JSON.parse(vi.mocked(fetch).mock.calls[0]?.[1]?.body as string),
+    ).not.toHaveProperty("rejectRequestPattern");
   });
 
   it.skip("should fetch Browserless performance metrics and store CWV run", async () => {

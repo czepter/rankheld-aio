@@ -125,33 +125,6 @@ const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
-const performancePath = (path: string) =>
-  localePath(`${path}?${filterQueryString.value}`);
-
-const performanceTabsWithPagesActive = computed(() => [
-  { label: "Übersicht", to: performancePath(`/project/${projectId}`) },
-  {
-    label: "Suchanfragen",
-    to: performancePath(`/project/${projectId}/queries`),
-  },
-  { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
-  {
-    label: "Seiten",
-    to: performancePath(`/project/${projectId}/pages`),
-    active: dimension.value === "page",
-  },
-  {
-    label: "Länder",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "country",
-      }).toString()}`,
-    ),
-    active: dimension.value === "country",
-  },
-]);
-
 const updatePerformanceFilters = async (
   nextFilters: Partial<ProjectPerformanceFilters>,
 ) => {
@@ -266,8 +239,6 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
         />
       </template>
     </AppPrototypePageHeader>
-    <AppPrototypeTabs :tabs="performanceTabsWithPagesActive" />
-
     <section class="prototype-content space-y-4">
       <div
         class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"

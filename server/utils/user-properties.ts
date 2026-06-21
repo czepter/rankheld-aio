@@ -3,20 +3,24 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "~~/server/db";
 import {
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  normalizePerformanceChartScale,
   normalizePerformanceMetrics,
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 } from "~~/shared/utils/project-performance-chart";
 
 const allowedUserPropertyKeys = new Set([
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 ]);
 
 export type UserPropertyKey =
   | typeof PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY
+  | typeof PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY
   | typeof PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY
   | typeof PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY;
 
@@ -34,6 +38,10 @@ export function defaultUserPropertyValue(key: UserPropertyKey) {
     return [...DEFAULT_SELECTED_PERFORMANCE_METRICS];
   }
 
+  if (key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY) {
+    return null;
+  }
+
   return null;
 }
 
@@ -47,6 +55,10 @@ export function normalizeUserPropertyValue(
     key === PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY
   ) {
     return normalizePerformanceMetrics(value);
+  }
+
+  if (key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY) {
+    return normalizePerformanceChartScale(value);
   }
 
   return value;

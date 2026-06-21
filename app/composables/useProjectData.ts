@@ -142,6 +142,7 @@ type ProjectOverviewData = {
   topPages: Array<{
     id: string;
     url: string;
+    title?: string | null;
     clicks: number;
     impressions: number;
     ctr: number;

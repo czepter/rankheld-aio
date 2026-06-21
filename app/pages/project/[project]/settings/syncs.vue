@@ -88,18 +88,6 @@ const crumbs = computed(() => [
   { label: "Syncs" },
 ]);
 
-const settingsTabs = computed(() => [
-  {
-    label: "Übersicht",
-    to: localePath(`/project/${projectId}/settings`),
-  },
-  {
-    label: "Syncs",
-    to: localePath(`/project/${projectId}/settings/syncs`),
-    active: true,
-  },
-]);
-
 const emptyOverview = (): SyncOverview => ({
   projectId: 0,
   property: null,
@@ -333,7 +321,6 @@ const disconnectGsc = async () => {
 <template>
   <div class="prototype-screen">
     <AppPrototypePageHeader title="Syncs" :crumbs="crumbs" />
-    <AppPrototypeTabs :tabs="settingsTabs" />
 
     <section class="prototype-content space-y-4">
       <AppPrototypeToolbar>

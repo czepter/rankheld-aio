@@ -18,22 +18,6 @@ const crumbs = computed(() => [
   { label: "Core Web Vitals" },
 ]);
 
-const cwvTabs = [
-  {
-    label: "Übersicht",
-    to: localePath(`/project/${projectId}/cwv`),
-    active: true,
-  },
-  {
-    label: "Mobile",
-    to: localePath(`/project/${projectId}/cwv?device=mobile`),
-  },
-  {
-    label: "Desktop",
-    to: localePath(`/project/${projectId}/cwv?device=desktop`),
-  },
-];
-
 type StatusMetric = "lcpStatus" | "inpStatus" | "clsStatus";
 
 function countStatus(metric: StatusMetric) {
@@ -167,7 +151,6 @@ const cwvColumns = [
 <template>
   <div class="prototype-screen">
     <AppPrototypePageHeader title="Core Web Vitals" :crumbs="crumbs" />
-    <AppPrototypeTabs :tabs="cwvTabs" />
 
     <section class="prototype-content space-y-4">
       <div

@@ -206,6 +206,73 @@ describe("processPageStatusCheck", () => {
     );
   });
 
+  it("stores the redirect response status when the checked URL redirects", async () => {
+    mocks.db.query.pages.findFirst.mockResolvedValueOnce({
+      id: 191,
+      projectId: 50,
+      url: "https://50mm-freunde.de/story/redirect-source/",
+      renderingMode: "static",
+      project: { id: 50 },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+
+        if (url === "https://50mm-freunde.de/story/redirect-source/") {
+          return new Response(null, {
+            status: 301,
+            headers: {
+              location: "/story/redirect-target/",
+            },
+          });
+        }
+
+        if (url === "https://50mm-freunde.de/story/redirect-target/") {
+          return new Response(
+            "<html><head><title>Redirect Target</title></head></html>",
+            {
+              status: 200,
+              headers: { "content-type": "text/html; charset=utf-8" },
+            },
+          );
+        }
+
+        if (url === "https://50mm-freunde.de/robots.txt") {
+          return new Response("User-agent: *\nAllow: /", { status: 200 });
+        }
+
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+
+    await expect(
+      processPageStatusCheck({ data: { pageId: 191 } }),
+    ).resolves.toEqual({ success: true });
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 301,
+      }),
+    );
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 301,
+        finalUrl: "https://50mm-freunde.de/story/redirect-target/",
+        redirectChain: [],
+      }),
+    );
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({
+        type: "page-status-check-complete",
+        metadata: expect.objectContaining({
+          status_code: 301,
+        }),
+      }),
+    );
+  });
+
   it.skip("should check page status code and final URL", async () => {
     // TODO: Implement test
     expect(true).toBe(true);

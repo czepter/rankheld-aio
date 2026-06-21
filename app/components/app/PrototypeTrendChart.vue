@@ -15,6 +15,7 @@ import {
   formatPerformanceChartTooltipDate,
   formatPerformanceChartTooltipValue,
   getPerformanceTrendMetricValue,
+  normalizePerformanceChartScale,
   normalizePerformanceChartAnnotations,
   normalizePerformanceMetrics,
   PERFORMANCE_CHART_SCALE_OPTIONS,
@@ -58,11 +59,20 @@ type AnnotationCreateResponse = {
   annotation: unknown;
 };
 
+type AnnotationDetailSavePayload = {
+  date: string;
+  id: string;
+  keywords: string[];
+  note: string;
+  pages: string[];
+};
+
 const props = withDefaults(
   defineProps<{
     trend?: readonly PerformanceTrendPoint[];
     dateRange?: { start: string; end: string };
     dateRangeLabel?: string;
+    modelValue?: PerformanceChartScale | null;
     selectedMetrics?: readonly PerformanceChartMetric[];
     annotationEndpoint?: string;
     annotationFilter?: AnnotationFilter;
@@ -77,6 +87,10 @@ const props = withDefaults(
     annotationDefaultLinks: () => ({ keywords: [], pages: [] }),
   },
 );
+
+const emit = defineEmits<{
+  "update:modelValue": [value: PerformanceChartScale];
+}>();
 
 const fallbackClicks = [
   112, 116, 109, 121, 118, 126, 132, 124, 139, 133, 146, 141, 152, 148, 158,
@@ -123,8 +137,29 @@ const annotationKeywordQuery = ref("");
 const annotationPageQuery = ref("");
 const annotationKeywordComboboxOpen = ref(false);
 const annotationPageComboboxOpen = ref(false);
+const annotationDetailModalOpen = ref(false);
+const selectedAnnotationDetailId = ref<string | null>(null);
+const annotationDetailItems = ref<
+  Array<{
+    date: string;
+    id: string;
+    keywords: string[];
+    note: string;
+    pages: string[];
+  }>
+>([]);
+const annotationDetailError = ref("");
+const annotationCreateError = ref("");
+function resolveSelectedChartScale(
+  value: PerformanceChartScale | null | undefined,
+) {
+  return value
+    ? normalizePerformanceChartScale(value)
+    : resolvePerformanceChartScale(props.dateRange);
+}
+
 const selectedChartScale = ref<PerformanceChartScale>(
-  resolvePerformanceChartScale(props.dateRange),
+  resolveSelectedChartScale(props.modelValue),
 );
 const hoveredAnnotationMarkerId = ref<string | null>(null);
 const pinnedAnnotationMarkerId = ref<string | null>(null);
@@ -482,6 +517,21 @@ function hideAnnotationMarker(marker: PerformanceAnnotationMarker) {
   }
 }
 
+function openAnnotationMarkerModal(marker: PerformanceAnnotationMarker) {
+  pinnedAnnotationMarkerId.value = marker.id;
+  hoveredAnnotationMarkerId.value = marker.id;
+  annotationDetailItems.value = marker.annotations.map((annotation) => ({
+    id: annotation.id,
+    date: annotation.sourceDate,
+    note: annotation.note,
+    keywords: [...annotation.keywords],
+    pages: [...annotation.pages],
+  }));
+  selectedAnnotationDetailId.value = marker.annotations[0]?.id ?? null;
+  annotationDetailError.value = "";
+  annotationDetailModalOpen.value = true;
+}
+
 function toggleAnnotationMarker(marker: PerformanceAnnotationMarker) {
   pinnedAnnotationMarkerId.value =
     pinnedAnnotationMarkerId.value === marker.id ? null : marker.id;
@@ -495,7 +545,7 @@ function handleAnnotationMarkerKeydown(
   if (event.key !== "Enter" && event.key !== " ") return;
 
   event.preventDefault();
-  toggleAnnotationMarker(marker);
+  openAnnotationMarkerModal(marker);
 }
 
 const annotationDateBounds = computed(() =>
@@ -722,6 +772,7 @@ function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
   annotationPages.value = linkDraft(props.annotationDefaultLinks.pages);
   annotationKeywordQuery.value = "";
   annotationPageQuery.value = "";
+  annotationCreateError.value = "";
   annotationDatePickerOpen.value = false;
   annotationDialogOpen.value = true;
 }
@@ -740,10 +791,18 @@ function handleChartKeydown(event: KeyboardEvent) {
   openAnnotationDialog(hoverPoint.value);
 }
 
+function handleChartScaleUpdate(value: unknown) {
+  const nextScale = normalizePerformanceChartScale(value);
+
+  selectedChartScale.value = nextScale;
+  emit("update:modelValue", nextScale);
+}
+
 async function saveAnnotation() {
   const note = annotationNote.value.trim();
   if (!annotationDate.value || !note) return;
 
+  const previousAnnotations = annotations.value;
   const nextAnnotation: PerformanceChartAnnotation = {
     id: createAnnotationId(),
     date: annotationDate.value,
@@ -762,6 +821,7 @@ async function saveAnnotation() {
   }
 
   annotationsPending.value = true;
+  annotationCreateError.value = "";
   try {
     const response = await $fetch<AnnotationCreateResponse>(
       props.annotationEndpoint,
@@ -787,6 +847,44 @@ async function saveAnnotation() {
     annotationDialogOpen.value = false;
   } catch (error) {
     console.error("Failed to save chart annotation", error);
+    annotations.value = previousAnnotations;
+    annotationCreateError.value = "Annotation konnte nicht gespeichert werden.";
+  } finally {
+    annotationsPending.value = false;
+  }
+}
+
+async function saveAnnotationDetail(payload: AnnotationDetailSavePayload) {
+  if (!import.meta.client || !props.annotationEndpoint) return;
+
+  annotationsPending.value = true;
+  annotationDetailError.value = "";
+  try {
+    const response = await $fetch<AnnotationCreateResponse>(
+      `${props.annotationEndpoint}/${encodeURIComponent(payload.id)}`,
+      {
+        method: "PUT",
+        body: {
+          date: payload.date,
+          note: payload.note,
+          keywords: payload.keywords,
+          pages: payload.pages,
+        },
+      },
+    );
+    const saved = normalizePerformanceChartAnnotations([response.annotation]);
+    if (saved[0]) {
+      annotations.value = [
+        ...annotations.value.filter(
+          (annotation) => annotation.id !== payload.id,
+        ),
+        saved[0],
+      ].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    annotationDetailModalOpen.value = false;
+  } catch (error) {
+    console.error("Failed to update chart annotation", error);
+    annotationDetailError.value = "Annotation konnte nicht gespeichert werden.";
   } finally {
     annotationsPending.value = false;
   }
@@ -828,7 +926,18 @@ watch(
 watch(
   () => [props.dateRange?.start, props.dateRange?.end],
   () => {
-    selectedChartScale.value = resolvePerformanceChartScale(props.dateRange);
+    if (!props.modelValue) {
+      selectedChartScale.value = resolvePerformanceChartScale(props.dateRange);
+    }
+  },
+);
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (value) {
+      selectedChartScale.value = normalizePerformanceChartScale(value);
+    }
   },
 );
 </script>
@@ -852,7 +961,10 @@ watch(
           <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
           <span class="hidden sm:inline">Anmerkung</span>
         </Button>
-        <Select v-model="selectedChartScale">
+        <Select
+          :model-value="selectedChartScale"
+          @update:model-value="handleChartScaleUpdate"
+        >
           <SelectTrigger
             class="h-8 w-32 bg-transparent text-xs text-foreground shadow-none"
             aria-label="Chart-Skalierung"
@@ -986,7 +1098,7 @@ watch(
           @pointerleave="hideAnnotationMarker(annotation)"
           @focus="showAnnotationMarker(annotation)"
           @blur="hideAnnotationMarker(annotation)"
-          @click.stop="toggleAnnotationMarker(annotation)"
+          @click.stop="openAnnotationMarkerModal(annotation)"
           @keydown="handleAnnotationMarkerKeydown($event, annotation)"
         >
           <title>{{ annotation.label }}</title>
@@ -1408,6 +1520,10 @@ watch(
         </div>
       </div>
 
+      <p v-if="annotationCreateError" class="mt-4 text-sm text-destructive">
+        {{ annotationCreateError }}
+      </p>
+
       <div class="mt-5 flex justify-end gap-2">
         <Button
           type="button"
@@ -1422,4 +1538,12 @@ watch(
       </div>
     </form>
   </div>
+  <AppAnnotationDetailModal
+    v-model:open="annotationDetailModalOpen"
+    v-model:selected-annotation-id="selectedAnnotationDetailId"
+    :annotations="annotationDetailItems"
+    :pending="annotationsPending"
+    :error-text="annotationDetailError"
+    @save="saveAnnotationDetail"
+  />
 </template>

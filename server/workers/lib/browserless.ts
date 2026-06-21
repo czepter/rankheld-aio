@@ -158,7 +158,7 @@ export function createBrowserlessPerformancePayload(
 ) {
   const { settings, ...configRest } = config;
 
-  return createBrowserlessContentPayload({
+  return {
     url,
     config: {
       extends: "lighthouse:default",
@@ -171,5 +171,5 @@ export function createBrowserlessPerformancePayload(
         ),
       },
     },
-  });
+  };
 }
