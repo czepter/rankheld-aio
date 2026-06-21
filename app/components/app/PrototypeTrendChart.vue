@@ -58,6 +58,14 @@ type AnnotationCreateResponse = {
   annotation: unknown;
 };
 
+type AnnotationDetailSavePayload = {
+  date: string;
+  id: string;
+  keywords: string[];
+  note: string;
+  pages: string[];
+};
+
 const props = withDefaults(
   defineProps<{
     trend?: readonly PerformanceTrendPoint[];
@@ -123,6 +131,18 @@ const annotationKeywordQuery = ref("");
 const annotationPageQuery = ref("");
 const annotationKeywordComboboxOpen = ref(false);
 const annotationPageComboboxOpen = ref(false);
+const annotationDetailModalOpen = ref(false);
+const selectedAnnotationDetailId = ref<string | null>(null);
+const annotationDetailItems = ref<
+  Array<{
+    date: string;
+    id: string;
+    keywords: string[];
+    note: string;
+    pages: string[];
+  }>
+>([]);
+const annotationDetailError = ref("");
 const selectedChartScale = ref<PerformanceChartScale>(
   resolvePerformanceChartScale(props.dateRange),
 );
@@ -482,6 +502,21 @@ function hideAnnotationMarker(marker: PerformanceAnnotationMarker) {
   }
 }
 
+function openAnnotationMarkerModal(marker: PerformanceAnnotationMarker) {
+  pinnedAnnotationMarkerId.value = marker.id;
+  hoveredAnnotationMarkerId.value = marker.id;
+  annotationDetailItems.value = marker.annotations.map((annotation) => ({
+    id: annotation.id,
+    date: annotation.sourceDate,
+    note: annotation.note,
+    keywords: [...annotation.keywords],
+    pages: [...annotation.pages],
+  }));
+  selectedAnnotationDetailId.value = marker.annotations[0]?.id ?? null;
+  annotationDetailError.value = "";
+  annotationDetailModalOpen.value = true;
+}
+
 function toggleAnnotationMarker(marker: PerformanceAnnotationMarker) {
   pinnedAnnotationMarkerId.value =
     pinnedAnnotationMarkerId.value === marker.id ? null : marker.id;
@@ -495,7 +530,7 @@ function handleAnnotationMarkerKeydown(
   if (event.key !== "Enter" && event.key !== " ") return;
 
   event.preventDefault();
-  toggleAnnotationMarker(marker);
+  openAnnotationMarkerModal(marker);
 }
 
 const annotationDateBounds = computed(() =>
@@ -792,6 +827,42 @@ async function saveAnnotation() {
   }
 }
 
+async function saveAnnotationDetail(payload: AnnotationDetailSavePayload) {
+  if (!import.meta.client || !props.annotationEndpoint) return;
+
+  annotationsPending.value = true;
+  annotationDetailError.value = "";
+  try {
+    const response = await $fetch<AnnotationCreateResponse>(
+      `${props.annotationEndpoint}/${encodeURIComponent(payload.id)}`,
+      {
+        method: "PUT",
+        body: {
+          date: payload.date,
+          note: payload.note,
+          keywords: payload.keywords,
+          pages: payload.pages,
+        },
+      },
+    );
+    const saved = normalizePerformanceChartAnnotations([response.annotation]);
+    if (saved[0]) {
+      annotations.value = [
+        ...annotations.value.filter(
+          (annotation) => annotation.id !== payload.id,
+        ),
+        saved[0],
+      ].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    annotationDetailModalOpen.value = false;
+  } catch (error) {
+    console.error("Failed to update chart annotation", error);
+    annotationDetailError.value = "Annotation konnte nicht gespeichert werden.";
+  } finally {
+    annotationsPending.value = false;
+  }
+}
+
 function handlePointerMove(event: PointerEvent) {
   const svg = event.currentTarget as SVGSVGElement;
   const rect = svg.getBoundingClientRect();
@@ -986,7 +1057,7 @@ watch(
           @pointerleave="hideAnnotationMarker(annotation)"
           @focus="showAnnotationMarker(annotation)"
           @blur="hideAnnotationMarker(annotation)"
-          @click.stop="toggleAnnotationMarker(annotation)"
+          @click.stop="openAnnotationMarkerModal(annotation)"
           @keydown="handleAnnotationMarkerKeydown($event, annotation)"
         >
           <title>{{ annotation.label }}</title>
@@ -1422,4 +1493,12 @@ watch(
       </div>
     </form>
   </div>
+  <AppAnnotationDetailModal
+    v-model:open="annotationDetailModalOpen"
+    v-model:selected-annotation-id="selectedAnnotationDetailId"
+    :annotations="annotationDetailItems"
+    :pending="annotationsPending"
+    :error-text="annotationDetailError"
+    @save="saveAnnotationDetail"
+  />
 </template>

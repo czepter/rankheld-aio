@@ -151,29 +151,6 @@ const anonymizedQueryClickText = computed(
 const performancePath = (path: string) =>
   localePath(`${path}?${filterQueryString.value}`);
 
-const performanceTabs = computed(() => [
-  {
-    label: "Übersicht",
-    to: performancePath(`/project/${projectId}`),
-    active: true,
-  },
-  {
-    label: "Suchanfragen",
-    to: performancePath(`/project/${projectId}/queries`),
-  },
-  { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
-  { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
-  {
-    label: "Länder",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "country",
-      }).toString()}`,
-    ),
-  },
-]);
-
 const updatePerformanceFilters = async (
   nextFilters: Partial<ProjectPerformanceFilters>,
 ) => {
@@ -647,8 +624,6 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         />
       </template>
     </AppPrototypePageHeader>
-    <AppPrototypeTabs :tabs="performanceTabs" />
-
     <section class="prototype-content space-y-4">
       <div
         v-if="gscStatus"
