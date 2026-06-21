@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -306,6 +306,28 @@ export function buildAnnotationTimelineItem({
   };
 }
 
+export function buildAnnotationTimelineSummary({
+  items,
+  limit,
+  total,
+}: {
+  items: AnnotationTimelineItem[];
+  limit: number;
+  total: number;
+}) {
+  return {
+    total,
+    returned: items.length,
+    limit,
+    hasMore: total > items.length,
+    positive: items.filter((item) => (item.summary.positionDelta ?? 0) > 0)
+      .length,
+    withoutRanking: items.filter(
+      (item) => item.summary.status === "kein Ranking",
+    ).length,
+  };
+}
+
 export async function loadProjectForUser(projectCuid: string, userId: string) {
   const projectRows = await annotationDb
     .select({ id: projects.id })
@@ -604,6 +626,7 @@ export async function loadProjectAnnotationTimeline({
   projectId,
   today,
 }: LoadTimelineOptions) {
+  const resolvedLimit = resolveAnnotationTimelineLimit(limit);
   const annotationRows = (await annotationDb
     .select({
       id: performanceAnnotations.id,
@@ -615,7 +638,13 @@ export async function loadProjectAnnotationTimeline({
     .from(performanceAnnotations)
     .where(eq(performanceAnnotations.projectId, projectId))
     .orderBy(desc(performanceAnnotations.date))
-    .limit(resolveAnnotationTimelineLimit(limit))) as AnnotationRow[];
+    .limit(resolvedLimit)) as AnnotationRow[];
+  const [countRow] = (await annotationDb
+    .select({ total: count() })
+    .from(performanceAnnotations)
+    .where(eq(performanceAnnotations.projectId, projectId))) as Array<{
+    total: number;
+  }>;
   const annotations = await buildAnnotationResponses(annotationRows);
   const propertyIds = await loadProjectPropertyIds(projectId);
   const dailyRange = resolveTimelineDailyRange(annotations, today);
@@ -651,14 +680,11 @@ export async function loadProjectAnnotationTimeline({
   });
 
   return {
-    summary: {
-      total: items.length,
-      positive: items.filter((item) => (item.summary.positionDelta ?? 0) > 0)
-        .length,
-      withoutRanking: items.filter(
-        (item) => item.summary.status === "kein Ranking",
-      ).length,
-    },
+    summary: buildAnnotationTimelineSummary({
+      items,
+      limit: resolvedLimit,
+      total: Number(countRow?.total ?? items.length),
+    }),
     annotations: items,
   };
 }
@@ -830,47 +856,49 @@ export async function createProjectAnnotationForUser(
   const keywords = normalizeAnnotationLinks(options.keywords);
   const pages = normalizeAnnotationLinks(options.pages);
 
-  const annotationRows = (await annotationDb
-    .insert(performanceAnnotations)
-    .values({
-      projectId: project.id,
-      userId: options.userId,
-      date: options.date,
-      note: options.note,
-      updatedAt: new Date(),
-    })
-    .returning({
-      id: performanceAnnotations.id,
-      cuid: performanceAnnotations.cuid,
-      date: performanceAnnotations.date,
-      note: performanceAnnotations.note,
-      createdAt: performanceAnnotations.createdAt,
-    })) as AnnotationRow[];
-  const annotation = annotationRows[0]!;
+  return annotationDb.transaction(async (transactionDb: any) => {
+    const annotationRows = (await transactionDb
+      .insert(performanceAnnotations)
+      .values({
+        projectId: project.id,
+        userId: options.userId,
+        date: options.date,
+        note: options.note,
+        updatedAt: new Date(),
+      })
+      .returning({
+        id: performanceAnnotations.id,
+        cuid: performanceAnnotations.cuid,
+        date: performanceAnnotations.date,
+        note: performanceAnnotations.note,
+        createdAt: performanceAnnotations.createdAt,
+      })) as AnnotationRow[];
+    const annotation = annotationRows[0]!;
 
-  if (keywords.length > 0) {
-    await annotationDb
-      .insert(performanceAnnotationKeywords)
-      .values(
-        keywords.map((keyword) => ({
-          annotationId: annotation.id,
-          keyword,
-        })),
-      )
-      .onConflictDoNothing();
-  }
+    if (keywords.length > 0) {
+      await transactionDb
+        .insert(performanceAnnotationKeywords)
+        .values(
+          keywords.map((keyword) => ({
+            annotationId: annotation.id,
+            keyword,
+          })),
+        )
+        .onConflictDoNothing();
+    }
 
-  if (pages.length > 0) {
-    await annotationDb
-      .insert(performanceAnnotationPages)
-      .values(
-        pages.map((page) => ({
-          annotationId: annotation.id,
-          page,
-        })),
-      )
-      .onConflictDoNothing();
-  }
+    if (pages.length > 0) {
+      await transactionDb
+        .insert(performanceAnnotationPages)
+        .values(
+          pages.map((page) => ({
+            annotationId: annotation.id,
+            page,
+          })),
+        )
+        .onConflictDoNothing();
+    }
 
-  return buildAnnotationResponse(annotation, keywords, pages);
+    return buildAnnotationResponse(annotation, keywords, pages);
+  });
 }

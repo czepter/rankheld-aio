@@ -149,6 +149,7 @@ const annotationDetailItems = ref<
   }>
 >([]);
 const annotationDetailError = ref("");
+const annotationCreateError = ref("");
 function resolveSelectedChartScale(
   value: PerformanceChartScale | null | undefined,
 ) {
@@ -771,6 +772,7 @@ function openAnnotationDialog(targetPoint?: PerformanceTrendPoint | null) {
   annotationPages.value = linkDraft(props.annotationDefaultLinks.pages);
   annotationKeywordQuery.value = "";
   annotationPageQuery.value = "";
+  annotationCreateError.value = "";
   annotationDatePickerOpen.value = false;
   annotationDialogOpen.value = true;
 }
@@ -800,6 +802,7 @@ async function saveAnnotation() {
   const note = annotationNote.value.trim();
   if (!annotationDate.value || !note) return;
 
+  const previousAnnotations = annotations.value;
   const nextAnnotation: PerformanceChartAnnotation = {
     id: createAnnotationId(),
     date: annotationDate.value,
@@ -818,6 +821,7 @@ async function saveAnnotation() {
   }
 
   annotationsPending.value = true;
+  annotationCreateError.value = "";
   try {
     const response = await $fetch<AnnotationCreateResponse>(
       props.annotationEndpoint,
@@ -843,6 +847,8 @@ async function saveAnnotation() {
     annotationDialogOpen.value = false;
   } catch (error) {
     console.error("Failed to save chart annotation", error);
+    annotations.value = previousAnnotations;
+    annotationCreateError.value = "Annotation konnte nicht gespeichert werden.";
   } finally {
     annotationsPending.value = false;
   }
@@ -1513,6 +1519,10 @@ watch(
           </div>
         </div>
       </div>
+
+      <p v-if="annotationCreateError" class="mt-4 text-sm text-destructive">
+        {{ annotationCreateError }}
+      </p>
 
       <div class="mt-5 flex justify-end gap-2">
         <Button

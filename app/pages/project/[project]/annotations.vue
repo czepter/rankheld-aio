@@ -44,7 +44,10 @@ type TimelineAnnotation = {
 type TimelineResponse = {
   annotations: TimelineAnnotation[];
   summary: {
+    hasMore: boolean;
+    limit: number;
     positive: number;
+    returned: number;
     total: number;
     withoutRanking: number;
   };
@@ -95,7 +98,14 @@ const {
   {
     default: () => ({
       annotations: [],
-      summary: { total: 0, positive: 0, withoutRanking: 0 },
+      summary: {
+        total: 0,
+        returned: 0,
+        limit: 100,
+        hasMore: false,
+        positive: 0,
+        withoutRanking: 0,
+      },
     }),
   },
 );
@@ -275,15 +285,27 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
             <p class="text-2xl font-semibold">
               {{ formatInt(timeline?.summary.total ?? 0) }}
             </p>
+            <p
+              v-if="timeline?.summary.hasMore"
+              class="mt-1 text-[11px] text-muted-foreground"
+            >
+              Neueste {{ formatInt(timeline.summary.returned) }} angezeigt
+            </p>
           </div>
           <div class="rounded-md border border-border p-3">
-            <p class="text-xs text-muted-foreground">Positive Wirkung</p>
+            <p class="text-xs text-muted-foreground">
+              Positive Wirkung
+              <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
+            </p>
             <p class="text-2xl font-semibold text-emerald-500">
               {{ formatInt(timeline?.summary.positive ?? 0) }}
             </p>
           </div>
           <div class="rounded-md border border-border p-3">
-            <p class="text-xs text-muted-foreground">Noch ohne Ranking</p>
+            <p class="text-xs text-muted-foreground">
+              Noch ohne Ranking
+              <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
+            </p>
             <p class="text-2xl font-semibold">
               {{ formatInt(timeline?.summary.withoutRanking ?? 0) }}
             </p>

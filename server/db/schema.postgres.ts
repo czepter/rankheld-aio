@@ -569,6 +569,9 @@ export const gscDailyQuery = pgTable(
       table.date,
       table.query,
     ),
+    gscDailyQueryTargetDateIdx: index(
+      "gsc_daily_query_annotation_timeline_idx",
+    ).on(table.projectGscPropertyId, table.query, table.date),
   }),
 );
 
@@ -595,6 +598,9 @@ export const gscDailyPage = pgTable(
       table.date,
       table.pageUrl,
     ),
+    gscDailyPageTargetDateIdx: index(
+      "gsc_daily_page_annotation_timeline_idx",
+    ).on(table.projectGscPropertyId, table.pageUrl, table.date),
   }),
 );
 
