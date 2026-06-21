@@ -76,21 +76,6 @@ const crumbs = computed(() => [
   { label: "Seitengruppen" },
 ]);
 
-const tabs = computed(() => [
-  { label: "Übersicht", to: performancePath(`/project/${projectId}`) },
-  {
-    label: "Suchanfragen",
-    to: performancePath(`/project/${projectId}/queries`),
-  },
-  { label: "Gruppen", to: performancePath(`/project/${projectId}/groups`) },
-  { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
-  {
-    label: "Seitengruppen",
-    to: performancePath(`/project/${projectId}/pages/groups`),
-    active: true,
-  },
-]);
-
 const updatePerformanceFilters = async (
   nextFilters: Partial<ProjectPerformanceFilters>,
 ) => {
@@ -207,9 +192,6 @@ function resolveGroupErrorMessage(error: unknown): string {
         />
       </template>
     </AppPrototypePageHeader>
-
-    <AppPrototypeTabs :tabs="tabs" />
-
     <section class="prototype-content space-y-4">
       <AppPrototypeToolbar>
         <template #filters>

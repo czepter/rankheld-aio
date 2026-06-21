@@ -42,4 +42,16 @@ describe("project performance page controls", () => {
     expect(chart).toContain("dataStartDate?: unknown");
     expect(chart).toContain("annotationDataStartDate.value");
   });
+
+  it("opens the annotation detail modal from saved chart markers", () => {
+    const chart = readFileSync(
+      resolve(import.meta.dirname, "../components/app/PrototypeTrendChart.vue"),
+      "utf8",
+    );
+
+    expect(chart).toContain("AppAnnotationDetailModal");
+    expect(chart).toContain("openAnnotationMarkerModal");
+    expect(chart).toContain("@click.stop=\"openAnnotationMarkerModal(annotation)\"");
+    expect(chart).toContain("selectedAnnotationDetailId");
+  });
 });

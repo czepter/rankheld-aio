@@ -63,6 +63,11 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         label: "Core Web Vitals",
         icon: "lucide:gauge",
       },
+      {
+        to: localePath(`${projectBase.value}/annotations`),
+        label: "Annotationen",
+        icon: "lucide:message-square-text",
+      },
     ],
   },
   {

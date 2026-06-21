@@ -40,9 +40,6 @@ const normalizedFilterQuery = computed(() =>
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
-const performancePath = (path: string) =>
-  localePath(`${path}?${filterQueryString.value}`);
-
 // Loaded for the create form's live "≈ N Treffer" preview (client-side match).
 const { queries } = await useProjectData(projectId, normalizedFilterQuery);
 
@@ -109,29 +106,6 @@ const filteredGroups = computed(() =>
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
   { label: "Gruppen" },
-]);
-
-const performanceTabs = computed(() => [
-  { label: "Übersicht", to: performancePath(`/project/${projectId}`) },
-  {
-    label: "Suchanfragen",
-    to: performancePath(`/project/${projectId}/queries`),
-  },
-  {
-    label: "Gruppen",
-    to: performancePath(`/project/${projectId}/groups`),
-    active: true,
-  },
-  { label: "Seiten", to: performancePath(`/project/${projectId}/pages`) },
-  {
-    label: "Länder",
-    to: localePath(
-      `/project/${projectId}/pages?${new URLSearchParams({
-        ...normalizedFilterQuery.value,
-        dimension: "country",
-      }).toString()}`,
-    ),
-  },
 ]);
 
 const updatePerformanceFilters = async (
@@ -264,8 +238,6 @@ function resolveGroupErrorMessage(error: unknown): string {
         />
       </template>
     </AppPrototypePageHeader>
-    <AppPrototypeTabs :tabs="performanceTabs" />
-
     <section class="prototype-content space-y-4">
       <AppPrototypeToolbar>
         <template #filters>
