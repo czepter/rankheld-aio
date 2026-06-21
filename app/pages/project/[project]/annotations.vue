@@ -61,6 +61,10 @@ type SaveAnnotationPayload = {
 const route = useRoute();
 const projectId = route.params.project as string;
 const searchQuery = ref("");
+const searchInput = ref<{
+  $el?: HTMLElement;
+  focus?: () => void;
+} | null>(null);
 const activeFocus = ref("impact");
 const expandedAnnotationId = ref<string | null>(null);
 const modalOpen = ref(false);
@@ -68,6 +72,8 @@ const selectedAnnotationId = ref<string | null>(null);
 const modalAnnotations = ref<TimelineAnnotation[]>([]);
 const savePending = ref(false);
 const saveError = ref("");
+const newAnnotationDisabledReason =
+  "Neue Annotationen können hier noch nicht erstellt werden.";
 
 const focusOptions = [
   { key: "impact", label: "Wirkung seit Annotation" },
@@ -157,6 +163,15 @@ function toggleExpanded(annotationId: string) {
     expandedAnnotationId.value === annotationId ? null : annotationId;
 }
 
+function focusSearchInput() {
+  if (typeof searchInput.value?.focus === "function") {
+    searchInput.value.focus();
+    return;
+  }
+
+  searchInput.value?.$el?.querySelector<HTMLInputElement>("input")?.focus();
+}
+
 function openAnnotation(annotation: TimelineAnnotation) {
   modalAnnotations.value = [annotation];
   selectedAnnotationId.value = annotation.id;
@@ -201,15 +216,21 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
         </div>
         <div class="flex items-center gap-2">
           <Input
+            ref="searchInput"
             v-model="searchQuery"
             class="h-9 w-44"
             placeholder="Suchen"
           />
-          <Button variant="outline">
+          <Button type="button" variant="outline" @click="focusSearchInput">
             <Icon name="lucide:filter" class="mr-2 size-4" aria-hidden="true" />
             Filter
           </Button>
-          <Button>
+          <Button
+            type="button"
+            :aria-disabled="true"
+            :disabled="true"
+            :title="newAnnotationDisabledReason"
+          >
             <Icon name="lucide:plus" class="mr-2 size-4" aria-hidden="true" />
             Neu
           </Button>
@@ -219,7 +240,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <div class="grid lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside class="border-b border-border p-4 lg:border-b-0 lg:border-r">
-        <p class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+        <p
+          class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground"
+        >
           KPI Fokus
         </p>
         <div class="grid gap-2">
@@ -241,7 +264,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
         <div class="my-4 border-t border-border" />
 
-        <p class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+        <p
+          class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground"
+        >
           Zusammenfassung
         </p>
         <div class="grid gap-2">
@@ -267,7 +292,10 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
       </aside>
 
       <section class="p-4">
-        <p v-if="pending" class="py-10 text-center text-sm text-muted-foreground">
+        <p
+          v-if="pending"
+          class="py-10 text-center text-sm text-muted-foreground"
+        >
           Annotationen werden geladen
         </p>
         <div
@@ -329,7 +357,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 <div class="rounded-md border border-border bg-background p-3">
                   <p class="text-[11px] text-muted-foreground">Ø Position</p>
                   <p class="mt-1 text-sm font-semibold">
-                    {{ formatOptionalPosition(annotation.summary.averagePosition) }}
+                    {{
+                      formatOptionalPosition(annotation.summary.averagePosition)
+                    }}
                   </p>
                 </div>
                 <div class="rounded-md border border-border bg-background p-3">
@@ -378,7 +408,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                       :key="page.value"
                       class="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 text-xs"
                     >
-                      <span class="truncate text-primary">{{ page.value }}</span>
+                      <span class="truncate text-primary">{{
+                        page.value
+                      }}</span>
                       <span
                         class="shrink-0"
                         :class="deltaTone(page.clicksDeltaPercent)"

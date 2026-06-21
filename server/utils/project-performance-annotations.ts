@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -12,6 +12,8 @@ import {
 } from "#server/db/schema.postgres";
 
 const annotationDb = db as any;
+
+export const ANNOTATION_TIMELINE_LIMIT = 100;
 
 export type AnnotationStatus = "rankt" | "teilweise" | "kein Ranking";
 
@@ -49,6 +51,14 @@ export type AnnotationTargetMetric = {
   target: string;
 };
 
+export type AnnotationTimelineDailyRow = {
+  clicks: number;
+  date: string;
+  impressions: number;
+  position: number | null;
+  target: string;
+};
+
 export type AnnotationTimelineTarget = {
   clicksDeltaPercent: number | null;
   position: number | null;
@@ -83,6 +93,7 @@ type LoadAnnotationsOptions = {
 };
 
 type LoadTimelineOptions = {
+  limit?: number | null;
   projectId: number;
   today?: string;
 };
@@ -128,6 +139,16 @@ function shiftIsoDate(value: string, days: number) {
 
 function minIsoDate(left: string, right: string) {
   return left <= right ? left : right;
+}
+
+function maxIsoDate(left: string, right: string) {
+  return left >= right ? left : right;
+}
+
+export function resolveAnnotationTimelineLimit(value?: number | null) {
+  if (value === null || value === undefined) return ANNOTATION_TIMELINE_LIMIT;
+  if (!Number.isFinite(value)) return ANNOTATION_TIMELINE_LIMIT;
+  return Math.min(ANNOTATION_TIMELINE_LIMIT, Math.max(1, Math.trunc(value)));
 }
 
 export function normalizeAnnotationLinks(value: string[]) {
@@ -208,22 +229,29 @@ function average(values: Array<number | null>) {
   );
 }
 
-function calculateClicksDeltaPercent(beforeClicks: number, afterClicks: number) {
+function calculateClicksDeltaPercent(
+  beforeClicks: number,
+  afterClicks: number,
+) {
   if (beforeClicks <= 0) return afterClicks > 0 ? 100 : null;
   return Math.round(((afterClicks - beforeClicks) / beforeClicks) * 100);
 }
 
 function buildTargetSummaryLabel(pageCount: number, keywordCount: number) {
   const parts: string[] = [];
-  if (pageCount > 0) parts.push(`${pageCount} ${pageCount === 1 ? "Page" : "Pages"}`);
+  if (pageCount > 0)
+    parts.push(`${pageCount} ${pageCount === 1 ? "Page" : "Pages"}`);
   if (keywordCount > 0) {
-    parts.push(`${keywordCount} ${keywordCount === 1 ? "Keyword" : "Keywords"}`);
+    parts.push(
+      `${keywordCount} ${keywordCount === 1 ? "Keyword" : "Keywords"}`,
+    );
   }
   return parts.join(" · ") || "Keine Links";
 }
 
 function buildTimelineTarget(metric: AnnotationTargetMetric) {
-  const hasRanking = metric.afterPosition !== null || metric.currentPosition !== null;
+  const hasRanking =
+    metric.afterPosition !== null || metric.currentPosition !== null;
   const position = metric.afterPosition ?? metric.currentPosition;
 
   return {
@@ -373,22 +401,166 @@ async function loadProjectPropertyIds(projectId: number) {
   return propertyRows.map((row) => row.id);
 }
 
-async function loadTargetAggregate({
+function aggregateDailyRows(
+  rows: AnnotationTimelineDailyRow[],
+  target: string,
+  startDate: string,
+  endDate: string,
+) {
+  let clicks = 0;
+  let weightedPosition = 0;
+  let weightTotal = 0;
+
+  for (const row of rows) {
+    if (row.target !== target || row.date < startDate || row.date > endDate) {
+      continue;
+    }
+
+    clicks += row.clicks;
+
+    if (row.position !== null) {
+      const weight = Math.max(row.impressions, 1);
+      weightedPosition += row.position * weight;
+      weightTotal += weight;
+    }
+  }
+
+  return {
+    clicks,
+    position: weightTotal > 0 ? weightedPosition / weightTotal : null,
+  };
+}
+
+function groupDailyRowsByTarget(rows: AnnotationTimelineDailyRow[]) {
+  const rowsByTarget = new Map<string, AnnotationTimelineDailyRow[]>();
+  for (const row of rows) {
+    const targetRows = rowsByTarget.get(row.target) ?? [];
+    targetRows.push(row);
+    rowsByTarget.set(row.target, targetRows);
+  }
+  return rowsByTarget;
+}
+
+export function buildAnnotationTimelineItemsFromDailyRows({
+  annotations,
+  keywordRows,
+  pageRows,
+  today,
+}: {
+  annotations: AnnotationResponse[];
+  keywordRows: AnnotationTimelineDailyRow[];
+  pageRows: AnnotationTimelineDailyRow[];
+  today?: string;
+}) {
+  const keywordRowsByTarget = groupDailyRowsByTarget(keywordRows);
+  const pageRowsByTarget = groupDailyRowsByTarget(pageRows);
+
+  return annotations.map((annotation) => {
+    const window = buildAnnotationEvaluationWindow(annotation.date, today);
+    const keywordMetrics = annotation.keywords.map((keyword) => {
+      const rows = keywordRowsByTarget.get(keyword) ?? [];
+      const before = aggregateDailyRows(
+        rows,
+        keyword,
+        window.beforeStartDate,
+        window.beforeEndDate,
+      );
+      const after = aggregateDailyRows(
+        rows,
+        keyword,
+        window.afterStartDate,
+        window.afterEndDate,
+      );
+
+      return {
+        target: keyword,
+        beforePosition: before.position,
+        afterPosition: after.position,
+        currentPosition: after.position,
+        beforeClicks: before.clicks,
+        afterClicks: after.clicks,
+      };
+    });
+    const pageMetrics = annotation.pages.map((page) => {
+      const rows = pageRowsByTarget.get(page) ?? [];
+      const before = aggregateDailyRows(
+        rows,
+        page,
+        window.beforeStartDate,
+        window.beforeEndDate,
+      );
+      const after = aggregateDailyRows(
+        rows,
+        page,
+        window.afterStartDate,
+        window.afterEndDate,
+      );
+
+      return {
+        target: page,
+        beforePosition: before.position,
+        afterPosition: after.position,
+        currentPosition: after.position,
+        beforeClicks: before.clicks,
+        afterClicks: after.clicks,
+      };
+    });
+
+    return buildAnnotationTimelineItem({
+      annotation,
+      keywordMetrics,
+      pageMetrics,
+      isPartial: window.isPartial,
+    });
+  });
+}
+
+function resolveTimelineDailyRange(
+  annotations: AnnotationResponse[],
+  today?: string,
+) {
+  let startDate: string | null = null;
+  let endDate: string | null = null;
+
+  for (const annotation of annotations) {
+    const window = buildAnnotationEvaluationWindow(annotation.date, today);
+    startDate =
+      startDate === null
+        ? window.beforeStartDate
+        : minIsoDate(startDate, window.beforeStartDate);
+    endDate =
+      endDate === null
+        ? window.afterEndDate
+        : maxIsoDate(endDate, window.afterEndDate);
+  }
+
+  return startDate && endDate ? { startDate, endDate } : null;
+}
+
+function uniqueTargets(values: string[][]) {
+  return Array.from(new Set(values.flat())).filter(Boolean);
+}
+
+function toNullableNumber(value: unknown) {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+async function loadTimelineDailyRows({
   endDate,
   propertyIds,
   startDate,
-  target,
+  targets,
   targetType,
 }: {
   endDate: string;
   propertyIds: number[];
   startDate: string;
-  target: string;
+  targets: string[];
   targetType: "keyword" | "page";
-}) {
-  if (propertyIds.length === 0) {
-    return { clicks: 0, position: null as number | null };
-  }
+}): Promise<AnnotationTimelineDailyRow[]> {
+  if (propertyIds.length === 0 || targets.length === 0) return [];
 
   const table = targetType === "keyword" ? gscDailyQuery : gscDailyPage;
   const targetColumn =
@@ -396,70 +568,39 @@ async function loadTargetAggregate({
 
   const rows = (await annotationDb
     .select({
-      clicks: sql<number>`COALESCE(SUM(${table.clicks}), 0)`,
-      position: sql<number | null>`
-        SUM(${table.position} * CASE WHEN ${table.impressions} > 0 THEN ${table.impressions} ELSE 1 END) * 1.0 /
-        NULLIF(SUM(CASE WHEN ${table.impressions} > 0 THEN ${table.impressions} ELSE 1 END), 0)
-      `,
+      target: targetColumn,
+      date: table.date,
+      clicks: table.clicks,
+      impressions: table.impressions,
+      position: table.position,
     })
     .from(table)
     .where(
       and(
         inArray(table.projectGscPropertyId, propertyIds),
-        eq(targetColumn, target),
+        inArray(targetColumn, targets),
         gte(table.date, startDate),
         lte(table.date, endDate),
       ),
-    )) as Array<{ clicks: unknown; position: unknown }>;
+    )) as Array<{
+    clicks: unknown;
+    date: string;
+    impressions: unknown;
+    position: unknown;
+    target: string;
+  }>;
 
-  const row = rows[0];
-  const position = Number(row?.position ?? Number.NaN);
-
-  return {
-    clicks: Number(row?.clicks ?? 0),
-    position: Number.isFinite(position) ? position : null,
-  };
-}
-
-async function loadTargetMetric({
-  propertyIds,
-  target,
-  targetType,
-  window,
-}: {
-  propertyIds: number[];
-  target: string;
-  targetType: "keyword" | "page";
-  window: AnnotationEvaluationWindow;
-}): Promise<AnnotationTargetMetric> {
-  const [before, after] = await Promise.all([
-    loadTargetAggregate({
-      propertyIds,
-      target,
-      targetType,
-      startDate: window.beforeStartDate,
-      endDate: window.beforeEndDate,
-    }),
-    loadTargetAggregate({
-      propertyIds,
-      target,
-      targetType,
-      startDate: window.afterStartDate,
-      endDate: window.afterEndDate,
-    }),
-  ]);
-
-  return {
-    target,
-    beforePosition: before.position,
-    afterPosition: after.position,
-    currentPosition: after.position,
-    beforeClicks: before.clicks,
-    afterClicks: after.clicks,
-  };
+  return rows.map((row) => ({
+    target: row.target,
+    date: row.date,
+    clicks: Number(row.clicks ?? 0),
+    impressions: Number(row.impressions ?? 0),
+    position: toNullableNumber(row.position),
+  }));
 }
 
 export async function loadProjectAnnotationTimeline({
+  limit,
   projectId,
   today,
 }: LoadTimelineOptions) {
@@ -473,51 +614,47 @@ export async function loadProjectAnnotationTimeline({
     })
     .from(performanceAnnotations)
     .where(eq(performanceAnnotations.projectId, projectId))
-    .orderBy(desc(performanceAnnotations.date))) as AnnotationRow[];
+    .orderBy(desc(performanceAnnotations.date))
+    .limit(resolveAnnotationTimelineLimit(limit))) as AnnotationRow[];
   const annotations = await buildAnnotationResponses(annotationRows);
   const propertyIds = await loadProjectPropertyIds(projectId);
+  const dailyRange = resolveTimelineDailyRange(annotations, today);
 
-  const items = await Promise.all(
-    annotations.map(async (annotation) => {
-      const window = buildAnnotationEvaluationWindow(annotation.date, today);
-      const [keywordMetrics, pageMetrics] = await Promise.all([
-        Promise.all(
-          annotation.keywords.map((keyword) =>
-            loadTargetMetric({
-              propertyIds,
-              target: keyword,
-              targetType: "keyword",
-              window,
-            }),
+  const [keywordRows, pageRows] = dailyRange
+    ? await Promise.all([
+        loadTimelineDailyRows({
+          propertyIds,
+          targets: uniqueTargets(
+            annotations.map((annotation) => annotation.keywords),
           ),
-        ),
-        Promise.all(
-          annotation.pages.map((page) =>
-            loadTargetMetric({
-              propertyIds,
-              target: page,
-              targetType: "page",
-              window,
-            }),
+          targetType: "keyword",
+          startDate: dailyRange.startDate,
+          endDate: dailyRange.endDate,
+        }),
+        loadTimelineDailyRows({
+          propertyIds,
+          targets: uniqueTargets(
+            annotations.map((annotation) => annotation.pages),
           ),
-        ),
-      ]);
+          targetType: "page",
+          startDate: dailyRange.startDate,
+          endDate: dailyRange.endDate,
+        }),
+      ])
+    : [[], []];
 
-      return buildAnnotationTimelineItem({
-        annotation,
-        keywordMetrics,
-        pageMetrics,
-        isPartial: window.isPartial,
-      });
-    }),
-  );
+  const items = buildAnnotationTimelineItemsFromDailyRows({
+    annotations,
+    keywordRows,
+    pageRows,
+    today,
+  });
 
   return {
     summary: {
       total: items.length,
-      positive: items.filter(
-        (item) => (item.summary.positionDelta ?? 0) > 0,
-      ).length,
+      positive: items.filter((item) => (item.summary.positionDelta ?? 0) > 0)
+        .length,
       withoutRanking: items.filter(
         (item) => item.summary.status === "kein Ranking",
       ).length,
@@ -526,7 +663,9 @@ export async function loadProjectAnnotationTimeline({
   };
 }
 
-export async function buildAnnotationResponses(annotationRows: AnnotationRow[]) {
+export async function buildAnnotationResponses(
+  annotationRows: AnnotationRow[],
+) {
   const annotationIds = annotationRows.map((row) => row.id);
   const [keywordRows, pageRows] =
     annotationIds.length === 0
@@ -590,18 +729,51 @@ export async function updateProjectAnnotationForUser(
   const keywords = normalizeAnnotationLinks(options.keywords);
   const pages = normalizeAnnotationLinks(options.pages);
 
-  const annotationRows = (await annotationDb
+  return annotationDb.transaction((transactionDb: any) =>
+    updateProjectAnnotationWithDb({
+      dbClient: transactionDb,
+      annotationCuid: options.annotationCuid,
+      date: options.date,
+      keywords,
+      note: options.note,
+      pages,
+      projectId: project.id,
+      userId: options.userId,
+    }),
+  );
+}
+
+async function updateProjectAnnotationWithDb({
+  annotationCuid,
+  dbClient,
+  date,
+  keywords,
+  note,
+  pages,
+  projectId,
+  userId,
+}: {
+  annotationCuid: string;
+  dbClient: any;
+  date: string;
+  keywords: string[];
+  note: string;
+  pages: string[];
+  projectId: number;
+  userId: string;
+}) {
+  const annotationRows = (await dbClient
     .update(performanceAnnotations)
     .set({
-      date: options.date,
-      note: options.note,
+      date,
+      note,
       updatedAt: new Date(),
     })
     .where(
       and(
-        eq(performanceAnnotations.cuid, options.annotationCuid),
-        eq(performanceAnnotations.projectId, project.id),
-        eq(performanceAnnotations.userId, options.userId),
+        eq(performanceAnnotations.cuid, annotationCuid),
+        eq(performanceAnnotations.projectId, projectId),
+        eq(performanceAnnotations.userId, userId),
       ),
     )
     .returning({
@@ -617,15 +789,15 @@ export async function updateProjectAnnotationForUser(
     throw createError({ statusCode: 404 });
   }
 
-  await annotationDb
+  await dbClient
     .delete(performanceAnnotationKeywords)
     .where(eq(performanceAnnotationKeywords.annotationId, annotation.id));
-  await annotationDb
+  await dbClient
     .delete(performanceAnnotationPages)
     .where(eq(performanceAnnotationPages.annotationId, annotation.id));
 
   if (keywords.length > 0) {
-    await annotationDb
+    await dbClient
       .insert(performanceAnnotationKeywords)
       .values(
         keywords.map((keyword) => ({
@@ -637,7 +809,7 @@ export async function updateProjectAnnotationForUser(
   }
 
   if (pages.length > 0) {
-    await annotationDb
+    await dbClient
       .insert(performanceAnnotationPages)
       .values(
         pages.map((page) => ({
