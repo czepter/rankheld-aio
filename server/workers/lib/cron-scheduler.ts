@@ -5,7 +5,7 @@ import { queues } from "../queues";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
-const DAILY_GSC_SYNC_CRON = "0 1 * * *";
+const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
 const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
 const MONTHLY_CWV_CRON = "0 3 1 * *";
 const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
@@ -123,20 +123,22 @@ export async function scheduleDailyPageDiscovery() {
 }
 
 /**
- * Schedule a cron job to trigger incremental GSC sync for all connected properties daily at 1 AM UTC
+ * Schedule a cron job to check GSC freshness for all connected properties every 3 hours
  */
-export async function scheduleDailyGscSync() {
+export async function scheduleGscFreshnessProbe() {
   try {
-    console.log("[Cron] Setting up daily GSC sync schedule (1 AM UTC daily)");
+    console.log(
+      "[Cron] Setting up GSC freshness probe schedule (every 3 hours)",
+    );
 
-    const cron = new Cron(DAILY_GSC_SYNC_CRON, async () => {
-      console.log("[Cron] Daily GSC sync trigger fired");
+    const cron = new Cron(GSC_FRESHNESS_PROBE_CRON, async () => {
+      console.log("[Cron] GSC freshness probe trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "scheduled",
-        taskName: "daily-gsc-sync",
-        cronExpression: DAILY_GSC_SYNC_CRON,
-        triggeredBy: "daily-cron",
+        taskName: "gsc-freshness-probe",
+        cronExpression: GSC_FRESHNESS_PROBE_CRON,
+        triggeredBy: "three-hour-cron",
         status: "running",
       });
 
@@ -148,7 +150,7 @@ export async function scheduleDailyGscSync() {
         let skipped = 0;
 
         console.log(
-          `[Cron] Triggering incremental GSC sync for ${properties.length} properties`,
+          `[Cron] Triggering GSC freshness probes for ${properties.length} properties`,
         );
 
         for (const property of properties) {
@@ -161,33 +163,34 @@ export async function scheduleDailyGscSync() {
           }
 
           try {
-            const jobId = `gsc-incremental-cron-${property.id}-${Date.now()}`;
-            await queues.gscIncremental.add(
+            const jobId = `gsc-freshness-probe-cron-${property.id}-${Date.now()}`;
+            await queues.gscFreshnessProbe.add(
               jobId,
               {
                 projectGscPropertyId: property.id,
                 projectId: property.projectId,
-                triggeredBy: "daily-cron",
+                triggeredBy: "three-hour-cron",
               },
               {
                 attempts: 3,
                 backoff: { type: "exponential", delay: 2000 },
                 priority: 5,
+                removeOnComplete: true,
               },
             );
 
             console.log(
-              `[Cron] Queued incremental GSC sync for property ${property.id}`,
+              `[Cron] Queued GSC freshness probe for property ${property.id}`,
             );
             queued++;
             await recordWorkerTaskEvent({
               source: "cron",
               eventType: "queued",
-              taskName: "gsc-incremental",
-              queueName: "gsc-incremental",
+              taskName: "gsc-freshness-probe",
+              queueName: "gsc-freshness-probe",
               jobId,
-              cronExpression: DAILY_GSC_SYNC_CRON,
-              triggeredBy: "daily-cron",
+              cronExpression: GSC_FRESHNESS_PROBE_CRON,
+              triggeredBy: "three-hour-cron",
               projectId: property.projectId,
               projectGscPropertyId: property.id,
               status: "pending",
@@ -203,30 +206,30 @@ export async function scheduleDailyGscSync() {
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "completed",
-          taskName: "daily-gsc-sync",
-          cronExpression: DAILY_GSC_SYNC_CRON,
-          triggeredBy: "daily-cron",
+          taskName: "gsc-freshness-probe",
+          cronExpression: GSC_FRESHNESS_PROBE_CRON,
+          triggeredBy: "three-hour-cron",
           status: "success",
           summary: { properties: properties.length, queued, skipped },
         });
       } catch (error) {
-        console.error("[Cron] Error in daily GSC sync trigger:", error);
+        console.error("[Cron] Error in GSC freshness probe trigger:", error);
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "failed",
-          taskName: "daily-gsc-sync",
-          cronExpression: DAILY_GSC_SYNC_CRON,
-          triggeredBy: "daily-cron",
+          taskName: "gsc-freshness-probe",
+          cronExpression: GSC_FRESHNESS_PROBE_CRON,
+          triggeredBy: "three-hour-cron",
           status: "failure",
           errorMessage: error instanceof Error ? error.message : String(error),
         });
       }
     });
 
-    console.log("[Cron] Daily GSC sync schedule activated");
+    console.log("[Cron] GSC freshness probe schedule activated");
     return cron;
   } catch (error) {
-    console.error("[Cron] Failed to schedule daily GSC sync:", error);
+    console.error("[Cron] Failed to schedule GSC freshness probe:", error);
     throw error;
   }
 }

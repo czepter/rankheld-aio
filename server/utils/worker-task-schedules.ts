@@ -2,8 +2,22 @@ import { Cron } from "croner";
 import { desc } from "drizzle-orm";
 
 import { db, schema } from "~~/server/db";
-import { queues } from "#server/workers/queues";
-import { recordWorkerTaskEvent } from "~~/server/utils/worker-task-audit";
+
+type QueueAddOnly = {
+  add: (name: string, data: unknown, options: unknown) => Promise<unknown>;
+};
+
+type RecordWorkerTaskEvent =
+  typeof import("~~/server/utils/worker-task-audit").recordWorkerTaskEvent;
+
+type WorkerQueues = {
+  gscFreshnessProbe: QueueAddOnly;
+  gscIncremental: QueueAddOnly;
+  pageDiscovery: QueueAddOnly;
+  renderingDetect: QueueAddOnly;
+  cwvScheduled: QueueAddOnly;
+  t2Derive: QueueAddOnly;
+};
 
 const jobOptions = {
   attempts: 2,
@@ -19,10 +33,10 @@ export const workerTaskScheduleDefinitions = [
     cronExpression: "0 2 * * *",
   },
   {
-    id: "daily-gsc-sync",
-    label: "Daily GSC sync",
-    taskName: "daily-gsc-sync",
-    cronExpression: "0 1 * * *",
+    id: "gsc-freshness-probe",
+    label: "GSC freshness probe",
+    taskName: "gsc-freshness-probe",
+    cronExpression: "0 */3 * * *",
   },
   {
     id: "weekly-rendering-detection",
@@ -91,7 +105,7 @@ export type WorkerTaskScheduleLastRun = {
 
 const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-page-discovery": ["page-discovery"],
-  "daily-gsc-sync": ["gsc-incremental"],
+  "gsc-freshness-probe": ["gsc-freshness-probe", "gsc-incremental"],
   "weekly-rendering-detection": ["rendering-detect"],
   "monthly-cloud-cwv": ["cwv-scheduled", "cwv-on-discovery"],
   "monthly-t2-derivation": ["t2-derive"],
@@ -99,8 +113,8 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
 
 type TriggerDependencies = {
   db?: WorkerTaskScheduleDb;
-  queues?: typeof queues;
-  recordAuditEvent?: typeof recordWorkerTaskEvent;
+  queues?: WorkerQueues;
+  recordAuditEvent?: RecordWorkerTaskEvent;
   now?: () => number;
 };
 
@@ -233,10 +247,12 @@ function deriveScheduleLastRun(
     scheduleDirectQueueNames[schedule.id as WorkerTaskScheduleId] ?? [];
   const scheduleEvents = sortedEvents.filter(
     ({ event }) =>
+      event.queueName === null &&
       event.taskName === schedule.taskName &&
       ["scheduled", "completed", "failed"].includes(event.eventType),
   );
   const directWorkerEvents = sortedEvents.filter(({ event }) => {
+    if (event.queueName === null) return false;
     const queueName = event.queueName ?? event.taskName;
 
     return directQueueNames.includes(queueName);
@@ -266,6 +282,8 @@ function deriveScheduleLastRun(
   >();
   const hasScheduleEventRun = scheduleEvents.length > 0;
   sortedEvents.forEach(({ event, time }, index) => {
+    if (event.queueName === null) return;
+
     const queueName = event.queueName ?? event.taskName;
     const matchesDirectWorkerFallback =
       !hasScheduleEventRun &&
@@ -381,13 +399,24 @@ function findSchedule(id: string) {
 }
 
 async function recordRequiredAuditEvent(
-  recordAuditEvent: typeof recordWorkerTaskEvent,
-  event: Parameters<typeof recordWorkerTaskEvent>[0],
+  recordAuditEvent: RecordWorkerTaskEvent,
+  event: Parameters<RecordWorkerTaskEvent>[0],
 ) {
   const persisted = await recordAuditEvent(event);
   if (!persisted) {
     throw new Error("Worker task audit event could not be persisted");
   }
+}
+
+async function getDefaultQueues() {
+  const { queues } = await import("#server/workers/queues");
+  return queues;
+}
+
+async function getDefaultRecordAuditEvent() {
+  const { recordWorkerTaskEvent } =
+    await import("~~/server/utils/worker-task-audit");
+  return recordWorkerTaskEvent;
 }
 
 export async function triggerWorkerTaskSchedule(
@@ -403,9 +432,9 @@ export async function triggerWorkerTaskSchedule(
   }
 
   const database = (dependencies.db ?? db) as WorkerTaskScheduleDb;
-  const taskQueues = dependencies.queues ?? queues;
+  const taskQueues = dependencies.queues ?? (await getDefaultQueues());
   const recordAuditEvent =
-    dependencies.recordAuditEvent ?? recordWorkerTaskEvent;
+    dependencies.recordAuditEvent ?? (await getDefaultRecordAuditEvent());
   const now = dependencies.now ?? Date.now;
   const triggeredBy = "admin-manual";
 
@@ -456,7 +485,7 @@ export async function triggerWorkerTaskSchedule(
           status: "pending",
         });
       }
-    } else if (schedule.id === "daily-gsc-sync") {
+    } else if (schedule.id === "gsc-freshness-probe") {
       const properties = await database.query.projectGscProperties.findMany({
         with: { gscConnection: true },
       });
@@ -467,8 +496,8 @@ export async function triggerWorkerTaskSchedule(
           continue;
         }
 
-        const jobId = `gsc-incremental-manual-${property.id}-${now()}`;
-        await taskQueues.gscIncremental.add(
+        const jobId = `gsc-freshness-probe-manual-${property.id}-${now()}`;
+        await taskQueues.gscFreshnessProbe.add(
           jobId,
           {
             projectGscPropertyId: property.id,
@@ -485,8 +514,8 @@ export async function triggerWorkerTaskSchedule(
         await recordRequiredAuditEvent(recordAuditEvent, {
           source: "admin",
           eventType: "queued",
-          taskName: "gsc-incremental",
-          queueName: "gsc-incremental",
+          taskName: "gsc-freshness-probe",
+          queueName: "gsc-freshness-probe",
           jobId,
           cronExpression: schedule.cronExpression,
           triggeredBy,

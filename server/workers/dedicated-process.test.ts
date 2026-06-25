@@ -54,7 +54,7 @@ describe("dedicated worker process wiring", () => {
     expect(workerEntry).toContain('process.on("SIGTERM"');
     expect(workerEntry).toContain('process.on("SIGINT"');
     expect(workerEntry).toContain("scheduleDailyPageDiscovery");
-    expect(workerEntry).toContain("scheduleDailyGscSync");
+    expect(workerEntry).toContain("scheduleGscFreshnessProbe");
     expect(workerEntry).toContain("scheduleWeeklyRenderingDetection");
     expect(workerEntry).toContain("scheduleMonthlyCloudCwv");
     expect(workerEntry).toContain("scheduleMonthlyT2Derivation");

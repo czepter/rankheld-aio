@@ -1,0 +1,202 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  detectDailyFreshnessChange,
+  processGscFreshnessProbe,
+} from "./gsc-freshness-probe";
+
+describe("detectDailyFreshnessChange", () => {
+  it("detects a new remote date", () => {
+    const change = detectDailyFreshnessChange({
+      remoteRows: [
+        {
+          date: "2026-06-23",
+          clicks: 10,
+          impressions: 100,
+          ctr: 0.1,
+          position: 3.2,
+        },
+      ],
+      localRows: [],
+    });
+
+    expect(change).toMatchObject({
+      reason: "new_date",
+      latestRemoteDate: "2026-06-23",
+      changedDates: ["2026-06-23"],
+    });
+  });
+
+  it("detects changed data for an existing date", () => {
+    const change = detectDailyFreshnessChange({
+      remoteRows: [
+        {
+          date: "2026-06-23",
+          clicks: 11,
+          impressions: 110,
+          ctr: 0.1,
+          position: 3.2,
+        },
+      ],
+      localRows: [
+        {
+          date: "2026-06-23",
+          clicks: 10,
+          impressions: 100,
+          ctr: 0.1,
+          position: 3.2,
+        },
+      ],
+    });
+
+    expect(change).toMatchObject({
+      reason: "changed_data",
+      latestRemoteDate: "2026-06-23",
+      changedDates: ["2026-06-23"],
+    });
+  });
+
+  it("does not report tiny floating point drift as changed data", () => {
+    const change = detectDailyFreshnessChange({
+      remoteRows: [
+        {
+          date: "2026-06-23",
+          clicks: 10,
+          impressions: 100,
+          ctr: 0.10000001,
+          position: 3.20000001,
+        },
+      ],
+      localRows: [
+        {
+          date: "2026-06-23",
+          clicks: 10,
+          impressions: 100,
+          ctr: 0.1,
+          position: 3.2,
+        },
+      ],
+    });
+
+    expect(change).toBeNull();
+  });
+});
+
+describe("processGscFreshnessProbe", () => {
+  it("queues incremental sync when the date-only probe finds changed data", async () => {
+    const incrementalAdd = vi.fn(async () => undefined);
+
+    const result = await processGscFreshnessProbe(
+      {
+        id: "probe-1",
+        data: {
+          projectGscPropertyId: 92,
+          projectId: 17,
+          triggeredBy: "three-hour-cron",
+        },
+      },
+      {
+        now: () => new Date("2026-06-25T12:00:00.000Z"),
+        loadProperty: vi.fn(async () => ({
+          id: 92,
+          projectId: 17,
+          propertyUrl: "sc-domain:example.com",
+          gscConnection: { id: 5 },
+        })),
+        queryRemoteDailyRows: vi.fn(async () => [
+          {
+            date: "2026-06-24",
+            clicks: 12,
+            impressions: 130,
+            ctr: 0.09230769,
+            position: 2.8,
+          },
+        ]),
+        loadLocalDailyRows: vi.fn(async () => [
+          {
+            date: "2026-06-24",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3,
+          },
+        ]),
+        queues: {
+          gscIncremental: { add: incrementalAdd },
+        },
+      },
+    );
+
+    expect(result).toMatchObject({
+      status: "queued",
+      reason: "changed_data",
+      latestRemoteDate: "2026-06-24",
+      changedDates: ["2026-06-24"],
+    });
+    expect(incrementalAdd).toHaveBeenCalledWith(
+      expect.stringMatching(/^gsc-incremental-probe-92-2026-06-24-/),
+      {
+        projectGscPropertyId: 92,
+        projectId: 17,
+        triggeredBy: "three-hour-cron",
+      },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        priority: 5,
+      },
+    );
+  });
+
+  it("skips incremental sync when the date-only probe matches stored data", async () => {
+    const incrementalAdd = vi.fn(async () => undefined);
+
+    const result = await processGscFreshnessProbe(
+      {
+        id: "probe-1",
+        data: {
+          projectGscPropertyId: 92,
+          projectId: 17,
+          triggeredBy: "three-hour-cron",
+        },
+      },
+      {
+        now: () => new Date("2026-06-25T12:00:00.000Z"),
+        loadProperty: vi.fn(async () => ({
+          id: 92,
+          projectId: 17,
+          propertyUrl: "sc-domain:example.com",
+          gscConnection: { id: 5 },
+        })),
+        queryRemoteDailyRows: vi.fn(async () => [
+          {
+            date: "2026-06-24",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3,
+          },
+        ]),
+        loadLocalDailyRows: vi.fn(async () => [
+          {
+            date: "2026-06-24",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3,
+          },
+        ]),
+        queues: {
+          gscIncremental: { add: incrementalAdd },
+        },
+      },
+    );
+
+    expect(result).toMatchObject({
+      status: "skipped",
+      reason: "no_new_or_changed_daily_data",
+      latestRemoteDate: "2026-06-24",
+    });
+    expect(incrementalAdd).not.toHaveBeenCalled();
+  });
+});
