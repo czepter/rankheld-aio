@@ -3,6 +3,7 @@ import type { CronSchedule } from "croner";
 import type { Worker as BullWorker } from "bullmq";
 import { createWorker } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
+import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
 import { processGscIncremental } from "./processors/gsc-incremental";
 import { processPageDiscovery } from "./processors/page-discovery";
 import { processRenderingDetection } from "./processors/rendering-detect";
@@ -13,8 +14,8 @@ import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-
 import { processT2Derive } from "./processors/t2-derive";
 import { processCacheWarm } from "./processors/cache-warm";
 import {
-  scheduleDailyGscSync,
   scheduleDailyPageDiscovery,
+  scheduleGscFreshnessProbe,
   scheduleWeeklyRenderingDetection,
   scheduleMonthlyCloudCwv,
   scheduleMonthlyT2Derivation,
@@ -33,6 +34,10 @@ export async function startWorkers() {
 
   // Create workers for each queue
   queueWorkers.push(createWorker("gsc-backfill", processGscBackfill, 1));
+
+  queueWorkers.push(
+    createWorker("gsc-freshness-probe", processGscFreshnessProbe, 4),
+  );
 
   queueWorkers.push(createWorker("gsc-incremental", processGscIncremental, 4));
 
@@ -68,8 +73,8 @@ export async function startWorkers() {
   try {
     const pageDiscoveryCron = await scheduleDailyPageDiscovery();
     cronJobs.push(pageDiscoveryCron);
-    const gscSyncCron = await scheduleDailyGscSync();
-    cronJobs.push(gscSyncCron);
+    const gscFreshnessProbeCron = await scheduleGscFreshnessProbe();
+    cronJobs.push(gscFreshnessProbeCron);
     const renderingDetectCron = await scheduleWeeklyRenderingDetection();
     cronJobs.push(renderingDetectCron);
     const cwvScheduledCron = await scheduleMonthlyCloudCwv();

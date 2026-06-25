@@ -11,7 +11,7 @@ describe("worker task schedules", () => {
 
     expect(schedules.map((schedule) => schedule.id)).toEqual([
       "daily-page-discovery",
-      "daily-gsc-sync",
+      "gsc-freshness-probe",
       "weekly-rendering-detection",
       "monthly-cloud-cwv",
       "monthly-t2-derivation",
@@ -34,8 +34,8 @@ describe("worker task schedules", () => {
     const enriched = attachLastRunsToWorkerTaskSchedules(schedules, [
       {
         createdAt: new Date("2026-06-05T13:25:24.000Z"),
-        taskName: "gsc-incremental",
-        queueName: "gsc-incremental",
+        taskName: "gsc-freshness-probe",
+        queueName: "gsc-freshness-probe",
         eventType: "completed",
         status: "success",
         cronExpression: null,
@@ -46,8 +46,8 @@ describe("worker task schedules", () => {
       },
       {
         createdAt: new Date("2026-06-05T13:25:24.000Z"),
-        taskName: "gsc-incremental",
-        queueName: "gsc-incremental",
+        taskName: "gsc-freshness-probe",
+        queueName: "gsc-freshness-probe",
         eventType: "failed",
         status: "failure",
         cronExpression: null,
@@ -58,11 +58,11 @@ describe("worker task schedules", () => {
       },
       {
         createdAt: new Date("2026-06-05T13:25:21.000Z"),
-        taskName: "daily-gsc-sync",
+        taskName: "gsc-freshness-probe",
         queueName: null,
         eventType: "completed",
         status: "success",
-        cronExpression: "0 1 * * *",
+        cronExpression: "0 */3 * * *",
         triggeredBy: "admin-manual",
         durationMs: null,
         summary: { queued: 2, skipped: 0 },
@@ -70,11 +70,11 @@ describe("worker task schedules", () => {
       },
       {
         createdAt: new Date("2026-06-05T13:25:21.000Z"),
-        taskName: "daily-gsc-sync",
+        taskName: "gsc-freshness-probe",
         queueName: null,
         eventType: "scheduled",
         status: "running",
-        cronExpression: "0 1 * * *",
+        cronExpression: "0 */3 * * *",
         triggeredBy: "admin-manual",
         durationMs: null,
         summary: null,
@@ -83,7 +83,8 @@ describe("worker task schedules", () => {
     ]);
 
     expect(
-      enriched.find((schedule) => schedule.id === "daily-gsc-sync")?.lastRun,
+      enriched.find((schedule) => schedule.id === "gsc-freshness-probe")
+        ?.lastRun,
     ).toMatchObject({
       status: "partial",
       startedAt: "2026-06-05T13:25:21.000Z",
@@ -107,9 +108,9 @@ describe("worker task schedules", () => {
     const enriched = attachLastRunsToWorkerTaskSchedules(schedules, [
       {
         createdAt: new Date("2026-06-05T13:25:27.000Z"),
-        taskName: "gsc-incremental",
-        queueName: "gsc-incremental",
-        jobId: "gsc-incremental-manual-92-1780783200000",
+        taskName: "gsc-freshness-probe",
+        queueName: "gsc-freshness-probe",
+        jobId: "gsc-freshness-probe-manual-92-1780783200000",
         eventType: "completed",
         status: "success",
         cronExpression: null,
@@ -123,9 +124,9 @@ describe("worker task schedules", () => {
       },
       {
         createdAt: new Date("2026-06-05T13:25:24.000Z"),
-        taskName: "gsc-incremental",
-        queueName: "gsc-incremental",
-        jobId: "gsc-incremental-manual-92-1780783200000",
+        taskName: "gsc-freshness-probe",
+        queueName: "gsc-freshness-probe",
+        jobId: "gsc-freshness-probe-manual-92-1780783200000",
         eventType: "started",
         status: "running",
         cronExpression: null,
@@ -139,11 +140,11 @@ describe("worker task schedules", () => {
       },
       {
         createdAt: new Date("2026-06-05T13:25:21.000Z"),
-        taskName: "daily-gsc-sync",
+        taskName: "gsc-freshness-probe",
         queueName: null,
         eventType: "completed",
         status: "success",
-        cronExpression: "0 1 * * *",
+        cronExpression: "0 */3 * * *",
         triggeredBy: "admin-manual",
         durationMs: null,
         summary: { queued: 1, skipped: 0 },
@@ -151,11 +152,11 @@ describe("worker task schedules", () => {
       },
       {
         createdAt: new Date("2026-06-05T13:25:21.000Z"),
-        taskName: "daily-gsc-sync",
+        taskName: "gsc-freshness-probe",
         queueName: null,
         eventType: "scheduled",
         status: "running",
-        cronExpression: "0 1 * * *",
+        cronExpression: "0 */3 * * *",
         triggeredBy: "admin-manual",
         durationMs: null,
         summary: null,
@@ -164,7 +165,8 @@ describe("worker task schedules", () => {
     ]);
 
     expect(
-      enriched.find((schedule) => schedule.id === "daily-gsc-sync")?.lastRun,
+      enriched.find((schedule) => schedule.id === "gsc-freshness-probe")
+        ?.lastRun,
     ).toMatchObject({
       status: "success",
       summary: {
@@ -220,8 +222,7 @@ describe("worker task schedules", () => {
     ]);
 
     expect(
-      enriched.find((schedule) => schedule.id === "monthly-cloud-cwv")
-        ?.lastRun,
+      enriched.find((schedule) => schedule.id === "monthly-cloud-cwv")?.lastRun,
     ).toMatchObject({
       status: "partial",
       startedAt: "2026-06-06T00:00:37.000Z",
@@ -259,6 +260,7 @@ describe("worker task schedules", () => {
         },
       },
       queues: {
+        gscFreshnessProbe: { add: vi.fn() },
         gscIncremental: { add: vi.fn() },
         pageDiscovery: { add },
         renderingDetect: { add: vi.fn() },
@@ -319,7 +321,7 @@ describe("worker task schedules", () => {
     );
   });
 
-  it("queues a manual daily GSC sync with audit events", async () => {
+  it("queues a manual GSC freshness probe with audit events", async () => {
     const findMany = vi.fn(async () => [
       { id: 1, projectId: 100, gscConnection: { id: 10 } },
       { id: 2, projectId: 101, gscConnection: null },
@@ -330,7 +332,7 @@ describe("worker task schedules", () => {
     const { triggerWorkerTaskSchedule } =
       await import("../worker-task-schedules");
 
-    const result = await triggerWorkerTaskSchedule("daily-gsc-sync", {
+    const result = await triggerWorkerTaskSchedule("gsc-freshness-probe", {
       db: {
         query: {
           projectGscProperties: { findMany },
@@ -338,7 +340,8 @@ describe("worker task schedules", () => {
         },
       },
       queues: {
-        gscIncremental: { add },
+        gscFreshnessProbe: { add },
+        gscIncremental: { add: vi.fn() },
         pageDiscovery: { add: vi.fn() },
         renderingDetect: { add: vi.fn() },
         cwvScheduled: { add: vi.fn() },
@@ -349,12 +352,12 @@ describe("worker task schedules", () => {
     });
 
     expect(result).toEqual({
-      scheduleId: "daily-gsc-sync",
+      scheduleId: "gsc-freshness-probe",
       queued: 1,
       skipped: 1,
     });
     expect(add).toHaveBeenCalledWith(
-      "gsc-incremental-manual-1-1780783200000",
+      "gsc-freshness-probe-manual-1-1780783200000",
       {
         projectGscPropertyId: 1,
         projectId: 100,
@@ -371,8 +374,8 @@ describe("worker task schedules", () => {
       expect.objectContaining({
         source: "admin",
         eventType: "queued",
-        taskName: "gsc-incremental",
-        queueName: "gsc-incremental",
+        taskName: "gsc-freshness-probe",
+        queueName: "gsc-freshness-probe",
         projectId: 100,
         projectGscPropertyId: 1,
         status: "pending",
@@ -400,6 +403,7 @@ describe("worker task schedules", () => {
           },
         },
         queues: {
+          gscFreshnessProbe: { add: vi.fn() },
           gscIncremental: { add: vi.fn() },
           pageDiscovery: { add },
           renderingDetect: { add: vi.fn() },

@@ -174,7 +174,7 @@ export class GscClient {
           dimensions: dimensionMap[level],
           rowLimit: 25000,
           startRow,
-          dataState: "final",
+          dataState: "all",
         },
       });
 
