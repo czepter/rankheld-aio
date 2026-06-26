@@ -18,6 +18,7 @@ export type ProjectSummary = {
   avgPosition: number;
   avgCtr: number;
   verifiedAt: string;
+  lastSyncAt?: string | null;
   propertyType?: string;
   status?: "verified" | "pending";
   actionLabel?: string;
