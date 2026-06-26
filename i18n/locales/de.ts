@@ -173,8 +173,7 @@ export default {
     profile: {
       heading: "Profil",
       subheading: "Aktualisiere deinen Namen.",
-      emailManaged:
-        "E-Mail-Änderungen werden im Bereich E-Mail verwaltet.",
+      emailManaged: "E-Mail-Änderungen werden im Bereich E-Mail verwaltet.",
     },
     email: {
       heading: "E-Mail-Adresse",
@@ -264,7 +263,7 @@ export default {
         startFailed: "Worker-Lauf konnte nicht gestartet werden",
         names: {
           "daily-page-discovery": "Tägliche Page Discovery",
-          "daily-gsc-sync": "Täglicher GSC Sync",
+          "gsc-freshness-probe": "GSC-Freshness-Prüfung",
           "weekly-rendering-detection": "Wöchentliche Rendering-Erkennung",
           "monthly-cloud-cwv": "Monatliche Cloud CWV",
           "monthly-t2-derivation": "Monatliche T2-Derivation",

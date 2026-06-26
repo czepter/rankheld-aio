@@ -14,6 +14,7 @@ const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
 
 export const queues = {
   gscBackfill: new Queue("gsc-backfill", { connection: redis }),
+  gscFreshnessProbe: new Queue("gsc-freshness-probe", { connection: redis }),
   gscIncremental: new Queue("gsc-incremental", { connection: redis }),
   pageDiscovery: new Queue("page-discovery", { connection: redis }),
   renderingDetect: new Queue("rendering-detect", { connection: redis }),
@@ -29,6 +30,10 @@ export const queues = {
 
 export const processorConfig = {
   gscBackfill: { concurrency: 1, name: "gsc-backfill-processor" },
+  gscFreshnessProbe: {
+    concurrency: 4,
+    name: "gsc-freshness-probe-processor",
+  },
   gscIncremental: { concurrency: 4, name: "gsc-incremental-processor" },
   pageStatusCheck: { concurrency: 4, name: "page-status-processor" },
   unassignedKeywordDerive: {

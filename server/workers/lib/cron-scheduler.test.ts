@@ -5,15 +5,14 @@ let cronCallback: (() => Promise<void>) | null = null;
 
 const findPropertiesMock = vi.fn();
 const pageDiscoveryAddMock = vi.fn();
+const gscFreshnessProbeAddMock = vi.fn();
 const gscIncrementalAddMock = vi.fn();
 const recordWorkerTaskEventMock = vi.fn(async () => true);
 
 vi.mock("croner", () => ({
-  Cron: class {
-    constructor(pattern: string, callback: () => Promise<void>) {
-      cronPattern = pattern;
-      cronCallback = callback;
-    }
+  Cron: function Cron(pattern: string, callback: () => Promise<void>) {
+    cronPattern = pattern;
+    cronCallback = callback;
   },
 }));
 
@@ -32,6 +31,9 @@ vi.mock("#server/db", () => ({
 
 vi.mock("../queues", () => ({
   queues: {
+    gscFreshnessProbe: {
+      add: gscFreshnessProbeAddMock,
+    },
     gscIncremental: {
       add: gscIncrementalAddMock,
     },
@@ -58,6 +60,7 @@ describe("cron scheduler audit events", () => {
       { id: 11, projectId: 101, gscConnection: null },
     ]);
     pageDiscoveryAddMock.mockResolvedValue(undefined);
+    gscFreshnessProbeAddMock.mockResolvedValue(undefined);
     gscIncrementalAddMock.mockResolvedValue(undefined);
   });
 
@@ -101,32 +104,33 @@ describe("cron scheduler audit events", () => {
     );
   });
 
-  it("records daily GSC sync cron trigger and queued jobs", async () => {
-    const { scheduleDailyGscSync } = await import("./cron-scheduler");
+  it("records three-hour GSC freshness probe cron trigger and queued jobs", async () => {
+    const { scheduleGscFreshnessProbe } = await import("./cron-scheduler");
 
-    await scheduleDailyGscSync();
+    await scheduleGscFreshnessProbe();
     await cronCallback?.();
 
-    expect(cronPattern).toBe("0 1 * * *");
-    expect(gscIncrementalAddMock).toHaveBeenCalledWith(
-      expect.stringMatching(/^gsc-incremental-cron-10-/),
+    expect(cronPattern).toBe("0 */3 * * *");
+    expect(gscFreshnessProbeAddMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^gsc-freshness-probe-cron-10-/),
       {
         projectGscPropertyId: 10,
         projectId: 100,
-        triggeredBy: "daily-cron",
+        triggeredBy: "three-hour-cron",
       },
       {
         attempts: 3,
         backoff: { type: "exponential", delay: 2000 },
         priority: 5,
+        removeOnComplete: true,
       },
     );
     expect(recordWorkerTaskEventMock).toHaveBeenNthCalledWith(1, {
       source: "cron",
       eventType: "scheduled",
-      taskName: "daily-gsc-sync",
-      cronExpression: "0 1 * * *",
-      triggeredBy: "daily-cron",
+      taskName: "gsc-freshness-probe",
+      cronExpression: "0 */3 * * *",
+      triggeredBy: "three-hour-cron",
       status: "running",
     });
     expect(recordWorkerTaskEventMock).toHaveBeenNthCalledWith(
@@ -134,9 +138,9 @@ describe("cron scheduler audit events", () => {
       expect.objectContaining({
         source: "cron",
         eventType: "queued",
-        taskName: "gsc-incremental",
-        queueName: "gsc-incremental",
-        triggeredBy: "daily-cron",
+        taskName: "gsc-freshness-probe",
+        queueName: "gsc-freshness-probe",
+        triggeredBy: "three-hour-cron",
         projectId: 100,
         projectGscPropertyId: 10,
         status: "pending",
@@ -146,9 +150,9 @@ describe("cron scheduler audit events", () => {
       expect.objectContaining({
         source: "cron",
         eventType: "completed",
-        taskName: "daily-gsc-sync",
-        cronExpression: "0 1 * * *",
-        triggeredBy: "daily-cron",
+        taskName: "gsc-freshness-probe",
+        cronExpression: "0 */3 * * *",
+        triggeredBy: "three-hour-cron",
         status: "success",
         summary: { properties: 2, queued: 1, skipped: 1 },
       }),
