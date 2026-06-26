@@ -255,7 +255,7 @@ export default {
         startFailed: "Could not start worker run",
         names: {
           "daily-page-discovery": "Daily page discovery",
-          "daily-gsc-sync": "Daily GSC sync",
+          "gsc-freshness-probe": "GSC freshness probe",
           "weekly-rendering-detection": "Weekly rendering detection",
           "monthly-cloud-cwv": "Monthly Cloud CWV",
           "monthly-t2-derivation": "Monthly T2 derivation",
