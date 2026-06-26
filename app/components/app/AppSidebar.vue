@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { formatProjectLastUpdatedText } from "~/utils/project-last-updated";
+
 const route = useRoute();
 const localePath = useLocalePath();
 const { isAdmin } = useAuth();
+const { projects } = await useProjectData();
 
 type NavItem = {
   to: string;
@@ -16,6 +19,30 @@ const projectId = computed(() => route.params.project as string | undefined);
 const inProject = computed(() => !!projectId.value);
 
 const projectBase = computed(() => `/project/${projectId.value}`);
+const currentProject = computed(() =>
+  projectId.value
+    ? (projects.value.find((project) => project.id === projectId.value) ?? null)
+    : null,
+);
+const lastUpdatedNow = ref(new Date());
+let lastUpdatedTimer: ReturnType<typeof setInterval> | null = null;
+
+onMounted(() => {
+  lastUpdatedTimer = setInterval(() => {
+    lastUpdatedNow.value = new Date();
+  }, 60_000);
+});
+
+onBeforeUnmount(() => {
+  if (lastUpdatedTimer) clearInterval(lastUpdatedTimer);
+});
+
+const lastUpdatedText = computed(() =>
+  formatProjectLastUpdatedText(
+    currentProject.value?.lastSyncAt,
+    lastUpdatedNow.value,
+  ),
+);
 
 const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
   {
@@ -105,11 +132,7 @@ const bottomNav = computed(() => {
   return items;
 });
 
-const isActive = (
-  to: string,
-  exact?: boolean,
-  excludePrefixes?: string[],
-) => {
+const isActive = (to: string, exact?: boolean, excludePrefixes?: string[]) => {
   if (excludePrefixes?.some((prefix) => route.path.startsWith(prefix))) {
     return false;
   }
@@ -186,6 +209,13 @@ const isActive = (
         </NuxtLink>
       </template>
     </nav>
+
+    <p
+      v-if="inProject && lastUpdatedText"
+      class="px-4 pb-3 text-center text-xs text-muted-foreground"
+    >
+      {{ lastUpdatedText }}
+    </p>
 
     <!-- Divider + bottom nav -->
     <div class="border-t border-border pt-2 mt-2">

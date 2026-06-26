@@ -509,11 +509,20 @@ export async function processGscBackfill(job: GscBackfillJob) {
       allRows,
       level,
     );
+    const syncCompletedAt = new Date();
     await updateBackfillJobStatus(projectGscPropertyId, level, {
       status: "completed",
-      completedAt: new Date(),
+      completedAt: syncCompletedAt,
       payload: { level, percentComplete: 100, totalRowsWritten: allRows },
     });
+    await db
+      .update(projectGscProperties)
+      .set({
+        lastSyncAt: syncCompletedAt,
+        lastSyncStatus: "completed",
+      })
+      .where(eq(projectGscProperties.id, projectGscPropertyId))
+      .execute();
     await publishProjectEvent(projectId, completionEvent, {
       projectGscPropertyId,
     });
