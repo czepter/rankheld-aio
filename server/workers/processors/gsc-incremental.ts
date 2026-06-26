@@ -365,11 +365,20 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       `[gscIncremental] Completed property ${projectGscPropertyId}: ${totalRowsWritten} total rows`,
     );
     await refreshProjectKeywordQueriesForProject(projectId);
+    const syncCompletedAt = new Date();
+    await db
+      .update(projectGscProperties)
+      .set({
+        lastSyncAt: syncCompletedAt,
+        lastSyncStatus: "completed",
+      })
+      .where(eq(projectGscProperties.id, projectGscPropertyId))
+      .execute();
 
     // Emit completion event with summary
     await publishProjectEvent(projectId, {
       type: "gsc-incremental-complete",
-      timestamp: new Date().toISOString(),
+      timestamp: syncCompletedAt.toISOString(),
       metadata: {
         rows_written: totalRowsWritten,
         property_id: projectGscPropertyId,

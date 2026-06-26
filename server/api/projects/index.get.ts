@@ -1,6 +1,11 @@
 import { auth } from "#server/utils/auth";
 import { db } from "#server/db";
-import { projects, projectGscProperties, gscDaily } from "#server/db/schema.postgres";
+import {
+  projects,
+  projectGscProperties,
+  gscDaily,
+  syncJobs,
+} from "#server/db/schema.postgres";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 
 type ProjectRow = {
@@ -14,6 +19,7 @@ type ProjectRow = {
 type ProjectPropertyRow = {
   id: number;
   projectId: number;
+  lastSyncAt: Date | null;
 };
 
 type ProjectDailyMetricRow = {
@@ -23,6 +29,33 @@ type ProjectDailyMetricRow = {
   positionTotal: number;
   positionCount: number;
 };
+
+type ProjectSyncJobFreshnessRow = {
+  projectId: number | null;
+  lastSyncAt: Date | string | null;
+};
+
+function toSyncDate(value: Date | string | null | undefined) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function recordLatestSyncAt(
+  target: Map<number, Date>,
+  projectId: number | null | undefined,
+  value: Date | string | null | undefined,
+) {
+  if (typeof projectId !== "number") return;
+
+  const syncDate = toSyncDate(value);
+  if (!syncDate) return;
+
+  const current = target.get(projectId);
+  if (!current || syncDate > current) {
+    target.set(projectId, syncDate);
+  }
+}
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -53,6 +86,35 @@ export default defineEventHandler(async (event) => {
   const typedPropertyRows = propertyRows as ProjectPropertyRow[];
 
   const propertyIds = typedPropertyRows.map((row) => row.id);
+  const lastSyncAtByProject = new Map<number, Date>();
+
+  for (const row of typedPropertyRows) {
+    recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastSyncAt);
+  }
+
+  const latestSyncJobRows =
+    propertyIds.length > 0
+      ? await db
+          .select({
+            projectId: sql<number>`${syncJobs.projectId}`.as("projectId"),
+            lastSyncAt: sql<Date | null>`MAX(${syncJobs.completedAt})`.as(
+              "lastSyncAt",
+            ),
+          })
+          .from(syncJobs)
+          .where(
+            and(
+              inArray(syncJobs.projectGscPropertyId, propertyIds),
+              eq(syncJobs.status, "completed"),
+            ),
+          )
+          .groupBy(sql`${syncJobs.projectId}`)
+          .execute()
+      : [];
+
+  for (const row of latestSyncJobRows as ProjectSyncJobFreshnessRow[]) {
+    recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastSyncAt);
+  }
 
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -95,7 +157,8 @@ export default defineEventHandler(async (event) => {
     }
   >();
 
-  const typedProjectDailyMetrics = dailyProjectMetrics as ProjectDailyMetricRow[];
+  const typedProjectDailyMetrics =
+    dailyProjectMetrics as ProjectDailyMetricRow[];
 
   for (const row of typedProjectDailyMetrics) {
     metricsByProject.set(row.projectId, {
@@ -126,6 +189,7 @@ export default defineEventHandler(async (event) => {
         avgCtr: Math.round(avgCtr * 100) / 100,
         avgPosition: Math.round(avgPosition * 100) / 100,
         verifiedAt: project.createdAt.toISOString().split("T")[0],
+        lastSyncAt: lastSyncAtByProject.get(project.id)?.toISOString() ?? null,
       };
     }),
   };
