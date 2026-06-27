@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   aggregateProjectPagePerformanceRows,
   aggregateProjectPages,
+  canonicalProjectPageIdentities,
   filterProjectPagesByHttpStatus,
   resolveEquivalentProjectPageIdentities,
   summarizeProjectPages,
@@ -637,5 +638,32 @@ describe("resolveEquivalentProjectPageIdentities", () => {
         otherPage,
       ]),
     ).toEqual([canonicalPage, slashlessPage]);
+  });
+});
+
+describe("canonicalProjectPageIdentities", () => {
+  it("deduplicates trailing-slash and slashless variants for page pickers", () => {
+    const slashlessPage = {
+      id: 2,
+      cuid: "page-cuid-story-slashless",
+      url: "https://50mm-freunde.de/familiengeschichten",
+      title: "Familiengeschichten",
+    };
+    const canonicalPage = {
+      id: 1,
+      cuid: "page-cuid-story-canonical",
+      url: "https://50mm-freunde.de/familiengeschichten/",
+      title: "Familiengeschichten | 50mm freunde",
+    };
+    const otherPage = {
+      id: 3,
+      cuid: "page-cuid-other",
+      url: "https://50mm-freunde.de/story/familienzuwachs/",
+      title: "Familienzuwachs am Steinkreuz",
+    };
+
+    expect(
+      canonicalProjectPageIdentities([slashlessPage, canonicalPage, otherPage]),
+    ).toEqual([canonicalPage, otherPage]);
   });
 });
