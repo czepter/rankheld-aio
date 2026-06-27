@@ -38,6 +38,41 @@ MCP_CLIENT_SECRET=your-secret claude mcp add --transport http \
   rankheld https://rankheld.example.com/api/mcp
 ```
 
+## Claude Local Connect
+
+Use this when a Claude client reads a local `mcpServers` JSON config instead
+of accepting a remote HTTP MCP server directly. Streamable HTTP servers can be
+bridged into Claude's local command-based setup with `supergateway`.
+
+Example with a local Strapi MCP server and an n8n Streamable HTTP bridge:
+
+```json
+{
+  "mcpServers": {
+    "strapi": {
+      "command": "/Users/christian/.nvm/versions/node/v24.13.0/bin/npx",
+      "args": ["-y", "@bschauer/strapi-mcp-server@2.8.0"]
+    },
+    "n8n-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "supergateway",
+        "--streamableHttp",
+        "https://n8n.czpt.de/mcp-server/http",
+        "--header",
+        "authorization:Bearer <n8n-token>"
+      ]
+    }
+  }
+}
+```
+
+Keep the `authorization:Bearer ...` value as one argument and replace
+`<n8n-token>` only in your local Claude config. Do not commit real bearer
+tokens. If Claude does not inherit your shell's Node version, use an absolute
+path for `npx` like the Strapi example.
+
 ## Codex
 
 `~/.codex/config.toml` or trusted project `.codex/config.toml`:
