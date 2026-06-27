@@ -45,7 +45,7 @@ export function isTargetPageRow(
   targetPage: KeywordTargetPageDto | null,
 ) {
   if (!targetPage) return false;
-  if (row.id && targetPage.id) return row.id === targetPage.id;
+  if (row.id && targetPage.id && row.id === targetPage.id) return true;
   return normalizeUrl(row.url) === normalizeUrl(targetPage.url);
 }
 

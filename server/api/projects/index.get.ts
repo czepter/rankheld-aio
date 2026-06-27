@@ -4,6 +4,7 @@ import {
   projects,
   projectGscProperties,
   gscDaily,
+  syncEvents,
   syncJobs,
 } from "#server/db/schema.postgres";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
@@ -28,10 +29,16 @@ type ProjectDailyMetricRow = {
   impressions: number;
   positionTotal: number;
   positionCount: number;
+  lastFetchedAt: Date | string | null;
 };
 
 type ProjectSyncJobFreshnessRow = {
   projectId: number | null;
+  lastSyncAt: Date | string | null;
+};
+
+type ProjectSyncEventFreshnessRow = {
+  projectId: number;
   lastSyncAt: Date | string | null;
 };
 
@@ -116,6 +123,22 @@ export default defineEventHandler(async (event) => {
     recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastSyncAt);
   }
 
+  const latestSyncEventRows = await db
+    .select({
+      projectId: syncEvents.projectId,
+      lastSyncAt: sql<Date | null>`MAX(${syncEvents.createdAt})`.as(
+        "lastSyncAt",
+      ),
+    })
+    .from(syncEvents)
+    .where(inArray(syncEvents.projectId, projectIds))
+    .groupBy(syncEvents.projectId)
+    .execute();
+
+  for (const row of latestSyncEventRows as ProjectSyncEventFreshnessRow[]) {
+    recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastSyncAt);
+  }
+
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
   const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0] as string;
@@ -131,6 +154,9 @@ export default defineEventHandler(async (event) => {
             impressions: sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`,
             positionTotal: sql<number>`COALESCE(SUM(${gscDaily.position}), 0)`,
             positionCount: sql<number>`COUNT(*)`,
+            lastFetchedAt: sql<Date | null>`MAX(${gscDaily.fetchedAt})`.as(
+              "lastFetchedAt",
+            ),
           })
           .from(gscDaily)
           .innerJoin(
@@ -167,6 +193,7 @@ export default defineEventHandler(async (event) => {
       positionTotal: row.positionTotal || 0,
       positionCount: row.positionCount || 0,
     });
+    recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastFetchedAt);
   }
 
   return {
