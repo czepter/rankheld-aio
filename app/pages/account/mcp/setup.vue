@@ -43,6 +43,28 @@ const claudeCommand = computed(
   () =>
     `claude mcp add --transport http --callback-port 8080 rankheld ${mcpUrl.value}`,
 );
+const claudeLocalConfig = `{
+  "mcpServers": {
+    "strapi": {
+      "command": "/Users/christian/.nvm/versions/node/v24.13.0/bin/npx",
+      "args": [
+        "-y",
+        "@bschauer/strapi-mcp-server@2.8.0"
+      ]
+    },
+    "n8n-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "supergateway",
+        "--streamableHttp",
+        "https://n8n.czpt.de/mcp-server/http",
+        "--header",
+        "authorization:Bearer <n8n-token>"
+      ]
+    }
+  }
+}`;
 const customConfig = computed(
   () => `Name: rankheld
 Transport: Streamable HTTP
@@ -152,6 +174,28 @@ const copyValue = async (value: string) => {
         </CardContent>
         <CardFooter class="justify-end">
           <Button variant="outline" @click="copyValue(codexConfig)">
+            <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+            Copy config
+          </Button>
+        </CardFooter>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Claude Local Connect</CardTitle>
+          <CardDescription>
+            Use this local <code>mcpServers</code> config when Claude starts MCP
+            servers as commands. Replace bearer placeholders only in your local
+            config.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <pre
+            class="overflow-x-auto rounded-md border border-border bg-secondary p-3 font-mono text-sm text-foreground"
+          ><code>{{ claudeLocalConfig }}</code></pre>
+        </CardContent>
+        <CardFooter class="justify-end">
+          <Button variant="outline" @click="copyValue(claudeLocalConfig)">
             <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
             Copy config
           </Button>

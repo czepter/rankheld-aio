@@ -28,4 +28,14 @@ describe("MCP client setup guide", () => {
       /\|\s*Environment header\s*\|\s*`Authorization` \/ `Bearer \$\{RANKHELD_MCP_TOKEN\}`\s*\|/,
     );
   });
+
+  it("documents local Claude MCP server configuration", () => {
+    expect(setupGuide).toContain("## Claude Local Connect");
+    expect(setupGuide).toContain('"mcpServers"');
+    expect(setupGuide).toContain('"strapi"');
+    expect(setupGuide).toContain("@bschauer/strapi-mcp-server@2.8.0");
+    expect(setupGuide).toContain('"n8n-mcp"');
+    expect(setupGuide).toContain("supergateway");
+    expect(setupGuide).toContain("authorization:Bearer <n8n-token>");
+  });
 });
