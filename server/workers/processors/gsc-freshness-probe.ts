@@ -5,7 +5,11 @@ import { db } from "#server/db";
 import { gscDaily, projectGscProperties } from "#server/db/schema.postgres";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import type { GscQueryRow } from "~/shared/types/gsc";
-import { GscClient } from "../lib/gsc-client";
+import {
+  GscClient,
+  isGscReauthorizationRequiredError,
+} from "../lib/gsc-client";
+import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 
 const FRESHNESS_WINDOW_DAYS = 5;
 const FLOAT_TOLERANCE = 0.0001;
@@ -78,6 +82,7 @@ type GscFreshnessProbeDependencies = {
   queues?: {
     gscIncremental: GscIncrementalQueue;
   };
+  notifyAuthExpired?: typeof notifyGscAuthExpired;
 };
 
 let redis: Redis | null = null;
@@ -255,6 +260,8 @@ export async function processGscFreshnessProbe(
   const loadLocalDailyRows =
     dependencies.loadLocalDailyRows ?? defaultLoadLocalDailyRows;
   const taskQueues = dependencies.queues ?? (await getDefaultQueues());
+  const notifyAuthExpired =
+    dependencies.notifyAuthExpired ?? notifyGscAuthExpired;
 
   console.log(
     `[gscFreshnessProbe] Checking property ${projectGscPropertyId} from ${startDate} to ${endDate}`,
@@ -268,10 +275,23 @@ export async function processGscFreshnessProbe(
     throw new Error(`No GSC connection for property ${projectGscPropertyId}`);
   }
 
-  const [remoteRows, localRows] = await Promise.all([
-    queryRemoteDailyRows(property, startDate, endDate),
-    loadLocalDailyRows(projectGscPropertyId, startDate, endDate),
-  ]);
+  let remoteRows: DailyMetricRow[];
+  let localRows: DailyMetricRow[];
+  try {
+    [remoteRows, localRows] = await Promise.all([
+      queryRemoteDailyRows(property, startDate, endDate),
+      loadLocalDailyRows(projectGscPropertyId, startDate, endDate),
+    ]);
+  } catch (error) {
+    if (isGscReauthorizationRequiredError(error)) {
+      await notifyAuthExpired({
+        projectId,
+        projectGscPropertyId,
+        trigger: "gsc-freshness-probe",
+      });
+    }
+    throw error;
+  }
   const change = detectDailyFreshnessChange({ remoteRows, localRows });
   const latestRemoteDate =
     remoteRows

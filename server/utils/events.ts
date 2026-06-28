@@ -36,6 +36,14 @@ function mapProjectEventToLog(event: ProjectEvent) {
     };
   }
 
+  if (event.type === "gsc-incremental-complete") {
+    const rows = Number(event.metadata.rows_written ?? 0);
+    return {
+      title: "GSC Incremental Sync abgeschlossen",
+      detail: `${formatEventNumber(rows)} Zeilen`,
+    };
+  }
+
   if (event.type === "error") {
     return {
       title: "Fehler",

@@ -4,6 +4,7 @@ import {
   detectDailyFreshnessChange,
   processGscFreshnessProbe,
 } from "./gsc-freshness-probe";
+import { GscClientError } from "../lib/gsc-client";
 
 describe("detectDailyFreshnessChange", () => {
   it("detects a new remote date", () => {
@@ -198,5 +199,48 @@ describe("processGscFreshnessProbe", () => {
       latestRemoteDate: "2026-06-24",
     });
     expect(incrementalAdd).not.toHaveBeenCalled();
+  });
+
+  it("notifies the project owner when Google authorization expired", async () => {
+    const notifyAuthExpired = vi.fn(async () => ({ status: "sent" as const }));
+    const authError = new GscClientError(
+      "Google authorization expired or was revoked.",
+      "AUTH_ERROR",
+    );
+
+    await expect(
+      processGscFreshnessProbe(
+        {
+          id: "probe-1",
+          data: {
+            projectGscPropertyId: 92,
+            projectId: 17,
+            triggeredBy: "three-hour-cron",
+          },
+        },
+        {
+          loadProperty: vi.fn(async () => ({
+            id: 92,
+            projectId: 17,
+            propertyUrl: "sc-domain:example.com",
+            gscConnection: { id: 5 },
+          })),
+          queryRemoteDailyRows: vi.fn(async () => {
+            throw authError;
+          }),
+          loadLocalDailyRows: vi.fn(async () => []),
+          queues: {
+            gscIncremental: { add: vi.fn(async () => undefined) },
+          },
+          notifyAuthExpired,
+        },
+      ),
+    ).rejects.toBe(authError);
+
+    expect(notifyAuthExpired).toHaveBeenCalledWith({
+      projectId: 17,
+      projectGscPropertyId: 92,
+      trigger: "gsc-freshness-probe",
+    });
   });
 });
