@@ -43,6 +43,17 @@ export const emailStrings = {
       cta: "Neue E-Mail bestätigen",
       expires: "Dieser Link läuft in {hours} Stunden ab.",
     },
+    gscAuthExpired: {
+      subject: "Google Search Console Verbindung erneuern",
+      heading: "Google Search Console neu verbinden",
+      intro:
+        "Die Google Search Console Verbindung für {projectName} ist abgelaufen oder wurde widerrufen. Rankheld kann keine neuen GSC-Daten synchronisieren, bis du die Verbindung erneuerst.",
+      project: "Projekt: {projectName}",
+      property: "Property: {propertyUrl}",
+      googleAccount: "Google-Konto: {googleAccountEmail}",
+      cta: "Google Search Console neu verbinden",
+      note: "Nach dem erneuten Verbinden laufen die geplanten Synchronisierungen wieder an.",
+    },
   },
   en: {
     common: {
@@ -78,6 +89,17 @@ export const emailStrings = {
         "You asked to change your email from {oldEmail} to {newEmail}. Confirm the new address by clicking the button.",
       cta: "Confirm new email",
       expires: "This link expires in {hours} hours.",
+    },
+    gscAuthExpired: {
+      subject: "Reconnect Google Search Console",
+      heading: "Reconnect Google Search Console",
+      intro:
+        "The Google Search Console connection for {projectName} has expired or was revoked. Rankheld cannot sync new GSC data until you reconnect it.",
+      project: "Project: {projectName}",
+      property: "Property: {propertyUrl}",
+      googleAccount: "Google account: {googleAccountEmail}",
+      cta: "Reconnect Google Search Console",
+      note: "Scheduled syncs will continue after the connection is refreshed.",
     },
   },
 } satisfies Record<EmailLocale, Record<string, Record<string, string>>>;

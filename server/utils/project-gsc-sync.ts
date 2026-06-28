@@ -13,7 +13,17 @@ import {
   syncEvents,
   syncJobs,
 } from "#server/db/schema.postgres";
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  like,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   enqueueGscBackfill,
   enqueueGscIncremental,
@@ -48,6 +58,12 @@ const GSC_LEVEL_TABLES = [
 ] as const;
 
 type SyncStatus = "not-started" | "queued" | "running" | "completed" | "failed";
+
+const GSC_INCREMENTAL_KIND = "gsc-incremental";
+const GSC_SYNC_EVENT_TYPES = [
+  "gsc-backfill-complete",
+  "gsc-incremental-complete",
+] as const;
 
 export type SyncLogEvent = {
   id: number;
@@ -94,6 +110,10 @@ function percentFromPayload(payload: unknown): number | null {
   return typeof value === "number" ? value : null;
 }
 
+function isActiveSyncStatus(status: SyncStatus) {
+  return status === "queued" || status === "running" || status === "failed";
+}
+
 async function hasExistingGscData(projectGscPropertyId: number) {
   const rows = await db
     .select({ value: sql<number>`1` })
@@ -135,7 +155,16 @@ export async function listProjectSyncEvents(args: {
   limit?: number;
 }) {
   const limit = Math.min(Math.max(args.limit ?? 25, 1), 100);
-  const whereParts = [eq(syncEvents.projectId, args.projectId)];
+  const whereParts = [
+    eq(syncEvents.projectId, args.projectId),
+    or(
+      isNotNull(syncEvents.projectGscPropertyId),
+      isNotNull(syncEvents.syncJobId),
+      inArray(syncEvents.type, [...GSC_SYNC_EVENT_TYPES]),
+      like(syncEvents.title, "gsc-%"),
+      like(syncEvents.title, "Backfill %"),
+    )!,
+  ];
   if (args.cursor) {
     whereParts.push(lt(syncEvents.id, args.cursor));
   }
@@ -153,6 +182,25 @@ export async function listProjectSyncEvents(args: {
     items: pageRows.map(mapSyncEvent),
     nextCursor: rows.length > limit ? pageRows.at(-1)!.id : null,
   };
+}
+
+export async function updateLatestProjectSyncJobStatus(args: {
+  projectGscPropertyId: number;
+  kind: string;
+  values: Partial<typeof syncJobs.$inferInsert>;
+}) {
+  await db
+    .update(syncJobs)
+    .set(args.values)
+    .where(
+      sql`${syncJobs.id} = (
+        select max(${syncJobs.id})
+        from ${syncJobs}
+        where ${syncJobs.projectGscPropertyId} = ${args.projectGscPropertyId}
+          and ${syncJobs.kind} = ${args.kind}
+      )`,
+    )
+    .execute();
 }
 
 export async function queueProjectGscBackfillForProject(_args: {
@@ -372,6 +420,26 @@ async function getLatestBackfillJobs(projectGscPropertyId: number) {
   return latestByLevel;
 }
 
+async function getLatestProjectSyncJob(
+  projectGscPropertyId: number,
+  kind: string,
+) {
+  const rows = await db
+    .select()
+    .from(syncJobs)
+    .where(
+      and(
+        eq(syncJobs.projectGscPropertyId, projectGscPropertyId),
+        eq(syncJobs.kind, kind),
+      ),
+    )
+    .orderBy(desc(syncJobs.id))
+    .limit(1)
+    .execute();
+
+  return rows[0] ?? null;
+}
+
 function mergeCoverageWithJobStatus(
   coverage: Awaited<ReturnType<typeof getBackfillCoverage>>,
   latestJobs: Map<GscLevel, typeof syncJobs.$inferSelect>,
@@ -411,6 +479,19 @@ function getCurrentBackfillStatus(
     return "completed";
   }
   return "not-started";
+}
+
+function getCurrentSyncStatus(
+  levels: ReturnType<typeof mergeCoverageWithJobStatus>,
+  latestIncrementalJob: typeof syncJobs.$inferSelect | null,
+): SyncStatus {
+  const incrementalStatus = mapSyncJobStatus(latestIncrementalJob?.status);
+
+  if (incrementalStatus !== "not-started") {
+    return incrementalStatus;
+  }
+
+  return getCurrentBackfillStatus(levels);
 }
 
 export async function getProjectGscSyncOverview(args: {
@@ -468,6 +549,9 @@ export async function getProjectGscSyncOverview(args: {
   const latestJobs = property
     ? await getLatestBackfillJobs(property.id)
     : new Map<GscLevel, typeof syncJobs.$inferSelect>();
+  const latestIncrementalJob = property
+    ? await getLatestProjectSyncJob(property.id, GSC_INCREMENTAL_KIND)
+    : null;
   const levels = mergeCoverageWithJobStatus(coverage, latestJobs);
   const plannedEndDate = new Date();
   const plannedStartDate = property ? new Date(plannedEndDate) : null;
@@ -481,6 +565,11 @@ export async function getProjectGscSyncOverview(args: {
   const queuedLevel = levels.find((level) => level.status === "queued");
   const activeLevel = runningLevel ?? queuedLevel ?? null;
   const activeJob = activeLevel ? latestJobs.get(activeLevel.level) : null;
+  const incrementalStatus = mapSyncJobStatus(latestIncrementalJob?.status);
+  const activeIncrementalJob =
+    latestIncrementalJob && isActiveSyncStatus(incrementalStatus)
+      ? latestIncrementalJob
+      : null;
 
   return {
     projectId: project.id,
@@ -512,13 +601,19 @@ export async function getProjectGscSyncOverview(args: {
       plannedEndDate: property
         ? plannedEndDate.toISOString().slice(0, 10)
         : null,
-      status: property ? getCurrentBackfillStatus(levels) : "not-connected",
-      currentTask: activeLevel
-        ? `${GSC_LEVEL_LABELS[activeLevel.level]} Backfill`
-        : null,
-      currentLevel: activeLevel?.level ?? null,
+      status: property
+        ? getCurrentSyncStatus(levels, latestIncrementalJob)
+        : "not-connected",
+      currentTask: activeIncrementalJob
+        ? "GSC Incremental Sync"
+        : activeLevel
+          ? `${GSC_LEVEL_LABELS[activeLevel.level]} Backfill`
+          : null,
+      currentLevel: activeIncrementalJob ? null : (activeLevel?.level ?? null),
       percentComplete:
-        activeLevel?.percentComplete ?? percentFromPayload(activeJob?.payload),
+        percentFromPayload(activeIncrementalJob?.payload) ??
+        activeLevel?.percentComplete ??
+        percentFromPayload(activeJob?.payload),
       rowsSynced,
       levels,
     },
