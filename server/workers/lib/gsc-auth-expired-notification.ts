@@ -40,13 +40,14 @@ type NotifyGscAuthExpiredDependencies = {
     args: Pick<NotifyGscAuthExpiredArgs, "projectId" | "projectGscPropertyId">,
   ) => Promise<GscAuthExpiredNotificationContext | null>;
   reserveNotification?: (key: string, ttlSeconds: number) => Promise<boolean>;
+  releaseNotification?: (key: string) => Promise<void>;
   sendEmail?: typeof sendEmail;
 };
 
 export type NotifyGscAuthExpiredResult =
   | { status: "sent" }
   | { status: "skipped"; reason: "missing_context" | "deduped" }
-  | { status: "failed"; reason: "send_failed" };
+  | { status: "failed"; reason: "context_failed" | "send_failed" };
 
 const DEDUPE_TTL_SECONDS = 60 * 60 * 24 * 30;
 let redis: Redis | null = null;
@@ -62,6 +63,10 @@ async function defaultReserveNotification(
 ): Promise<boolean> {
   const result = await getRedis().set(key, "1", "EX", ttlSeconds, "NX");
   return result === "OK";
+}
+
+async function defaultReleaseNotification(key: string): Promise<void> {
+  await getRedis().del(key);
 }
 
 function normalizeConnectionVersion(value: Date | string) {
@@ -131,16 +136,27 @@ export async function notifyGscAuthExpired(
     dependencies.loadContext ?? loadGscAuthExpiredNotificationContext;
   const reserveNotification =
     dependencies.reserveNotification ?? defaultReserveNotification;
+  const releaseNotification =
+    dependencies.releaseNotification ?? defaultReleaseNotification;
   const send = dependencies.sendEmail ?? sendEmail;
   const baseUrl =
     dependencies.baseUrl ??
     process.env.BETTER_AUTH_URL ??
     "http://localhost:9999";
 
-  const context = await loadContext({
-    projectId: args.projectId,
-    projectGscPropertyId: args.projectGscPropertyId,
-  });
+  let context: GscAuthExpiredNotificationContext | null;
+  try {
+    context = await loadContext({
+      projectId: args.projectId,
+      projectGscPropertyId: args.projectGscPropertyId,
+    });
+  } catch (error) {
+    console.error(
+      `[gscAuthExpired] context lookup failed projectId=${args.projectId} propertyId=${args.projectGscPropertyId} trigger=${args.trigger}:`,
+      error,
+    );
+    return { status: "failed", reason: "context_failed" };
+  }
   if (!context) {
     console.warn(
       `[gscAuthExpired] skipped notification: missing context projectId=${args.projectId} propertyId=${args.projectGscPropertyId}`,
@@ -180,6 +196,14 @@ export async function notifyGscAuthExpired(
       `[gscAuthExpired] email delivery failed projectId=${args.projectId} propertyId=${args.projectGscPropertyId} trigger=${args.trigger}:`,
       error,
     );
+    try {
+      await releaseNotification(key);
+    } catch (releaseError) {
+      console.error(
+        `[gscAuthExpired] failed to release notification reservation key=${key}:`,
+        releaseError,
+      );
+    }
     return { status: "failed", reason: "send_failed" };
   }
 

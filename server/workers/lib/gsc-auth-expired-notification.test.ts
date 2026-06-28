@@ -94,7 +94,9 @@ describe("notifyGscAuthExpired", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it("does not throw when email delivery fails", async () => {
+  it("releases the notification reservation when email delivery fails", async () => {
+    const releaseNotification = vi.fn(async () => undefined);
+
     const result = await notifyGscAuthExpired(
       {
         projectId: 4,
@@ -104,6 +106,7 @@ describe("notifyGscAuthExpired", () => {
       {
         loadContext: vi.fn(async () => context),
         reserveNotification: vi.fn(async () => true),
+        releaseNotification,
         sendEmail: vi.fn(async () => {
           throw new Error("SMTP unavailable");
         }),
@@ -111,5 +114,32 @@ describe("notifyGscAuthExpired", () => {
     );
 
     expect(result).toEqual({ status: "failed", reason: "send_failed" });
+    expect(releaseNotification).toHaveBeenCalledWith(
+      "gsc-auth-expired:1:7:2026-06-20T06:08:48.489Z",
+    );
+  });
+
+  it("does not throw when loading notification context fails", async () => {
+    const sendEmail = vi.fn(async () => undefined);
+    const reserveNotification = vi.fn(async () => true);
+
+    const result = await notifyGscAuthExpired(
+      {
+        projectId: 4,
+        projectGscPropertyId: 1,
+        trigger: "gsc-freshness-probe",
+      },
+      {
+        loadContext: vi.fn(async () => {
+          throw new Error("database unavailable");
+        }),
+        reserveNotification,
+        sendEmail,
+      },
+    );
+
+    expect(result).toEqual({ status: "failed", reason: "context_failed" });
+    expect(reserveNotification).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });
