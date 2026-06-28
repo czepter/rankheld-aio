@@ -81,16 +81,21 @@ describe("account settings routes", () => {
 
     expect(setup).toContain("ChatGPT Apps");
     expect(setup).toContain("Claude Code");
-    expect(setup).toContain("Claude Local Connect");
     expect(setup).toContain("Codex");
     expect(setup).toContain("Custom MCP");
-    expect(setup).toContain("@bschauer/strapi-mcp-server@2.8.0");
-    expect(setup).toContain("supergateway");
-    expect(setup).toContain("authorization:Bearer <n8n-token>");
     expect(setup).toContain("/api/oauth/authorize");
     expect(setup).toContain("rankheld:project:read");
     expect(setup).toContain("rankheld:keyword:write");
     expect(setup).toContain("offline_access");
+  });
+
+  it("does not publish local or private third-party MCP connector config", () => {
+    const setup = read("app/pages/account/mcp/setup.vue");
+
+    expect(setup).not.toContain("/Users/christian");
+    expect(setup).not.toContain("n8n.czpt.de");
+    expect(setup).not.toContain("@bschauer/strapi-mcp-server");
+    expect(setup).not.toContain("authorization:Bearer <n8n-token>");
   });
 
   it("advertises keyword write scope on the MCP access page", () => {
