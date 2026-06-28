@@ -28,4 +28,11 @@ describe("MCP client setup guide", () => {
       /\|\s*Environment header\s*\|\s*`Authorization` \/ `Bearer \$\{RANKHELD_MCP_TOKEN\}`\s*\|/,
     );
   });
+
+  it("does not document private local MCP connector configuration", () => {
+    expect(setupGuide).not.toContain("/Users/christian");
+    expect(setupGuide).not.toContain("n8n.czpt.de");
+    expect(setupGuide).not.toContain("@bschauer/strapi-mcp-server");
+    expect(setupGuide).not.toContain("authorization:Bearer <n8n-token>");
+  });
 });

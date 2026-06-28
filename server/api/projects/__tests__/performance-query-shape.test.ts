@@ -81,7 +81,7 @@ describe("project performance API query shape", () => {
     const source = readApiFile("server/api/projects/[cuid]/pages.get.ts");
 
     expect(source).toContain('getQuery(event).mode === "all"');
-    expect(source).toContain("pageIdentities.map((page)");
+    expect(source).toContain("canonicalProjectPageIdentities(pageIdentities)");
     expect(source).toContain("id: page.cuid");
     expect(source).toContain("clicks: 0");
     expect(source).toContain("impressions: 0");

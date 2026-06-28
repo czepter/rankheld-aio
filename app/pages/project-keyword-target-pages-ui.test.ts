@@ -32,6 +32,21 @@ describe("keyword target page UI contract", () => {
     expect(source).toContain("Zielseite entfernen");
   });
 
+  it("shows target page picker titles above shortened URLs", () => {
+    const source = readAppFile(
+      "app/pages/project/[project]/keywords/[query].vue",
+    );
+
+    expect(source).toContain("targetPageDisplayRows");
+    expect(source).toContain("displayProjectRelativeUrl");
+    expect(source).toContain('v-for="page in targetPageDisplayRows"');
+    expect(source.indexOf("{{ page.displayTitle }}")).toBeGreaterThan(-1);
+    expect(source.indexOf("{{ page.displayUrl }}")).toBeGreaterThan(-1);
+    expect(source.indexOf("{{ page.displayTitle }}")).toBeLessThan(
+      source.indexOf("{{ page.displayUrl }}"),
+    );
+  });
+
   it("renders ranking page target actions instead of row status text", () => {
     const source = readAppFile(
       "app/pages/project/[project]/keywords/[query].vue",
@@ -39,7 +54,7 @@ describe("keyword target page UI contract", () => {
 
     expect(source).toContain("lucide:ellipsis");
     expect(source).toContain("isTargetRankingRow(pageRow)");
-    expect(source).toContain("Zielseite</span>");
+    expect(source).toContain("Zielseite</span");
     expect(source).toContain("removeTargetPage");
     expect(source).not.toContain('{ key: "status", label: "Status"');
     expect(source).not.toContain('"Aktiv · Zielseite"');
@@ -52,9 +67,13 @@ describe("keyword target page UI contract", () => {
     );
 
     expect(source).toContain("selectedQueryDetailMetrics");
-    expect(source).toContain(":selected-metrics=\"selectedQueryDetailMetrics\"");
-    expect(source).toContain(":selected=\"isQueryDetailMetricSelected(card.key)\"");
-    expect(source).toContain("@toggle=\"toggleSelectedQueryDetailMetric(card.key)\"");
+    expect(source).toContain(':selected-metrics="selectedQueryDetailMetrics"');
+    expect(source).toContain(
+      ':selected="isQueryDetailMetricSelected(card.key)"',
+    );
+    expect(source).toContain(
+      '@toggle="toggleSelectedQueryDetailMetric(card.key)"',
+    );
     expect(source).toContain("selectable");
   });
 

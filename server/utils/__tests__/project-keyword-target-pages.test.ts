@@ -65,6 +65,15 @@ describe("keyword target page status", () => {
     ).toBe(true);
   });
 
+  it("matches trailing-slash URL variants when page ids differ", () => {
+    expect(
+      isTargetPageRow(
+        { id: "page_slashless", url: "https://example.com/target" },
+        { id: "page_with_slash", url: "https://example.com/target/" },
+      ),
+    ).toBe(true);
+  });
+
   it("preserves path case when matching fallback URLs", () => {
     expect(
       isTargetPageRow(

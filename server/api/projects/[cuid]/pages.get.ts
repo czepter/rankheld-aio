@@ -11,6 +11,7 @@ import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
+  canonicalProjectPageIdentities,
   filterProjectPagesByHttpStatus,
   normalizeProjectPageHttpStatusFilter,
   resolveCanonicalProjectPageIdentity,
@@ -163,7 +164,7 @@ export default defineEventHandler(async (event) => {
 
   if (getQuery(event).mode === "all") {
     return {
-      pages: pageIdentities.map((page) => ({
+      pages: canonicalProjectPageIdentities(pageIdentities).map((page) => ({
         id: page.cuid,
         title: page.title,
         url: page.url,

@@ -4,7 +4,10 @@ import {
 } from "#server/utils/mcp/metadata";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
-import { handleMcpJsonRpc } from "#server/utils/mcp/server";
+import {
+  handleMcpJsonRpc,
+  isMcpJsonRpcNoResponse,
+} from "#server/utils/mcp/server";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
 
 function protectedResourceMetadataUrl(baseUrl: string) {
@@ -19,13 +22,19 @@ export default defineEventHandler(async (event) => {
     "http://localhost:9999";
 
   try {
-    return await handleMcpJsonRpc(await readBody(event), {
+    const response = await handleMcpJsonRpc(await readBody(event), {
       authorization: getHeader(event, "authorization") ?? undefined,
       store: createPostgresMcpOAuthStore(),
       tokenOptions: getMcpTokenIssuerOptions(config),
       metadataUrl: protectedResourceMetadataUrl(baseUrl),
       toolHandlers: createRankheldMcpToolHandlers(),
     });
+
+    if (isMcpJsonRpcNoResponse(response)) {
+      return sendNoContent(event, 202);
+    }
+
+    return response;
   } catch (error) {
     const typed = error as Error & {
       statusCode?: number;

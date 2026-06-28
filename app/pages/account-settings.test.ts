@@ -89,6 +89,15 @@ describe("account settings routes", () => {
     expect(setup).toContain("offline_access");
   });
 
+  it("does not publish local or private third-party MCP connector config", () => {
+    const setup = read("app/pages/account/mcp/setup.vue");
+
+    expect(setup).not.toContain("/Users/christian");
+    expect(setup).not.toContain("n8n.czpt.de");
+    expect(setup).not.toContain("@bschauer/strapi-mcp-server");
+    expect(setup).not.toContain("authorization:Bearer <n8n-token>");
+  });
+
   it("advertises keyword write scope on the MCP access page", () => {
     const access = read("app/pages/account/mcp/index.vue");
 
