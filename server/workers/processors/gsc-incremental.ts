@@ -26,8 +26,11 @@ import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
 import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
+import { updateLatestProjectSyncJobStatus } from "#server/utils/project-gsc-sync";
+import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+const GSC_INCREMENTAL_KIND = "gsc-incremental";
 
 const GSC_LEVELS: GscLevel[] = [
   "daily",
@@ -48,6 +51,19 @@ interface GscIncrementalJob {
   id: string;
 }
 
+async function updateIncrementalJobStatus(
+  projectGscPropertyId: number,
+  values: Partial<
+    Parameters<typeof updateLatestProjectSyncJobStatus>[0]["values"]
+  >,
+) {
+  await updateLatestProjectSyncJobStatus({
+    projectGscPropertyId,
+    kind: GSC_INCREMENTAL_KIND,
+    values,
+  });
+}
+
 export async function processGscIncremental(job: GscIncrementalJob) {
   const { projectGscPropertyId, projectId } = job.data;
   console.log(`[gscIncremental] Processing property ${projectGscPropertyId}`);
@@ -63,6 +79,12 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       );
       return { status: "skipped", reason: "lock_exists" };
     }
+
+    await updateIncrementalJobStatus(projectGscPropertyId, {
+      status: "running",
+      startedAt: new Date(),
+      payload: { windowDays: 5, percentComplete: 0 },
+    });
 
     // Load property and connection
     const property = await db.query.projectGscProperties.findFirst({
@@ -345,11 +367,16 @@ export async function processGscIncremental(job: GscIncrementalJob) {
           100,
         );
         await job.updateProgress(percentComplete);
+        await updateIncrementalJobStatus(projectGscPropertyId, {
+          status: "running",
+          payload: { windowDays: 5, percentComplete },
+        });
 
         // Emit progress event
         await publishProjectEvent(
           projectId,
           createProgressEvent("gsc-incremental", percentComplete, 0),
+          { projectGscPropertyId },
         );
 
         if (rows.length < pageSize) break;
@@ -374,16 +401,29 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       })
       .where(eq(projectGscProperties.id, projectGscPropertyId))
       .execute();
-
-    // Emit completion event with summary
-    await publishProjectEvent(projectId, {
-      type: "gsc-incremental-complete",
-      timestamp: syncCompletedAt.toISOString(),
-      metadata: {
-        rows_written: totalRowsWritten,
-        property_id: projectGscPropertyId,
+    await updateIncrementalJobStatus(projectGscPropertyId, {
+      status: "completed",
+      completedAt: syncCompletedAt,
+      payload: {
+        windowDays: 5,
+        percentComplete: 100,
+        totalRowsWritten,
       },
     });
+
+    // Emit completion event with summary
+    await publishProjectEvent(
+      projectId,
+      {
+        type: "gsc-incremental-complete",
+        timestamp: syncCompletedAt.toISOString(),
+        metadata: {
+          rows_written: totalRowsWritten,
+          property_id: projectGscPropertyId,
+        },
+      },
+      { projectGscPropertyId },
+    );
 
     // Materialize unassigned keyword rows before T2 derivation.
     console.log(
@@ -420,7 +460,13 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       const errorEvent = createErrorEvent(
         `GSC rate limit exceeded: ${err.message}. Sync paused.`,
       );
-      await publishProjectEvent(projectId, errorEvent);
+      await updateIncrementalJobStatus(projectGscPropertyId, {
+        status: "failed",
+        errorMessage: err.message,
+      });
+      await publishProjectEvent(projectId, errorEvent, {
+        projectGscPropertyId,
+      });
 
       // Re-throw with backoff signal
       throw new Error(`RATE_LIMIT: ${err.message}`);
@@ -437,7 +483,18 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       if (isGscReauthorizationRequiredError(err)) {
         const message = `${err.message} Incremental sync stopped until the connection is refreshed.`;
         const errorEvent = createErrorEvent(message);
-        await publishProjectEvent(projectId, errorEvent);
+        await updateIncrementalJobStatus(projectGscPropertyId, {
+          status: "failed",
+          errorMessage: message,
+        });
+        await publishProjectEvent(projectId, errorEvent, {
+          projectGscPropertyId,
+        });
+        await notifyGscAuthExpired({
+          projectId,
+          projectGscPropertyId,
+          trigger: "gsc-incremental",
+        });
 
         throw new UnrecoverableError(message);
       }
@@ -445,7 +502,13 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       const errorEvent = createErrorEvent(
         `GSC error (${err.code}): ${err.message}`,
       );
-      await publishProjectEvent(projectId, errorEvent);
+      await updateIncrementalJobStatus(projectGscPropertyId, {
+        status: "failed",
+        errorMessage: err.message,
+      });
+      await publishProjectEvent(projectId, errorEvent, {
+        projectGscPropertyId,
+      });
 
       throw err;
     }
@@ -458,7 +521,11 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     const errorEvent = createErrorEvent(
       `Incremental sync failed: ${err?.message || "Unknown error"}`,
     );
-    await publishProjectEvent(projectId, errorEvent);
+    await updateIncrementalJobStatus(projectGscPropertyId, {
+      status: "failed",
+      errorMessage: err?.message || "Unknown error",
+    });
+    await publishProjectEvent(projectId, errorEvent, { projectGscPropertyId });
 
     // Retry with exponential backoff
     throw error;

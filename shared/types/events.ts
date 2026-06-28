@@ -4,6 +4,7 @@ export type EventType =
   | "progress"
   | "error"
   | "gsc-backfill-complete"
+  | "gsc-incremental-complete"
   | "rendering-detect-progress"
   | "rendering-detect-complete"
   | "page-status-check-progress"
@@ -69,6 +70,15 @@ export interface GscBackfillCompleteEvent {
   };
 }
 
+export interface GscIncrementalCompleteEvent {
+  type: "gsc-incremental-complete";
+  timestamp: string;
+  metadata: {
+    rows_written: number;
+    property_id: number;
+  };
+}
+
 export interface RenderingDetectProgressEvent {
   type: "rendering-detect-progress";
   timestamp: string;
@@ -117,6 +127,7 @@ export type ProjectEvent =
   | ProgressEvent
   | ErrorEvent
   | GscBackfillCompleteEvent
+  | GscIncrementalCompleteEvent
   | RenderingDetectProgressEvent
   | RenderingDetectCompleteEvent
   | PageStatusCheckProgressEvent
