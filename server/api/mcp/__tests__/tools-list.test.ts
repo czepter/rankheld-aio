@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createMemoryMcpOAuthStore } from "#server/utils/mcp/oauth";
-import { handleMcpJsonRpc } from "#server/utils/mcp/server";
+import {
+  MCP_JSON_RPC_NO_RESPONSE,
+  handleMcpJsonRpc,
+} from "#server/utils/mcp/server";
 import { signMcpAccessToken } from "#server/utils/mcp/token";
 
 const issuer = "https://rankheld.example.com";
@@ -59,6 +62,15 @@ describe("MCP JSON-RPC skeleton", () => {
     expect(
       result.result.tools.map((tool: { name: string }) => tool.name),
     ).toContain("rankheld_list_projects");
+  });
+
+  it("accepts initialized lifecycle notifications without a JSON-RPC response", async () => {
+    const result = await handleMcpJsonRpc(
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      await createAuth(["rankheld:project:read"]),
+    );
+
+    expect(result).toBe(MCP_JSON_RPC_NO_RESPONSE);
   });
 
   it("advertises keyword target page keyword selector requirements", async () => {

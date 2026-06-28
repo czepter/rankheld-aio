@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  displayProjectRelativeUrl,
   formatTrendChange,
   metricChangeTone,
   mostExtremeTrendItems,
@@ -49,5 +50,25 @@ describe("formatTrendChange", () => {
   it("uses German decimal commas for trend floats", () => {
     expect(formatTrendChange(1.5)).toBe("↑ +1,5");
     expect(formatTrendChange(-8.1)).toBe("↓ -8,1");
+  });
+});
+
+describe("displayProjectRelativeUrl", () => {
+  it("trims the project base domain from same-domain absolute URLs", () => {
+    expect(
+      displayProjectRelativeUrl(
+        "https://50mm-freunde.de/familiengeschichten/",
+        "https://www.50mm-freunde.de/",
+      ),
+    ).toBe("/familiengeschichten/");
+  });
+
+  it("keeps the host for URLs outside the project base domain", () => {
+    expect(
+      displayProjectRelativeUrl(
+        "https://blog.50mm-freunde.de/familiengeschichten/",
+        "https://50mm-freunde.de/",
+      ),
+    ).toBe("blog.50mm-freunde.de/familiengeschichten/");
   });
 });

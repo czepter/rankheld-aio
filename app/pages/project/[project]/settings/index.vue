@@ -4,6 +4,10 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
 const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
+const deleteDialogOpen = ref(false);
+const deleteConfirmation = ref("");
+const deletePending = ref(false);
+const deleteError = ref("");
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -18,13 +22,52 @@ const settingsCards = computed(() => [
     to: localePath(`/project/${projectId}/settings/syncs`),
   },
 ]);
+
+const canDeleteProject = computed(
+  () => deleteConfirmation.value === projectId && !deletePending.value,
+);
+
+const openDeleteDialog = () => {
+  deleteConfirmation.value = "";
+  deleteError.value = "";
+  deleteDialogOpen.value = true;
+};
+
+const closeDeleteDialog = () => {
+  if (deletePending.value) return;
+  deleteDialogOpen.value = false;
+  deleteConfirmation.value = "";
+  deleteError.value = "";
+};
+
+const deleteProject = async () => {
+  if (!canDeleteProject.value) return;
+
+  deletePending.value = true;
+  deleteError.value = "";
+
+  try {
+    await $fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+    });
+    await navigateTo(localePath("/dashboard"));
+  } catch (error) {
+    const message =
+      error && typeof error === "object" && "data" in error
+        ? (error as { data?: { message?: string } }).data?.message
+        : undefined;
+    deleteError.value = message ?? "Projekt konnte nicht gelöscht werden.";
+  } finally {
+    deletePending.value = false;
+  }
+};
 </script>
 
 <template>
   <div class="prototype-screen">
     <AppPrototypePageHeader title="Project Settings" :crumbs="crumbs" />
 
-    <section class="prototype-content">
+    <section class="prototype-content space-y-6">
       <div class="grid max-w-3xl grid-cols-1 gap-4 md:grid-cols-2">
         <NuxtLink
           v-for="card in settingsCards"
@@ -49,6 +92,121 @@ const settingsCards = computed(() => [
           </div>
         </NuxtLink>
       </div>
+
+      <div class="max-w-3xl border-t border-border pt-6">
+        <div class="prototype-card overflow-hidden border-destructive/40">
+          <div class="border-b border-border px-4 py-3">
+            <div class="flex items-center gap-3">
+              <span
+                class="flex size-9 shrink-0 items-center justify-center rounded-md bg-destructive/15 text-destructive"
+              >
+                <Icon
+                  name="lucide:triangle-alert"
+                  class="size-5"
+                  aria-hidden="true"
+                />
+              </span>
+              <div>
+                <h2 class="text-sm font-semibold">Projekt löschen</h2>
+                <p class="mt-1 text-sm text-muted-foreground">
+                  Entfernt diese Property und alle zugehörigen Projektdaten.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div
+            class="flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between"
+          >
+            <p class="max-w-xl text-sm text-muted-foreground">
+              Diese Aktion löscht importierte Search-Console-Daten, Gruppen,
+              Seiten, Annotationen und Einstellungen dauerhaft.
+            </p>
+            <Button variant="destructive" @click="openDeleteDialog">
+              <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
+              Projekt löschen
+            </Button>
+          </div>
+        </div>
+      </div>
     </section>
+
+    <div
+      v-if="deleteDialogOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      @click.self="closeDeleteDialog"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-project-title"
+        class="w-full max-w-md rounded-md border border-border bg-background shadow-xl"
+      >
+        <div class="border-b border-border px-5 py-4">
+          <div class="flex items-center gap-3">
+            <span
+              class="flex size-9 items-center justify-center rounded-md bg-destructive/15 text-destructive"
+            >
+              <Icon
+                name="lucide:triangle-alert"
+                class="size-5"
+                aria-hidden="true"
+              />
+            </span>
+            <div class="min-w-0">
+              <h2 id="delete-project-title" class="text-sm font-semibold">
+                Projekt löschen
+              </h2>
+              <p class="mt-1 truncate text-xs text-muted-foreground">
+                {{ projectId }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-4 px-5 py-4 text-sm text-muted-foreground">
+          <p>
+            Dadurch wird dieses Projekt dauerhaft gelöscht. Importierte
+            Search-Console-Daten, Gruppen, Seiten, Annotationen und
+            Einstellungen werden entfernt.
+          </p>
+          <div class="space-y-2">
+            <label
+              for="delete-project-confirmation"
+              class="block text-sm font-medium text-foreground"
+            >
+              Project-ID zur Bestätigung eingeben
+            </label>
+            <Input
+              id="delete-project-confirmation"
+              v-model="deleteConfirmation"
+              :disabled="deletePending"
+              :placeholder="projectId"
+              autocomplete="off"
+            />
+          </div>
+          <p v-if="deleteError" class="text-destructive">
+            {{ deleteError }}
+          </p>
+        </div>
+
+        <div class="flex justify-end gap-2 border-t border-border px-5 py-4">
+          <Button
+            variant="outline"
+            :disabled="deletePending"
+            @click="closeDeleteDialog"
+          >
+            Abbrechen
+          </Button>
+          <Button
+            variant="destructive"
+            :loading="deletePending"
+            :disabled="!canDeleteProject"
+            @click="deleteProject"
+          >
+            Projekt löschen
+          </Button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

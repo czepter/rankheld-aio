@@ -110,6 +110,16 @@ type JsonRpcRequest = {
   params?: unknown;
 };
 
+export const MCP_JSON_RPC_NO_RESPONSE = Symbol("mcp-json-rpc-no-response");
+
+export type McpJsonRpcNoResponse = typeof MCP_JSON_RPC_NO_RESPONSE;
+
+export function isMcpJsonRpcNoResponse(
+  response: unknown,
+): response is McpJsonRpcNoResponse {
+  return response === MCP_JSON_RPC_NO_RESPONSE;
+}
+
 type McpHandlerOptions = {
   authorization: string | undefined;
   store: McpOAuthStore;
@@ -127,6 +137,10 @@ function toolForName(name: string) {
   return RANKHELD_MCP_TOOLS.find((tool) => tool.name === name);
 }
 
+function isJsonRpcNotification(request: JsonRpcRequest) {
+  return request.id === undefined && typeof request.method === "string";
+}
+
 export async function handleMcpJsonRpc(
   request: JsonRpcRequest,
   options: McpHandlerOptions,
@@ -137,6 +151,10 @@ export async function handleMcpJsonRpc(
     options.tokenOptions,
     options.metadataUrl,
   );
+
+  if (isJsonRpcNotification(request)) {
+    return MCP_JSON_RPC_NO_RESPONSE;
+  }
 
   if (request.method === "initialize") {
     return {

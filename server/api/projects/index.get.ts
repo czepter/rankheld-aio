@@ -28,6 +28,7 @@ type ProjectDailyMetricRow = {
   impressions: number;
   positionTotal: number;
   positionCount: number;
+  lastFetchedAt: Date | string | null;
 };
 
 type ProjectSyncJobFreshnessRow = {
@@ -131,6 +132,9 @@ export default defineEventHandler(async (event) => {
             impressions: sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`,
             positionTotal: sql<number>`COALESCE(SUM(${gscDaily.position}), 0)`,
             positionCount: sql<number>`COUNT(*)`,
+            lastFetchedAt: sql<Date | null>`MAX(${gscDaily.fetchedAt})`.as(
+              "lastFetchedAt",
+            ),
           })
           .from(gscDaily)
           .innerJoin(
@@ -167,6 +171,7 @@ export default defineEventHandler(async (event) => {
       positionTotal: row.positionTotal || 0,
       positionCount: row.positionCount || 0,
     });
+    recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastFetchedAt);
   }
 
   return {

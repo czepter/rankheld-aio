@@ -244,6 +244,35 @@ export function resolveCanonicalProjectPageIdentity(
   ).reduce<ProjectPageIdentity | undefined>(preferredPageIdentity, undefined)!;
 }
 
+export function canonicalProjectPageIdentities(
+  pageIdentities: ProjectPageIdentity[],
+) {
+  const seenPageIds = new Set<number>();
+  const canonicalPages: ProjectPageIdentity[] = [];
+
+  for (const page of pageIdentities) {
+    if (seenPageIds.has(page.id)) continue;
+
+    const variants = resolveEquivalentProjectPageIdentities(
+      page,
+      pageIdentities,
+    );
+
+    for (const variant of variants) {
+      seenPageIds.add(variant.id);
+    }
+
+    canonicalPages.push(
+      variants.reduce<ProjectPageIdentity | undefined>(
+        preferredPageIdentity,
+        undefined,
+      )!,
+    );
+  }
+
+  return canonicalPages;
+}
+
 export function aggregateProjectPages(
   rows: DailyProjectPageRow[],
   pageIdentities: ProjectPageIdentity[],

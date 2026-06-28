@@ -2,6 +2,7 @@
 import type { PageRow } from "~/composables/useProjectData";
 import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import {
+  displayProjectRelativeUrl,
   displayUrl,
   formatInt,
   formatOptionalPosition,
@@ -67,7 +68,10 @@ const queryListDataKey = computed(
     `project-data:${projectId}:queries${queryListFilterQuery.value ? `?${queryListFilterQuery.value}` : ""}`,
 );
 
-const { queries } = await useProjectData(projectId, normalizedFilterQuery);
+const { project, queries } = await useProjectData(
+  projectId,
+  normalizedFilterQuery,
+);
 
 type QueryDetailData = {
   query: string | null;
@@ -244,17 +248,47 @@ const targetPageSaving = ref(false);
 const targetPageError = ref<string | null>(null);
 const targetPageRowActionPending = ref<string | null>(null);
 
-const filteredTargetPages = computed(() => {
-  const searchTerm = targetPageSearch.value.trim().toLowerCase();
-  if (!searchTerm) return targetPickerPages.value.pages;
+type TargetPageDisplayRow = PageRow & {
+  displayTitle: string;
+  displayUrl: string;
+  searchText: string;
+};
 
-  return targetPickerPages.value.pages.filter((page) =>
-    page.url.toLowerCase().includes(searchTerm),
-  );
+const projectDomain = computed(() => project.value?.domain ?? null);
+
+const normalizeTargetPageUrl = (url: string) => url.trim().replace(/\/+$/, "");
+
+const toTargetPageDisplayRow = (page: PageRow): TargetPageDisplayRow => {
+  const shortenedUrl = displayProjectRelativeUrl(page.url, projectDomain.value);
+  const title = page.title?.trim() || "Ohne Titel";
+
+  return {
+    ...page,
+    displayTitle: title,
+    displayUrl: shortenedUrl,
+    searchText:
+      `${title} ${shortenedUrl} ${displayUrl(page.url)}`.toLowerCase(),
+  };
+};
+
+const targetPageDisplayRows = computed(() => {
+  const searchTerm = targetPageSearch.value.trim().toLowerCase();
+  const rows = targetPickerPages.value.pages.map(toTargetPageDisplayRow);
+
+  if (!searchTerm) return rows;
+
+  return rows.filter((page) => page.searchText.includes(searchTerm));
 });
 
-const isCurrentTargetPage = (page: PageRow) =>
-  queryDetail.value.keywordQuery?.targetPage?.id === page.id;
+const isCurrentTargetPage = (page: PageRow) => {
+  const targetPage = queryDetail.value.keywordQuery?.targetPage;
+  if (!targetPage) return false;
+  if (targetPage.id && targetPage.id === page.id) return true;
+
+  return (
+    normalizeTargetPageUrl(targetPage.url) === normalizeTargetPageUrl(page.url)
+  );
+};
 
 const isTargetRankingRow = (page: PageRow) => isCurrentTargetPage(page);
 
@@ -772,7 +806,8 @@ function formatOptionalDate(value: string | null) {
                           <span
                             v-if="isTargetRankingRow(pageRow)"
                             class="shrink-0 rounded-sm border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-foreground"
-                            >Zielseite</span>
+                            >Zielseite</span
+                          >
                         </NuxtLink>
                       </td>
                       <td
@@ -902,7 +937,10 @@ function formatOptionalDate(value: string | null) {
                     >
                       {{
                         queryDetail.keywordQuery?.targetPage
-                          ? displayUrl(queryDetail.keywordQuery.targetPage.url)
+                          ? displayProjectRelativeUrl(
+                              queryDetail.keywordQuery.targetPage.url,
+                              projectDomain,
+                            )
                           : "Nicht verfügbar"
                       }}
                     </span>
@@ -1061,7 +1099,7 @@ function formatOptionalDate(value: string | null) {
               class="max-h-[420px] divide-y divide-border overflow-y-auto rounded-md border border-border"
             >
               <button
-                v-for="page in filteredTargetPages"
+                v-for="page in targetPageDisplayRows"
                 :key="page.id"
                 type="button"
                 class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-secondary/50 disabled:cursor-wait disabled:opacity-70"
@@ -1069,14 +1107,14 @@ function formatOptionalDate(value: string | null) {
                 @click="saveTargetPage(page.id)"
               >
                 <span class="min-w-0">
-                  <span class="block truncate font-mono">
-                    {{ displayUrl(page.url) }}
+                  <span class="block truncate font-medium">
+                    {{ page.displayTitle }}
                   </span>
                   <span
-                    v-if="page.title"
-                    class="mt-0.5 block truncate text-xs text-muted-foreground"
+                    class="mt-0.5 block truncate font-mono text-xs text-muted-foreground"
+                    :title="page.url"
                   >
-                    {{ page.title }}
+                    {{ page.displayUrl }}
                   </span>
                 </span>
                 <span
@@ -1087,7 +1125,7 @@ function formatOptionalDate(value: string | null) {
                 </span>
               </button>
               <p
-                v-if="filteredTargetPages.length === 0"
+                v-if="targetPageDisplayRows.length === 0"
                 class="px-3 py-6 text-sm text-muted-foreground"
               >
                 Keine Seiten gefunden.
