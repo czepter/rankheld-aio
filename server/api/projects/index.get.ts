@@ -4,7 +4,6 @@ import {
   projects,
   projectGscProperties,
   gscDaily,
-  syncEvents,
   syncJobs,
 } from "#server/db/schema.postgres";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
@@ -34,11 +33,6 @@ type ProjectDailyMetricRow = {
 
 type ProjectSyncJobFreshnessRow = {
   projectId: number | null;
-  lastSyncAt: Date | string | null;
-};
-
-type ProjectSyncEventFreshnessRow = {
-  projectId: number;
   lastSyncAt: Date | string | null;
 };
 
@@ -120,22 +114,6 @@ export default defineEventHandler(async (event) => {
       : [];
 
   for (const row of latestSyncJobRows as ProjectSyncJobFreshnessRow[]) {
-    recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastSyncAt);
-  }
-
-  const latestSyncEventRows = await db
-    .select({
-      projectId: syncEvents.projectId,
-      lastSyncAt: sql<Date | null>`MAX(${syncEvents.createdAt})`.as(
-        "lastSyncAt",
-      ),
-    })
-    .from(syncEvents)
-    .where(inArray(syncEvents.projectId, projectIds))
-    .groupBy(syncEvents.projectId)
-    .execute();
-
-  for (const row of latestSyncEventRows as ProjectSyncEventFreshnessRow[]) {
     recordLatestSyncAt(lastSyncAtByProject, row.projectId, row.lastSyncAt);
   }
 

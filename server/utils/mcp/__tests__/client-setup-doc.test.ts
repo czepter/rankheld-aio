@@ -29,13 +29,10 @@ describe("MCP client setup guide", () => {
     );
   });
 
-  it("documents local Claude MCP server configuration", () => {
-    expect(setupGuide).toContain("## Claude Local Connect");
-    expect(setupGuide).toContain('"mcpServers"');
-    expect(setupGuide).toContain('"strapi"');
-    expect(setupGuide).toContain("@bschauer/strapi-mcp-server@2.8.0");
-    expect(setupGuide).toContain('"n8n-mcp"');
-    expect(setupGuide).toContain("supergateway");
-    expect(setupGuide).toContain("authorization:Bearer <n8n-token>");
+  it("does not document private local MCP connector configuration", () => {
+    expect(setupGuide).not.toContain("/Users/christian");
+    expect(setupGuide).not.toContain("n8n.czpt.de");
+    expect(setupGuide).not.toContain("@bschauer/strapi-mcp-server");
+    expect(setupGuide).not.toContain("authorization:Bearer <n8n-token>");
   });
 });
