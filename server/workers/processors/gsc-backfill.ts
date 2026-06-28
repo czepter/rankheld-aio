@@ -17,6 +17,7 @@ import {
   GscClientError,
   isGscReauthorizationRequiredError,
 } from "../lib/gsc-client";
+import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import {
   publishProjectEvent,
@@ -621,6 +622,11 @@ export async function processGscBackfill(job: GscBackfillJob) {
         });
         await publishProjectEvent(projectId, errorEvent, {
           projectGscPropertyId,
+        });
+        await notifyGscAuthExpired({
+          projectId,
+          projectGscPropertyId,
+          trigger: "gsc-backfill",
         });
 
         throw new UnrecoverableError(message);

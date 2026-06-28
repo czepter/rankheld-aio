@@ -16,6 +16,11 @@ describe("project settings delete section", () => {
     expect(page).toContain("deleteDialogOpen");
     expect(page).toContain("deleteConfirmation");
     expect(page).toContain("canDeleteProject");
+    expect(page).toContain("copyProjectId");
+    expect(page).toContain("navigator.clipboard.writeText(projectId)");
+    expect(page).toContain('id="delete-project-copy"');
+    expect(page).toContain(':model-value="projectId"');
+    expect(page).toContain("readonly");
     expect(page).toContain('method: "DELETE"');
     expect(page).toContain("deleteProject");
     expect(page).toContain('navigateTo(localePath("/dashboard"))');

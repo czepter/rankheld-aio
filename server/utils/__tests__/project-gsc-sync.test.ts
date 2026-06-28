@@ -27,6 +27,7 @@ import {
   getProjectGscSyncOverview,
   listProjectSyncEvents,
   queueProjectGscBackfillForProject,
+  updateLatestProjectSyncJobStatus,
 } from "#server/utils/project-gsc-sync";
 
 vi.mock("#server/utils/gsc-sync", () => ({
@@ -459,6 +460,92 @@ describe("queueProjectGscBackfillForProject", () => {
     ).toBe(true);
   });
 
+  it("surfaces active incremental sync jobs in the overview status", async () => {
+    await db.insert(gscDaily).values({
+      projectGscPropertyId: propertyId,
+      date: "2026-06-24",
+      clicks: 1,
+      impressions: 10,
+      ctr: 0.1,
+      position: 3,
+    });
+    await db.insert(syncJobs).values({
+      cuid: "test-project-gsc-sync-incremental-running",
+      projectId,
+      projectGscPropertyId: propertyId,
+      kind: "gsc-incremental",
+      status: "running",
+      payload: { windowDays: 5, percentComplete: 42 },
+      startedAt: new Date("2026-06-25T10:00:00.000Z"),
+    });
+
+    const result = await getProjectGscSyncOverview({
+      projectCuid,
+      userId: testUserId,
+      quotaStatusForEmail: async () => ({
+        allowed: true,
+        remaining: 997,
+        resetAt: 1_800_000_000,
+      }),
+    });
+
+    expect(result.backfill).toEqual(
+      expect.objectContaining({
+        status: "running",
+        currentTask: "GSC Incremental Sync",
+        currentLevel: null,
+        percentComplete: 42,
+      }),
+    );
+  });
+
+  it("updates only the latest durable sync job for a property and kind", async () => {
+    const inserted = await db
+      .insert(syncJobs)
+      .values([
+        {
+          cuid: "test-project-gsc-sync-incremental-old",
+          projectId,
+          projectGscPropertyId: propertyId,
+          kind: "gsc-incremental",
+          status: "queued",
+        },
+        {
+          cuid: "test-project-gsc-sync-incremental-new",
+          projectId,
+          projectGscPropertyId: propertyId,
+          kind: "gsc-incremental",
+          status: "queued",
+        },
+      ])
+      .returning();
+
+    await updateLatestProjectSyncJobStatus({
+      projectGscPropertyId: propertyId,
+      kind: "gsc-incremental",
+      values: {
+        status: "running",
+        startedAt: new Date("2026-06-25T10:00:00.000Z"),
+      },
+    });
+
+    const rows = await db
+      .select()
+      .from(syncJobs)
+      .where(eq(syncJobs.projectGscPropertyId, propertyId));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    expect(byId.get(inserted[0]!.id)).toEqual(
+      expect.objectContaining({ status: "queued", startedAt: null }),
+    );
+    expect(byId.get(inserted[1]!.id)).toEqual(
+      expect.objectContaining({
+        status: "running",
+        startedAt: new Date("2026-06-25T10:00:00.000Z"),
+      }),
+    );
+  });
+
   it("lists sync events with descending cursor pagination", async () => {
     const inserted = await db
       .insert(syncEvents)
@@ -466,22 +553,25 @@ describe("queueProjectGscBackfillForProject", () => {
         {
           cuid: "test-project-gsc-sync-event-page-1",
           projectId,
+          projectGscPropertyId: propertyId,
           type: "progress",
-          title: "first",
+          title: "gsc-first",
           detail: "1 %",
         },
         {
           cuid: "test-project-gsc-sync-event-page-2",
           projectId,
+          projectGscPropertyId: propertyId,
           type: "progress",
-          title: "second",
+          title: "gsc-second",
           detail: "2 %",
         },
         {
           cuid: "test-project-gsc-sync-event-page-3",
           projectId,
+          projectGscPropertyId: propertyId,
           type: "progress",
-          title: "third",
+          title: "gsc-third",
           detail: "3 %",
         },
       ])
@@ -489,8 +579,8 @@ describe("queueProjectGscBackfillForProject", () => {
 
     const firstPage = await listProjectSyncEvents({ projectId, limit: 2 });
     expect(firstPage.items.map((event) => event.title)).toEqual([
-      "third",
-      "second",
+      "gsc-third",
+      "gsc-second",
     ]);
     expect(firstPage.nextCursor).toBe(inserted[1]!.id);
 
@@ -499,7 +589,60 @@ describe("queueProjectGscBackfillForProject", () => {
       cursor: firstPage.nextCursor,
       limit: 2,
     });
-    expect(secondPage.items.map((event) => event.title)).toEqual(["first"]);
+    expect(secondPage.items.map((event) => event.title)).toEqual(["gsc-first"]);
     expect(secondPage.nextCursor).toBeNull();
+  });
+
+  it("keeps non-GSC project events out of the GSC sync log and last activity", async () => {
+    await db.insert(syncEvents).values([
+      {
+        cuid: "test-project-gsc-sync-event-gsc",
+        projectId,
+        projectGscPropertyId: propertyId,
+        type: "progress",
+        title: "gsc-incremental queued",
+        detail: "0 %",
+        metadata: {
+          task: "gsc-incremental queued",
+          percent_complete: 0,
+        },
+        createdAt: new Date("2026-06-25T10:00:00.000Z"),
+      },
+      {
+        cuid: "test-project-gsc-sync-event-page-status",
+        projectId,
+        type: "page-status-check-complete",
+        title: "page-status-check-complete",
+        detail: '{"page_id":151}',
+        metadata: {
+          page_id: 151,
+          page_url: "https://example.com/story",
+          status_code: 200,
+        },
+        createdAt: new Date("2026-06-25T10:01:00.000Z"),
+      },
+    ]);
+
+    const events = await listProjectSyncEvents({ projectId, limit: 10 });
+    expect(events.items.map((event) => event.title)).toEqual([
+      "gsc-incremental queued",
+    ]);
+
+    const overview = await getProjectGscSyncOverview({
+      projectCuid,
+      userId: testUserId,
+      quotaStatusForEmail: async () => ({
+        allowed: true,
+        remaining: 997,
+        resetAt: 1_800_000_000,
+      }),
+    });
+
+    expect(overview.lastActivity).toEqual(
+      expect.objectContaining({ title: "gsc-incremental queued" }),
+    );
+    expect(overview.events.items.map((event) => event.type)).not.toContain(
+      "page-status-check-complete",
+    );
   });
 });

@@ -3,6 +3,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { $toast } = useNuxtApp();
 const projectId = route.params.project as string;
 const deleteDialogOpen = ref(false);
 const deleteConfirmation = ref("");
@@ -38,6 +39,15 @@ const closeDeleteDialog = () => {
   deleteDialogOpen.value = false;
   deleteConfirmation.value = "";
   deleteError.value = "";
+};
+
+const copyProjectId = async () => {
+  try {
+    await navigator.clipboard.writeText(projectId);
+    $toast.success("Project-ID kopiert");
+  } catch {
+    $toast.error("Project-ID konnte nicht kopiert werden.");
+  }
 };
 
 const deleteProject = async () => {
@@ -183,6 +193,30 @@ const deleteProject = async () => {
               :placeholder="projectId"
               autocomplete="off"
             />
+          </div>
+          <div class="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
+            <div class="space-y-2">
+              <label
+                for="delete-project-copy"
+                class="block text-sm font-medium text-foreground"
+              >
+                Project-ID kopieren
+              </label>
+              <Input
+                id="delete-project-copy"
+                :model-value="projectId"
+                readonly
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="deletePending"
+              @click="copyProjectId"
+            >
+              <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
+              Kopieren
+            </Button>
           </div>
           <p v-if="deleteError" class="text-destructive">
             {{ deleteError }}

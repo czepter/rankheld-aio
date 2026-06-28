@@ -20,6 +20,10 @@ import {
 } from "./templates/passwordReset";
 import { welcome, type WelcomeProps } from "./templates/welcome";
 import { emailChange, type EmailChangeProps } from "./templates/emailChange";
+import {
+  gscAuthExpired,
+  type GscAuthExpiredProps,
+} from "./templates/gscAuthExpired";
 import { emailStrings, type EmailLocale } from "./i18n";
 
 type TemplateMap = {
@@ -27,6 +31,10 @@ type TemplateMap = {
   PasswordReset: { props: PasswordResetProps; subjectKey: "passwordReset" };
   Welcome: { props: WelcomeProps; subjectKey: "welcome" };
   EmailChange: { props: EmailChangeProps; subjectKey: "emailChange" };
+  GscAuthExpired: {
+    props: GscAuthExpiredProps;
+    subjectKey: "gscAuthExpired";
+  };
 };
 
 type TemplateName = keyof TemplateMap;
@@ -40,6 +48,7 @@ const renderers: {
   PasswordReset: passwordReset,
   Welcome: welcome,
   EmailChange: emailChange,
+  GscAuthExpired: gscAuthExpired,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -47,6 +56,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   PasswordReset: "passwordReset",
   Welcome: "welcome",
   EmailChange: "emailChange",
+  GscAuthExpired: "gscAuthExpired",
 };
 
 let cachedTransporter: Transporter | null = null;
