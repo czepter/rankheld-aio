@@ -90,4 +90,16 @@ describe("project performance API query shape", () => {
     expect(source).toContain("change: 0");
     expect(source).toContain("summarizeProjectPages([], pageIdentities)");
   });
+
+  it("exposes a daily details endpoint backed by query-page driver rows", () => {
+    const source = readApiFile(
+      "server/api/projects/[cuid]/performance/daily-details.get.ts",
+    );
+
+    expect(source).toContain("aggregateProjectDailyPerformanceDetails");
+    expect(source).toContain("gscDailyQueryPage");
+    expect(source).toContain("unassignedKeywordDaily");
+    expect(source).toContain("date: selectedDate");
+    expect(source).toContain("baselineStartDate");
+  });
 });

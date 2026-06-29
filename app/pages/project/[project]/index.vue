@@ -34,6 +34,7 @@ import {
   togglePerformanceMetric,
   type PerformanceChartScale,
   type PerformanceChartMetric,
+  type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
 
 definePageMeta({
@@ -79,6 +80,9 @@ useHead({
 
 type OverviewData = NonNullable<typeof overview.value>;
 type OverviewPageRow = PageRow | OverviewData["topPages"][number];
+type PerformanceChartExpose = {
+  openAnnotationDialog: (targetPoint?: PerformanceTrendPoint | null) => void;
+};
 type UserPropertyResponse = {
   key: string;
   value: unknown;
@@ -142,6 +146,9 @@ const selectedPerformanceChartScale = ref<PerformanceChartScale | null>(
     selectedPerformanceChartScaleProperty.value?.value,
   ),
 );
+const performanceChartRef = ref<PerformanceChartExpose | null>(null);
+const selectedDailyDetailDate = ref<string | null>(null);
+const selectedDailyDetailPoint = ref<PerformanceTrendPoint | null>(null);
 const selectedPerformanceMetricsPending = ref(false);
 
 if (!project.value) {
@@ -506,6 +513,13 @@ const performanceDateRange = computed(() => {
   };
 });
 
+const dailyDetailsFilters = computed(() => ({
+  country: performanceFilters.value.country,
+  startDate: performanceFilters.value.startDate,
+  endDate: performanceFilters.value.endDate,
+  compare: performanceFilters.value.compare,
+}));
+
 watch(selectedPerformanceMetricProperty, (property) => {
   selectedPerformanceMetrics.value = normalizePerformanceMetrics(
     property?.value,
@@ -573,6 +587,24 @@ const toggleSelectedPerformanceMetric = (metric: PerformanceChartMetric) => {
 
   selectedPerformanceMetrics.value = nextMetrics;
   void persistSelectedPerformanceMetrics(nextMetrics);
+};
+
+const openDailyPerformanceDetails = (point: PerformanceTrendPoint) => {
+  if (!point.date) return;
+
+  selectedDailyDetailDate.value = point.date;
+  selectedDailyDetailPoint.value = point;
+};
+
+const closeDailyPerformanceDetails = () => {
+  selectedDailyDetailDate.value = null;
+  selectedDailyDetailPoint.value = null;
+};
+
+const annotateDailyPerformanceDetails = () => {
+  performanceChartRef.value?.openAnnotationDialog(
+    selectedDailyDetailPoint.value,
+  );
 };
 
 const performanceMetricCards = computed(() => [
@@ -731,6 +763,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
       </div>
 
       <AppPrototypeTrendChart
+        ref="performanceChartRef"
         :trend="overview?.trend ?? []"
         :date-range="performanceDateRange"
         :date-range-label="trendDateRangeLabel"
@@ -741,7 +774,17 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           keywords: topQueries.map((query) => query.query),
           pages: topPages.map((page) => page.url),
         }"
+        @select-point="openDailyPerformanceDetails"
         @update:model-value="persistSelectedPerformanceChartScale"
+      />
+
+      <AppDailyPerformanceDrilldown
+        v-if="selectedDailyDetailDate"
+        :project-id="projectId"
+        :date="selectedDailyDetailDate"
+        :filters="dailyDetailsFilters"
+        @annotate="annotateDailyPerformanceDetails"
+        @close="closeDailyPerformanceDetails"
       />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
