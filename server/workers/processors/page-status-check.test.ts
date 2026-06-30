@@ -256,7 +256,20 @@ describe("processPageStatusCheck", () => {
     );
   });
 
-  it("stores crawler failures without pretending they are website HTTP statuses", async () => {
+  it("records crawler failures without clearing the last successful page signals", async () => {
+    mocks.db.query.pages.findFirst.mockResolvedValueOnce({
+      id: 191,
+      projectId: 50,
+      url: "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+      renderingMode: "dynamic",
+      statusCode: 200,
+      canonicalUrl:
+        "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+      metaRobots: "index, follow",
+      title: "Spontane Sommerhochzeit",
+      robotsBlocked: false,
+      project: { id: 50 },
+    });
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -268,11 +281,21 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
-    expect(mocks.updateSet).toHaveBeenCalledWith(
+    const updatePayload = mocks.updateSet.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(updatePayload).toEqual(
       expect.objectContaining({
-        statusCode: null,
+        lastStatusCheckAt: expect.any(Date),
+        updatedAt: expect.any(Date),
       }),
     );
+    expect(updatePayload).not.toHaveProperty("statusCode");
+    expect(updatePayload).not.toHaveProperty("canonicalUrl");
+    expect(updatePayload).not.toHaveProperty("metaRobots");
+    expect(updatePayload).not.toHaveProperty("title");
+    expect(updatePayload).not.toHaveProperty("robotsBlocked");
     expect(mocks.insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: null,
