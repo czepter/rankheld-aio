@@ -475,4 +475,80 @@ describe("buildProjectPageStatus", () => {
       lastStatusCheckAt: "2026-06-20T07:09:00.000Z",
     });
   });
+
+  it("ignores empty discovery events when deriving current status", () => {
+    const detail = buildProjectPageStatus(
+      {
+        firstSeenDate: null,
+        createdAt: null,
+        canonicalUrl: "https://example.com/page/",
+        metaRobots: "index, follow",
+        robotsBlocked: false,
+        statusCode: 200,
+        lastStatusCheckAt: "2026-06-29T10:00:00.000Z",
+      },
+      null,
+      [
+        {
+          capturedAt: "2026-06-30T10:00:00.000Z",
+          statusCode: null,
+          redirectChain: null,
+          finalUrl: null,
+          canonicalUrl: null,
+          metaRobots: null,
+          robotsBlocked: null,
+          errorMessage: null,
+        },
+        {
+          capturedAt: "2026-06-29T10:00:00.000Z",
+          statusCode: 200,
+          redirectChain: [],
+          finalUrl: "https://example.com/page/",
+          canonicalUrl: "https://example.com/page/",
+          metaRobots: "index, follow",
+          robotsBlocked: false,
+          errorMessage: null,
+        },
+      ],
+    );
+
+    expect(detail.statusCode).toBe(200);
+    expect(detail.finalUrl).toBe("https://example.com/page/");
+    expect(detail.statusHistory).toHaveLength(1);
+  });
+
+  it("keeps page status when the newest event is a technical crawl error", () => {
+    const detail = buildProjectPageStatus(
+      {
+        firstSeenDate: null,
+        createdAt: null,
+        canonicalUrl: "https://example.com/page/",
+        metaRobots: "index, follow",
+        robotsBlocked: false,
+        statusCode: 200,
+        lastStatusCheckAt: "2026-06-29T10:00:00.000Z",
+      },
+      null,
+      [
+        {
+          capturedAt: "2026-06-30T10:00:00.000Z",
+          statusCode: null,
+          redirectChain: [],
+          finalUrl: null,
+          canonicalUrl: null,
+          metaRobots: null,
+          robotsBlocked: null,
+          errorMessage: "Request timed out",
+        },
+      ],
+    );
+
+    expect(detail.statusCode).toBe(200);
+    expect(detail.finalUrl).toBeNull();
+    expect(detail.statusHistory).toHaveLength(1);
+    expect(detail.statusHistory[0]).toMatchObject({
+      statusCode: null,
+      errorMessage: "Request timed out",
+    });
+  });
 });

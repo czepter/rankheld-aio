@@ -490,30 +490,6 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         .execute();
     }
 
-    // Record discovery event in page_state_events
-    const discoveryPageIds = await db
-      .selectDistinct({ id: pages.id })
-      .from(pages)
-      .where(eq(pages.projectId, projectId));
-
-    for (const { id: pageId } of discoveryPageIds) {
-      try {
-        const { pageStateEvents } = await import("#server/db/schema.postgres");
-        await db
-          .insert(pageStateEvents)
-          .values({
-            pageId,
-            projectId,
-          })
-          .execute();
-      } catch {
-        // Skip if event already exists for this page
-        console.log(
-          `[pageDiscovery] Could not record discovery event for page ${pageId}`,
-        );
-      }
-    }
-
     // Emit page:status-check job for each discovered page
     console.log(
       `[pageDiscovery] Emitting page-status-check jobs for ${urlsToProcess.length} pages`,

@@ -89,6 +89,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  "select-point": [point: PerformanceTrendPoint];
   "update:modelValue": [value: PerformanceChartScale];
 }>();
 
@@ -532,12 +533,6 @@ function openAnnotationMarkerModal(marker: PerformanceAnnotationMarker) {
   annotationDetailModalOpen.value = true;
 }
 
-function toggleAnnotationMarker(marker: PerformanceAnnotationMarker) {
-  pinnedAnnotationMarkerId.value =
-    pinnedAnnotationMarkerId.value === marker.id ? null : marker.id;
-  hoveredAnnotationMarkerId.value = marker.id;
-}
-
 function handleAnnotationMarkerKeydown(
   event: KeyboardEvent,
   marker: PerformanceAnnotationMarker,
@@ -905,6 +900,27 @@ function handlePointerMove(event: PointerEvent) {
   });
 }
 
+function selectChartPoint(event: MouseEvent) {
+  const svg = event.currentTarget as SVGSVGElement;
+  const rect = svg.getBoundingClientRect();
+
+  if (rect.width <= 0 || chartTrend.value.length === 0) return;
+
+  const pointerX =
+    (event.clientX - rect.left) * (chartWidth.value / rect.width);
+  const index = resolvePerformanceChartHoverIndex(pointerX, {
+    count: chartTrend.value.length,
+    width: chartWidth.value,
+    padding,
+  });
+  const point = chartTrend.value[index];
+
+  if (!point?.date) return;
+
+  hoverIndex.value = index;
+  emit("select-point", point);
+}
+
 function clearHover() {
   hoverIndex.value = null;
 }
@@ -940,6 +956,10 @@ watch(
     }
   },
 );
+
+defineExpose({
+  openAnnotationDialog,
+});
 </script>
 
 <template>
@@ -996,6 +1016,7 @@ watch(
         @pointermove="handlePointerMove"
         @pointerleave="clearHover"
         @pointercancel="clearHover"
+        @click="selectChartPoint"
         @contextmenu="handleContextMenu"
         @keydown="handleChartKeydown"
       >
