@@ -171,6 +171,91 @@ describe("processPageStatusCheck", () => {
     );
   });
 
+  it("keeps a direct 200 status when Browserless reports a conflicting redirect", async () => {
+    mocks.db.query.pages.findFirst.mockResolvedValueOnce({
+      id: 191,
+      projectId: 50,
+      url: "https://50mm-freunde.de/story/hochzeit-rittergut-positz-jenny-kevin/",
+      renderingMode: "dynamic",
+      project: { id: 50 },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+
+        if (url === "https://50mm-freunde.de/robots.txt") {
+          return new Response("User-agent: *\nAllow: /", { status: 200 });
+        }
+
+        if (
+          url ===
+          "https://50mm-freunde.de/story/hochzeit-rittergut-positz-jenny-kevin/"
+        ) {
+          return new Response(
+            `
+              <html>
+                <head>
+                  <title>Hochzeit Rittergut Positz</title>
+                  <link rel="canonical" href="/story/hochzeit-rittergut-positz-jenny-kevin/" />
+                  <meta name="robots" content="index, follow" />
+                </head>
+                <body>Wedding story</body>
+              </html>
+            `,
+            {
+              status: 200,
+              headers: { "content-type": "text/html; charset=utf-8" },
+            },
+          );
+        }
+
+        if (url.startsWith("http://browserless:3000/performance?")) {
+          return Response.json({
+            data: {
+              statusCode: 301,
+              finalUrl:
+                "https://50mm-freunde.de/bayrische-jagdhuettenhochzeit-in-thueringen/",
+            },
+          });
+        }
+
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+
+    await expect(
+      processPageStatusCheck({ data: { pageId: 191 } }),
+    ).resolves.toEqual({ success: true });
+
+    expect(mocks.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 200,
+        canonicalUrl:
+          "https://50mm-freunde.de/story/hochzeit-rittergut-positz-jenny-kevin/",
+        metaRobots: "index, follow",
+      }),
+    );
+    expect(mocks.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 200,
+        finalUrl:
+          "https://50mm-freunde.de/story/hochzeit-rittergut-positz-jenny-kevin/",
+        redirectChain: [],
+      }),
+    );
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      50,
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          status_code: 200,
+          final_url:
+            "https://50mm-freunde.de/story/hochzeit-rittergut-positz-jenny-kevin/",
+        }),
+      }),
+    );
+  });
+
   it("stores crawler failures without pretending they are website HTTP statuses", async () => {
     vi.stubGlobal(
       "fetch",

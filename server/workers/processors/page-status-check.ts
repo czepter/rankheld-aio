@@ -632,27 +632,15 @@ export async function processPageStatusCheck(job: {
       } else {
         try {
           const browserlessResult = await fetchUrlWithBrowserless(page.url);
-          const browserlessStatusLooksSuccessful =
-            browserlessResult.statusCode !== null &&
-            browserlessResult.statusCode >= 200 &&
-            browserlessResult.statusCode < 500;
           const directCrawlReturnedHttpStatus =
             directResult.statusCode !== null;
-          const directCrawlReturnedRedirect =
-            directResult.statusCode !== null &&
-            directResult.statusCode >= 300 &&
-            directResult.statusCode < 400;
 
-          if (
-            (browserlessStatusLooksSuccessful &&
-              !directCrawlReturnedRedirect) ||
-            !directCrawlReturnedHttpStatus
-          ) {
+          if (!directCrawlReturnedHttpStatus) {
             statusCode = browserlessResult.statusCode;
+            finalUrl = browserlessResult.finalUrl || finalUrl;
             errorMessage = browserlessResult.errorMessage;
           }
 
-          finalUrl = browserlessResult.finalUrl || finalUrl;
           canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
           metaRobots = browserlessResult.metaRobots ?? metaRobots;
           title = browserlessResult.title ?? title;
