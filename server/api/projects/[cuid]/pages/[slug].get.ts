@@ -120,6 +120,9 @@ export default defineEventHandler(async (event) => {
     page,
     pageIdentities,
   );
+  const canonicalPageRecord =
+    (pageRows as PageRow[]).find((row) => row.id === canonicalPage.id) ??
+    pageRecord;
   const equivalentPageIds = equivalentPages.map((row) => row.id);
   const equivalentPageUrls = equivalentPages.map((row) => row.url);
   const sitemapMembershipRows =
@@ -145,7 +148,7 @@ export default defineEventHandler(async (event) => {
     .where(
       and(
         eq(pageStateEvents.projectId, project.id),
-        inArray(pageStateEvents.pageId, equivalentPageIds),
+        eq(pageStateEvents.pageId, canonicalPageRecord.id),
       ),
     )
     .orderBy(desc(pageStateEvents.capturedAt))
@@ -165,13 +168,13 @@ export default defineEventHandler(async (event) => {
   );
   const pageStatus = buildProjectPageStatus(
     {
-      firstSeenDate: pageRecord.firstSeenDate,
-      createdAt: pageRecord.createdAt,
-      canonicalUrl: pageRecord.canonicalUrl,
-      metaRobots: pageRecord.metaRobots,
-      robotsBlocked: pageRecord.robotsBlocked,
-      statusCode: pageRecord.statusCode,
-      lastStatusCheckAt: pageRecord.lastStatusCheckAt,
+      firstSeenDate: canonicalPageRecord.firstSeenDate,
+      createdAt: canonicalPageRecord.createdAt,
+      canonicalUrl: canonicalPageRecord.canonicalUrl,
+      metaRobots: canonicalPageRecord.metaRobots,
+      robotsBlocked: canonicalPageRecord.robotsBlocked,
+      statusCode: canonicalPageRecord.statusCode,
+      lastStatusCheckAt: canonicalPageRecord.lastStatusCheckAt,
     },
     discoveredVia,
     typedStatusEventRows,
