@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
+  class MockUrlValidationError extends Error {
+    code = "PRIVATE_IP";
+  }
   const returning = vi.fn(async () => [{ cuid: "cwv_123" }]);
   const values = vi.fn(() => ({ returning }));
   const insert = vi.fn(() => ({ values }));
   const publishProjectEvent = vi.fn(async () => undefined);
+  const validateUrl = vi.fn(async () => undefined);
 
   return {
     db: {
@@ -22,6 +26,8 @@ const mocks = vi.hoisted(() => {
     insert,
     publishProjectEvent,
     returning,
+    UrlValidationError: MockUrlValidationError,
+    validateUrl,
     values,
   };
 });
@@ -41,6 +47,11 @@ vi.mock("#server/utils/events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 
+vi.mock("../lib/url-validator", () => ({
+  UrlValidationError: mocks.UrlValidationError,
+  validateUrl: mocks.validateUrl,
+}));
+
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((left: unknown, value: unknown) => ({
     operator: "eq",
@@ -56,6 +67,7 @@ describe("processCwvOnDiscovery", () => {
     process.env.BROWSERLESS_URL = "http://browserless:3000/";
     process.env.BROWSERLESS_TOKEN = "local-token";
     delete process.env.BROWSERLESS_API_KEY;
+    mocks.validateUrl.mockResolvedValue(undefined);
 
     vi.stubGlobal(
       "fetch",
@@ -116,6 +128,25 @@ describe("processCwvOnDiscovery", () => {
     expect(
       JSON.parse(vi.mocked(fetch).mock.calls[0]?.[1]?.body as string),
     ).not.toHaveProperty("rejectRequestPattern");
+  });
+
+  it("rejects invalid CWV URLs without storing an empty run", async () => {
+    mocks.validateUrl.mockRejectedValueOnce(
+      new mocks.UrlValidationError("blocked"),
+    );
+    const { processCwvOnDiscovery } = await import("./cwv-on-discovery");
+
+    await expect(
+      processCwvOnDiscovery({
+        data: {
+          pageId: 42,
+          pageUrl: "http://127.0.0.1/",
+        },
+      }),
+    ).rejects.toThrow("blocked");
+
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.publishProjectEvent).not.toHaveBeenCalled();
   });
 
   it.skip("should fetch Browserless performance metrics and store CWV run", async () => {

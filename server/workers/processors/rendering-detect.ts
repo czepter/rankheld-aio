@@ -140,7 +140,7 @@ function extractTextContent(html: string): string {
 /**
  * Analyze rendering signals for a single URL
  */
-async function analyzeUrl(url: string): Promise<RenderingSignals> {
+async function analyzeUrl(url: string): Promise<RenderingSignals | null> {
   try {
     // Validate URL to prevent SSRF attacks (pins IP for TOCTOU protection)
     try {
@@ -155,15 +155,7 @@ async function analyzeUrl(url: string): Promise<RenderingSignals> {
           `[renderingDetect] URL validation failed for ${url}: ${validationError}`,
         );
       }
-      // Return empty signals on validation failure
-      return {
-        staticDomSize: 0,
-        dynamicDomSize: 0,
-        domChangePercentage: 0,
-        scriptExecutionTime: 0,
-        contentChanged: false,
-        hasHydration: false,
-      };
+      return null;
     }
 
     // Fetch initial HTML (static content)
@@ -209,14 +201,7 @@ async function analyzeUrl(url: string): Promise<RenderingSignals> {
   } catch (error) {
     // Do not log the URL to avoid token leakage
     console.error(`[renderingDetect] Error analyzing URL:`, error);
-    return {
-      staticDomSize: 0,
-      dynamicDomSize: 0,
-      domChangePercentage: 0,
-      scriptExecutionTime: 0,
-      contentChanged: false,
-      hasHydration: false,
-    };
+    return null;
   }
 }
 
@@ -379,7 +364,7 @@ export async function processRenderingDetection(job: {
       );
 
       const signal = await analyzeUrl(url);
-      signals.push(signal);
+      if (signal) signals.push(signal);
     }
 
     // Detect rendering mode based on signals

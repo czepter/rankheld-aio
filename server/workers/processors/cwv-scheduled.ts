@@ -1,6 +1,6 @@
 import { db } from "#server/db";
 import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import { publishProjectEvent } from "#server/utils/events";
 import {
@@ -55,7 +55,7 @@ async function sampleProjectPages(
       .select({ id: pages.id, url: pages.url })
       .from(pages)
       .where(eq(pages.projectId, projectId))
-      .orderBy((t) => (t.lastSeenDate ? -t.lastSeenDate.getTime() : 0)) // Most recent first
+      .orderBy(desc(pages.lastSeenDate))
       .limit(sampleSize);
 
     return sampledPages;
@@ -131,7 +131,7 @@ async function fetchBrowserlessPerformance(
         console.error(
           `[cwvScheduled] URL validation failed for ${pageUrl}: ${error.message}`,
         );
-        return {};
+        throw error;
       }
       throw error;
     }

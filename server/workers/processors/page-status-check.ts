@@ -654,24 +654,40 @@ export async function processPageStatusCheck(job: {
     }
 
     const now = new Date();
+    const pageUpdate: {
+      statusCode?: number | null;
+      canonicalUrl?: string | null;
+      metaRobots?: string | null;
+      title?: string | null;
+      robotsBlocked?: boolean | null;
+      lastStatusCheckAt: Date;
+      updatedAt: Date;
+    } = {
+      lastStatusCheckAt: now,
+      updatedAt: now,
+    };
 
-    // Update pages table with status and final URL
-    await db
-      .update(pages)
-      .set({
+    if (statusCode !== null) {
+      Object.assign(pageUpdate, {
         statusCode,
         canonicalUrl,
         metaRobots,
         title,
         robotsBlocked,
-        lastStatusCheckAt: now,
-        updatedAt: now,
-      })
+      });
+    }
+
+    // Keep the last successful website-facing signals when this run only has a technical crawl error.
+    await db
+      .update(pages)
+      .set(pageUpdate)
       .where(eq(pages.id, pageId))
       .execute();
 
     console.log(
-      `[pageStatusCheck] Updated page ${pageId} with status ${statusCode}`,
+      statusCode === null
+        ? `[pageStatusCheck] Updated page ${pageId} status check timestamp after technical failure`
+        : `[pageStatusCheck] Updated page ${pageId} with status ${statusCode}`,
     );
 
     // Append page_state_events entry with event_type='status_changed'
