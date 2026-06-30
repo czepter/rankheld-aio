@@ -140,6 +140,18 @@ function normalizeRedirectChain(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === "string");
 }
 
+function isEmptyStatusEvent(event: ProjectPageStatusEventRow) {
+  return (
+    event.statusCode == null &&
+    normalizeRedirectChain(event.redirectChain).length === 0 &&
+    !event.finalUrl &&
+    !event.canonicalUrl &&
+    !event.metaRobots &&
+    event.robotsBlocked == null &&
+    !event.errorMessage
+  );
+}
+
 function toNumber(value: unknown): number {
   const number = Number(value ?? 0);
   return Number.isFinite(number) ? number : 0;
@@ -164,28 +176,34 @@ export function buildProjectPageStatus(
   discoveredVia: string | null,
   events: ProjectPageStatusEventRow[],
 ): ProjectPageStatus {
-  const statusHistory = events.map((event) => ({
-    checkedAt: toIsoString(event.capturedAt)!,
-    statusCode: event.statusCode,
-    redirectChain: normalizeRedirectChain(event.redirectChain),
-    finalUrl: event.finalUrl,
-    canonicalUrl: event.canonicalUrl,
-    metaRobots: event.metaRobots,
-    robotsBlocked: event.robotsBlocked,
-    errorMessage: event.errorMessage,
-  }));
+  const statusHistory = events
+    .filter((event) => !isEmptyStatusEvent(event))
+    .map((event) => ({
+      checkedAt: toIsoString(event.capturedAt)!,
+      statusCode: event.statusCode,
+      redirectChain: normalizeRedirectChain(event.redirectChain),
+      finalUrl: event.finalUrl,
+      canonicalUrl: event.canonicalUrl,
+      metaRobots: event.metaRobots,
+      robotsBlocked: event.robotsBlocked,
+      errorMessage: event.errorMessage,
+    }));
   const newestEvent = statusHistory[0];
+  const newestWebsiteEvent = statusHistory.find(
+    (event) => event.statusCode !== null,
+  );
 
   return {
     firstFoundAt:
       toIsoString(page.firstSeenDate) ?? toIsoString(page.createdAt),
     discoveredVia,
-    statusCode: newestEvent ? newestEvent.statusCode : page.statusCode,
-    redirectChain: newestEvent?.redirectChain ?? [],
-    finalUrl: newestEvent?.finalUrl ?? null,
-    canonicalUrl: page.canonicalUrl ?? newestEvent?.canonicalUrl ?? null,
-    metaRobots: page.metaRobots ?? newestEvent?.metaRobots ?? null,
-    robotsBlocked: page.robotsBlocked ?? newestEvent?.robotsBlocked ?? null,
+    statusCode: newestWebsiteEvent?.statusCode ?? page.statusCode,
+    redirectChain: newestWebsiteEvent?.redirectChain ?? [],
+    finalUrl: newestWebsiteEvent?.finalUrl ?? null,
+    canonicalUrl: page.canonicalUrl ?? newestWebsiteEvent?.canonicalUrl ?? null,
+    metaRobots: page.metaRobots ?? newestWebsiteEvent?.metaRobots ?? null,
+    robotsBlocked:
+      page.robotsBlocked ?? newestWebsiteEvent?.robotsBlocked ?? null,
     lastStatusCheckAt:
       toIsoString(page.lastStatusCheckAt) ?? newestEvent?.checkedAt ?? null,
     statusHistory,

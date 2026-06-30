@@ -108,7 +108,7 @@ async function fetchBrowserlessPerformance(
         console.error(
           `[cwvOnDiscovery] URL validation failed for ${pageUrl}: ${error.message}`,
         );
-        return {};
+        throw error;
       }
       throw error;
     }
