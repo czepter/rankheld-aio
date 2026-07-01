@@ -1,17 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const dbMock = vi.hoisted(() => ({
-  db: {
-    select: vi.fn(),
-    update: vi.fn(),
-    delete: vi.fn(),
-    insert: vi.fn(),
-    transaction: vi.fn(),
-  },
-}));
-
-vi.mock("#server/db", () => dbMock);
-
 import {
   ANNOTATION_TIMELINE_LIMIT,
   buildAnnotationEvaluationWindow,
@@ -26,6 +14,18 @@ import {
   summarizeAnnotationStatus,
   updateProjectAnnotationForUser,
 } from "#server/utils/project-performance-annotations";
+
+const dbMock = vi.hoisted(() => ({
+  db: {
+    select: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    insert: vi.fn(),
+    transaction: vi.fn(),
+  },
+}));
+
+vi.mock("#server/db", () => dbMock);
 
 describe("project performance annotations", () => {
   beforeEach(() => {

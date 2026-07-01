@@ -1,5 +1,13 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 
+import {
+  extractCanonicalHref,
+  extractMetaRobotsContent,
+  extractTitle,
+  isBlockedByRobotsTxt,
+  processPageStatusCheck,
+} from "./page-status-check";
+
 const mocks = vi.hoisted(() => {
   const updateExecute = vi.fn(async () => undefined);
   const updateWhere = vi.fn(() => ({ execute: updateExecute }));
@@ -71,14 +79,6 @@ vi.mock("drizzle-orm", () => ({
     value,
   })),
 }));
-
-import {
-  extractCanonicalHref,
-  extractMetaRobotsContent,
-  extractTitle,
-  isBlockedByRobotsTxt,
-  processPageStatusCheck,
-} from "./page-status-check";
 
 describe("processPageStatusCheck", () => {
   beforeEach(() => {
