@@ -54,10 +54,10 @@ const canGoNextDay = computed(() => {
 });
 
 const navigateToDate = (targetDate: DateValue) => {
-  const query = new URLSearchParams(route.query as Record<string, string>);
+  const query = projectPerformanceFiltersToQuery(performanceFilters.value);
   void navigateTo({
     path: `/project/${projectId}/daily-performance/${targetDate.toString()}`,
-    query: Object.fromEntries(query.entries()),
+    query,
   });
 };
 
