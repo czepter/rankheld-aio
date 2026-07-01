@@ -147,8 +147,6 @@ const selectedPerformanceChartScale = ref<PerformanceChartScale | null>(
   ),
 );
 const performanceChartRef = ref<PerformanceChartExpose | null>(null);
-const selectedDailyDetailDate = ref<string | null>(null);
-const selectedDailyDetailPoint = ref<PerformanceTrendPoint | null>(null);
 const selectedPerformanceMetricsPending = ref(false);
 
 if (!project.value) {
@@ -513,13 +511,6 @@ const performanceDateRange = computed(() => {
   };
 });
 
-const dailyDetailsFilters = computed(() => ({
-  country: performanceFilters.value.country,
-  startDate: performanceFilters.value.startDate,
-  endDate: performanceFilters.value.endDate,
-  compare: performanceFilters.value.compare,
-}));
-
 watch(selectedPerformanceMetricProperty, (property) => {
   selectedPerformanceMetrics.value = normalizePerformanceMetrics(
     property?.value,
@@ -592,20 +583,15 @@ const toggleSelectedPerformanceMetric = (metric: PerformanceChartMetric) => {
 const openDailyPerformanceDetails = (point: PerformanceTrendPoint) => {
   if (!point.date) return;
 
-  selectedDailyDetailDate.value = point.date;
-  selectedDailyDetailPoint.value = point;
+  const query = new URLSearchParams(route.query as Record<string, string>);
+  query.set("drilldownDate", point.date);
+  void navigateTo({
+    path: `/project/${projectId}/daily-performance/${point.date}`,
+    query: Object.fromEntries(query.entries()),
+  });
 };
 
-const closeDailyPerformanceDetails = () => {
-  selectedDailyDetailDate.value = null;
-  selectedDailyDetailPoint.value = null;
-};
 
-const annotateDailyPerformanceDetails = () => {
-  performanceChartRef.value?.openAnnotationDialog(
-    selectedDailyDetailPoint.value,
-  );
-};
 
 const performanceMetricCards = computed(() => [
   {
@@ -776,15 +762,6 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         }"
         @select-point="openDailyPerformanceDetails"
         @update:model-value="persistSelectedPerformanceChartScale"
-      />
-
-      <AppDailyPerformanceDrilldown
-        v-if="selectedDailyDetailDate"
-        :project-id="projectId"
-        :date="selectedDailyDetailDate"
-        :filters="dailyDetailsFilters"
-        @annotate="annotateDailyPerformanceDetails"
-        @close="closeDailyPerformanceDetails"
       />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
