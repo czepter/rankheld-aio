@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { DateValue} from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
 import {
   displayUrl,
   formatInt,
@@ -10,6 +12,8 @@ import {
   normalizeProjectPerformanceFilters,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import { Calendar } from "~/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -32,10 +36,49 @@ const decimalFormatter = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 2,
 });
 
+const currentDate = computed(() => parseDate(date));
+
 const formattedDate = computed(() => {
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
   return Number.isNaN(parsedDate.getTime()) ? date : dateFormatter.format(parsedDate);
 });
+
+const canGoPrevDay = computed(() => {
+  if (!performanceFilters.value.startDate) return true;
+  return currentDate.value.compare(parseDate(performanceFilters.value.startDate)) > 0;
+});
+
+const canGoNextDay = computed(() => {
+  if (!performanceFilters.value.endDate) return true;
+  return currentDate.value.compare(parseDate(performanceFilters.value.endDate)) < 0;
+});
+
+const navigateToDate = (targetDate: DateValue) => {
+  const query = new URLSearchParams(route.query as Record<string, string>);
+  void navigateTo({
+    path: `/project/${projectId}/daily-performance/${targetDate.toString()}`,
+    query: Object.fromEntries(query.entries()),
+  });
+};
+
+const goToPrevDay = () => {
+  if (!canGoPrevDay.value) return;
+  navigateToDate(currentDate.value.subtract({ days: 1 }));
+};
+
+const goToNextDay = () => {
+  if (!canGoNextDay.value) return;
+  navigateToDate(currentDate.value.add({ days: 1 }));
+};
+
+const selectedDate = ref<DateValue | null>(currentDate.value);
+
+const handleDateSelect = (newDate: DateValue | undefined) => {
+  if (newDate) {
+    selectedDate.value = newDate;
+    navigateToDate(newDate);
+  }
+};
 
 type DailyDetailsFilters = {
   compare?: string;
@@ -128,10 +171,17 @@ watch(detailsPath, () => {
   void loadDetails();
 }, { immediate: true });
 
-const backPath = computed(() => {
-  const query = projectPerformanceFiltersToQuery(performanceFilters.value);
-  return localePath(`/project/${projectId}?${query}`);
-});
+const filterQueryString = computed(() =>
+  projectPerformanceFiltersToQuery(performanceFilters.value),
+);
+
+const crumbs = computed(() => [
+  {
+    label: "Performance",
+    to: localePath(`/project/${projectId}?${filterQueryString.value}`),
+  },
+  { label: "Tagesdrill" },
+]);
 
 const viewMode = ref<"grouped" | "split">("split");
 
@@ -202,22 +252,54 @@ const groupedRows = computed<GroupedRow[]>(() => {
 </script>
 
 <template>
-  <div class="flex flex-col">
-    <div class="flex items-center gap-4 border-b border-border px-6 py-4">
-      <NuxtLink
-        :to="backPath"
-        class="flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <Icon name="lucide:arrow-left" class="size-4" aria-hidden="true" />
-        Zurück
-      </NuxtLink>
-      <div>
-        <h1 class="text-sm font-semibold">Daily Details</h1>
-        <p class="text-xs text-muted-foreground">{{ formattedDate }}</p>
-      </div>
-    </div>
+  <div class="prototype-screen">
+    <AppPrototypePageHeader title="Tagesdrill" :crumbs="crumbs">
+      <template #actions>
+        <div class="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            class="size-8"
+            :disabled="!canGoPrevDay"
+            @click="goToPrevDay"
+          >
+            <Icon name="lucide:chevron-left" class="size-4" aria-hidden="true" />
+          </Button>
+          <Popover>
+            <PopoverTrigger as-child>
+              <Button
+                type="button"
+                variant="outline"
+                class="h-8 min-w-[120px] justify-center px-3 text-xs font-medium"
+              >
+                {{ formattedDate }}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent class="w-auto p-0" align="center">
+              <Calendar
+                v-model="selectedDate"
+                :min-value="performanceFilters.startDate ? parseDate(performanceFilters.startDate) : undefined"
+                :max-value="performanceFilters.endDate ? parseDate(performanceFilters.endDate) : undefined"
+                @update:model-value="handleDateSelect"
+              />
+            </PopoverContent>
+          </Popover>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            class="size-8"
+            :disabled="!canGoNextDay"
+            @click="goToNextDay"
+          >
+            <Icon name="lucide:chevron-right" class="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </template>
+    </AppPrototypePageHeader>
 
-    <div class="flex-1 overflow-auto px-6 py-4">
+    <section class="prototype-content space-y-4">
       <div v-if="pending" class="text-sm text-muted-foreground">
         Daily Details werden geladen...
       </div>
@@ -270,7 +352,7 @@ const groupedRows = computed<GroupedRow[]>(() => {
           </div>
         </div>
 
-        <div class="mt-6">
+        <div>
           <div class="mb-2 flex items-center justify-between gap-3">
             <h2 class="text-sm font-semibold">Treiber an diesem Tag</h2>
             <div class="flex items-center gap-1 rounded-md border border-border p-0.5">
@@ -504,6 +586,6 @@ const groupedRows = computed<GroupedRow[]>(() => {
           </div>
         </div>
       </template>
-    </div>
+    </section>
   </div>
 </template>
