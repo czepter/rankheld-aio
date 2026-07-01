@@ -12,8 +12,7 @@ import {
   resolveOwnedProject,
 } from "#server/utils/keyword-groups";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import { normalizeKeywordGroupRules } from "#server/utils/keyword-group-rule-input";
-import { keywordGroupBodySchema } from "#server/utils/keyword-group-rule-input";
+import { normalizeKeywordGroupRules, keywordGroupBodySchema  } from "#server/utils/keyword-group-rule-input";
 import type { KeywordGroupMutationResponse } from "~~/shared/types/keyword-groups";
 
 const groupDb = db as any;
