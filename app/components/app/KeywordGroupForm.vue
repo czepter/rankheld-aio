@@ -13,11 +13,11 @@ import {
   KEYWORD_GROUP_RULE_MODES,
   filterQueriesByRuleNodes,
 } from "~~/shared/utils/keyword-group-match";
-import {
-  type DraftKeywordGroupRuleActions,
-  type DraftKeywordGroupRuleGroup,
-  type DraftKeywordGroupRuleNode,
-  type DraftKeywordGroupRuleLeaf,
+import type {
+  DraftKeywordGroupRuleActions,
+  DraftKeywordGroupRuleGroup,
+  DraftKeywordGroupRuleNode,
+  DraftKeywordGroupRuleLeaf,
 } from "~/components/app/KeywordGroupRuleBuilderNode.types";
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import { formatInt } from "~/utils/prototype-format";

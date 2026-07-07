@@ -110,6 +110,47 @@ describe("MCP OAuth token flow", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it("refreshes without a resource parameter (client reconnect)", async () => {
+    const store = await seededStore();
+    const first = await exchangeAuthorizationCode(
+      {
+        code: "auth-code",
+        clientId: "client_1",
+        redirectUri: "http://localhost:5555/callback",
+        codeVerifier: "pkce-verifier",
+        resource,
+      },
+      store,
+      { issuer, audience: resource, secret },
+    );
+
+    // Claude and other MCP clients omit `resource` when refreshing; the token
+    // is already resource-bound so this must still succeed.
+    const refreshed = await refreshMcpAccessToken(
+      { refreshToken: first.refresh_token!, clientId: "client_1" },
+      store,
+      { issuer, audience: resource, secret },
+    );
+
+    expect(refreshed.access_token).toBeTruthy();
+    expect(refreshed.refresh_token).toBeTruthy();
+  });
+
+  it("signals invalid_grant for an unknown refresh token", async () => {
+    const store = await seededStore();
+
+    await expect(
+      refreshMcpAccessToken(
+        { refreshToken: "not-a-real-token", clientId: "client_1", resource },
+        store,
+        { issuer, audience: resource, secret },
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      oauthError: "invalid_grant",
+    });
+  });
+
   it("rotates refresh tokens", async () => {
     const store = await seededStore();
     const first = await exchangeAuthorizationCode(
