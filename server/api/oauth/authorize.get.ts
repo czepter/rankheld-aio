@@ -13,8 +13,13 @@ function queryString(query: Record<string, unknown>, key: string) {
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
+    // login.vue reads `redirect` (not `returnTo`) and only accepts relative,
+    // same-origin paths — match the app-wide convention from
+    // app/middleware/auth.ts so the post-login bounce lands back here with
+    // the original OAuth query string intact instead of falling through to
+    // the "/dashboard" default.
     const loginUrl = new URL("/login", getRequestURL(event));
-    loginUrl.searchParams.set("returnTo", getRequestURL(event).toString());
+    loginUrl.searchParams.set("redirect", event.path);
     return sendRedirect(event, loginUrl.toString());
   }
 
