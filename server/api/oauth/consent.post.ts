@@ -1,3 +1,4 @@
+import { matchingLoopbackOrigin } from "#server/utils/auth-origins";
 import { auth } from "#server/utils/auth";
 import {
   issueAuthorizationCode,
@@ -23,7 +24,13 @@ export function originIsTrusted(
 ): boolean {
   if (!originOrReferer) return false;
   try {
-    return new URL(originOrReferer).origin === new URL(expectedOrigin).origin;
+    const actual = new URL(originOrReferer).origin;
+    const expected = new URL(expectedOrigin).origin;
+    if (actual === expected) return true;
+    return (
+      matchingLoopbackOrigin(expected) === actual ||
+      matchingLoopbackOrigin(actual) === expected
+    );
   } catch {
     return false;
   }
