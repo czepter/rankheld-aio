@@ -1,7 +1,11 @@
 import { auth } from "#server/utils/auth";
-import { createOpaqueToken, hashToken } from "#server/utils/mcp/crypto";
-import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
+import { toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
+import {
+  issueAuthorizationCode,
+  validateAuthorizationRequest,
+} from "#server/utils/mcp/oauth";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
+import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 
 function queryString(query: Record<string, unknown>, key: string) {
   const value = query[key];
@@ -24,57 +28,64 @@ export default defineEventHandler(async (event) => {
   }
 
   const query = getQuery(event);
-  const responseType = queryString(query, "response_type");
-  const clientId = queryString(query, "client_id");
-  const redirectUri = queryString(query, "redirect_uri");
-  const codeChallenge = queryString(query, "code_challenge");
-  const codeChallengeMethod = queryString(query, "code_challenge_method");
-  const state = queryString(query, "state");
-  const tokenOptions = getMcpTokenIssuerOptions(useRuntimeConfig());
-  const resource = queryString(query, "resource") ?? tokenOptions.audience;
-
-  if (
-    responseType !== "code" ||
-    !clientId ||
-    !redirectUri ||
-    !codeChallenge ||
-    codeChallengeMethod !== "S256" ||
-    resource !== tokenOptions.audience
-  ) {
-    throw createError({
-      statusCode: 400,
-      message: "Invalid authorization request",
-    });
-  }
-
   const store = createPostgresMcpOAuthStore();
-  const client = await store.findClient(clientId);
-  if (
-    !client ||
-    client.revokedAt ||
-    !client.redirectUris.includes(redirectUri)
-  ) {
-    throw createError({ statusCode: 400, message: "Invalid OAuth client" });
+  const tokenOptions = getMcpTokenIssuerOptions(useRuntimeConfig());
+
+  try {
+    const validated = await validateAuthorizationRequest(
+      {
+        responseType: queryString(query, "response_type"),
+        clientId: queryString(query, "client_id"),
+        redirectUri: queryString(query, "redirect_uri"),
+        codeChallenge: queryString(query, "code_challenge"),
+        codeChallengeMethod: queryString(query, "code_challenge_method"),
+        state: queryString(query, "state"),
+        scope: queryString(query, "scope"),
+        resource: queryString(query, "resource"),
+        prompt: queryString(query, "prompt"),
+      },
+      store,
+      tokenOptions,
+    );
+
+    const activeConsent = await store.findActiveConsent(
+      validated.clientId,
+      session.user.id,
+      validated.resource,
+    );
+
+    if (validated.forceConsent || !activeConsent) {
+      const consentUrl = new URL(getRequestURL(event));
+      consentUrl.pathname = "/oauth-consent";
+      consentUrl.searchParams.set("client_name", validated.client.clientName);
+      consentUrl.searchParams.set(
+        "verified_origin",
+        validated.client.verifiedOrigin ?? "",
+      );
+      return sendRedirect(event, consentUrl.toString());
+    }
+
+    const code = await issueAuthorizationCode(
+      {
+        userId: session.user.id,
+        clientId: validated.clientId,
+        redirectUri: validated.redirectUri,
+        codeChallenge: validated.codeChallenge,
+        codeChallengeMethod: validated.codeChallengeMethod,
+        resource: validated.resource,
+        scope: validated.scope,
+        consentId: activeConsent.id,
+      },
+      store,
+    );
+
+    const redirect = new URL(validated.redirectUri);
+    redirect.searchParams.set("code", code);
+    if (validated.state) redirect.searchParams.set("state", validated.state);
+    return sendRedirect(event, redirect.toString());
+  } catch (error) {
+    const { statusCode, body } = toOAuthErrorResponse(error);
+    setResponseStatus(event, statusCode);
+    return body;
   }
-
-  const scope = queryString(query, "scope") ?? client.scope;
-  const code = createOpaqueToken();
-  await store.createAuthorizationCode({
-    codeHash: hashToken(code),
-    clientId,
-    userId: session.user.id,
-    redirectUri,
-    codeChallenge,
-    codeChallengeMethod,
-    resource,
-    scope,
-    consentId: null,
-    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-  });
-
-  const redirect = new URL(redirectUri);
-  redirect.searchParams.set("code", code);
-  if (state) redirect.searchParams.set("state", state);
-
-  return sendRedirect(event, redirect.toString());
 });
