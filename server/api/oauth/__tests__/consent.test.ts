@@ -42,4 +42,28 @@ describe("originIsTrusted", () => {
   it("rejects a missing origin", () => {
     expect(originIsTrusted(undefined, "https://aio.rankheld.de")).toBe(false);
   });
+
+  it("accepts 127.0.0.1 as the loopback equivalent of localhost", () => {
+    expect(
+      originIsTrusted("http://127.0.0.1:9999", "http://localhost:9999"),
+    ).toBe(true);
+  });
+
+  it("accepts localhost as the loopback equivalent of 127.0.0.1", () => {
+    expect(
+      originIsTrusted("http://localhost:9999", "http://127.0.0.1:9999"),
+    ).toBe(true);
+  });
+
+  it("rejects a genuinely different origin against a localhost expectation", () => {
+    expect(
+      originIsTrusted("https://evil.com", "http://localhost:9999"),
+    ).toBe(false);
+  });
+
+  it("rejects a genuinely different origin against a 127.0.0.1 expectation", () => {
+    expect(
+      originIsTrusted("https://evil.com", "http://127.0.0.1:9999"),
+    ).toBe(false);
+  });
 });

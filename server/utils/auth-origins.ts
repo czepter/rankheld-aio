@@ -5,7 +5,7 @@ type BuildTrustedOriginsInput = {
   extraOrigins?: string;
 };
 
-function matchingLoopbackOrigin(origin: string): string | undefined {
+export function matchingLoopbackOrigin(origin: string): string | undefined {
   try {
     const url = new URL(origin);
     if (url.hostname === "localhost") {
