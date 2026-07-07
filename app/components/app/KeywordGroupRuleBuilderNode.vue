@@ -98,13 +98,13 @@ const showGroupOperator = computed(() =>
           <span class="text-muted-foreground">Gruppenlogik:</span>
         <Select
           :model-value="node.operator"
-          @update:model-value="
+          aria-label="Gruppenlogik"
+            @update:model-value="
             actions.setGroupOperator(
               path,
                 ($event as 'and' | 'or') ?? 'and',
               )
             "
-            aria-label="Gruppenlogik"
           >
             <SelectTrigger class="w-32 bg-transparent text-xs">
               <SelectValue />
@@ -139,9 +139,9 @@ const showGroupOperator = computed(() =>
         </button>
 
         <button
+          v-if="!simpleMode && depth < 1"
           type="button"
           class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border px-2 text-xs text-primary transition-colors hover:bg-background"
-          v-if="!simpleMode && depth < 1"
           @click="actions.addGroup(path)"
         >
           <Icon name="lucide:folder-plus" class="size-3.5" aria-hidden="true" />
@@ -187,6 +187,8 @@ const showGroupOperator = computed(() =>
             ruleModeValueForNode(node as DraftKeywordGroupRuleLeaf)
           "
           :aria-label="`Regelmodus`"
+          size="sm"
+          class="z-10"
           @update:model-value="
             setRuleModeWithNot(
               path,
@@ -194,8 +196,6 @@ const showGroupOperator = computed(() =>
               $event as string,
             )
           "
-          size="sm"
-          class="z-10"
         >
           <SelectTrigger class="h-8 w-48 border-0 border-r border-border bg-transparent px-2 text-xs">
             <SelectValue />
