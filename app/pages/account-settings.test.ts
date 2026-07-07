@@ -116,6 +116,16 @@ describe("account settings routes", () => {
     }
   });
 
+  it("wires the connected clients card to the consent API with a revoke action", () => {
+    const access = read("app/pages/account/mcp/index.vue");
+
+    expect(access).toContain("/api/account/mcp/consents");
+    expect(access).toContain("revokeConsent");
+    expect(access).not.toContain(
+      "Active MCP client listing and per-client revocation will appear here",
+    );
+  });
+
   it("exposes a visible chart annotation creation control", () => {
     const chart = read("app/components/app/PrototypeTrendChart.vue");
 
