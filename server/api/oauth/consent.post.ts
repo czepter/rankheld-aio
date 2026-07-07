@@ -1,0 +1,118 @@
+import {
+  defineEventHandler,
+  getHeader,
+  readBody,
+  sendRedirect,
+  setResponseStatus,
+} from "h3";
+
+import { auth } from "#server/utils/auth";
+import {
+  issueAuthorizationCode,
+  validateAuthorizationRequest,
+} from "#server/utils/mcp/oauth";
+import { oauthError, toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
+import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
+import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
+
+function stringField(body: Record<string, unknown>, key: string) {
+  const value = body[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+// Exported for unit testing — see server/api/oauth/__tests__/consent.test.ts.
+// Modern browsers send `Origin` on every POST (same-site or cross-site), so
+// this rejects a forged cross-site form submission even though the session
+// cookie's default SameSite=Lax already blocks the cookie in most cases —
+// defense in depth on top of that, not instead of it.
+export function originIsTrusted(
+  originOrReferer: string | undefined,
+  expectedOrigin: string,
+): boolean {
+  if (!originOrReferer) return false;
+  try {
+    return new URL(originOrReferer).origin === new URL(expectedOrigin).origin;
+  } catch {
+    return false;
+  }
+}
+
+export default defineEventHandler(async (event) => {
+  try {
+    const config = useRuntimeConfig();
+    const expectedOrigin =
+      config.public.betterAuthUrl || process.env.BETTER_AUTH_URL;
+    if (
+      !expectedOrigin ||
+      !originIsTrusted(
+        getHeader(event, "origin") ?? getHeader(event, "referer"),
+        expectedOrigin,
+      )
+    ) {
+      throw oauthError(400, "invalid_request", "Untrusted request origin");
+    }
+
+    const session = await auth.api.getSession({ headers: event.headers });
+    if (!session?.user?.id) {
+      throw oauthError(401, "invalid_request", "Authentication required");
+    }
+
+    const body = ((await readBody(event)) ?? {}) as Record<string, unknown>;
+    const store = createPostgresMcpOAuthStore();
+    const tokenOptions = getMcpTokenIssuerOptions(config);
+
+    const validated = await validateAuthorizationRequest(
+      {
+        responseType: stringField(body, "response_type"),
+        clientId: stringField(body, "client_id"),
+        redirectUri: stringField(body, "redirect_uri"),
+        codeChallenge: stringField(body, "code_challenge"),
+        codeChallengeMethod: stringField(body, "code_challenge_method"),
+        state: stringField(body, "state"),
+        scope: stringField(body, "scope"),
+        resource: stringField(body, "resource"),
+        prompt: stringField(body, "prompt"),
+      },
+      store,
+      tokenOptions,
+    );
+
+    const redirect = new URL(validated.redirectUri);
+    const decision = stringField(body, "decision");
+
+    if (decision !== "approve") {
+      redirect.searchParams.set("error", "access_denied");
+      if (validated.state) redirect.searchParams.set("state", validated.state);
+      return sendRedirect(event, redirect.toString());
+    }
+
+    const consent = await store.createConsent({
+      clientId: validated.clientId,
+      userId: session.user.id,
+      resource: validated.resource,
+      scope: validated.scope,
+    });
+
+    const code = await issueAuthorizationCode(
+      {
+        userId: session.user.id,
+        clientId: validated.clientId,
+        redirectUri: validated.redirectUri,
+        codeChallenge: validated.codeChallenge,
+        codeChallengeMethod: validated.codeChallengeMethod,
+        resource: validated.resource,
+        scope: validated.scope,
+        consentId: consent.id,
+      },
+      store,
+    );
+
+    redirect.searchParams.set("code", code);
+    if (validated.state) redirect.searchParams.set("state", validated.state);
+    return sendRedirect(event, redirect.toString());
+  } catch (error) {
+    const { statusCode, body } = toOAuthErrorResponse(error);
+    setResponseStatus(event, statusCode);
+    return body;
+  }
+});
