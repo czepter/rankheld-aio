@@ -20,12 +20,19 @@ function mcpAuthError(
   statusCode: number,
   message: string,
   metadataUrl?: string,
+  oauthCode?: "invalid_token",
 ): McpHttpError {
   const error = new Error(message) as McpHttpError;
   error.statusCode = statusCode;
   if (statusCode === 401 && metadataUrl) {
+    // RFC 6750 §3: signal `invalid_token` for a present-but-bad token so the
+    // client knows to refresh/re-authorize instead of treating it as merely
+    // unauthenticated. A missing token carries no error code.
+    const params = oauthCode
+      ? `error="${oauthCode}", error_description="${message}", resource_metadata="${metadataUrl}"`
+      : `resource_metadata="${metadataUrl}"`;
     error.headers = {
-      "WWW-Authenticate": `Bearer resource_metadata="${metadataUrl}"`,
+      "WWW-Authenticate": `Bearer ${params}`,
     };
   }
   return error;
@@ -51,7 +58,12 @@ export async function requireMcpBearerAuth(
     const claims = await verifyMcpAccessToken(token, tokenOptions);
     const client = await store.findClient(claims.client_id);
     if (!client || client.revokedAt) {
-      throw mcpAuthError(401, "Invalid MCP OAuth client", metadataUrl);
+      throw mcpAuthError(
+        401,
+        "Invalid MCP OAuth client",
+        metadataUrl,
+        "invalid_token",
+      );
     }
 
     return {
@@ -63,6 +75,11 @@ export async function requireMcpBearerAuth(
     };
   } catch (error) {
     if ((error as Partial<McpHttpError>).statusCode) throw error;
-    throw mcpAuthError(401, "Invalid MCP bearer token", metadataUrl);
+    throw mcpAuthError(
+      401,
+      "Invalid MCP bearer token",
+      metadataUrl,
+      "invalid_token",
+    );
   }
 }
