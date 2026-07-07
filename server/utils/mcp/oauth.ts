@@ -11,6 +11,7 @@ export type McpOAuthClientRecord = {
   clientId: string;
   clientSecretHash: string | null;
   clientName: string;
+  verifiedOrigin: string | null;
   redirectUris: string[];
   grantTypes: string[];
   responseTypes: string[];
@@ -134,6 +135,7 @@ function validateRedirectUri(value: unknown) {
 export async function registerMcpClient(
   body: RegisterClientRequest,
   store: McpOAuthStore,
+  verifiedOrigin: string | null = null,
 ) {
   if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length === 0) {
     throw oauthError(400, "invalid_request", "redirect_uris is required");
@@ -171,6 +173,7 @@ export async function registerMcpClient(
     clientId,
     clientSecretHash: null,
     clientName,
+    verifiedOrigin,
     redirectUris,
     grantTypes: ["authorization_code", "refresh_token"],
     responseTypes: ["code"],
@@ -206,6 +209,113 @@ function assertCodeUsable(code: McpAuthorizationCodeRecord | null) {
   if (!code || code.usedAt || code.expiresAt.getTime() <= Date.now()) {
     throw oauthError(400, "invalid_grant", "Invalid authorization code");
   }
+  return code;
+}
+
+export type AuthorizationRequestParams = {
+  responseType?: string;
+  clientId?: string;
+  redirectUri?: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: string;
+  state?: string;
+  scope?: string;
+  resource?: string;
+  prompt?: string;
+};
+
+export type ValidatedAuthorizationRequest = {
+  client: McpOAuthClientRecord;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  state: string | undefined;
+  scope: string;
+  resource: string;
+  forceConsent: boolean;
+};
+
+export async function validateAuthorizationRequest(
+  params: AuthorizationRequestParams,
+  store: McpOAuthStore,
+  tokenOptions: McpTokenIssuerOptions,
+): Promise<ValidatedAuthorizationRequest> {
+  const resource = params.resource ?? tokenOptions.audience;
+
+  if (
+    params.responseType !== "code" ||
+    !params.clientId ||
+    !params.redirectUri ||
+    !params.codeChallenge ||
+    params.codeChallengeMethod !== "S256" ||
+    resource !== tokenOptions.audience
+  ) {
+    throw oauthError(400, "invalid_request", "Invalid authorization request");
+  }
+
+  const client = await store.findClient(params.clientId);
+  if (
+    !client ||
+    client.revokedAt ||
+    !client.redirectUris.includes(params.redirectUri)
+  ) {
+    throw oauthError(400, "invalid_client", "Invalid OAuth client");
+  }
+
+  const requestedScope = params.scope ?? client.scope;
+  const registeredScopes = new Set(client.scope.split(/\s+/).filter(Boolean));
+  for (const item of requestedScope.split(/\s+/).filter(Boolean)) {
+    if (!registeredScopes.has(item)) {
+      throw oauthError(
+        400,
+        "invalid_scope",
+        `Scope not registered for client: ${item}`,
+      );
+    }
+  }
+
+  return {
+    client,
+    clientId: params.clientId,
+    redirectUri: params.redirectUri,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: params.codeChallengeMethod,
+    state: params.state,
+    scope: requestedScope,
+    resource,
+    forceConsent: params.prompt === "consent",
+  };
+}
+
+export type IssueAuthorizationCodeInput = {
+  userId: string;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  resource: string;
+  scope: string;
+  consentId: number | null;
+};
+
+export async function issueAuthorizationCode(
+  input: IssueAuthorizationCodeInput,
+  store: McpOAuthStore,
+): Promise<string> {
+  const code = createOpaqueToken();
+  await store.createAuthorizationCode({
+    codeHash: hashToken(code),
+    clientId: input.clientId,
+    userId: input.userId,
+    redirectUri: input.redirectUri,
+    codeChallenge: input.codeChallenge,
+    codeChallengeMethod: input.codeChallengeMethod,
+    resource: input.resource,
+    scope: input.scope,
+    consentId: input.consentId,
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
   return code;
 }
 
