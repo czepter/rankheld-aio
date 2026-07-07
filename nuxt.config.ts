@@ -1,4 +1,39 @@
+// The MCP transport, OAuth 2.0 endpoints and their discovery documents are
+// machine-to-machine JSON/OAuth routes contacted by clients such as Claude.
+// nuxt-security runs with browser-oriented defaults on every route, which
+// actively breaks these flows:
+//   - `xssValidator` rewrites JSON-RPC bodies (tool-call arguments contain
+//     `<`, `>`, `&`, quotes and URLs) and answers legitimate calls with 400.
+//   - `rateLimiter` / `requestSizeLimiter` throttle programmatic traffic.
+//   - strict `Cross-Origin-Resource-Policy`/CSP headers hinder cross-origin
+//     discovery of the `.well-known` metadata during connect.
+// We keep transport-level HTTPS/HSTS from the app but relax these per-route so
+// the 401 `WWW-Authenticate` challenge and OAuth handshake reach the client.
+const mcpRouteSecurity = {
+  security: {
+    xssValidator: false as const,
+    requestSizeLimiter: false as const,
+    rateLimiter: false as const,
+    corsHandler: {
+      origin: "*",
+      methods: ["GET", "HEAD", "POST", "OPTIONS"],
+    },
+    headers: {
+      crossOriginResourcePolicy: "cross-origin" as const,
+      crossOriginEmbedderPolicy: false as const,
+      contentSecurityPolicy: false as const,
+    },
+  },
+};
+
 export default defineNuxtConfig({
+  routeRules: {
+    "/api/mcp": mcpRouteSecurity,
+    "/api/mcp/**": mcpRouteSecurity,
+    "/api/oauth/**": mcpRouteSecurity,
+    "/.well-known/oauth-protected-resource": mcpRouteSecurity,
+    "/.well-known/oauth-authorization-server": mcpRouteSecurity,
+  },
   modules: [
     "@pinia/nuxt",
     "pinia-plugin-persistedstate/nuxt",
