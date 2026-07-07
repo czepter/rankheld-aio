@@ -1,11 +1,3 @@
-import {
-  defineEventHandler,
-  getHeader,
-  readBody,
-  sendRedirect,
-  setResponseStatus,
-} from "h3";
-
 import { auth } from "#server/utils/auth";
 import {
   issueAuthorizationCode,
