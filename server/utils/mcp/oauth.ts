@@ -1,6 +1,7 @@
 import type { McpScope } from "./metadata";
 import { MCP_SCOPES } from "./metadata";
 import { createOpaqueToken, hashToken, verifyPkceS256 } from "./crypto";
+import { oauthError } from "./oauth-error";
 import { signMcpAccessToken } from "./token";
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
@@ -90,21 +91,17 @@ type AuthorizationCodeExchangeRequest = {
 type RefreshTokenRequest = {
   refreshToken: string;
   clientId: string;
-  resource: string;
+  // Optional per RFC 8707: refresh tokens are already resource-bound at issue
+  // time, so clients (Claude included) may omit `resource` on refresh.
+  resource?: string;
 };
-
-function oauthError(statusCode: number, message: string) {
-  const error = new Error(message) as Error & { statusCode: number };
-  error.statusCode = statusCode;
-  return error;
-}
 
 function assertKnownScopes(scope: string) {
   const allowed = new Set<string>(MCP_SCOPES);
   const scopes = scope.split(/\s+/).filter(Boolean);
   for (const item of scopes) {
     if (!allowed.has(item)) {
-      throw oauthError(400, `Unsupported scope: ${item}`);
+      throw oauthError(400, "invalid_scope", `Unsupported scope: ${item}`);
     }
   }
   return scopes.join(" ");
@@ -118,20 +115,20 @@ function isLocalhost(hostname: string) {
 
 function validateRedirectUri(value: unknown) {
   if (typeof value !== "string" || value.includes("*")) {
-    throw oauthError(400, "Invalid redirect URI");
+    throw oauthError(400, "invalid_request", "Invalid redirect URI");
   }
 
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw oauthError(400, "Invalid redirect URI");
+    throw oauthError(400, "invalid_request", "Invalid redirect URI");
   }
 
   if (url.protocol === "https:") return value;
   if (url.protocol === "http:" && isLocalhost(url.hostname)) return value;
 
-  throw oauthError(400, "Invalid redirect URI");
+  throw oauthError(400, "invalid_request", "Invalid redirect URI");
 }
 
 export async function registerMcpClient(
@@ -139,7 +136,7 @@ export async function registerMcpClient(
   store: McpOAuthStore,
 ) {
   if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length === 0) {
-    throw oauthError(400, "redirect_uris is required");
+    throw oauthError(400, "invalid_request", "redirect_uris is required");
   }
 
   const redirectUris = body.redirect_uris.map(validateRedirectUri);
@@ -162,6 +159,7 @@ export async function registerMcpClient(
   ) {
     throw oauthError(
       400,
+      "invalid_client",
       "Only public-client token endpoint authentication is supported",
     );
   }
@@ -194,19 +192,19 @@ export async function registerMcpClient(
 
 function assertFreshClient(client: McpOAuthClientRecord | null) {
   if (!client || client.revokedAt)
-    throw oauthError(400, "Invalid OAuth client");
+    throw oauthError(400, "invalid_client", "Invalid OAuth client");
   return client;
 }
 
 function assertResource(resource: string, audience: string) {
   if (resource !== audience) {
-    throw oauthError(400, "Invalid OAuth resource");
+    throw oauthError(400, "invalid_target", "Invalid OAuth resource");
   }
 }
 
 function assertCodeUsable(code: McpAuthorizationCodeRecord | null) {
   if (!code || code.usedAt || code.expiresAt.getTime() <= Date.now()) {
-    throw oauthError(400, "Invalid authorization code");
+    throw oauthError(400, "invalid_grant", "Invalid authorization code");
   }
   return code;
 }
@@ -268,7 +266,7 @@ export async function exchangeAuthorizationCode(
   assertResource(request.resource, tokenOptions.audience);
   const client = assertFreshClient(await store.findClient(request.clientId));
   if (!client.redirectUris.includes(request.redirectUri)) {
-    throw oauthError(400, "Invalid redirect URI");
+    throw oauthError(400, "invalid_grant", "Invalid redirect URI");
   }
 
   const code = assertCodeUsable(
@@ -281,7 +279,7 @@ export async function exchangeAuthorizationCode(
     code.codeChallengeMethod !== "S256" ||
     !verifyPkceS256(request.codeVerifier, code.codeChallenge)
   ) {
-    throw oauthError(400, "Invalid authorization code");
+    throw oauthError(400, "invalid_grant", "Invalid authorization code");
   }
 
   await store.markAuthorizationCodeUsed(code.codeHash, new Date());
@@ -304,26 +302,28 @@ export async function refreshMcpAccessToken(
   store: McpOAuthStore,
   tokenOptions: McpTokenIssuerOptions,
 ) {
-  assertResource(request.resource, tokenOptions.audience);
   assertFreshClient(await store.findClient(request.clientId));
 
   const tokenHash = hashToken(request.refreshToken);
   const token = await store.findRefreshTokenByHash(tokenHash);
-  if (
-    !token ||
-    token.clientId !== request.clientId ||
-    token.resource !== request.resource
-  ) {
-    throw oauthError(400, "Invalid refresh token");
+  if (!token || token.clientId !== request.clientId) {
+    throw oauthError(400, "invalid_grant", "Invalid refresh token");
   }
+
+  // If the client re-sends `resource`, it must match the token's binding; when
+  // omitted we fall back to the resource the token was issued for.
+  if (request.resource && request.resource !== token.resource) {
+    throw oauthError(400, "invalid_target", "Invalid OAuth resource");
+  }
+  assertResource(token.resource, tokenOptions.audience);
 
   if (token.rotatedAt) {
     await store.revokeRefreshTokenFamily(token.familyId, new Date());
-    throw oauthError(400, "Refresh token reuse detected");
+    throw oauthError(400, "invalid_grant", "Refresh token reuse detected");
   }
 
   if (token.revokedAt || token.expiresAt.getTime() <= Date.now()) {
-    throw oauthError(400, "Invalid refresh token");
+    throw oauthError(400, "invalid_grant", "Invalid refresh token");
   }
 
   await store.rotateRefreshToken(tokenHash, new Date());
