@@ -83,4 +83,36 @@ describe("MCP OAuth dynamic client registration", () => {
       tokenEndpointAuthMethod: "client_secret_post",
     });
   });
+
+  it("stores a verified origin when passed through", async () => {
+    const store = createMemoryMcpOAuthStore();
+
+    const client = await registerMcpClient(
+      {
+        client_name: "Claude",
+        redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+        scope: "rankheld:project:read",
+      },
+      store,
+      "Claude",
+    );
+
+    const stored = await store.findClient(client.client_id);
+    expect(stored?.verifiedOrigin).toBe("Claude");
+  });
+
+  it("defaults verified origin to null when not passed", async () => {
+    const store = createMemoryMcpOAuthStore();
+
+    const client = await registerMcpClient(
+      {
+        client_name: "Unknown Client",
+        redirect_uris: ["http://localhost:5555/callback"],
+      },
+      store,
+    );
+
+    const stored = await store.findClient(client.client_id);
+    expect(stored?.verifiedOrigin).toBeNull();
+  });
 });
