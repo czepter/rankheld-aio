@@ -14,6 +14,23 @@ function queryString(query: Record<string, unknown>, key: string) {
   return typeof value === "string" ? value : undefined;
 }
 
+// Exported for unit testing — see
+// server/api/oauth/__tests__/authorize.test.ts. A previously granted
+// consent only lets us skip the consent screen when it already covers every
+// scope being requested now; otherwise a client could silently escalate
+// scope on the "remembered consent" fast path by requesting a broader (but
+// still client-registered) scope with no `prompt=consent`.
+export function consentCoversScope(
+  consentScope: string,
+  requestedScope: string,
+): boolean {
+  const granted = new Set(consentScope.split(/\s+/).filter(Boolean));
+  return requestedScope
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((scope) => granted.has(scope));
+}
+
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
@@ -54,7 +71,11 @@ export default defineEventHandler(async (event) => {
       validated.resource,
     );
 
-    if (validated.forceConsent || !activeConsent) {
+    if (
+      validated.forceConsent ||
+      !activeConsent ||
+      !consentCoversScope(activeConsent.scope, validated.scope)
+    ) {
       const consentUrl = new URL(getRequestURL(event));
       consentUrl.pathname = "/oauth-consent";
       return sendRedirect(event, consentUrl.toString());

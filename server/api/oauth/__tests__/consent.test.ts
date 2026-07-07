@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // consent.post.ts relies on Nitro's ambient auto-imports (no explicit `h3`
 // import), so — like keyword-target-page-endpoint.test.ts and
@@ -7,7 +7,32 @@ import { describe, expect, it, vi } from "vitest";
 // the target module imports from the "h3" package itself). Static imports
 // are hoisted above plain statements in ESM, so the stubs must be in place
 // *before* the module is loaded — hence the dynamic `import()` below rather
-// than a static top-level import.
+// than a static top-level import. It also transitively imports
+// `#server/utils/auth` and `#server/utils/mcp/oauth-store`, both of which
+// have import-time side effects (Better Auth setup / real Postgres client)
+// that require env vars unavailable in this unit test, so those modules are
+// mocked too — mirroring server/api/account/mcp/__tests__/consents.test.ts.
+const getSessionMock = vi.fn();
+const findClientMock = vi.fn();
+const createConsentMock = vi.fn();
+const createAuthorizationCodeMock = vi.fn();
+
+vi.mock("#server/utils/auth", () => ({
+  auth: {
+    api: {
+      getSession: getSessionMock,
+    },
+  },
+}));
+
+vi.mock("#server/utils/mcp/oauth-store", () => ({
+  createPostgresMcpOAuthStore: () => ({
+    findClient: findClientMock,
+    createConsent: createConsentMock,
+    createAuthorizationCode: createAuthorizationCodeMock,
+  }),
+}));
+
 vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
 vi.stubGlobal("getHeader", vi.fn());
 vi.stubGlobal("readBody", vi.fn());
@@ -15,7 +40,9 @@ vi.stubGlobal("setResponseStatus", vi.fn());
 vi.stubGlobal("sendRedirect", vi.fn());
 vi.stubGlobal("useRuntimeConfig", vi.fn());
 
-const { originIsTrusted } = await import("#server/api/oauth/consent.post");
+const { originIsTrusted, default: handler } = await import(
+  "#server/api/oauth/consent.post"
+);
 
 describe("originIsTrusted", () => {
   it("accepts a matching origin", () => {
@@ -65,5 +92,132 @@ describe("originIsTrusted", () => {
     expect(
       originIsTrusted("https://evil.com", "http://127.0.0.1:9999"),
     ).toBe(false);
+  });
+});
+
+describe("POST /api/oauth/consent (approve/deny wiring)", () => {
+  const expectedOrigin = "https://aio.rankheld.de";
+  const resource = "https://aio.rankheld.de/api/mcp";
+  const client = {
+    clientId: "client_123",
+    clientSecretHash: null,
+    clientName: "Test Client",
+    verifiedOrigin: null,
+    redirectUris: ["https://client.example/callback"],
+    grantTypes: ["authorization_code", "refresh_token"],
+    responseTypes: ["code"],
+    scope: "rankheld:project:read rankheld:annotation:write",
+    tokenEndpointAuthMethod: "none",
+    createdByUserId: null,
+    revokedAt: null,
+  };
+
+  function stubEventGlobals(body: Record<string, unknown>) {
+    const sendRedirectMock = vi.fn();
+    vi.stubGlobal(
+      "getHeader",
+      vi.fn((_event: unknown, key: string) =>
+        key === "origin" ? expectedOrigin : undefined,
+      ),
+    );
+    vi.stubGlobal("readBody", vi.fn().mockResolvedValue(body));
+    vi.stubGlobal("setResponseStatus", vi.fn());
+    vi.stubGlobal("sendRedirect", sendRedirectMock);
+    vi.stubGlobal(
+      "useRuntimeConfig",
+      vi.fn(() => ({
+        public: { betterAuthUrl: expectedOrigin },
+        betterAuthSecret: "test-secret-with-at-least-32-characters",
+      })),
+    );
+    return sendRedirectMock;
+  }
+
+  const fakeEvent = { headers: new Headers() } as never;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getSessionMock.mockResolvedValue({ user: { id: "user_1" } });
+    findClientMock.mockResolvedValue(client);
+    createConsentMock.mockResolvedValue({
+      id: 7,
+      clientId: client.clientId,
+      userId: "user_1",
+      resource,
+      scope: "rankheld:project:read",
+      createdAt: new Date(),
+      revokedAt: null,
+    });
+    createAuthorizationCodeMock.mockResolvedValue({});
+  });
+
+  it("approve: creates a consent row, issues a code, and redirects with code (no error)", async () => {
+    const sendRedirectMock = stubEventGlobals({
+      response_type: "code",
+      client_id: client.clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: "abc",
+      code_challenge_method: "S256",
+      scope: "rankheld:project:read",
+      state: "xyz",
+      decision: "approve",
+    });
+
+    await handler(fakeEvent);
+
+    expect(createConsentMock).toHaveBeenCalledWith({
+      clientId: client.clientId,
+      userId: "user_1",
+      resource,
+      scope: "rankheld:project:read",
+    });
+    expect(createAuthorizationCodeMock).toHaveBeenCalledTimes(1);
+
+    expect(sendRedirectMock).toHaveBeenCalledTimes(1);
+    const redirectUrl = sendRedirectMock.mock.calls[0]?.[1] as string;
+    expect(redirectUrl).toContain("code=");
+    expect(redirectUrl).toContain("state=xyz");
+    expect(redirectUrl).not.toContain("error=");
+  });
+
+  it("deny: never writes a consent row and redirects with error=access_denied", async () => {
+    const sendRedirectMock = stubEventGlobals({
+      response_type: "code",
+      client_id: client.clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: "abc",
+      code_challenge_method: "S256",
+      scope: "rankheld:project:read",
+      state: "xyz",
+      decision: "deny",
+    });
+
+    await handler(fakeEvent);
+
+    expect(createConsentMock).not.toHaveBeenCalled();
+    expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+
+    expect(sendRedirectMock).toHaveBeenCalledTimes(1);
+    const redirectUrl = sendRedirectMock.mock.calls[0]?.[1] as string;
+    expect(redirectUrl).toContain("error=access_denied");
+    expect(redirectUrl).toContain("state=xyz");
+    expect(redirectUrl).not.toContain("code=");
+  });
+
+  it("missing decision is treated the same as deny", async () => {
+    const sendRedirectMock = stubEventGlobals({
+      response_type: "code",
+      client_id: client.clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: "abc",
+      code_challenge_method: "S256",
+      scope: "rankheld:project:read",
+    });
+
+    await handler(fakeEvent);
+
+    expect(createConsentMock).not.toHaveBeenCalled();
+    const redirectUrl = sendRedirectMock.mock.calls[0]?.[1] as string;
+    expect(redirectUrl).toContain("error=access_denied");
   });
 });
