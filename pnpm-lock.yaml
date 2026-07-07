@@ -83,6 +83,9 @@ importers:
       google-auth-library:
         specifier: 10.6.2
         version: 10.6.2
+      h3:
+        specifier: ^1.15.11
+        version: 1.15.11
       ioredis:
         specifier: 5.11.0
         version: 5.11.0
