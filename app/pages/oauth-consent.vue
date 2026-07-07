@@ -12,10 +12,25 @@ function queryString(key: string) {
   return typeof value === "string" ? value : "";
 }
 
+// `client_name`/`verified_origin` must never be trusted from this page's own
+// query string — anyone can craft a link to `/oauth-consent` with a
+// self-registered malicious `client_id` plus forged `client_name`/
+// `verified_origin` params to spoof the trust badge (see
+// server/api/oauth/client-info.get.ts). Re-derive both server-side by
+// `client_id`, which is safe to use as a lookup key since it's re-validated
+// against the DB independently by POST /api/oauth/consent regardless of what
+// this page displays.
+const { data: clientInfo } = await useFetch<{
+  clientName: string;
+  verifiedOrigin: string | null;
+}>("/api/oauth/client-info", {
+  query: { client_id: queryString("client_id") },
+});
+
 const clientName = computed(
-  () => queryString("client_name") || "Unknown application",
+  () => clientInfo.value?.clientName || "Unknown application",
 );
-const verifiedOrigin = computed(() => queryString("verified_origin"));
+const verifiedOrigin = computed(() => clientInfo.value?.verifiedOrigin ?? "");
 const requestedScopes = computed(() =>
   queryString("scope").split(/\s+/).filter(Boolean),
 );

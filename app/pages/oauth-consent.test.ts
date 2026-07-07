@@ -47,6 +47,23 @@ describe("oauth-consent page", () => {
     expect(page).toContain("Unverified");
   });
 
+  it("never reads client_name/verified_origin from its own query string for display — both are attacker-controllable there", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).not.toContain('queryString("client_name")');
+    expect(page).not.toContain('queryString("verified_origin")');
+    expect(page).not.toMatch(/route\.query\.client_name/);
+    expect(page).not.toMatch(/route\.query\.verified_origin/);
+  });
+
+  it("fetches clientName/verifiedOrigin from the server by client_id instead", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).toContain("useFetch");
+    expect(page).toContain("/api/oauth/client-info");
+    expect(page).toContain('query: { client_id: queryString("client_id") }');
+    expect(page).toContain("clientInfo.value?.clientName");
+    expect(page).toContain("clientInfo.value?.verifiedOrigin");
+  });
+
   it("renders human-readable scope labels, not raw scope strings, for every known scope", () => {
     const page = read("app/pages/oauth-consent.vue");
     for (const scope of [
