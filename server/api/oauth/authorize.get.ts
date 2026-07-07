@@ -57,11 +57,6 @@ export default defineEventHandler(async (event) => {
     if (validated.forceConsent || !activeConsent) {
       const consentUrl = new URL(getRequestURL(event));
       consentUrl.pathname = "/oauth-consent";
-      consentUrl.searchParams.set("client_name", validated.client.clientName);
-      consentUrl.searchParams.set(
-        "verified_origin",
-        validated.client.verifiedOrigin ?? "",
-      );
       return sendRedirect(event, consentUrl.toString());
     }
 
