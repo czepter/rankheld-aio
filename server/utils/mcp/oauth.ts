@@ -47,6 +47,21 @@ export type McpRefreshTokenRecord = {
   revokedAt?: Date | null;
 };
 
+export type ConsentRecord = {
+  id: number;
+  clientId: string;
+  userId: string;
+  resource: string;
+  scope: string;
+  createdAt: Date;
+  revokedAt: Date | null;
+};
+
+export type ConsentWithClientInfo = ConsentRecord & {
+  clientName: string;
+  verifiedOrigin: string | null;
+};
+
 export type McpOAuthStore = {
   createClient(input: McpOAuthClientRecord): Promise<McpOAuthClientRecord>;
   findClient(clientId: string): Promise<McpOAuthClientRecord | null>;
@@ -66,6 +81,19 @@ export type McpOAuthStore = {
   rotateRefreshToken(tokenHash: string, rotatedAt: Date): Promise<void>;
   revokeRefreshTokenFamily(familyId: string, revokedAt: Date): Promise<void>;
   revokeRefreshToken(tokenHash: string, revokedAt: Date): Promise<void>;
+  findActiveConsent(
+    clientId: string,
+    userId: string,
+    resource: string,
+  ): Promise<ConsentRecord | null>;
+  createConsent(input: {
+    clientId: string;
+    userId: string;
+    resource: string;
+    scope: string;
+  }): Promise<ConsentRecord>;
+  revokeConsentAndTokens(clientId: string, userId: string): Promise<void>;
+  listActiveConsentsForUser(userId: string): Promise<ConsentWithClientInfo[]>;
 };
 
 export type McpTokenIssuerOptions = {
@@ -456,6 +484,8 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
   const clients = new Map<string, McpOAuthClientRecord>();
   const codes = new Map<string, McpAuthorizationCodeRecord>();
   const refreshTokens = new Map<string, McpRefreshTokenRecord>();
+  const consents = new Map<number, ConsentRecord>();
+  let nextConsentId = 1;
 
   return {
     async createClient(input) {
@@ -498,6 +528,76 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
     async revokeRefreshToken(tokenHash, revokedAt) {
       const token = refreshTokens.get(tokenHash);
       if (token) token.revokedAt = revokedAt;
+    },
+    async findActiveConsent(clientId, userId, resource) {
+      for (const consent of consents.values()) {
+        if (
+          consent.clientId === clientId &&
+          consent.userId === userId &&
+          consent.resource === resource &&
+          !consent.revokedAt
+        ) {
+          return { ...consent };
+        }
+      }
+      return null;
+    },
+    async createConsent(input) {
+      for (const consent of consents.values()) {
+        if (
+          consent.clientId === input.clientId &&
+          consent.userId === input.userId &&
+          consent.resource === input.resource &&
+          !consent.revokedAt
+        ) {
+          consent.revokedAt = new Date();
+        }
+      }
+      const record: ConsentRecord = {
+        id: nextConsentId++,
+        clientId: input.clientId,
+        userId: input.userId,
+        resource: input.resource,
+        scope: input.scope,
+        createdAt: new Date(),
+        revokedAt: null,
+      };
+      consents.set(record.id, record);
+      return { ...record };
+    },
+    async revokeConsentAndTokens(clientId, userId) {
+      const revokedAt = new Date();
+      for (const consent of consents.values()) {
+        if (
+          consent.clientId === clientId &&
+          consent.userId === userId &&
+          !consent.revokedAt
+        ) {
+          consent.revokedAt = revokedAt;
+        }
+      }
+      for (const token of refreshTokens.values()) {
+        if (
+          token.clientId === clientId &&
+          token.userId === userId &&
+          !token.revokedAt
+        ) {
+          token.revokedAt = revokedAt;
+        }
+      }
+    },
+    async listActiveConsentsForUser(userId) {
+      const result: ConsentWithClientInfo[] = [];
+      for (const consent of consents.values()) {
+        if (consent.userId !== userId || consent.revokedAt) continue;
+        const client = clients.get(consent.clientId);
+        result.push({
+          ...consent,
+          clientName: client?.clientName ?? "Unknown client",
+          verifiedOrigin: client?.verifiedOrigin ?? null,
+        });
+      }
+      return result;
     },
   };
 }
