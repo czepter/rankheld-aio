@@ -162,6 +162,13 @@
       "when": 1782000000000,
       "tag": "0022_annotation_timeline_target_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1782600000000,
+      "tag": "0023_mcp_oauth_verified_origin",
+      "breakpoints": true
     }
   ]
 }

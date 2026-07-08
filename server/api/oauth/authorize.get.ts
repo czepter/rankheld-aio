@@ -1,7 +1,11 @@
 import { auth } from "#server/utils/auth";
-import { createOpaqueToken, hashToken } from "#server/utils/mcp/crypto";
-import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
+import { toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
+import {
+  issueAuthorizationCode,
+  validateAuthorizationRequest,
+} from "#server/utils/mcp/oauth";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
+import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 
 function queryString(query: Record<string, unknown>, key: string) {
   const value = query[key];
@@ -10,66 +14,94 @@ function queryString(query: Record<string, unknown>, key: string) {
   return typeof value === "string" ? value : undefined;
 }
 
+// Exported for unit testing — see
+// server/api/oauth/__tests__/authorize.test.ts. A previously granted
+// consent only lets us skip the consent screen when it already covers every
+// scope being requested now; otherwise a client could silently escalate
+// scope on the "remembered consent" fast path by requesting a broader (but
+// still client-registered) scope with no `prompt=consent`.
+export function consentCoversScope(
+  consentScope: string,
+  requestedScope: string,
+): boolean {
+  const granted = new Set(consentScope.split(/\s+/).filter(Boolean));
+  return requestedScope
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((scope) => granted.has(scope));
+}
+
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
+    // login.vue reads `redirect` (not `returnTo`) and only accepts relative,
+    // same-origin paths — match the app-wide convention from
+    // app/middleware/auth.ts so the post-login bounce lands back here with
+    // the original OAuth query string intact instead of falling through to
+    // the "/dashboard" default.
     const loginUrl = new URL("/login", getRequestURL(event));
-    loginUrl.searchParams.set("returnTo", getRequestURL(event).toString());
+    loginUrl.searchParams.set("redirect", event.path);
     return sendRedirect(event, loginUrl.toString());
   }
 
   const query = getQuery(event);
-  const responseType = queryString(query, "response_type");
-  const clientId = queryString(query, "client_id");
-  const redirectUri = queryString(query, "redirect_uri");
-  const codeChallenge = queryString(query, "code_challenge");
-  const codeChallengeMethod = queryString(query, "code_challenge_method");
-  const state = queryString(query, "state");
-  const tokenOptions = getMcpTokenIssuerOptions(useRuntimeConfig());
-  const resource = queryString(query, "resource") ?? tokenOptions.audience;
-
-  if (
-    responseType !== "code" ||
-    !clientId ||
-    !redirectUri ||
-    !codeChallenge ||
-    codeChallengeMethod !== "S256" ||
-    resource !== tokenOptions.audience
-  ) {
-    throw createError({
-      statusCode: 400,
-      message: "Invalid authorization request",
-    });
-  }
-
   const store = createPostgresMcpOAuthStore();
-  const client = await store.findClient(clientId);
-  if (
-    !client ||
-    client.revokedAt ||
-    !client.redirectUris.includes(redirectUri)
-  ) {
-    throw createError({ statusCode: 400, message: "Invalid OAuth client" });
+  const tokenOptions = getMcpTokenIssuerOptions(useRuntimeConfig());
+
+  try {
+    const validated = await validateAuthorizationRequest(
+      {
+        responseType: queryString(query, "response_type"),
+        clientId: queryString(query, "client_id"),
+        redirectUri: queryString(query, "redirect_uri"),
+        codeChallenge: queryString(query, "code_challenge"),
+        codeChallengeMethod: queryString(query, "code_challenge_method"),
+        state: queryString(query, "state"),
+        scope: queryString(query, "scope"),
+        resource: queryString(query, "resource"),
+        prompt: queryString(query, "prompt"),
+      },
+      store,
+      tokenOptions,
+    );
+
+    const activeConsent = await store.findActiveConsent(
+      validated.clientId,
+      session.user.id,
+      validated.resource,
+    );
+
+    if (
+      validated.forceConsent ||
+      !activeConsent ||
+      !consentCoversScope(activeConsent.scope, validated.scope)
+    ) {
+      const consentUrl = new URL(getRequestURL(event));
+      consentUrl.pathname = "/oauth-consent";
+      return sendRedirect(event, consentUrl.toString());
+    }
+
+    const code = await issueAuthorizationCode(
+      {
+        userId: session.user.id,
+        clientId: validated.clientId,
+        redirectUri: validated.redirectUri,
+        codeChallenge: validated.codeChallenge,
+        codeChallengeMethod: validated.codeChallengeMethod,
+        resource: validated.resource,
+        scope: validated.scope,
+        consentId: activeConsent.id,
+      },
+      store,
+    );
+
+    const redirect = new URL(validated.redirectUri);
+    redirect.searchParams.set("code", code);
+    if (validated.state) redirect.searchParams.set("state", validated.state);
+    return sendRedirect(event, redirect.toString());
+  } catch (error) {
+    const { statusCode, body } = toOAuthErrorResponse(error);
+    setResponseStatus(event, statusCode);
+    return body;
   }
-
-  const scope = queryString(query, "scope") ?? client.scope;
-  const code = createOpaqueToken();
-  await store.createAuthorizationCode({
-    codeHash: hashToken(code),
-    clientId,
-    userId: session.user.id,
-    redirectUri,
-    codeChallenge,
-    codeChallengeMethod,
-    resource,
-    scope,
-    consentId: null,
-    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-  });
-
-  const redirect = new URL(redirectUri);
-  redirect.searchParams.set("code", code);
-  if (state) redirect.searchParams.set("state", state);
-
-  return sendRedirect(event, redirect.toString());
 });

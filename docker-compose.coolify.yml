@@ -36,6 +36,13 @@ services:
     environment:
       - CONCURRENT=10
       - TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q --spider http://localhost:3000/pressure?token=$$TOKEN || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   app:
     image: "ghcr.io/czepter/rankheld-aio:latest"
@@ -46,7 +53,14 @@ services:
       redis:
         condition: service_healthy
       browserless:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q --spider http://localhost:3000/ || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 20
     environment:
       - NODE_ENV=production
       - HOST=0.0.0.0
@@ -76,13 +90,13 @@ services:
     command: "node .output/server/workers/index.mjs"
     depends_on:
       app:
-        condition: service_started
+        condition: service_healthy
       timescaledb:
         condition: service_healthy
       redis:
         condition: service_healthy
       browserless:
-        condition: service_started
+        condition: service_healthy
     environment:
       - NODE_ENV=production
       - APP_KEY=${SERVICE_BASE64_APPKEY}
@@ -95,6 +109,13 @@ services:
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
       - GSC_TOKEN_ENC_KEY=${SERVICE_BASE64_GSC_TOKEN}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "pgrep -f workers/index.mjs || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
   timescaledb_data:

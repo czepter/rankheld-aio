@@ -330,6 +330,7 @@ export const mcpOauthClients = pgTable(
     clientId: text("client_id").notNull(),
     clientSecretHash: text("client_secret_hash"),
     clientName: text("client_name").notNull(),
+    verifiedOrigin: text("verified_origin"),
     redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
     grantTypes: text("grant_types").array().notNull(),
     responseTypes: text("response_types").array().notNull(),
