@@ -37,6 +37,34 @@ const copyValue = async (value: string) => {
     $toast.error("Copy failed");
   }
 };
+
+type ConnectedClient = {
+  id: number;
+  clientId: string;
+  clientName: string;
+  verifiedOrigin: string | null;
+  scope: string;
+  createdAt: string;
+};
+
+const { data: consentsData, refresh: refreshConsents } = await useFetch<{
+  consents: ConnectedClient[];
+}>("/api/account/mcp/consents");
+
+const revokingId = ref<number | null>(null);
+
+const revokeConsent = async (id: number) => {
+  revokingId.value = id;
+  try {
+    await $fetch(`/api/account/mcp/consents/${id}`, { method: "DELETE" });
+    await refreshConsents();
+    $toast.success("Access revoked");
+  } catch {
+    $toast.error("Failed to revoke access");
+  } finally {
+    revokingId.value = null;
+  }
+};
 </script>
 
 <template>
@@ -138,10 +166,41 @@ const copyValue = async (value: string) => {
         <CardHeader>
           <CardTitle>Connected clients</CardTitle>
           <CardDescription>
-            Active MCP client listing and per-client revocation will appear here
-            after an account-facing consent API exists.
+            Apps you've granted access to your Rankheld account.
           </CardDescription>
         </CardHeader>
+        <CardContent
+          v-if="!consentsData?.consents.length"
+          class="text-sm text-muted-foreground"
+        >
+          No connected clients yet.
+        </CardContent>
+        <CardContent v-else class="space-y-3">
+          <div
+            v-for="consent in consentsData.consents"
+            :key="consent.id"
+            class="flex items-center justify-between gap-3 rounded-md border border-border p-3"
+          >
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-foreground">
+                {{ consent.clientName }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                <span v-if="consent.verifiedOrigin">
+                  Verified: {{ consent.verifiedOrigin }}
+                </span>
+                <span v-else>Unverified third-party application</span>
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              :loading="revokingId === consent.id"
+              @click="revokeConsent(consent.id)"
+            >
+              Revoke
+            </Button>
+          </div>
+        </CardContent>
       </Card>
     </div>
   </AppAccountSettingsShell>

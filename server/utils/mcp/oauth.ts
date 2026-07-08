@@ -11,6 +11,7 @@ export type McpOAuthClientRecord = {
   clientId: string;
   clientSecretHash: string | null;
   clientName: string;
+  verifiedOrigin: string | null;
   redirectUris: string[];
   grantTypes: string[];
   responseTypes: string[];
@@ -46,6 +47,21 @@ export type McpRefreshTokenRecord = {
   revokedAt?: Date | null;
 };
 
+export type ConsentRecord = {
+  id: number;
+  clientId: string;
+  userId: string;
+  resource: string;
+  scope: string;
+  createdAt: Date;
+  revokedAt: Date | null;
+};
+
+export type ConsentWithClientInfo = ConsentRecord & {
+  clientName: string;
+  verifiedOrigin: string | null;
+};
+
 export type McpOAuthStore = {
   createClient(input: McpOAuthClientRecord): Promise<McpOAuthClientRecord>;
   findClient(clientId: string): Promise<McpOAuthClientRecord | null>;
@@ -65,6 +81,19 @@ export type McpOAuthStore = {
   rotateRefreshToken(tokenHash: string, rotatedAt: Date): Promise<void>;
   revokeRefreshTokenFamily(familyId: string, revokedAt: Date): Promise<void>;
   revokeRefreshToken(tokenHash: string, revokedAt: Date): Promise<void>;
+  findActiveConsent(
+    clientId: string,
+    userId: string,
+    resource: string,
+  ): Promise<ConsentRecord | null>;
+  createConsent(input: {
+    clientId: string;
+    userId: string;
+    resource: string;
+    scope: string;
+  }): Promise<ConsentRecord>;
+  revokeConsentAndTokens(clientId: string, userId: string): Promise<void>;
+  listActiveConsentsForUser(userId: string): Promise<ConsentWithClientInfo[]>;
 };
 
 export type McpTokenIssuerOptions = {
@@ -134,6 +163,7 @@ function validateRedirectUri(value: unknown) {
 export async function registerMcpClient(
   body: RegisterClientRequest,
   store: McpOAuthStore,
+  verifiedOrigin: string | null = null,
 ) {
   if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length === 0) {
     throw oauthError(400, "invalid_request", "redirect_uris is required");
@@ -171,6 +201,7 @@ export async function registerMcpClient(
     clientId,
     clientSecretHash: null,
     clientName,
+    verifiedOrigin,
     redirectUris,
     grantTypes: ["authorization_code", "refresh_token"],
     responseTypes: ["code"],
@@ -206,6 +237,113 @@ function assertCodeUsable(code: McpAuthorizationCodeRecord | null) {
   if (!code || code.usedAt || code.expiresAt.getTime() <= Date.now()) {
     throw oauthError(400, "invalid_grant", "Invalid authorization code");
   }
+  return code;
+}
+
+export type AuthorizationRequestParams = {
+  responseType?: string;
+  clientId?: string;
+  redirectUri?: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: string;
+  state?: string;
+  scope?: string;
+  resource?: string;
+  prompt?: string;
+};
+
+export type ValidatedAuthorizationRequest = {
+  client: McpOAuthClientRecord;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  state: string | undefined;
+  scope: string;
+  resource: string;
+  forceConsent: boolean;
+};
+
+export async function validateAuthorizationRequest(
+  params: AuthorizationRequestParams,
+  store: McpOAuthStore,
+  tokenOptions: McpTokenIssuerOptions,
+): Promise<ValidatedAuthorizationRequest> {
+  const resource = params.resource ?? tokenOptions.audience;
+
+  if (
+    params.responseType !== "code" ||
+    !params.clientId ||
+    !params.redirectUri ||
+    !params.codeChallenge ||
+    params.codeChallengeMethod !== "S256" ||
+    resource !== tokenOptions.audience
+  ) {
+    throw oauthError(400, "invalid_request", "Invalid authorization request");
+  }
+
+  const client = await store.findClient(params.clientId);
+  if (
+    !client ||
+    client.revokedAt ||
+    !client.redirectUris.includes(params.redirectUri)
+  ) {
+    throw oauthError(400, "invalid_client", "Invalid OAuth client");
+  }
+
+  const requestedScope = params.scope ?? client.scope;
+  const registeredScopes = new Set(client.scope.split(/\s+/).filter(Boolean));
+  for (const item of requestedScope.split(/\s+/).filter(Boolean)) {
+    if (!registeredScopes.has(item)) {
+      throw oauthError(
+        400,
+        "invalid_scope",
+        `Scope not registered for client: ${item}`,
+      );
+    }
+  }
+
+  return {
+    client,
+    clientId: params.clientId,
+    redirectUri: params.redirectUri,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: params.codeChallengeMethod,
+    state: params.state,
+    scope: requestedScope,
+    resource,
+    forceConsent: params.prompt === "consent",
+  };
+}
+
+export type IssueAuthorizationCodeInput = {
+  userId: string;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  resource: string;
+  scope: string;
+  consentId: number | null;
+};
+
+export async function issueAuthorizationCode(
+  input: IssueAuthorizationCodeInput,
+  store: McpOAuthStore,
+): Promise<string> {
+  const code = createOpaqueToken();
+  await store.createAuthorizationCode({
+    codeHash: hashToken(code),
+    clientId: input.clientId,
+    userId: input.userId,
+    redirectUri: input.redirectUri,
+    codeChallenge: input.codeChallenge,
+    codeChallengeMethod: input.codeChallengeMethod,
+    resource: input.resource,
+    scope: input.scope,
+    consentId: input.consentId,
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
   return code;
 }
 
@@ -346,6 +484,8 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
   const clients = new Map<string, McpOAuthClientRecord>();
   const codes = new Map<string, McpAuthorizationCodeRecord>();
   const refreshTokens = new Map<string, McpRefreshTokenRecord>();
+  const consents = new Map<number, ConsentRecord>();
+  let nextConsentId = 1;
 
   return {
     async createClient(input) {
@@ -388,6 +528,76 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
     async revokeRefreshToken(tokenHash, revokedAt) {
       const token = refreshTokens.get(tokenHash);
       if (token) token.revokedAt = revokedAt;
+    },
+    async findActiveConsent(clientId, userId, resource) {
+      for (const consent of consents.values()) {
+        if (
+          consent.clientId === clientId &&
+          consent.userId === userId &&
+          consent.resource === resource &&
+          !consent.revokedAt
+        ) {
+          return { ...consent };
+        }
+      }
+      return null;
+    },
+    async createConsent(input) {
+      for (const consent of consents.values()) {
+        if (
+          consent.clientId === input.clientId &&
+          consent.userId === input.userId &&
+          consent.resource === input.resource &&
+          !consent.revokedAt
+        ) {
+          consent.revokedAt = new Date();
+        }
+      }
+      const record: ConsentRecord = {
+        id: nextConsentId++,
+        clientId: input.clientId,
+        userId: input.userId,
+        resource: input.resource,
+        scope: input.scope,
+        createdAt: new Date(),
+        revokedAt: null,
+      };
+      consents.set(record.id, record);
+      return { ...record };
+    },
+    async revokeConsentAndTokens(clientId, userId) {
+      const revokedAt = new Date();
+      for (const consent of consents.values()) {
+        if (
+          consent.clientId === clientId &&
+          consent.userId === userId &&
+          !consent.revokedAt
+        ) {
+          consent.revokedAt = revokedAt;
+        }
+      }
+      for (const token of refreshTokens.values()) {
+        if (
+          token.clientId === clientId &&
+          token.userId === userId &&
+          !token.revokedAt
+        ) {
+          token.revokedAt = revokedAt;
+        }
+      }
+    },
+    async listActiveConsentsForUser(userId) {
+      const result: ConsentWithClientInfo[] = [];
+      for (const consent of consents.values()) {
+        if (consent.userId !== userId || consent.revokedAt) continue;
+        const client = clients.get(consent.clientId);
+        result.push({
+          ...consent,
+          clientName: client?.clientName ?? "Unknown client",
+          verifiedOrigin: client?.verifiedOrigin ?? null,
+        });
+      }
+      return result;
     },
   };
 }
