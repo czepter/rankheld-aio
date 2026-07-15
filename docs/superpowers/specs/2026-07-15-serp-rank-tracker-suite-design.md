@@ -38,10 +38,30 @@ neben dem GSC-Stack.
 | Device | Desktop/Mobile-Split (aggregiert) | pro Device eigene SERP-Messung |
 | Aktualität | ~2–3 Tage Lag | täglich (bis stündlich) |
 | Abdeckung | ~1.000 Zeilen gedeckelt | so viele Keywords wie getrackt |
+| **Kontinuität** | **nur an Tagen mit Impressionen → Lücken** | **jeden Tag ein Datenpunkt → lückenlos** |
+| Voraussetzung | GSC-OAuth verbunden | keine (läuft ab Keyword-Anlage) |
 
-**Fazit:** Beide Datenquellen sind komplementär. Die stärkste Position ist nicht
-„GSC durch SERP ersetzen", sondern **beide fusionieren** — siehe Phase 6
-(Differenzierung).
+**Fazit — die zentrale Asymmetrie (Leitprinzip der gesamten Suite):**
+
+> **SERP hat *immer* Daten, GSC nur *ab und an*.**
+
+Wir messen jedes getrackte Keyword jeden Tag — garantiert ein Datenpunkt, auch
+wenn die Domain nicht rankt („nicht in Top-100" ist ebenfalls ein Fakt). GSC
+liefert eine Query nur an Tagen mit Impressionen, verzögert, anonymisiert,
+gedeckelt und nur bei bestehender Verbindung.
+
+Daraus folgt die **Richtung** der Fusion (nicht „gleichberechtigt komplementär"):
+
+- **SERP ist das lückenlose Rückgrat** — es definiert, welche Keywords existieren,
+  und liefert die durchgehende Zeitreihe.
+- **GSC ist die Anreicherung** — Klicks/Impressionen/CTR werden dort *aufgelegt*,
+  **wo** sie vorhanden sind; ihr Fehlen ist Normalzustand, kein „fehlender Wert".
+- **SERP-only ist ein vollwertiger Modus:** Ein Projekt ist ab Tag 1 nützlich
+  **ohne** GSC-Verbindung. GSC ist optionaler Mehrwert, keine Voraussetzung.
+
+Konsequenzen im Datenmodell/UI: die Keyword-Wahrheit kommt aus der SERP-Schicht
+(nicht mehr GSC-first), GSC wird per normalisiertem Keyword **left-gejoint**, und
+Lücken werden **pro Quelle** behandelt — nie über GSC-Lücken hinweg interpoliert.
 
 ---
 
