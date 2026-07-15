@@ -31,6 +31,7 @@ import {
   normalizePerformanceMetrics,
   PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
   togglePerformanceMetric,
   type PerformanceChartScale,
   type PerformanceChartMetric,
@@ -106,6 +107,9 @@ const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
 const selectedChartScalePropertyPath = `/api/user/properties/${encodeURIComponent(
   PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
 )}`;
+const trendLinePropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
+)}`;
 const { data: selectedPerformanceMetricProperty } =
   await useAsyncData<UserPropertyResponse>(
     `user-property:${PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY}`,
@@ -136,8 +140,27 @@ const { data: selectedPerformanceChartScaleProperty } =
       }),
     },
   );
+const { data: performanceTrendLineProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY}`,
+    () =>
+      userPropertyFetch<UserPropertyResponse>(
+        trendLinePropertyPath,
+        userPropertyFetchOptions,
+      ),
+    {
+      default: () => ({
+        key: PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
+        value: null,
+      }),
+    },
+  );
 const selectedPerformanceMetrics = ref<PerformanceChartMetric[]>(
   normalizePerformanceMetrics(selectedPerformanceMetricProperty.value?.value),
+);
+const normalizePersistedTrendLine = (value: unknown) => value === true;
+const performanceTrendLineEnabled = ref<boolean>(
+  normalizePersistedTrendLine(performanceTrendLineProperty.value?.value),
 );
 const normalizePersistedPerformanceChartScale = (value: unknown) =>
   typeof value === "string" ? normalizePerformanceChartScale(value) : null;
@@ -523,6 +546,12 @@ watch(selectedPerformanceChartScaleProperty, (property) => {
   );
 });
 
+watch(performanceTrendLineProperty, (property) => {
+  performanceTrendLineEnabled.value = normalizePersistedTrendLine(
+    property?.value,
+  );
+});
+
 const persistSelectedPerformanceMetrics = async (
   metrics: readonly PerformanceChartMetric[],
 ) => {
@@ -563,6 +592,25 @@ const persistSelectedPerformanceChartScale = async (
       normalizePersistedPerformanceChartScale(response.value);
   } catch (error) {
     console.error("Failed to save performance chart scale", error);
+  }
+};
+
+const persistPerformanceTrendLine = async (enabled: boolean) => {
+  performanceTrendLineEnabled.value = enabled;
+  try {
+    const response = await userPropertyFetch<UserPropertyResponse>(
+      trendLinePropertyPath,
+      {
+        method: "PUT",
+        body: { value: enabled },
+      },
+    );
+
+    performanceTrendLineEnabled.value = normalizePersistedTrendLine(
+      response.value,
+    );
+  } catch (error) {
+    console.error("Failed to save performance trend line preference", error);
   }
 };
 
@@ -754,6 +802,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         :date-range="performanceDateRange"
         :date-range-label="trendDateRangeLabel"
         :model-value="selectedPerformanceChartScale"
+        :show-trend-line="performanceTrendLineEnabled"
         :selected-metrics="selectedPerformanceMetrics"
         :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
         :annotation-context="{
@@ -762,6 +811,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         }"
         @select-point="openDailyPerformanceDetails"
         @update:model-value="persistSelectedPerformanceChartScale"
+        @update:show-trend-line="persistPerformanceTrendLine"
       />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">

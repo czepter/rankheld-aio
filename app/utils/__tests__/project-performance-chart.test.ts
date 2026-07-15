@@ -807,3 +807,77 @@ describe("project page detail chart metrics", () => {
     ).toBe(9);
   });
 });
+
+describe("project performance chart trend line", () => {
+  const modulePath = "../project-performance-chart";
+
+  it("draws a two-point least-squares regression line, not a first-to-last connector", async () => {
+    const chartUtils = await import(modulePath);
+
+    // Least squares over [10, 30, 20, 40] → slope 8, intercept 13
+    // → fitted endpoints 13 and 37 (distinct from raw first 10 / last 40).
+    expect(
+      chartUtils.buildPerformanceChartTrendLine([10, 30, 20, 40], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toBe("30.0,161.5 270.0,53.5");
+  });
+
+  it("shares the series value domain so it aligns with the actual line", async () => {
+    const chartUtils = await import(modulePath);
+
+    // Perfectly linear data: regression endpoints equal the raw endpoints.
+    expect(
+      chartUtils.buildPerformanceChartTrendLine([10, 20, 30], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toBe("30.0,160.0 270.0,40.0");
+  });
+
+  it("inverts the trend line for position metrics", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.buildPerformanceChartTrendLine([10, 20, 30], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+        inverted: true,
+      }),
+    ).toBe("30.0,95.9 270.0,220.0");
+  });
+
+  it("skips null gaps and spans the first to last finite index", async () => {
+    const chartUtils = await import(modulePath);
+
+    // Nulls at the edges: regression runs over indices 1..3 with values 10,20,30.
+    expect(
+      chartUtils.buildPerformanceChartTrendLine([null, 10, 20, 30, null], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toBe("90.0,160.0 210.0,40.0");
+  });
+
+  it("returns an empty string with fewer than two finite points", async () => {
+    const chartUtils = await import(modulePath);
+
+    expect(
+      chartUtils.buildPerformanceChartTrendLine([null, 42], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+      }),
+    ).toBe("");
+  });
+});

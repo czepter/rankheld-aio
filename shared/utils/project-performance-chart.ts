@@ -2,6 +2,8 @@ export const PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY =
   "project.performance.selectedMetrics";
 export const PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY =
   "project.performance.chartScale";
+export const PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY =
+  "project.performance.trendLine";
 export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.pageDetail.selectedMetrics";
 export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
@@ -888,6 +890,65 @@ export function buildPerformanceChartPointCoordinates(
       y: roundedChartNumber(y),
     };
   });
+}
+
+export function buildPerformanceChartTrendLine(
+  values: readonly (number | null)[],
+  options: PerformanceChartPointOptions,
+) {
+  const source =
+    values.length > 1 ? values : [values[0] ?? null, values[0] ?? null];
+
+  const points: { index: number; value: number }[] = [];
+  source.forEach((value, index) => {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      points.push({ index, value });
+    }
+  });
+
+  if (points.length < 2) return "";
+
+  const count = points.length;
+  const sumX = points.reduce((total, point) => total + point.index, 0);
+  const sumY = points.reduce((total, point) => total + point.value, 0);
+  const sumXY = points.reduce(
+    (total, point) => total + point.index * point.value,
+    0,
+  );
+  const sumXX = points.reduce(
+    (total, point) => total + point.index * point.index,
+    0,
+  );
+  const denominator = count * sumXX - sumX * sumX;
+  if (denominator === 0) return "";
+
+  const slope = (count * sumXY - sumX * sumY) / denominator;
+  const intercept = (sumY - slope * sumX) / count;
+
+  const { minValue, maxValue } = chartValueDomain(finiteValues(source), {
+    inverted: options.inverted,
+  });
+  const range = maxValue - minValue;
+  const isConstant = range === 0;
+  const step =
+    source.length > 1
+      ? (options.width - options.padding * 2) / (source.length - 1)
+      : 0;
+
+  const toPoint = (index: number) => {
+    const value = intercept + slope * index;
+    const x = options.padding + index * step;
+    const ratio = isConstant
+      ? 0
+      : Math.min(1, Math.max(0, (value - minValue) / range));
+    const y = options.inverted
+      ? options.top + ratio * (options.bottom - options.top)
+      : options.bottom - ratio * (options.bottom - options.top);
+
+    return `${roundedChartNumber(x).toFixed(1)},${roundedChartNumber(y).toFixed(1)}`;
+  };
+
+  return `${toPoint(points[0]!.index)} ${toPoint(points[count - 1]!.index)}`;
 }
 
 export function buildPerformanceChartBars(
