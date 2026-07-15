@@ -45,9 +45,18 @@ Code-Pfad und passt zum asynchronen Worker-/SSE-Modell.
 | ~~Standard / high~~ | `task_post` (`priority:2`) | ~1 Min | $1,20 / 1K | nicht genutzt |
 | ~~Live~~ | ~~`/live/advanced`~~ | ~~~6 Sek~~ | ~~$2,00 / 1K~~ | **nicht genutzt** |
 
-**On-Demand „jetzt prüfen"** = ein sofort abgesetzter Standard-`task_post`
-(außerhalb des Cron-Rhythmus) mit demselben Postback-Rücklauf (~5 Min); die UI
-zeigt „Messung läuft" via SSE, bis das Postback eintrifft. Kein Sonderpfad.
+**Außerplanmäßige Messung** (kein „Live", kein Sonderpfad) = ein sofort
+abgesetzter Standard-`task_post` außerhalb des Cron-Rhythmus, Postback-Rücklauf
+~5 Min, UI zeigt „Messung läuft" via SSE. **Nur zwei begründete Auslöser:**
+
+1. **Automatische Erstmessung bei Keyword-Anlage** — füllt den Leerzustand, statt
+   bis zu 24 h auf den nächsten Tages-Cron zu warten. **Kein Button, automatisch.**
+2. **Manueller Refresh** — *optional, Post-MVP*, **rate-limitiert** (z. B.
+   1×/Tag/Keyword), nur für den Diagnosefall „Tracking eingefroren".
+
+Bewusst **kein** generischer „Jetzt prüfen"-Button: ~5 Min statt sofort, Rankings
+sind Tages-Granularität (Intra-Day-Rauschen), Content-Änderungen wirken erst nach
+Recrawl — und jeder Klick kostet einen bezahlten SERP-Call.
 
 Preis-Basis: **1 SERP = 10 Ergebnisse (1 Seite)**. `depth` steuert die Tiefe;
 jede weitere Seite in derselben Task ist vergünstigt. **`depth` ist der größte
@@ -164,7 +173,8 @@ Analog zu den bestehenden Queues in `server/workers/queues.ts` und dem
 
 ```
 Cron (täglich, plan-basiert)  ─┐
-On-Demand „jetzt prüfen" (UI) ─┤   (beide erzeugen denselben Standard-task_post)
+Erstmessung bei Keyword-Anlage ─┤  (beide erzeugen denselben Standard-task_post;
+  (auto) + optionaler Refresh  ─┘   manueller Refresh rate-limitiert, Post-MVP)
   └─► Queue "serp-enqueue"
         ├─ dedupliziert auf DISTINCT serp_keywords (technische Einheit, §3)
         ├─ Batches ≤100 Einheiten
@@ -288,7 +298,8 @@ vernachlässigbar gegenüber den SERP-Kosten.
 ## 8. Offene Detail-Fragen für den Implementierungs-Spec
 
 1. ~~Standard vs Live als Default~~ — **entschieden: immer Standard + Postback,
-   kein Live** (auch On-Demand läuft über einen sofort abgesetzten Standard-Task).
+   kein Live.** Kein generischer „Jetzt prüfen"-Button; stattdessen automatische
+   Erstmessung bei Anlage + optionaler, rate-limitierter Refresh (Post-MVP).
 2. **Postback-Absicherung** — Secret-im-Pfad vs signierter `tag`? (Empfehlung: beides.)
 3. **Budget-Granularität** — pro Instanz, pro Projekt oder pro User/Plan?
 4. **Retention** der rohen Top-100-Payloads (Kompression nach 30–90 Tagen, ADR-001).
