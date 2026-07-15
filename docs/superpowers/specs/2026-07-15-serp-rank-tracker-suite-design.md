@@ -177,6 +177,10 @@ Diese eine Entscheidung prägt die gesamte Suite. Empfehlung: **Provider-Adapter
 mit zwei Backends** hinter einem `SerpProvider`-Interface, damit die Wahl
 umkehrbar bleibt.
 
+> **Entscheidung getroffen (2026-07-15):** Start mit Backend **B = DataForSEO**
+> hinter dem `SerpProvider`-Interface. Details:
+> [`2026-07-15-dataforseo-serp-provider-design.md`](./2026-07-15-dataforseo-serp-provider-design.md).
+
 | Option | Pro | Contra |
 | --- | --- | --- |
 | **A) Self-Scraping** (Browserless + Proxy-Pool) | keine Kosten pro Query, voll self-hostbar, passt zur OSS-Doktrin | Proxy-/CAPTCHA-Betrieb, Google-ToS-Risiko, Pflegeaufwand, Geo/Device schwer skalierbar |
