@@ -9,6 +9,65 @@ const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
 const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
 const MONTHLY_CWV_CRON = "0 3 1 * *";
 const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
+const DAILY_SERP_TRACKING_CRON = "0 4 * * *";
+
+/**
+ * Schedule a daily SERP tracking pass. Enqueues one job that fans out to all
+ * active technical keyword units (deduplicated) at 4 AM UTC.
+ */
+export async function scheduleDailySerpTracking() {
+  console.log(
+    "[Cron] Setting up daily SERP tracking schedule (4 AM UTC daily)",
+  );
+
+  const cron = new Cron(DAILY_SERP_TRACKING_CRON, async () => {
+    console.log("[Cron] Daily SERP tracking trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "daily-serp-tracking",
+      cronExpression: DAILY_SERP_TRACKING_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `serp-enqueue-cron-${Date.now()}`;
+      await queues.serpEnqueue.add(
+        jobId,
+        { triggeredBy: "daily-cron" },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "daily-serp-tracking",
+        cronExpression: DAILY_SERP_TRACKING_CRON,
+        triggeredBy: "daily-cron",
+        status: "success",
+        summary: { queued: 1 },
+      });
+    } catch (error) {
+      console.error("[Cron] Error in daily SERP tracking trigger:", error);
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "daily-serp-tracking",
+        cronExpression: DAILY_SERP_TRACKING_CRON,
+        triggeredBy: "daily-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  console.log("[Cron] Daily SERP tracking schedule activated");
+  return cron;
+}
 
 /**
  * Schedule a cron job to trigger page discovery for all properties daily at 2 AM UTC

@@ -1,0 +1,76 @@
+import { defineEventHandler, getRouterParam, readRawBody } from "h3";
+import { gunzipSync } from "node:zlib";
+import { eq } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { serpKeywords, serpRankings } from "#server/db/schema.postgres";
+import { parseSerpPayload } from "#server/workers/lib/serp/dataforseo";
+
+/**
+ * DataForSEO postback receiver (public route — secured by a secret path
+ * segment). Standard queue delivers each finished task here as gzip JSON. We
+ * write the shared top-100 ONCE per technical unit (serp_keyword_id); per-project
+ * position is derived on read. Idempotent on (serp_keyword_id, date).
+ */
+export default defineEventHandler(async (event) => {
+  const secret = getRouterParam(event, "secret");
+  const expected = process.env.DATAFORSEO_POSTBACK_SECRET;
+  if (!expected || secret !== expected) {
+    throw createError({ statusCode: 403 });
+  }
+
+  const raw = await readRawBody(event, false);
+  let text: string;
+  if (Buffer.isBuffer(raw)) {
+    try {
+      text = gunzipSync(raw).toString("utf8");
+    } catch {
+      text = raw.toString("utf8");
+    }
+  } else {
+    text = typeof raw === "string" ? raw : "";
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw createError({ statusCode: 400, message: "Invalid JSON" });
+  }
+
+  const parsed = parseSerpPayload(payload);
+  const serpKeywordId = Number(parsed.tag.split(":")[1]);
+  if (!Number.isFinite(serpKeywordId)) {
+    // Unknown tag — acknowledge so DataForSEO does not retry.
+    return { ok: false, reason: "unresolved-tag" };
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  await db
+    .insert(serpRankings)
+    .values({
+      serpKeywordId,
+      date,
+      items: parsed.items,
+      features: parsed.features,
+      resultCount: parsed.resultCount,
+      providerTaskId: parsed.providerTaskId,
+    })
+    .onConflictDoUpdate({
+      target: [serpRankings.serpKeywordId, serpRankings.date],
+      set: {
+        items: parsed.items,
+        features: parsed.features,
+        resultCount: parsed.resultCount,
+        providerTaskId: parsed.providerTaskId,
+        fetchedAt: new Date(),
+      },
+    });
+
+  await db
+    .update(serpKeywords)
+    .set({ lastMeasuredAt: new Date() })
+    .where(eq(serpKeywords.id, serpKeywordId));
+
+  return { ok: true };
+});
