@@ -65,6 +65,7 @@ Legende: ✅ vorhanden · 🟡 teilweise / benachbart · ❌ fehlt
 | 12 | Alerts bei Positionsverlust/-gewinn | E-Mail-Infra vorhanden (z. B. `gscAuthExpired`), keine Rank-Alerts | 🟡 Infra ja, Feature nein |
 | 13 | Scheduling / Tracking-Frequenz | BullMQ-Cron (GSC/CWV) vorhanden | ✅ Infra da, für SERP zu erweitern |
 | 14 | Reporting / Export | CSV-Export der Queries | 🟡 nur GSC-Tabelle |
+| 15 | Suchvolumen je Keyword (branchenüblich) | — | ❌ (neu, siehe §3.2) |
 
 **Vorsprung von Rankheld, den Screpy *nicht* hat:** tiefe **GSC-Integration**
 (echte Klicks/Impressionen/CTR pro Query + Ziel-Seiten + bitemporale
@@ -83,11 +84,13 @@ ein, ohne die GSC-Pfade zu berühren:
   Entscheidung §5).
 - **Scheduling:** neue BullMQ-Queues analog `cwvScheduled` in
   `server/workers/queues.ts` + Cron über `cron-scheduler.ts`.
-- **Speicherung (T1 Raw):** neue TimescaleDB-Hypertable `serp_rankings` — passt
-  exakt zum Muster aus ADR-003 (Hypertable mit natürlichem Composite-Key, keine
-  eigene id/cuid).
+- **Speicherung (T1 Raw):** neue TimescaleDB-Hypertable `serp_rankings`, geschlüsselt
+  auf die **technische Einheit** `serp_keyword_id` (nicht Projekt) + `date` — passt
+  exakt zum Muster aus ADR-003 (natürlicher Composite-Key, keine eigene id/cuid).
+  Die geteilte Top-100 liegt hier genau einmal.
 - **Ableitung (T2):** `keyword_rank_snapshots` (bitemporal, `validForDate` +
-  `calculatedAt`) analog `query_snapshots` — für schnelle Verläufe & Zeitreise.
+  `calculatedAt`) analog `query_snapshots` — **pro Projekt** aus der geteilten SERP
+  abgeleitet (eigene Position, SERP-Feature-Zugehörigkeit).
 - **Cache (T3):** Redis-Overview-Keys wie bestehende `project:{cuid}:*`.
 - **Realtime:** SSE-Progress-Kanäle wie beim GSC-Sync (ADR-008).
 - **Grouping/Targeting:** bestehende Keyword-Gruppen + Ziel-Seiten-Mapping
@@ -98,9 +101,44 @@ ein, ohne die GSC-Pfade zu berühren:
 - **Prototyp vorhanden:** `docs/prototypes/serp-rankings/index.html` existiert
   bereits — dient als UI-Vorlage.
 
-**Neue Kern-Entität:** `tracked_keywords` (projekt-eigene, manuell/aus GSC
-importierbare Keywords mit Device + Location + optionaler Ziel-Seite) — entkoppelt
-die Keyword-Liste von der reinen GSC-Herkunft.
+### 3.1 Normalisierung: technisches vs. projektbasiertes Keyword
+
+**Kern-Prinzip:** Das *technische* Tracking (die tatsächliche SERP-Messung) ist
+von der *projektbasierten* Keyword-Liste **entkoppelt**. Zwei Schichten:
+
+**A) Technische Schicht — global, projekt-agnostisch**
+- `serp_keywords` = die **technische Tracking-Einheit**. Natürlicher Schlüssel:
+  **`(keyword_normalized, location_code, language_code, device)`**. Genau **eine**
+  Einheit → genau **eine** DataForSEO-Task pro Tag → geteilt von *allen* Projekten,
+  die dasselbe Keyword am selben Ort/Sprache/Device tracken.
+- Normalisierung über die bestehende `normalizeProjectKeywordQuery()`
+  (`shared/utils/keyword-query-normalize.ts`, trim + Whitespace-Collapse +
+  lowercase) — dedupliziert identische Keywords projektübergreifend.
+- Die rohe SERP (Top-100) hängt an `serp_keyword_id`, **nicht** am Projekt — die
+  SERP ist für alle gleich; nur die *eigene Position* wird pro Projekt abgeleitet.
+
+**B) Projekt-Schicht — pro Projekt/User**
+- `tracked_keywords` (projekt-scoped) **referenziert** ein `serp_keywords` und
+  ergänzt projektspezifischen Kontext: Ziel-Seite, Quelle `manual|gsc`,
+  aktiv/pausiert, Zuordnung zu Keyword-Gruppen.
+- Die **eigene Position** eines Projekts = Match der Projekt-Domain gegen die
+  geteilte Top-100 der `serp_keywords`-Einheit (T2-Ableitung pro Projekt).
+
+**Fan-out-Effekt:** Zwei Projekte, die „seo tool / DE / de / mobile" tracken,
+teilen sich **eine** tägliche Messung. Kosten skalieren mit der Zahl **distinkter
+technischer Keywords**, nicht mit projekt×keyword — der zentrale Kosten- und
+Konsistenzvorteil (identische SERP-Wahrheit für alle).
+
+### 3.2 Suchvolumen
+
+- `keyword_search_volume` hängt an `(keyword_normalized, location_code,
+  language_code)` — **device-unabhängig** (Google-Ads-Volumen kennt kein Device).
+- Quelle: DataForSEO **Keywords Data API** (Google Ads Search Volume) — separater,
+  deutlich günstigerer Endpoint, **monatliche** Aktualisierung (nicht täglich wie
+  die SERP), bis 1000 Keywords pro Task. Liefert Ø-Monatsvolumen, 12-Monats-Trend,
+  CPC, Wettbewerbsdichte.
+- Angezeigt in Keyword-Liste, -Detail und für Priorisierung (Volumen × Position).
+- Ebenfalls an der technischen Schicht normalisiert → einmal geholt, überall genutzt.
 
 ---
 
@@ -109,13 +147,18 @@ die Keyword-Liste von der reinen GSC-Herkunft.
 Jede Phase ist eigenständig auslieferbar und liefert schon vor der Vollausbaustufe
 Nutzerwert.
 
-### Phase 0 — Fundament: entkoppelte Keyword-Liste
-- Entität `tracked_keywords` (Keyword, Device, Location, Ziel-Seite, Quelle
-  `manual|gsc`, aktiv/pausiert).
+### Phase 0 — Fundament: normalisiertes, zweischichtiges Keyword-Modell
+- **Technische Schicht** `serp_keywords` (global, Schlüssel `keyword_normalized ×
+  location × language × device`) — die dedup­lizierte Tracking-Einheit (§3.1).
+- **Projekt-Schicht** `tracked_keywords` (referenziert `serp_keywords`; Ziel-Seite,
+  Quelle `manual|gsc`, aktiv/pausiert).
+- Normalisierung über bestehende `normalizeProjectKeywordQuery()`.
 - „Keyword hinzufügen"-UI + Bulk-Import; „aus GSC-Query übernehmen"-Aktion in
-  `queries.vue`.
-- Wiederverwendung: Keyword-Gruppen & Ziel-Seiten-Mapping greifen sofort.
-- **Ergebnis:** Nutzer kann beliebige Keywords zum Tracking vormerken (schließt Gap #2).
+  `queries.vue` (legt bei Bedarf die technische Einheit an, sonst andocken).
+- Wiederverwendung: Keyword-Gruppen & Ziel-Seiten-Mapping greifen auf der
+  Projekt-Schicht sofort.
+- **Ergebnis:** beliebige Keywords trackbar (Gap #2), projektübergreifende
+  Dedup­lizierung ab Tag 1.
 
 ### Phase 1 — SERP-Collection-Engine (Herzstück)
 - SERP-Fetcher hinter Interface `SerpProvider` (Impl: Browserless-Scrape **oder**
@@ -125,7 +168,11 @@ Nutzerwert.
   location_id, engine`) → eigene Position + serialisierte Top-100.
 - BullMQ-Queue `serpTrack` + täglicher Cron; SSE-Progress.
 - Device-Targeting (Desktop/Mobile) als echte, getrennte Messung.
-- **Ergebnis:** exakter Tagesrang je Keyword (schließt Gap #1, #3, #8).
+- **Suchvolumen-Enrichment** (§3.2): monatlicher Job über Keywords Data API,
+  Ergebnis in `keyword_search_volume` an der technischen Schicht.
+- **Task-Dedup:** Enqueue arbeitet auf `serp_keywords` — ein Task je technischer
+  Einheit, gefächert an alle Projekte.
+- **Ergebnis:** exakter Tagesrang je Keyword + Volumen (schließt Gap #1, #3, #8, #15).
 
 ### Phase 2 — Rank-Tracking-UI
 - Keyword-Detail: **Rangverlauf-Chart** (exakte Position, tägliche Auflösung),
@@ -211,8 +258,9 @@ Rang neben echten GSC-Klicks im Blended View auswertet.
 ## 7. Nächste Schritte
 
 - [ ] Entscheidung §5 (Datenbeschaffung) treffen.
-- [ ] Detail-Spec + Datenmodell für Phase 0/1 (`serp_rankings`-DDL,
-      `tracked_keywords`-Schema) schreiben.
+- [ ] Detail-Spec + Datenmodell für Phase 0/1: technische Schicht `serp_keywords`
+      (+ Normalisierung), Projekt-Schicht `tracked_keywords`, `serp_rankings`-DDL
+      (auf `serp_keyword_id`), `keyword_search_volume`.
 - [ ] `SerpProvider`-Interface + erste Backend-Implementierung.
 - [ ] UI-Prototyp `docs/prototypes/serp-rankings/index.html` als Vorlage für die
       Rank-Tracking-Views abgleichen.

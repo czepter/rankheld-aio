@@ -84,6 +84,21 @@ Item-Typen u. a.: `organic`, `paid`, `featured_snippet`, `people_also_ask`,
 **`rank_group`** = organische Position (das, was ein Rank-Tracker anzeigt).
 `rank_absolute` = Position inkl. aller SERP-Blöcke (für „über/unter Feature").
 
+### Suchvolumen — separater, günstigerer Endpoint
+
+Nicht die SERP API, sondern die **Keywords Data API**:
+`…/v3/keywords_data/google_ads/search_volume/task_post` (+ Postback).
+
+- **Bis 1000 Keywords pro Task**, ein `location_code` + `language_code`,
+  **device-unabhängig** (Google-Ads-Volumen kennt kein Device).
+- Liefert `search_volume` (Ø Monat), `monthly_searches[]` (12-Monats-Trend),
+  `cpc`, `competition` / `competition_index`.
+- **Bruchteil der SERP-Kosten** und **monatliche** Kadenz statt täglich → eigener,
+  seltenerer Cron. (Exakten Task-Preis aus der Keywords-Data-Preisliste im Adapter
+  kapseln.)
+- Optional später: **DataForSEO Labs** (`search_intent`, `bulk_keyword_difficulty`)
+  als Quelle für Intent (Phase 6) und Keyword-Difficulty — gleicher Adapter-Stil.
+
 ---
 
 ## 3. Der `SerpProvider`-Adapter
@@ -110,11 +125,35 @@ export interface SerpProvider {
   parse(payload: unknown): SerpResult;                                       // postback-Body → normalisiert
 }
 // Kein fetchLive() — der Live-Endpoint wird bewusst nicht angebunden.
+
+// Suchvolumen (Keywords Data API), device-unabhängig, monatlich:
+export interface VolumeFetchInput {
+  keyword: string;               // = keyword_normalized
+  locationCode: number;
+  languageCode: string;
+}
+export interface VolumeResult {
+  searchVolume: number | null;
+  monthlySearches: { year: number; month: number; searchVolume: number }[];
+  cpc: number | null;
+  competitionIndex: number | null;
+}
+export interface KeywordVolumeProvider {
+  enqueueVolume(inputs: VolumeFetchInput[]): Promise<{ providerTaskId: string }[]>; // ≤1000/Task
+  parseVolume(payload: unknown): VolumeResult[];
+}
 ```
 
-`DataForSeoSerpProvider implements SerpProvider` — die einzige DataForSEO-spezifische
-Datei. Alles darüber (Hypertable-Writes, UI, Alerts) bleibt provider-agnostisch,
-sodass ein späteres `BrowserlessSerpProvider` ohne Umbau eingehängt werden kann.
+**Wichtig — die Fetch-Einheit ist die technische Schicht `serp_keywords`, nicht
+das Projekt** (siehe Suite-Spec §3.1). `enqueue()` bekommt **distinkte**
+`(keyword_normalized, location, language, device)`-Einheiten; ein Task je Einheit,
+das Ergebnis wird an alle andockenden Projekte gefächert. Volumen läuft analog auf
+`(keyword_normalized, location, language)`.
+
+`DataForSeoSerpProvider` implementiert **beide** Interfaces und ist die einzige
+DataForSEO-spezifische Datei. Alles darüber (Hypertable-Writes, UI, Alerts) bleibt
+provider-agnostisch, sodass ein späteres `BrowserlessSerpProvider` (nur SERP, ohne
+Volumen) ohne Umbau eingehängt werden kann.
 
 ---
 
@@ -126,7 +165,9 @@ Analog zu den bestehenden Queues in `server/workers/queues.ts` und dem
 ```
 Cron (täglich, plan-basiert)  ─┐
 On-Demand „jetzt prüfen" (UI) ─┤   (beide erzeugen denselben Standard-task_post)
-  └─► Queue "serp-enqueue"  (Batches ≤100 Keywords)
+  └─► Queue "serp-enqueue"
+        ├─ dedupliziert auf DISTINCT serp_keywords (technische Einheit, §3)
+        ├─ Batches ≤100 Einheiten
         └─► DataForSeoSerpProvider.enqueue()  → task_post mit tag + postback_url
                                                  │
         DataForSEO Standard-Queue (~5 Min) ─────┘
@@ -135,9 +176,12 @@ POST /api/serp/postback  ◄─────────────────�
   ├─ verifiziert Postback-Secret (URL-Token)
   ├─ gunzip + provider.parse()
   ├─ Idempotenz-Guard (Redis, wie bestehende sync-Keys)
-  ├─ schreibt T1  serp_rankings  (Hypertable)
-  ├─ enqueue "serp-derive"  → T2 keyword_rank_snapshots + Redis-Overview
+  ├─ schreibt T1  serp_rankings  (auf serp_keyword_id — einmal, geteilt)
+  ├─ enqueue "serp-derive"  → T2 keyword_rank_snapshots PRO andockendem Projekt
   └─ SSE-Event  (Fortschritt, wie GSC-Sync, ADR-008)
+
+Monats-Cron "serp-volume": enqueueVolume() über DISTINCT
+(keyword_normalized, location, language) → Postback → keyword_search_volume.
 
 Fallback-Cron "serp-reconcile" (stündlich): tasks_ready → task_get für
 Postbacks, die nie ankamen (Netzwerk/Timeout).
@@ -145,13 +189,17 @@ Postbacks, die nie ankamen (Netzwerk/Timeout).
 
 ### `tag`-Reconciliation
 
-Da eine Task erst später asynchron zurückkommt, kodieren wir den Kontext in `tag`:
-`tag = "{trackingRunCuid}:{trackedKeywordId}:{device}"`. Der Postback-Handler
-liest `tag` (und `id`) und ordnet das Ergebnis eindeutig einem Keyword + Lauf zu.
+Da eine Task asynchron zurückkommt, kodieren wir den Kontext in `tag`. Weil die
+Fetch-Einheit die **technische Schicht** ist, referenziert `tag` **`serp_keyword_id`**
+(nicht ein Projekt-Keyword): `tag = "{runCuid}:{serpKeywordId}"` (Device/Location/
+Sprache stecken bereits in der Einheit). Der Postback-Handler liest `tag` (und `id`),
+schreibt die geteilte SERP **einmal** und fächert die Projekt-Ableitung an alle
+`tracked_keywords`, die auf diese `serp_keyword_id` zeigen. Volumen-`tag` analog auf
+die volumen-Einheit.
 
 ### Neue Queues (Ergänzung zu `queues.ts`)
 
-`serpEnqueue`, `serpDerive`, `serpReconcile` — gleiches
+`serpEnqueue`, `serpDerive`, `serpReconcile`, `serpVolume` — gleiches
 `createWorker`-/Metrics-Wrapper-Muster wie bestehende Prozessoren.
 
 ---
@@ -186,9 +234,9 @@ liest `tag` (und `id`) und ordnet das Ergebnis eindeutig einem Keyword + Lauf zu
 ## 6. Kosten-Modell & Guardrails
 
 Standard-Preis $0,60/1K = **$0,0006 pro SERP** (bei `depth:10`). Beispiele
-(täglich, 30 Tage):
+(täglich, 30 Tage) — **je distinktem technischen Keyword**, nicht projekt×keyword:
 
-| Szenario | Keywords | Depth | SERPs/Monat | ~Kosten/Monat |
+| Szenario | Distinkte Keywords | Depth | SERPs/Monat | ~Kosten/Monat |
 | --- | --- | --- | --- | --- |
 | Eigen-Ranking klein | 200 | 10 | 6.000 | ~$3,6 |
 | Standard mit Top-100 | 500 | 100 | 15.000 × ~10 Seiten* | ~$70* |
@@ -196,6 +244,15 @@ Standard-Preis $0,60/1K = **$0,0006 pro SERP** (bei `depth:10`). Beispiele
 
 \* `depth:100` = ~10 Seiten pro SERP; Folgeseiten sind vergünstigt — exakte
 Zahl in der Kostenformel des Adapters kapseln und je Preisliste aktualisieren.
+
+**Dedup-Effekt (§3.1):** Kosten skalieren mit der Zahl **distinkter
+`serp_keywords`**-Einheiten, nicht mit projekt×keyword. Tracken zehn Projekte
+dasselbe „seo tool / DE / de / mobile", fällt genau **eine** Messung/Tag an — der
+zentrale Kostentreiber ist die Dedup-Rate, nicht die Nutzerzahl.
+
+**Suchvolumen** ist ein Bruchteil davon: monatlich statt täglich, bis 1000 Keywords
+pro Task, ebenfalls auf distinkten Volumen-Einheiten dedupliziert → praktisch
+vernachlässigbar gegenüber den SERP-Kosten.
 
 **Guardrails (Pflicht vor Rollout):**
 - **Plan-basierte Frequenz & Keyword-Kontingente** (täglich/wöchentlich; `depth`
@@ -210,15 +267,21 @@ Zahl in der Kostenformel des Adapters kapseln und je Preisliste aktualisieren.
 
 ## 7. Umsetzungs-Checkliste (Phase 1, DataForSEO-Teil)
 
-- [ ] `SerpProvider`-Interface + `DataForSeoSerpProvider` (task_post, parse — kein live).
+- [ ] `SerpProvider` + `KeywordVolumeProvider` + `DataForSeoSerpProvider`
+      (task_post, parse — kein live).
+- [ ] Technische Schicht `serp_keywords` (normalisiert) + Projekt-Schicht
+      `tracked_keywords` (referenzierend) + Enqueue-Dedup auf DISTINCT-Einheiten.
 - [ ] Referenztabelle Location-/Language-Codes + Sync-Job.
-- [ ] Queues `serpEnqueue` / `serpDerive` / `serpReconcile` in `queues.ts` + Cron.
-- [ ] `POST /api/serp/postback/[secret]` (gunzip, verify, idempotent, T1-Write).
-- [ ] Hypertable `serp_rankings` (Composite-Key inkl. `device`, `location_code`).
+- [ ] Queues `serpEnqueue` / `serpDerive` / `serpReconcile` / `serpVolume` + Cron
+      (SERP täglich, Volumen monatlich).
+- [ ] `POST /api/serp/postback/[secret]` (gunzip, verify, idempotent, T1-Write,
+      Fan-out der Projekt-Ableitung).
+- [ ] Hypertable `serp_rankings` (Schlüssel `serp_keyword_id`, `date`) +
+      `keyword_search_volume`.
 - [ ] Env + `runtimeConfig` + `.env.example` erweitern.
-- [ ] Budget-/Quota-Guardrails + Kosten-Zähler.
-- [ ] Vitest: parse-Fixtures (Organic-Rank, SERP-Features, leere SERP), Postback-
-      Auth, Idempotenz, tag-Reconciliation.
+- [ ] Budget-/Quota-Guardrails + Kosten-Zähler (auf Dedup-Basis).
+- [ ] Vitest: parse-Fixtures (Organic-Rank, SERP-Features, leere SERP, Volumen),
+      Postback-Auth, Idempotenz, tag-Reconciliation, Dedup + Projekt-Fan-out.
 
 ---
 
