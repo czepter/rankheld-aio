@@ -7,6 +7,7 @@ import {
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
+  buildPerformanceChartTrendLine,
   buildPerformanceChartXAxisTicks,
   buildPerformanceChartYAxisRows,
   buildPerformanceChartYAxisTicks,
@@ -73,6 +74,7 @@ const props = withDefaults(
     dateRange?: { start: string; end: string };
     dateRangeLabel?: string;
     modelValue?: PerformanceChartScale | null;
+    showTrendLine?: boolean;
     selectedMetrics?: readonly PerformanceChartMetric[];
     annotationEndpoint?: string;
     annotationFilter?: AnnotationFilter;
@@ -82,6 +84,7 @@ const props = withDefaults(
   {
     trend: () => [],
     dateRangeLabel: "1. Mrz - 28. Mai 2025",
+    showTrendLine: false,
     selectedMetrics: () => [...DEFAULT_SELECTED_PERFORMANCE_METRICS],
     annotationContext: () => ({ keywords: [], pages: [] }),
     annotationDefaultLinks: () => ({ keywords: [], pages: [] }),
@@ -91,6 +94,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   "select-point": [point: PerformanceTrendPoint];
   "update:modelValue": [value: PerformanceChartScale];
+  "update:showTrendLine": [value: boolean];
 }>();
 
 const fallbackClicks = [
@@ -162,6 +166,7 @@ function resolveSelectedChartScale(
 const selectedChartScale = ref<PerformanceChartScale>(
   resolveSelectedChartScale(props.modelValue),
 );
+const trendLineEnabled = ref<boolean>(props.showTrendLine);
 const hoveredAnnotationMarkerId = ref<string | null>(null);
 const pinnedAnnotationMarkerId = ref<string | null>(null);
 
@@ -288,6 +293,15 @@ const series = computed(() =>
         points: isBar
           ? ""
           : buildPerformanceChartPoints(values, {
+              width: chartWidth.value,
+              padding,
+              top: chartTop,
+              bottom: chartBottom,
+              inverted,
+            }),
+        trendPoints: isBar
+          ? ""
+          : buildPerformanceChartTrendLine(values, {
               width: chartWidth.value,
               padding,
               top: chartTop,
@@ -793,6 +807,13 @@ function handleChartScaleUpdate(value: unknown) {
   emit("update:modelValue", nextScale);
 }
 
+function toggleTrendLine() {
+  const nextValue = !trendLineEnabled.value;
+
+  trendLineEnabled.value = nextValue;
+  emit("update:showTrendLine", nextValue);
+}
+
 async function saveAnnotation() {
   const note = annotationNote.value.trim();
   if (!annotationDate.value || !note) return;
@@ -957,6 +978,13 @@ watch(
   },
 );
 
+watch(
+  () => props.showTrendLine,
+  (value) => {
+    trendLineEnabled.value = value;
+  },
+);
+
 defineExpose({
   openAnnotationDialog,
 });
@@ -980,6 +1008,22 @@ defineExpose({
         >
           <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
           <span class="hidden sm:inline">Anmerkung</span>
+        </Button>
+        <Button
+          type="button"
+          :variant="trendLineEnabled ? 'secondary' : 'outline'"
+          size="sm"
+          class="h-8 gap-1.5 px-2.5 text-xs"
+          :aria-pressed="trendLineEnabled"
+          aria-label="Trend-Linie anzeigen"
+          @click="toggleTrendLine"
+        >
+          <Icon
+            name="lucide:trending-up"
+            class="size-3.5"
+            aria-hidden="true"
+          />
+          <span class="hidden sm:inline">Trend</span>
         </Button>
         <Select
           :model-value="selectedChartScale"
@@ -1097,6 +1141,18 @@ defineExpose({
           stroke-linejoin="round"
           stroke-width="2.4"
           :style="lineStyle(metricSeries.color)"
+        />
+        <polyline
+          v-for="metricSeries in series"
+          v-show="trendLineEnabled && metricSeries.trendPoints.length > 0"
+          :key="`trend-${metricSeries.key}`"
+          :points="metricSeries.trendPoints"
+          fill="none"
+          :stroke="metricSeries.color"
+          stroke-opacity="0.55"
+          stroke-linecap="round"
+          stroke-dasharray="6 5"
+          stroke-width="1.6"
         />
         <text
           v-if="!hasVisibleSeries"
