@@ -32,13 +32,22 @@ Endpoint-Familie: `https://api.dataforseo.com/v3/serp/google/organic/…`
 Auth: **HTTP Basic** (Login + Passwort, base64) — **Account-Credentials**, kein
 per-User-OAuth (wichtiger Unterschied zu GSC, siehe §5).
 
-### Ausführungsmodi
+### Ausführungsmodus — **ausschließlich Standard + Postback**
+
+**Festlegung:** Rankheld nutzt **immer** die Standard-Queue mit Postback. **Kein
+Live-Modus** (`/live/*`) — weder für den täglichen Track noch für „jetzt prüfen".
+Das hält die Kosten niedrig ($0,60 statt $2,00/1K), erzwingt genau einen
+Code-Pfad und passt zum asynchronen Worker-/SSE-Modell.
 
 | Modus | Endpoint | Latenz | Preis | Einsatz bei uns |
 | --- | --- | --- | --- | --- |
-| **Standard / normal** | `task_post` → Postback | ~5 Min | **$0,60 / 1K** | **täglicher Bulk-Track** (Default) |
-| Standard / high | `task_post` (`priority:2`) | ~1 Min | $1,20 / 1K | Nicht nötig |
-| **Live** | `/live/advanced` | ~6 Sek | $2,00 / 1K | **On-Demand „jetzt prüfen"** |
+| **Standard / normal** | `task_post` → Postback | ~5 Min | **$0,60 / 1K** | **einziger Pfad** (täglicher Bulk *und* On-Demand) |
+| ~~Standard / high~~ | `task_post` (`priority:2`) | ~1 Min | $1,20 / 1K | nicht genutzt |
+| ~~Live~~ | ~~`/live/advanced`~~ | ~~~6 Sek~~ | ~~$2,00 / 1K~~ | **nicht genutzt** |
+
+**On-Demand „jetzt prüfen"** = ein sofort abgesetzter Standard-`task_post`
+(außerhalb des Cron-Rhythmus) mit demselben Postback-Rücklauf (~5 Min); die UI
+zeigt „Messung läuft" via SSE, bis das Postback eintrifft. Kein Sonderpfad.
 
 Preis-Basis: **1 SERP = 10 Ergebnisse (1 Seite)**. `depth` steuert die Tiefe;
 jede weitere Seite in derselben Task ist vergünstigt. **`depth` ist der größte
@@ -97,10 +106,10 @@ export interface SerpResult {
   rawRef: string;                // DataForSEO result id (Audit)
 }
 export interface SerpProvider {
-  enqueue(inputs: SerpFetchInput[]): Promise<{ providerTaskId: string }[]>; // task_post
-  fetchLive(input: SerpFetchInput): Promise<SerpResult>;                     // /live/advanced
+  enqueue(inputs: SerpFetchInput[]): Promise<{ providerTaskId: string }[]>; // task_post (Standard)
   parse(payload: unknown): SerpResult;                                       // postback-Body → normalisiert
 }
+// Kein fetchLive() — der Live-Endpoint wird bewusst nicht angebunden.
 ```
 
 `DataForSeoSerpProvider implements SerpProvider` — die einzige DataForSEO-spezifische
@@ -115,7 +124,8 @@ Analog zu den bestehenden Queues in `server/workers/queues.ts` und dem
 `cron-scheduler.ts`:
 
 ```
-Cron (täglich, plan-basiert)
+Cron (täglich, plan-basiert)  ─┐
+On-Demand „jetzt prüfen" (UI) ─┤   (beide erzeugen denselben Standard-task_post)
   └─► Queue "serp-enqueue"  (Batches ≤100 Keywords)
         └─► DataForSeoSerpProvider.enqueue()  → task_post mit tag + postback_url
                                                  │
@@ -200,7 +210,7 @@ Zahl in der Kostenformel des Adapters kapseln und je Preisliste aktualisieren.
 
 ## 7. Umsetzungs-Checkliste (Phase 1, DataForSEO-Teil)
 
-- [ ] `SerpProvider`-Interface + `DataForSeoSerpProvider` (task_post, live, parse).
+- [ ] `SerpProvider`-Interface + `DataForSeoSerpProvider` (task_post, parse — kein live).
 - [ ] Referenztabelle Location-/Language-Codes + Sync-Job.
 - [ ] Queues `serpEnqueue` / `serpDerive` / `serpReconcile` in `queues.ts` + Cron.
 - [ ] `POST /api/serp/postback/[secret]` (gunzip, verify, idempotent, T1-Write).
@@ -214,8 +224,8 @@ Zahl in der Kostenformel des Adapters kapseln und je Preisliste aktualisieren.
 
 ## 8. Offene Detail-Fragen für den Implementierungs-Spec
 
-1. **Standard vs Live als Default** — Standard/Postback für den täglichen Bulk
-   (empfohlen), Live nur für „jetzt prüfen"? → ja, so geplant.
+1. ~~Standard vs Live als Default~~ — **entschieden: immer Standard + Postback,
+   kein Live** (auch On-Demand läuft über einen sofort abgesetzten Standard-Task).
 2. **Postback-Absicherung** — Secret-im-Pfad vs signierter `tag`? (Empfehlung: beides.)
 3. **Budget-Granularität** — pro Instanz, pro Projekt oder pro User/Plan?
 4. **Retention** der rohen Top-100-Payloads (Kompression nach 30–90 Tagen, ADR-001).
