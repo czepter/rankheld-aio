@@ -169,6 +169,13 @@
       "when": 1782600000000,
       "tag": "0023_mcp_oauth_verified_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1783200000000,
+      "tag": "0024_serp_rank_tracker",
+      "breakpoints": true
     }
   ]
 }

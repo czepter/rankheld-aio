@@ -26,6 +26,13 @@ export const queues = {
   }),
   t2Derive: new Queue("t2-derive", { connection: redis }),
   cacheWarm: new Queue("cache-warm", { connection: redis }),
+  // SERP rank tracker (Phase 1). serpEnqueue dedups technical units and dispatches
+  // DataForSEO standard tasks; serpDerive rolls raw rankings into per-project
+  // snapshots; serpVolume runs monthly; serpReconcile is the postback fallback.
+  serpEnqueue: new Queue("serp-enqueue", { connection: redis }),
+  serpDerive: new Queue("serp-derive", { connection: redis }),
+  serpVolume: new Queue("serp-volume", { connection: redis }),
+  serpReconcile: new Queue("serp-reconcile", { connection: redis }),
 };
 
 export const processorConfig = {

@@ -65,6 +65,11 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         icon: "lucide:search",
       },
       {
+        to: localePath(`${projectBase.value}/rankings`),
+        label: "SERP-Rankings",
+        icon: "lucide:trending-up",
+      },
+      {
         to: localePath(`${projectBase.value}/groups`),
         label: "Keyword-Gruppen",
         icon: "lucide:tags",
@@ -101,9 +106,15 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
     label: "PROJEKT",
     items: [
       {
+        to: localePath(`${projectBase.value}/settings/serp-tracking`),
+        label: "SERP-Tracking",
+        icon: "lucide:radar",
+      },
+      {
         to: localePath(`${projectBase.value}/settings`),
         label: "Settings",
         icon: "lucide:settings",
+        exact: true,
       },
     ],
   },

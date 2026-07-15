@@ -13,12 +13,14 @@ import { processCwvScheduled } from "./processors/cwv-scheduled";
 import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-derive";
 import { processT2Derive } from "./processors/t2-derive";
 import { processCacheWarm } from "./processors/cache-warm";
+import { processSerpEnqueue } from "./processors/serp-enqueue";
 import {
   scheduleDailyPageDiscovery,
   scheduleGscFreshnessProbe,
   scheduleWeeklyRenderingDetection,
   scheduleMonthlyCloudCwv,
   scheduleMonthlyT2Derivation,
+  scheduleDailySerpTracking,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -67,6 +69,8 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
+  queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
+
   console.log("[Workers] All queue processors registered");
 
   // Set up cron schedules
@@ -81,6 +85,8 @@ export async function startWorkers() {
     cronJobs.push(cwvScheduledCron);
     const t2DeriveCron = await scheduleMonthlyT2Derivation();
     cronJobs.push(t2DeriveCron);
+    const serpTrackingCron = await scheduleDailySerpTracking();
+    cronJobs.push(serpTrackingCron);
     console.log("[Workers] Cron schedules registered");
   } catch (error) {
     console.error("[Workers] Failed to set up cron schedules:", error);
