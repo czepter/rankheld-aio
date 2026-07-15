@@ -194,6 +194,24 @@ persistierter Auswahl**, Trend-Tabellen und — verräterisch — schon eine
 Ranking-Kartenreihe „Keywords Top 1/3/10", die heute aus der **GSC-Ø-Position**
 abgeleitet ist.
 
+### Leitprinzip: SERP ist das Rückgrat, GSC das Overlay
+
+**SERP hat immer Daten, GSC nur ab und an** (Suite-Spec §1). Das bestimmt den
+Aufbau des Dashboards:
+
+- **Die durchgehende Zeitreihe kommt aus SERP.** Die X-Achse des Trendcharts und
+  die „hat dieses Keyword Daten?"-Wahrheit richten sich nach der lückenlosen
+  SERP-Messung — **nicht** nach GSC.
+- **GSC-Serien werden als Overlay aufgelegt, wo vorhanden** — sichtbar **gelückt**
+  (gepunktete/segmentierte Linie, fehlende Tage bleiben leer). **Niemals über
+  GSC-Lücken hinweg interpolieren** — sonst suggeriert das Chart Klicks an Tagen,
+  an denen GSC schlicht nichts berichtet hat.
+- **SERP-only ist der Normalfall, nicht der Ausnahmezustand.** Ohne GSC-Verbindung
+  zeigt das Dashboard ein vollständiges SERP-Bild; die GSC-Sektionen zeigen einen
+  dezenten „GSC verbinden für Klick-Daten"-Hinweis statt eines Fehler-Leerzustands.
+- **Empty-States pro Quelle, nicht global:** Ein Tag mit SERP-Rang aber ohne
+  GSC-Zeile ist normal — die Rang-Kachel zeigt Daten, die Klick-Kachel „—".
+
 ### Der entscheidende Ehrlichkeits-Punkt: unterschiedliche Abdeckung
 
 GSC und SERP dürfen **nicht still vermischt** werden — sie messen verschiedene
@@ -216,28 +234,36 @@ gelabelte** SERP-Karten ergänzt.
    (Klicks/Impressionen/CTR/Ø-Pos). Neue SERP-Reihe: getrackte Keywords, **exakter
    Ø-Rang**, **Sichtbarkeit/Share of Voice**, Keywords Top-3/10 (getrackt),
    Rang-Bewegungen ↑/↓.
-2. **Ein Chart, mehr Serien.** `PrototypeTrendChart` hat bereits eine persistierte
-   Metrik-Auswahl (`selectedPerformanceMetrics`, `PERFORMANCE_CHART_METRICS`). Wir
-   **ergänzen SERP-Metriken** (exakter Ø-Rang, Sichtbarkeit) als weitere wählbare
-   Serien → der Nutzer overlayed GSC-Klicks mit SERP-Sichtbarkeit auf **einer**
-   Zeitachse. Kein neues Chart, nur ein erweitertes Metrik-Set.
+2. **Ein Chart, mehr Serien — SERP durchgehend, GSC gelückt.**
+   `PrototypeTrendChart` hat bereits eine persistierte Metrik-Auswahl
+   (`selectedPerformanceMetrics`, `PERFORMANCE_CHART_METRICS`). Wir **ergänzen
+   SERP-Metriken** (exakter Ø-Rang, Sichtbarkeit) als weitere wählbare Serien →
+   der Nutzer overlayed GSC-Klicks mit SERP-Sichtbarkeit auf **einer** Zeitachse.
+   SERP-Serien werden **durchgehend** gezeichnet, GSC-Serien **gelückt** (keine
+   Interpolation über fehlende Tage). Kein neues Chart, nur ein erweitertes
+   Metrik-Set + eine „gapped line"-Option für Overlay-Serien.
 3. **„Bewegungen"-Karte** — größte Rang-Gewinne/-Verluste (SERP, gained/dropped)
    neben den bestehenden GSC-Trend-Tabellen; gleiches Tab-/DataTable-Muster.
 4. **Blended-Insight-Panel (Phase 6)** — der eigentliche Mehrwert des *gemeinsamen*
    Dashboards: pro Keyword GSC×SERP gejoint → „Rang stark, CTR schwach"
    (Title/Snippet-Chance) und „Rang gefallen → Klicks folgen" (Frühwarnung). Das
    kann **kein** reiner Rank-Tracker und **keine** reine GSC-Ansicht allein.
-5. **Graceful Degradation** (wie die Capability-Matrix der Architektur): GSC-only-
-   Projekt → SERP-Sektion zeigt CTA „SERP-Tracking einrichten"; Tracking-only →
-   GSC-Sektion leer. Jede Sektion rendert unabhängig mit eigenem Empty-State.
+5. **Graceful Degradation — SERP-only ist die Basislinie** (wie die
+   Capability-Matrix der Architektur): **Tracking ohne GSC** → volles SERP-Bild,
+   GSC-Sektionen mit dezentem „GSC verbinden für Klick-Daten"-Hinweis. GSC-only-
+   Projekt (noch keine getrackten Keywords) → SERP-Sektion mit CTA „SERP-Tracking
+   einrichten". Jede Sektion rendert unabhängig mit eigenem Empty-State.
 
 ### Backend-Anschluss
 
 Ein Endpoint bleibt die Quelle der Landingpage: `ProjectOverviewData` /
 `overview.get.ts` um SERP-Felder erweitern (`trackedKeywordCount`,
 `avgExactRank`, `visibility`, `serpKeywordsTop3/10`, `rankMovers`, sowie
-SERP-Serien im `trend[]`). Das Frontend bleibt **eine** Seite mit einem Composable-
-Aufruf — kein zweiter Ladepfad, nur mehr Felder.
+SERP-Serien im `trend[]`). **Die `trend[]`-Achse wird SERP-getrieben aufgebaut
+(lückenlos), GSC-Metriken werden per normalisiertem Keyword left-gejoint** — Tage
+ohne GSC-Zeile bleiben im Serien-Wert `null` (nicht `0`), damit das Chart korrekt
+lückt statt zu interpolieren. Das Frontend bleibt **eine** Seite mit einem
+Composable-Aufruf — kein zweiter Ladepfad, nur mehr Felder.
 
 ---
 
