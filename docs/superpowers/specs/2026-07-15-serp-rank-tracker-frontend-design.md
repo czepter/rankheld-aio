@@ -1,0 +1,190 @@
+# SERP Rank Tracker — Frontend-Aufbau
+
+**Datum:** 2026-07-15
+**Status:** Vorschlag / Planung
+**Kontext:** Frontend-Schicht zu
+[`2026-07-15-serp-rank-tracker-suite-design.md`](./2026-07-15-serp-rank-tracker-suite-design.md)
+und [`2026-07-15-dataforseo-serp-provider-design.md`](./2026-07-15-dataforseo-serp-provider-design.md).
+Referenz-Prototyp: `docs/prototypes/serp-rankings/index.html` (enthält bereits
+View `rankings`, Keyword-Detail mit SERP/Wettbewerber/Volumen, „Keyword verfolgen",
+Settings „SERP-Tracking").
+
+Leitprinzip: **Nichts neu erfinden, was es schon gibt.** Wir spiegeln exakt das
+bestehende Muster der GSC-Seiten (`app/pages/project/[project]/…` mit `layout: app`,
+`useProjectData`, `Prototype*`-Komponenten, Route-Query-Filter, i18n de/en,
+Visual-Prototype-Mock-Daten).
+
+---
+
+## 1. Informationsarchitektur & Navigation
+
+Neue Einträge in `app/components/app/AppSidebar.vue`, Gruppe **ANALYSE** (unter
+„Suchanfragen", da inhaltlich benachbart):
+
+```
+ANALYSE
+  Suchanfragen        (bestehend, GSC)
+  SERP-Rankings   ←   neu   lucide:trending-up
+  Wettbewerber    ←   neu   lucide:swords
+  Sichtbarkeit    ←   neu   lucide:eye          (Share of Voice, ab Phase 3)
+  Keyword-Gruppen     (bestehend — greift auf tracked_keywords mit)
+  …
+PROJEKT
+  SERP-Tracking   ←   neu   lucide:radar        (Settings: Keywords/Device/Location/Frequenz)
+  Settings            (bestehend)
+```
+
+Bewusste Trennung: **„Suchanfragen" = GSC-Wahrheit** (Klicks/Impressionen/Ø-Pos),
+**„SERP-Rankings" = gemessener Tagesrang**. Beide zeigt später der Blended View
+(Phase 6) zusammen — die Trennung in der Nav bleibt, weil die Datenherkunft
+unterschiedlich ist.
+
+---
+
+## 2. Seiten-/Routen-Karte
+
+Neue Dateien unter `app/pages/project/[project]/` (gleiches `definePageMeta({
+middleware: "auth", layout: "app" })`-Muster):
+
+| Route | Datei | Inhalt |
+| --- | --- | --- |
+| `…/rankings` | `rankings/index.vue` | Keyword-Liste mit Rang, Δ, Buckets (gained/dropped/stable), Volumen, SERP-Feature-Badges; KPI-Karten; Gruppieren/Export/Filter-Toolbar |
+| `…/rankings/[keyword]` | `rankings/[keyword].vue` | **Rangverlauf-Chart** (invertierte Achse), Best/Worst/Ø, Volumen-Trend, SERP-Snapshot (Top-10/100 des Messtags), SERP-Features, Wettbewerber-Overlay, „jetzt prüfen" |
+| `…/competitors` | `competitors/index.vue` | Wettbewerber-Domains, Rang-Diff-Matrix, aus Top-100 hinzufügen (ab Phase 3) |
+| `…/visibility` | `visibility/index.vue` | Share-of-Voice-Verlauf je Gruppe/Projekt (ab Phase 3) |
+| `…/settings/serp-tracking` | `settings/serp-tracking.vue` | Keyword-Verwaltung: hinzufügen/Bulk-Import, Device, Location, Frequenz, Pausieren; Kosten-/Kontingent-Anzeige |
+
+Die Keyword-Liste `rankings/index.vue` ist der Zwilling von `queries.vue` — gleicher
+Aufbau (KPI-Grid + `PrototypeToolbar` + `PrototypeDataTable` + „Gruppieren"), nur
+andere Spalten und Datenquelle.
+
+---
+
+## 3. Komponenten — Wiederverwendung vs. neu
+
+**Direkt wiederverwenden (unverändert):**
+- `PrototypePageHeader`, `PrototypeToolbar`, `PrototypeDataTable`,
+  `PrototypeDateRangeFilter`, `PrototypeSelectFilter` (→ Device-/Location-Filter),
+  `MetricCard`, `PrototypeDistributionBar` (→ Rang-Buckets Top-3/10/100).
+- `KeywordGroupForm` / Rule-Builder — Gruppen gelten für tracked_keywords mit.
+- `useProjectEvents` (SSE) — für den „Messung läuft"-Zustand.
+
+**Erweitern:**
+- `PrototypeTrendChart` kann bereits `position` mit `lowerIsBetter` (Ø-Pos). Für den
+  echten Rangverlauf **invertierte Y-Achse** (Position 1 oben) als Chart-Scale-Option
+  ergänzen — die Chart-Utils in `utils/project-performance-chart.ts` liefern die
+  Basis. Kein neues Chart-Framework.
+
+**Neu (klein, fokussiert):**
+- `SerpFeatureBadge.vue` — Icon-Pill je Feature (Snippet, PAA, Local Pack …).
+- `RankDeltaCell.vue` — Rang-Δ mit Farb-Ton (Grün↑ bei kleinerer Position),
+  nutzt bestehendes `metricChangeTone(..., { lowerIsBetter: true })`.
+- `SearchVolumeCell.vue` — Volumen + Mini-Sparkline (12-Monats-Trend).
+- `SerpSnapshotList.vue` — die Top-100 des Messtags, eigene Domain hervorgehoben,
+  „als Wettbewerber verfolgen"-Aktion je Zeile.
+- `TrackKeywordDialog.vue` — Einzeln/Bulk-Keywords + Device + Location.
+- `CompetitorMatrix.vue` + `ShareOfVoiceChart.vue` (Phase 3).
+- `SerpTrackingCostMeter.vue` — Kontingent/Budget-Anzeige (Guardrails aus §6 des
+  DataForSEO-Specs sichtbar machen).
+
+---
+
+## 4. Datenschicht (Composables & API)
+
+Analog zu `useProjectData`, aber eigener Composable, um die GSC-Ladepfade nicht
+aufzublähen:
+
+```ts
+// app/composables/useKeywordRankings.ts
+useKeywordRankings(projectId, filters /* device, location, dateRange, group */)
+  → { rankings, rankingsSummary, buckets }        // Liste + KPIs
+useKeywordRankingDetail(projectId, keywordId, filters)
+  → { history, serpSnapshot, features, competitors, volume }
+useCompetitors(projectId) / useShareOfVoice(projectId, filters)
+```
+
+- Gleiches `useAsyncData`-Muster mit **filter-abhängigen Cache-Keys** (Device +
+  Location + Zeitraum + Gruppe müssen in den Key — genau wie der Kommentar in
+  `useProjectData` zur Query-Filter-Falle mahnt).
+- **Visual-Prototype-Mode:** Mock-Daten `app/data/serp-rankings.ts` +
+  `app/data/competitors.ts`, damit `?prototype`-Views ohne Backend rendern
+  (Muster wie `~/data/queries`).
+- **API-Endpunkte**, die das Frontend anspricht (Backend-Spec liefert sie):
+  `GET /api/projects/[cuid]/rankings`,
+  `GET /api/projects/[cuid]/rankings/[keyword]`,
+  `GET /api/projects/[cuid]/competitors`,
+  `GET /api/projects/[cuid]/visibility`,
+  `POST /api/projects/[cuid]/tracked-keywords` (hinzufügen/Bulk),
+  `POST /api/projects/[cuid]/tracked-keywords/[id]/recheck` („jetzt prüfen").
+
+**Wichtig — Normalisierung ist im Frontend unsichtbar:** die UI arbeitet
+ausschließlich mit **projekt-scoped `tracked_keywords`**. Die geteilte technische
+Einheit (§3.1 Suite-Spec) bleibt Backend-intern; nach außen wählt der Nutzer nur
+Keyword + Device + Location, das Backend dedupliziert.
+
+---
+
+## 5. Zentrale UX-Flows
+
+1. **Keyword verfolgen** — `TrackKeywordDialog`: Einzel/Bulk-Textarea, Device- &
+   Location-Auswahl (Defaults aus Projekt). Nach Absenden erscheint die Zeile
+   sofort im Zustand „wartet auf erste Messung".
+2. **Aus GSC übernehmen** — Aktion in `queries.vue`/Keyword-Detail: bestehende
+   GSC-Query → tracked_keyword (Keyword vorbefüllt). Brücke zwischen den zwei Welten.
+3. **„Jetzt prüfen"** — Button im Keyword-Detail; setzt sofort einen Standard-Task
+   ab (kein Live, §DataForSEO), UI zeigt via **SSE** (`useProjectEvents`) einen
+   „Messung läuft ~5 Min"-Zustand bis das Postback eintrifft — gleiche
+   Realtime-Mechanik wie der GSC-Sync-Fortschritt (ADR-008).
+4. **Wettbewerber wählen** — im SERP-Snapshot je Top-100-Zeile „verfolgen"; taucht
+   danach als Overlay im Rangverlauf und in der Wettbewerber-Matrix auf.
+5. **Gruppieren/Filtern/Export** — identisch zu `queries.vue` (Toolbar-Muster
+   inkl. `?`-Query-State und CSV-Export-Link).
+
+---
+
+## 6. Chart-Detail: Rangverlauf
+
+- **Invertierte Y-Achse** (1 oben, 100 unten) — kleinere Position = besser.
+- Grün/Rot-Ton bereits über `metricChangeTone(delta, { lowerIsBetter: true })`
+  (in `utils/prototype-format.ts` genutzt).
+- **Annotations-Overlay** wiederverwenden: `PrototypeTrendChart` kann bereits
+  Annotation-Marker — Content-/Technik-Änderungen erscheinen auf dem Rangverlauf
+  (Gap #10).
+- **Blended View (Phase 6):** zweite Serie „GSC-Klicks/CTR" auf sekundärer Achse im
+  selben Chart — „Rang 4, aber CTR wie Position 8".
+
+---
+
+## 7. Phasen-Zuordnung (Frontend folgt dem Backend)
+
+| Backend-Phase | Frontend-Lieferung |
+| --- | --- |
+| 0 Fundament | `settings/serp-tracking.vue` + `TrackKeywordDialog` (Keywords anlegen, noch ohne Daten) |
+| 1 Collection + Volumen | `rankings/index.vue` + `rankings/[keyword].vue` (Rang, Volumen, SERP-Features, „jetzt prüfen" via SSE) |
+| 2 Rank-UI | Rangverlauf-Chart (invertiert) + SERP-Snapshot + Buckets + Annotations-Overlay |
+| 3 Wettbewerber | `competitors/index.vue`, `visibility/index.vue`, Overlay im Detail |
+| 4 Geo | Location-Selektor überall + Mehrfach-Location je Keyword |
+| 5 Alerts | Alert-Regeln in `settings/serp-tracking.vue`; Status-/Verlauf-Badges |
+| 6 Differenzierung | Blended-View-Toggle, Intent-Badge, Kannibalisierungs-Hinweis |
+
+---
+
+## 8. i18n, Tests, Konsistenz
+
+- Neue Strings in `i18n/locales/{de,en}.ts`; **de ist Default** (UI-Sprache wie
+  „Suchanfragen", „Ø Position").
+- Tests im bestehenden Stil: Page-Level-Vitest wie
+  `app/pages/project-top-tabs.test.ts` / `project-performance-*.test.ts` für die
+  neuen Routen (Sichtbarkeit der Nav-Einträge, Bucket-Berechnung, invertierte
+  Achse, SSE-Pending-Zustand).
+- Farbtokens & Layout aus dem bestehenden Theme; keine neuen Design-Primitives.
+
+---
+
+## 9. Offene Frontend-Fragen
+
+1. **„SERP-Rankings" und „Suchanfragen" getrennt** lassen (empfohlen) oder in der
+   Nav zu einem Menüpunkt mit Umschalter (GSC ↔ SERP) fusionieren?
+2. **Standard-Device/Location** je Projekt — im Onboarding abfragen oder aus der
+   GSC-Property ableiten?
+3. Rang-Buckets: Schwellen Top-3/10/100 fix oder konfigurierbar?
