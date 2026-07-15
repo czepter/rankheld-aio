@@ -49,7 +49,7 @@ middleware: "auth", layout: "app" })`-Muster):
 | Route | Datei | Inhalt |
 | --- | --- | --- |
 | `…/rankings` | `rankings/index.vue` | Keyword-Liste mit Rang, Δ, Buckets (gained/dropped/stable), Volumen, SERP-Feature-Badges; KPI-Karten; Gruppieren/Export/Filter-Toolbar |
-| `…/rankings/[keyword]` | `rankings/[keyword].vue` | **Rangverlauf-Chart** (invertierte Achse), Best/Worst/Ø, Volumen-Trend, SERP-Snapshot (Top-10/100 des Messtags), SERP-Features, Wettbewerber-Overlay, „jetzt prüfen" |
+| `…/rankings/[keyword]` | `rankings/[keyword].vue` | **Rangverlauf-Chart** (invertierte Achse), Best/Worst/Ø, Volumen-Trend, SERP-Snapshot (Top-10/100 des Messtags), SERP-Features, Wettbewerber-Overlay |
 | `…/competitors` | `competitors/index.vue` | Wettbewerber-Domains, Rang-Diff-Matrix, aus Top-100 hinzufügen (ab Phase 3) |
 | `…/visibility` | `visibility/index.vue` | Share-of-Voice-Verlauf je Gruppe/Projekt (ab Phase 3) |
 | `…/settings/serp-tracking` | `settings/serp-tracking.vue` | Keyword-Verwaltung: hinzufügen/Bulk-Import, Device, Location, Frequenz, Pausieren; Kosten-/Kontingent-Anzeige |
@@ -128,13 +128,16 @@ Keyword + Device + Location, das Backend dedupliziert.
 
 1. **Keyword verfolgen** — `TrackKeywordDialog`: Einzel/Bulk-Textarea, Device- &
    Location-Auswahl (Defaults aus Projekt). Nach Absenden erscheint die Zeile
-   sofort im Zustand „wartet auf erste Messung".
+   sofort im Zustand „erste Messung läuft" — das Backend stößt **automatisch** eine
+   Erstmessung an (kein Button); die UI zeigt den Fortschritt via **SSE**
+   (`useProjectEvents`, gleiche Mechanik wie GSC-Sync, ADR-008) bis das Postback
+   (~5 Min) eintrifft.
 2. **Aus GSC übernehmen** — Aktion in `queries.vue`/Keyword-Detail: bestehende
    GSC-Query → tracked_keyword (Keyword vorbefüllt). Brücke zwischen den zwei Welten.
-3. **„Jetzt prüfen"** — Button im Keyword-Detail; setzt sofort einen Standard-Task
-   ab (kein Live, §DataForSEO), UI zeigt via **SSE** (`useProjectEvents`) einen
-   „Messung läuft ~5 Min"-Zustand bis das Postback eintrifft — gleiche
-   Realtime-Mechanik wie der GSC-Sync-Fortschritt (ADR-008).
+3. **Kein generischer „Jetzt prüfen"-Button.** Bewusst weggelassen (~5 Min statt
+   sofort, Tages-Granularität, Kosten pro Klick — siehe DataForSEO-Spec §2). Ein
+   **rate-limitierter** manueller Refresh (max. 1×/Tag/Keyword, für „Tracking
+   eingefroren") ist optional und **Post-MVP**.
 4. **Wettbewerber wählen** — im SERP-Snapshot je Top-100-Zeile „verfolgen"; taucht
    danach als Overlay im Rangverlauf und in der Wettbewerber-Matrix auf.
 5. **Gruppieren/Filtern/Export** — identisch zu `queries.vue` (Toolbar-Muster
@@ -160,7 +163,7 @@ Keyword + Device + Location, das Backend dedupliziert.
 | Backend-Phase | Frontend-Lieferung |
 | --- | --- |
 | 0 Fundament | `settings/serp-tracking.vue` + `TrackKeywordDialog` (Keywords anlegen, noch ohne Daten) |
-| 1 Collection + Volumen | `rankings/index.vue` + `rankings/[keyword].vue` (Rang, Volumen, SERP-Features, „jetzt prüfen" via SSE) |
+| 1 Collection + Volumen | `rankings/index.vue` + `rankings/[keyword].vue` (Rang, Volumen, SERP-Features; automatische Erstmessung via SSE-Pending-Zustand) |
 | 2 Rank-UI | Rangverlauf-Chart (invertiert) + SERP-Snapshot + Buckets + Annotations-Overlay |
 | 3 Wettbewerber | `competitors/index.vue`, `visibility/index.vue`, Overlay im Detail |
 | 4 Geo | Location-Selektor überall + Mehrfach-Location je Keyword |
