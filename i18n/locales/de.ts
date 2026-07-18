@@ -370,7 +370,7 @@ export default {
       kpiTop3: "Top 3",
       kpiTop10: "Top 10",
       empty:
-        "Noch keine getrackten Keywords. Lege im Tab \"SERP-Tracking\" Keywords an, um den Rang täglich zu messen.",
+        "Noch keine getrackten Keywords. Lege im Tab „SERP-Tracking“ Keywords an, um den Rang täglich zu messen.",
       pendingStatus: "Messung läuft",
       activeStatus: "Aktiv",
     },
@@ -382,7 +382,7 @@ export default {
       currentPosition: "Aktueller Rang",
       gscComparisonTitle: "Realitäts-Check",
       gscComparisonSubtitle:
-        "GSC mittelt über Geräte, Standorte und Zeit - SERP-Tracking misst den exakten Tagesrang.",
+        "GSC mittelt über Geräte, Standorte und Zeit — SERP-Tracking misst den exakten Tagesrang.",
       gscAvgPosition: "GSC Ø-Position",
       gscClicks: "GSC-Klicks (28T)",
       snapshotTitle: "Aktuelle SERP · Top 100",
