@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { computed, ref } from "vue";
 
 import { projectPagePath } from "~/utils/project-page-paths";
@@ -281,7 +282,7 @@ const pageColumns = [
   { key: "trend", label: "Trend", align: "right" as const },
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {

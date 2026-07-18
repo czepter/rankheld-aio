@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { formatInt } from "~/utils/prototype-format";
-import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
+
+type DataRow = Record<string, TableCellValue>;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Rankings" });
 
@@ -74,8 +77,8 @@ function rowFor(k: TrackedKeywordDto) {
 
 const rankingRows = computed(() => filtered.value.map(rowFor));
 
-function rowTo(row: ReturnType<typeof rowFor>) {
-  return localePath(`/project/${projectId}/rankings/${row.id}`);
+function rowTo(row: DataRow) {
+  return localePath(`/project/${projectId}/rankings/${row.id as string}`);
 }
 
 const trackingSettingsPath = computed(() =>
@@ -136,19 +139,19 @@ const trackingSettingsPath = computed(() =>
           empty-text="Noch keine getrackten Keywords. Lege im Tab „SERP-Tracking“ Keywords an, um den Rang täglich zu messen."
         >
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="row.change" />
+            <AppRankDeltaCell :change="(row.change as number | null)" />
           </template>
           <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="row.volume" />
+            <AppSearchVolumeCell :volume="(row.volume as number | null)" />
           </template>
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">
               <AppSerpFeatureBadge
-                v-for="feature in row.features"
+                v-for="feature in (row.features as SerpFeatureFlag[])"
                 :key="feature"
                 :feature="feature"
               />
-              <span v-if="row.features.length === 0" class="text-xs text-muted-foreground">—</span>
+              <span v-if="(row.features as SerpFeatureFlag[]).length === 0" class="text-xs text-muted-foreground">—</span>
             </div>
           </template>
         </AppPrototypeDataTable>

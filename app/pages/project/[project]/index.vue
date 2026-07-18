@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   displayUrl,
   formatInt,
@@ -494,7 +495,7 @@ const trendTabClass = (active: boolean) => [
     : "border-transparent text-muted-foreground hover:text-foreground",
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {

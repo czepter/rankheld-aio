@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import type { CwvRow, CwvStatus, QueryRow } from "~/composables/useProjectData";
 import {
   displayUrl,
@@ -259,7 +260,7 @@ const topQueryColumns = [
   { key: "trend", label: "Trend", align: "right" as const },
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const queryCoverage = computed(() => ({

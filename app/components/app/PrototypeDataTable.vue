@@ -11,7 +11,7 @@ type Column = {
   align?: "left" | "right" | "center";
 };
 
-type DataRow = Record<string, unknown>;
+type DataRow = Record<string, TableCellValue>;
 
 const props = withDefaults(
   defineProps<{

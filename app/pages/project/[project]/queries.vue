@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   displayUrl,
   formatInt,
@@ -146,7 +147,7 @@ const queryColumns = [
   { key: "lastSeen", label: "Letzte Daten", align: "right" as const },
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
@@ -336,7 +337,7 @@ const groupedColumns = [
   { key: "trend", label: "Trend", align: "right" as const },
 ];
 
-const groupRowDestination = (row: Record<string, string | number>) =>
+const groupRowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" && row.to.length > 0 ? row.to : undefined;
 </script>
 
