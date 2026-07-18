@@ -13,6 +13,7 @@ import {
   createSerpMeasurementCompleteEvent,
   publishProjectEvent,
 } from "#server/utils/events";
+import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path
@@ -79,6 +80,19 @@ export default defineEventHandler(async (event) => {
     .update(serpKeywords)
     .set({ lastMeasuredAt: new Date() })
     .where(eq(serpKeywords.id, serpKeywordId));
+
+  await recordWorkerTaskEvent({
+    source: "api",
+    eventType: "completed",
+    taskName: "serp-fetch",
+    status: "success",
+    summary: {
+      serpKeywordId,
+      cost: parsed.cost,
+      resultCount: parsed.resultCount,
+      providerTaskId: parsed.providerTaskId,
+    },
+  });
 
   const trackingProjects = await db
     .select({ projectId: trackedKeywords.projectId })

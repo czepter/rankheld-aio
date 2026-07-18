@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const insertValuesMock = vi.fn();
+const insertOnConflictMock = vi.fn(async () => undefined);
+const insertMock = vi.fn(() => ({ values: insertValuesMock }));
+
+const updateWhereMock = vi.fn(async () => undefined);
+const updateSetMock = vi.fn(() => ({ where: updateWhereMock }));
+const updateMock = vi.fn(() => ({ set: updateSetMock }));
+
+const selectWhereMock = vi.fn(async () => []);
+const selectFromMock = vi.fn(() => ({ where: selectWhereMock }));
+const selectMock = vi.fn(() => ({ from: selectFromMock }));
+
+const dbMock = {
+  insert: insertMock,
+  update: updateMock,
+  select: selectMock,
+};
+
+const recordWorkerTaskEventMock = vi.fn(async () => true);
+const publishProjectEventMock = vi.fn(async () => undefined);
+const createSerpMeasurementCompleteEventMock = vi.fn((serpKeywordId, date) => ({
+  type: "serp-measurement-complete",
+  serpKeywordId,
+  date,
+}));
+
+vi.mock("#server/db", () => ({ db: dbMock }));
+vi.mock("~~/server/db", () => ({ db: dbMock }));
+
+vi.mock("#server/utils/worker-task-audit", () => ({
+  recordWorkerTaskEvent: recordWorkerTaskEventMock,
+}));
+
+vi.mock("#server/utils/events", () => ({
+  publishProjectEvent: publishProjectEventMock,
+  createSerpMeasurementCompleteEvent: createSerpMeasurementCompleteEventMock,
+}));
+
+vi.mock("h3", () => ({
+  defineEventHandler: (handler: unknown) => handler,
+  getRouterParam: (event: { params: Record<string, string> }, key: string) =>
+    event.params[key],
+  readRawBody: async (event: { rawBody: unknown }) => event.rawBody,
+}));
+
+function buildPayload(overrides: { cost?: number; tag?: string } = {}) {
+  return {
+    tasks: [
+      {
+        id: "task-123",
+        tag: overrides.tag ?? "run-abc:42",
+        cost: overrides.cost ?? 0.006,
+        result: [
+          {
+            keyword: "seo tool",
+            items: [
+              {
+                type: "organic",
+                rank_group: 1,
+                url: "https://example.com/seo",
+                domain: "example.com",
+                title: "Example SEO",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe("POST /api/serp/postback/[secret] cost audit", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.DATAFORSEO_POSTBACK_SECRET = "test-secret";
+
+    insertValuesMock.mockReturnValue({
+      onConflictDoUpdate: insertOnConflictMock,
+    });
+    updateSetMock.mockReturnValue({ where: updateWhereMock });
+    selectFromMock.mockReturnValue({ where: selectWhereMock });
+    selectWhereMock.mockResolvedValue([]);
+  });
+
+  it("records a worker_task_events audit row with the parsed cost", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(buildPayload({ cost: 0.006 }))),
+    } as never);
+
+    expect(result).toEqual({ ok: true });
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledTimes(1);
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledWith({
+      source: "api",
+      eventType: "completed",
+      taskName: "serp-fetch",
+      status: "success",
+      summary: {
+        serpKeywordId: 42,
+        cost: 0.006,
+        resultCount: 1,
+        providerTaskId: "task-123",
+      },
+    });
+  });
+
+  it("writes the audit event after the serpRankings upsert and serpKeywords update", async () => {
+    const handler = (await import("../[secret].post")).default;
+    const callOrder: string[] = [];
+
+    insertMock.mockImplementation(() => {
+      callOrder.push("insert");
+      return { values: insertValuesMock };
+    });
+    updateMock.mockImplementation(() => {
+      callOrder.push("update");
+      return { set: updateSetMock };
+    });
+    recordWorkerTaskEventMock.mockImplementation(async () => {
+      callOrder.push("audit");
+      return true;
+    });
+
+    await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(buildPayload())),
+    } as never);
+
+    expect(callOrder).toEqual(["insert", "update", "audit"]);
+  });
+
+  it("does not record an audit event for an unresolved tag", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(
+        JSON.stringify(buildPayload({ tag: "run-abc:not-a-number" })),
+      ),
+    } as never);
+
+    expect(result).toEqual({ ok: false, reason: "unresolved-tag" });
+    expect(recordWorkerTaskEventMock).not.toHaveBeenCalled();
+  });
+});
