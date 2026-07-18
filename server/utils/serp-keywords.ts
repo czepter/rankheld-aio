@@ -5,6 +5,7 @@ import {
   gscDailyQuery,
   keywordQueries,
   keywordSearchVolume,
+  projectGscProperties,
   serpKeywords,
   serpRankings,
   trackedKeywords,
@@ -283,48 +284,62 @@ export async function getTrackedKeywordDetail(
   let gscClicks: number | null = null;
   let gscClicksChangePercent: number | null = null;
   if (keywordQuery) {
-    const since28 = new Date();
-    since28.setUTCDate(since28.getUTCDate() - 28);
-    const since56 = new Date();
-    since56.setUTCDate(since56.getUTCDate() - 56);
+    // Scope the GSC overlay to this project's own properties only. gscDailyQuery
+    // rows are keyed by projectGscPropertyId (not projectId), and matching by
+    // query text alone would leak clicks/position from other tenants' properties
+    // that happen to track the same query text.
+    const propertyRows = await db
+      .select({ id: projectGscProperties.id })
+      .from(projectGscProperties)
+      .where(eq(projectGscProperties.projectId, projectId));
+    const propertyIds = propertyRows.map((p) => p.id);
 
-    const recentRows = await db
-      .select()
-      .from(gscDailyQuery)
-      .where(
-        and(
-          eq(gscDailyQuery.query, keywordQuery.query),
-          gte(gscDailyQuery.date, since28.toISOString().slice(0, 10)),
-        ),
-      );
-    const priorRows = await db
-      .select()
-      .from(gscDailyQuery)
-      .where(
-        and(
-          eq(gscDailyQuery.query, keywordQuery.query),
-          gte(gscDailyQuery.date, since56.toISOString().slice(0, 10)),
-          lt(gscDailyQuery.date, since28.toISOString().slice(0, 10)),
-        ),
-      );
+    if (propertyIds.length > 0) {
+      const since28 = new Date();
+      since28.setUTCDate(since28.getUTCDate() - 28);
+      const since56 = new Date();
+      since56.setUTCDate(since56.getUTCDate() - 56);
 
-    if (recentRows.length > 0) {
-      gscClicks = recentRows.reduce((sum, r) => sum + r.clicks, 0);
-      const weightedPosition = recentRows.reduce(
-        (sum, r) => sum + r.position * Math.max(r.impressions, 1),
-        0,
-      );
-      const totalImpressions = recentRows.reduce(
-        (sum, r) => sum + Math.max(r.impressions, 1),
-        0,
-      );
-      gscAvgPosition =
-        Math.round((weightedPosition / totalImpressions) * 100) / 100;
-    }
-    const priorClicks = priorRows.reduce((sum, r) => sum + r.clicks, 0);
-    if (priorClicks > 0 && gscClicks !== null) {
-      gscClicksChangePercent =
-        Math.round(((gscClicks - priorClicks) / priorClicks) * 1000) / 10;
+      const recentRows = await db
+        .select()
+        .from(gscDailyQuery)
+        .where(
+          and(
+            inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+            eq(gscDailyQuery.query, keywordQuery.query),
+            gte(gscDailyQuery.date, since28.toISOString().slice(0, 10)),
+          ),
+        );
+      const priorRows = await db
+        .select()
+        .from(gscDailyQuery)
+        .where(
+          and(
+            inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+            eq(gscDailyQuery.query, keywordQuery.query),
+            gte(gscDailyQuery.date, since56.toISOString().slice(0, 10)),
+            lt(gscDailyQuery.date, since28.toISOString().slice(0, 10)),
+          ),
+        );
+
+      if (recentRows.length > 0) {
+        gscClicks = recentRows.reduce((sum, r) => sum + r.clicks, 0);
+        const weightedPosition = recentRows.reduce(
+          (sum, r) => sum + r.position * Math.max(r.impressions, 1),
+          0,
+        );
+        const totalImpressions = recentRows.reduce(
+          (sum, r) => sum + Math.max(r.impressions, 1),
+          0,
+        );
+        gscAvgPosition =
+          Math.round((weightedPosition / totalImpressions) * 100) / 100;
+      }
+      const priorClicks = priorRows.reduce((sum, r) => sum + r.clicks, 0);
+      if (priorClicks > 0 && gscClicks !== null) {
+        gscClicksChangePercent =
+          Math.round(((gscClicks - priorClicks) / priorClicks) * 1000) / 10;
+      }
     }
   }
 
