@@ -1,7 +1,9 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  gscDailyQuery,
+  keywordQueries,
   keywordSearchVolume,
   serpKeywords,
   serpRankings,
@@ -14,6 +16,7 @@ import {
   type SerpKeywordDevice,
 } from "~~/shared/utils/serp-keyword-normalize";
 import type {
+  KeywordRankingDetail,
   RankingsSummary,
   SerpFeatureFlag,
   SerpResultItem,
@@ -175,6 +178,176 @@ function toItems(value: unknown): SerpResultItem[] {
 
 function toFeatures(value: unknown): SerpFeatureFlag[] {
   return Array.isArray(value) ? (value as SerpFeatureFlag[]) : [];
+}
+
+export type RankHistoryRow = { date: string; rank: number | null };
+
+export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
+  const ranked = rows.filter(
+    (r): r is { date: string; rank: number } => typeof r.rank === "number",
+  );
+  if (ranked.length === 0) {
+    return {
+      bestPosition: null,
+      worstPosition: null,
+      avgPosition: null,
+      current: null,
+      change: null,
+    };
+  }
+
+  const sorted = [...ranked].sort((a, b) => a.date.localeCompare(b.date));
+  const current = sorted[sorted.length - 1]!.rank;
+  const previous = sorted.length > 1 ? sorted[sorted.length - 2]!.rank : null;
+
+  return {
+    bestPosition: Math.min(...ranked.map((r) => r.rank)),
+    worstPosition: Math.max(...ranked.map((r) => r.rank)),
+    avgPosition:
+      Math.round(
+        (ranked.reduce((sum, r) => sum + r.rank, 0) / ranked.length) * 100,
+      ) / 100,
+    current,
+    change: previous !== null ? previous - current : null,
+  };
+}
+
+/**
+ * Detail aggregate for one tracked keyword: rank stats over the last 90 days
+ * plus a best-effort GSC overlay (matched by normalized keyword text — no join
+ * table, since GSC coverage of a tracked keyword is incidental, not guaranteed).
+ */
+export async function getTrackedKeywordDetail(
+  projectId: number,
+  domain: string,
+  trackedKeywordCuid: string,
+): Promise<KeywordRankingDetail | null> {
+  const [tracked] = await db
+    .select()
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.cuid, trackedKeywordCuid),
+      ),
+    )
+    .limit(1);
+  if (!tracked) return null;
+
+  const [unit] = await db
+    .select()
+    .from(serpKeywords)
+    .where(eq(serpKeywords.id, tracked.serpKeywordId))
+    .limit(1);
+  if (!unit) return null;
+
+  const rankingRows = await db
+    .select()
+    .from(serpRankings)
+    .where(eq(serpRankings.serpKeywordId, unit.id))
+    .orderBy(desc(serpRankings.date))
+    .limit(90);
+
+  const historyRows: RankHistoryRow[] = rankingRows.map((row) => ({
+    date: row.date,
+    rank: ownRankForDomain(toItems(row.items), domain),
+  }));
+  const agg = aggregateRankHistory(historyRows);
+  const latest = rankingRows[0];
+
+  const [volume] = await db
+    .select()
+    .from(keywordSearchVolume)
+    .where(
+      and(
+        eq(keywordSearchVolume.normalizedKeyword, unit.normalizedKeyword),
+        eq(keywordSearchVolume.locationCode, unit.locationCode),
+        eq(keywordSearchVolume.languageCode, unit.languageCode),
+      ),
+    )
+    .limit(1);
+
+  // Best-effort GSC overlay: match by normalized keyword text within this project.
+  const [keywordQuery] = await db
+    .select()
+    .from(keywordQueries)
+    .where(
+      and(
+        eq(keywordQueries.projectId, projectId),
+        eq(keywordQueries.normalizedQuery, unit.normalizedKeyword),
+      ),
+    )
+    .limit(1);
+
+  let gscAvgPosition: number | null = null;
+  let gscClicks: number | null = null;
+  let gscClicksChangePercent: number | null = null;
+  if (keywordQuery) {
+    const since28 = new Date();
+    since28.setUTCDate(since28.getUTCDate() - 28);
+    const since56 = new Date();
+    since56.setUTCDate(since56.getUTCDate() - 56);
+
+    const recentRows = await db
+      .select()
+      .from(gscDailyQuery)
+      .where(
+        and(
+          eq(gscDailyQuery.query, keywordQuery.query),
+          gte(gscDailyQuery.date, since28.toISOString().slice(0, 10)),
+        ),
+      );
+    const priorRows = await db
+      .select()
+      .from(gscDailyQuery)
+      .where(
+        and(
+          eq(gscDailyQuery.query, keywordQuery.query),
+          gte(gscDailyQuery.date, since56.toISOString().slice(0, 10)),
+          lt(gscDailyQuery.date, since28.toISOString().slice(0, 10)),
+        ),
+      );
+
+    if (recentRows.length > 0) {
+      gscClicks = recentRows.reduce((sum, r) => sum + r.clicks, 0);
+      const weightedPosition = recentRows.reduce(
+        (sum, r) => sum + r.position * Math.max(r.impressions, 1),
+        0,
+      );
+      const totalImpressions = recentRows.reduce(
+        (sum, r) => sum + Math.max(r.impressions, 1),
+        0,
+      );
+      gscAvgPosition =
+        Math.round((weightedPosition / totalImpressions) * 100) / 100;
+    }
+    const priorClicks = priorRows.reduce((sum, r) => sum + r.clicks, 0);
+    if (priorClicks > 0 && gscClicks !== null) {
+      gscClicksChangePercent =
+        Math.round(((gscClicks - priorClicks) / priorClicks) * 1000) / 10;
+    }
+  }
+
+  return {
+    id: tracked.cuid,
+    keyword: tracked.keyword,
+    device: (unit.device === "mobile" ? "mobile" : "desktop") as SerpKeywordDevice,
+    locationCode: unit.locationCode,
+    languageCode: unit.languageCode,
+    targetPageUrl: tracked.targetPageUrl ?? null,
+    position: agg.current,
+    bestPosition: agg.bestPosition,
+    worstPosition: agg.worstPosition,
+    avgPosition: agg.avgPosition,
+    change: agg.change,
+    features: latest ? toFeatures(latest.features) : [],
+    searchVolume: volume?.searchVolume ?? null,
+    gscAvgPosition,
+    gscClicks,
+    gscClicksChangePercent,
+    lastMeasuredAt: latest ? latest.fetchedAt.toISOString() : null,
+    pending: !latest,
+  };
 }
 
 /**
