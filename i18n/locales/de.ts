@@ -201,6 +201,7 @@ export default {
       dashboard: "Übersicht",
       users: "Benutzer",
       workers: "Worker-Logs",
+      dataforseo: "DataForSEO",
       settings: "Einstellungen",
     },
     dashboard: {
