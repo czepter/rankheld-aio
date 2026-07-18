@@ -111,6 +111,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     features: [...features].sort(),
     resultCount: items.length,
     providerTaskId,
+    cost: asNumberOrNull(task?.cost) ?? 0,
   };
 }
 
