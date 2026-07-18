@@ -28,7 +28,7 @@ const label = computed(() => FEATURE_LABELS[props.feature]);
   <span
     class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
     :class="
-      present
+      props.present
         ? 'border-primary/30 bg-primary/10 text-primary'
         : 'border-border text-muted-foreground line-through'
     "
