@@ -16,6 +16,8 @@ export default defineConfig({
       "app/**/__tests__/**/*.ts",
       "shared/**/*.test.ts",
       "shared/**/__tests__/**/*.ts",
+      "i18n/**/*.test.ts",
+      "i18n/**/__tests__/**/*.ts",
     ],
   },
   resolve: {
