@@ -5,6 +5,7 @@ import type {
   CreateTrackedKeywordsResponse,
   TrackedKeywordListResponse,
 } from "~~/shared/types/serp-rankings";
+import { watch, onBeforeUnmount } from "vue";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Tracking" });
 
@@ -26,6 +27,27 @@ const { data, refresh } = await useAsyncData(
     ),
   { default: () => ({ keywords: [] }) },
 );
+
+const { events: projectEvents } = useProjectEvents(projectId);
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+  () => projectEvents.value.at(-1)?.timestamp,
+  (timestamp) => {
+    if (!timestamp) return;
+    const latest = projectEvents.value.at(-1);
+    if (latest?.type !== "serp-measurement-complete") return;
+
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refresh();
+    }, 1000);
+  },
+);
+
+onBeforeUnmount(() => {
+  if (refreshTimer) clearTimeout(refreshTimer);
+});
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
