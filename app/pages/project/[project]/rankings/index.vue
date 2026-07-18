@@ -1,14 +1,6 @@
 <script setup lang="ts">
-import {
-  formatInt,
-  formatOptionalPosition,
-  formatTrendChange,
-} from "~/utils/prototype-format";
-import type {
-  RankingsListResponse,
-  SerpFeatureFlag,
-  TrackedKeywordDto,
-} from "~~/shared/types/serp-rankings";
+import { formatInt } from "~/utils/prototype-format";
+import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Rankings" });
 
@@ -16,31 +8,7 @@ const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-const { data } = await useAsyncData(
-  `project-rankings:${projectId}`,
-  () =>
-    $fetch<RankingsListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/rankings`,
-      fetchOptions,
-    ),
-  {
-    default: () => ({
-      summary: {
-        trackedCount: 0,
-        avgPosition: null,
-        top3: 0,
-        top10: 0,
-        improved: 0,
-        declined: 0,
-      },
-      keywords: [] as TrackedKeywordDto[],
-    }),
-  },
-);
+const { data } = useKeywordRankings(projectId);
 
 const search = ref("");
 
@@ -60,35 +28,26 @@ const crumbs = computed(() => [
 const summaryCards = computed(() => {
   const s = data.value.summary;
   return [
-    {
-      key: "tracked",
-      label: "Getrackte Keywords",
-      value: formatInt(s.trackedCount),
-    },
-    {
-      key: "avg",
-      label: "Ø Rang (exakt)",
-      value: formatOptionalPosition(s.avgPosition),
-    },
+    { key: "tracked", label: "Getrackte Keywords", value: formatInt(s.trackedCount) },
+    { key: "avg", label: "Ø Rang (exakt)", value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1) },
     { key: "top3", label: "Top 3", value: formatInt(s.top3) },
     { key: "top10", label: "Top 10", value: formatInt(s.top10) },
   ];
 });
 
-const FEATURE_LABELS: Record<SerpFeatureFlag, string> = {
-  featured_snippet: "Snippet",
-  people_also_ask: "PAA",
-  local_pack: "Local",
-  map: "Map",
-  knowledge_graph: "Knowledge",
-  images: "Bilder",
-  video: "Video",
-  shopping: "Shopping",
-  top_stories: "News",
-  related_searches: "Related",
-  ai_overview: "AI",
-  sitelinks: "Sitelinks",
-};
+// Reuses the existing 3-segment distribution bar (good/needsImprovement/poor):
+// good = Top 3, needsImprovement = rank 4-10, poor = everything else tracked
+// (rank 11-100 folded together with unranked, since the component has no
+// fourth slot — see design doc §6 "Rang-Buckets fest").
+const distribution = computed(() => {
+  const rows = filtered.value;
+  const top3 = rows.filter((k) => typeof k.position === "number" && k.position <= 3).length;
+  const top10 = rows.filter(
+    (k) => typeof k.position === "number" && k.position > 3 && k.position <= 10,
+  ).length;
+  const rest = rows.length - top3 - top10;
+  return { good: top3, needsImprovement: top10, poor: rest };
+});
 
 const rankingColumns = [
   { key: "keyword", label: "Keyword" },
@@ -100,20 +59,24 @@ const rankingColumns = [
   { key: "status", label: "Status" },
 ];
 
-const rankingRows = computed(() =>
-  filtered.value.map((k) => ({
+function rowFor(k: TrackedKeywordDto) {
+  return {
+    id: k.id,
     keyword: k.keyword,
-    position: k.pending ? "—" : formatOptionalPosition(k.position),
-    change: k.pending ? "—" : formatTrendChange(k.change),
-    volume: k.searchVolume === null ? "—" : formatInt(k.searchVolume),
-    features:
-      k.features.length > 0
-        ? k.features.map((f) => FEATURE_LABELS[f] ?? f).join(", ")
-        : "—",
+    position: k.pending ? "—" : (k.position ?? "—"),
+    change: k.change,
+    volume: k.searchVolume,
+    features: k.features,
     device: k.device === "mobile" ? "Mobil" : "Desktop",
     status: k.pending ? "Messung läuft" : "Aktiv",
-  })),
-);
+  };
+}
+
+const rankingRows = computed(() => filtered.value.map(rowFor));
+
+function rowTo(row: ReturnType<typeof rowFor>) {
+  return localePath(`/project/${projectId}/rankings/${row.id}`);
+}
 
 const trackingSettingsPath = computed(() =>
   localePath(`/project/${projectId}/settings/serp-tracking`),
@@ -128,14 +91,20 @@ const trackingSettingsPath = computed(() =>
       </template>
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
-      <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
-      >
+      <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
         <AppMetricCard
           v-for="card in summaryCards"
           :key="card.key"
           :label="card.label"
           :value="card.value"
+        />
+      </div>
+
+      <div class="prototype-card p-4">
+        <AppPrototypeDistributionBar
+          :good="distribution.good"
+          :needs-improvement="distribution.needsImprovement"
+          :poor="distribution.poor"
         />
       </div>
 
@@ -163,8 +132,26 @@ const trackingSettingsPath = computed(() =>
         <AppPrototypeDataTable
           :columns="rankingColumns"
           :rows="rankingRows"
+          :row-to="rowTo"
           empty-text="Noch keine getrackten Keywords. Lege im Tab „SERP-Tracking“ Keywords an, um den Rang täglich zu messen."
-        />
+        >
+          <template #cell-change="{ row }">
+            <AppRankDeltaCell :change="row.change" />
+          </template>
+          <template #cell-volume="{ row }">
+            <AppSearchVolumeCell :volume="row.volume" />
+          </template>
+          <template #cell-features="{ row }">
+            <div class="flex flex-wrap gap-1">
+              <AppSerpFeatureBadge
+                v-for="feature in row.features"
+                :key="feature"
+                :feature="feature"
+              />
+              <span v-if="row.features.length === 0" class="text-xs text-muted-foreground">—</span>
+            </div>
+          </template>
+        </AppPrototypeDataTable>
       </div>
     </section>
   </div>
