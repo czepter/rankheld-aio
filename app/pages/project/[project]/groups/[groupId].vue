@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { computed, ref } from "vue";
 
 import {
@@ -282,7 +283,7 @@ const ruleText = computed(() => {
   return formatKeywordGroupRuleText(group.value.ruleTree, group.value.rules);
 });
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const memberQueries = computed(() =>
