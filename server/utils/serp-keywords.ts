@@ -22,6 +22,7 @@ import type {
   RankingsSummary,
   SerpFeatureFlag,
   SerpResultItem,
+  SerpSnapshot,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 
@@ -180,6 +181,48 @@ function toItems(value: unknown): SerpResultItem[] {
 
 function toFeatures(value: unknown): SerpFeatureFlag[] {
   return Array.isArray(value) ? (value as SerpFeatureFlag[]) : [];
+}
+
+export function buildSnapshotFromRanking(
+  ranking: { items: unknown; features: unknown; fetchedAt: Date },
+  domain: string,
+): SerpSnapshot {
+  const items = toItems(ranking.items);
+  return {
+    measuredAt: ranking.fetchedAt.toISOString(),
+    ownDomain: domain,
+    ownRank: ownRankForDomain(items, domain),
+    items,
+    features: toFeatures(ranking.features),
+  };
+}
+
+export async function getTrackedKeywordSnapshot(
+  projectId: number,
+  domain: string,
+  trackedKeywordCuid: string,
+): Promise<SerpSnapshot | null> {
+  const [tracked] = await db
+    .select()
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.cuid, trackedKeywordCuid),
+      ),
+    )
+    .limit(1);
+  if (!tracked) return null;
+
+  const [latest] = await db
+    .select()
+    .from(serpRankings)
+    .where(eq(serpRankings.serpKeywordId, tracked.serpKeywordId))
+    .orderBy(desc(serpRankings.date))
+    .limit(1);
+  if (!latest) return null;
+
+  return buildSnapshotFromRanking(latest, domain);
 }
 
 export type RankHistoryRow = { date: string; rank: number | null };
