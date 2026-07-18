@@ -372,7 +372,7 @@ export default {
       currentPosition: "Current rank",
       gscComparisonTitle: "Reality check",
       gscComparisonSubtitle:
-        "GSC averages across devices, locations, and time - SERP tracking measures the exact daily rank.",
+        "GSC averages across devices, locations, and time — SERP tracking measures the exact daily rank.",
       gscAvgPosition: "GSC avg. position",
       gscClicks: "GSC clicks (28d)",
       snapshotTitle: "Current SERP · Top 100",
