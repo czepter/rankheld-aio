@@ -6,6 +6,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Detail" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const keywordId = route.params.keyword as string;
 
@@ -18,7 +19,7 @@ const { detail, history, snapshot } = useKeywordRankingDetail(
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "SERP-Rankings", to: localePath(`/project/${projectId}/rankings`) },
+  { label: t("serp.rankings.title"), to: localePath(`/project/${projectId}/rankings`) },
   { label: detail.value?.keyword ?? keywordId },
 ]);
 
@@ -26,10 +27,10 @@ const kpiCards = computed(() => {
   const d = detail.value;
   if (!d) return [];
   return [
-    { key: "current", label: "Aktueller Rang", value: d.position ?? "—" },
-    { key: "best", label: "Beste Position", value: d.bestPosition ?? "—" },
-    { key: "worst", label: "Schlechteste Position", value: d.worstPosition ?? "—" },
-    { key: "avg", label: "Ø Position", value: d.avgPosition ?? "—" },
+    { key: "current", label: t("serp.detail.currentPosition"), value: d.position ?? "—" },
+    { key: "best", label: t("serp.detail.bestPosition"), value: d.bestPosition ?? "—" },
+    { key: "worst", label: t("serp.detail.worstPosition"), value: d.worstPosition ?? "—" },
+    { key: "avg", label: t("serp.detail.avgPosition"), value: d.avgPosition ?? "—" },
   ];
 });
 
@@ -94,34 +95,33 @@ const detailFeatures = computed(() => detail.value?.features ?? []);
 
       <div class="grid gap-4 md:grid-cols-3">
         <div class="prototype-card space-y-2 p-4">
-          <h2 class="text-sm font-semibold">Realitäts-Check</h2>
+          <h2 class="text-sm font-semibold">{{ $t("serp.detail.gscComparisonTitle") }}</h2>
           <p class="text-xs text-muted-foreground">
-            GSC mittelt über Geräte, Standorte und Zeit — SERP-Tracking misst den
-            exakten Tagesrang.
+            {{ $t("serp.detail.gscComparisonSubtitle") }}
           </p>
           <dl v-if="gscComparison" class="space-y-1 text-sm">
             <div class="flex justify-between">
-              <dt class="text-muted-foreground">GSC Ø-Position</dt>
+              <dt class="text-muted-foreground">{{ $t("serp.detail.gscAvgPosition") }}</dt>
               <dd class="tnum">{{ gscComparison.gscAvgPosition ?? "—" }}</dd>
             </div>
             <div class="flex justify-between">
-              <dt class="text-muted-foreground">SERP-Rang (exakt)</dt>
+              <dt class="text-muted-foreground">{{ $t("serp.detail.exactRankLabel") }}</dt>
               <dd class="tnum">{{ gscComparison.exactRank ?? "—" }}</dd>
             </div>
           </dl>
         </div>
 
         <div class="prototype-card space-y-2 p-4 md:col-span-2">
-          <h2 class="text-sm font-semibold">Aktuelle SERP · Top 100</h2>
+          <h2 class="text-sm font-semibold">{{ $t("serp.detail.snapshotTitle") }}</h2>
           <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
           <p v-else class="text-xs text-muted-foreground">
-            Noch kein SERP-Snapshot vorhanden.
+            {{ $t("serp.detail.noSnapshot") }}
           </p>
         </div>
       </div>
 
       <div class="prototype-card space-y-2 p-4">
-        <h2 class="text-sm font-semibold">SERP-Features</h2>
+        <h2 class="text-sm font-semibold">{{ $t("serp.detail.featuresTitle") }}</h2>
         <div class="flex flex-wrap gap-1">
           <AppSerpFeatureBadge
             v-for="flag in serpFeatureFlags"
