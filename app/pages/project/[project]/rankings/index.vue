@@ -11,7 +11,7 @@ const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 
-const { data } = useKeywordRankings(projectId);
+const { data, refresh } = useKeywordRankings(projectId);
 
 const search = ref("");
 
@@ -81,16 +81,13 @@ function rowTo(row: DataRow) {
   return localePath(`/project/${projectId}/rankings/${row.id as string}`);
 }
 
-const trackingSettingsPath = computed(() =>
-  localePath(`/project/${projectId}/settings/serp-tracking`),
-);
 </script>
 
 <template>
   <div class="prototype-screen">
     <AppPrototypePageHeader title="SERP-Rankings" :crumbs="crumbs">
       <template #actions>
-        <Button as="a" :href="trackingSettingsPath">Keyword hinzufügen</Button>
+        <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
