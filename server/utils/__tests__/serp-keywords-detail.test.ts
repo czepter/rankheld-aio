@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { aggregateRankHistory } from "../serp-keywords";
+
+const SERP_KEYWORDS_SOURCE = readFileSync(
+  join(__dirname, "..", "serp-keywords.ts"),
+  "utf-8",
+);
 
 describe("aggregateRankHistory", () => {
   it("computes best/worst/avg/current/change from ranked days, ignoring unranked days", () => {
@@ -23,5 +30,14 @@ describe("aggregateRankHistory", () => {
     expect(result.avgPosition).toBeNull();
     expect(result.current).toBeNull();
     expect(result.change).toBeNull();
+  });
+});
+
+describe("getTrackedKeywordDetail GSC overlay scoping (source regression guard)", () => {
+  it("scopes the GSC overlay to the project's own properties on both the recent and prior queries (regression guard for cross-tenant leak)", () => {
+    const scopingCall = "inArray(gscDailyQuery.projectGscPropertyId, propertyIds)";
+    const occurrences = SERP_KEYWORDS_SOURCE.split(scopingCall).length - 1;
+
+    expect(occurrences).toBe(2);
   });
 });
