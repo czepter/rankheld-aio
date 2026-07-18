@@ -36,7 +36,24 @@ describe("aggregateRankHistory", () => {
 describe("getTrackedKeywordDetail GSC overlay scoping (source regression guard)", () => {
   it("scopes the GSC overlay to the project's own properties on both the recent and prior queries (regression guard for cross-tenant leak)", () => {
     const scopingCall = "inArray(gscDailyQuery.projectGscPropertyId, propertyIds)";
-    const occurrences = SERP_KEYWORDS_SOURCE.split(scopingCall).length - 1;
+
+    // Scope the guard to getTrackedKeywordDetail's own function body (from its
+    // declaration to the next top-level export) so this assertion stays
+    // meaningful and doesn't need bumping every time another function elsewhere
+    // in the file legitimately reuses the same scoping pattern (e.g. Task 5's
+    // getTrackedKeywordHistory, which brought the file-wide total to 3).
+    const startMarker = "export async function getTrackedKeywordDetail(";
+    const startIndex = SERP_KEYWORDS_SOURCE.indexOf(startMarker);
+    expect(startIndex).toBeGreaterThan(-1);
+
+    const nextExportIndex = SERP_KEYWORDS_SOURCE.indexOf(
+      "\nexport ",
+      startIndex + startMarker.length,
+    );
+    expect(nextExportIndex).toBeGreaterThan(-1);
+
+    const functionBody = SERP_KEYWORDS_SOURCE.slice(startIndex, nextExportIndex);
+    const occurrences = functionBody.split(scopingCall).length - 1;
 
     expect(occurrences).toBe(2);
   });
