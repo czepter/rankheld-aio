@@ -3,8 +3,16 @@ import { gunzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { serpKeywords, serpRankings } from "#server/db/schema.postgres";
+import {
+  serpKeywords,
+  serpRankings,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
 import { parseSerpPayload } from "#server/workers/lib/serp/dataforseo";
+import {
+  createSerpMeasurementCompleteEvent,
+  publishProjectEvent,
+} from "#server/utils/events";
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path
@@ -71,6 +79,20 @@ export default defineEventHandler(async (event) => {
     .update(serpKeywords)
     .set({ lastMeasuredAt: new Date() })
     .where(eq(serpKeywords.id, serpKeywordId));
+
+  const trackingProjects = await db
+    .select({ projectId: trackedKeywords.projectId })
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+
+  await Promise.all(
+    trackingProjects.map((row) =>
+      publishProjectEvent(
+        row.projectId,
+        createSerpMeasurementCompleteEvent(serpKeywordId, date),
+      ),
+    ),
+  );
 
   return { ok: true };
 });
