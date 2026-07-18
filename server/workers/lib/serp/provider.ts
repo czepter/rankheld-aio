@@ -31,6 +31,8 @@ export type SerpResult = {
   features: SerpFeatureFlag[];
   resultCount: number;
   providerTaskId: string | null;
+  /** actual DataForSEO charge for this task, in USD; 0 if the field is absent. */
+  cost: number;
 };
 
 export type VolumeFetchInput = {

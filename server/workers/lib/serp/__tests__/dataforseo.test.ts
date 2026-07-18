@@ -75,6 +75,29 @@ describe("parseSerpPayload", () => {
     expect(result.providerTaskId).toBe("task-123");
   });
 
+  it("parses the real cost from the task response", () => {
+    const payload = {
+      tasks: [
+        {
+          id: "task-123",
+          tag: "run-abc:42",
+          cost: 0.006,
+          result: [{ items: [] }],
+        },
+      ],
+    };
+    const result = parseSerpPayload(payload);
+    expect(result.cost).toBe(0.006);
+  });
+
+  it("defaults cost to 0 when the field is absent", () => {
+    const payload = {
+      tasks: [{ id: "task-123", tag: "run-abc:42", result: [{ items: [] }] }],
+    };
+    const result = parseSerpPayload(payload);
+    expect(result.cost).toBe(0);
+  });
+
   it("ignores organic rows without rank or url and non-organic types", () => {
     const result = parseSerpPayload({
       tasks: [
