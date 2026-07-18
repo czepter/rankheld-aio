@@ -13,5 +13,14 @@ describe("serp i18n namespace", () => {
     expect(Object.keys(de.serp.detail).sort()).toEqual(
       Object.keys(en.serp.detail).sort(),
     );
+    expect(Object.keys(de.serp.trackDialog).sort()).toEqual(
+      Object.keys(en.serp.trackDialog).sort(),
+    );
+    expect(Object.keys(de.serp.device).sort()).toEqual(
+      Object.keys(en.serp.device).sort(),
+    );
+    expect(Object.keys(de.serp.rankings.columns).sort()).toEqual(
+      Object.keys(en.serp.rankings.columns).sort(),
+    );
   });
 });

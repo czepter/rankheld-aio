@@ -9,6 +9,7 @@ definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Rankings" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
 const { data, refresh } = useKeywordRankings(projectId);
@@ -25,16 +26,16 @@ const filtered = computed(() => {
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "SERP-Rankings" },
+  { label: t("serp.rankings.title") },
 ]);
 
 const summaryCards = computed(() => {
   const s = data.value.summary;
   return [
-    { key: "tracked", label: "Getrackte Keywords", value: formatInt(s.trackedCount) },
-    { key: "avg", label: "Ø Rang (exakt)", value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1) },
-    { key: "top3", label: "Top 3", value: formatInt(s.top3) },
-    { key: "top10", label: "Top 10", value: formatInt(s.top10) },
+    { key: "tracked", label: t("serp.rankings.kpiTracked"), value: formatInt(s.trackedCount) },
+    { key: "avg", label: t("serp.rankings.kpiAvgPosition"), value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1) },
+    { key: "top3", label: t("serp.rankings.kpiTop3"), value: formatInt(s.top3) },
+    { key: "top10", label: t("serp.rankings.kpiTop10"), value: formatInt(s.top10) },
   ];
 });
 
@@ -52,15 +53,15 @@ const distribution = computed(() => {
   return { good: top3, needsImprovement: top10, poor: rest };
 });
 
-const rankingColumns = [
-  { key: "keyword", label: "Keyword" },
-  { key: "position", label: "Rang", align: "right" as const },
-  { key: "change", label: "Δ", align: "right" as const },
-  { key: "volume", label: "Volumen", align: "right" as const },
-  { key: "features", label: "SERP-Features" },
-  { key: "device", label: "Gerät" },
-  { key: "status", label: "Status" },
-];
+const rankingColumns = computed(() => [
+  { key: "keyword", label: t("serp.rankings.columns.keyword") },
+  { key: "position", label: t("serp.rankings.columns.position"), align: "right" as const },
+  { key: "change", label: t("serp.rankings.columns.change"), align: "right" as const },
+  { key: "volume", label: t("serp.rankings.columns.volume"), align: "right" as const },
+  { key: "features", label: t("serp.rankings.columns.features") },
+  { key: "device", label: t("serp.rankings.columns.device") },
+  { key: "status", label: t("serp.rankings.columns.status") },
+]);
 
 function rowFor(k: TrackedKeywordDto) {
   return {
@@ -70,8 +71,8 @@ function rowFor(k: TrackedKeywordDto) {
     change: k.change,
     volume: k.searchVolume,
     features: k.features,
-    device: k.device === "mobile" ? "Mobil" : "Desktop",
-    status: k.pending ? "Messung läuft" : "Aktiv",
+    device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
+    status: k.pending ? t("serp.rankings.pendingStatus") : t("serp.rankings.activeStatus"),
   };
 }
 
@@ -85,7 +86,7 @@ function rowTo(row: DataRow) {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="SERP-Rankings" :crumbs="crumbs">
+    <AppPrototypePageHeader :title="$t('serp.rankings.title')" :crumbs="crumbs">
       <template #actions>
         <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
@@ -111,7 +112,7 @@ function rowTo(row: DataRow) {
       <AppPrototypeToolbar>
         <template #filters>
           <div class="relative">
-            <label for="ranking-search" class="sr-only">Keyword filtern</label>
+            <label for="ranking-search" class="sr-only">{{ $t("serp.rankings.searchPlaceholder") }}</label>
             <Icon
               name="lucide:search"
               class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -121,7 +122,7 @@ function rowTo(row: DataRow) {
               id="ranking-search"
               v-model="search"
               type="search"
-              placeholder="Keyword filtern"
+              :placeholder="$t('serp.rankings.searchPlaceholder')"
               class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
           </div>
@@ -133,7 +134,7 @@ function rowTo(row: DataRow) {
           :columns="rankingColumns"
           :rows="rankingRows"
           :row-to="rowTo"
-          empty-text="Noch keine getrackten Keywords. Lege im Tab „SERP-Tracking“ Keywords an, um den Rang täglich zu messen."
+          :empty-text="$t('serp.rankings.empty')"
         >
           <template #cell-change="{ row }">
             <AppRankDeltaCell :change="(row.change as number | null)" />

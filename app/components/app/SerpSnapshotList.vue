@@ -22,7 +22,7 @@ defineProps<{ snapshot: SerpSnapshot }>();
       <span
         v-if="item.domain === snapshot.ownDomain"
         class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-      >deine Domain</span>
+      >{{ $t("serp.detail.ownDomainTag") }}</span>
     </li>
   </ul>
 </template>
