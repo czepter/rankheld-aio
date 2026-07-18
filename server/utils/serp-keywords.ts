@@ -18,6 +18,7 @@ import {
 } from "~~/shared/utils/serp-keyword-normalize";
 import type {
   KeywordRankingDetail,
+  RankHistoryPoint,
   RankingsSummary,
   SerpFeatureFlag,
   SerpResultItem,
@@ -473,6 +474,113 @@ export async function listTrackedKeywordDtos(
       pending: !ranking?.current,
     };
   });
+}
+
+export function mergeRankAndClicksByDate(
+  rankDays: readonly { date: string; rank: number | null }[],
+  clicksByDate: ReadonlyMap<string, number>,
+): RankHistoryPoint[] {
+  return rankDays.map((day) => ({
+    date: day.date,
+    exactRank: day.rank,
+    gscClicks: clicksByDate.has(day.date) ? clicksByDate.get(day.date)! : null,
+  }));
+}
+
+/**
+ * Rank history for the chart: SERP is the backbone (every measured day gets a
+ * point), GSC clicks are left-joined by date and left `null` (never 0) on days
+ * GSC reported nothing — the chart must not interpolate across those gaps.
+ */
+export async function getTrackedKeywordHistory(
+  projectId: number,
+  domain: string,
+  trackedKeywordCuid: string,
+  days: number,
+): Promise<RankHistoryPoint[] | null> {
+  const [tracked] = await db
+    .select()
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.cuid, trackedKeywordCuid),
+      ),
+    )
+    .limit(1);
+  if (!tracked) return null;
+
+  const [unit] = await db
+    .select()
+    .from(serpKeywords)
+    .where(eq(serpKeywords.id, tracked.serpKeywordId))
+    .limit(1);
+  if (!unit) return null;
+
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - days);
+  const sinceIso = since.toISOString().slice(0, 10);
+
+  const rankingRows = await db
+    .select()
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, unit.id),
+        gte(serpRankings.date, sinceIso),
+      ),
+    )
+    .orderBy(serpRankings.date);
+
+  const rankDays = rankingRows.map((row) => ({
+    date: row.date,
+    rank: ownRankForDomain(toItems(row.items), domain),
+  }));
+
+  const [keywordQuery] = await db
+    .select()
+    .from(keywordQueries)
+    .where(
+      and(
+        eq(keywordQueries.projectId, projectId),
+        eq(keywordQueries.normalizedQuery, unit.normalizedKeyword),
+      ),
+    )
+    .limit(1);
+
+  const clicksByDate = new Map<string, number>();
+  if (keywordQuery) {
+    // Scope the GSC lookup to this project's own properties only. gscDailyQuery
+    // rows are keyed by projectGscPropertyId (not projectId), and matching by
+    // query text alone would leak clicks from other tenants' properties that
+    // happen to track the same query text.
+    const propertyRows = await db
+      .select({ id: projectGscProperties.id })
+      .from(projectGscProperties)
+      .where(eq(projectGscProperties.projectId, projectId));
+    const propertyIds = propertyRows.map((p) => p.id);
+
+    if (propertyIds.length > 0) {
+      const clickRows = await db
+        .select()
+        .from(gscDailyQuery)
+        .where(
+          and(
+            inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+            eq(gscDailyQuery.query, keywordQuery.query),
+            gte(gscDailyQuery.date, sinceIso),
+          ),
+        );
+      for (const row of clickRows) {
+        clicksByDate.set(
+          row.date,
+          (clicksByDate.get(row.date) ?? 0) + row.clicks,
+        );
+      }
+    }
+  }
+
+  return mergeRankAndClicksByDate(rankDays, clicksByDate);
 }
 
 export function summarizeRankings(
