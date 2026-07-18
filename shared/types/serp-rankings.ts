@@ -79,3 +79,47 @@ export type RankingsListResponse = {
   summary: RankingsSummary;
   keywords: TrackedKeywordDto[];
 };
+
+export type KeywordRankingDetail = {
+  id: string;
+  keyword: string;
+  device: SerpKeywordDevice;
+  locationCode: number;
+  languageCode: string;
+  targetPageUrl: string | null;
+  /** current exact rank, null if not in top-100 or not yet measured. */
+  position: number | null;
+  bestPosition: number | null;
+  worstPosition: number | null;
+  avgPosition: number | null;
+  change: number | null;
+  features: SerpFeatureFlag[];
+  searchVolume: number | null;
+  /** GSC average position for the matching normalized query, null if no GSC match. */
+  gscAvgPosition: number | null;
+  /** GSC clicks over the last 28 days, null if no GSC match. */
+  gscClicks: number | null;
+  gscClicksChangePercent: number | null;
+  lastMeasuredAt: string | null;
+  pending: boolean;
+};
+
+export type RankHistoryPoint = {
+  date: string;
+  /** null on days with no measurement (should not happen once tracking starts). */
+  exactRank: number | null;
+  /** null on days with no GSC data — never 0, so charts must not interpolate. */
+  gscClicks: number | null;
+};
+
+export type RankHistoryResponse = {
+  history: RankHistoryPoint[];
+};
+
+export type SerpSnapshot = {
+  measuredAt: string;
+  ownDomain: string;
+  ownRank: number | null;
+  items: SerpResultItem[];
+  features: SerpFeatureFlag[];
+};
