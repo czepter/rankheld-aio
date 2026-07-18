@@ -108,6 +108,13 @@ export const PERFORMANCE_CHART_METRICS = [
     color: "#ff7043",
     chartType: "bar",
   },
+  {
+    key: "exactRank",
+    label: "Exakter Rang",
+    chartLabel: "Rang",
+    color: "#0f9d8c",
+    chartType: "line",
+  },
 ] as const;
 
 export type PerformanceChartMetric =
@@ -129,6 +136,7 @@ export type PerformanceTrendPoint = {
   pagesTop10?: number;
   newKeywords?: number;
   newPages?: number;
+  exactRank?: number;
 };
 
 export type PerformanceChartAnnotation = {
@@ -160,6 +168,8 @@ export type PerformanceChartPointOptions = {
   top: number;
   bottom: number;
   inverted?: boolean;
+  minValue?: number;
+  maxValue?: number;
 };
 
 export type PerformanceChartPointCoordinate = {
@@ -676,8 +686,11 @@ function finiteValues(values: readonly (number | null)[]) {
 
 function chartValueDomain(
   values: readonly number[],
-  options: { inverted?: boolean } = {},
+  options: { inverted?: boolean; minValue?: number; maxValue?: number } = {},
 ) {
+  if (typeof options.minValue === "number" && typeof options.maxValue === "number") {
+    return { minValue: options.minValue, maxValue: options.maxValue };
+  }
   const baseline = options.inverted ? 1 : 0;
   return {
     minValue: Math.min(baseline, ...values),
@@ -746,6 +759,7 @@ export function getPerformanceTrendMetricValue(
   if (metric === "pagesTop10") return finiteOrNull(point.pagesTop10);
   if (metric === "newKeywords") return finiteOrNull(point.newKeywords);
   if (metric === "newPages") return finiteOrNull(point.newPages);
+  if (metric === "exactRank") return finiteOrNull(point.exactRank);
 
   return finiteOrNull(point.clicks);
 }
@@ -868,6 +882,8 @@ export function buildPerformanceChartPointCoordinates(
 
   const { minValue, maxValue } = chartValueDomain(availableValues, {
     inverted: options.inverted,
+    minValue: options.minValue,
+    maxValue: options.maxValue,
   });
   const range = maxValue - minValue;
   const isConstant = range === 0;
@@ -927,6 +943,8 @@ export function buildPerformanceChartTrendLine(
 
   const { minValue, maxValue } = chartValueDomain(finiteValues(source), {
     inverted: options.inverted,
+    minValue: options.minValue,
+    maxValue: options.maxValue,
   });
   const range = maxValue - minValue;
   const isConstant = range === 0;

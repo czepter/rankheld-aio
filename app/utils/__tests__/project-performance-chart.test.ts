@@ -880,4 +880,58 @@ describe("project performance chart trend line", () => {
       }),
     ).toBe("");
   });
+
+  it("fixes the exactRank domain at 1-100 regardless of data range", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    const options = {
+      width: 920,
+      padding: 54,
+      top: 42,
+      bottom: 230,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    };
+
+    // Two values (4 and 6) that would otherwise auto-scale to a tight 4-6 domain.
+    const tight = chartUtils.buildPerformanceChartPointCoordinates(
+      [4, 6],
+      options,
+    );
+    // With a fixed 1-100 domain, rank 4 and rank 6 must sit close to the top
+    // (low pixel y, since inverted+top-is-best), not spread across the chart.
+    const plotHeight = options.bottom - options.top;
+    expect(tight[0]!.y).toBeLessThan(options.top + plotHeight * 0.1);
+    expect(tight[1]!.y).toBeLessThan(options.top + plotHeight * 0.1);
+
+    // Without the fixed domain, the same two values auto-scale and spread out.
+    const auto = chartUtils.buildPerformanceChartPointCoordinates([4, 6], {
+      ...options,
+      minValue: undefined,
+      maxValue: undefined,
+    });
+    expect(auto[1]!.y - auto[0]!.y).not.toBeCloseTo(tight[1]!.y - tight[0]!.y, 1);
+  });
+
+  it("exposes exactRank as a chart metric with a getter", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    expect(
+      chartUtils.PERFORMANCE_CHART_METRICS.some((m: { key: string }) => m.key === "exactRank"),
+    ).toBe(true);
+
+    expect(
+      chartUtils.getPerformanceTrendMetricValue(
+        { date: "2026-07-01", clicks: 0, exactRank: 7 },
+        "exactRank",
+      ),
+    ).toBe(7);
+  });
 });
