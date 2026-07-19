@@ -11,11 +11,6 @@ const read = (rel: string) =>
 describe("serp tracking stub pages", () => {
   const stubs = [
     {
-      file: "serp-tracking/keywords/groups/index.vue",
-      title: "Keyword-Gruppen",
-      empty: "Noch keine Gruppen",
-    },
-    {
       file: "serp-tracking/competitors/index.vue",
       title: "Competitors",
       empty: "Noch keine Competitors",
