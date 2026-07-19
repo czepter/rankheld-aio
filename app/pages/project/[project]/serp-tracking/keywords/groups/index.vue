@@ -5,6 +5,33 @@ const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 
+type TrackedKeywordGroupDto = {
+  id: string;
+  name: string;
+  keywordCount: number;
+  avgPosition: number | null;
+};
+
+const { data, refresh } = await useAsyncData(
+  `tracked-keyword-groups:${projectId}`,
+  () =>
+    $fetch<{ groups: TrackedKeywordGroupDto[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+    ),
+  { default: () => ({ groups: [] }) },
+);
+
+const showForm = ref(false);
+
+async function onSubmit(payload: { name: string; rules: unknown[] }) {
+  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`, {
+    method: "POST",
+    body: payload,
+  });
+  showForm.value = false;
+  await refresh();
+}
+
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
   { label: "Keyword-Gruppen" },
@@ -13,12 +40,31 @@ const crumbs = computed(() => [
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Keyword-Gruppen" :crumbs="crumbs" />
-    <section class="prototype-content">
-      <div class="prototype-card">
+    <AppPrototypePageHeader title="Keyword-Gruppen" :crumbs="crumbs">
+      <template #actions>
+        <Button @click="showForm = true">+ Neue Gruppe</Button>
+      </template>
+    </AppPrototypePageHeader>
+    <section class="prototype-content space-y-4">
+      <TrackedKeywordGroupForm v-if="showForm" @submit="onSubmit" @cancel="showForm = false" />
+
+      <div v-if="data.groups.length > 0" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <NuxtLink
+          v-for="group in data.groups"
+          :key="group.id"
+          :to="localePath(`/project/${projectId}/serp-tracking/keywords/groups/${group.id}`)"
+          class="prototype-card block p-4 hover:border-primary"
+        >
+          <h3 class="text-sm font-semibold">{{ group.name }}</h3>
+          <p class="mt-2 text-xs text-muted-foreground">{{ group.keywordCount }} Keyword(s)</p>
+          <p class="text-xs text-muted-foreground">
+            Ø Position: {{ group.avgPosition === null ? "—" : group.avgPosition }}
+          </p>
+        </NuxtLink>
+      </div>
+      <div v-else class="prototype-card">
         <p class="px-4 py-6 text-sm text-muted-foreground">
-          Noch keine Gruppen. Keyword-Gruppen für getrackte Keywords folgen in
-          Kürze.
+          Noch keine Gruppen. Erstelle oben eine neue Gruppe.
         </p>
       </div>
     </section>
