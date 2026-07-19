@@ -64,13 +64,15 @@ Existing pages move into two folder prefixes: `search-console/` and `serp-tracki
 | `sitemaps.vue` | `search-console/sitemaps.vue` |
 | `sitemaps/[sitemapCuid].vue` | `search-console/sitemaps/[sitemapCuid].vue` |
 | `cwv.vue` | `search-console/cwv.vue` |
+| `keywords/[query].vue` | `search-console/keywords/[query].vue` |
+
+> **Correction (found during planning):** `keywords/[query].vue` is the **GSC query detail page** (breadcrumbs to Suchanfragen, linked via `shared/utils/project-keyword-query-paths.ts` from queries/groups/pages/index) — NOT a SERP page. It moves to `search-console/`, not `serp-tracking/`. The new SERP tracked-keywords index at `serp-tracking/keywords` is unrelated; SERP keyword detail is the existing `rankings/[keyword].vue`.
 
 ### → `serp-tracking/`
 | From | To |
 |---|---|
 | `rankings/index.vue` | `serp-tracking/rankings/index.vue` |
 | `rankings/[keyword].vue` | `serp-tracking/rankings/[keyword].vue` |
-| `keywords/[query].vue` | `serp-tracking/keywords/[query].vue` |
 | `settings/serp-tracking.vue` | `serp-tracking/settings.vue` |
 
 ### Stay at root (unchanged)
@@ -90,6 +92,7 @@ All internal references to moved routes must be updated. Known touch points (fro
 
 - **`app/components/app/AppSidebar.vue`** — full rewrite of `projectNavGroups` (4 sections) + bottom nav (add Projekt-Einstellungen).
 - **`app/utils/project-page-paths.ts`** — `projectPagePath` prefix `pages/` → `search-console/pages/`.
+- **`shared/utils/project-keyword-query-paths.ts`** — `projectKeywordQueryPath` prefix `keywords/` → `search-console/keywords/`.
 - **`app/composables/useKeywordRankings.ts`** — rankings/keywords deep links.
 - **`app/components/app/AppTopbar.vue`**, **`PropertyCard.vue`**, **`app/pages/dashboard.vue`**, **`app/composables/useProjectData.ts`** — any deep links into moved subpages.
 - **Server**: `server/api/gsc/oauth-callback.get.ts` (post-auth redirect target), `server/workers/lib/cron-scheduler.ts`, `server/workers/lib/gsc-auth-expired-notification.ts` (notification deep links).
