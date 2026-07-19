@@ -45,4 +45,9 @@ describe("keywords management page", () => {
   it("uses i18n for all page copy, not hardcoded German", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });
+
+  it("fetches available groups and offers a group-assignment column", () => {
+    expect(source).toContain("/tracked-keyword-groups");
+    expect(source).toContain("columns.group");
+  });
 });
