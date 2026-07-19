@@ -416,7 +416,7 @@ export async function updateTrackedKeyword(
   projectId: number,
   trackedKeywordCuid: string,
   patch: { active?: boolean; targetPageId?: string | null; groupId?: string | null },
-): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" }> {
+): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" | "group_not_found" }> {
   const [tracked] = await db
     .select({ id: trackedKeywords.id })
     .from(trackedKeywords)
@@ -470,7 +470,7 @@ export async function updateTrackedKeyword(
           ),
         )
         .limit(1);
-      if (!group) return { ok: false, reason: "target_page_not_found" };
+      if (!group) return { ok: false, reason: "group_not_found" };
       update.groupId = group.id;
     }
   }
