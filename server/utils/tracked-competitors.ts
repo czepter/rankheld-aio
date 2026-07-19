@@ -127,8 +127,8 @@ export async function suggestCompetitorDomains(
   ]);
   const excluded = new Set<string>([
     ownDomain,
-    ...existing.map((e) => e.domain),
-    ...declined.map((d) => d.domain),
+    ...existing.map((e) => normalizeDomain(e.domain)),
+    ...declined.map((d) => normalizeDomain(d.domain)),
     ...AGGREGATOR_DOMAIN_BLOCKLIST,
   ]);
 
