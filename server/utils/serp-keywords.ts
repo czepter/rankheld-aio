@@ -5,6 +5,7 @@ import {
   gscDailyQuery,
   keywordQueries,
   keywordSearchVolume,
+  pages,
   projectGscProperties,
   serpKeywords,
   serpRankings,
@@ -407,6 +408,59 @@ export async function getTrackedKeywordDetail(
     lastMeasuredAt: latest ? latest.fetchedAt.toISOString() : null,
     pending: !latest,
   };
+}
+
+export async function updateTrackedKeyword(
+  projectId: number,
+  trackedKeywordCuid: string,
+  patch: { active?: boolean; targetPageId?: string | null },
+): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" }> {
+  const [tracked] = await db
+    .select({ id: trackedKeywords.id })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.cuid, trackedKeywordCuid),
+      ),
+    )
+    .limit(1);
+  if (!tracked) return { ok: false, reason: "not_found" };
+
+  const update: Partial<{
+    active: boolean;
+    targetPageId: number | null;
+    targetPageUrl: string | null;
+  }> = {};
+
+  if (patch.active !== undefined) {
+    update.active = patch.active;
+  }
+
+  if (patch.targetPageId !== undefined) {
+    if (patch.targetPageId === null) {
+      update.targetPageId = null;
+      update.targetPageUrl = null;
+    } else {
+      const [page] = await db
+        .select({ id: pages.id, url: pages.url })
+        .from(pages)
+        .where(and(eq(pages.cuid, patch.targetPageId), eq(pages.projectId, projectId)))
+        .limit(1);
+      if (!page) return { ok: false, reason: "target_page_not_found" };
+      update.targetPageId = page.id;
+      update.targetPageUrl = page.url;
+    }
+  }
+
+  if (Object.keys(update).length > 0) {
+    await db
+      .update(trackedKeywords)
+      .set(update)
+      .where(eq(trackedKeywords.id, tracked.id));
+  }
+
+  return { ok: true };
 }
 
 /**
