@@ -223,13 +223,13 @@ const crumbs = computed(() => [
   },
   {
     label: "Suchanfragen",
-    to: localePath(`/project/${projectId}/queries?${filterQueryString.value}`),
+    to: localePath(`/project/${projectId}/search-console/queries?${filterQueryString.value}`),
   },
   { label: queryText.value },
 ]);
 
 const backPath = computed(() =>
-  localePath(`/project/${projectId}/queries?${filterQueryString.value}`),
+  localePath(`/project/${projectId}/search-console/queries?${filterQueryString.value}`),
 );
 
 const rankedPages = computed(() => queryDetail.value.pages);

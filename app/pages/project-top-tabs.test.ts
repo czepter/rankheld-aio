@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 
 const projectPages = [
   "app/pages/project/[project]/index.vue",
-  "app/pages/project/[project]/queries.vue",
-  "app/pages/project/[project]/groups/index.vue",
-  "app/pages/project/[project]/pages/index.vue",
-  "app/pages/project/[project]/pages/groups/index.vue",
-  "app/pages/project/[project]/cwv.vue",
+  "app/pages/project/[project]/search-console/queries.vue",
+  "app/pages/project/[project]/search-console/groups/index.vue",
+  "app/pages/project/[project]/search-console/pages/index.vue",
+  "app/pages/project/[project]/search-console/pages/groups/index.vue",
+  "app/pages/project/[project]/search-console/cwv.vue",
   "app/pages/project/[project]/settings/syncs.vue",
 ];
 
