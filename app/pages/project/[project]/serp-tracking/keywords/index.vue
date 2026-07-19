@@ -35,6 +35,27 @@ const { data: pageOptions } = await useAsyncData(
   { default: () => ({ pages: [] }) },
 );
 
+const { events: projectEvents } = useProjectEvents(projectId);
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+  () => projectEvents.value.at(-1)?.timestamp,
+  (timestamp) => {
+    if (!timestamp) return;
+    const latest = projectEvents.value.at(-1);
+    if (latest?.type !== "serp-measurement-complete") return;
+
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refresh();
+    }, 1000);
+  },
+);
+
+onBeforeUnmount(() => {
+  if (refreshTimer) clearTimeout(refreshTimer);
+});
+
 const search = ref("");
 
 const crumbs = computed(() => [
