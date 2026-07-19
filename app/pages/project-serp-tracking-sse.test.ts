@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/settings/serp-tracking.vue";
+const pagePath = "app/pages/project/[project]/serp-tracking/settings.vue";
 
 describe("SERP tracking settings SSE wiring", () => {
   it("subscribes to project events and refreshes on serp-measurement-complete", () => {

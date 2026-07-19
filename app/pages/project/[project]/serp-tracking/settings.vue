@@ -97,7 +97,7 @@ const submit = async () => {
 };
 
 const rankingsPath = computed(() =>
-  localePath(`/project/${projectId}/rankings`),
+  localePath(`/project/${projectId}/serp-tracking/rankings`),
 );
 </script>
 

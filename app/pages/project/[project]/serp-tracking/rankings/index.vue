@@ -79,7 +79,7 @@ function rowFor(k: TrackedKeywordDto) {
 const rankingRows = computed(() => filtered.value.map(rowFor));
 
 function rowTo(row: DataRow) {
-  return localePath(`/project/${projectId}/rankings/${row.id as string}`);
+  return localePath(`/project/${projectId}/serp-tracking/rankings/${row.id as string}`);
 }
 
 </script>

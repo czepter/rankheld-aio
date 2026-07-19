@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/rankings/[keyword].vue";
+const pagePath = "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
 
 describe("SERP keyword detail page", () => {
   it("feeds the trend chart only the exactRank metric on a fixed inverted axis", () => {

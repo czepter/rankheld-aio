@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/rankings/index.vue";
+const pagePath = "app/pages/project/[project]/serp-tracking/rankings/index.vue";
 
 describe("SERP rankings list upgrade", () => {
   it("makes rows clickable to the keyword detail route", () => {

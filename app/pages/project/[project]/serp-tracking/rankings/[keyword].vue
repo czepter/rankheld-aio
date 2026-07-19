@@ -19,7 +19,7 @@ const { detail, history, snapshot } = useKeywordRankingDetail(
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.rankings.title"), to: localePath(`/project/${projectId}/rankings`) },
+  { label: t("serp.rankings.title"), to: localePath(`/project/${projectId}/serp-tracking/rankings`) },
   { label: detail.value?.keyword ?? keywordId },
 ]);
 
