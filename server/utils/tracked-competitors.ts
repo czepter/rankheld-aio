@@ -31,7 +31,7 @@ function toItems(value: unknown): SerpItem[] {
   return Array.isArray(value) ? (value as SerpItem[]) : [];
 }
 
-async function latestSerpItemsByKeyword(
+export async function latestSerpItemsByKeyword(
   projectId: number,
 ): Promise<Map<string, { keyword: string; cuid: string; items: SerpItem[] }>> {
   const tracked = await db
@@ -75,11 +75,10 @@ async function latestSerpItemsByKeyword(
   return result;
 }
 
-export async function resolveCompetitorRanking(
-  projectId: number,
+export function resolveCompetitorRanking(
+  byKeyword: ReadonlyMap<string, { keyword: string; cuid: string; items: SerpItem[] }>,
   normalizedDomain: string,
-): Promise<CompetitorKeywordRank[]> {
-  const byKeyword = await latestSerpItemsByKeyword(projectId);
+): CompetitorKeywordRank[] {
   const results: CompetitorKeywordRank[] = [];
   for (const { keyword, cuid, items } of byKeyword.values()) {
     const match = items.find((item) => normalizeDomain(item.domain) === normalizedDomain);
