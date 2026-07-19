@@ -17,7 +17,7 @@ export type CompetitorKeywordRank = {
   rank: number | null;
 };
 
-function normalizeDomain(input: string): string {
+export function normalizeDomain(input: string): string {
   return projectDomain(input).replace(/^www\./, "");
 }
 
