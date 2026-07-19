@@ -26,4 +26,9 @@ describe("tracked keyword group detail page", () => {
   it("offers un-pinning a manually assigned keyword", () => {
     expect(source).toContain("groupId: null");
   });
+
+  it("only shows the remove action for manually-pinned keywords, not rule-matched ones", () => {
+    expect(source).toContain("k.groupIsManual");
+    expect(source).toContain('v-if="k.groupIsManual"');
+  });
 });

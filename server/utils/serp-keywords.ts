@@ -27,6 +27,10 @@ import type {
   SerpSnapshot,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import {
+  loadTrackedKeywordGroupsWithRules,
+  resolveTrackedKeywordGroup,
+} from "./tracked-keyword-group-resolve";
 
 // German-first defaults (product default locale). location_code 2276 = Germany.
 export const DEFAULT_SERP_LOCATION_CODE = 2276;
@@ -494,11 +498,15 @@ export async function listTrackedKeywordDtos(
   projectId: number,
   domain: string,
 ): Promise<TrackedKeywordDto[]> {
-  const tracked: TrackedRow[] = await db
-    .select()
-    .from(trackedKeywords)
-    .where(eq(trackedKeywords.projectId, projectId))
-    .orderBy(desc(trackedKeywords.createdAt));
+  const [tracked, groups]: [TrackedRow[], Awaited<ReturnType<typeof loadTrackedKeywordGroupsWithRules>>] =
+    await Promise.all([
+      db
+        .select()
+        .from(trackedKeywords)
+        .where(eq(trackedKeywords.projectId, projectId))
+        .orderBy(desc(trackedKeywords.createdAt)),
+      loadTrackedKeywordGroupsWithRules(projectId),
+    ]);
 
   if (tracked.length === 0) return [];
 
@@ -571,6 +579,11 @@ export async function listTrackedKeywordDtos(
           `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
         )
       : undefined;
+    const resolvedGroup = resolveTrackedKeywordGroup(
+      row.normalizedKeyword,
+      row.groupId,
+      groups,
+    );
 
     return {
       id: row.cuid,
@@ -591,6 +604,13 @@ export async function listTrackedKeywordDtos(
         ? ranking.current.fetchedAt.toISOString()
         : null,
       pending: !ranking?.current,
+      groupId: resolvedGroup?.cuid ?? null,
+      groupName: resolvedGroup?.name ?? null,
+      // Manual pin takes priority in resolveTrackedKeywordGroup, so a non-null
+      // resolvedGroup while row.groupId is set is always the pinned group (not
+      // a rule match) — unless the pinned group itself was deleted, in which
+      // case resolvedGroup is null and this correctly reports "not manual".
+      groupIsManual: row.groupId !== null && resolvedGroup !== null,
     };
   });
 }

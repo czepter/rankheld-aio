@@ -45,9 +45,15 @@ const crumbs = computed(() => [
             <span class="font-medium">{{ k.keyword }}</span>
             <span class="flex items-center gap-3 text-xs text-muted-foreground">
               <AppRankDeltaCell :change="k.change" />
-              <Button variant="outline" size="sm" @click="removeFromGroup(k)">
+              <Button
+                v-if="k.groupIsManual"
+                variant="outline"
+                size="sm"
+                @click="removeFromGroup(k)"
+              >
                 Aus Gruppe entfernen
               </Button>
+              <span v-else class="italic">Regelbasiert</span>
             </span>
           </li>
         </ul>

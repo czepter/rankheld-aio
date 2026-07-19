@@ -50,4 +50,12 @@ describe("keywords management page", () => {
     expect(source).toContain("/tracked-keyword-groups");
     expect(source).toContain("columns.group");
   });
+
+  it("binds the group dropdown's value to the keyword's resolved group so it reflects state after refresh", () => {
+    expect(source).toContain(':value="keywordById(row.id as string)?.groupId ?? \'\'"');
+  });
+
+  it("distinguishes rule-matched groups from manual pins in the dropdown", () => {
+    expect(source).toContain("groupIsManual");
+  });
 });
