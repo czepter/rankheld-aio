@@ -395,6 +395,7 @@ export async function getTrackedKeywordDetail(
     locationCode: unit.locationCode,
     languageCode: unit.languageCode,
     targetPageUrl: tracked.targetPageUrl ?? null,
+    active: tracked.active,
     position: agg.current,
     bestPosition: agg.bestPosition,
     worstPosition: agg.worstPosition,

@@ -14,6 +14,7 @@ describe("serp-rankings detail DTOs", () => {
       locationCode: 2276,
       languageCode: "de",
       targetPageUrl: null,
+      active: true,
       position: 4,
       bestPosition: 3,
       worstPosition: 9,
