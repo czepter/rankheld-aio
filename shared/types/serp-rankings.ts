@@ -87,6 +87,7 @@ export type KeywordRankingDetail = {
   locationCode: number;
   languageCode: string;
   targetPageUrl: string | null;
+  active: boolean;
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
   bestPosition: number | null;
