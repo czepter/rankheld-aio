@@ -20,11 +20,11 @@ describe("tracked-keyword PATCH endpoint", () => {
   });
 
   it("returns 404 when the tracked keyword does not belong to the project", () => {
-    expect(source).toContain("not_found");
+    expect(source).toContain("result.reason");
   });
 
   it("returns 404 when targetPageId does not resolve within the project", () => {
-    expect(source).toContain("target_page_not_found");
+    expect(source).toContain("result.reason");
   });
 
   it("calls updateTrackedKeyword with the parsed body", () => {

@@ -40,10 +40,7 @@ export default defineEventHandler(async (event) => {
   });
 
   if (!result.ok) {
-    if (result.reason === "target_page_not_found") {
-      throw createError({ statusCode: 404, statusMessage: "target_page_not_found" });
-    }
-    throw createError({ statusCode: 404, statusMessage: "not_found" });
+    throw createError({ statusCode: 404, statusMessage: result.reason });
   }
 
   const detail = await getTrackedKeywordDetail(
