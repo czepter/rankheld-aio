@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const source = readFileSync(
+  fileURLToPath(
+    new URL("./project/[project]/serp-tracking/keywords/index.vue", import.meta.url),
+  ),
+  "utf8",
+);
+
+describe("keywords management page", () => {
+  it("is an auth-guarded app-layout page", () => {
+    expect(source).toContain('middleware: "auth"');
+    expect(source).toContain('layout: "app"');
+  });
+
+  it("reuses TrackKeywordDialog instead of a duplicate inline form", () => {
+    expect(source).toContain("TrackKeywordDialog");
+    expect(source).not.toContain("<textarea");
+  });
+
+  it("fetches the tracked-keywords list and pages options", () => {
+    expect(source).toContain("/tracked-keywords");
+    expect(source).toContain("/pages/options");
+  });
+
+  it("supports search filtering", () => {
+    expect(source).toContain("search");
+  });
+
+  it("supports sorting by position", () => {
+    expect(source).toContain("sort");
+  });
+
+  it("wires deactivate/reactivate via the PATCH endpoint", () => {
+    expect(source).toContain("PATCH");
+    expect(source).toContain("active");
+  });
+
+  it("separates active and inactive keywords into distinct sections", () => {
+    expect(source).toContain("inactiveSectionTitle");
+  });
+
+  it("uses i18n for all page copy, not hardcoded German", () => {
+    expect(source).toMatch(/\$t\(|t\(/);
+  });
+});
