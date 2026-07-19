@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { summarizeCompetitor, suggestCompetitorDomains } from "../tracked-competitors";
+import { resolveCompetitorRanking, summarizeCompetitor, suggestCompetitorDomains } from "../tracked-competitors";
 
 const mocks = vi.hoisted(() => ({
   dbResults: {
@@ -113,6 +113,64 @@ describe("summarizeCompetitor", () => {
     expect(result.avgPosition).toBeNull();
     expect(result.visibilityPct).toBe(0);
     expect(result.overlapCount).toBe(0);
+  });
+});
+
+describe("resolveCompetitorRanking", () => {
+  it("is synchronous and reuses a pre-built byKeyword map without hitting the db", () => {
+    const byKeyword = new Map([
+      [
+        "kw1",
+        {
+          keyword: "best tools",
+          cuid: "kw1",
+          items: [
+            { rank: 2, url: "https://example.com/page", domain: "example.com", title: "Example" },
+            { rank: 5, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          ],
+        },
+      ],
+      [
+        "kw2",
+        {
+          keyword: "top software",
+          cuid: "kw2",
+          items: [{ rank: 1, url: "https://other.com/page", domain: "other.com", title: "Other" }],
+        },
+      ],
+    ]);
+
+    // No `await` here: the whole point is that resolveCompetitorRanking no
+    // longer performs its own db fetch, so it can run synchronously over a
+    // map computed once per request (see index.get.ts).
+    const result = resolveCompetitorRanking(byKeyword, "example.com");
+
+    expect(result).toEqual([
+      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2 },
+      { trackedKeywordCuid: "kw2", keyword: "top software", rank: null },
+    ]);
+  });
+
+  it("reuses the same map across multiple competitors without recomputation", () => {
+    const byKeyword = new Map([
+      [
+        "kw1",
+        {
+          keyword: "best tools",
+          cuid: "kw1",
+          items: [
+            { rank: 1, url: "https://a.com/page", domain: "a.com", title: "A" },
+            { rank: 2, url: "https://b.com/page", domain: "b.com", title: "B" },
+          ],
+        },
+      ],
+    ]);
+
+    const resultA = resolveCompetitorRanking(byKeyword, "a.com");
+    const resultB = resolveCompetitorRanking(byKeyword, "b.com");
+
+    expect(resultA).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1 }]);
+    expect(resultB).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2 }]);
   });
 });
 

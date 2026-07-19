@@ -13,6 +13,26 @@ describe("competitors endpoints", () => {
     expect(src).toContain("summarizeCompetitor");
   });
 
+  it("GET / fetches SERP snapshot data once per request, not once per competitor", () => {
+    const src = read("../[cuid]/competitors/index.get.ts");
+
+    // `latestSerpItemsByKeyword` must be called exactly once, outside the
+    // per-competitor mapping, so N tracked competitors don't trigger N
+    // identical unbounded hypertable scans (see server/utils/tracked-competitors.ts).
+    const callCount = (src.match(/latestSerpItemsByKeyword\(/g) ?? []).length;
+    expect(callCount).toBe(1);
+
+    const fetchIndex = src.indexOf("latestSerpItemsByKeyword(");
+    const mapIndex = src.indexOf("rows.map(");
+    expect(fetchIndex).toBeGreaterThan(-1);
+    expect(mapIndex).toBeGreaterThan(-1);
+    expect(fetchIndex).toBeLessThan(mapIndex);
+
+    // resolveCompetitorRanking now takes the pre-built map, not the projectId,
+    // and no longer needs to be awaited per-competitor.
+    expect(src).toContain("resolveCompetitorRanking(byKeyword, row.domain)");
+  });
+
   it("POST / normalizes and inserts a domain", () => {
     const src = read("../[cuid]/competitors/index.post.ts");
     expect(src).toContain("resolveOwnedProject");

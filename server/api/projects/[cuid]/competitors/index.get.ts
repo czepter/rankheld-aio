@@ -3,7 +3,11 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import { trackedCompetitors } from "#server/db/schema.postgres";
 import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { resolveCompetitorRanking, summarizeCompetitor } from "#server/utils/tracked-competitors";
+import {
+  latestSerpItemsByKeyword,
+  resolveCompetitorRanking,
+  summarizeCompetitor,
+} from "#server/utils/tracked-competitors";
 
 export default defineEventHandler(async (event) => {
   const { project } = await resolveOwnedProject(event);
@@ -13,13 +17,13 @@ export default defineEventHandler(async (event) => {
     .from(trackedCompetitors)
     .where(eq(trackedCompetitors.projectId, project.id));
 
-  const competitors = await Promise.all(
-    rows.map(async (row) => {
-      const rankings = await resolveCompetitorRanking(project.id, row.domain);
-      const summary = summarizeCompetitor(rankings);
-      return { id: row.cuid, domain: row.domain, label: row.label, ...summary };
-    }),
-  );
+  const byKeyword = await latestSerpItemsByKeyword(project.id);
+
+  const competitors = rows.map((row) => {
+    const rankings = resolveCompetitorRanking(byKeyword, row.domain);
+    const summary = summarizeCompetitor(rankings);
+    return { id: row.cuid, domain: row.domain, label: row.label, ...summary };
+  });
 
   return { competitors };
 });
