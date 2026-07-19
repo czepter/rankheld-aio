@@ -35,7 +35,7 @@ export async function loadTrackedKeywordGroupsWithRules(
     })
     .from(trackedKeywordGroups)
     .where(eq(trackedKeywordGroups.projectId, projectId))
-    .orderBy(trackedKeywordGroups.createdAt);
+    .orderBy(trackedKeywordGroups.createdAt, trackedKeywordGroups.id);
 
   if (groups.length === 0) return [];
 
