@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const source = readFileSync(
-  fileURLToPath(
-    new URL("../[cuid]/tracked-keywords/[id].patch.ts", import.meta.url),
-  ),
-  "utf8",
-);
+function read(rel: string) {
+  return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+}
+
+const source = read("../[cuid]/tracked-keywords/[id].patch.ts");
+const utilSource = read("../../../utils/serp-keywords.ts");
 
 describe("tracked-keyword PATCH endpoint", () => {
   it("requires an authenticated session", () => {
@@ -19,15 +19,17 @@ describe("tracked-keyword PATCH endpoint", () => {
     expect(source).toContain("eq(projects.userId, session.user.id)");
   });
 
-  it("returns 404 when the tracked keyword does not belong to the project", () => {
-    expect(source).toContain("result.reason");
-  });
-
-  it("returns 404 when targetPageId does not resolve within the project", () => {
-    expect(source).toContain("result.reason");
+  it("forwards the update result's failure reason as the 404 statusMessage", () => {
+    expect(source).toContain("statusMessage: result.reason");
   });
 
   it("calls updateTrackedKeyword with the parsed body", () => {
     expect(source).toContain("updateTrackedKeyword(");
+  });
+
+  it("updateTrackedKeyword emits distinct reason strings for each failure case", () => {
+    expect(utilSource).toContain('"not_found"');
+    expect(utilSource).toContain('"target_page_not_found"');
+    expect(utilSource).toContain('"group_not_found"');
   });
 });
