@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
+
 definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Gruppen" });
 
 const route = useRoute();
@@ -22,14 +24,24 @@ const { data, refresh } = await useAsyncData(
 );
 
 const showForm = ref(false);
+const submitting = ref(false);
+const errorMessage = ref<string | null>(null);
 
-async function onSubmit(payload: { name: string; rules: unknown[] }) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`, {
-    method: "POST",
-    body: payload,
-  });
-  showForm.value = false;
-  await refresh();
+async function onSubmit(payload: { name: string; rules: KeywordGroupRuleInput[] }) {
+  submitting.value = true;
+  errorMessage.value = null;
+  try {
+    await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`, {
+      method: "POST",
+      body: payload,
+    });
+    showForm.value = false;
+    await refresh();
+  } catch (error) {
+    errorMessage.value = "Erstellen fehlgeschlagen.";
+  } finally {
+    submitting.value = false;
+  }
 }
 
 const crumbs = computed(() => [
@@ -46,7 +58,13 @@ const crumbs = computed(() => [
       </template>
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
-      <TrackedKeywordGroupForm v-if="showForm" @submit="onSubmit" @cancel="showForm = false" />
+      <TrackedKeywordGroupForm
+        v-if="showForm"
+        :submitting="submitting"
+        :error-message="errorMessage"
+        @submit="onSubmit"
+        @cancel="showForm = false"
+      />
 
       <div v-if="data.groups.length > 0" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <NuxtLink
