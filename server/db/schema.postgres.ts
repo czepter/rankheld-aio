@@ -1282,6 +1282,45 @@ export const trackedKeywordGroupRules = pgTable(
   }),
 );
 
+export const trackedCompetitors = pgTable(
+  "tracked_competitors",
+  {
+    ...idColumns("tracked_competitors"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    label: text("label"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDomainUnique: uniqueIndex(
+      "tracked_competitors_project_domain_unique",
+    ).on(table.projectId, table.domain),
+    projectIdx: index("tracked_competitors_project_idx").on(table.projectId),
+  }),
+);
+
+export const trackedCompetitorDeclines = pgTable(
+  "tracked_competitor_declines",
+  {
+    ...idColumns("tracked_competitor_declines"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDomainUnique: uniqueIndex(
+      "tracked_competitor_declines_project_domain_unique",
+    ).on(table.projectId, table.domain),
+    projectIdx: index("tracked_competitor_declines_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
 // T1 raw hypertable — the measured SERP for a technical unit on a given day.
 // Keyed on serp_keyword_id (not project): the top-100 is identical for everyone.
 export const serpRankings = pgTable(

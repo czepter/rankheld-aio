@@ -1,0 +1,16 @@
+export const AGGREGATOR_DOMAIN_BLOCKLIST = [
+  "facebook.com",
+  "instagram.com",
+  "linkedin.com",
+  "youtube.com",
+  "wikipedia.org",
+  "yelp.com",
+  "bark.com",
+  "amazon.com",
+  "amazon.de",
+  "tripadvisor.com",
+  "tripadvisor.de",
+  "x.com",
+  "twitter.com",
+  "pinterest.com",
+] as const;

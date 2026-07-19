@@ -183,6 +183,13 @@
       "when": 1783800000000,
       "tag": "0025_tracked_keyword_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1784400000000,
+      "tag": "0026_tracked_competitors",
+      "breakpoints": true
     }
   ]
 }
