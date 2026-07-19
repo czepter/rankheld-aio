@@ -1222,6 +1222,9 @@ export const trackedKeywords = pgTable(
       onDelete: "set null",
     }),
     targetPageUrl: text("target_page_url"),
+    groupId: integer("group_id").references(() => trackedKeywordGroups.id, {
+      onDelete: "set null",
+    }),
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
@@ -1233,6 +1236,48 @@ export const trackedKeywords = pgTable(
     projectIdx: index("tracked_keywords_project_idx").on(table.projectId),
     serpKeywordIdx: index("tracked_keywords_serp_keyword_idx").on(
       table.serpKeywordId,
+    ),
+  }),
+);
+
+export const trackedKeywordGroups = pgTable(
+  "tracked_keyword_groups",
+  {
+    ...idColumns("tracked_keyword_groups"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex(
+      "tracked_keyword_groups_project_name_unique",
+    ).on(table.projectId, table.name),
+    projectIdx: index("tracked_keyword_groups_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+export const trackedKeywordGroupRules = pgTable(
+  "tracked_keyword_group_rules",
+  {
+    ...idColumns("tracked_keyword_group_rules"),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => trackedKeywordGroups.id, { onDelete: "cascade" }),
+    mode: text("mode").notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    groupModeTermUnique: uniqueIndex(
+      "tracked_keyword_group_rules_group_mode_term_unique",
+    ).on(table.groupId, table.mode, table.normalizedTerm),
+    groupIdx: index("tracked_keyword_group_rules_group_idx").on(
+      table.groupId,
     ),
   }),
 );
