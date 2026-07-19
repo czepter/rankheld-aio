@@ -424,6 +424,7 @@ export default {
         targetPage: "Ziel-Seite",
         status: "Status",
         actions: "Aktion",
+        group: "Gruppe",
       },
       searchPlaceholder: "Keyword filtern",
       targetPagePlaceholder: "Keine Ziel-Seite",

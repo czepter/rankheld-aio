@@ -35,6 +35,16 @@ const { data: pageOptions } = await useAsyncData(
   { default: () => ({ pages: [] }) },
 );
 
+const { data: groupsData, refresh: refreshGroups } = await useAsyncData(
+  `tracked-keyword-groups-options:${projectId}`,
+  () =>
+    $fetch<{ groups: { id: string; name: string }[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+      fetchOptions,
+    ),
+  { default: () => ({ groups: [] }) },
+);
+
 const { events: projectEvents } = useProjectEvents(projectId);
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -92,6 +102,7 @@ const keywordColumns = computed(() => [
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
   { key: "targetPage", label: t("serp.keywordsPage.columns.targetPage") },
+  { key: "group", label: t("serp.keywordsPage.columns.group") },
   { key: "status", label: t("serp.keywordsPage.columns.status") },
   { key: "actions", label: t("serp.keywordsPage.columns.actions") },
 ]);
@@ -129,6 +140,14 @@ async function setTargetPage(keywordId: string, targetPageId: string | null) {
   await $fetch(
     `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
     { method: "PATCH", body: { targetPageId } },
+  );
+  await refresh();
+}
+
+async function setGroup(keyword: TrackedKeywordDto, groupId: string | null) {
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keyword.id)}`,
+    { method: "PATCH", body: { groupId } },
   );
   await refresh();
 }
@@ -193,6 +212,16 @@ async function setTargetPage(keywordId: string, targetPageId: string | null) {
             >
               <option value="">{{ $t("serp.keywordsPage.targetPagePlaceholder") }}</option>
               <option v-for="p in pageOptions.pages" :key="p.id" :value="p.id">{{ p.url }}</option>
+            </select>
+          </template>
+          <template #cell-group="{ row }">
+            <select
+              class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
+              @click.stop
+              @change="setGroup(keywordById(row.id as string)!, ($event.target as HTMLSelectElement).value || null)"
+            >
+              <option value="">—</option>
+              <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
             </select>
           </template>
           <template #cell-actions="{ row }">

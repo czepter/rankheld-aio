@@ -414,6 +414,7 @@ export default {
         targetPage: "Target Page",
         status: "Status",
         actions: "Action",
+        group: "Group",
       },
       searchPlaceholder: "Filter keyword",
       targetPagePlaceholder: "No target page",
