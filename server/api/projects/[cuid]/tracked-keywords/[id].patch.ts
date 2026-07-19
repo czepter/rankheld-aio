@@ -27,11 +27,16 @@ export default defineEventHandler(async (event) => {
     .limit(1);
   if (!project) throw createError({ statusCode: 404 });
 
-  const body = await readBody<{ active?: boolean; targetPageId?: string | null }>(event);
+  const body = await readBody<{
+    active?: boolean;
+    targetPageId?: string | null;
+    groupId?: string | null;
+  }>(event);
 
   const result = await updateTrackedKeyword(project.id, id as string, {
     active: body?.active,
     targetPageId: body?.targetPageId,
+    groupId: body?.groupId,
   });
 
   if (!result.ok) {

@@ -9,6 +9,7 @@ import {
   projectGscProperties,
   serpKeywords,
   serpRankings,
+  trackedKeywordGroups,
   trackedKeywords,
 } from "#server/db/schema.postgres";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
@@ -414,7 +415,7 @@ export async function getTrackedKeywordDetail(
 export async function updateTrackedKeyword(
   projectId: number,
   trackedKeywordCuid: string,
-  patch: { active?: boolean; targetPageId?: string | null },
+  patch: { active?: boolean; targetPageId?: string | null; groupId?: string | null },
 ): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" }> {
   const [tracked] = await db
     .select({ id: trackedKeywords.id })
@@ -432,6 +433,7 @@ export async function updateTrackedKeyword(
     active: boolean;
     targetPageId: number | null;
     targetPageUrl: string | null;
+    groupId: number | null;
   }> = {};
 
   if (patch.active !== undefined) {
@@ -451,6 +453,25 @@ export async function updateTrackedKeyword(
       if (!page) return { ok: false, reason: "target_page_not_found" };
       update.targetPageId = page.id;
       update.targetPageUrl = page.url;
+    }
+  }
+
+  if (patch.groupId !== undefined) {
+    if (patch.groupId === null) {
+      update.groupId = null;
+    } else {
+      const [group] = await db
+        .select({ id: trackedKeywordGroups.id })
+        .from(trackedKeywordGroups)
+        .where(
+          and(
+            eq(trackedKeywordGroups.cuid, patch.groupId),
+            eq(trackedKeywordGroups.projectId, projectId),
+          ),
+        )
+        .limit(1);
+      if (!group) return { ok: false, reason: "target_page_not_found" };
+      update.groupId = group.id;
     }
   }
 
