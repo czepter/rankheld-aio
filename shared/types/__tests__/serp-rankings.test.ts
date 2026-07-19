@@ -3,6 +3,7 @@ import type {
   KeywordRankingDetail,
   RankHistoryPoint,
   SerpSnapshot,
+  TrackedKeywordDto,
 } from "../serp-rankings";
 
 describe("serp-rankings detail DTOs", () => {
@@ -38,6 +39,30 @@ describe("serp-rankings detail DTOs", () => {
       gscClicks: null,
     };
     expect(point.gscClicks).toBeNull();
+  });
+
+  it("shapes a TrackedKeywordDto with the resolved group fields", () => {
+    const dto: TrackedKeywordDto = {
+      id: "kw_123",
+      keyword: "seo tool",
+      device: "desktop",
+      locationCode: 2276,
+      languageCode: "de",
+      source: "manual",
+      targetPageUrl: null,
+      active: true,
+      position: 4,
+      change: 2,
+      features: [],
+      searchVolume: 1200,
+      lastMeasuredAt: "2026-07-18T06:00:00.000Z",
+      pending: false,
+      groupId: "grp_brand",
+      groupName: "Brand",
+      groupIsManual: true,
+    };
+    expect(dto.groupId).toBe("grp_brand");
+    expect(dto.groupIsManual).toBe(true);
   });
 
   it("shapes a SerpSnapshot with an ownRank marker", () => {

@@ -45,6 +45,12 @@ export type TrackedKeywordDto = {
   lastMeasuredAt: string | null;
   /** true between "added" and the first measurement — drives the pending state. */
   pending: boolean;
+  /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
+  groupId: string | null;
+  /** resolved group name, mirrors groupId; null if ungrouped. */
+  groupName: string | null;
+  /** true if groupId comes from a manual pin (tracked_keywords.group_id), false if rule-matched or ungrouped. */
+  groupIsManual: boolean;
 };
 
 export type TrackedKeywordListResponse = {

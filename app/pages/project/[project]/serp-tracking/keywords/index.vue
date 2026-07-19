@@ -217,11 +217,14 @@ async function setGroup(keyword: TrackedKeywordDto, groupId: string | null) {
           <template #cell-group="{ row }">
             <select
               class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
+              :value="keywordById(row.id as string)?.groupId ?? ''"
               @click.stop
               @change="setGroup(keywordById(row.id as string)!, ($event.target as HTMLSelectElement).value || null)"
             >
               <option value="">—</option>
-              <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+              <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">
+                {{ g.name }}{{ keywordById(row.id as string)?.groupId === g.id && !keywordById(row.id as string)?.groupIsManual ? ` (${$t("serp.keywordsPage.groupRuleMatched")})` : "" }}
+              </option>
             </select>
           </template>
           <template #cell-actions="{ row }">

@@ -1,10 +1,9 @@
 import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projects, trackedKeywordGroups, trackedKeywords } from "#server/db/schema.postgres";
+import { projects, trackedKeywordGroups } from "#server/db/schema.postgres";
 import { resolveOwnedProject } from "#server/utils/keyword-groups";
 import { listTrackedKeywordDtos, projectDomain } from "#server/utils/serp-keywords";
-import { loadTrackedKeywordGroupsWithRules, resolveTrackedKeywordGroup } from "#server/utils/tracked-keyword-groups";
 
 export default defineEventHandler(async (event) => {
   const { project } = await resolveOwnedProject(event);
@@ -18,24 +17,14 @@ export default defineEventHandler(async (event) => {
   if (!group) throw createError({ statusCode: 404 });
 
   const [row] = await db.select({ rootUrl: projects.rootUrl }).from(projects).where(eq(projects.id, project.id)).limit(1);
-  const [groups, dtos, trackedRows] = await Promise.all([
-    loadTrackedKeywordGroupsWithRules(project.id),
-    listTrackedKeywordDtos(project.id, projectDomain(row?.rootUrl ?? "")),
-    db
-      .select({ cuid: trackedKeywords.cuid, normalizedKeyword: trackedKeywords.normalizedKeyword, groupId: trackedKeywords.groupId })
-      .from(trackedKeywords)
-      .where(eq(trackedKeywords.projectId, project.id)),
-  ]);
-
-  const memberCuids = new Set(
-    trackedRows
-      .filter((r) => resolveTrackedKeywordGroup(r.normalizedKeyword, r.groupId, groups)?.id === group.id)
-      .map((r) => r.cuid),
-  );
+  // listTrackedKeywordDtos already resolves each keyword's group (manual pin OR
+  // rule match) via resolveTrackedKeywordGroup, so membership is just a filter
+  // on the resolved groupId — no need to duplicate the resolution here.
+  const dtos = await listTrackedKeywordDtos(project.id, projectDomain(row?.rootUrl ?? ""));
 
   return {
     id: group.cuid,
     name: group.name,
-    keywords: dtos.filter((d) => memberCuids.has(d.id)),
+    keywords: dtos.filter((d) => d.groupId === group.cuid),
   };
 });

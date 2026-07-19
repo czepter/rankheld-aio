@@ -432,6 +432,7 @@ export default {
       reactivate: "Reaktivieren",
       inactiveSectionTitle: "Deaktivierte Keywords",
       empty: "Noch keine Keywords verfolgt. Füge oben welche hinzu.",
+      groupRuleMatched: "Regel",
     },
     detail: {
       back: "Zurück",

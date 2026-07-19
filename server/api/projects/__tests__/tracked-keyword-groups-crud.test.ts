@@ -19,9 +19,10 @@ describe("tracked-keyword-groups endpoints", () => {
     expect(src).toContain("normalizeKeywordGroupRules");
   });
 
-  it("GET /[groupId] returns group detail with matched keywords", () => {
+  it("GET /[groupId] returns group detail with matched keywords, filtering by the DTO's resolved groupId", () => {
     const src = read("../[cuid]/tracked-keyword-groups/[groupId].get.ts");
-    expect(src).toContain("resolveTrackedKeywordGroup");
+    expect(src).toContain("listTrackedKeywordDtos");
+    expect(src).toContain("d.groupId === group.cuid");
   });
 
   it("PATCH /[groupId] replaces name/rules", () => {
