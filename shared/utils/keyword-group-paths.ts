@@ -13,5 +13,5 @@ export function projectKeywordGroupPath(
     );
   }
 
-  return `/project/${projectId}/groups/${encodeURIComponent(group.id)}`;
+  return `/project/${projectId}/search-console/groups/${encodeURIComponent(group.id)}`;
 }

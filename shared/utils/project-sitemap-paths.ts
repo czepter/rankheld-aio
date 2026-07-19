@@ -63,5 +63,5 @@ export function projectSitemapPath(
     throw new Error("Sitemap CUID is required to build a project sitemap path.");
   }
 
-  return `/project/${projectId}/sitemaps/${encodeURIComponent(sitemap.cuid)}`;
+  return `/project/${projectId}/search-console/sitemaps/${encodeURIComponent(sitemap.cuid)}`;
 }

@@ -54,7 +54,7 @@ useHead({
         const baseUrl =
           process.env.BETTER_AUTH_URL ||
           (typeof window !== "undefined" ? window.location.origin : "");
-        const path = `/project/${encodeURIComponent(projectId)}/pages/${encodeURIComponent(pageCuid)}`;
+        const path = `/project/${encodeURIComponent(projectId)}/search-console/pages/${encodeURIComponent(pageCuid)}`;
         return `${baseUrl}${path}`;
       }).value,
     },
@@ -228,13 +228,13 @@ const crumbs = computed(() => [
   },
   {
     label: "Seiten",
-    to: localePath(`/project/${projectId}/pages?${filterQueryString.value}`),
+    to: localePath(`/project/${projectId}/search-console/pages?${filterQueryString.value}`),
   },
   { label: pageTitle.value },
 ]);
 
 const backPath = computed(() =>
-  localePath(`/project/${projectId}/pages?${filterQueryString.value}`),
+  localePath(`/project/${projectId}/search-console/pages?${filterQueryString.value}`),
 );
 
 const topQueries = computed(() => pageDetail.value.queries);

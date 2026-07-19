@@ -373,7 +373,7 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
             variant="outline"
             :href="
               localePath(
-                `/project/${projectId}/pages/groups?${filterQueryString}`,
+                `/project/${projectId}/search-console/pages/groups?${filterQueryString}`,
               )
             "
           >

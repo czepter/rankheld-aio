@@ -65,5 +65,5 @@ export function projectKeywordQueryPath(
     );
   }
 
-  return `/project/${projectId}/keywords/${encodeURIComponent(keywordQuery.id)}`;
+  return `/project/${projectId}/search-console/keywords/${encodeURIComponent(keywordQuery.id)}`;
 }
