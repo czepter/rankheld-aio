@@ -4,11 +4,10 @@ FROM node:24-alpine AS deps
 WORKDIR /app
 
 ENV COREPACK_ENABLE_STRICT=0
-RUN apk add --no-cache python3 make g++
 RUN corepack enable
 
 COPY package.json pnpm-lock.yaml .npmrc ./
-RUN pnpm install --frozen-lockfile --force
+RUN pnpm install --frozen-lockfile --include=optional
 
 FROM node:24-alpine AS build
 WORKDIR /app
@@ -17,7 +16,13 @@ ENV COREPACK_ENABLE_STRICT=0
 RUN corepack enable
 
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY app ./app
+COPY i18n ./i18n
+COPY public ./public
+COPY server ./server
+COPY shared ./shared
+COPY components.json drizzle.config.ts eslint.config.mjs nuxt.config.ts tsconfig.json ./
+COPY package.json pnpm-lock.yaml .npmrc ./
 RUN pnpm build
 
 FROM node:24-alpine AS runtime
@@ -34,4 +39,6 @@ COPY --from=build /app/server/db/migrate.ts ./server/db/migrate.ts
 COPY --from=build /app/server/db/migrations/postgres ./server/db/migrations/postgres
 
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD node -e "const http=require('node:http');const req=http.request({host:'127.0.0.1',port:3000,path:'/',timeout:4000},(res)=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.on('timeout',()=>{req.destroy();process.exit(1)});req.end();"
+USER node
 CMD ["sh", "-c", "pnpm run db:migrate && exec node .output/server/index.mjs"]

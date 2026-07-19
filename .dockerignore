@@ -1,0 +1,28 @@
+# Dependencies and package manager artifacts
+node_modules
+.pnpm-store
+
+# Build outputs and caches
+.output
+.nuxt
+.dist
+.cache
+coverage
+
+# VCS and editor metadata
+.git
+.gitignore
+.vscode
+.idea
+
+# Logs and local env files
+*.log
+.env
+.env.*
+!.env.example
+
+# CI/test/docs artifacts not needed for image build context
+screenshots
+prototypes
+Web-Prototype
+docs
