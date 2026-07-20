@@ -45,6 +45,8 @@ export type TrackedKeywordDto = {
   lastMeasuredAt: string | null;
   /** true between "added" and the first measurement — drives the pending state. */
   pending: boolean;
+  /** URL of the page actually ranking today, null if unranked/pending. */
+  rankingUrl: string | null;
   /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
   groupId: string | null;
   /** resolved group name, mirrors groupId; null if ungrouped. */
@@ -79,6 +81,11 @@ export type RankingsSummary = {
   top10: number;
   improved: number;
   declined: number;
+  /** count of distinct ranking pages placed top3/top10 (a page can carry several keywords). */
+  pagesTop3: number;
+  pagesTop10: number;
+  /** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
+  visibilityScore: number;
 };
 
 export type RankingsListResponse = {
@@ -121,6 +128,26 @@ export type RankHistoryPoint = {
 
 export type RankHistoryResponse = {
   history: RankHistoryPoint[];
+};
+
+export type SerpTrendPoint = {
+  date: string;
+  /** count of tracked keywords with a measurement on this day (ranked or not). */
+  trackedCount: number;
+  /** average own-domain rank across ranked keywords, null if none ranked. */
+  avgPosition: number | null;
+  top1: number;
+  top3: number;
+  top10: number;
+  /** distinct ranking pages placed top3/top10 that day. */
+  pagesTop3: number;
+  pagesTop10: number;
+  /** 0-100 CTR-weighted visibility score for that day. */
+  visibilityScore: number;
+};
+
+export type SerpTrendResponse = {
+  trend: SerpTrendPoint[];
 };
 
 export type SerpSnapshot = {

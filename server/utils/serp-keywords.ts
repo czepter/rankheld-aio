@@ -12,7 +12,10 @@ import {
   trackedKeywordGroups,
   trackedKeywords,
 } from "#server/db/schema.postgres";
-import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
+import {
+  ownItemForDomain,
+  ownRankForDomain,
+} from "#server/workers/lib/serp/dataforseo";
 import {
   isSerpKeywordDevice,
   normalizeSerpKeyword,
@@ -25,6 +28,7 @@ import type {
   SerpFeatureFlag,
   SerpResultItem,
   SerpSnapshot,
+  SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import {
@@ -187,6 +191,39 @@ function toItems(value: unknown): SerpResultItem[] {
 
 function toFeatures(value: unknown): SerpFeatureFlag[] {
   return Array.isArray(value) ? (value as SerpFeatureFlag[]) : [];
+}
+
+/**
+ * Organic CTR-curve weights (rank 1-10) used for the visibility score, based
+ * on published aggregate CTR studies (Advanced Web Ranking) — a page ranking
+ * #1 captures the full 100% weight, #11+ captures 0.
+ */
+const VISIBILITY_WEIGHTS: Record<number, number> = {
+  1: 100,
+  2: 60,
+  3: 40,
+  4: 30,
+  5: 22,
+  6: 16,
+  7: 12,
+  8: 9,
+  9: 7,
+  10: 5,
+};
+
+function visibilityWeight(rank: number | null): number {
+  if (rank === null) return 0;
+  return VISIBILITY_WEIGHTS[rank] ?? 0;
+}
+
+/** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
+function visibilityScore(ranks: readonly (number | null)[]): number {
+  if (ranks.length === 0) return 0;
+  const total = ranks.reduce<number>(
+    (sum, rank) => sum + visibilityWeight(rank),
+    0,
+  );
+  return Math.round((total / ranks.length) * 10) / 10;
 }
 
 export function buildSnapshotFromRanking(
@@ -564,9 +601,10 @@ export async function listTrackedKeywordDtos(
   return tracked.map((row) => {
     const unit = keywordById.get(row.serpKeywordId);
     const ranking = latestByKeyword.get(row.serpKeywordId);
-    const currentRank = ranking?.current
-      ? ownRankForDomain(toItems(ranking.current.items), domain)
+    const currentItem = ranking?.current
+      ? ownItemForDomain(toItems(ranking.current.items), domain)
       : null;
+    const currentRank = currentItem?.rank ?? null;
     const previousRank = ranking?.previous
       ? ownRankForDomain(toItems(ranking.previous.items), domain)
       : null;
@@ -604,6 +642,7 @@ export async function listTrackedKeywordDtos(
         ? ranking.current.fetchedAt.toISOString()
         : null,
       pending: !ranking?.current,
+      rankingUrl: currentItem?.url ?? null,
       groupId: resolvedGroup?.cuid ?? null,
       groupName: resolvedGroup?.name ?? null,
       // Manual pin takes priority in resolveTrackedKeywordGroup, so a non-null
@@ -722,6 +761,82 @@ export async function getTrackedKeywordHistory(
   return mergeRankAndClicksByDate(rankDays, clicksByDate);
 }
 
+/**
+ * Project-wide SERP trend for the rankings chart: one point per day that has
+ * at least one measurement, aggregating own-domain rank across all active
+ * tracked keywords. Purely SERP-sourced (serp_rankings) — no GSC data.
+ */
+export async function getProjectSerpTrend(
+  projectId: number,
+  domain: string,
+  days: number,
+): Promise<SerpTrendPoint[]> {
+  const tracked = await db
+    .select({ serpKeywordId: trackedKeywords.serpKeywordId })
+    .from(trackedKeywords)
+    .where(
+      and(eq(trackedKeywords.projectId, projectId), eq(trackedKeywords.active, true)),
+    );
+
+  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+  if (serpKeywordIds.length === 0) return [];
+
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - days);
+  const sinceIso = since.toISOString().slice(0, 10);
+
+  const rows = await db
+    .select({ date: serpRankings.date, items: serpRankings.items })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, sinceIso),
+      ),
+    )
+    .orderBy(serpRankings.date);
+
+  const byDate = new Map<
+    string,
+    { measured: number; ranks: (number | null)[]; pagesTop3: Set<string>; pagesTop10: Set<string> }
+  >();
+  for (const row of rows) {
+    const bucket =
+      byDate.get(row.date) ??
+      { measured: 0, ranks: [], pagesTop3: new Set(), pagesTop10: new Set() };
+    bucket.measured += 1;
+    const item = ownItemForDomain(toItems(row.items), domain);
+    bucket.ranks.push(item?.rank ?? null);
+    if (item && item.rank <= 10) bucket.pagesTop10.add(item.url);
+    if (item && item.rank <= 3) bucket.pagesTop3.add(item.url);
+    byDate.set(row.date, bucket);
+  }
+
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, bucket]) => {
+      const rankedOnly = bucket.ranks.filter(
+        (r): r is number => r !== null,
+      );
+      return {
+        date,
+        trackedCount: bucket.measured,
+        avgPosition:
+          rankedOnly.length > 0
+            ? Math.round(
+                (rankedOnly.reduce((sum, r) => sum + r, 0) / rankedOnly.length) * 10,
+              ) / 10
+            : null,
+        top1: rankedOnly.filter((r) => r <= 1).length,
+        top3: rankedOnly.filter((r) => r <= 3).length,
+        top10: rankedOnly.filter((r) => r <= 10).length,
+        pagesTop3: bucket.pagesTop3.size,
+        pagesTop10: bucket.pagesTop10.size,
+        visibilityScore: visibilityScore(bucket.ranks),
+      };
+    });
+}
+
 export function summarizeRankings(
   keywords: readonly TrackedKeywordDto[],
 ): RankingsSummary {
@@ -731,6 +846,8 @@ export function summarizeRankings(
   let top10 = 0;
   let improved = 0;
   let declined = 0;
+  const pagesTop3 = new Set<string>();
+  const pagesTop10 = new Set<string>();
 
   for (const k of keywords) {
     if (typeof k.position === "number") {
@@ -738,6 +855,10 @@ export function summarizeRankings(
       positionCount++;
       if (k.position <= 3) top3++;
       if (k.position <= 10) top10++;
+      if (k.rankingUrl) {
+        if (k.position <= 3) pagesTop3.add(k.rankingUrl);
+        if (k.position <= 10) pagesTop10.add(k.rankingUrl);
+      }
     }
     if (typeof k.change === "number") {
       if (k.change > 0) improved++;
@@ -755,5 +876,8 @@ export function summarizeRankings(
     top10,
     improved,
     declined,
+    pagesTop3: pagesTop3.size,
+    pagesTop10: pagesTop10.size,
+    visibilityScore: visibilityScore(keywords.map((k) => k.position)),
   };
 }

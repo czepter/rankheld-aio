@@ -57,6 +57,7 @@ describe("serp-rankings detail DTOs", () => {
       searchVolume: 1200,
       lastMeasuredAt: "2026-07-18T06:00:00.000Z",
       pending: false,
+      rankingUrl: "https://acme.de/tools",
       groupId: "grp_brand",
       groupName: "Brand",
       groupIsManual: true,
