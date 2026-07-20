@@ -286,16 +286,7 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="prototype-card overflow-hidden">
-    <div class="border-b border-border px-4 py-3">
-      <h2 class="text-sm font-semibold">Neue Gruppe</h2>
-      <p class="mt-1 text-xs text-muted-foreground">
-        Ein Keyword gehört zur Gruppe, wenn es auf mindestens eine Regel
-        passt. „exakt“ verknüpft ein einzelnes Keyword fest mit der Gruppe.
-      </p>
-    </div>
-
-    <form class="space-y-4 px-4 py-4" @submit.prevent="submit">
+  <form class="space-y-4" @submit.prevent="submit">
       <div class="space-y-1.5">
         <Label for="tracked-group-name">Name</Label>
         <Input
@@ -309,11 +300,13 @@ const submit = () => {
       </div>
 
       <div class="space-y-2">
-        <span class="text-xs font-medium text-muted-foreground">Regeln</span>
-        <label class="inline-flex items-center gap-2 text-xs">
-          <input v-model="simpleMode" type="checkbox" class="size-4" />
-          <span>Einfacher Modus</span>
-        </label>
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-muted-foreground">Regeln</span>
+          <label class="inline-flex items-center gap-2 text-xs">
+            <input v-model="simpleMode" type="checkbox" class="size-4" />
+            <span>Einfacher Modus</span>
+          </label>
+        </div>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">
             Kombination aus Suchbegriffen ohne Untergruppen.
@@ -348,10 +341,9 @@ const submit = () => {
         {{ errorMessage }}
       </p>
 
-      <div class="flex items-center gap-2">
-        <Button type="submit" :disabled="!canSubmit">Gruppe erstellen</Button>
+      <div class="flex items-center justify-end gap-2">
         <Button type="button" variant="outline" @click="emit('cancel')">Abbrechen</Button>
+        <Button type="submit" :disabled="!canSubmit">Gruppe erstellen</Button>
       </div>
     </form>
-  </div>
 </template>
