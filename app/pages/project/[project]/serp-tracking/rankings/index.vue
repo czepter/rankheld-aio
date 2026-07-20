@@ -82,6 +82,12 @@ const summaryCards = computed(() => {
       metric: null as PerformanceChartMetric | null,
     },
     {
+      key: "ranking" as const,
+      label: t("serp.rankings.kpiRankingCount"),
+      value: formatInt(s.rankingCount),
+      metric: "rankingCount" as PerformanceChartMetric,
+    },
+    {
       key: "avg" as const,
       label: t("serp.rankings.kpiAvgPosition"),
       value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1),
@@ -98,6 +104,12 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiTop10"),
       value: formatInt(s.top10),
       metric: "keywordsTop10" as PerformanceChartMetric,
+    },
+    {
+      key: "pagesTop3" as const,
+      label: t("serp.rankings.kpiPagesTop3"),
+      value: formatInt(s.pagesTop3),
+      metric: "pagesTop3" as PerformanceChartMetric,
     },
     {
       key: "pagesTop10" as const,
@@ -119,6 +131,7 @@ const chartTrend = computed<PerformanceTrendPoint[]>(() =>
     date: point.date,
     clicks: 0,
     position: point.avgPosition ?? undefined,
+    rankingCount: point.rankingCount,
     keywordsTop1: point.top1,
     keywordsTop3: point.top3,
     keywordsTop10: point.top10,

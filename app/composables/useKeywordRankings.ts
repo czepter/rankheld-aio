@@ -25,6 +25,7 @@ export function useKeywordRankings(projectId: string) {
       default: () => ({
         summary: {
           trackedCount: 0,
+          rankingCount: 0,
           avgPosition: null,
           top3: 0,
           top10: 0,

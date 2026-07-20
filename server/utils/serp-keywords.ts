@@ -821,6 +821,7 @@ export async function getProjectSerpTrend(
       return {
         date,
         trackedCount: bucket.measured,
+        rankingCount: rankedOnly.length,
         avgPosition:
           rankedOnly.length > 0
             ? Math.round(
@@ -868,6 +869,7 @@ export function summarizeRankings(
 
   return {
     trackedCount: keywords.length,
+    rankingCount: positionCount,
     avgPosition:
       positionCount > 0
         ? Math.round((positionSum / positionCount) * 100) / 100

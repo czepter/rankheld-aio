@@ -395,9 +395,11 @@ export default {
       addKeyword: "Keyword hinzufügen",
       searchPlaceholder: "Keyword filtern",
       kpiTracked: "Getrackte Keywords",
+      kpiRankingCount: "Rankende Keywords",
       kpiAvgPosition: "Ø Rang (exakt)",
       kpiTop3: "Top 3",
       kpiTop10: "Top 10",
+      kpiPagesTop3: "Seiten Top 3",
       kpiPagesTop10: "Seiten Top 10",
       kpiVisibility: "Sichtbarkeit",
       empty:

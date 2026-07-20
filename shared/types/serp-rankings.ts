@@ -76,6 +76,8 @@ export type RankBucket = "top3" | "top10" | "top100" | "unranked";
 
 export type RankingsSummary = {
   trackedCount: number;
+  /** tracked keywords with a measured, non-null position (subset of trackedCount). */
+  rankingCount: number;
   avgPosition: number | null;
   top3: number;
   top10: number;
@@ -134,6 +136,8 @@ export type SerpTrendPoint = {
   date: string;
   /** count of tracked keywords with a measurement on this day (ranked or not). */
   trackedCount: number;
+  /** measured keywords that actually ranked that day (subset of trackedCount). */
+  rankingCount: number;
   /** average own-domain rank across ranked keywords, null if none ranked. */
   avgPosition: number | null;
   top1: number;
