@@ -35,7 +35,12 @@ export default defineEventHandler(
 
     const { cuid } = getRouterParams(event);
     const [project] = await db
-      .select({ id: projects.id, rootUrl: projects.rootUrl })
+      .select({
+        id: projects.id,
+        rootUrl: projects.rootUrl,
+        defaultSerpLocationCode: projects.defaultSerpLocationCode,
+        defaultSerpLanguageCode: projects.defaultSerpLanguageCode,
+      })
       .from(projects)
       .where(
         and(
@@ -53,8 +58,8 @@ export default defineEventHandler(
     }
 
     const result = await createTrackedKeywords(project.id, keywords, {
-      locationCode: body?.locationCode,
-      languageCode: body?.languageCode,
+      locationCode: body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
+      languageCode: body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
       device: body?.device,
     });
 

@@ -33,6 +33,9 @@ export const queues = {
   serpDerive: new Queue("serp-derive", { connection: redis }),
   serpVolume: new Queue("serp-volume", { connection: redis }),
   serpReconcile: new Queue("serp-reconcile", { connection: redis }),
+  dataforseoLocationsSync: new Queue("dataforseo-locations-sync", {
+    connection: redis,
+  }),
 };
 
 export const processorConfig = {

@@ -115,20 +115,28 @@ export function parseSerpPayload(payload: unknown): SerpResult {
   };
 }
 
+/** Best-ranking organic item of a domain within a parsed SERP; null if not present. */
+export function ownItemForDomain(
+  items: readonly SerpResultItem[],
+  domain: string,
+): SerpResultItem | null {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  let best: SerpResultItem | null = null;
+  for (const item of items) {
+    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
+    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+      if (best === null || item.rank < best.rank) best = item;
+    }
+  }
+  return best;
+}
+
 /** Best organic rank of a domain within a parsed SERP; null if not present. */
 export function ownRankForDomain(
   items: readonly SerpResultItem[],
   domain: string,
 ): number | null {
-  const needle = domain.replace(/^www\./, "").toLowerCase();
-  let best: number | null = null;
-  for (const item of items) {
-    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
-    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
-      if (best === null || item.rank < best) best = item.rank;
-    }
-  }
-  return best;
+  return ownItemForDomain(items, domain)?.rank ?? null;
 }
 
 /**
@@ -314,4 +322,80 @@ export class DataForSeoSerpProvider
   parseVolume(payload: unknown): VolumeResult[] {
     return parseVolumePayload(payload);
   }
+}
+
+// ── Locations/languages reference sync (live GET endpoints, no task queue) ──
+
+const LOCATIONS_PATH = "/v3/serp/google/locations";
+const LANGUAGES_PATH = "/v3/serp/google/languages";
+
+export type DataForSeoLocationRaw = {
+  locationCode: number;
+  locationName: string;
+  locationCodeParent: number | null;
+  countryIsoCode: string;
+  locationType: string;
+};
+
+export type DataForSeoLanguageRaw = {
+  languageCode: string;
+  languageName: string;
+};
+
+async function getJson(path: string): Promise<unknown> {
+  const config = readConfig();
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    method: "GET",
+    headers: { Authorization: authHeader(config) },
+  });
+  if (!response.ok) {
+    throw new Error(
+      `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
+    );
+  }
+  return response.json();
+}
+
+/** DataForSEO wraps every response in { tasks: [{ result: [...] }] }. */
+function extractResultRows(payload: unknown): Record<string, unknown>[] {
+  if (!isRecord(payload)) return [];
+  const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+  const rows: Record<string, unknown>[] = [];
+  for (const task of tasks) {
+    if (!isRecord(task)) continue;
+    const result = Array.isArray(task.result) ? task.result : [];
+    for (const item of result) {
+      if (isRecord(item)) rows.push(item);
+    }
+  }
+  return rows;
+}
+
+/** Fetch DataForSEO's full location list (countries, regions, cities). */
+export async function fetchDataForSeoLocations(): Promise<
+  DataForSeoLocationRaw[]
+> {
+  const payload = await getJson(LOCATIONS_PATH);
+  return extractResultRows(payload)
+    .map((row) => ({
+      locationCode: asNumberOrNull(row.location_code) ?? 0,
+      locationName: asString(row.location_name),
+      locationCodeParent: asNumberOrNull(row.location_code_parent),
+      countryIsoCode: asString(row.country_iso_code).toUpperCase(),
+      locationType: asString(row.location_type),
+    }))
+    .filter((row) => row.locationCode > 0 && row.locationName.length > 0);
+}
+
+/** Fetch DataForSEO's supported language list. */
+export async function fetchDataForSeoLanguages(): Promise<
+  DataForSeoLanguageRaw[]
+> {
+  const payload = await getJson(LANGUAGES_PATH);
+  return extractResultRows(payload)
+    .map((row) => ({
+      languageCode: asString(row.language_code),
+      languageName: asString(row.language_name),
+    }))
+    .filter((row) => row.languageCode.length > 0 && row.languageName.length > 0);
 }

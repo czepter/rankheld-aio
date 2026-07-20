@@ -24,6 +24,44 @@ const settingsCards = computed(() => [
   },
 ]);
 
+const { data: serpDefaults } = await useAsyncData(
+  `serp-defaults:${projectId}`,
+  () =>
+    $fetch<{
+      defaultSerpLocationCode: number | null;
+      defaultSerpLanguageCode: string | null;
+    }>(`/api/projects/${encodeURIComponent(projectId)}/serp-defaults`),
+);
+const defaultLocationCode = ref<number | null>(null);
+const defaultLanguageCode = ref<string | null>(null);
+watch(
+  serpDefaults,
+  (defaults) => {
+    if (!defaults) return;
+    defaultLocationCode.value = defaults.defaultSerpLocationCode;
+    defaultLanguageCode.value = defaults.defaultSerpLanguageCode;
+  },
+  { immediate: true },
+);
+const serpDefaultsSaving = ref(false);
+async function saveSerpDefaults() {
+  serpDefaultsSaving.value = true;
+  try {
+    await $fetch(`/api/projects/${encodeURIComponent(projectId)}/serp-defaults`, {
+      method: "PATCH",
+      body: {
+        locationCode: defaultLocationCode.value,
+        languageCode: defaultLanguageCode.value,
+      },
+    });
+    $toast.success("SERP-Standardwerte gespeichert");
+  } catch {
+    $toast.error("Speichern fehlgeschlagen");
+  } finally {
+    serpDefaultsSaving.value = false;
+  }
+}
+
 const canDeleteProject = computed(
   () => deleteConfirmation.value === projectId && !deletePending.value,
 );
@@ -101,6 +139,27 @@ const deleteProject = async () => {
             </span>
           </div>
         </NuxtLink>
+      </div>
+
+      <div class="max-w-3xl border-t border-border pt-6">
+        <div class="prototype-card overflow-hidden">
+          <div class="border-b border-border px-4 py-3">
+            <h2 class="text-sm font-semibold">SERP-Rank-Tracking: Standardwerte</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Land/Sprache, die neue Keywords standardmäßig verwenden, falls
+              beim Hinzufügen nichts anderes gewählt wird.
+            </p>
+          </div>
+          <div class="space-y-4 p-4">
+            <AppSerpLocationPicker
+              v-model:location-code="defaultLocationCode"
+              v-model:language-code="defaultLanguageCode"
+            />
+            <Button :disabled="serpDefaultsSaving" @click="saveSerpDefaults">
+              {{ serpDefaultsSaving ? "Speichert…" : "Speichern" }}
+            </Button>
+          </div>
+        </div>
       </div>
 
       <div class="max-w-3xl border-t border-border pt-6">

@@ -190,6 +190,13 @@
       "when": 1784400000000,
       "tag": "0026_tracked_competitors",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1785000000000,
+      "tag": "0027_dataforseo_locations",
+      "breakpoints": true
     }
   ]
 }

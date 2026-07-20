@@ -14,6 +14,26 @@ const keywordsInput = ref("");
 const device = ref<SerpKeywordDevice>("desktop");
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
+const locationCode = ref<number | null>(null);
+const languageCode = ref<string | null>(null);
+
+const { data: serpDefaults } = await useAsyncData(
+  `serp-defaults:${props.projectId}`,
+  () =>
+    $fetch<{
+      defaultSerpLocationCode: number | null;
+      defaultSerpLanguageCode: string | null;
+    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`),
+);
+watch(
+  serpDefaults,
+  (defaults) => {
+    if (!defaults) return;
+    locationCode.value = defaults.defaultSerpLocationCode;
+    languageCode.value = defaults.defaultSerpLanguageCode;
+  },
+  { immediate: true },
+);
 
 const parsedKeywords = computed(() =>
   keywordsInput.value
@@ -32,7 +52,15 @@ async function submit() {
   try {
     await $fetch<CreateTrackedKeywordsResponse>(
       `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords`,
-      { method: "POST", body: { keywords: parsedKeywords.value, device: device.value } },
+      {
+        method: "POST",
+        body: {
+          keywords: parsedKeywords.value,
+          device: device.value,
+          locationCode: locationCode.value ?? undefined,
+          languageCode: languageCode.value ?? undefined,
+        },
+      },
     );
     keywordsInput.value = "";
     open.value = false;
@@ -69,6 +97,10 @@ async function submit() {
           <SelectItem value="mobile">{{ $t("serp.device.mobile") }}</SelectItem>
         </SelectContent>
       </Select>
+      <AppSerpLocationPicker
+        v-model:location-code="locationCode"
+        v-model:language-code="languageCode"
+      />
       <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
       <DialogFooter>
         <Button variant="outline" @click="open = false">{{ $t("serp.trackDialog.cancel") }}</Button>
