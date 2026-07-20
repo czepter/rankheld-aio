@@ -164,6 +164,10 @@ export const projects = pgTable("projects", {
   cwvEnabled: boolean("cwv_enabled").notNull().default(true),
   renderingMode: text("rendering_mode").notNull().default("auto"),
   renderingDetectedAt: timestamp("rendering_detected_at"),
+  // Optional per-project defaults for new tracked keywords; null falls back to
+  // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
+  defaultSerpLocationCode: integer("default_serp_location_code"),
+  defaultSerpLanguageCode: text("default_serp_language_code"),
   ...timestamps,
 });
 
@@ -1462,6 +1466,49 @@ export const sitemapUrlMembershipEvents = pgTable(
       table.projectId,
       table.pageUrl,
       table.capturedAt.desc(),
+    ),
+  }),
+);
+
+// Cached copies of DataForSEO's location/language reference lists (refreshed
+// via the dataforseo-locations-sync worker task, manual or monthly cron).
+export const dataforseoLocations = pgTable(
+  "dataforseo_locations",
+  {
+    ...idColumns("dataforseo_locations"),
+    locationCode: integer("location_code").notNull(),
+    locationName: text("location_name").notNull(),
+    locationCodeParent: integer("location_code_parent"),
+    countryIsoCode: text("country_iso_code").notNull(),
+    locationType: text("location_type").notNull(),
+    // Derived at sync time: DataForSEO's per-location language data, or the
+    // country-iso-code fallback map for gaps/ambiguous multi-language countries.
+    defaultLanguageCode: text("default_language_code").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    locationCodeUnique: uniqueIndex("dataforseo_locations_code_unique").on(
+      table.locationCode,
+    ),
+    typeIdx: index("dataforseo_locations_type_idx").on(table.locationType),
+    countryTypeIdx: index("dataforseo_locations_country_type_idx").on(
+      table.countryIsoCode,
+      table.locationType,
+    ),
+  }),
+);
+
+export const dataforseoLanguages = pgTable(
+  "dataforseo_languages",
+  {
+    ...idColumns("dataforseo_languages"),
+    languageCode: text("language_code").notNull(),
+    languageName: text("language_name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    languageCodeUnique: uniqueIndex("dataforseo_languages_code_unique").on(
+      table.languageCode,
     ),
   }),
 );

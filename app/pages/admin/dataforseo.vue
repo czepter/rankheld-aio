@@ -45,6 +45,19 @@ type TaskRow = {
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
 
+const locationsSyncPending = ref(false);
+async function syncLocationsAndLanguages() {
+  locationsSyncPending.value = true;
+  try {
+    await $fetch("/api/admin/dataforseo/locations-sync", { method: "POST" });
+    $toast.success("Locations/Languages-Sync gestartet");
+  } catch {
+    $toast.error("Sync konnte nicht gestartet werden");
+  } finally {
+    locationsSyncPending.value = false;
+  }
+}
+
 const { data: spend } = await useAsyncData("admin-dataforseo-spend", () =>
   $fetch<SpendSummary>("/api/admin/dataforseo/spend"),
 );
@@ -116,13 +129,22 @@ async function toggleTracked(row: TrackedKeywordRow) {
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-lg font-semibold">
-        {{ $t("admin.dataforseo.heading") }}
-      </h1>
-      <p class="text-sm text-muted-foreground">
-        {{ $t("admin.dataforseo.subheading") }}
-      </p>
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h1 class="text-lg font-semibold">
+          {{ $t("admin.dataforseo.heading") }}
+        </h1>
+        <p class="text-sm text-muted-foreground">
+          {{ $t("admin.dataforseo.subheading") }}
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        :disabled="locationsSyncPending"
+        @click="syncLocationsAndLanguages"
+      >
+        {{ locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync" }}
+      </Button>
     </div>
 
     <div
