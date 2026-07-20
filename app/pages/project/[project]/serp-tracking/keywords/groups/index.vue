@@ -57,15 +57,26 @@ const crumbs = computed(() => [
         <Button @click="showForm = true">+ Neue Gruppe</Button>
       </template>
     </AppPrototypePageHeader>
-    <section class="prototype-content space-y-4">
-      <TrackedKeywordGroupForm
-        v-if="showForm"
-        :submitting="submitting"
-        :error-message="errorMessage"
-        @submit="onSubmit"
-        @cancel="showForm = false"
-      />
+    <Dialog v-model:open="showForm">
+      <DialogContent class="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Neue Gruppe</DialogTitle>
+          <DialogDescription>
+            Ein Keyword gehört zur Gruppe, wenn es auf mindestens eine Regel
+            passt. „exakt“ verknüpft ein einzelnes Keyword fest mit der
+            Gruppe.
+          </DialogDescription>
+        </DialogHeader>
+        <AppTrackedKeywordGroupForm
+          :submitting="submitting"
+          :error-message="errorMessage"
+          @submit="onSubmit"
+          @cancel="showForm = false"
+        />
+      </DialogContent>
+    </Dialog>
 
+    <section class="prototype-content space-y-4">
       <div v-if="data.groups.length > 0" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <NuxtLink
           v-for="group in data.groups"
