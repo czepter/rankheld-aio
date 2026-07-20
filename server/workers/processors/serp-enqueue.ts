@@ -13,9 +13,10 @@ type SerpEnqueueJob = {
   };
 };
 
-// Default depth = 20 (spec): enough for own-rank tracking; 100 is reserved for
-// competitor tracking (Phase 3), which raises per-SERP cost ~10x.
-const DEFAULT_DEPTH = 20;
+// Default depth = 20 (spec): enough for own-rank tracking; 100 raises
+// per-SERP cost ~10x (needed for deeper competitor visibility). Configurable
+// via env so this can be raised without a code change.
+const DEFAULT_DEPTH = Number(process.env.DATAFORSEO_SERP_DEPTH) || 20;
 const BATCH_SIZE = 100;
 
 /**
