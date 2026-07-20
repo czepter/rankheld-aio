@@ -60,13 +60,15 @@ async function submit() {
         :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
         class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
       />
-      <select
-        v-model="device"
-        class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
-      >
-        <option value="desktop">{{ $t("serp.device.desktop") }}</option>
-        <option value="mobile">{{ $t("serp.device.mobile") }}</option>
-      </select>
+      <Select :model-value="device" @update:model-value="(v) => (device = v as SerpKeywordDevice)">
+        <SelectTrigger class="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="desktop">{{ $t("serp.device.desktop") }}</SelectItem>
+          <SelectItem value="mobile">{{ $t("serp.device.mobile") }}</SelectItem>
+        </SelectContent>
+      </Select>
       <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
       <DialogFooter>
         <Button variant="outline" @click="open = false">{{ $t("serp.trackDialog.cancel") }}</Button>
