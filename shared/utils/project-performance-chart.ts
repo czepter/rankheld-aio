@@ -88,10 +88,24 @@ export const PERFORMANCE_CHART_METRICS = [
     chartType: "line",
   },
   {
+    key: "pagesTop3",
+    label: "Seiten Top 3",
+    chartLabel: "Seiten Top 3",
+    color: "#d81b60",
+    chartType: "line",
+  },
+  {
     key: "pagesTop10",
     label: "Seiten Top 10",
     chartLabel: "Seiten Top 10",
     color: "#e91e63",
+    chartType: "line",
+  },
+  {
+    key: "visibilityScore",
+    label: "Sichtbarkeit",
+    chartLabel: "Sichtbarkeit",
+    color: "#5c6bc0",
     chartType: "line",
   },
   {
@@ -133,7 +147,9 @@ export type PerformanceTrendPoint = {
   keywordsTop1?: number;
   keywordsTop3?: number;
   keywordsTop10?: number;
+  pagesTop3?: number;
   pagesTop10?: number;
+  visibilityScore?: number;
   newKeywords?: number;
   newPages?: number;
   exactRank?: number;
@@ -464,6 +480,8 @@ type TrendAccumulator = {
   ctrSourceImpressions: number;
   positionTotal: number;
   positionWeight: number;
+  visibilityTotal: number;
+  visibilityWeight: number;
   optionalSums: Partial<Record<PerformanceChartMetric, number>>;
 };
 
@@ -475,6 +493,7 @@ const additiveTrendMetrics = [
   "keywordsTop1",
   "keywordsTop3",
   "keywordsTop10",
+  "pagesTop3",
   "pagesTop10",
   "newKeywords",
   "newPages",
@@ -502,6 +521,8 @@ export function scalePerformanceTrend(
         ctrSourceImpressions: 0,
         positionTotal: 0,
         positionWeight: 0,
+        visibilityTotal: 0,
+        visibilityWeight: 0,
         optionalSums: {},
       } satisfies TrendAccumulator);
 
@@ -517,6 +538,14 @@ export function scalePerformanceTrend(
       const weight = Math.max(impressions, 1);
       group.positionTotal += point.position * weight;
       group.positionWeight += weight;
+    }
+
+    if (
+      typeof point.visibilityScore === "number" &&
+      Number.isFinite(point.visibilityScore)
+    ) {
+      group.visibilityTotal += point.visibilityScore;
+      group.visibilityWeight += 1;
     }
 
     for (const metric of additiveTrendMetrics) {
@@ -548,6 +577,12 @@ export function scalePerformanceTrend(
       if (group.positionWeight > 0) {
         point.position =
           Math.round((group.positionTotal / group.positionWeight) * 10) / 10;
+      }
+
+      if (group.visibilityWeight > 0) {
+        point.visibilityScore =
+          Math.round((group.visibilityTotal / group.visibilityWeight) * 10) /
+          10;
       }
 
       for (const metric of additiveTrendMetrics) {
@@ -756,7 +791,9 @@ export function getPerformanceTrendMetricValue(
   if (metric === "keywordsTop1") return finiteOrNull(point.keywordsTop1);
   if (metric === "keywordsTop3") return finiteOrNull(point.keywordsTop3);
   if (metric === "keywordsTop10") return finiteOrNull(point.keywordsTop10);
+  if (metric === "pagesTop3") return finiteOrNull(point.pagesTop3);
   if (metric === "pagesTop10") return finiteOrNull(point.pagesTop10);
+  if (metric === "visibilityScore") return finiteOrNull(point.visibilityScore);
   if (metric === "newKeywords") return finiteOrNull(point.newKeywords);
   if (metric === "newPages") return finiteOrNull(point.newPages);
   if (metric === "exactRank") return finiteOrNull(point.exactRank);

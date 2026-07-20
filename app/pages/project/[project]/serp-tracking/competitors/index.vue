@@ -32,6 +32,8 @@ const labelInput = ref("");
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
+const addDialogOpen = ref(false);
+
 async function addCompetitor(domain: string, label?: string) {
   submitting.value = true;
   errorMessage.value = null;
@@ -42,6 +44,7 @@ async function addCompetitor(domain: string, label?: string) {
     });
     domainInput.value = "";
     labelInput.value = "";
+    addDialogOpen.value = false;
     await Promise.all([refresh(), refreshSuggestions()]);
   } catch {
     errorMessage.value = "Hinzufügen fehlgeschlagen.";
@@ -73,7 +76,52 @@ const crumbs = computed(() => [
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Competitors" :crumbs="crumbs" />
+    <AppPrototypePageHeader title="Competitors" :crumbs="crumbs">
+      <template #actions>
+        <Dialog v-model:open="addDialogOpen">
+          <DialogTrigger as-child>
+            <Button>
+              <Icon name="lucide:plus" class="size-4" />
+              Konkurrent hinzufügen
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Konkurrenten hinzufügen</DialogTitle>
+              <DialogDescription>Domain eines Wettbewerbers eintragen, um dessen Rankings mitzuverfolgen.</DialogDescription>
+            </DialogHeader>
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <label for="competitor-domain" class="text-xs font-medium">Domain</label>
+                <input
+                  id="competitor-domain"
+                  v-model="domainInput"
+                  type="text"
+                  placeholder="konkurrent.de"
+                  class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="competitor-label" class="text-xs font-medium">Label (optional)</label>
+                <input
+                  id="competitor-label"
+                  v-model="labelInput"
+                  type="text"
+                  class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
+                />
+              </div>
+              <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" @click="addDialogOpen = false">Abbrechen</Button>
+              <Button :disabled="submitting || !domainInput.trim()" @click="addCompetitor(domainInput, labelInput || undefined)">
+                {{ submitting ? "Wird hinzugefügt…" : "Hinzufügen" }}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </template>
+    </AppPrototypePageHeader>
     <section class="prototype-content space-y-6">
       <div v-if="suggestionsData.suggestions.length > 0" class="prototype-card space-y-2 p-4">
         <h2 class="text-sm font-semibold">Vorgeschlagene Konkurrenten</h2>
@@ -90,35 +138,6 @@ const crumbs = computed(() => [
             </span>
           </li>
         </ul>
-      </div>
-
-      <div class="prototype-card space-y-3 p-4">
-        <h2 class="text-sm font-semibold">Konkurrenten hinzufügen</h2>
-        <div class="flex flex-wrap items-end gap-3">
-          <div class="space-y-1">
-            <label for="competitor-domain" class="text-xs font-medium">Domain</label>
-            <input
-              id="competitor-domain"
-              v-model="domainInput"
-              type="text"
-              placeholder="konkurrent.de"
-              class="h-8 w-56 rounded-sm border border-border bg-secondary px-3 text-sm"
-            />
-          </div>
-          <div class="space-y-1">
-            <label for="competitor-label" class="text-xs font-medium">Label (optional)</label>
-            <input
-              id="competitor-label"
-              v-model="labelInput"
-              type="text"
-              class="h-8 w-40 rounded-sm border border-border bg-secondary px-3 text-sm"
-            />
-          </div>
-          <Button :disabled="submitting || !domainInput.trim()" @click="addCompetitor(domainInput, labelInput || undefined)">
-            Hinzufügen
-          </Button>
-        </div>
-        <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
       </div>
 
       <div class="prototype-card overflow-hidden">

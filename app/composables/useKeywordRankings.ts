@@ -3,6 +3,7 @@ import type {
   RankHistoryResponse,
   RankingsListResponse,
   SerpSnapshot,
+  SerpTrendResponse,
 } from "~~/shared/types/serp-rankings";
 
 function fetchOptionsForSsr() {
@@ -29,10 +30,28 @@ export function useKeywordRankings(projectId: string) {
           top10: 0,
           improved: 0,
           declined: 0,
+          pagesTop3: 0,
+          pagesTop10: 0,
+          visibilityScore: 0,
         },
         keywords: [],
       }),
     },
+  );
+
+  return { data, refresh };
+}
+
+export function useSerpTrend(projectId: string, days = 90) {
+  const key = `project-serp-trend:${projectId}:${days}`;
+  const { data, refresh } = useAsyncData(
+    key,
+    () =>
+      $fetch<SerpTrendResponse>(
+        `/api/projects/${encodeURIComponent(projectId)}/serp-trend`,
+        { ...fetchOptionsForSsr(), query: { days } },
+      ),
+    { default: () => ({ trend: [] }) },
   );
 
   return { data, refresh };
