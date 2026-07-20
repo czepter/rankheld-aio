@@ -67,6 +67,13 @@ export const PERFORMANCE_CHART_METRICS = [
     chartType: "line",
   },
   {
+    key: "rankingCount",
+    label: "Rankende Keywords",
+    chartLabel: "Rankende Keywords",
+    color: "#00897b",
+    chartType: "line",
+  },
+  {
     key: "keywordsTop1",
     label: "Keywords Top 1",
     chartLabel: "Keywords Top 1",
@@ -144,6 +151,7 @@ export type PerformanceTrendPoint = {
   queriesTop1?: number;
   queriesTop3?: number;
   queriesTop10?: number;
+  rankingCount?: number;
   keywordsTop1?: number;
   keywordsTop3?: number;
   keywordsTop10?: number;
@@ -490,6 +498,7 @@ const additiveTrendMetrics = [
   "queriesTop1",
   "queriesTop3",
   "queriesTop10",
+  "rankingCount",
   "keywordsTop1",
   "keywordsTop3",
   "keywordsTop10",
@@ -788,6 +797,7 @@ export function getPerformanceTrendMetricValue(
   if (metric === "queriesTop1") return finiteOrNull(point.queriesTop1);
   if (metric === "queriesTop3") return finiteOrNull(point.queriesTop3);
   if (metric === "queriesTop10") return finiteOrNull(point.queriesTop10);
+  if (metric === "rankingCount") return finiteOrNull(point.rankingCount);
   if (metric === "keywordsTop1") return finiteOrNull(point.keywordsTop1);
   if (metric === "keywordsTop3") return finiteOrNull(point.keywordsTop3);
   if (metric === "keywordsTop10") return finiteOrNull(point.keywordsTop10);
