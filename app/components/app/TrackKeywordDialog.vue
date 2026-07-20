@@ -46,36 +46,34 @@ async function submit() {
 </script>
 
 <template>
-  <div>
-    <Button @click="open = true">{{ $t("serp.rankings.addKeyword") }}</Button>
-    <div
-      v-if="open"
-      class="fixed inset-0 z-50 flex justify-end bg-black/40"
-      @click.self="open = false"
-    >
-      <div class="h-full w-full max-w-sm space-y-4 bg-background p-4 shadow-xl">
-        <h2 class="text-sm font-semibold">{{ $t("serp.trackDialog.title") }}</h2>
-        <textarea
-          v-model="keywordsInput"
-          rows="5"
-          :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
-          class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
-        />
-        <select
-          v-model="device"
-          class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
-        >
-          <option value="desktop">{{ $t("serp.device.desktop") }}</option>
-          <option value="mobile">{{ $t("serp.device.mobile") }}</option>
-        </select>
-        <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
-        <div class="flex justify-end gap-2">
-          <Button variant="outline" @click="open = false">{{ $t("serp.trackDialog.cancel") }}</Button>
-          <Button :disabled="submitting" @click="submit">
-            {{ submitting ? $t("serp.trackDialog.submitting") : $t("serp.trackDialog.submit") }}
-          </Button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <Dialog v-model:open="open">
+    <DialogTrigger as-child>
+      <Button>{{ $t("serp.rankings.addKeyword") }}</Button>
+    </DialogTrigger>
+    <DialogContent class="max-w-sm">
+      <DialogHeader>
+        <DialogTitle>{{ $t("serp.trackDialog.title") }}</DialogTitle>
+      </DialogHeader>
+      <textarea
+        v-model="keywordsInput"
+        rows="5"
+        :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
+        class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
+      />
+      <select
+        v-model="device"
+        class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
+      >
+        <option value="desktop">{{ $t("serp.device.desktop") }}</option>
+        <option value="mobile">{{ $t("serp.device.mobile") }}</option>
+      </select>
+      <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+      <DialogFooter>
+        <Button variant="outline" @click="open = false">{{ $t("serp.trackDialog.cancel") }}</Button>
+        <Button :disabled="submitting" @click="submit">
+          {{ submitting ? $t("serp.trackDialog.submitting") : $t("serp.trackDialog.submit") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
