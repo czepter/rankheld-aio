@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Gruppe" });
 
@@ -15,6 +16,24 @@ const { data, refresh } = await useAsyncData(
       `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups/${encodeURIComponent(groupId)}`,
     ),
 );
+
+const bulkFrequency = ref<SerpFetchFrequency>("medium");
+const applyingBulkFrequency = ref(false);
+
+async function applyBulkFrequency() {
+  const ids = (data.value?.keywords ?? []).map((k) => k.id);
+  if (ids.length === 0) return;
+  applyingBulkFrequency.value = true;
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/bulk-frequency`,
+      { method: "POST", body: { ids, fetchFrequency: bulkFrequency.value } },
+    );
+    await refresh();
+  } finally {
+    applyingBulkFrequency.value = false;
+  }
+}
 
 async function removeFromGroup(keyword: TrackedKeywordDto) {
   await $fetch(
@@ -35,6 +54,19 @@ const crumbs = computed(() => [
   <div class="prototype-screen">
     <AppPrototypePageHeader :title="data?.name ?? ''" :crumbs="crumbs" />
     <section class="prototype-content">
+      <div class="prototype-card flex items-center gap-3 p-4">
+        <select
+          v-model="bulkFrequency"
+          class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
+        >
+          <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+            {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+          </option>
+        </select>
+        <Button :disabled="applyingBulkFrequency" @click="applyBulkFrequency">
+          {{ $t("serp.groupDetail.setFrequencyLabel") }}
+        </Button>
+      </div>
       <div class="prototype-card overflow-hidden">
         <ul class="divide-y divide-border">
           <li

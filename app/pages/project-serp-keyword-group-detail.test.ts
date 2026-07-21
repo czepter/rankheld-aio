@@ -31,4 +31,9 @@ describe("tracked keyword group detail page", () => {
     expect(source).toContain("k.groupIsManual");
     expect(source).toContain('v-if="k.groupIsManual"');
   });
+
+  it("offers a bulk fetch-frequency action for the group's keywords", () => {
+    expect(source).toContain("/tracked-keywords/bulk-frequency");
+    expect(source).toContain("SERP_FETCH_FREQUENCIES");
+  });
 });
