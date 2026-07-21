@@ -15,6 +15,7 @@ const { data: countriesData } = await useAsyncData(
   "dataforseo-countries",
   () => $fetch<{ countries: DataForSeoLocationDto[] }>(
     "/api/dataforseo/locations/countries",
+    import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
   ),
   { default: () => ({ countries: [] }) },
 );
@@ -22,6 +23,7 @@ const { data: languagesData } = await useAsyncData(
   "dataforseo-languages",
   () => $fetch<{ languages: DataForSeoLanguageDto[] }>(
     "/api/dataforseo/languages",
+    import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
   ),
   { default: () => ({ languages: [] }) },
 );
@@ -37,18 +39,73 @@ const selectedCountry = computed(() =>
 // region/city is picked, locationCode points at that row instead but the
 // dropdown keeps showing its parent country (derived from the search result).
 const selectedCountryIso = ref<string | null>(null);
+const countrySearch = ref("");
 watch(
   selectedCountry,
   (country) => {
-    if (country) selectedCountryIso.value = country.countryIsoCode;
+    if (country) {
+      selectedCountryIso.value = country.countryIsoCode;
+      countrySearch.value = country.locationName;
+    }
   },
   { immediate: true },
 );
+const filteredCountries = computed(() => {
+  const q = countrySearch.value.trim().toLowerCase();
+  if (!q) return countries.value;
+  return countries.value.filter((c) =>
+    c.locationName.toLowerCase().includes(q),
+  );
+});
+
+const selectedLanguage = computed(() =>
+  languages.value.find((l) => l.languageCode === languageCode.value) ?? null,
+);
+const languageSearch = ref("");
+watch(
+  selectedLanguage,
+  (language) => {
+    if (language) languageSearch.value = language.languageName;
+  },
+  { immediate: true },
+);
+const filteredLanguages = computed(() => {
+  const q = languageSearch.value.trim().toLowerCase();
+  if (!q) return languages.value;
+  return languages.value.filter((l) =>
+    l.languageName.toLowerCase().includes(q),
+  );
+});
 
 const regionSearch = ref("");
 const regionResults = ref<DataForSeoLocationDto[]>([]);
 const regionSearchLoading = ref(false);
 let regionSearchDebounce: ReturnType<typeof setTimeout> | undefined;
+
+// If the saved locationCode points at a region/city (not present in the
+// country list), resolve its parent country + name so the fields aren't
+// left blank on load.
+watch(
+  [locationCode, countries],
+  async ([code, countryList]) => {
+    if (code == null || countryList.length === 0) return;
+    if (countryList.some((c) => c.locationCode === code)) return;
+    if (regionSearch.value.trim()) return;
+    const { location } = await $fetch<{ location: DataForSeoLocationDto | null }>(
+      `/api/dataforseo/locations/${code}`,
+    );
+    if (!location) return;
+    const country = countryList.find(
+      (c) => c.countryIsoCode === location.countryIsoCode,
+    );
+    if (country) {
+      selectedCountryIso.value = country.countryIsoCode;
+      countrySearch.value = country.locationName;
+    }
+    regionSearch.value = formatLocationName(location.locationName);
+  },
+  { immediate: true },
+);
 
 watch(regionSearch, (q) => {
   if (regionSearchDebounce) clearTimeout(regionSearchDebounce);
@@ -76,17 +133,27 @@ function selectCountry(countryLocationCode: number) {
   );
   if (!country) return;
   selectedCountryIso.value = country.countryIsoCode;
+  countrySearch.value = country.locationName;
   locationCode.value = country.locationCode;
   languageCode.value = country.defaultLanguageCode;
   regionSearch.value = "";
   regionResults.value = [];
 }
 
+function selectLanguage(language: DataForSeoLanguageDto) {
+  languageCode.value = language.languageCode;
+  languageSearch.value = language.languageName;
+}
+
 function selectRegion(location: DataForSeoLocationDto) {
   locationCode.value = location.locationCode;
   languageCode.value = location.defaultLanguageCode;
-  regionSearch.value = location.locationName;
+  regionSearch.value = formatLocationName(location.locationName);
   regionResults.value = [];
+}
+
+function formatLocationName(name: string) {
+  return name.replaceAll(",", ", ");
 }
 </script>
 
@@ -94,38 +161,40 @@ function selectRegion(location: DataForSeoLocationDto) {
   <div class="space-y-3">
     <div class="space-y-1.5">
       <Label>Land</Label>
-      <Select
-        :model-value="selectedCountryIso ?? undefined"
-        @update:model-value="
-          (iso) => {
-            const country = countries.find((c) => c.countryIsoCode === iso);
-            if (country) selectCountry(country.locationCode);
-          }
-        "
-      >
-        <SelectTrigger class="w-full">
-          <SelectValue placeholder="Land wählen" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="country in countries"
+      <Combobox :model-value="undefined" :open-on-click="true" :open-on-focus="true" :ignore-filter="true">
+        <ComboboxAnchor>
+          <ComboboxInput
+            :model-value="countrySearch"
+            placeholder="Land wählen"
+            class="w-full"
+            @input="countrySearch = ($event.target as HTMLInputElement).value"
+          />
+        </ComboboxAnchor>
+        <ComboboxContent>
+          <ComboboxEmpty v-if="filteredCountries.length === 0">
+            Keine Treffer.
+          </ComboboxEmpty>
+          <ComboboxItem
+            v-for="country in filteredCountries"
             :key="country.locationCode"
-            :value="country.countryIsoCode"
+            :value="country.locationCode"
+            @select="() => selectCountry(country.locationCode)"
           >
             {{ country.locationName }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
+          </ComboboxItem>
+        </ComboboxContent>
+      </Combobox>
     </div>
 
     <div v-if="selectedCountryIso" class="space-y-1.5">
       <Label>Region / Stadt (optional)</Label>
-      <Combobox :model-value="undefined">
+      <Combobox :model-value="undefined" :open-on-click="true" :open-on-focus="true" :ignore-filter="true">
         <ComboboxAnchor>
           <ComboboxInput
-            v-model="regionSearch"
+            :model-value="regionSearch"
             placeholder="z. B. Berlin"
             class="w-full"
+            @input="regionSearch = ($event.target as HTMLInputElement).value"
           />
         </ComboboxAnchor>
         <ComboboxContent v-if="regionSearch.trim().length >= 2">
@@ -138,7 +207,7 @@ function selectRegion(location: DataForSeoLocationDto) {
             :value="location.locationCode"
             @select="() => selectRegion(location)"
           >
-            {{ location.locationName }}
+            {{ formatLocationName(location.locationName) }}
           </ComboboxItem>
         </ComboboxContent>
       </Combobox>
@@ -146,23 +215,29 @@ function selectRegion(location: DataForSeoLocationDto) {
 
     <div class="space-y-1.5">
       <Label>Sprache</Label>
-      <Select
-        :model-value="languageCode ?? undefined"
-        @update:model-value="(v) => (languageCode = v as string)"
-      >
-        <SelectTrigger class="w-full">
-          <SelectValue placeholder="Sprache wählen" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="language in languages"
+      <Combobox :model-value="undefined" :open-on-click="true" :open-on-focus="true" :ignore-filter="true">
+        <ComboboxAnchor>
+          <ComboboxInput
+            :model-value="languageSearch"
+            placeholder="Sprache wählen"
+            class="w-full"
+            @input="languageSearch = ($event.target as HTMLInputElement).value"
+          />
+        </ComboboxAnchor>
+        <ComboboxContent>
+          <ComboboxEmpty v-if="filteredLanguages.length === 0">
+            Keine Treffer.
+          </ComboboxEmpty>
+          <ComboboxItem
+            v-for="language in filteredLanguages"
             :key="language.languageCode"
             :value="language.languageCode"
+            @select="() => selectLanguage(language)"
           >
             {{ language.languageName }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
+          </ComboboxItem>
+        </ComboboxContent>
+      </Combobox>
     </div>
   </div>
 </template>
