@@ -1345,6 +1345,10 @@ export const serpRankings = pgTable(
     features: text("features").array().notNull().default([]),
     resultCount: integer("result_count").notNull().default(0),
     providerTaskId: text("provider_task_id"),
+    // Key into the `serpRaw` unstorage mount holding the untouched postback
+    // JSON, for reprocessing if parsing logic changes later. Null for
+    // rankings written before this was added.
+    rawStorageKey: text("raw_storage_key"),
     fetchedAt: timestamp("fetched_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
