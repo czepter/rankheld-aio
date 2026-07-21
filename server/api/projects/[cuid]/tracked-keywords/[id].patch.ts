@@ -31,12 +31,14 @@ export default defineEventHandler(async (event) => {
     active?: boolean;
     targetPageId?: string | null;
     groupId?: string | null;
+    fetchFrequency?: string;
   }>(event);
 
   const result = await updateTrackedKeyword(project.id, id as string, {
     active: body?.active,
     targetPageId: body?.targetPageId,
     groupId: body?.groupId,
+    fetchFrequency: body?.fetchFrequency,
   });
 
   if (!result.ok) {

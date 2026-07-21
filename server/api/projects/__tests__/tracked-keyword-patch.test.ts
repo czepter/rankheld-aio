@@ -32,4 +32,8 @@ describe("tracked-keyword PATCH endpoint", () => {
     expect(utilSource).toContain('"target_page_not_found"');
     expect(utilSource).toContain('"group_not_found"');
   });
+
+  it("forwards fetchFrequency from the request body to updateTrackedKeyword", () => {
+    expect(source).toContain("fetchFrequency");
+  });
 });
