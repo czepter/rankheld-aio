@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 
 const projectSitemapsPagePath = resolve(
   import.meta.dirname,
-  "project/[project]/sitemaps.vue",
+  "project/[project]/search-console/sitemaps.vue",
 );
 const projectSitemapDetailPagePath = resolve(
   import.meta.dirname,
-  "project/[project]/sitemaps/[sitemapCuid].vue",
+  "project/[project]/search-console/sitemaps/[sitemapCuid].vue",
 );
 
 describe("project sitemaps detail view", () => {

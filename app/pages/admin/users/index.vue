@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 definePageMeta({
   layout: "admin",
   middleware: "admin",
@@ -59,7 +60,7 @@ const userColumns = [
   { key: "action", label: "Aktion", align: "right" as const },
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 </script>
 

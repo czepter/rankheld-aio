@@ -141,6 +141,17 @@ export default defineNuxtConfig({
   typescript: {
     typeCheck: process.env.NUXT_DEV_TYPECHECK === "1",
   },
+  nitro: {
+    // Raw DataForSEO postback payloads, kept for reprocessing when parsing
+    // logic changes. `fs` locally; swap to the `s3` driver in prod (unstorage
+    // supports both without code changes).
+    storage: {
+      serpRaw: {
+        driver: "fs",
+        base: "./.data/serp-raw",
+      },
+    },
+  },
   imports: {
     dirs: ["types"],
   },

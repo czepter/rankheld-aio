@@ -97,6 +97,22 @@ const onSubmit = handleSubmit(async (values) => {
 
   await router.push(redirect.value);
 });
+
+const isDevMode = import.meta.dev;
+const devAutoLoginLoading = ref(false);
+async function devAutoLogin() {
+  devAutoLoginLoading.value = true;
+  try {
+    await $fetch("/api/dev/auto-login", { method: "POST" });
+    await router.push(redirect.value);
+  } catch (error) {
+    $toast.error("Dev-Login fehlgeschlagen", {
+      description: error instanceof Error ? error.message : String(error),
+    });
+  } finally {
+    devAutoLoginLoading.value = false;
+  }
+}
 </script>
 
 <template>
@@ -219,6 +235,18 @@ const onSubmit = handleSubmit(async (values) => {
           {{ $t("auth.login.noAccount") }} →
         </NuxtLink>
       </p>
+
+      <div v-if="isDevMode" class="mt-4 border-t border-dashed border-border pt-4">
+        <Button
+          type="button"
+          variant="outline"
+          class="w-full"
+          :loading="devAutoLoginLoading"
+          @click="devAutoLogin"
+        >
+          Dev-Login (christian@czepter.de)
+        </Button>
+      </div>
     </div>
   </div>
 </template>

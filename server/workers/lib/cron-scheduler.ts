@@ -9,6 +9,128 @@ const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
 const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
 const MONTHLY_CWV_CRON = "0 3 1 * *";
 const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
+const DAILY_SERP_TRACKING_CRON = "0 4 * * *";
+const MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON = "0 5 1 * *";
+
+/**
+ * Schedule a daily SERP tracking pass. Enqueues one job that fans out to all
+ * active technical keyword units (deduplicated) at 4 AM UTC.
+ */
+export async function scheduleDailySerpTracking() {
+  console.log(
+    "[Cron] Setting up daily SERP tracking schedule (4 AM UTC daily)",
+  );
+
+  const cron = new Cron(DAILY_SERP_TRACKING_CRON, async () => {
+    console.log("[Cron] Daily SERP tracking trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "daily-serp-tracking",
+      cronExpression: DAILY_SERP_TRACKING_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `serp-enqueue-cron-${Date.now()}`;
+      await queues.serpEnqueue.add(
+        jobId,
+        { triggeredBy: "daily-cron" },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "daily-serp-tracking",
+        cronExpression: DAILY_SERP_TRACKING_CRON,
+        triggeredBy: "daily-cron",
+        status: "success",
+        summary: { queued: 1 },
+      });
+    } catch (error) {
+      console.error("[Cron] Error in daily SERP tracking trigger:", error);
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "daily-serp-tracking",
+        cronExpression: DAILY_SERP_TRACKING_CRON,
+        triggeredBy: "daily-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  console.log("[Cron] Daily SERP tracking schedule activated");
+  return cron;
+}
+
+/**
+ * Monthly refresh of the cached DataForSEO location/language reference lists
+ * (1st of month, 5 AM UTC). These barely change; monthly is a self-healing
+ * safety net alongside the admin-manual trigger.
+ */
+export async function scheduleMonthlyDataForSeoLocationsSync() {
+  console.log(
+    "[Cron] Setting up monthly DataForSEO locations/languages sync (1st of month 5 AM UTC)",
+  );
+
+  const cron = new Cron(MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON, async () => {
+    console.log("[Cron] Monthly DataForSEO locations/languages sync fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "monthly-dataforseo-locations-sync",
+      cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+      triggeredBy: "monthly-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `dataforseo-locations-sync-cron-${Date.now()}`;
+      await queues.dataforseoLocationsSync.add(
+        jobId,
+        { triggeredBy: "monthly-cron" },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "monthly-dataforseo-locations-sync",
+        cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+        triggeredBy: "monthly-cron",
+        status: "success",
+        summary: { queued: 1 },
+      });
+    } catch (error) {
+      console.error(
+        "[Cron] Error in monthly DataForSEO locations/languages sync trigger:",
+        error,
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "monthly-dataforseo-locations-sync",
+        cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+        triggeredBy: "monthly-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  console.log("[Cron] Monthly DataForSEO locations/languages sync activated");
+  return cron;
+}
 
 /**
  * Schedule a cron job to trigger page discovery for all properties daily at 2 AM UTC

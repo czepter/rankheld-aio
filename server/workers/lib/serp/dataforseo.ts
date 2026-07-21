@@ -1,0 +1,396 @@
+import type {
+  SerpFeatureFlag,
+  SerpResultItem,
+} from "~~/shared/types/serp-rankings";
+import type {
+  KeywordVolumeProvider,
+  SerpFetchInput,
+  SerpProvider,
+  SerpResult,
+  VolumeFetchInput,
+  VolumeResult,
+} from "./provider";
+
+/**
+ * DataForSEO backend — the only vendor-specific file (see the DataForSEO spec).
+ * Standard queue + postback only; no live endpoint. Credentials are account-wide
+ * (HTTP Basic), read from the environment because the worker runs as a
+ * standalone bundle without Nuxt runtimeConfig.
+ */
+
+const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
+const VOLUME_TASK_POST_PATH =
+  "/v3/keywords_data/google_ads/search_volume/task_post";
+
+// DataForSEO item `type` → our feature flag. Types absent here (organic, paid)
+// are not treated as SERP features.
+const FEATURE_TYPE_MAP: Record<string, SerpFeatureFlag> = {
+  featured_snippet: "featured_snippet",
+  people_also_ask: "people_also_ask",
+  local_pack: "local_pack",
+  map: "map",
+  knowledge_graph: "knowledge_graph",
+  images: "images",
+  video: "video",
+  shopping: "shopping",
+  top_stories: "top_stories",
+  related_searches: "related_searches",
+  ai_overview: "ai_overview",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Extract the single task object from a postback body (or accept a task). */
+function firstTask(payload: unknown): Record<string, unknown> | null {
+  if (!isRecord(payload)) return null;
+  if (Array.isArray(payload.tasks) && payload.tasks.length > 0) {
+    const task = payload.tasks[0];
+    return isRecord(task) ? task : null;
+  }
+  // already a task-shaped object
+  if ("result" in payload || "tag" in payload) return payload;
+  return null;
+}
+
+function resultRows(task: Record<string, unknown> | null): unknown[] {
+  if (!task || !Array.isArray(task.result)) return [];
+  return task.result;
+}
+
+/**
+ * Parse a SERP postback into normalized organic rankings + present features.
+ * Pure — unit-tested against fixtures.
+ */
+export function parseSerpPayload(payload: unknown): SerpResult {
+  const task = firstTask(payload);
+  const tag = asString(task?.tag);
+  const providerTaskId = asString(task?.id) || null;
+
+  const items: SerpResultItem[] = [];
+  const features = new Set<SerpFeatureFlag>();
+
+  for (const row of resultRows(task)) {
+    if (!isRecord(row) || !Array.isArray(row.items)) continue;
+    for (const rawItem of row.items) {
+      if (!isRecord(rawItem)) continue;
+      const type = asString(rawItem.type);
+
+      const feature = FEATURE_TYPE_MAP[type];
+      if (feature) features.add(feature);
+
+      if (type !== "organic") continue;
+      const rank = asNumberOrNull(rawItem.rank_group);
+      const url = asString(rawItem.url);
+      if (rank === null || !url) continue;
+      items.push({
+        rank,
+        url,
+        domain: asString(rawItem.domain),
+        title: asString(rawItem.title),
+      });
+    }
+  }
+
+  items.sort((a, b) => a.rank - b.rank);
+
+  return {
+    tag,
+    items,
+    features: [...features].sort(),
+    resultCount: items.length,
+    providerTaskId,
+    cost: asNumberOrNull(task?.cost) ?? 0,
+  };
+}
+
+/** Best-ranking organic item of a domain within a parsed SERP; null if not present. */
+export function ownItemForDomain(
+  items: readonly SerpResultItem[],
+  domain: string,
+): SerpResultItem | null {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  let best: SerpResultItem | null = null;
+  for (const item of items) {
+    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
+    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+      if (best === null || item.rank < best.rank) best = item;
+    }
+  }
+  return best;
+}
+
+/** Best organic rank of a domain within a parsed SERP; null if not present. */
+export function ownRankForDomain(
+  items: readonly SerpResultItem[],
+  domain: string,
+): number | null {
+  return ownItemForDomain(items, domain)?.rank ?? null;
+}
+
+/**
+ * Parse a Keywords Data (Google Ads) search-volume postback into normalized
+ * rows. Pure — unit-tested.
+ */
+export function parseVolumePayload(payload: unknown): VolumeResult[] {
+  const task = firstTask(payload);
+  const results: VolumeResult[] = [];
+
+  for (const row of resultRows(task)) {
+    if (!isRecord(row)) continue;
+    const keyword = asString(row.keyword);
+    if (!keyword) continue;
+
+    const monthly: VolumeResult["monthlySearches"] = [];
+    if (Array.isArray(row.monthly_searches)) {
+      for (const m of row.monthly_searches) {
+        if (!isRecord(m)) continue;
+        const year = asNumberOrNull(m.year);
+        const month = asNumberOrNull(m.month);
+        const searchVolume = asNumberOrNull(m.search_volume);
+        if (year !== null && month !== null) {
+          monthly.push({ year, month, searchVolume: searchVolume ?? 0 });
+        }
+      }
+    }
+
+    results.push({
+      keyword,
+      searchVolume: asNumberOrNull(row.search_volume),
+      cpc: asNumberOrNull(row.cpc),
+      competitionIndex: asNumberOrNull(row.competition_index),
+      monthlySearches: monthly,
+    });
+  }
+
+  return results;
+}
+
+type DataForSeoConfig = {
+  login: string;
+  password: string;
+  baseUrl: string;
+  postbackUrl: string | null;
+};
+
+/**
+ * Postback URL derived from the app's own base URL + the required secret.
+ * Without a secret the postback endpoint always 403s, so there's nothing
+ * useful to derive — falls back to null (no postback_url sent, DataForSEO
+ * results must be polled instead).
+ */
+function derivePostbackUrl(): string | null {
+  const secret = process.env.DATAFORSEO_POSTBACK_SECRET;
+  if (!secret) return null;
+
+  const appUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+  return `${appUrl}/api/serp/postback/${secret}`;
+}
+
+function readConfig(): DataForSeoConfig {
+  return {
+    login: process.env.DATAFORSEO_LOGIN ?? "",
+    password: process.env.DATAFORSEO_PASSWORD ?? "",
+    baseUrl: process.env.DATAFORSEO_BASE_URL ?? "https://api.dataforseo.com",
+    postbackUrl: derivePostbackUrl(),
+  };
+}
+
+function authHeader(config: DataForSeoConfig): string {
+  const raw = `${config.login}:${config.password}`;
+  return `Basic ${Buffer.from(raw).toString("base64")}`;
+}
+
+/** Build the task_post body for SERP fetches (Standard queue + postback). */
+export function buildSerpTaskPostBody(
+  inputs: readonly SerpFetchInput[],
+  postbackUrl: string | null,
+): Record<string, unknown>[] {
+  return inputs.map((input) => ({
+    keyword: input.keyword,
+    location_code: input.locationCode,
+    language_code: input.languageCode,
+    device: input.device,
+    os: input.device === "mobile" ? "android" : "windows",
+    depth: input.depth,
+    tag: input.tag,
+    ...(postbackUrl
+      ? { postback_url: postbackUrl, postback_data: "advanced" }
+      : {}),
+  }));
+}
+
+export function buildVolumeTaskPostBody(
+  inputs: readonly VolumeFetchInput[],
+  postbackUrl: string | null,
+): Record<string, unknown>[] {
+  // Keywords Data supports up to 1000 keywords per task; callers batch upstream.
+  const byLocationLanguage = new Map<string, VolumeFetchInput[]>();
+  for (const input of inputs) {
+    const key = `${input.locationCode}:${input.languageCode}`;
+    const list = byLocationLanguage.get(key) ?? [];
+    list.push(input);
+    byLocationLanguage.set(key, list);
+  }
+  return [...byLocationLanguage.values()].map((group) => {
+    const first = group[0]!;
+    return {
+      keywords: group.map((g) => g.keyword),
+      location_code: first.locationCode,
+      language_code: first.languageCode,
+      ...(postbackUrl
+        ? { postback_url: postbackUrl, postback_data: "advanced" }
+        : {}),
+    };
+  });
+}
+
+function extractTaskIds(payload: unknown): { providerTaskId: string }[] {
+  const task =
+    isRecord(payload) && Array.isArray(payload.tasks) ? payload : null;
+  if (!task) return [];
+  return (task.tasks as unknown[])
+    .map((t) => (isRecord(t) ? asString(t.id) : ""))
+    .filter((id) => id.length > 0)
+    .map((providerTaskId) => ({ providerTaskId }));
+}
+
+export class DataForSeoSerpProvider
+  implements SerpProvider, KeywordVolumeProvider
+{
+  private readonly config: DataForSeoConfig;
+
+  constructor(config?: Partial<DataForSeoConfig>) {
+    this.config = { ...readConfig(), ...config };
+  }
+
+  private async post(path: string, body: unknown): Promise<unknown> {
+    const response = await fetch(`${this.config.baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: authHeader(this.config),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(
+        `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
+      );
+    }
+    return response.json();
+  }
+
+  async enqueue(
+    inputs: SerpFetchInput[],
+  ): Promise<{ providerTaskId: string }[]> {
+    if (inputs.length === 0) return [];
+    const body = buildSerpTaskPostBody(inputs, this.config.postbackUrl);
+    const payload = await this.post(SERP_TASK_POST_PATH, body);
+    return extractTaskIds(payload);
+  }
+
+  parse(payload: unknown): SerpResult {
+    return parseSerpPayload(payload);
+  }
+
+  async enqueueVolume(
+    inputs: VolumeFetchInput[],
+  ): Promise<{ providerTaskId: string }[]> {
+    if (inputs.length === 0) return [];
+    const body = buildVolumeTaskPostBody(inputs, this.config.postbackUrl);
+    const payload = await this.post(VOLUME_TASK_POST_PATH, body);
+    return extractTaskIds(payload);
+  }
+
+  parseVolume(payload: unknown): VolumeResult[] {
+    return parseVolumePayload(payload);
+  }
+}
+
+// ── Locations/languages reference sync (live GET endpoints, no task queue) ──
+
+const LOCATIONS_PATH = "/v3/serp/google/locations";
+const LANGUAGES_PATH = "/v3/serp/google/languages";
+
+export type DataForSeoLocationRaw = {
+  locationCode: number;
+  locationName: string;
+  locationCodeParent: number | null;
+  countryIsoCode: string;
+  locationType: string;
+};
+
+export type DataForSeoLanguageRaw = {
+  languageCode: string;
+  languageName: string;
+};
+
+async function getJson(path: string): Promise<unknown> {
+  const config = readConfig();
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    method: "GET",
+    headers: { Authorization: authHeader(config) },
+  });
+  if (!response.ok) {
+    throw new Error(
+      `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
+    );
+  }
+  return response.json();
+}
+
+/** DataForSEO wraps every response in { tasks: [{ result: [...] }] }. */
+function extractResultRows(payload: unknown): Record<string, unknown>[] {
+  if (!isRecord(payload)) return [];
+  const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+  const rows: Record<string, unknown>[] = [];
+  for (const task of tasks) {
+    if (!isRecord(task)) continue;
+    const result = Array.isArray(task.result) ? task.result : [];
+    for (const item of result) {
+      if (isRecord(item)) rows.push(item);
+    }
+  }
+  return rows;
+}
+
+/** Fetch DataForSEO's full location list (countries, regions, cities). */
+export async function fetchDataForSeoLocations(): Promise<
+  DataForSeoLocationRaw[]
+> {
+  const payload = await getJson(LOCATIONS_PATH);
+  return extractResultRows(payload)
+    .map((row) => ({
+      locationCode: asNumberOrNull(row.location_code) ?? 0,
+      locationName: asString(row.location_name),
+      locationCodeParent: asNumberOrNull(row.location_code_parent),
+      countryIsoCode: asString(row.country_iso_code).toUpperCase(),
+      locationType: asString(row.location_type),
+    }))
+    .filter((row) => row.locationCode > 0 && row.locationName.length > 0);
+}
+
+/** Fetch DataForSEO's supported language list. */
+export async function fetchDataForSeoLanguages(): Promise<
+  DataForSeoLanguageRaw[]
+> {
+  const payload = await getJson(LANGUAGES_PATH);
+  return extractResultRows(payload)
+    .map((row) => ({
+      languageCode: asString(row.language_code),
+      languageName: asString(row.language_name),
+    }))
+    .filter((row) => row.languageCode.length > 0 && row.languageName.length > 0);
+}

@@ -29,6 +29,11 @@ const items = computed(() => [
     icon: "lucide:history",
   },
   {
+    to: localePath("/admin/dataforseo"),
+    label: t("admin.nav.dataforseo"),
+    icon: "lucide:banknote",
+  },
+  {
     to: localePath("/admin/settings"),
     label: t("admin.nav.settings"),
     icon: "lucide:settings",

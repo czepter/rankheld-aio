@@ -8,7 +8,8 @@ export type EventType =
   | "rendering-detect-progress"
   | "rendering-detect-complete"
   | "page-status-check-progress"
-  | "page-status-check-complete";
+  | "page-status-check-complete"
+  | "serp-measurement-complete";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -79,6 +80,15 @@ export interface GscIncrementalCompleteEvent {
   };
 }
 
+export interface SerpMeasurementCompleteEvent {
+  type: "serp-measurement-complete";
+  timestamp: string;
+  metadata: {
+    serp_keyword_id: number;
+    date: string;
+  };
+}
+
 export interface RenderingDetectProgressEvent {
   type: "rendering-detect-progress";
   timestamp: string;
@@ -131,4 +141,5 @@ export type ProjectEvent =
   | RenderingDetectProgressEvent
   | RenderingDetectCompleteEvent
   | PageStatusCheckProgressEvent
-  | PageStatusCheckCompleteEvent;
+  | PageStatusCheckCompleteEvent
+  | SerpMeasurementCompleteEvent;

@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 const projectPerformancePagePaths = [
   resolve(import.meta.dirname, "project/[project]/index.vue"),
-  resolve(import.meta.dirname, "project/[project]/queries.vue"),
-  resolve(import.meta.dirname, "project/[project]/pages/index.vue"),
+  resolve(import.meta.dirname, "project/[project]/search-console/queries.vue"),
+  resolve(import.meta.dirname, "project/[project]/search-console/pages/index.vue"),
 ];
 
 describe("project performance page controls", () => {

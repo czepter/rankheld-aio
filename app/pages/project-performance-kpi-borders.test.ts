@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 
 const pagePaths = [
   "project/[project]/index.vue",
-  "project/[project]/queries.vue",
-  "project/[project]/pages/index.vue",
-  "project/[project]/pages/[slug].vue",
-  "project/[project]/keywords/[query].vue",
-  "project/[project]/groups/[groupId].vue",
-  "project/[project]/pages/groups/[groupId].vue",
+  "project/[project]/search-console/queries.vue",
+  "project/[project]/search-console/pages/index.vue",
+  "project/[project]/search-console/pages/[slug].vue",
+  "project/[project]/search-console/keywords/[query].vue",
+  "project/[project]/search-console/groups/[groupId].vue",
+  "project/[project]/search-console/pages/groups/[groupId].vue",
 ].map((path) => resolve(import.meta.dirname, path));
 
 describe("project performance KPI borders", () => {
@@ -31,7 +31,7 @@ describe("project performance KPI borders", () => {
 
   it("does not target removed metric card borders for active status filters", () => {
     const source = readFileSync(
-      resolve(import.meta.dirname, "project/[project]/pages/index.vue"),
+      resolve(import.meta.dirname, "project/[project]/search-console/pages/index.vue"),
       "utf8",
     );
 
