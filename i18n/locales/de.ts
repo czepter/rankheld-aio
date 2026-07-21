@@ -456,6 +456,7 @@ export default {
         status: "Status",
         actions: "Aktion",
         group: "Gruppe",
+        frequency: "Häufigkeit",
       },
       searchPlaceholder: "Keyword filtern",
       targetPagePlaceholder: "Keine Ziel-Seite",
@@ -464,6 +465,11 @@ export default {
       inactiveSectionTitle: "Deaktivierte Keywords",
       empty: "Noch keine Keywords verfolgt. Füge oben welche hinzu.",
       groupRuleMatched: "Regel",
+      frequencyLabels: {
+        low: "Monatlich",
+        medium: "Wöchentlich",
+        high: "Täglich",
+      },
     },
     detail: {
       back: "Zurück",
@@ -490,11 +496,16 @@ export default {
       keywordLabel: "Suchbegriff",
       keywordPlaceholder: "Ein Keyword pro Zeile",
       deviceLabel: "Gerät",
+      frequencyLabel: "Abruf-Häufigkeit",
       cancel: "Abbrechen",
       submit: "Tracking starten",
       submitting: "Wird gespeichert…",
       errorEmpty: "Bitte mindestens ein Keyword eingeben.",
       errorSubmit: "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+    },
+    groupDetail: {
+      setFrequencyLabel: "Abruf-Häufigkeit für Gruppe setzen",
+      setFrequencySuccess: "{count} Keywords aktualisiert",
     },
     device: {
       desktop: "Desktop",
