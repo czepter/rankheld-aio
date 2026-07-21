@@ -30,7 +30,10 @@ const { data: serpDefaults } = await useAsyncData(
     $fetch<{
       defaultSerpLocationCode: number | null;
       defaultSerpLanguageCode: string | null;
-    }>(`/api/projects/${encodeURIComponent(projectId)}/serp-defaults`),
+    }>(
+      `/api/projects/${encodeURIComponent(projectId)}/serp-defaults`,
+      import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
+    ),
 );
 const defaultLocationCode = ref<number | null>(null);
 const defaultLanguageCode = ref<string | null>(null);
