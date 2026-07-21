@@ -21,6 +21,11 @@ import {
   normalizeSerpKeyword,
   type SerpKeywordDevice,
 } from "~~/shared/utils/serp-keyword-normalize";
+import {
+  isSerpFetchFrequency,
+  maxSerpFetchFrequency,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 import type {
   KeywordRankingDetail,
   RankHistoryPoint,
@@ -128,6 +133,36 @@ export type CreateTrackedKeywordsResult = {
 };
 
 /**
+ * Re-derive a technical unit's resolved cadence: MAX(fetch_frequency) across
+ * every active tracked_keywords row referencing it. Call after any write that
+ * can change the max — a tracked_keywords insert, its fetchFrequency changing,
+ * or it being (de)activated.
+ */
+export async function recomputeSerpKeywordFrequency(
+  serpKeywordId: number,
+): Promise<void> {
+  const rows = await db
+    .select({ fetchFrequency: trackedKeywords.fetchFrequency })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.serpKeywordId, serpKeywordId),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+
+  const frequencies = rows
+    .map((r) => r.fetchFrequency)
+    .filter(isSerpFetchFrequency);
+  const resolved = maxSerpFetchFrequency(frequencies);
+
+  await db
+    .update(serpKeywords)
+    .set({ fetchFrequency: resolved })
+    .where(eq(serpKeywords.id, serpKeywordId));
+}
+
+/**
  * Create project-scoped tracked keywords, deduplicating onto shared technical
  * units. Returns the affected serp_keyword ids so the caller can enqueue a first
  * measurement.
@@ -135,9 +170,19 @@ export type CreateTrackedKeywordsResult = {
 export async function createTrackedKeywords(
   projectId: number,
   keywords: readonly string[],
-  opts?: { locationCode?: number; languageCode?: string; device?: string },
+  opts?: {
+    locationCode?: number;
+    languageCode?: string;
+    device?: string;
+    fetchFrequency?: string;
+  },
 ): Promise<CreateTrackedKeywordsResult> {
   const unit = resolveUnitInput(opts);
+  const fetchFrequency: SerpFetchFrequency = isSerpFetchFrequency(
+    opts?.fetchFrequency,
+  )
+    ? opts.fetchFrequency
+    : "medium";
   let created = 0;
   let skipped = 0;
   const serpKeywordIds: number[] = [];
@@ -165,6 +210,7 @@ export async function createTrackedKeywords(
         keyword: raw.trim(),
         normalizedKeyword,
         source: "manual",
+        fetchFrequency,
       })
       .onConflictDoNothing({
         target: [trackedKeywords.projectId, trackedKeywords.serpKeywordId],
@@ -174,6 +220,7 @@ export async function createTrackedKeywords(
     if (insertedTracked) {
       created++;
       serpKeywordIds.push(serpKeyword.id);
+      await recomputeSerpKeywordFrequency(serpKeyword.id);
     } else {
       skipped++;
     }
@@ -438,6 +485,9 @@ export async function getTrackedKeywordDetail(
     languageCode: unit.languageCode,
     targetPageUrl: tracked.targetPageUrl ?? null,
     active: tracked.active,
+    fetchFrequency: isSerpFetchFrequency(tracked.fetchFrequency)
+      ? tracked.fetchFrequency
+      : "medium",
     position: agg.current,
     bestPosition: agg.bestPosition,
     worstPosition: agg.worstPosition,
@@ -456,10 +506,25 @@ export async function getTrackedKeywordDetail(
 export async function updateTrackedKeyword(
   projectId: number,
   trackedKeywordCuid: string,
-  patch: { active?: boolean; targetPageId?: string | null; groupId?: string | null },
-): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" | "group_not_found" }> {
+  patch: {
+    active?: boolean;
+    targetPageId?: string | null;
+    groupId?: string | null;
+    fetchFrequency?: string;
+  },
+): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      reason:
+        | "not_found"
+        | "target_page_not_found"
+        | "group_not_found"
+        | "invalid_fetch_frequency";
+    }
+> {
   const [tracked] = await db
-    .select({ id: trackedKeywords.id })
+    .select({ id: trackedKeywords.id, serpKeywordId: trackedKeywords.serpKeywordId })
     .from(trackedKeywords)
     .where(
       and(
@@ -475,10 +540,18 @@ export async function updateTrackedKeyword(
     targetPageId: number | null;
     targetPageUrl: string | null;
     groupId: number | null;
+    fetchFrequency: SerpFetchFrequency;
   }> = {};
 
   if (patch.active !== undefined) {
     update.active = patch.active;
+  }
+
+  if (patch.fetchFrequency !== undefined) {
+    if (!isSerpFetchFrequency(patch.fetchFrequency)) {
+      return { ok: false, reason: "invalid_fetch_frequency" };
+    }
+    update.fetchFrequency = patch.fetchFrequency;
   }
 
   if (patch.targetPageId !== undefined) {
@@ -521,6 +594,10 @@ export async function updateTrackedKeyword(
       .update(trackedKeywords)
       .set(update)
       .where(eq(trackedKeywords.id, tracked.id));
+  }
+
+  if (update.active !== undefined || update.fetchFrequency !== undefined) {
+    await recomputeSerpKeywordFrequency(tracked.serpKeywordId);
   }
 
   return { ok: true };
@@ -634,6 +711,9 @@ export async function listTrackedKeywordDtos(
       source: row.source === "gsc" ? "gsc" : "manual",
       targetPageUrl: row.targetPageUrl ?? null,
       active: row.active,
+      fetchFrequency: isSerpFetchFrequency(row.fetchFrequency)
+        ? row.fetchFrequency
+        : "medium",
       position: currentRank,
       change,
       features: ranking?.current ? toFeatures(ranking.current.features) : [],
