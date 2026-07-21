@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
+import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 type DataRow = Record<string, TableCellValue>;
 
@@ -101,6 +102,7 @@ const keywordColumns = computed(() => [
   { key: "volume", label: t("serp.keywordsPage.columns.volume"), align: "right" as const },
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
+  { key: "frequency", label: t("serp.keywordsPage.columns.frequency") },
   { key: "targetPage", label: t("serp.keywordsPage.columns.targetPage") },
   { key: "group", label: t("serp.keywordsPage.columns.group") },
   { key: "status", label: t("serp.keywordsPage.columns.status") },
@@ -116,6 +118,7 @@ function rowFor(k: TrackedKeywordDto) {
     volume: k.searchVolume,
     features: k.features,
     device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
+    frequency: k.fetchFrequency,
     targetPage: k.targetPageUrl ?? "",
     status: k.pending ? t("serp.rankings.pendingStatus") : t("serp.rankings.activeStatus"),
     actions: "",
@@ -148,6 +151,14 @@ async function setGroup(keyword: TrackedKeywordDto, groupId: string | null) {
   await $fetch(
     `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keyword.id)}`,
     { method: "PATCH", body: { groupId } },
+  );
+  await refresh();
+}
+
+async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequency) {
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
+    { method: "PATCH", body: { fetchFrequency } },
   );
   await refresh();
 }
@@ -224,6 +235,18 @@ async function setGroup(keyword: TrackedKeywordDto, groupId: string | null) {
               <option value="">—</option>
               <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">
                 {{ g.name }}{{ keywordById(row.id as string)?.groupId === g.id && !keywordById(row.id as string)?.groupIsManual ? ` (${$t("serp.keywordsPage.groupRuleMatched")})` : "" }}
+              </option>
+            </select>
+          </template>
+          <template #cell-frequency="{ row }">
+            <select
+              class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
+              :value="row.frequency"
+              @click.stop
+              @change="setFrequency(row.id as string, ($event.target as HTMLSelectElement).value as SerpFetchFrequency)"
+            >
+              <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+                {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
               </option>
             </select>
           </template>
