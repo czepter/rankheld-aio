@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpKeywords } from "#server/db/schema.postgres";
+import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 import type { SerpFetchInput } from "../lib/serp/provider";
 
@@ -21,21 +22,38 @@ const BATCH_SIZE = 100;
 
 /**
  * Dispatch DataForSEO standard tasks for the technical keyword units. Works on a
- * specific set (first measurement on add) or all active units (daily cron). The
- * fetch unit is serp_keywords — one task per unit, fanned to every project.
+ * specific set (first measurement on add — always enqueued regardless of
+ * frequency) or all active units due today per their fetch_frequency (daily
+ * cron). The fetch unit is serp_keywords — one task per unit, fanned to every
+ * project.
  */
 export async function processSerpEnqueue(job: SerpEnqueueJob) {
   const ids = job.data?.serpKeywordIds;
-  const rows =
-    Array.isArray(ids) && ids.length > 0
-      ? await db
-          .select()
-          .from(serpKeywords)
-          .where(inArray(serpKeywords.id, ids))
-      : await db
-          .select()
-          .from(serpKeywords)
-          .where(eq(serpKeywords.active, true));
+  const explicitIds = Array.isArray(ids) && ids.length > 0;
+
+  const allRows = explicitIds
+    ? await db
+        .select()
+        .from(serpKeywords)
+        .where(inArray(serpKeywords.id, ids))
+    : await db
+        .select()
+        .from(serpKeywords)
+        .where(eq(serpKeywords.active, true));
+
+  const now = new Date();
+  const rows = explicitIds
+    ? allRows
+    : allRows.filter((row) =>
+        isSerpKeywordDue({
+          fetchFrequency:
+            row.fetchFrequency === "low" || row.fetchFrequency === "high"
+              ? row.fetchFrequency
+              : "medium",
+          lastEnqueuedAt: row.lastEnqueuedAt,
+          now,
+        }),
+      );
 
   if (rows.length === 0) return { enqueued: 0 };
 
