@@ -1,4 +1,4 @@
-export type TableCellValue = string | number;
+export type TableCellValue = string | number | null | string[];
 
 type ParsedSortValue =
   | {
@@ -90,6 +90,10 @@ const parseSortValue = (
 
   if (value === undefined || value === null) {
     return { type: "string", value: "" };
+  }
+
+  if (Array.isArray(value)) {
+    return { type: "string", value: value.join(", ") };
   }
 
   const dateValue = parseGermanDateLabel(value);

@@ -41,6 +41,24 @@ const sortState = ref<SortState>({
 const sortDirectionLabel = (direction: SortDirection) =>
   direction === "asc" ? "aufsteigend" : "absteigend";
 
+const toSortable = (
+  value: unknown,
+): TableCellValue | null | undefined => {
+  if (value === null || value === undefined) {
+    return value;
+  }
+
+  if (typeof value === "string" || typeof value === "number") {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.join(", ");
+  }
+
+  return String(value);
+};
+
 const sortedRows = computed(() => {
   if (!sortState.value.columnKey) {
     return props.rows;
@@ -49,8 +67,8 @@ const sortedRows = computed(() => {
   const rowsWithIndex = props.rows.map((row, index) => ({ row, index }));
 
   rowsWithIndex.sort((left, right) => {
-    const leftValue = left.row[sortState.value.columnKey!];
-    const rightValue = right.row[sortState.value.columnKey!];
+    const leftValue = toSortable(left.row[sortState.value.columnKey!]);
+    const rightValue = toSortable(right.row[sortState.value.columnKey!]);
     const baseOrder = compareTableCellValues(leftValue, rightValue);
 
     if (baseOrder !== 0) {
@@ -212,9 +230,11 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
           ]"
         >
-          <span :class="props.cellContentClass?.(row, column)">
-            {{ row[column.key] }}
-          </span>
+          <slot :name="`cell-${column.key}`" :row="row" :column="column">
+            <span :class="props.cellContentClass?.(row, column)">
+              {{ row[column.key] }}
+            </span>
+          </slot>
         </td>
       </tr>
       <tr v-if="rows.length === 0" class="border-b border-border last:border-0">

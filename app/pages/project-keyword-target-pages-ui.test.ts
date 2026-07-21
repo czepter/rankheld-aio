@@ -10,7 +10,7 @@ function readAppFile(path: string) {
 
 describe("keyword target page UI contract", () => {
   it("renders target status in the query list", () => {
-    const source = readAppFile("app/pages/project/[project]/queries.vue");
+    const source = readAppFile("app/pages/project/[project]/search-console/queries.vue");
 
     expect(source).toContain("targetStatusLabel");
     expect(source).toContain('{ key: "targetStatus", label: "Zielstatus"');
@@ -18,7 +18,7 @@ describe("keyword target page UI contract", () => {
 
   it("provides target-page editing in keyword detail", () => {
     const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
+      "app/pages/project/[project]/search-console/keywords/[query].vue",
     );
 
     expect(source).toContain("Zielseite festlegen");
@@ -34,7 +34,7 @@ describe("keyword target page UI contract", () => {
 
   it("shows target page picker titles above shortened URLs", () => {
     const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
+      "app/pages/project/[project]/search-console/keywords/[query].vue",
     );
 
     expect(source).toContain("targetPageDisplayRows");
@@ -49,7 +49,7 @@ describe("keyword target page UI contract", () => {
 
   it("renders ranking page target actions instead of row status text", () => {
     const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
+      "app/pages/project/[project]/search-console/keywords/[query].vue",
     );
 
     expect(source).toContain("lucide:ellipsis");
@@ -63,7 +63,7 @@ describe("keyword target page UI contract", () => {
 
   it("makes keyword detail metric cards drive the trend chart selection", () => {
     const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
+      "app/pages/project/[project]/search-console/keywords/[query].vue",
     );
 
     expect(source).toContain("selectedQueryDetailMetrics");
@@ -79,7 +79,7 @@ describe("keyword target page UI contract", () => {
 
   it("invalidates query-list data after saving a target page", () => {
     const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
+      "app/pages/project/[project]/search-console/keywords/[query].vue",
     );
 
     expect(source).toContain("refreshNuxtData");

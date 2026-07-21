@@ -1,0 +1,167 @@
+import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
+import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
+
+/**
+ * DTOs for the SERP rank tracker (Phase 0/1). Shared between server API handlers
+ * and the Nuxt frontend so the tracked-keyword list, rankings table and keyword
+ * detail all agree on shape.
+ */
+
+export type SerpFeatureFlag =
+  | "featured_snippet"
+  | "people_also_ask"
+  | "local_pack"
+  | "map"
+  | "knowledge_graph"
+  | "images"
+  | "video"
+  | "shopping"
+  | "top_stories"
+  | "related_searches"
+  | "ai_overview"
+  | "sitelinks";
+
+export type SerpResultItem = {
+  rank: number;
+  url: string;
+  domain: string;
+  title: string;
+};
+
+export type TrackedKeywordDto = {
+  id: string;
+  keyword: string;
+  device: SerpKeywordDevice;
+  locationCode: number;
+  languageCode: string;
+  source: "manual" | "gsc";
+  targetPageUrl: string | null;
+  active: boolean;
+  fetchFrequency: SerpFetchFrequency;
+  /** null until the first measurement postback lands. */
+  position: number | null;
+  /** signed change vs the previous measured day (positive = improved). */
+  change: number | null;
+  features: SerpFeatureFlag[];
+  searchVolume: number | null;
+  lastMeasuredAt: string | null;
+  /** true between "added" and the first measurement — drives the pending state. */
+  pending: boolean;
+  /** URL of the page actually ranking today, null if unranked/pending. */
+  rankingUrl: string | null;
+  /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
+  groupId: string | null;
+  /** resolved group name, mirrors groupId; null if ungrouped. */
+  groupName: string | null;
+  /** true if groupId comes from a manual pin (tracked_keywords.group_id), false if rule-matched or ungrouped. */
+  groupIsManual: boolean;
+};
+
+export type TrackedKeywordListResponse = {
+  keywords: TrackedKeywordDto[];
+};
+
+export type CreateTrackedKeywordsRequest = {
+  keywords: string[];
+  device?: SerpKeywordDevice;
+  locationCode?: number;
+  languageCode?: string;
+  fetchFrequency?: SerpFetchFrequency;
+};
+
+export type CreateTrackedKeywordsResponse = {
+  created: number;
+  skipped: number;
+  keywords: TrackedKeywordDto[];
+};
+
+export type RankBucket = "top3" | "top10" | "top100" | "unranked";
+
+export type RankingsSummary = {
+  trackedCount: number;
+  /** tracked keywords with a measured, non-null position (subset of trackedCount). */
+  rankingCount: number;
+  avgPosition: number | null;
+  top3: number;
+  top10: number;
+  improved: number;
+  declined: number;
+  /** count of distinct ranking pages placed top3/top10 (a page can carry several keywords). */
+  pagesTop3: number;
+  pagesTop10: number;
+  /** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
+  visibilityScore: number;
+};
+
+export type RankingsListResponse = {
+  summary: RankingsSummary;
+  keywords: TrackedKeywordDto[];
+};
+
+export type KeywordRankingDetail = {
+  id: string;
+  keyword: string;
+  device: SerpKeywordDevice;
+  locationCode: number;
+  languageCode: string;
+  targetPageUrl: string | null;
+  active: boolean;
+  fetchFrequency: SerpFetchFrequency;
+  /** current exact rank, null if not in top-100 or not yet measured. */
+  position: number | null;
+  bestPosition: number | null;
+  worstPosition: number | null;
+  avgPosition: number | null;
+  change: number | null;
+  features: SerpFeatureFlag[];
+  searchVolume: number | null;
+  /** GSC average position for the matching normalized query, null if no GSC match. */
+  gscAvgPosition: number | null;
+  /** GSC clicks over the last 28 days, null if no GSC match. */
+  gscClicks: number | null;
+  gscClicksChangePercent: number | null;
+  lastMeasuredAt: string | null;
+  pending: boolean;
+};
+
+export type RankHistoryPoint = {
+  date: string;
+  /** null on days with no measurement (should not happen once tracking starts). */
+  exactRank: number | null;
+  /** null on days with no GSC data — never 0, so charts must not interpolate. */
+  gscClicks: number | null;
+};
+
+export type RankHistoryResponse = {
+  history: RankHistoryPoint[];
+};
+
+export type SerpTrendPoint = {
+  date: string;
+  /** count of tracked keywords with a measurement on this day (ranked or not). */
+  trackedCount: number;
+  /** measured keywords that actually ranked that day (subset of trackedCount). */
+  rankingCount: number;
+  /** average own-domain rank across ranked keywords, null if none ranked. */
+  avgPosition: number | null;
+  top1: number;
+  top3: number;
+  top10: number;
+  /** distinct ranking pages placed top3/top10 that day. */
+  pagesTop3: number;
+  pagesTop10: number;
+  /** 0-100 CTR-weighted visibility score for that day. */
+  visibilityScore: number;
+};
+
+export type SerpTrendResponse = {
+  trend: SerpTrendPoint[];
+};
+
+export type SerpSnapshot = {
+  measuredAt: string;
+  ownDomain: string;
+  ownRank: number | null;
+  items: SerpResultItem[];
+  features: SerpFeatureFlag[];
+};

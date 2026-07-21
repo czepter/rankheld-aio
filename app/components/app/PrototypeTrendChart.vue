@@ -274,7 +274,9 @@ const series = computed(() =>
       const values = chartTrend.value.map((point) =>
         getPerformanceTrendMetricValue(point, metric.key),
       );
-      const inverted = metric.key === "position";
+      const inverted = metric.key === "position" || metric.key === "exactRank";
+      const fixedDomain =
+        metric.key === "exactRank" ? { minValue: 1, maxValue: 100 } : {};
       const isBar = metric.chartType === "bar";
       const coordinates = buildPerformanceChartPointCoordinates(values, {
         width: chartWidth.value,
@@ -282,6 +284,7 @@ const series = computed(() =>
         top: chartTop,
         bottom: chartBottom,
         inverted,
+        ...fixedDomain,
       });
 
       return {
@@ -298,6 +301,7 @@ const series = computed(() =>
               top: chartTop,
               bottom: chartBottom,
               inverted,
+              ...fixedDomain,
             }),
         trendPoints: isBar
           ? ""
@@ -307,6 +311,7 @@ const series = computed(() =>
               top: chartTop,
               bottom: chartBottom,
               inverted,
+              ...fixedDomain,
             }),
         bars: isBar
           ? buildPerformanceChartBars(values, {
@@ -322,6 +327,7 @@ const series = computed(() =>
         yAxisTicks: buildPerformanceChartYAxisTicks(values, {
           inverted,
           tickCount: yTickCount,
+          ...fixedDomain,
         }),
       };
     })

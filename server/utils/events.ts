@@ -51,6 +51,13 @@ function mapProjectEventToLog(event: ProjectEvent) {
     };
   }
 
+  if (event.type === "serp-measurement-complete") {
+    return {
+      title: "SERP-Messung abgeschlossen",
+      detail: `Keyword-Einheit ${event.metadata.serp_keyword_id}`,
+    };
+  }
+
   return {
     title: event.type,
     detail: event.metadata ? JSON.stringify(event.metadata) : null,
@@ -203,6 +210,23 @@ export function createGscBackfillCompleteEvent(
       page_count: pageCount,
       total_rows_written: totalRowsWritten,
       level,
+    },
+  };
+}
+
+/**
+ * Create a SERP measurement completion event
+ */
+export function createSerpMeasurementCompleteEvent(
+  serpKeywordId: number,
+  date: string,
+): ProjectEvent {
+  return {
+    type: "serp-measurement-complete",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      serp_keyword_id: serpKeywordId,
+      date,
     },
   };
 }

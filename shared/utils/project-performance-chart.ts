@@ -67,6 +67,13 @@ export const PERFORMANCE_CHART_METRICS = [
     chartType: "line",
   },
   {
+    key: "rankingCount",
+    label: "Rankende Keywords",
+    chartLabel: "Rankende Keywords",
+    color: "#00897b",
+    chartType: "line",
+  },
+  {
     key: "keywordsTop1",
     label: "Keywords Top 1",
     chartLabel: "Keywords Top 1",
@@ -88,10 +95,24 @@ export const PERFORMANCE_CHART_METRICS = [
     chartType: "line",
   },
   {
+    key: "pagesTop3",
+    label: "Seiten Top 3",
+    chartLabel: "Seiten Top 3",
+    color: "#d81b60",
+    chartType: "line",
+  },
+  {
     key: "pagesTop10",
     label: "Seiten Top 10",
     chartLabel: "Seiten Top 10",
     color: "#e91e63",
+    chartType: "line",
+  },
+  {
+    key: "visibilityScore",
+    label: "Sichtbarkeit",
+    chartLabel: "Sichtbarkeit",
+    color: "#5c6bc0",
     chartType: "line",
   },
   {
@@ -108,6 +129,13 @@ export const PERFORMANCE_CHART_METRICS = [
     color: "#ff7043",
     chartType: "bar",
   },
+  {
+    key: "exactRank",
+    label: "Exakter Rang",
+    chartLabel: "Rang",
+    color: "#0f9d8c",
+    chartType: "line",
+  },
 ] as const;
 
 export type PerformanceChartMetric =
@@ -123,12 +151,16 @@ export type PerformanceTrendPoint = {
   queriesTop1?: number;
   queriesTop3?: number;
   queriesTop10?: number;
+  rankingCount?: number;
   keywordsTop1?: number;
   keywordsTop3?: number;
   keywordsTop10?: number;
+  pagesTop3?: number;
   pagesTop10?: number;
+  visibilityScore?: number;
   newKeywords?: number;
   newPages?: number;
+  exactRank?: number;
 };
 
 export type PerformanceChartAnnotation = {
@@ -160,6 +192,8 @@ export type PerformanceChartPointOptions = {
   top: number;
   bottom: number;
   inverted?: boolean;
+  minValue?: number;
+  maxValue?: number;
 };
 
 export type PerformanceChartPointCoordinate = {
@@ -454,6 +488,8 @@ type TrendAccumulator = {
   ctrSourceImpressions: number;
   positionTotal: number;
   positionWeight: number;
+  visibilityTotal: number;
+  visibilityWeight: number;
   optionalSums: Partial<Record<PerformanceChartMetric, number>>;
 };
 
@@ -462,9 +498,11 @@ const additiveTrendMetrics = [
   "queriesTop1",
   "queriesTop3",
   "queriesTop10",
+  "rankingCount",
   "keywordsTop1",
   "keywordsTop3",
   "keywordsTop10",
+  "pagesTop3",
   "pagesTop10",
   "newKeywords",
   "newPages",
@@ -492,6 +530,8 @@ export function scalePerformanceTrend(
         ctrSourceImpressions: 0,
         positionTotal: 0,
         positionWeight: 0,
+        visibilityTotal: 0,
+        visibilityWeight: 0,
         optionalSums: {},
       } satisfies TrendAccumulator);
 
@@ -507,6 +547,14 @@ export function scalePerformanceTrend(
       const weight = Math.max(impressions, 1);
       group.positionTotal += point.position * weight;
       group.positionWeight += weight;
+    }
+
+    if (
+      typeof point.visibilityScore === "number" &&
+      Number.isFinite(point.visibilityScore)
+    ) {
+      group.visibilityTotal += point.visibilityScore;
+      group.visibilityWeight += 1;
     }
 
     for (const metric of additiveTrendMetrics) {
@@ -538,6 +586,12 @@ export function scalePerformanceTrend(
       if (group.positionWeight > 0) {
         point.position =
           Math.round((group.positionTotal / group.positionWeight) * 10) / 10;
+      }
+
+      if (group.visibilityWeight > 0) {
+        point.visibilityScore =
+          Math.round((group.visibilityTotal / group.visibilityWeight) * 10) /
+          10;
       }
 
       for (const metric of additiveTrendMetrics) {
@@ -676,8 +730,11 @@ function finiteValues(values: readonly (number | null)[]) {
 
 function chartValueDomain(
   values: readonly number[],
-  options: { inverted?: boolean } = {},
+  options: { inverted?: boolean; minValue?: number; maxValue?: number } = {},
 ) {
+  if (typeof options.minValue === "number" && typeof options.maxValue === "number") {
+    return { minValue: options.minValue, maxValue: options.maxValue };
+  }
   const baseline = options.inverted ? 1 : 0;
   return {
     minValue: Math.min(baseline, ...values),
@@ -740,12 +797,16 @@ export function getPerformanceTrendMetricValue(
   if (metric === "queriesTop1") return finiteOrNull(point.queriesTop1);
   if (metric === "queriesTop3") return finiteOrNull(point.queriesTop3);
   if (metric === "queriesTop10") return finiteOrNull(point.queriesTop10);
+  if (metric === "rankingCount") return finiteOrNull(point.rankingCount);
   if (metric === "keywordsTop1") return finiteOrNull(point.keywordsTop1);
   if (metric === "keywordsTop3") return finiteOrNull(point.keywordsTop3);
   if (metric === "keywordsTop10") return finiteOrNull(point.keywordsTop10);
+  if (metric === "pagesTop3") return finiteOrNull(point.pagesTop3);
   if (metric === "pagesTop10") return finiteOrNull(point.pagesTop10);
+  if (metric === "visibilityScore") return finiteOrNull(point.visibilityScore);
   if (metric === "newKeywords") return finiteOrNull(point.newKeywords);
   if (metric === "newPages") return finiteOrNull(point.newPages);
+  if (metric === "exactRank") return finiteOrNull(point.exactRank);
 
   return finiteOrNull(point.clicks);
 }
@@ -868,6 +929,8 @@ export function buildPerformanceChartPointCoordinates(
 
   const { minValue, maxValue } = chartValueDomain(availableValues, {
     inverted: options.inverted,
+    minValue: options.minValue,
+    maxValue: options.maxValue,
   });
   const range = maxValue - minValue;
   const isConstant = range === 0;
@@ -927,6 +990,8 @@ export function buildPerformanceChartTrendLine(
 
   const { minValue, maxValue } = chartValueDomain(finiteValues(source), {
     inverted: options.inverted,
+    minValue: options.minValue,
+    maxValue: options.maxValue,
   });
   const range = maxValue - minValue;
   const isConstant = range === 0;

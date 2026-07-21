@@ -8,6 +8,7 @@
 
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { testUtils } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 
 import { db, schema } from "../db";
@@ -31,10 +32,16 @@ const requireEmailVerification =
   (process.env.NODE_ENV === "production" &&
     !!(process.env.SMTP_HOST ?? process.env.NUXT_SMTP_HOST));
 
+// testUtils adds no HTTP routes — only a ctx.test.login() helper used by the
+// dev-only auto-login endpoint (server/api/dev/auto-login.post.ts). Gated so
+// it never exists in a production build.
+const isDev = import.meta.dev && process.env.NODE_ENV !== "production";
+
 export const auth = betterAuth({
   baseURL,
   trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
+  plugins: isDev ? [testUtils()] : [],
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {

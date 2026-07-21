@@ -28,7 +28,7 @@ describe("projectKeywordQueryPath", () => {
         id,
         query: "kreuzgewölbe schöngleina",
       }),
-    ).toBe(`/project/ixl917hwg11o0ap0a1ga3770/keywords/${id}`);
+    ).toBe(`/project/ixl917hwg11o0ap0a1ga3770/search-console/keywords/${id}`);
   });
 
   it("does not build an undefined keyword query path when the id is missing", () => {

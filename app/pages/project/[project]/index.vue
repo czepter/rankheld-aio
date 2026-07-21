@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   displayUrl,
   formatInt,
@@ -494,7 +495,7 @@ const trendTabClass = (active: boolean) => [
     : "border-transparent text-muted-foreground hover:text-foreground",
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
@@ -821,7 +822,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           >
             <h2 class="text-sm font-semibold">Suchanfragen mit Trend</h2>
             <NuxtLink
-              :to="performancePath(`/project/${projectId}/queries`)"
+              :to="performancePath(`/project/${projectId}/search-console/queries`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen
@@ -858,7 +859,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           >
             <h2 class="text-sm font-semibold">Seiten mit Trend</h2>
             <NuxtLink
-              :to="performancePath(`/project/${projectId}/pages`)"
+              :to="performancePath(`/project/${projectId}/search-console/pages`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen
@@ -890,7 +891,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         >
           <h2 class="text-sm font-semibold">Keyword-Gruppen mit Trend</h2>
           <NuxtLink
-            :to="performancePath(`/project/${projectId}/groups`)"
+            :to="performancePath(`/project/${projectId}/search-console/groups`)"
             class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
           >
             Mehr anzeigen

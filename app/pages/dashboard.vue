@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { formatInt } from "~/utils/prototype-format";
 
 definePageMeta({
@@ -79,11 +80,11 @@ const projectColumns = [
   { key: "action", label: "Aktion", align: "right" as const },
 ];
 
-const rowDestination = (row: Record<string, string | number>) =>
+const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
 const projectCellContentClass = (
-  row: Record<string, string | number>,
+  row: Record<string, TableCellValue>,
   key: string,
 ) =>
   key === "status" && typeof row["statusClass"] === "string"

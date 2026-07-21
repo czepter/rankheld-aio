@@ -164,6 +164,10 @@ export const projects = pgTable("projects", {
   cwvEnabled: boolean("cwv_enabled").notNull().default(true),
   renderingMode: text("rendering_mode").notNull().default("auto"),
   renderingDetectedAt: timestamp("rendering_detected_at"),
+  // Optional per-project defaults for new tracked keywords; null falls back to
+  // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
+  defaultSerpLocationCode: integer("default_serp_location_code"),
+  defaultSerpLanguageCode: text("default_serp_language_code"),
   ...timestamps,
 });
 
@@ -1159,6 +1163,270 @@ export const queryVolatilities = pgTable(
   }),
 );
 
+// ─────────────────────────────────────────────────────────────────────────
+// SERP Rank Tracker (Phase 0/1)
+//
+// Two-layer keyword model (see docs/superpowers/specs/2026-07-15-serp-rank-
+// tracker-suite-design.md §3.1):
+//   - serp_keywords  = TECHNICAL unit, global/project-agnostic, deduplicated on
+//     (normalized_keyword, location_code, language_code, device). One row → one
+//     DataForSEO task/day → shared by every project tracking the same term.
+//   - tracked_keywords = PROJECT layer, references a serp_keyword and adds
+//     project context (target page, source, active).
+// The raw top-100 (serp_rankings) hangs off the technical unit, not the project.
+// Search volume (keyword_search_volume) is device-independent.
+// ─────────────────────────────────────────────────────────────────────────
+
+// Technical tracking unit — the deduplicated SERP fetch target.
+export const serpKeywords = pgTable(
+  "serp_keywords",
+  {
+    ...idColumns("serp_keywords"),
+    keyword: text("keyword").notNull(),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    device: text("device").notNull().default("desktop"),
+    // Resolved cadence: MAX(fetch_frequency) across active tracked_keywords
+    // referencing this unit. Not directly user-editable — recomputed by
+    // recomputeSerpKeywordFrequency() whenever a tracked_keywords row changes.
+    fetchFrequency: text("fetch_frequency").notNull().default("medium"),
+    // How often the SERP is measured; drives the daily enqueue cron.
+    active: boolean("active").notNull().default(true),
+    lastEnqueuedAt: timestamp("last_enqueued_at", { withTimezone: true }),
+    lastMeasuredAt: timestamp("last_measured_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    unitUnique: uniqueIndex("serp_keywords_unit_unique").on(
+      table.normalizedKeyword,
+      table.locationCode,
+      table.languageCode,
+      table.device,
+    ),
+    activeIdx: index("serp_keywords_active_idx").on(
+      table.active,
+      table.lastEnqueuedAt,
+    ),
+  }),
+);
+
+// Project-scoped keyword the user chose to track; references the technical unit.
+export const trackedKeywords = pgTable(
+  "tracked_keywords",
+  {
+    ...idColumns("tracked_keywords"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    // Denormalized copy so project lists render without a join to serp_keywords.
+    keyword: text("keyword").notNull(),
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    source: text("source").notNull().default("manual"), // manual | gsc
+    targetPageId: integer("target_page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
+    targetPageUrl: text("target_page_url"),
+    groupId: integer("group_id").references(() => trackedKeywordGroups.id, {
+      onDelete: "set null",
+    }),
+    active: boolean("active").notNull().default(true),
+    // Project's own cadence choice for this keyword: low|medium|high. See
+    // shared/utils/serp-fetch-frequency.ts for the type and ordering.
+    fetchFrequency: text("fetch_frequency").notNull().default("medium"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectSerpUnique: uniqueIndex("tracked_keywords_project_serp_unique").on(
+      table.projectId,
+      table.serpKeywordId,
+    ),
+    projectIdx: index("tracked_keywords_project_idx").on(table.projectId),
+    serpKeywordIdx: index("tracked_keywords_serp_keyword_idx").on(
+      table.serpKeywordId,
+    ),
+  }),
+);
+
+export const trackedKeywordGroups = pgTable(
+  "tracked_keyword_groups",
+  {
+    ...idColumns("tracked_keyword_groups"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex(
+      "tracked_keyword_groups_project_name_unique",
+    ).on(table.projectId, table.name),
+    projectIdx: index("tracked_keyword_groups_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+export const trackedKeywordGroupRules = pgTable(
+  "tracked_keyword_group_rules",
+  {
+    ...idColumns("tracked_keyword_group_rules"),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => trackedKeywordGroups.id, { onDelete: "cascade" }),
+    mode: text("mode").notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    groupModeTermUnique: uniqueIndex(
+      "tracked_keyword_group_rules_group_mode_term_unique",
+    ).on(table.groupId, table.mode, table.normalizedTerm),
+    groupIdx: index("tracked_keyword_group_rules_group_idx").on(
+      table.groupId,
+    ),
+  }),
+);
+
+export const trackedCompetitors = pgTable(
+  "tracked_competitors",
+  {
+    ...idColumns("tracked_competitors"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    label: text("label"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDomainUnique: uniqueIndex(
+      "tracked_competitors_project_domain_unique",
+    ).on(table.projectId, table.domain),
+    projectIdx: index("tracked_competitors_project_idx").on(table.projectId),
+  }),
+);
+
+export const trackedCompetitorDeclines = pgTable(
+  "tracked_competitor_declines",
+  {
+    ...idColumns("tracked_competitor_declines"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDomainUnique: uniqueIndex(
+      "tracked_competitor_declines_project_domain_unique",
+    ).on(table.projectId, table.domain),
+    projectIdx: index("tracked_competitor_declines_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+// T1 raw hypertable — the measured SERP for a technical unit on a given day.
+// Keyed on serp_keyword_id (not project): the top-100 is identical for everyone.
+export const serpRankings = pgTable(
+  "serp_rankings",
+  {
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    // Best organic rank_group of the project's own domain, null = not in top-100.
+    // Stored per-domain in `items`; this column is a convenience for the shared
+    // "did anyone rank" question and stays null at the technical layer.
+    topDomain: text("top_domain"),
+    topDomainRank: integer("top_domain_rank"),
+    // Full parsed organic top-100 for the day: [{ rank, url, domain, title }].
+    items: jsonb("items").notNull(),
+    // SERP feature flags present that day: ["featured_snippet","people_also_ask"].
+    features: text("features").array().notNull().default([]),
+    resultCount: integer("result_count").notNull().default(0),
+    providerTaskId: text("provider_task_id"),
+    // Key into the `serpRaw` unstorage mount holding the untouched postback
+    // JSON, for reprocessing if parsing logic changes later. Null for
+    // rankings written before this was added.
+    rawStorageKey: text("raw_storage_key"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("serp_rankings_unique").on(
+      table.serpKeywordId,
+      table.date,
+    ),
+    keywordDateIdx: index("serp_rankings_keyword_date_idx").on(
+      table.serpKeywordId,
+      table.date.desc(),
+    ),
+  }),
+);
+
+// Search volume from DataForSEO Keywords Data API (Google Ads). Device-
+// independent; attaches to the (normalized_keyword, location, language) unit.
+export const keywordSearchVolume = pgTable(
+  "keyword_search_volume",
+  {
+    normalizedKeyword: text("normalized_keyword").notNull(),
+    locationCode: integer("location_code").notNull(),
+    languageCode: text("language_code").notNull(),
+    searchVolume: integer("search_volume"),
+    cpc: real("cpc"),
+    competitionIndex: integer("competition_index"),
+    monthlySearches: jsonb("monthly_searches"), // [{ year, month, searchVolume }]
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    unique: uniqueIndex("keyword_search_volume_unique").on(
+      table.normalizedKeyword,
+      table.locationCode,
+      table.languageCode,
+    ),
+  }),
+);
+
+export const serpKeywordsRelations = relations(serpKeywords, ({ many }) => ({
+  trackedKeywords: many(trackedKeywords),
+  rankings: many(serpRankings),
+}));
+
+export const trackedKeywordsRelations = relations(
+  trackedKeywords,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [trackedKeywords.projectId],
+      references: [projects.id],
+    }),
+    serpKeyword: one(serpKeywords, {
+      fields: [trackedKeywords.serpKeywordId],
+      references: [serpKeywords.id],
+    }),
+    targetPage: one(pages, {
+      fields: [trackedKeywords.targetPageId],
+      references: [pages.id],
+    }),
+  }),
+);
+
+export const serpRankingsRelations = relations(serpRankings, ({ one }) => ({
+  serpKeyword: one(serpKeywords, {
+    fields: [serpRankings.serpKeywordId],
+    references: [serpKeywords.id],
+  }),
+}));
+
 // Sitemap event hypertables (append-only time-series)
 
 export const sitemapFetchEvents = pgTable(
@@ -1209,6 +1477,49 @@ export const sitemapUrlMembershipEvents = pgTable(
       table.projectId,
       table.pageUrl,
       table.capturedAt.desc(),
+    ),
+  }),
+);
+
+// Cached copies of DataForSEO's location/language reference lists (refreshed
+// via the dataforseo-locations-sync worker task, manual or monthly cron).
+export const dataforseoLocations = pgTable(
+  "dataforseo_locations",
+  {
+    ...idColumns("dataforseo_locations"),
+    locationCode: integer("location_code").notNull(),
+    locationName: text("location_name").notNull(),
+    locationCodeParent: integer("location_code_parent"),
+    countryIsoCode: text("country_iso_code").notNull(),
+    locationType: text("location_type").notNull(),
+    // Derived at sync time: DataForSEO's per-location language data, or the
+    // country-iso-code fallback map for gaps/ambiguous multi-language countries.
+    defaultLanguageCode: text("default_language_code").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    locationCodeUnique: uniqueIndex("dataforseo_locations_code_unique").on(
+      table.locationCode,
+    ),
+    typeIdx: index("dataforseo_locations_type_idx").on(table.locationType),
+    countryTypeIdx: index("dataforseo_locations_country_type_idx").on(
+      table.countryIsoCode,
+      table.locationType,
+    ),
+  }),
+);
+
+export const dataforseoLanguages = pgTable(
+  "dataforseo_languages",
+  {
+    ...idColumns("dataforseo_languages"),
+    languageCode: text("language_code").notNull(),
+    languageName: text("language_name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    languageCodeUnique: uniqueIndex("dataforseo_languages_code_unique").on(
+      table.languageCode,
     ),
   }),
 );

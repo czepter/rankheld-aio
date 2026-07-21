@@ -46,7 +46,7 @@ const lastUpdatedText = computed(() =>
 
 const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
   {
-    label: "ÜBERBLICK",
+    label: "DASHBOARD",
     items: [
       {
         to: localePath(projectBase.value),
@@ -57,53 +57,83 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
     ],
   },
   {
-    label: "ANALYSE",
+    label: "SEARCH CONSOLE",
     items: [
       {
-        to: localePath(`${projectBase.value}/queries`),
+        to: localePath(`${projectBase.value}/search-console/queries`),
         label: "Suchanfragen",
         icon: "lucide:search",
       },
       {
-        to: localePath(`${projectBase.value}/groups`),
+        to: localePath(`${projectBase.value}/search-console/groups`),
         label: "Keyword-Gruppen",
         icon: "lucide:tags",
       },
       {
-        to: localePath(`${projectBase.value}/pages`),
+        to: localePath(`${projectBase.value}/search-console/pages`),
         label: "Seiten",
         icon: "lucide:file-text",
-        excludePrefixes: [localePath(`${projectBase.value}/pages/groups`)],
+        excludePrefixes: [
+          localePath(`${projectBase.value}/search-console/pages/groups`),
+        ],
       },
       {
-        to: localePath(`${projectBase.value}/pages/groups`),
+        to: localePath(`${projectBase.value}/search-console/pages/groups`),
         label: "Seitengruppen",
         icon: "lucide:folder-tree",
       },
       {
-        to: localePath(`${projectBase.value}/sitemaps`),
+        to: localePath(`${projectBase.value}/search-console/sitemaps`),
         label: "Sitemaps",
         icon: "lucide:map",
       },
       {
-        to: localePath(`${projectBase.value}/cwv`),
+        to: localePath(`${projectBase.value}/search-console/cwv`),
         label: "Core Web Vitals",
         icon: "lucide:gauge",
-      },
-      {
-        to: localePath(`${projectBase.value}/annotations`),
-        label: "Annotationen",
-        icon: "lucide:message-square-text",
       },
     ],
   },
   {
-    label: "PROJEKT",
+    label: "SERP TRACKING",
     items: [
       {
-        to: localePath(`${projectBase.value}/settings`),
-        label: "Settings",
-        icon: "lucide:settings",
+        to: localePath(`${projectBase.value}/serp-tracking/rankings`),
+        label: "Rankings",
+        icon: "lucide:trending-up",
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/keywords`),
+        label: "Keywords",
+        icon: "lucide:key-round",
+        excludePrefixes: [
+          localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
+        ],
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
+        label: "Gruppen",
+        icon: "lucide:folder-tree",
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/competitors`),
+        label: "Competitors",
+        icon: "lucide:swords",
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/settings`),
+        label: "Einstellungen",
+        icon: "lucide:settings-2",
+      },
+    ],
+  },
+  {
+    label: "ANNOTATIONEN",
+    items: [
+      {
+        to: localePath(`${projectBase.value}/annotations`),
+        label: "Annotationen",
+        icon: "lucide:message-square-text",
       },
     ],
   },
@@ -119,9 +149,20 @@ const globalNav = computed(() => [
 ]);
 
 const bottomNav = computed(() => {
-  const items = [
-    { to: localePath("/account"), label: "Settings", icon: "lucide:settings" },
-  ];
+  const items: NavItem[] = [];
+  if (inProject.value) {
+    items.push({
+      to: localePath(`${projectBase.value}/settings`),
+      label: "Projekt-Einstellungen",
+      icon: "lucide:sliders-horizontal",
+      exact: true,
+    });
+  }
+  items.push({
+    to: localePath("/account"),
+    label: "Settings",
+    icon: "lucide:settings",
+  });
   if (isAdmin.value) {
     items.push({
       to: localePath("/admin"),
