@@ -55,6 +55,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const date = new Date().toISOString().slice(0, 10);
+
+  // Keep the untouched payload for reprocessing if parsing logic changes
+  // later — the DB row only ever holds today's derived subset. providerTaskId
+  // comes from the postback body, so it's untrusted input; strip anything
+  // that isn't safe in a storage key before it's used as a path segment.
+  const safeTaskId =
+    parsed.providerTaskId?.replace(/[^A-Za-z0-9_-]/g, "") || "unknown";
+  const rawStorageKey = `${serpKeywordId}/${date}/${safeTaskId}.json`;
+  await useStorage("serpRaw").setItem(rawStorageKey, text);
+
   await db
     .insert(serpRankings)
     .values({
@@ -64,6 +74,7 @@ export default defineEventHandler(async (event) => {
       features: parsed.features,
       resultCount: parsed.resultCount,
       providerTaskId: parsed.providerTaskId,
+      rawStorageKey,
     })
     .onConflictDoUpdate({
       target: [serpRankings.serpKeywordId, serpRankings.date],
@@ -72,6 +83,7 @@ export default defineEventHandler(async (event) => {
         features: parsed.features,
         resultCount: parsed.resultCount,
         providerTaskId: parsed.providerTaskId,
+        rawStorageKey,
         fetchedAt: new Date(),
       },
     });

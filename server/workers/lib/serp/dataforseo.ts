@@ -185,17 +185,12 @@ type DataForSeoConfig = {
 };
 
 /**
- * Postback URL: explicit override (needed when the app isn't publicly
- * reachable under its own base URL, e.g. a local tunnel in dev) wins;
- * otherwise derived from the app's own base URL + the required secret.
+ * Postback URL derived from the app's own base URL + the required secret.
  * Without a secret the postback endpoint always 403s, so there's nothing
  * useful to derive — falls back to null (no postback_url sent, DataForSEO
  * results must be polled instead).
  */
 function derivePostbackUrl(): string | null {
-  const override = process.env.DATAFORSEO_POSTBACK_URL;
-  if (override) return override;
-
   const secret = process.env.DATAFORSEO_POSTBACK_SECRET;
   if (!secret) return null;
 

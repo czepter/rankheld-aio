@@ -45,6 +45,9 @@ vi.mock("h3", () => ({
   readRawBody: async (event: { rawBody: unknown }) => event.rawBody,
 }));
 
+const storageSetItemMock = vi.fn(async () => undefined);
+vi.stubGlobal("useStorage", () => ({ setItem: storageSetItemMock }));
+
 function buildPayload(overrides: { cost?: number; tag?: string } = {}) {
   return {
     tasks: [
