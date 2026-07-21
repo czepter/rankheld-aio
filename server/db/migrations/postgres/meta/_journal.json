@@ -204,6 +204,13 @@
       "when": 1785600000000,
       "tag": "0028_serp_rankings_raw_storage_key",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1786200000000,
+      "tag": "0029_serp_fetch_frequency",
+      "breakpoints": true
     }
   ]
 }

@@ -1187,6 +1187,10 @@ export const serpKeywords = pgTable(
     locationCode: integer("location_code").notNull(),
     languageCode: text("language_code").notNull(),
     device: text("device").notNull().default("desktop"),
+    // Resolved cadence: MAX(fetch_frequency) across active tracked_keywords
+    // referencing this unit. Not directly user-editable — recomputed by
+    // recomputeSerpKeywordFrequency() whenever a tracked_keywords row changes.
+    fetchFrequency: text("fetch_frequency").notNull().default("medium"),
     // How often the SERP is measured; drives the daily enqueue cron.
     active: boolean("active").notNull().default(true),
     lastEnqueuedAt: timestamp("last_enqueued_at", { withTimezone: true }),
@@ -1230,6 +1234,9 @@ export const trackedKeywords = pgTable(
       onDelete: "set null",
     }),
     active: boolean("active").notNull().default(true),
+    // Project's own cadence choice for this keyword: low|medium|high. See
+    // shared/utils/serp-fetch-frequency.ts for the type and ordering.
+    fetchFrequency: text("fetch_frequency").notNull().default("medium"),
     ...timestamps,
   },
   (table) => ({
