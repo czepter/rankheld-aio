@@ -4,16 +4,16 @@ FROM node:24-alpine AS deps
 WORKDIR /app
 
 ENV COREPACK_ENABLE_STRICT=0
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
 
 COPY package.json pnpm-lock.yaml .npmrc ./
-RUN pnpm install --frozen-lockfile --include=optional
+RUN pnpm install --frozen-lockfile
 
 FROM node:24-alpine AS build
 WORKDIR /app
 
 ENV COREPACK_ENABLE_STRICT=0
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY app ./app
@@ -30,7 +30,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV COREPACK_ENABLE_STRICT=0
-RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
 
 COPY --from=build /app/.output ./.output
 COPY --from=build /app/node_modules ./node_modules
