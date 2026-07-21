@@ -61,6 +61,7 @@ export default defineEventHandler(
       locationCode: body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
       languageCode: body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
       device: body?.device,
+      fetchFrequency: body?.fetchFrequency,
     });
 
     // Automatic first measurement for newly created technical units.
