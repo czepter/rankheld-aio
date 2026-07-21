@@ -39,4 +39,11 @@ describe("tracked-keyword-groups endpoints", () => {
     const src = read("../[cuid]/tracked-keywords/[id].patch.ts");
     expect(src).toContain("groupId");
   });
+
+  it("POST bulk-frequency scopes to the owned project and recomputes affected units", () => {
+    const src = read("../[cuid]/tracked-keywords/bulk-frequency.post.ts");
+    expect(src).toContain("resolveOwnedProject");
+    expect(src).toContain("isSerpFetchFrequency");
+    expect(src).toContain("recomputeSerpKeywordFrequency");
+  });
 });
