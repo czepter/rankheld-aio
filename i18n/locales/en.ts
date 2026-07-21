@@ -445,6 +445,7 @@ export default {
         status: "Status",
         actions: "Action",
         group: "Group",
+        frequency: "Frequency",
       },
       searchPlaceholder: "Filter keyword",
       targetPagePlaceholder: "No target page",
@@ -453,6 +454,11 @@ export default {
       inactiveSectionTitle: "Deactivated Keywords",
       empty: "No keywords tracked yet. Add some above.",
       groupRuleMatched: "Rule",
+      frequencyLabels: {
+        low: "Monthly",
+        medium: "Weekly",
+        high: "Daily",
+      },
     },
     detail: {
       back: "Back",
@@ -479,11 +485,16 @@ export default {
       keywordLabel: "Search term",
       keywordPlaceholder: "One keyword per line",
       deviceLabel: "Device",
+      frequencyLabel: "Fetch frequency",
       cancel: "Cancel",
       submit: "Start tracking",
       submitting: "Saving…",
       errorEmpty: "Please enter at least one keyword.",
       errorSubmit: "Failed to save. Please try again.",
+    },
+    groupDetail: {
+      setFrequencyLabel: "Set fetch frequency for group",
+      setFrequencySuccess: "Updated {count} keywords",
     },
     device: {
       desktop: "Desktop",
