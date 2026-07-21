@@ -11,9 +11,14 @@ const setMock = vi.fn();
 const whereUpdateMock = vi.fn();
 const returningMock = vi.fn();
 const updateMock = vi.fn();
+const recomputeSerpKeywordFrequencyMock = vi.fn(async () => undefined);
 
 vi.mock("~~/server/utils/require-admin", () => ({
   requireAdmin: requireAdminMock,
+}));
+
+vi.mock("~~/server/utils/serp-keywords", () => ({
+  recomputeSerpKeywordFrequency: recomputeSerpKeywordFrequencyMock,
 }));
 
 vi.mock("~~/server/db", () => ({
@@ -140,7 +145,7 @@ describe("PATCH /api/admin/dataforseo/tracked-keywords/[id]", () => {
       (options: unknown) => new Error(JSON.stringify(options)),
     );
 
-    returningMock.mockResolvedValue([{ id: 5 }]);
+    returningMock.mockResolvedValue([{ id: 5, serpKeywordId: 42 }]);
     whereUpdateMock.mockReturnValue({ returning: returningMock });
     setMock.mockReturnValue({ where: whereUpdateMock });
     updateMock.mockReturnValue({ set: setMock });
@@ -165,6 +170,25 @@ describe("PATCH /api/admin/dataforseo/tracked-keywords/[id]", () => {
     expect(setMock).toHaveBeenCalledWith({ active: false });
     expect(whereUpdateMock).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ ok: true });
+  });
+
+  it("recomputes the unit's resolved fetch frequency after toggling active", async () => {
+    vi.stubGlobal("getRouterParam", () => "5");
+    vi.stubGlobal("readBody", async () => ({ active: false }));
+
+    const handler = (
+      await import("../dataforseo/tracked-keywords/[id].patch")
+    ).default;
+
+    await handler({
+      headers: new Headers(),
+      node: {
+        req: { url: "/api/admin/dataforseo/tracked-keywords/5" },
+      },
+    } as never);
+
+    expect(recomputeSerpKeywordFrequencyMock).toHaveBeenCalledTimes(1);
+    expect(recomputeSerpKeywordFrequencyMock).toHaveBeenCalledWith(42);
   });
 
   it("throws a 400 error when id is not a finite number", async () => {
