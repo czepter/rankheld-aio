@@ -3,6 +3,7 @@ import type {
   CreateTrackedKeywordsResponse,
 } from "~~/shared/types/serp-rankings";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
+import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ tracked: [] }>();
@@ -12,6 +13,7 @@ const { t } = useI18n();
 const open = ref(false);
 const keywordsInput = ref("");
 const device = ref<SerpKeywordDevice>("desktop");
+const fetchFrequency = ref<SerpFetchFrequency>("medium");
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 const locationCode = ref<number | null>(null);
@@ -57,6 +59,7 @@ async function submit() {
         body: {
           keywords: parsedKeywords.value,
           device: device.value,
+          fetchFrequency: fetchFrequency.value,
           locationCode: locationCode.value ?? undefined,
           languageCode: languageCode.value ?? undefined,
         },
@@ -95,6 +98,16 @@ async function submit() {
         <SelectContent>
           <SelectItem value="desktop">{{ $t("serp.device.desktop") }}</SelectItem>
           <SelectItem value="mobile">{{ $t("serp.device.mobile") }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select :model-value="fetchFrequency" @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)">
+        <SelectTrigger class="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+            {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+          </SelectItem>
         </SelectContent>
       </Select>
       <AppSerpLocationPicker

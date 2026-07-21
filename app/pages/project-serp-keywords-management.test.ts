@@ -58,4 +58,10 @@ describe("keywords management page", () => {
   it("distinguishes rule-matched groups from manual pins in the dropdown", () => {
     expect(source).toContain("groupIsManual");
   });
+
+  it("offers a fetch-frequency selector per keyword", () => {
+    expect(source).toContain("setFrequency");
+    expect(source).toContain("SERP_FETCH_FREQUENCIES");
+    expect(source).toContain("fetchFrequency");
+  });
 });
