@@ -1,4 +1,5 @@
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
+import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
 
 /**
  * DTOs for the SERP rank tracker (Phase 0/1). Shared between server API handlers
@@ -36,6 +37,7 @@ export type TrackedKeywordDto = {
   source: "manual" | "gsc";
   targetPageUrl: string | null;
   active: boolean;
+  fetchFrequency: SerpFetchFrequency;
   /** null until the first measurement postback lands. */
   position: number | null;
   /** signed change vs the previous measured day (positive = improved). */
@@ -64,6 +66,7 @@ export type CreateTrackedKeywordsRequest = {
   device?: SerpKeywordDevice;
   locationCode?: number;
   languageCode?: string;
+  fetchFrequency?: SerpFetchFrequency;
 };
 
 export type CreateTrackedKeywordsResponse = {
@@ -103,6 +106,7 @@ export type KeywordRankingDetail = {
   languageCode: string;
   targetPageUrl: string | null;
   active: boolean;
+  fetchFrequency: SerpFetchFrequency;
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
   bestPosition: number | null;
