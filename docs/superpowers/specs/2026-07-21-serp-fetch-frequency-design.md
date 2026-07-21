@@ -6,17 +6,21 @@ Every active `serp_keywords` technical unit is fetched from DataForSEO daily, re
 
 ## Data model
 
-Add `fetch_frequency` column to `serp_keywords`:
+Add `fetch_frequency` to **both** tables — one is the user's per-project choice, the other is the derived fetch cadence actually used:
 
 ```sql
-ALTER TABLE serp_keywords ADD COLUMN fetch_frequency TEXT NOT NULL DEFAULT 'medium';
+ALTER TABLE tracked_keywords ADD COLUMN fetch_frequency TEXT NOT NULL DEFAULT 'medium';
+ALTER TABLE serp_keywords   ADD COLUMN fetch_frequency TEXT NOT NULL DEFAULT 'medium';
 ```
 
-Values: `low` | `medium` | `high`, defined in code (Zod/TS enum in `packages/types/`), not a Postgres enum type — matches existing convention (no DB-level enums).
+Values: `low` | `medium` | `high`, ordered `low < medium < high`, defined in code (Zod/TS enum in `packages/types/`), not a Postgres enum type — matches existing convention (no DB-level enums).
 
-Frequency lives on `serp_keywords` (the technical unit), not `tracked_keywords`. One `serp_keywords` row is the shared fetch target for every project tracking that (normalized_keyword, location_code, language_code, device) tuple — a single frequency setting per technical unit is correct and avoids any cross-project conflict-resolution logic.
+- `tracked_keywords.fetch_frequency` — set by the project. Each project tracking a given term picks its own tier independently.
+- `serp_keywords.fetch_frequency` — **derived**, not directly user-editable: the max (fastest) `fetch_frequency` across every `tracked_keywords` row referencing that unit. This is what the enqueue cron actually reads. Since one `serp_keywords` row is the shared fetch target for every project tracking that (normalized_keyword, location_code, language_code, device) tuple, the resolved cadence must satisfy the most demanding project — a project asking for daily can't be silently downgraded because another project tracking the same term only wants monthly.
 
-Backfill: all existing rows get `fetch_frequency = 'medium'` via the column default.
+Recompute trigger: whenever a `tracked_keywords` row is inserted, has its `fetch_frequency` changed, or is deleted/deactivated, recompute the owning `serp_keywords.fetch_frequency` as `MAX(fetch_frequency)` over its still-active `tracked_keywords`. If no active tracked keywords remain (shouldn't normally happen while `serp_keywords.active = true`, but defensively), fall back to `'medium'`.
+
+Backfill: all existing rows on both tables get `fetch_frequency = 'medium'` via the column default.
 
 Meaning:
 - `high` = daily (current behavior, unchanged)
@@ -39,11 +43,14 @@ The explicit-`serpKeywordIds` branch (used for first-measurement-on-add and any 
 
 ## API changes
 
-- `updateTrackedKeyword` (`server/utils/serp-keywords.ts`) and `PATCH /api/projects/[cuid]/tracked-keywords/[id]` accept an optional `fetchFrequency` field. Since frequency lives on the technical unit, the write targets `serp_keywords` (via the tracked keyword's `serpKeywordId`), not the `tracked_keywords` row.
-- `listTrackedKeywordDtos` and `getTrackedKeywordDetail` join in `fetchFrequency` from `serp_keywords` so API responses expose it (`TrackedKeywordDto` / `KeywordRankingDetail` types gain the field).
+New helper `recomputeSerpKeywordFrequency(serpKeywordId)` in `server/utils/serp-keywords.ts`: computes `MAX(fetch_frequency)` over active `tracked_keywords` referencing that unit (fallback `'medium'` if none), writes it to `serp_keywords.fetch_frequency`. Called after any write that can change the resolved cadence:
+
+- `createTrackedKeywords` (`server/utils/serp-keywords.ts`, backs `POST /api/projects/[cuid]/tracked-keywords`): new tracked keyword rows carry the project's chosen `fetchFrequency` (input field, default `'medium'`); after insert, recompute the affected `serp_keywords` unit(s).
+- `updateTrackedKeyword` and `PATCH /api/projects/[cuid]/tracked-keywords/[id]`: accept an optional `fetchFrequency` field, written to the `tracked_keywords` row itself. Also recompute on `active` toggling (deactivating a tracked keyword removes its vote from the max). After either change, call `recomputeSerpKeywordFrequency` for that row's `serpKeywordId`.
+- `listTrackedKeywordDtos` and `getTrackedKeywordDetail` expose `fetchFrequency` from `tracked_keywords` (the project's own setting — this is what the UI shows/edits per keyword, not the resolved technical-unit value).
 - New endpoint: `POST /api/projects/[cuid]/tracked-keywords/bulk-frequency`
   - Body: `{ ids: string[] (tracked-keyword cuids), fetchFrequency: "low" | "medium" | "high" }`
-  - Resolves cuids → `trackedKeywords` rows scoped to the authenticated user's project → their `serpKeywordId`s, then issues one `UPDATE serp_keywords SET fetch_frequency = ... WHERE id IN (...)`.
+  - Scoped to the authenticated user's project. Updates `tracked_keywords.fetch_frequency` for the matching rows, collects the distinct `serpKeywordId`s touched, and calls `recomputeSerpKeywordFrequency` for each.
   - Returns `{ ok: true, updated: number }`.
 
 ## UI changes
@@ -54,6 +61,6 @@ The explicit-`serpKeywordIds` branch (used for first-measurement-on-add and any 
 
 ## Out of scope
 
-- No per-project frequency override (rejected in favor of technical-unit-level frequency).
+- No UI surfacing the resolved technical-unit `fetch_frequency` (e.g. "another project tracking this term wants it daily too") — projects only see/edit their own tier.
 - No new cron schedules — reuses the existing daily 4am UTC cron.
 - No UI for viewing/estimating cost savings from tier changes.
