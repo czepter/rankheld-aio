@@ -16,6 +16,7 @@ import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
+import { processSerpReconcile } from "./processors/serp-reconcile";
 import {
   scheduleDailyPageDiscovery,
   scheduleGscFreshnessProbe,
@@ -25,6 +26,7 @@ import {
   scheduleDailySerpTracking,
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
+  scheduleSerpReconcile,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -87,6 +89,8 @@ export async function startWorkers() {
     ),
   );
 
+  queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
+
   console.log("[Workers] All queue processors registered");
 
   // Set up cron schedules
@@ -108,6 +112,8 @@ export async function startWorkers() {
     const dataforseoLocationsSyncCron =
       await scheduleMonthlyDataForSeoLocationsSync();
     cronJobs.push(dataforseoLocationsSyncCron);
+    const serpReconcileCron = await scheduleSerpReconcile();
+    cronJobs.push(serpReconcileCron);
     console.log("[Workers] Cron schedules registered");
   } catch (error) {
     console.error("[Workers] Failed to set up cron schedules:", error);

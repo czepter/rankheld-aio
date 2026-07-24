@@ -12,6 +12,7 @@ const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
 const DAILY_SERP_TRACKING_CRON = "0 4 * * *";
 const DAILY_SEARCH_VOLUME_CRON = "0 6 * * *";
 const MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON = "0 5 1 * *";
+const SERP_RECONCILE_CRON = "*/30 * * * *";
 
 /**
  * Schedule a daily SERP tracking pass. Enqueues one job that fans out to all
@@ -68,6 +69,64 @@ export async function scheduleDailySerpTracking() {
   });
 
   console.log("[Cron] Daily SERP tracking schedule activated");
+  return cron;
+}
+
+/**
+ * Fallback import sweep for tasks DataForSEO completed but never
+ * successfully postbacked. Every 30 minutes.
+ */
+export async function scheduleSerpReconcile() {
+  console.log(
+    "[Cron] Setting up SERP reconcile schedule (every 30 minutes)",
+  );
+
+  const cron = new Cron(SERP_RECONCILE_CRON, async () => {
+    console.log("[Cron] SERP reconcile trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "serp-reconcile",
+      cronExpression: SERP_RECONCILE_CRON,
+      triggeredBy: "thirty-minute-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `serp-reconcile-cron-${Date.now()}`;
+      await queues.serpReconcile.add(
+        jobId,
+        { triggeredBy: "thirty-minute-cron" },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "serp-reconcile",
+        cronExpression: SERP_RECONCILE_CRON,
+        triggeredBy: "thirty-minute-cron",
+        status: "success",
+        summary: { queued: 1 },
+      });
+    } catch (error) {
+      console.error("[Cron] Error in SERP reconcile trigger:", error);
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "serp-reconcile",
+        cronExpression: SERP_RECONCILE_CRON,
+        triggeredBy: "thirty-minute-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  console.log("[Cron] SERP reconcile schedule activated");
   return cron;
 }
 
