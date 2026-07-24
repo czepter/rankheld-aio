@@ -17,6 +17,8 @@ type WorkerQueues = {
   renderingDetect: QueueAddOnly;
   cwvScheduled: QueueAddOnly;
   t2Derive: QueueAddOnly;
+  serpEnqueue: QueueAddOnly;
+  dataforseoLocationsSync: QueueAddOnly;
 };
 
 const jobOptions = {
@@ -55,6 +57,18 @@ export const workerTaskScheduleDefinitions = [
     label: "Monthly T2 derivation",
     taskName: "monthly-t2-derivation",
     cronExpression: "0 0 1 * *",
+  },
+  {
+    id: "daily-serp-tracking",
+    label: "Daily SERP tracking",
+    taskName: "daily-serp-tracking",
+    cronExpression: "0 4 * * *",
+  },
+  {
+    id: "monthly-dataforseo-locations-sync",
+    label: "Monthly DataForSEO locations/languages sync",
+    taskName: "monthly-dataforseo-locations-sync",
+    cronExpression: "0 5 1 * *",
   },
 ] as const;
 
@@ -109,6 +123,8 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "weekly-rendering-detection": ["rendering-detect"],
   "monthly-cloud-cwv": ["cwv-scheduled", "cwv-on-discovery"],
   "monthly-t2-derivation": ["t2-derive"],
+  "daily-serp-tracking": ["serp-enqueue"],
+  "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
 };
 
 type TriggerDependencies = {
@@ -524,6 +540,36 @@ export async function triggerWorkerTaskSchedule(
           status: "pending",
         });
       }
+    } else if (
+      schedule.id === "daily-serp-tracking" ||
+      schedule.id === "monthly-dataforseo-locations-sync"
+    ) {
+      const fanOutConfig =
+        schedule.id === "daily-serp-tracking"
+          ? {
+              queue: taskQueues.serpEnqueue,
+              queueName: "serp-enqueue",
+              jobPrefix: "serp-enqueue-manual",
+            }
+          : {
+              queue: taskQueues.dataforseoLocationsSync,
+              queueName: "dataforseo-locations-sync",
+              jobPrefix: "dataforseo-locations-sync-manual",
+            };
+
+      const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
+      await fanOutConfig.queue.add(jobId, { triggeredBy }, jobOptions);
+      queued++;
+      await recordRequiredAuditEvent(recordAuditEvent, {
+        source: "admin",
+        eventType: "queued",
+        taskName: fanOutConfig.queueName,
+        queueName: fanOutConfig.queueName,
+        jobId,
+        cronExpression: schedule.cronExpression,
+        triggeredBy,
+        status: "pending",
+      });
     } else {
       const projects = await database.query.projects.findMany();
       const queueConfig =
