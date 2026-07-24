@@ -87,7 +87,7 @@ describe("POST /api/serp/postback/[secret] volume", () => {
       rawBody: Buffer.from(JSON.stringify(buildVolumePayload())),
     } as never);
 
-    expect(result).toEqual({ ok: true, kind: "volume", rows: 1 });
+    expect(result).toEqual({ ok: true, kind: "volume", rows: 1, upserted: 1 });
 
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(insertValuesMock).toHaveBeenCalledWith(
@@ -115,7 +115,7 @@ describe("POST /api/serp/postback/[secret] volume", () => {
       eventType: "completed",
       taskName: "search-volume-fetch",
       status: "success",
-      summary: { rows: 1 },
+      summary: { rows: 1, upserted: 1 },
     });
   });
 
@@ -129,5 +129,38 @@ describe("POST /api/serp/postback/[secret] volume", () => {
 
     expect(updateMock).not.toHaveBeenCalled();
     expect(publishProjectEventMock).not.toHaveBeenCalled();
+  });
+
+  it("skips rows with missing location/language and reports upserted: 0", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    const payload = {
+      tasks: [
+        {
+          id: "v1",
+          result: [
+            { keyword: "seo tool", search_volume: 12100, monthly_searches: [] },
+          ],
+        },
+      ],
+    };
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(payload)),
+    } as never);
+
+    expect(insertMock).not.toHaveBeenCalled();
+
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledTimes(1);
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledWith({
+      source: "api",
+      eventType: "completed",
+      taskName: "search-volume-fetch",
+      status: "success",
+      summary: { rows: 1, upserted: 0 },
+    });
+
+    expect(result).toEqual({ ok: true, kind: "volume", rows: 1, upserted: 0 });
   });
 });

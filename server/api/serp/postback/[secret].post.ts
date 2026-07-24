@@ -54,8 +54,14 @@ export default defineEventHandler(async (event) => {
 
   if (isVolumePostback(payload)) {
     const rows = parseVolumePayload(payload);
+    let upserted = 0;
     for (const row of rows) {
-      if (row.locationCode === null || row.languageCode === null) continue;
+      if (row.locationCode === null || row.languageCode === null) {
+        console.warn(
+          `[serp] Volume row skipped — missing location/language for keyword "${row.keyword}"`,
+        );
+        continue;
+      }
       await db
         .insert(keywordSearchVolume)
         .values({
@@ -82,6 +88,7 @@ export default defineEventHandler(async (event) => {
             fetchedAt: new Date(),
           },
         });
+      upserted += 1;
     }
 
     await recordWorkerTaskEvent({
@@ -89,10 +96,10 @@ export default defineEventHandler(async (event) => {
       eventType: "completed",
       taskName: "search-volume-fetch",
       status: "success",
-      summary: { rows: rows.length },
+      summary: { rows: rows.length, upserted },
     });
 
-    return { ok: true, kind: "volume", rows: rows.length };
+    return { ok: true, kind: "volume", rows: rows.length, upserted };
   }
 
   const parsed = parseSerpPayload(payload);
