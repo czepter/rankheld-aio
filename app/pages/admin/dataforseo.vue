@@ -58,6 +58,19 @@ async function syncLocationsAndLanguages() {
   }
 }
 
+const reconcilePending = ref(false);
+async function reconcileNow() {
+  reconcilePending.value = true;
+  try {
+    await $fetch("/api/admin/dataforseo/reconcile", { method: "POST" });
+    $toast.success(t("admin.dataforseo.reconcileSuccess"));
+  } catch {
+    $toast.error(t("admin.dataforseo.reconcileFailed"));
+  } finally {
+    reconcilePending.value = false;
+  }
+}
+
 const { data: spend } = await useAsyncData("admin-dataforseo-spend", () =>
   $fetch<SpendSummary>("/api/admin/dataforseo/spend"),
 );
@@ -138,13 +151,18 @@ async function toggleTracked(row: TrackedKeywordRow) {
           {{ $t("admin.dataforseo.subheading") }}
         </p>
       </div>
-      <Button
-        variant="outline"
-        :disabled="locationsSyncPending"
-        @click="syncLocationsAndLanguages"
-      >
-        {{ locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync" }}
-      </Button>
+      <div class="flex items-center gap-2">
+        <Button
+          variant="outline"
+          :disabled="locationsSyncPending"
+          @click="syncLocationsAndLanguages"
+        >
+          {{ locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync" }}
+        </Button>
+        <Button :disabled="reconcilePending" @click="reconcileNow">
+          {{ $t("admin.dataforseo.reconcileNow") }}
+        </Button>
+      </div>
     </div>
 
     <div
