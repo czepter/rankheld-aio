@@ -28,8 +28,7 @@
   },
   "dependencies": {
     "@internationalized/date": "^3.12.2",
-    "@modelcontextprotocol/node": "2.0.0-alpha.2",
-    "@modelcontextprotocol/server": "2.0.0-alpha.2",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@nuxt/a11y": "1.0.0-alpha.1",
     "@nuxt/fonts": "^0.14.0",
     "@nuxt/hints": "1.0.3",
