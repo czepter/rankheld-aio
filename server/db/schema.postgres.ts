@@ -12,6 +12,7 @@ import {
   real,
   index,
   primaryKey,
+  serial,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
@@ -472,6 +473,32 @@ export const mcpToolInvocations = pgTable(
     clientCreatedAtIdx: index("mcp_tool_invocations_client_created_at_idx").on(
       table.clientId,
       table.createdAt.desc(),
+    ),
+  }),
+);
+
+export const adminMcpInvocations = pgTable(
+  "admin_mcp_invocations",
+  {
+    id: serial("id").primaryKey(),
+    principal: text("principal").notNull(),
+    sessionId: text("session_id"),
+    toolName: text("tool_name").notNull(),
+    requestId: text("request_id").notNull(),
+    inputHash: text("input_hash").notNull(),
+    outputSummary: text("output_summary").notNull(),
+    status: text("status").notNull(),
+    wasConfirmed: boolean("was_confirmed").default(false).notNull(),
+    durationMs: integer("duration_ms"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    toolCreatedIdx: index("admin_mcp_invocations_tool_created_idx").on(
+      table.toolName,
+      table.createdAt,
     ),
   }),
 );

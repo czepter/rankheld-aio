@@ -29,7 +29,7 @@ type BuildAuditInput = Omit<
   output?: unknown;
 };
 
-function stableJson(value: unknown) {
+export function stableJson(value: unknown) {
   return JSON.stringify(value, (_key, item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return item;
 
@@ -41,7 +41,7 @@ function stableJson(value: unknown) {
   });
 }
 
-function summarizeOutput(output: unknown) {
+export function summarizeOutput(output: unknown) {
   if (output === undefined) return "";
   const summary = stableJson(output) ?? "";
   return summary.length > 240 ? `${summary.slice(0, 237)}...` : summary;
