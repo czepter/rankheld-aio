@@ -14,6 +14,7 @@ import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-
 import { processT2Derive } from "./processors/t2-derive";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
+import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import {
   scheduleDailyPageDiscovery,
@@ -22,6 +23,7 @@ import {
   scheduleMonthlyCloudCwv,
   scheduleMonthlyT2Derivation,
   scheduleDailySerpTracking,
+  scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
 } from "./lib/cron-scheduler";
 
@@ -74,6 +76,10 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
 
   queueWorkers.push(
+    createWorker("serp-volume", processSerpVolumeEnqueue, 2),
+  );
+
+  queueWorkers.push(
     createWorker(
       "dataforseo-locations-sync",
       processDataForSeoLocationsSync,
@@ -97,6 +103,8 @@ export async function startWorkers() {
     cronJobs.push(t2DeriveCron);
     const serpTrackingCron = await scheduleDailySerpTracking();
     cronJobs.push(serpTrackingCron);
+    const searchVolumeCron = await scheduleDailySearchVolume();
+    cronJobs.push(searchVolumeCron);
     const dataforseoLocationsSyncCron =
       await scheduleMonthlyDataForSeoLocationsSync();
     cronJobs.push(dataforseoLocationsSyncCron);
