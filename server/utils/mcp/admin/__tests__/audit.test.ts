@@ -1,3 +1,4 @@
+/* eslint-disable import/first -- Vitest hoisted mocks must be declared before importing the module under test. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const insertValues = vi.fn().mockResolvedValue(undefined);

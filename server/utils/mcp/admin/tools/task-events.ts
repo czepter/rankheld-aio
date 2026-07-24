@@ -27,10 +27,12 @@ export const adminQueryTaskEventsDef: ToolDef<z.infer<typeof input>> = {
       input.status ? eq(schema.workerTaskEvents.status, input.status) : undefined,
       input.source ? eq(schema.workerTaskEvents.source, input.source) : undefined,
     ].filter(Boolean);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle's and(...) spread-arg typing friction (prior review); filters is SQL-condition[]
     const whereClause = filters.length ? and(...(filters as any)) : undefined;
     const events = await db
       .select()
       .from(schema.workerTaskEvents)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle's .where() typing friction (prior review)
       .where(whereClause as any)
       .orderBy(desc(schema.workerTaskEvents.createdAt))
       .limit(input.pageSize)

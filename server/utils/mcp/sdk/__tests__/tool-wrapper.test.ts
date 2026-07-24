@@ -69,7 +69,9 @@ describe("wrapTool", () => {
     expect(res.structuredContent).toEqual(
       expect.objectContaining({ requiresConfirmation: true }),
     );
-    expect(typeof (res.structuredContent as any).confirmToken).toBe("string");
+    expect(typeof (res.structuredContent as { confirmToken?: unknown }).confirmToken).toBe(
+      "string",
+    );
     expect(audit.insert).toHaveBeenCalledWith(
       expect.objectContaining({ status: "dry_run" }),
     );
