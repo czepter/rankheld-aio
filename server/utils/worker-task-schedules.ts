@@ -19,6 +19,7 @@ type WorkerQueues = {
   t2Derive: QueueAddOnly;
   serpEnqueue: QueueAddOnly;
   dataforseoLocationsSync: QueueAddOnly;
+  serpVolume: QueueAddOnly;
 };
 
 const jobOptions = {
@@ -69,6 +70,12 @@ export const workerTaskScheduleDefinitions = [
     label: "Monthly DataForSEO locations/languages sync",
     taskName: "monthly-dataforseo-locations-sync",
     cronExpression: "0 5 1 * *",
+  },
+  {
+    id: "daily-search-volume",
+    label: "Daily search volume",
+    taskName: "daily-search-volume",
+    cronExpression: "0 6 * * *",
   },
 ] as const;
 
@@ -125,6 +132,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "monthly-t2-derivation": ["t2-derive"],
   "daily-serp-tracking": ["serp-enqueue"],
   "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
+  "daily-search-volume": ["serp-volume"],
 };
 
 type TriggerDependencies = {
@@ -542,7 +550,8 @@ export async function triggerWorkerTaskSchedule(
       }
     } else if (
       schedule.id === "daily-serp-tracking" ||
-      schedule.id === "monthly-dataforseo-locations-sync"
+      schedule.id === "monthly-dataforseo-locations-sync" ||
+      schedule.id === "daily-search-volume"
     ) {
       const fanOutConfig =
         schedule.id === "daily-serp-tracking"
@@ -551,11 +560,17 @@ export async function triggerWorkerTaskSchedule(
               queueName: "serp-enqueue",
               jobPrefix: "serp-enqueue-manual",
             }
-          : {
-              queue: taskQueues.dataforseoLocationsSync,
-              queueName: "dataforseo-locations-sync",
-              jobPrefix: "dataforseo-locations-sync-manual",
-            };
+          : schedule.id === "monthly-dataforseo-locations-sync"
+            ? {
+                queue: taskQueues.dataforseoLocationsSync,
+                queueName: "dataforseo-locations-sync",
+                jobPrefix: "dataforseo-locations-sync-manual",
+              }
+            : {
+                queue: taskQueues.serpVolume,
+                queueName: "serp-volume",
+                jobPrefix: "serp-volume-manual",
+              };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy }, jobOptions);
