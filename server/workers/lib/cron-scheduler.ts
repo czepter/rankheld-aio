@@ -10,7 +10,9 @@ const WEEKLY_RENDERING_DETECTION_CRON = "0 3 * * 0";
 const MONTHLY_CWV_CRON = "0 3 1 * *";
 const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
 const DAILY_SERP_TRACKING_CRON = "0 4 * * *";
+const DAILY_SEARCH_VOLUME_CRON = "0 6 * * *";
 const MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON = "0 5 1 * *";
+const SERP_RECONCILE_CRON = "*/30 * * * *";
 
 /**
  * Schedule a daily SERP tracking pass. Enqueues one job that fans out to all
@@ -67,6 +69,121 @@ export async function scheduleDailySerpTracking() {
   });
 
   console.log("[Cron] Daily SERP tracking schedule activated");
+  return cron;
+}
+
+/**
+ * Fallback import sweep for tasks DataForSEO completed but never
+ * successfully postbacked. Every 30 minutes.
+ */
+export async function scheduleSerpReconcile() {
+  console.log(
+    "[Cron] Setting up SERP reconcile schedule (every 30 minutes)",
+  );
+
+  const cron = new Cron(SERP_RECONCILE_CRON, async () => {
+    console.log("[Cron] SERP reconcile trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "serp-reconcile",
+      cronExpression: SERP_RECONCILE_CRON,
+      triggeredBy: "thirty-minute-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `serp-reconcile-cron-${Date.now()}`;
+      await queues.serpReconcile.add(
+        jobId,
+        { triggeredBy: "thirty-minute-cron" },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "serp-reconcile",
+        cronExpression: SERP_RECONCILE_CRON,
+        triggeredBy: "thirty-minute-cron",
+        status: "success",
+        summary: { queued: 1 },
+      });
+    } catch (error) {
+      console.error("[Cron] Error in SERP reconcile trigger:", error);
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "serp-reconcile",
+        cronExpression: SERP_RECONCILE_CRON,
+        triggeredBy: "thirty-minute-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  console.log("[Cron] SERP reconcile schedule activated");
+  return cron;
+}
+
+/**
+ * Schedule a daily search-volume pass (6 AM UTC). Enqueues one job that fans out
+ * to all active keyword triples missing current-month volume (the processor's
+ * month-guard bounds cost).
+ */
+export async function scheduleDailySearchVolume() {
+  console.log("[Cron] Setting up daily search volume schedule (6 AM UTC daily)");
+
+  const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, async () => {
+    console.log("[Cron] Daily search volume trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "daily-search-volume",
+      cronExpression: DAILY_SEARCH_VOLUME_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `serp-volume-enqueue-cron-${Date.now()}`;
+      await queues.serpVolume.add(
+        jobId,
+        { triggeredBy: "daily-cron" },
+        {
+          attempts: 2,
+          backoff: { type: "exponential", delay: 5000 },
+          removeOnComplete: true,
+        },
+      );
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "daily-search-volume",
+        cronExpression: DAILY_SEARCH_VOLUME_CRON,
+        triggeredBy: "daily-cron",
+        status: "success",
+        summary: { queued: 1 },
+      });
+    } catch (error) {
+      console.error("[Cron] Error in daily search volume trigger:", error);
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "daily-search-volume",
+        cronExpression: DAILY_SEARCH_VOLUME_CRON,
+        triggeredBy: "daily-cron",
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  console.log("[Cron] Daily search volume schedule activated");
   return cron;
 }
 

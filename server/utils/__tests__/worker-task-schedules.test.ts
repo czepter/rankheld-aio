@@ -15,6 +15,9 @@ describe("worker task schedules", () => {
       "weekly-rendering-detection",
       "monthly-cloud-cwv",
       "monthly-t2-derivation",
+      "daily-serp-tracking",
+      "monthly-dataforseo-locations-sync",
+      "daily-search-volume",
     ]);
     expect(schedules[0]).toMatchObject({
       id: "daily-page-discovery",
@@ -266,6 +269,9 @@ describe("worker task schedules", () => {
         renderingDetect: { add: vi.fn() },
         cwvScheduled: { add: vi.fn() },
         t2Derive: { add: vi.fn() },
+        serpEnqueue: { add: vi.fn() },
+        dataforseoLocationsSync: { add: vi.fn() },
+        serpVolume: { add: vi.fn() },
       },
       recordAuditEvent,
       now: () => 1780783200000,
@@ -346,6 +352,9 @@ describe("worker task schedules", () => {
         renderingDetect: { add: vi.fn() },
         cwvScheduled: { add: vi.fn() },
         t2Derive: { add: vi.fn() },
+        serpEnqueue: { add: vi.fn() },
+        dataforseoLocationsSync: { add: vi.fn() },
+        serpVolume: { add: vi.fn() },
       },
       recordAuditEvent,
       now: () => 1780783200000,
@@ -383,6 +392,172 @@ describe("worker task schedules", () => {
     );
   });
 
+  it("queues a manual daily SERP tracking run as a single fan-out job", async () => {
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("daily-serp-tracking", {
+      db: {
+        query: {
+          projectGscProperties: { findMany: vi.fn() },
+          projects: { findMany: vi.fn() },
+        },
+      },
+      queues: {
+        gscFreshnessProbe: { add: vi.fn() },
+        gscIncremental: { add: vi.fn() },
+        pageDiscovery: { add: vi.fn() },
+        renderingDetect: { add: vi.fn() },
+        cwvScheduled: { add: vi.fn() },
+        t2Derive: { add: vi.fn() },
+        serpEnqueue: { add },
+        dataforseoLocationsSync: { add: vi.fn() },
+        serpVolume: { add: vi.fn() },
+      },
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({
+      scheduleId: "daily-serp-tracking",
+      queued: 1,
+      skipped: 0,
+    });
+    expect(add).toHaveBeenCalledWith(
+      "serp-enqueue-manual-1780783200000",
+      { triggeredBy: "admin-manual" },
+      {
+        attempts: 2,
+        backoff: { type: "exponential", delay: 5000 },
+        removeOnComplete: true,
+      },
+    );
+    expect(recordAuditEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: "admin",
+        eventType: "queued",
+        taskName: "serp-enqueue",
+        queueName: "serp-enqueue",
+        status: "pending",
+      }),
+    );
+    expect(recordAuditEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        source: "admin",
+        eventType: "completed",
+        taskName: "daily-serp-tracking",
+        status: "success",
+        summary: { queued: 1, skipped: 0 },
+      }),
+    );
+  });
+
+  it("queues a manual daily search volume run as a single fan-out job", async () => {
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("daily-search-volume", {
+      db: {
+        query: {
+          projectGscProperties: { findMany: vi.fn() },
+          projects: { findMany: vi.fn() },
+        },
+      },
+      queues: {
+        gscFreshnessProbe: { add: vi.fn() },
+        gscIncremental: { add: vi.fn() },
+        pageDiscovery: { add: vi.fn() },
+        renderingDetect: { add: vi.fn() },
+        cwvScheduled: { add: vi.fn() },
+        t2Derive: { add: vi.fn() },
+        serpEnqueue: { add: vi.fn() },
+        dataforseoLocationsSync: { add: vi.fn() },
+        serpVolume: { add },
+      },
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({
+      scheduleId: "daily-search-volume",
+      queued: 1,
+      skipped: 0,
+    });
+    expect(add).toHaveBeenCalledWith(
+      "serp-volume-manual-1780783200000",
+      { triggeredBy: "admin-manual" },
+      {
+        attempts: 2,
+        backoff: { type: "exponential", delay: 5000 },
+        removeOnComplete: true,
+      },
+    );
+  });
+
+  it("queues a manual DataForSEO locations/languages sync as a single fan-out job", async () => {
+    const add = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule(
+      "monthly-dataforseo-locations-sync",
+      {
+        db: {
+          query: {
+            projectGscProperties: { findMany: vi.fn() },
+            projects: { findMany: vi.fn() },
+          },
+        },
+        queues: {
+          gscFreshnessProbe: { add: vi.fn() },
+          gscIncremental: { add: vi.fn() },
+          pageDiscovery: { add: vi.fn() },
+          renderingDetect: { add: vi.fn() },
+          cwvScheduled: { add: vi.fn() },
+          t2Derive: { add: vi.fn() },
+          serpEnqueue: { add: vi.fn() },
+          dataforseoLocationsSync: { add },
+          serpVolume: { add: vi.fn() },
+        },
+        recordAuditEvent,
+        now: () => 1780783200000,
+      },
+    );
+
+    expect(result).toEqual({
+      scheduleId: "monthly-dataforseo-locations-sync",
+      queued: 1,
+      skipped: 0,
+    });
+    expect(add).toHaveBeenCalledWith(
+      "dataforseo-locations-sync-manual-1780783200000",
+      { triggeredBy: "admin-manual" },
+      {
+        attempts: 2,
+        backoff: { type: "exponential", delay: 5000 },
+        removeOnComplete: true,
+      },
+    );
+    expect(recordAuditEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        source: "admin",
+        eventType: "completed",
+        taskName: "monthly-dataforseo-locations-sync",
+        status: "success",
+        summary: { queued: 1, skipped: 0 },
+      }),
+    );
+  });
+
   it("does not queue manual jobs when the initial audit event cannot be persisted", async () => {
     const add = vi.fn(async () => undefined);
     const recordAuditEvent = vi.fn(async () => false);
@@ -409,6 +584,7 @@ describe("worker task schedules", () => {
           renderingDetect: { add: vi.fn() },
           cwvScheduled: { add: vi.fn() },
           t2Derive: { add: vi.fn() },
+          serpVolume: { add: vi.fn() },
         },
         recordAuditEvent,
       }),

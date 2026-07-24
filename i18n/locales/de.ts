@@ -268,6 +268,10 @@ export default {
           "weekly-rendering-detection": "Wöchentliche Rendering-Erkennung",
           "monthly-cloud-cwv": "Monatliche Cloud CWV",
           "monthly-t2-derivation": "Monatliche T2-Derivation",
+          "daily-serp-tracking": "Tägliches SERP-Tracking",
+          "monthly-dataforseo-locations-sync":
+            "Monatlicher Standort-/Sprach-Sync",
+          "daily-search-volume": "Tägliches Suchvolumen",
         },
         lastRunStatuses: {
           success: "Erfolgreich",
@@ -315,6 +319,9 @@ export default {
       subheading: "Ausgaben und getrackte Keyword-Einheiten im Blick behalten.",
       spendToday: "Ausgaben heute",
       spendMonth: "Ausgaben diesen Monat",
+      reconcileNow: "Jetzt abgleichen",
+      reconcileSuccess: "Abgleich gestartet",
+      reconcileFailed: "Abgleich konnte nicht gestartet werden",
       cols: {
         keyword: "Keyword",
         location: "Standort",

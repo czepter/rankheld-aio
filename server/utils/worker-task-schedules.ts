@@ -17,6 +17,9 @@ type WorkerQueues = {
   renderingDetect: QueueAddOnly;
   cwvScheduled: QueueAddOnly;
   t2Derive: QueueAddOnly;
+  serpEnqueue: QueueAddOnly;
+  dataforseoLocationsSync: QueueAddOnly;
+  serpVolume: QueueAddOnly;
 };
 
 const jobOptions = {
@@ -55,6 +58,24 @@ export const workerTaskScheduleDefinitions = [
     label: "Monthly T2 derivation",
     taskName: "monthly-t2-derivation",
     cronExpression: "0 0 1 * *",
+  },
+  {
+    id: "daily-serp-tracking",
+    label: "Daily SERP tracking",
+    taskName: "daily-serp-tracking",
+    cronExpression: "0 4 * * *",
+  },
+  {
+    id: "monthly-dataforseo-locations-sync",
+    label: "Monthly DataForSEO locations/languages sync",
+    taskName: "monthly-dataforseo-locations-sync",
+    cronExpression: "0 5 1 * *",
+  },
+  {
+    id: "daily-search-volume",
+    label: "Daily search volume",
+    taskName: "daily-search-volume",
+    cronExpression: "0 6 * * *",
   },
 ] as const;
 
@@ -109,6 +130,9 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "weekly-rendering-detection": ["rendering-detect"],
   "monthly-cloud-cwv": ["cwv-scheduled", "cwv-on-discovery"],
   "monthly-t2-derivation": ["t2-derive"],
+  "daily-serp-tracking": ["serp-enqueue"],
+  "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
+  "daily-search-volume": ["serp-volume"],
 };
 
 type TriggerDependencies = {
@@ -524,6 +548,43 @@ export async function triggerWorkerTaskSchedule(
           status: "pending",
         });
       }
+    } else if (
+      schedule.id === "daily-serp-tracking" ||
+      schedule.id === "monthly-dataforseo-locations-sync" ||
+      schedule.id === "daily-search-volume"
+    ) {
+      const fanOutConfig =
+        schedule.id === "daily-serp-tracking"
+          ? {
+              queue: taskQueues.serpEnqueue,
+              queueName: "serp-enqueue",
+              jobPrefix: "serp-enqueue-manual",
+            }
+          : schedule.id === "monthly-dataforseo-locations-sync"
+            ? {
+                queue: taskQueues.dataforseoLocationsSync,
+                queueName: "dataforseo-locations-sync",
+                jobPrefix: "dataforseo-locations-sync-manual",
+              }
+            : {
+                queue: taskQueues.serpVolume,
+                queueName: "serp-volume",
+                jobPrefix: "serp-volume-manual",
+              };
+
+      const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
+      await fanOutConfig.queue.add(jobId, { triggeredBy }, jobOptions);
+      queued++;
+      await recordRequiredAuditEvent(recordAuditEvent, {
+        source: "admin",
+        eventType: "queued",
+        taskName: fanOutConfig.queueName,
+        queueName: fanOutConfig.queueName,
+        jobId,
+        cronExpression: schedule.cronExpression,
+        triggeredBy,
+        status: "pending",
+      });
     } else {
       const projects = await database.query.projects.findMany();
       const queueConfig =

@@ -2,7 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { serpKeywords } from "#server/db/schema.postgres";
+import { serpKeywords, serpTaskLog } from "#server/db/schema.postgres";
 import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 import type { SerpFetchInput } from "../lib/serp/provider";
@@ -72,7 +72,24 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
   let enqueued = 0;
   for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
     const batch = inputs.slice(i, i + BATCH_SIZE);
-    await provider.enqueue(batch);
+    const results = await provider.enqueue(batch);
+
+    const logRows = batch
+      .map((input, index) => ({
+        serpKeywordId: Number(input.tag.split(":")[1]),
+        providerTaskId: results[index]?.providerTaskId ?? null,
+      }))
+      .filter(
+        (row): row is { serpKeywordId: number; providerTaskId: string } =>
+          row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
+      );
+    if (logRows.length > 0) {
+      // A retried BullMQ job could re-enqueue the same provider task; the
+      // unique index on provider_task_id would otherwise throw and abort
+      // the whole job.
+      await db.insert(serpTaskLog).values(logRows).onConflictDoNothing();
+    }
+
     enqueued += batch.length;
   }
 

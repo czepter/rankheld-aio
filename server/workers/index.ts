@@ -14,7 +14,9 @@ import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-
 import { processT2Derive } from "./processors/t2-derive";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
+import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
+import { processSerpReconcile } from "./processors/serp-reconcile";
 import {
   scheduleDailyPageDiscovery,
   scheduleGscFreshnessProbe,
@@ -22,7 +24,9 @@ import {
   scheduleMonthlyCloudCwv,
   scheduleMonthlyT2Derivation,
   scheduleDailySerpTracking,
+  scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
+  scheduleSerpReconcile,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -74,12 +78,18 @@ export async function startWorkers() {
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
 
   queueWorkers.push(
+    createWorker("serp-volume", processSerpVolumeEnqueue, 2),
+  );
+
+  queueWorkers.push(
     createWorker(
       "dataforseo-locations-sync",
       processDataForSeoLocationsSync,
       1,
     ),
   );
+
+  queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
 
   console.log("[Workers] All queue processors registered");
 
@@ -97,9 +107,13 @@ export async function startWorkers() {
     cronJobs.push(t2DeriveCron);
     const serpTrackingCron = await scheduleDailySerpTracking();
     cronJobs.push(serpTrackingCron);
+    const searchVolumeCron = await scheduleDailySearchVolume();
+    cronJobs.push(searchVolumeCron);
     const dataforseoLocationsSyncCron =
       await scheduleMonthlyDataForSeoLocationsSync();
     cronJobs.push(dataforseoLocationsSyncCron);
+    const serpReconcileCron = await scheduleSerpReconcile();
+    cronJobs.push(serpReconcileCron);
     console.log("[Workers] Cron schedules registered");
   } catch (error) {
     console.error("[Workers] Failed to set up cron schedules:", error);
