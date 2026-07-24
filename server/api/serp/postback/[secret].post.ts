@@ -4,11 +4,16 @@ import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  keywordSearchVolume,
   serpKeywords,
   serpRankings,
   trackedKeywords,
 } from "#server/db/schema.postgres";
-import { parseSerpPayload } from "#server/workers/lib/serp/dataforseo";
+import {
+  isVolumePostback,
+  parseSerpPayload,
+  parseVolumePayload,
+} from "#server/workers/lib/serp/dataforseo";
 import {
   createSerpMeasurementCompleteEvent,
   publishProjectEvent,
@@ -45,6 +50,56 @@ export default defineEventHandler(async (event) => {
     payload = JSON.parse(text);
   } catch {
     throw createError({ statusCode: 400, message: "Invalid JSON" });
+  }
+
+  if (isVolumePostback(payload)) {
+    const rows = parseVolumePayload(payload);
+    let upserted = 0;
+    for (const row of rows) {
+      if (row.locationCode === null || row.languageCode === null) {
+        console.warn(
+          `[serp] Volume row skipped — missing location/language for keyword "${row.keyword}"`,
+        );
+        continue;
+      }
+      await db
+        .insert(keywordSearchVolume)
+        .values({
+          normalizedKeyword: row.keyword,
+          locationCode: row.locationCode,
+          languageCode: row.languageCode,
+          searchVolume: row.searchVolume,
+          cpc: row.cpc,
+          competitionIndex: row.competitionIndex,
+          monthlySearches: row.monthlySearches,
+          fetchedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [
+            keywordSearchVolume.normalizedKeyword,
+            keywordSearchVolume.locationCode,
+            keywordSearchVolume.languageCode,
+          ],
+          set: {
+            searchVolume: row.searchVolume,
+            cpc: row.cpc,
+            competitionIndex: row.competitionIndex,
+            monthlySearches: row.monthlySearches,
+            fetchedAt: new Date(),
+          },
+        });
+      upserted += 1;
+    }
+
+    await recordWorkerTaskEvent({
+      source: "api",
+      eventType: "completed",
+      taskName: "search-volume-fetch",
+      status: "success",
+      summary: { rows: rows.length, upserted },
+    });
+
+    return { ok: true, kind: "volume", rows: rows.length, upserted };
   }
 
   const parsed = parseSerpPayload(payload);

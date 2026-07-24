@@ -263,6 +263,7 @@ export default {
           "daily-serp-tracking": "Daily SERP tracking",
           "monthly-dataforseo-locations-sync":
             "Monthly location/language sync",
+          "daily-search-volume": "Daily search volume",
         },
         lastRunStatuses: {
           success: "Successful",

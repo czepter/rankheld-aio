@@ -43,6 +43,8 @@ export type VolumeFetchInput = {
 
 export type VolumeResult = {
   keyword: string;
+  locationCode: number | null;
+  languageCode: string | null;
   searchVolume: number | null;
   cpc: number | null;
   competitionIndex: number | null;
