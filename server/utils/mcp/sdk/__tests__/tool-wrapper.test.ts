@@ -1,0 +1,120 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { wrapTool } from "../tool-wrapper";
+import { issueConfirmToken } from "#server/utils/mcp/admin/confirm-token";
+import type { ToolRunContext } from "../tool-wrapper";
+
+const audit = { insert: vi.fn().mockResolvedValue(undefined) };
+const NOW = 1_800_000_000_000;
+
+function ctx(overrides: Partial<ToolRunContext> = {}): ToolRunContext {
+  return {
+    principal: { kind: "admin", subject: "admin" },
+    sessionId: "sess-1",
+    requestId: "req-1",
+    secret: "env-token",
+    nowMs: () => NOW,
+    ...overrides,
+  };
+}
+
+const readDef = {
+  name: "admin_list_schedules",
+  description: "list",
+  inputSchema: z.object({ limit: z.number().optional() }),
+  outputSchema: z.any(),
+  destructive: false,
+  async run() {
+    return { schedules: [] };
+  },
+};
+
+const writeDef = {
+  name: "admin_drain_queue",
+  description: "drain",
+  inputSchema: z.object({
+    queueName: z.string(),
+    confirmToken: z.string().optional(),
+  }),
+  outputSchema: z.any(),
+  destructive: true,
+  run: vi.fn().mockResolvedValue({ drained: 4 }),
+};
+
+describe("wrapTool", () => {
+  it("runs a read tool and returns text + structuredContent", async () => {
+    const wrapped = wrapTool(readDef, { audit });
+    const res = await wrapped({}, ctx());
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toEqual({ schedules: [] });
+    expect(JSON.parse(res.content[0].text)).toEqual({ schedules: [] });
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ok", wasConfirmed: false }),
+    );
+  });
+
+  it("rejects malformed input with isError, no run", async () => {
+    const run = vi.fn();
+    const wrapped = wrapTool({ ...readDef, run }, { audit });
+    const res = await wrapped({ limit: "nope" }, ctx());
+    expect(res.isError).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("returns a dry-run envelope with a confirmToken for a destructive tool", async () => {
+    writeDef.run.mockClear();
+    const wrapped = wrapTool(writeDef, { audit });
+    const res = await wrapped({ queueName: "serp-enqueue" }, ctx());
+    expect(writeDef.run).not.toHaveBeenCalled();
+    expect(res.structuredContent).toEqual(
+      expect.objectContaining({ requiresConfirmation: true }),
+    );
+    expect(typeof (res.structuredContent as any).confirmToken).toBe("string");
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "dry_run" }),
+    );
+  });
+
+  it("executes a destructive tool with a valid confirmToken", async () => {
+    writeDef.run.mockClear();
+    const confirmToken = issueConfirmToken({
+      secret: "env-token",
+      tool: "admin_drain_queue",
+      normalizedArgs: { queueName: "serp-enqueue" },
+      sessionId: "sess-1",
+      nowMs: NOW,
+    });
+    const wrapped = wrapTool(writeDef, { audit });
+    const res = await wrapped({ queueName: "serp-enqueue", confirmToken }, ctx());
+    expect(writeDef.run).toHaveBeenCalledTimes(1);
+    expect(res.structuredContent).toEqual({ drained: 4 });
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "ok", wasConfirmed: true }),
+    );
+  });
+
+  it("rejects a destructive tool with a bad confirmToken", async () => {
+    writeDef.run.mockClear();
+    const wrapped = wrapTool(writeDef, { audit });
+    const res = await wrapped(
+      { queueName: "serp-enqueue", confirmToken: "garbage" },
+      ctx(),
+    );
+    expect(writeDef.run).not.toHaveBeenCalled();
+    expect(res.isError).toBe(true);
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "confirm_rejected" }),
+    );
+  });
+
+  it("maps a thrown error to isError without a stack trace", async () => {
+    const wrapped = wrapTool(
+      { ...readDef, run: async () => { throw new Error("boom"); } },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toBe("boom");
+    expect(res.content[0].text).not.toContain("at ");
+  });
+});
