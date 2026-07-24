@@ -33,13 +33,23 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403 });
   }
 
+  // h3 v2's readRawBody(event, false) resolves via event.req.arrayBuffer(),
+  // giving a plain Uint8Array — never a Node Buffer, so Buffer.isBuffer()
+  // must not gate this branch (it did, and silently produced an empty
+  // string here on every real postback).
   const raw = await readRawBody(event, false);
+  const bytes =
+    raw instanceof Uint8Array
+      ? Buffer.from(raw)
+      : Buffer.isBuffer(raw)
+        ? raw
+        : null;
   let text: string;
-  if (Buffer.isBuffer(raw)) {
+  if (bytes) {
     try {
-      text = gunzipSync(raw).toString("utf8");
+      text = gunzipSync(bytes).toString("utf8");
     } catch {
-      text = raw.toString("utf8");
+      text = bytes.toString("utf8");
     }
   } else {
     text = typeof raw === "string" ? raw : "";
