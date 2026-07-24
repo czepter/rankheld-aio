@@ -1,10 +1,26 @@
-import type { z } from "zod";
+import { z } from "zod";
 import {
   issueConfirmToken,
   verifyConfirmToken,
 } from "#server/utils/mcp/admin/confirm-token";
 import type { AdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
 import type { Principal } from "./principal";
+
+/**
+ * Shape of the dry-run envelope `wrapTool` returns for a destructive tool's
+ * first (unconfirmed) call. Exported so `build-server.ts` can register a
+ * schema with the SDK that accepts *both* this shape and the tool's own
+ * `outputSchema` (see C1 in the final-review fix report for why a bare
+ * `z.union([...])` doesn't work against the installed SDK's output
+ * validator).
+ */
+export const CONFIRM_ENVELOPE_SCHEMA = z.object({
+  requiresConfirmation: z.literal(true),
+  tool: z.string(),
+  args: z.record(z.string(), z.unknown()),
+  confirmToken: z.string(),
+  note: z.string(),
+});
 
 export type ToolRunContext = {
   principal: Principal;

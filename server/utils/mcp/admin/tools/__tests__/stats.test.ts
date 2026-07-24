@@ -1,3 +1,4 @@
+/* eslint-disable import/first -- Vitest hoisted mocks must be declared before importing the module under test. */
 import { describe, expect, it, vi } from "vitest";
 
 // Real shapes (see server/utils/admin-stats.ts, extracted from the existing
@@ -60,7 +61,7 @@ describe("stats tools", () => {
     const out = (await adminListUsersDef.run({
       input: { page: 1, pageSize: 50 },
       ctx,
-    })) as { users: any[] };
+    })) as { users: Array<{ email: string }> };
     expect(out.users[0].email).toBe("c***@gmail.com");
   });
 
@@ -72,7 +73,7 @@ describe("stats tools", () => {
     const out = (await adminListUsersDef.run({
       input: { page: 1, pageSize: 50, reveal_emails: true },
       ctx,
-    })) as { users: any[] };
+    })) as { users: Array<{ email: string }> };
     expect(out.users[0].email).toBe("christian@gmail.com");
   });
 

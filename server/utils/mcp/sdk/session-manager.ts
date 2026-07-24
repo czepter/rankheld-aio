@@ -27,7 +27,7 @@ type Deps = {
   keyPrefix: string;
   ttlSeconds: number;
   instanceId: string;
-  buildServer: (record: McpSessionRecord) => McpServer;
+  buildServer: (record: McpSessionRecord, sessionId: string) => McpServer;
   eventStore: EventStore;
 };
 
@@ -120,7 +120,7 @@ export class McpSessionManager {
       const id = transport.sessionId;
       if (id) this.transports.delete(id);
     };
-    const server = this.deps.buildServer(record);
+    const server = this.deps.buildServer(record, newId);
     await server.connect(transport);
     return { transport, sessionId: newId };
   }

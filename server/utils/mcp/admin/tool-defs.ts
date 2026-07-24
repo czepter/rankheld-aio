@@ -13,6 +13,9 @@ import {
   adminDataForSeoStatusDef,
 } from "./tools/stats";
 
+// Heterogeneous tool defs (`ToolDef<I>` for varying `I`) collected into one
+// array; there is no sound covariant supertype for `I` here.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogeneous ToolDef<I> array, no sound supertype for I
 export const ADMIN_MCP_TOOL_DEFS: ToolDef<any>[] = [
   adminListSchedulesDef,
   adminTriggerScheduleDef,

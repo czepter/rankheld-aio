@@ -1,12 +1,13 @@
 import { z } from "zod";
+import type { Job, Queue } from "bullmq";
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 
-async function getQueues() {
+async function getQueues(): Promise<Record<string, Queue>> {
   const { queues } = await import("#server/workers/queues");
-  return queues as Record<string, any>;
+  return queues;
 }
 
-function resolveQueue(queues: Record<string, any>, name: string) {
+function resolveQueue(queues: Record<string, Queue>, name: string): Queue {
   const queue = queues[name];
   if (!queue) throw new Error(`Unknown queue: ${name}`);
   return queue;
@@ -49,7 +50,7 @@ export const adminInspectFailedJobsDef: ToolDef<z.infer<typeof inspectInput>> = 
     const queues = await getQueues();
     const queue = resolveQueue(queues, input.queueName);
     const failed = await queue.getFailed(input.start, input.end);
-    const jobs = failed.map((job: any) => ({
+    const jobs = failed.map((job: Job) => ({
       id: job.id,
       name: job.name,
       failedReason: job.failedReason,
@@ -85,9 +86,16 @@ export const adminRetryFailedJobsDef: ToolDef<z.infer<typeof retryInput>> = {
       ids = input.jobIds;
       truncated = false;
     } else {
+      // BullMQ's `getFailed(start, end)` is inclusive on both ends, so
+      // `getFailed(0, RETRY_ALL_CAP)` can return up to RETRY_ALL_CAP + 1 jobs.
+      // Fetch that (possibly one-over) set, then only treat it as truncated
+      // when it actually exceeds the cap, slicing down to exactly the cap.
       const failedJobs = await queue.getFailed(0, RETRY_ALL_CAP);
-      ids = failedJobs.map((job: any) => String(job.id));
-      truncated = failedJobs.length === RETRY_ALL_CAP;
+      truncated = failedJobs.length > RETRY_ALL_CAP;
+      const jobsToRetry = truncated
+        ? failedJobs.slice(0, RETRY_ALL_CAP)
+        : failedJobs;
+      ids = jobsToRetry.map((job: Job) => String(job.id));
     }
     let retried = 0;
     for (const id of ids) {

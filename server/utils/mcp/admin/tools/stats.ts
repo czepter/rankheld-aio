@@ -18,7 +18,11 @@ export const adminGetStatsDef: ToolDef<Record<string, never>> = {
   name: "admin_get_stats",
   description: "System stats: user counts (total/verified/signups today).",
   inputSchema: z.object({}),
-  outputSchema: z.any(),
+  outputSchema: z.object({
+    totalUsers: z.number(),
+    verifiedUsers: z.number(),
+    signupsToday: z.number(),
+  }),
   destructive: false,
   annotations: { readOnlyHint: true },
   async run() {
@@ -69,7 +73,11 @@ export const adminDataForSeoStatusDef: ToolDef<Record<string, never>> = {
   description:
     "DataForSEO usage status: tracked spend (today/month) and daily trend.",
   inputSchema: z.object({}),
-  outputSchema: z.any(),
+  outputSchema: z.object({
+    today: z.number(),
+    month: z.number(),
+    trend: z.array(z.object({ date: z.string(), cost: z.number() })),
+  }),
   destructive: false,
   annotations: { readOnlyHint: true },
   async run() {
