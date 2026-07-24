@@ -1,0 +1,133 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const insertValuesMock = vi.fn();
+const insertOnConflictMock = vi.fn(async () => undefined);
+const insertMock = vi.fn(() => ({ values: insertValuesMock }));
+
+const updateWhereMock = vi.fn(async () => undefined);
+const updateSetMock = vi.fn(() => ({ where: updateWhereMock }));
+const updateMock = vi.fn(() => ({ set: updateSetMock }));
+
+const selectWhereMock = vi.fn(async () => []);
+const selectFromMock = vi.fn(() => ({ where: selectWhereMock }));
+const selectMock = vi.fn(() => ({ from: selectFromMock }));
+
+const dbMock = {
+  insert: insertMock,
+  update: updateMock,
+  select: selectMock,
+};
+
+const recordWorkerTaskEventMock = vi.fn(async () => true);
+const publishProjectEventMock = vi.fn(async () => undefined);
+const createSerpMeasurementCompleteEventMock = vi.fn((serpKeywordId, date) => ({
+  type: "serp-measurement-complete",
+  serpKeywordId,
+  date,
+}));
+
+vi.mock("#server/db", () => ({ db: dbMock }));
+vi.mock("~~/server/db", () => ({ db: dbMock }));
+
+vi.mock("#server/utils/worker-task-audit", () => ({
+  recordWorkerTaskEvent: recordWorkerTaskEventMock,
+}));
+
+vi.mock("#server/utils/events", () => ({
+  publishProjectEvent: publishProjectEventMock,
+  createSerpMeasurementCompleteEvent: createSerpMeasurementCompleteEventMock,
+}));
+
+vi.mock("h3", () => ({
+  defineEventHandler: (handler: unknown) => handler,
+  getRouterParam: (event: { params: Record<string, string> }, key: string) =>
+    event.params[key],
+  readRawBody: async (event: { rawBody: unknown }) => event.rawBody,
+}));
+
+const storageSetItemMock = vi.fn(async () => undefined);
+vi.stubGlobal("useStorage", () => ({ setItem: storageSetItemMock }));
+
+function buildVolumePayload() {
+  return {
+    tasks: [
+      {
+        id: "v1",
+        data: { location_code: 2276, language_code: "de" },
+        result: [
+          {
+            keyword: "seo tool",
+            search_volume: 12100,
+            monthly_searches: [],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe("POST /api/serp/postback/[secret] volume", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.DATAFORSEO_POSTBACK_SECRET = "test-secret";
+
+    insertValuesMock.mockReturnValue({
+      onConflictDoUpdate: insertOnConflictMock,
+    });
+    updateSetMock.mockReturnValue({ where: updateWhereMock });
+    selectFromMock.mockReturnValue({ where: selectWhereMock });
+    selectWhereMock.mockResolvedValue([]);
+  });
+
+  it("upserts keyword_search_volume rows from a volume postback", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(buildVolumePayload())),
+    } as never);
+
+    expect(result).toEqual({ ok: true, kind: "volume", rows: 1 });
+
+    expect(insertMock).toHaveBeenCalledTimes(1);
+    expect(insertValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        normalizedKeyword: "seo tool",
+        locationCode: 2276,
+        languageCode: "de",
+        searchVolume: 12100,
+      }),
+    );
+    expect(insertOnConflictMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a search-volume-fetch audit event", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(buildVolumePayload())),
+    } as never);
+
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledTimes(1);
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledWith({
+      source: "api",
+      eventType: "completed",
+      taskName: "search-volume-fetch",
+      status: "success",
+      summary: { rows: 1 },
+    });
+  });
+
+  it("does not touch the SERP path (no serpRankings update call)", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(buildVolumePayload())),
+    } as never);
+
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(publishProjectEventMock).not.toHaveBeenCalled();
+  });
+});
