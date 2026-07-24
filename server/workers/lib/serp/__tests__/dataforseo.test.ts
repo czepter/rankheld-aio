@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSerpTaskPostBody,
   buildVolumeTaskPostBody,
+  isVolumePostback,
   ownRankForDomain,
   parseSerpPayload,
   parseVolumePayload,
@@ -180,6 +181,57 @@ describe("parseVolumePayload", () => {
       { year: 2026, month: 6, searchVolume: 12000 },
       { year: 2026, month: 5, searchVolume: 0 },
     ]);
+  });
+});
+
+describe("parseVolumePayload location/language", () => {
+  it("attaches task-level location and language to each row", () => {
+    const rows = parseVolumePayload({
+      tasks: [
+        {
+          id: "v1",
+          data: { location_code: 2276, language_code: "de" },
+          result: [
+            {
+              keyword: "seo tool",
+              search_volume: 12100,
+              cpc: 3.5,
+              competition_index: 42,
+              monthly_searches: [{ year: 2026, month: 6, search_volume: 12000 }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(rows[0]).toMatchObject({
+      keyword: "seo tool",
+      locationCode: 2276,
+      languageCode: "de",
+      searchVolume: 12100,
+    });
+  });
+});
+
+describe("isVolumePostback", () => {
+  it("returns true for a keywords-data volume payload", () => {
+    expect(
+      isVolumePostback({
+        tasks: [
+          {
+            id: "v1",
+            result: [{ keyword: "x", search_volume: 10, monthly_searches: [] }],
+          },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false for a SERP payload", () => {
+    expect(
+      isVolumePostback({
+        tasks: [{ id: "s1", tag: "run:1", result: [{ items: [] }] }],
+      }),
+    ).toBe(false);
   });
 });
 
