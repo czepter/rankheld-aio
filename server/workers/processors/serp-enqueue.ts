@@ -84,7 +84,10 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
           row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
       );
     if (logRows.length > 0) {
-      await db.insert(serpTaskLog).values(logRows);
+      // A retried BullMQ job could re-enqueue the same provider task; the
+      // unique index on provider_task_id would otherwise throw and abort
+      // the whole job.
+      await db.insert(serpTaskLog).values(logRows).onConflictDoNothing();
     }
 
     enqueued += batch.length;

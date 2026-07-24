@@ -50,7 +50,10 @@ describe("processSerpEnqueue serp_task_log insert", () => {
   it("inserts a serp_task_log row per dispatched task, skipping null provider ids", async () => {
     const { processSerpEnqueue } = await import("../serp-enqueue");
 
-    const insertValuesMock = vi.fn(async () => undefined);
+    const onConflictDoNothingMock = vi.fn(async () => undefined);
+    const insertValuesMock = vi.fn(() => ({
+      onConflictDoNothing: onConflictDoNothingMock,
+    }));
     const insertMock = vi.fn(() => ({ values: insertValuesMock }));
     mocks.db.insert = insertMock;
     mocks.enqueue.mockResolvedValueOnce([
@@ -87,5 +90,9 @@ describe("processSerpEnqueue serp_task_log insert", () => {
     expect(insertValuesMock).toHaveBeenCalledWith([
       { serpKeywordId: 10, providerTaskId: "task-1" },
     ]);
+    // A retried BullMQ job could re-dispatch the same provider task; without
+    // onConflictDoNothing the unique index on provider_task_id would throw
+    // and abort the whole enqueue job.
+    expect(onConflictDoNothingMock).toHaveBeenCalledTimes(1);
   });
 });
