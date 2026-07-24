@@ -1,0 +1,64 @@
+import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
+import type { VolumeFetchInput } from "../lib/serp/provider";
+import {
+  selectPendingVolumeUnits as defaultSelectPending,
+} from "#server/utils/serp-volume-pending";
+
+// Keywords Data supports up to 1000 keywords per task. A flat 1000-input batch
+// guarantees no single loc+lang task exceeds the cap, since buildVolumeTaskPostBody
+// only ever splits a batch into smaller loc+lang groups.
+const BATCH_SIZE = 1000;
+
+export type SerpVolumeEnqueueJob = {
+  data?: {
+    serpKeywordIds?: number[];
+    triggeredBy?: string;
+  };
+};
+
+type VolumeProvider = {
+  enqueueVolume: (
+    inputs: VolumeFetchInput[],
+  ) => Promise<{ providerTaskId: string }[]>;
+};
+
+export type SerpVolumeEnqueueDeps = {
+  selectPendingVolumeUnits?: typeof defaultSelectPending;
+  provider?: VolumeProvider;
+};
+
+/**
+ * Dispatch DataForSEO Keywords-Data (search volume) tasks for active keyword
+ * triples that lack current-month volume. Fed by the daily cron (all active) or
+ * the on-add hook (explicit serpKeywordIds). The month-guard lives in
+ * selectPendingVolumeUnits, so both paths are idempotent within a calendar month.
+ */
+export async function processSerpVolumeEnqueue(
+  job: SerpVolumeEnqueueJob,
+  deps: SerpVolumeEnqueueDeps = {},
+): Promise<{ enqueued: number }> {
+  const selectPending =
+    deps.selectPendingVolumeUnits ?? defaultSelectPending;
+  const provider = deps.provider ?? new DataForSeoSerpProvider();
+
+  const ids = job.data?.serpKeywordIds;
+  const explicitIds = Array.isArray(ids) && ids.length > 0;
+  const units = await selectPending(explicitIds ? ids : undefined);
+
+  if (units.length === 0) return { enqueued: 0 };
+
+  const inputs: VolumeFetchInput[] = units.map((u) => ({
+    keyword: u.normalizedKeyword,
+    locationCode: u.locationCode,
+    languageCode: u.languageCode,
+  }));
+
+  let enqueued = 0;
+  for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
+    const batch = inputs.slice(i, i + BATCH_SIZE);
+    await provider.enqueueVolume(batch);
+    enqueued += batch.length;
+  }
+
+  return { enqueued };
+}
