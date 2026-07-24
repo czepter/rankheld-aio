@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    ...actual,
+    gt: vi.fn(actual.gt),
+    lt: vi.fn(actual.lt),
+  };
+});
+
 const mocks = vi.hoisted(() => ({
   db: { select: vi.fn() },
   fetchReadySerpTasks: vi.fn(async () => [] as { id: string; tag: string }[]),
@@ -86,5 +95,40 @@ describe("processSerpReconcile", () => {
 
     expect(mocks.fetchSerpTaskResult).toHaveBeenCalledWith("stale-task");
     expect(result.staleDirect).toBe(1);
+  });
+
+  it("bounds sweep 2 to a 3-day give-up window so zombie rows stop being retried", async () => {
+    mocks.db.select.mockReturnValueOnce(selectChain([]));
+
+    const { serpTaskLog } = await import("#server/db/schema.postgres");
+    const { gt, lt } = await import("drizzle-orm");
+    const { processSerpReconcile } = await import("../serp-reconcile");
+
+    const before = Date.now();
+    await processSerpReconcile({ data: {} });
+    const after = Date.now();
+
+    expect(lt).toHaveBeenCalled();
+    expect(gt).toHaveBeenCalled();
+
+    const [ltColumn, ltCutoff] = (lt as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [unknown, Date];
+    const [gtColumn, gtCutoff] = (gt as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [unknown, Date];
+
+    // Both bounds apply to enqueuedAt.
+    expect(ltColumn).toBe(serpTaskLog.enqueuedAt);
+    expect(gtColumn).toBe(serpTaskLog.enqueuedAt);
+
+    // Upper bound (lt) ~30 minutes ago; lower bound (gt) ~3 days ago.
+    const staleMs = 30 * 60 * 1000;
+    const giveUpMs = 3 * 24 * 60 * 60 * 1000;
+    expect(before - ltCutoff.getTime()).toBeGreaterThanOrEqual(staleMs);
+    expect(after - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs + 1000);
+    expect(before - gtCutoff.getTime()).toBeGreaterThanOrEqual(giveUpMs);
+    expect(after - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs + 1000);
+
+    // The lower bound is strictly older than the upper bound (3 days > 30 min).
+    expect(gtCutoff.getTime()).toBeLessThan(ltCutoff.getTime());
   });
 });

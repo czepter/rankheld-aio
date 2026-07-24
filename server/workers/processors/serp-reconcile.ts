@@ -1,4 +1,4 @@
-import { and, isNull, lt } from "drizzle-orm";
+import { and, gt, isNull, lt } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpTaskLog } from "#server/db/schema.postgres";
@@ -7,6 +7,14 @@ import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
+// Upper bound on how long a stale row is retried. Without this, a row that
+// never gets retrievedAt (task purged from DataForSEO's own retention, an
+// unparseable tag, or a persistent per-task error) becomes a permanent
+// zombie: re-task_get'd every 30-minute cycle forever, wasting API calls and
+// logging failures indefinitely as zombies accumulate over weeks/months.
+// 3 days is comfortably inside DataForSEO's own retention window and well
+// past any realistic delay for a Standard-queue task (typically <2h).
+const GIVE_UP_THRESHOLD_MS = 3 * 24 * 60 * 60 * 1000;
 
 type SerpReconcileJob = {
   data?: { triggeredBy?: string };
@@ -71,11 +79,16 @@ export async function processSerpReconcile(_job: SerpReconcileJob) {
   // Sweep 2 — stale serp_task_log rows (SERP only; see spec for why volume
   // doesn't get this secondary sweep)
   const staleCutoff = new Date(Date.now() - STALE_THRESHOLD_MS);
+  const giveUpCutoff = new Date(Date.now() - GIVE_UP_THRESHOLD_MS);
   const staleRows = await db
     .select({ providerTaskId: serpTaskLog.providerTaskId })
     .from(serpTaskLog)
     .where(
-      and(isNull(serpTaskLog.retrievedAt), lt(serpTaskLog.enqueuedAt, staleCutoff)),
+      and(
+        isNull(serpTaskLog.retrievedAt),
+        lt(serpTaskLog.enqueuedAt, staleCutoff),
+        gt(serpTaskLog.enqueuedAt, giveUpCutoff),
+      ),
     );
 
   for (const row of staleRows) {
