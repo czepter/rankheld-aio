@@ -218,6 +218,13 @@
       "when": 1786800000000,
       "tag": "0030_serp_task_log",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1787400000000,
+      "tag": "0031_admin_mcp_invocations",
+      "breakpoints": true
     }
   ]
 }
