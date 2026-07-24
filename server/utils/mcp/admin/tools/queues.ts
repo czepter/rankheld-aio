@@ -60,6 +60,8 @@ export const adminInspectFailedJobsDef: ToolDef<z.infer<typeof inspectInput>> = 
   },
 };
 
+const RETRY_ALL_CAP = 1000;
+
 const retryInput = z.object({
   queueName: z.string(),
   jobIds: z.array(z.string()).optional(),
@@ -71,15 +73,22 @@ export const adminRetryFailedJobsDef: ToolDef<z.infer<typeof retryInput>> = {
   description:
     "Retry failed jobs in a queue, by explicit jobIds or all failed. Destructive: requires a confirmToken.",
   inputSchema: retryInput,
-  outputSchema: z.object({ queueName: z.string(), retried: z.number() }),
+  outputSchema: z.object({ queueName: z.string(), retried: z.number(), truncated: z.boolean() }),
   destructive: true,
   annotations: { destructiveHint: true },
   async run({ input }) {
     const queues = await getQueues();
     const queue = resolveQueue(queues, input.queueName);
-    const ids =
-      input.jobIds ??
-      (await queue.getFailed(0, 1000)).map((job: any) => String(job.id));
+    let ids: string[];
+    let truncated: boolean;
+    if (input.jobIds) {
+      ids = input.jobIds;
+      truncated = false;
+    } else {
+      const failedJobs = await queue.getFailed(0, RETRY_ALL_CAP);
+      ids = failedJobs.map((job: any) => String(job.id));
+      truncated = failedJobs.length === RETRY_ALL_CAP;
+    }
     let retried = 0;
     for (const id of ids) {
       const job = await queue.getJob(id);
@@ -88,7 +97,7 @@ export const adminRetryFailedJobsDef: ToolDef<z.infer<typeof retryInput>> = {
         retried++;
       }
     }
-    return { queueName: input.queueName, retried };
+    return { queueName: input.queueName, retried, truncated };
   },
 };
 
