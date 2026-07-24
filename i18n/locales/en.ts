@@ -260,6 +260,9 @@ export default {
           "weekly-rendering-detection": "Weekly rendering detection",
           "monthly-cloud-cwv": "Monthly Cloud CWV",
           "monthly-t2-derivation": "Monthly T2 derivation",
+          "daily-serp-tracking": "Daily SERP tracking",
+          "monthly-dataforseo-locations-sync":
+            "Monthly location/language sync",
         },
         lastRunStatuses: {
           success: "Successful",
