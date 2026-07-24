@@ -32,9 +32,20 @@ describe("queue tools", () => {
 
   it("admin_retry_failed_jobs retries by id (destructive)", async () => {
     expect(adminRetryFailedJobsDef.destructive).toBe(true);
-    const out = (await adminRetryFailedJobsDef.run({ input: { queueName: "serpEnqueue", jobIds: ["j1"] }, ctx })) as { retried: number };
+    const out = (await adminRetryFailedJobsDef.run({ input: { queueName: "serpEnqueue", jobIds: ["j1"] }, ctx })) as { retried: number; truncated: boolean };
     expect(serpEnqueue.getJob).toHaveBeenCalledWith("j1");
     expect(out.retried).toBe(1);
+    expect(out.truncated).toBe(false);
+  });
+
+  it("admin_retry_failed_jobs surfaces truncation when retry-all hits the cap", async () => {
+    const cappedFailed = Array.from({ length: 1000 }, (_, i) => ({ id: String(i) }));
+    serpEnqueue.getFailed.mockResolvedValueOnce(cappedFailed);
+    serpEnqueue.getJob.mockResolvedValue({ retry: vi.fn().mockResolvedValue(undefined) });
+    const out = (await adminRetryFailedJobsDef.run({ input: { queueName: "serpEnqueue" }, ctx })) as { retried: number; truncated: boolean };
+    expect(serpEnqueue.getFailed).toHaveBeenCalledWith(0, 1000);
+    expect(out.retried).toBe(1000);
+    expect(out.truncated).toBe(true);
   });
 
   it("admin_drain_queue drains (destructive)", async () => {
