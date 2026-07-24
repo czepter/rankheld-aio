@@ -2,8 +2,9 @@ import { queues } from "#server/workers/queues";
 
 /**
  * Best-effort enqueue of a first search-volume fetch for freshly-created
- * technical units. The processor's month-guard skips any triple already fetched
- * this month, so re-adds cost nothing. Failures (e.g. Redis down in dev) are
+ * technical units. The processor's month-guard skips any triple already
+ * persisted this month, so re-adds after the first postback lands cost
+ * nothing. Failures (e.g. Redis down in dev) are
  * swallowed so the create request still succeeds; the daily cron picks it up.
  */
 export async function enqueueVolumeFirstMeasurement(
