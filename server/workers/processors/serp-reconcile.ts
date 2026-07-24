@@ -35,7 +35,7 @@ async function logFailure(
  * Both sweeps import through the same helpers the postback handler uses, so
  * a task reconciled here is indistinguishable from one delivered by postback.
  */
-export async function processSerpReconcile(job: SerpReconcileJob) {
+export async function processSerpReconcile(_job: SerpReconcileJob) {
   const provider = new DataForSeoSerpProvider();
   let tasksReadySerp = 0;
   let tasksReadyVolume = 0;
