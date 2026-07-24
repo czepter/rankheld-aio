@@ -145,6 +145,11 @@ export function ownRankForDomain(
  */
 export function parseVolumePayload(payload: unknown): VolumeResult[] {
   const task = firstTask(payload);
+  const data = isRecord(task?.data)
+    ? (task!.data as Record<string, unknown>)
+    : null;
+  const locationCode = asNumberOrNull(data?.location_code);
+  const languageCode = data?.language_code ? asString(data.language_code) : null;
   const results: VolumeResult[] = [];
 
   for (const row of resultRows(task)) {
@@ -167,6 +172,8 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
 
     results.push({
       keyword,
+      locationCode,
+      languageCode,
       searchVolume: asNumberOrNull(row.search_volume),
       cpc: asNumberOrNull(row.cpc),
       competitionIndex: asNumberOrNull(row.competition_index),
@@ -175,6 +182,23 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
   }
 
   return results;
+}
+
+/**
+ * Distinguish a Keywords-Data (search volume) postback from a SERP postback.
+ * Volume result rows carry `search_volume`/`monthly_searches` and no `items`
+ * array; SERP rows carry `items`.
+ */
+export function isVolumePostback(payload: unknown): boolean {
+  const task = firstTask(payload);
+  for (const row of resultRows(task)) {
+    if (!isRecord(row)) continue;
+    if (Array.isArray(row.items)) return false;
+    if ("search_volume" in row || Array.isArray(row.monthly_searches)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 type DataForSeoConfig = {
