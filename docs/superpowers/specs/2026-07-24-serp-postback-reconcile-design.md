@@ -30,11 +30,27 @@ SERP rows self-identify via the existing `tag` field (`runCuid:serpKeywordId`, a
 
 Catches a task that expired off `tasks_ready` before sweep 1 ever polled it (e.g. cron was down, or DataForSEO's retention window is shorter than assumed).
 
-- Add `provider_task_id` (nullable `TEXT`) to `serp_keywords`, written by `processSerpEnqueue` right alongside the existing `last_enqueued_at` update (per-row, since `enqueue()` already returns each input's `providerTaskId` from DataForSEO's `task_post` response — this data is already available and simply wasn't being kept).
-- Reconcile query: `serp_keywords` rows where `provider_task_id IS NOT NULL AND last_enqueued_at < now() - interval '30 minutes' AND (last_measured_at IS NULL OR last_measured_at < last_enqueued_at)`.
-- For each match, call `task_get/advanced/{provider_task_id}` directly and import via the same `importSerpResult` helper.
+Tracked in a dedicated log table, not a column on `serp_keywords` — this is operational/transient bookkeeping (one row per dispatched task), not a property of the technical unit, and keeping it separate means `serp_keywords` stays a pure "current state" table while the log can carry full dispatch history (also useful later for cost/latency auditing, independent of this feature):
 
-Not extended to volume: volume tasks batch many keywords per task with no natural 1:1 "unit" row to hang a per-task stale-check off of (a single volume task covers an entire location+language batch), and sweep 1 already fully covers volume since its result rows are self-describing. This asymmetry is intentional, not an oversight.
+```sql
+CREATE TABLE serp_task_log (
+  id ...,                              -- idColumns() pattern, per repo convention
+  serp_keyword_id integer NOT NULL REFERENCES serp_keywords(id) ON DELETE CASCADE,
+  provider_task_id text NOT NULL,
+  enqueued_at timestamptz NOT NULL DEFAULT now(),
+  retrieved_at timestamptz,             -- null until imported (via postback or reconcile)
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX serp_task_log_provider_task_id_unique ON serp_task_log(provider_task_id);
+CREATE INDEX serp_task_log_open_idx ON serp_task_log(enqueued_at) WHERE retrieved_at IS NULL;
+```
+
+- `processSerpEnqueue` inserts one `serp_task_log` row per dispatched task (using the `providerTaskId` `enqueue()` already returns from DataForSEO's `task_post` response — this data was already available and simply wasn't being kept anywhere).
+- `importSerpResult` (the shared helper, used by both the postback handler and reconcile) sets `retrieved_at = now()` on the matching `serp_task_log` row (matched by `provider_task_id`, which is present on every `task_get`/postback payload as `task.id`) whenever it successfully imports a result — regardless of whether the import arrived via postback or reconcile.
+- Reconcile query (sweep 2): `serp_task_log` rows where `retrieved_at IS NULL AND enqueued_at < now() - interval '30 minutes'`. For each match, call `task_get/advanced/{provider_task_id}` directly and import via `importSerpResult`.
+
+Not extended to volume: volume tasks batch many keywords per task with no natural 1:1 "unit" row to log a stale-check against (a single volume task covers an entire location+language batch, not one serp_keywords row), and sweep 1 already fully covers volume since its result rows are self-describing. This asymmetry is intentional, not an oversight.
 
 ### Idempotency
 
@@ -58,11 +74,7 @@ Both live in `server/utils/serp-import.ts` (new file). The postback handler beco
 
 ## Data model
 
-```sql
-ALTER TABLE serp_keywords ADD COLUMN IF NOT EXISTS provider_task_id TEXT;
-```
-
-No index needed: the reconcile query filters on `last_enqueued_at`/`last_measured_at` (already indexed via `serp_keywords_active_idx`) and only reads `provider_task_id` for matched rows.
+New table `serp_task_log` — see Sweep 2 above for full DDL and rationale. Drizzle schema addition in `server/db/schema.postgres.ts`, hand-written migration `.sql` + `_journal.json` entry per this repo's established workflow (`db:generate` is broken here — see `[[project-drizzle-migration-workflow]]`).
 
 ## Scheduling
 
