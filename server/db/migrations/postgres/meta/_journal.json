@@ -211,6 +211,13 @@
       "when": 1786200000000,
       "tag": "0029_serp_fetch_frequency",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1786800000000,
+      "tag": "0030_admin_mcp_invocations",
+      "breakpoints": true
     }
   ]
 }
