@@ -13,7 +13,7 @@ import {
   index,
   primaryKey,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { idColumns, timestamps } from "./helpers";
 
@@ -1208,6 +1208,38 @@ export const serpKeywords = pgTable(
       table.active,
       table.lastEnqueuedAt,
     ),
+  }),
+);
+
+// One row per DataForSEO task dispatched for a serp_keywords unit. Not a
+// column on serp_keywords (that table is pure current-state) — this is
+// operational dispatch/retrieval bookkeeping, consumed by the reconcile
+// sweep to find tasks that never got a working postback. retrieved_at is
+// set whether the import happened via postback or reconcile, so a task
+// never shows up as "still open" after either path succeeds.
+export const serpTaskLog = pgTable(
+  "serp_task_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    providerTaskId: text("provider_task_id").notNull(),
+    enqueuedAt: timestamp("enqueued_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    providerTaskIdUnique: uniqueIndex(
+      "serp_task_log_provider_task_id_unique",
+    ).on(table.providerTaskId),
+    openIdx: index("serp_task_log_open_idx")
+      .on(table.enqueuedAt)
+      .where(sql`${table.retrievedAt} IS NULL`),
   }),
 );
 
