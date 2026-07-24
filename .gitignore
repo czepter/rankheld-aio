@@ -41,3 +41,6 @@ _mjml_check.mjs
 client_secret_*
 # Local scratch / render artifacts
 .tmp/
+
+# git worktrees
+.claude/worktrees/
