@@ -311,6 +311,9 @@ export default {
       subheading: "Keep an eye on spend and tracked keyword units.",
       spendToday: "Spend today",
       spendMonth: "Spend this month",
+      reconcileNow: "Reconcile now",
+      reconcileSuccess: "Reconcile sweep started",
+      reconcileFailed: "Could not start reconcile sweep",
       cols: {
         keyword: "Keyword",
         location: "Location",

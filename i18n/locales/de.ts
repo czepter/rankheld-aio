@@ -319,6 +319,9 @@ export default {
       subheading: "Ausgaben und getrackte Keyword-Einheiten im Blick behalten.",
       spendToday: "Ausgaben heute",
       spendMonth: "Ausgaben diesen Monat",
+      reconcileNow: "Jetzt abgleichen",
+      reconcileSuccess: "Abgleich gestartet",
+      reconcileFailed: "Abgleich konnte nicht gestartet werden",
       cols: {
         keyword: "Keyword",
         location: "Standort",
