@@ -10,6 +10,7 @@ import {
   projectDomain,
 } from "#server/utils/serp-keywords";
 import { enqueueSerpFirstMeasurement } from "#server/utils/serp-enqueue";
+import { enqueueVolumeFirstMeasurement } from "#server/utils/serp-volume-enqueue";
 import type {
   CreateTrackedKeywordsRequest,
   CreateTrackedKeywordsResponse,
@@ -66,6 +67,7 @@ export default defineEventHandler(
 
     // Automatic first measurement for newly created technical units.
     await enqueueSerpFirstMeasurement(result.serpKeywordIds);
+    await enqueueVolumeFirstMeasurement(result.serpKeywordIds);
 
     const dtos = await listTrackedKeywordDtos(
       project.id,

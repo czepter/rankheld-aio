@@ -28,7 +28,7 @@ function updateChain() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.enqueue.mockResolvedValue(undefined);
+  mocks.enqueue.mockResolvedValue([]);
 });
 
 describe("processSerpEnqueue cadence filter (daily-cron branch)", () => {

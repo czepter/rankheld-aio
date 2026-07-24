@@ -21,6 +21,12 @@ import type {
 const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
 const VOLUME_TASK_POST_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_post";
+const SERP_TASKS_READY_PATH = "/v3/serp/google/organic/tasks_ready";
+const SERP_TASK_GET_PATH = "/v3/serp/google/organic/task_get/advanced";
+const VOLUME_TASKS_READY_PATH =
+  "/v3/keywords_data/google_ads/search_volume/tasks_ready";
+const VOLUME_TASK_GET_PATH =
+  "/v3/keywords_data/google_ads/search_volume/task_get";
 
 // DataForSEO item `type` → our feature flag. Types absent here (organic, paid)
 // are not treated as SERP features.
@@ -145,6 +151,11 @@ export function ownRankForDomain(
  */
 export function parseVolumePayload(payload: unknown): VolumeResult[] {
   const task = firstTask(payload);
+  const data = isRecord(task?.data)
+    ? (task!.data as Record<string, unknown>)
+    : null;
+  const locationCode = asNumberOrNull(data?.location_code);
+  const languageCode = data?.language_code ? asString(data.language_code) : null;
   const results: VolumeResult[] = [];
 
   for (const row of resultRows(task)) {
@@ -167,6 +178,8 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
 
     results.push({
       keyword,
+      locationCode,
+      languageCode,
       searchVolume: asNumberOrNull(row.search_volume),
       cpc: asNumberOrNull(row.cpc),
       competitionIndex: asNumberOrNull(row.competition_index),
@@ -175,6 +188,42 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
   }
 
   return results;
+}
+
+/**
+ * Distinguish a Keywords-Data (search volume) postback from a SERP postback.
+ * Volume result rows carry `search_volume`/`monthly_searches` and no `items`
+ * array; SERP rows carry `items`.
+ */
+export function isVolumePostback(payload: unknown): boolean {
+  const task = firstTask(payload);
+  for (const row of resultRows(task)) {
+    if (!isRecord(row)) continue;
+    if (Array.isArray(row.items)) return false;
+    if ("search_volume" in row || Array.isArray(row.monthly_searches)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Parse a tasks_ready response (SERP or volume — same shape) into the ready
+ * task ids + tags. Entries with an empty/missing id are dropped; a task
+ * genuinely has no id to retrieve by, so there's nothing to do with it.
+ */
+export function parseReadyTasks(
+  payload: unknown,
+): { id: string; tag: string }[] {
+  const task = firstTask(payload);
+  const out: { id: string; tag: string }[] = [];
+  for (const row of resultRows(task)) {
+    if (!isRecord(row)) continue;
+    const id = asString(row.id);
+    if (!id) continue;
+    out.push({ id, tag: asString(row.tag) });
+  }
+  return out;
 }
 
 type DataForSeoConfig = {
@@ -266,6 +315,25 @@ function extractTaskIds(payload: unknown): { providerTaskId: string }[] {
     .map((providerTaskId) => ({ providerTaskId }));
 }
 
+/**
+ * Same shape as extractTaskIds but keeps one entry PER SUBMITTED TASK (never
+ * filters), so callers can correlate DataForSEO's response back to the input
+ * they submitted by array index — needed so serp-enqueue can log a
+ * provider_task_id per dispatched unit even when some tasks in the batch
+ * come back without an id.
+ */
+function extractSerpTaskIdsAligned(
+  payload: unknown,
+): { providerTaskId: string | null }[] {
+  const task =
+    isRecord(payload) && Array.isArray(payload.tasks) ? payload : null;
+  if (!task) return [];
+  return (task.tasks as unknown[]).map((t) => {
+    const id = isRecord(t) ? asString(t.id) : "";
+    return { providerTaskId: id.length > 0 ? id : null };
+  });
+}
+
 export class DataForSeoSerpProvider
   implements SerpProvider, KeywordVolumeProvider
 {
@@ -292,13 +360,26 @@ export class DataForSeoSerpProvider
     return response.json();
   }
 
+  private async get(path: string): Promise<unknown> {
+    const response = await fetch(`${this.config.baseUrl}${path}`, {
+      method: "GET",
+      headers: { Authorization: authHeader(this.config) },
+    });
+    if (!response.ok) {
+      throw new Error(
+        `DataForSEO ${path} failed: ${response.status} ${response.statusText}`,
+      );
+    }
+    return response.json();
+  }
+
   async enqueue(
     inputs: SerpFetchInput[],
-  ): Promise<{ providerTaskId: string }[]> {
+  ): Promise<{ providerTaskId: string | null }[]> {
     if (inputs.length === 0) return [];
     const body = buildSerpTaskPostBody(inputs, this.config.postbackUrl);
     const payload = await this.post(SERP_TASK_POST_PATH, body);
-    return extractTaskIds(payload);
+    return extractSerpTaskIdsAligned(payload);
   }
 
   parse(payload: unknown): SerpResult {
@@ -316,6 +397,24 @@ export class DataForSeoSerpProvider
 
   parseVolume(payload: unknown): VolumeResult[] {
     return parseVolumePayload(payload);
+  }
+
+  async fetchReadySerpTasks(): Promise<{ id: string; tag: string }[]> {
+    const payload = await this.get(SERP_TASKS_READY_PATH);
+    return parseReadyTasks(payload);
+  }
+
+  async fetchSerpTaskResult(providerTaskId: string): Promise<unknown> {
+    return this.get(`${SERP_TASK_GET_PATH}/${providerTaskId}`);
+  }
+
+  async fetchReadyVolumeTasks(): Promise<{ id: string; tag: string }[]> {
+    const payload = await this.get(VOLUME_TASKS_READY_PATH);
+    return parseReadyTasks(payload);
+  }
+
+  async fetchVolumeTaskResult(providerTaskId: string): Promise<unknown> {
+    return this.get(`${VOLUME_TASK_GET_PATH}/${providerTaskId}`);
   }
 }
 

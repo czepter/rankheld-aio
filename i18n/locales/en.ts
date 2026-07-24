@@ -260,6 +260,10 @@ export default {
           "weekly-rendering-detection": "Weekly rendering detection",
           "monthly-cloud-cwv": "Monthly Cloud CWV",
           "monthly-t2-derivation": "Monthly T2 derivation",
+          "daily-serp-tracking": "Daily SERP tracking",
+          "monthly-dataforseo-locations-sync":
+            "Monthly location/language sync",
+          "daily-search-volume": "Daily search volume",
         },
         lastRunStatuses: {
           success: "Successful",
@@ -307,6 +311,9 @@ export default {
       subheading: "Keep an eye on spend and tracked keyword units.",
       spendToday: "Spend today",
       spendMonth: "Spend this month",
+      reconcileNow: "Reconcile now",
+      reconcileSuccess: "Reconcile sweep started",
+      reconcileFailed: "Could not start reconcile sweep",
       cols: {
         keyword: "Keyword",
         location: "Location",

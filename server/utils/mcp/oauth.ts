@@ -174,10 +174,16 @@ export async function registerMcpClient(
     typeof body.client_name === "string" && body.client_name.trim()
       ? body.client_name.trim()
       : "Rankheld MCP Client";
+  // RFC 7591 makes `scope` optional at registration. Clients that omit it
+  // (Claude's connectors among them) otherwise get a narrow default and then
+  // hit `invalid_scope` at /authorize the moment they request the advertised
+  // `scopes_supported` set — a hard 400 that never reaches the consent screen.
+  // Register the full supported set when scope is omitted; /oauth-consent stays
+  // the real grant gate, so the user still approves exactly what is granted.
   const scope = assertKnownScopes(
     typeof body.scope === "string" && body.scope.trim()
       ? body.scope
-      : "rankheld:project:read",
+      : MCP_SCOPES.join(" "),
   );
   const hasTokenEndpointAuthMethod = Object.prototype.hasOwnProperty.call(
     body,

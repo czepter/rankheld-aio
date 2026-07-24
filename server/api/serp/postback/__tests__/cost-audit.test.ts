@@ -133,7 +133,10 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
       rawBody: Buffer.from(JSON.stringify(buildPayload())),
     } as never);
 
-    expect(callOrder).toEqual(["insert", "update", "audit"]);
+    // Two updates: serpKeywords.lastMeasuredAt, then serpTaskLog.retrievedAt
+    // (Task 3 adds the serp_task_log write so the reconcile sweep can tell
+    // this task was already delivered via postback).
+    expect(callOrder).toEqual(["insert", "update", "update", "audit"]);
   });
 
   it("does not record an audit event for an unresolved tag", async () => {
@@ -148,5 +151,23 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
 
     expect(result).toEqual({ ok: false, reason: "unresolved-tag" });
     expect(recordWorkerTaskEventMock).not.toHaveBeenCalled();
+  });
+
+  // h3 v2's readRawBody(event, false) resolves via event.req.arrayBuffer(),
+  // giving a plain Uint8Array — not a Node Buffer. `Buffer.isBuffer()` is
+  // false for that, so the handler must not rely on it to detect binary
+  // bodies (it silently fell through to an empty string and a 400 on every
+  // real postback in production before this test existed).
+  it("parses a real DataForSEO body delivered as a plain Uint8Array (h3 v2 shape)", async () => {
+    const handler = (await import("../[secret].post")).default;
+    const bytes = new TextEncoder().encode(JSON.stringify(buildPayload({ cost: 0.006 })));
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: new Uint8Array(bytes),
+    } as never);
+
+    expect(result).toEqual({ ok: true });
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledTimes(1);
   });
 });
