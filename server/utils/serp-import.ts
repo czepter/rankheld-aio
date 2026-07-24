@@ -1,0 +1,167 @@
+import { eq } from "drizzle-orm";
+
+import { db } from "#server/db";
+import {
+  keywordSearchVolume,
+  serpKeywords,
+  serpRankings,
+  serpTaskLog,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
+import {
+  parseSerpPayload,
+  parseVolumePayload,
+} from "#server/workers/lib/serp/dataforseo";
+import {
+  createSerpMeasurementCompleteEvent,
+  publishProjectEvent,
+} from "#server/utils/events";
+import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+
+/**
+ * Import one SERP task result — shared by the postback handler and the
+ * reconcile sweep, so both paths write through the exact same logic (raw
+ * storage, serp_rankings upsert, last_measured_at, audit event, project fan-
+ * out) and mark the same serp_task_log row retrieved regardless of which
+ * path delivered it.
+ */
+export async function importSerpResult(
+  payload: unknown,
+  rawText: string,
+): Promise<{ ok: true } | { ok: false; reason: "unresolved-tag" }> {
+  const parsed = parseSerpPayload(payload);
+  const serpKeywordId = Number(parsed.tag.split(":")[1]);
+  if (!Number.isFinite(serpKeywordId)) {
+    // Unknown tag — acknowledge so DataForSEO does not retry (postback path)
+    // and so the reconcile sweep doesn't loop on it forever.
+    return { ok: false, reason: "unresolved-tag" };
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+
+  // Keep the untouched payload for reprocessing if parsing logic changes
+  // later — the DB row only ever holds today's derived subset. providerTaskId
+  // comes from the postback body, so it's untrusted input; strip anything
+  // that isn't safe in a storage key before it's used as a path segment.
+  const safeTaskId =
+    parsed.providerTaskId?.replace(/[^A-Za-z0-9_-]/g, "") || "unknown";
+  const rawStorageKey = `${serpKeywordId}/${date}/${safeTaskId}.json`;
+  await useStorage("serpRaw").setItem(rawStorageKey, rawText);
+
+  await db
+    .insert(serpRankings)
+    .values({
+      serpKeywordId,
+      date,
+      items: parsed.items,
+      features: parsed.features,
+      resultCount: parsed.resultCount,
+      providerTaskId: parsed.providerTaskId,
+      rawStorageKey,
+    })
+    .onConflictDoUpdate({
+      target: [serpRankings.serpKeywordId, serpRankings.date],
+      set: {
+        items: parsed.items,
+        features: parsed.features,
+        resultCount: parsed.resultCount,
+        providerTaskId: parsed.providerTaskId,
+        rawStorageKey,
+        fetchedAt: new Date(),
+      },
+    });
+
+  await db
+    .update(serpKeywords)
+    .set({ lastMeasuredAt: new Date() })
+    .where(eq(serpKeywords.id, serpKeywordId));
+
+  if (parsed.providerTaskId) {
+    await db
+      .update(serpTaskLog)
+      .set({ retrievedAt: new Date() })
+      .where(eq(serpTaskLog.providerTaskId, parsed.providerTaskId));
+  }
+
+  await recordWorkerTaskEvent({
+    source: "api",
+    eventType: "completed",
+    taskName: "serp-fetch",
+    status: "success",
+    summary: {
+      serpKeywordId,
+      cost: parsed.cost,
+      resultCount: parsed.resultCount,
+      providerTaskId: parsed.providerTaskId,
+    },
+  });
+
+  const trackingProjects = await db
+    .select({ projectId: trackedKeywords.projectId })
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+
+  await Promise.all(
+    trackingProjects.map((row) =>
+      publishProjectEvent(
+        row.projectId,
+        createSerpMeasurementCompleteEvent(serpKeywordId, date),
+      ),
+    ),
+  );
+
+  return { ok: true };
+}
+
+/** Import a search-volume task result — shared by postback and reconcile. */
+export async function importVolumeResult(
+  payload: unknown,
+): Promise<{ rows: number; upserted: number }> {
+  const rows = parseVolumePayload(payload);
+  let upserted = 0;
+  for (const row of rows) {
+    if (row.locationCode === null || row.languageCode === null) {
+      console.warn(
+        `[serp] Volume row skipped — missing location/language for keyword "${row.keyword}"`,
+      );
+      continue;
+    }
+    await db
+      .insert(keywordSearchVolume)
+      .values({
+        normalizedKeyword: row.keyword,
+        locationCode: row.locationCode,
+        languageCode: row.languageCode,
+        searchVolume: row.searchVolume,
+        cpc: row.cpc,
+        competitionIndex: row.competitionIndex,
+        monthlySearches: row.monthlySearches,
+        fetchedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [
+          keywordSearchVolume.normalizedKeyword,
+          keywordSearchVolume.locationCode,
+          keywordSearchVolume.languageCode,
+        ],
+        set: {
+          searchVolume: row.searchVolume,
+          cpc: row.cpc,
+          competitionIndex: row.competitionIndex,
+          monthlySearches: row.monthlySearches,
+          fetchedAt: new Date(),
+        },
+      });
+    upserted += 1;
+  }
+
+  await recordWorkerTaskEvent({
+    source: "api",
+    eventType: "completed",
+    taskName: "search-volume-fetch",
+    status: "success",
+    summary: { rows: rows.length, upserted },
+  });
+
+  return { rows: rows.length, upserted };
+}

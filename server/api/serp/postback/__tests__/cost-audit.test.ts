@@ -133,7 +133,10 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
       rawBody: Buffer.from(JSON.stringify(buildPayload())),
     } as never);
 
-    expect(callOrder).toEqual(["insert", "update", "audit"]);
+    // Two updates: serpKeywords.lastMeasuredAt, then serpTaskLog.retrievedAt
+    // (Task 3 adds the serp_task_log write so the reconcile sweep can tell
+    // this task was already delivered via postback).
+    expect(callOrder).toEqual(["insert", "update", "update", "audit"]);
   });
 
   it("does not record an audit event for an unresolved tag", async () => {
