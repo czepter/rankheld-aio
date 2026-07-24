@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest";
+
+const serpEnqueue = {
+  getJobCounts: vi.fn().mockResolvedValue({ waiting: 2, active: 1, completed: 10, failed: 3, delayed: 0, paused: 0 }),
+  getFailed: vi.fn().mockResolvedValue([
+    { id: "j1", name: "unit", failedReason: "boom", attemptsMade: 2, timestamp: 1, data: { a: 1 } },
+  ]),
+  getJob: vi.fn().mockResolvedValue({ retry: vi.fn().mockResolvedValue(undefined) }),
+  drain: vi.fn().mockResolvedValue(undefined),
+};
+vi.mock("#server/workers/queues", () => ({ queues: { serpEnqueue } }));
+
+import {
+  adminListQueuesDef,
+  adminInspectFailedJobsDef,
+  adminRetryFailedJobsDef,
+  adminDrainQueueDef,
+} from "../queues";
+
+const ctx = { principal: { kind: "admin", subject: "admin" } as const, sessionId: "s", requestId: "r", secret: "x", nowMs: () => 0 };
+
+describe("queue tools", () => {
+  it("admin_list_queues returns per-queue counts", async () => {
+    const out = (await adminListQueuesDef.run({ input: {}, ctx })) as { queues: any[] };
+    expect(out.queues[0]).toEqual(expect.objectContaining({ queueName: "serpEnqueue", failed: 3 }));
+  });
+
+  it("admin_inspect_failed_jobs returns failed job summaries", async () => {
+    const out = (await adminInspectFailedJobsDef.run({ input: { queueName: "serpEnqueue", start: 0, end: 20 }, ctx })) as { jobs: any[] };
+    expect(out.jobs[0]).toEqual(expect.objectContaining({ id: "j1", failedReason: "boom" }));
+  });
+
+  it("admin_retry_failed_jobs retries by id (destructive)", async () => {
+    expect(adminRetryFailedJobsDef.destructive).toBe(true);
+    const out = (await adminRetryFailedJobsDef.run({ input: { queueName: "serpEnqueue", jobIds: ["j1"] }, ctx })) as { retried: number };
+    expect(serpEnqueue.getJob).toHaveBeenCalledWith("j1");
+    expect(out.retried).toBe(1);
+  });
+
+  it("admin_drain_queue drains (destructive)", async () => {
+    expect(adminDrainQueueDef.destructive).toBe(true);
+    const out = (await adminDrainQueueDef.run({ input: { queueName: "serpEnqueue" }, ctx })) as { drained: string };
+    expect(serpEnqueue.drain).toHaveBeenCalled();
+    expect(out.drained).toBe("serpEnqueue");
+  });
+});
