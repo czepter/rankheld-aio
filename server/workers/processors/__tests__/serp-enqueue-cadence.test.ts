@@ -29,6 +29,8 @@ function updateChain() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.enqueue.mockResolvedValue([]);
+  // Default for the in-flight-dedup open-tasks query (second db.select).
+  mocks.db.select.mockReturnValue(selectChain([]));
 });
 
 describe("processSerpEnqueue cadence filter (daily-cron branch)", () => {

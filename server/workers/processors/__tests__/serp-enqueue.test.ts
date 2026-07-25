@@ -30,6 +30,9 @@ function updateChain() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.enqueue.mockResolvedValue([]);
+  // Default for the in-flight-dedup open-tasks query (second db.select);
+  // per-test .mockReturnValueOnce covers the first (keyword) select.
+  mocks.db.select.mockReturnValue(selectChain([]));
 });
 
 describe("processSerpEnqueue daily-cron active guard (regression)", () => {
@@ -94,5 +97,60 @@ describe("processSerpEnqueue serp_task_log insert", () => {
     // onConflictDoNothing the unique index on provider_task_id would throw
     // and abort the whole enqueue job.
     expect(onConflictDoNothingMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("processSerpEnqueue in-flight dedup", () => {
+  function makeUnit(id: number, keyword: string) {
+    return {
+      id,
+      normalizedKeyword: keyword,
+      locationCode: 1,
+      languageCode: "de",
+      device: "desktop",
+      fetchFrequency: "high",
+      lastEnqueuedAt: null,
+    };
+  }
+
+  it("skips a unit with an open (unretrieved, non-abandoned) task and posts only the rest", async () => {
+    const insertValuesMock = vi.fn(() => ({
+      onConflictDoNothing: vi.fn(async () => undefined),
+    }));
+    mocks.db.insert = vi.fn(() => ({ values: insertValuesMock }));
+    mocks.db.update.mockReturnValueOnce(updateChain());
+    mocks.enqueue.mockResolvedValueOnce([{ providerTaskId: "task-11" }]);
+
+    // First select = keyword rows; second = open-tasks (unit 10 in flight).
+    mocks.db.select
+      .mockReturnValueOnce(selectChain([makeUnit(10, "a"), makeUnit(11, "b")]))
+      .mockReturnValueOnce(selectChain([{ serpKeywordId: 10 }]));
+
+    const { processSerpEnqueue } = await import("../serp-enqueue");
+    const result = await processSerpEnqueue({
+      data: { serpKeywordIds: [10, 11] },
+    });
+
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+    const [batch] = mocks.enqueue.mock.calls[0]!;
+    expect(batch).toHaveLength(1);
+    expect(batch[0].tag).toContain(":11");
+    expect(result).toEqual({ enqueued: 1, skippedInFlight: 1 });
+  });
+
+  it("posts nothing and reports skippedInFlight when every unit is in flight", async () => {
+    mocks.db.insert = vi.fn();
+    mocks.db.select
+      .mockReturnValueOnce(selectChain([makeUnit(10, "a")]))
+      .mockReturnValueOnce(selectChain([{ serpKeywordId: 10 }]));
+
+    const { processSerpEnqueue } = await import("../serp-enqueue");
+    const result = await processSerpEnqueue({
+      data: { serpKeywordIds: [10] },
+    });
+
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    expect(mocks.db.insert).not.toHaveBeenCalled();
+    expect(result).toEqual({ enqueued: 0, skippedInFlight: 1 });
   });
 });
