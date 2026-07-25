@@ -1,5 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpKeywords, serpTaskLog } from "#server/db/schema.postgres";
@@ -55,12 +55,37 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
         }),
       );
 
-  if (rows.length === 0) return { enqueued: 0 };
+  if (rows.length === 0) return { enqueued: 0, skippedInFlight: 0 };
+
+  // In-flight dedup: skip units that already have an open task (posted, not
+  // yet retrieved, not abandoned). Without this a manual/first-measurement
+  // enqueue colliding with the daily cron double-posts task_post for the same
+  // unit and pays DataForSEO twice — the serp_task_log unique index only
+  // dedups identical provider task ids, not two independent posts for one
+  // unit. A genuinely stuck task is released for re-enqueue once the reconcile
+  // sweep marks it abandoned (3-day give-up window), so no time bound is
+  // needed here — presence of an open row is a clean "in flight" signal.
+  const candidateIds = rows.map((row) => row.id);
+  const openTasks = await db
+    .select({ serpKeywordId: serpTaskLog.serpKeywordId })
+    .from(serpTaskLog)
+    .where(
+      and(
+        inArray(serpTaskLog.serpKeywordId, candidateIds),
+        isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
+      ),
+    );
+  const inFlightIds = new Set(openTasks.map((task) => task.serpKeywordId));
+  const enqueueableRows = rows.filter((row) => !inFlightIds.has(row.id));
+  const skippedInFlight = rows.length - enqueueableRows.length;
+
+  if (enqueueableRows.length === 0) return { enqueued: 0, skippedInFlight };
 
   const runCuid = createId();
   const provider = new DataForSeoSerpProvider();
 
-  const inputs: SerpFetchInput[] = rows.map((row) => ({
+  const inputs: SerpFetchInput[] = enqueueableRows.map((row) => ({
     keyword: row.normalizedKeyword,
     locationCode: row.locationCode,
     languageCode: row.languageCode,
@@ -99,9 +124,9 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
     .where(
       inArray(
         serpKeywords.id,
-        rows.map((r) => r.id),
+        enqueueableRows.map((r) => r.id),
       ),
     );
 
-  return { enqueued };
+  return { enqueued, skippedInFlight };
 }

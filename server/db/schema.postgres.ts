@@ -1256,6 +1256,11 @@ export const serpTaskLog = pgTable(
       .notNull()
       .defaultNow(),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+    // Terminal marker for a task the reconcile sweep gave up on (past the
+    // 3-day retry window, never retrieved). Distinct from retrieved_at: the
+    // task never delivered a result. Presence removes the row from the open
+    // index and from the stale-row sweep so it stops being re-task_get'd.
+    abandonedAt: timestamp("abandoned_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1266,7 +1271,7 @@ export const serpTaskLog = pgTable(
     ).on(table.providerTaskId),
     openIdx: index("serp_task_log_open_idx")
       .on(table.enqueuedAt)
-      .where(sql`${table.retrievedAt} IS NULL`),
+      .where(sql`${table.retrievedAt} IS NULL AND ${table.abandonedAt} IS NULL`),
   }),
 );
 
