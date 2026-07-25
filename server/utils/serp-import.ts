@@ -20,17 +20,39 @@ import {
 } from "#server/utils/events";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 
+const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
+
 /**
- * Import one SERP task result — shared by the postback handler and the
- * reconcile sweep, so both paths write through the exact same logic (raw
- * storage, serp_rankings upsert, last_measured_at, audit event, project fan-
- * out) and mark the same serp_task_log row retrieved regardless of which
- * path delivered it.
+ * Import one SERP task result — shared by the postback handler, the reconcile
+ * sweep, and manual recovery, so every delivery path writes through the exact
+ * same logic (raw storage, serp_rankings upsert, last_measured_at, audit
+ * event, project fan-out) and marks the same serp_task_log row retrieved
+ * regardless of which path delivered it.
+ *
+ * task_get / tasks_ready / postback all return HTTP 200 with a real task
+ * object even for an in-queue or errored task. Without the status_code guard
+ * below this would upsert an empty serp_rankings row over real data — so the
+ * guard lives here, at the one boundary every caller flows through, rather
+ * than in each caller.
  */
 export async function importSerpResult(
   payload: unknown,
   rawText: string,
-): Promise<{ ok: true } | { ok: false; reason: "unresolved-tag" }> {
+): Promise<
+  | { ok: true }
+  | { ok: false; reason: "unresolved-tag" }
+  | {
+      ok: false;
+      reason: "not-ready";
+      statusCode: number;
+      statusMessage: string;
+    }
+> {
+  const { statusCode, statusMessage } = getTaskStatus(payload);
+  if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
+    return { ok: false, reason: "not-ready", statusCode, statusMessage };
+  }
+
   const parsed = parseSerpPayload(payload);
   const serpKeywordId = Number(parsed.tag.split(":")[1]);
   if (!Number.isFinite(serpKeywordId)) {
@@ -169,7 +191,6 @@ export async function importVolumeResult(
 }
 
 const RECOVER_TASKS_CAP = 50;
-const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
 /**
  * Recover specific SERP tasks by DataForSEO provider task ID — the fallback
@@ -177,7 +198,8 @@ const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
  * sweeps (dropped from tasks_ready once DataForSEO attempted postback
  * delivery, and predates the serp_task_log table so has no log row). Each
  * id is imported independently via importSerpResult; one failing id does
- * not stop the rest.
+ * not stop the rest. importSerpResult itself rejects not-ready/errored
+ * tasks (status_code != 20000), so no separate guard is needed here.
  */
 export async function recoverSerpTasksByProviderId(
   taskIds: string[],
@@ -196,25 +218,6 @@ export async function recoverSerpTasksByProviderId(
   for (const taskId of capped) {
     try {
       const payload = await provider.fetchSerpTaskResult(taskId);
-
-      // Ids here are human-typed/pasted, not IDs the system itself tracked
-      // as dispatched — task_get returns HTTP 200 with a real task object
-      // even for an in-queue or errored task, and importSerpResult would
-      // otherwise happily upsert an empty serp_rankings row over real data.
-      // Guard on DataForSEO's own status_code before importing anything.
-      const { statusCode, statusMessage } = getTaskStatus(payload);
-      if (
-        statusCode !== null &&
-        statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE
-      ) {
-        results.push({
-          taskId,
-          ok: false,
-          error: statusMessage || `task not ready (status_code ${statusCode})`,
-        });
-        continue;
-      }
-
       const result = await importSerpResult(payload, JSON.stringify(payload));
       if (result.ok) {
         const parsed = parseSerpPayload(payload);
@@ -222,6 +225,14 @@ export async function recoverSerpTasksByProviderId(
           taskId,
           ok: true,
           serpKeywordId: Number(parsed.tag.split(":")[1]),
+        });
+      } else if (result.reason === "not-ready") {
+        results.push({
+          taskId,
+          ok: false,
+          error:
+            result.statusMessage ||
+            `task not ready (status_code ${result.statusCode})`,
         });
       } else {
         results.push({ taskId, ok: false, error: result.reason });
