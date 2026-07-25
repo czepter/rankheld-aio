@@ -1,4 +1,4 @@
-import { and, gt, isNull, lt } from "drizzle-orm";
+import { and, gt, isNull, lt, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpTaskLog } from "#server/db/schema.postgres";
@@ -48,6 +48,7 @@ export async function processSerpReconcile(_job: SerpReconcileJob) {
   let tasksReadySerp = 0;
   let tasksReadyVolume = 0;
   let staleDirect = 0;
+  let abandoned = 0;
   let failures = 0;
 
   // Sweep 1a — SERP tasks_ready
@@ -86,6 +87,7 @@ export async function processSerpReconcile(_job: SerpReconcileJob) {
     .where(
       and(
         isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
         lt(serpTaskLog.enqueuedAt, staleCutoff),
         gt(serpTaskLog.enqueuedAt, giveUpCutoff),
       ),
@@ -102,5 +104,41 @@ export async function processSerpReconcile(_job: SerpReconcileJob) {
     }
   }
 
-  return { tasksReadySerp, tasksReadyVolume, staleDirect, failures };
+  // Sweep 3 — give up on rows past the retry window. Sweep 2's gt(giveUpCutoff)
+  // bound silently drops these; without a terminal marker nothing records that
+  // a keyword's task never delivered a result. Mark them abandoned (removes
+  // them from the open index and future sweeps) and emit one aggregate alert
+  // so the drop is visible instead of silent.
+  const abandonedRows = await db
+    .update(serpTaskLog)
+    .set({ abandonedAt: new Date() })
+    .where(
+      and(
+        isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
+        lte(serpTaskLog.enqueuedAt, giveUpCutoff),
+      ),
+    )
+    .returning({ providerTaskId: serpTaskLog.providerTaskId });
+
+  abandoned = abandonedRows.length;
+  if (abandoned > 0) {
+    await recordWorkerTaskEvent({
+      source: "queue",
+      eventType: "failed",
+      taskName: "serp-reconcile-give-up",
+      status: "failure",
+      errorMessage: `${abandoned} SERP task(s) abandoned after ${
+        GIVE_UP_THRESHOLD_MS / (24 * 60 * 60 * 1000)
+      }d without a result`,
+      summary: {
+        abandonedCount: abandoned,
+        sampleTaskIds: abandonedRows
+          .slice(0, 20)
+          .map((row) => row.providerTaskId),
+      },
+    });
+  }
+
+  return { tasksReadySerp, tasksReadyVolume, staleDirect, abandoned, failures };
 }

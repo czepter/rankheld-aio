@@ -10,7 +10,7 @@ vi.mock("drizzle-orm", async (importOriginal) => {
 });
 
 const mocks = vi.hoisted(() => ({
-  db: { select: vi.fn() },
+  db: { select: vi.fn(), update: vi.fn() },
   fetchReadySerpTasks: vi.fn(async () => [] as { id: string; tag: string }[]),
   fetchSerpTaskResult: vi.fn(async (_id: string) => ({})),
   fetchReadyVolumeTasks: vi.fn(async () => [] as { id: string; tag: string }[]),
@@ -44,9 +44,18 @@ function selectChain(result: unknown[]) {
   return chain;
 }
 
+function updateReturningChain(result: unknown[]) {
+  const chain: Record<string, unknown> = {};
+  chain.set = vi.fn(() => chain);
+  chain.where = vi.fn(() => chain);
+  chain.returning = vi.fn(() => Promise.resolve(result));
+  return chain;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.db.select.mockReturnValue(selectChain([]));
+  mocks.db.update.mockReturnValue(updateReturningChain([]));
 });
 
 describe("processSerpReconcile", () => {
@@ -97,6 +106,40 @@ describe("processSerpReconcile", () => {
     expect(result.staleDirect).toBe(1);
   });
 
+  it("marks give-up rows abandoned and emits one aggregate alert (sweep 3)", async () => {
+    mocks.db.update.mockReturnValueOnce(
+      updateReturningChain([
+        { providerTaskId: "gone-1" },
+        { providerTaskId: "gone-2" },
+      ]),
+    );
+
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    expect(result.abandoned).toBe(2);
+    expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskName: "serp-reconcile-give-up",
+        status: "failure",
+        summary: expect.objectContaining({
+          abandonedCount: 2,
+          sampleTaskIds: ["gone-1", "gone-2"],
+        }),
+      }),
+    );
+  });
+
+  it("emits no give-up alert when nothing crosses the window", async () => {
+    const { processSerpReconcile } = await import("../serp-reconcile");
+    const result = await processSerpReconcile({ data: {} });
+
+    expect(result.abandoned).toBe(0);
+    expect(mocks.recordWorkerTaskEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ taskName: "serp-reconcile-give-up" }),
+    );
+  });
+
   it("bounds sweep 2 to a 3-day give-up window so zombie rows stop being retried", async () => {
     mocks.db.select.mockReturnValueOnce(selectChain([]));
 
@@ -120,13 +163,19 @@ describe("processSerpReconcile", () => {
     expect(ltColumn).toBe(serpTaskLog.enqueuedAt);
     expect(gtColumn).toBe(serpTaskLog.enqueuedAt);
 
-    // Upper bound (lt) ~30 minutes ago; lower bound (gt) ~3 days ago.
+    // Upper bound (lt) ~30 minutes ago; lower bound (gt) ~3 days ago. The
+    // upper-tolerance slack is the wall-clock gap between the cutoff's
+    // new Date() (computed inside the sweeps) and the `after` capture; kept
+    // generous because under full-suite parallel load event-loop scheduling
+    // can delay the return well past a second. Slack this size still catches
+    // unit errors (30 min vs 3 days differ 100x).
     const staleMs = 30 * 60 * 1000;
     const giveUpMs = 3 * 24 * 60 * 60 * 1000;
+    const slackMs = 5000;
     expect(before - ltCutoff.getTime()).toBeGreaterThanOrEqual(staleMs);
-    expect(after - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs + 1000);
+    expect(after - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs + slackMs);
     expect(before - gtCutoff.getTime()).toBeGreaterThanOrEqual(giveUpMs);
-    expect(after - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs + 1000);
+    expect(after - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs + slackMs);
 
     // The lower bound is strictly older than the upper bound (3 days > 30 min).
     expect(gtCutoff.getTime()).toBeLessThan(ltCutoff.getTime());

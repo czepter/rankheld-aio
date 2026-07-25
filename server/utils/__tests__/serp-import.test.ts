@@ -106,6 +106,33 @@ describe("importSerpResult", () => {
     expect(mocks.db.update).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects a not-ready payload (status_code != 20000) without writing anything", async () => {
+    const { importSerpResult } = await import("../serp-import");
+
+    const result = await importSerpResult(
+      {
+        tasks: [
+          {
+            id: "x",
+            status_code: 40602,
+            status_message: "Task In Queue.",
+            tag: "run-abc:42",
+          },
+        ],
+      },
+      "{}",
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "not-ready",
+      statusCode: 40602,
+      statusMessage: "Task In Queue.",
+    });
+    expect(mocks.db.insert).not.toHaveBeenCalled();
+    expect(mocks.db.update).not.toHaveBeenCalled();
+  });
+
   it("returns unresolved-tag and does not write anything for an unparseable tag", async () => {
     const { importSerpResult } = await import("../serp-import");
 
