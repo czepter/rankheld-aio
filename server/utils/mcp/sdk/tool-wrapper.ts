@@ -1,0 +1,172 @@
+import { z } from "zod";
+import {
+  issueConfirmToken,
+  verifyConfirmToken,
+} from "#server/utils/mcp/admin/confirm-token";
+import type { AdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
+import type { Principal } from "./principal";
+
+/**
+ * Shape of the dry-run envelope `wrapTool` returns for a destructive tool's
+ * first (unconfirmed) call. Exported so `build-server.ts` can register a
+ * schema with the SDK that accepts *both* this shape and the tool's own
+ * `outputSchema` (see C1 in the final-review fix report for why a bare
+ * `z.union([...])` doesn't work against the installed SDK's output
+ * validator).
+ */
+export const CONFIRM_ENVELOPE_SCHEMA = z.object({
+  requiresConfirmation: z.literal(true),
+  tool: z.string(),
+  args: z.record(z.string(), z.unknown()),
+  confirmToken: z.string(),
+  note: z.string(),
+});
+
+export type ToolRunContext = {
+  principal: Principal;
+  sessionId: string | null;
+  requestId: string;
+  secret: string;
+  nowMs: () => number;
+};
+
+export type ToolDef<I = unknown> = {
+  name: string;
+  description: string;
+  inputSchema: z.ZodType<I>;
+  outputSchema: z.ZodTypeAny;
+  destructive: boolean;
+  annotations?: Record<string, unknown>;
+  run(args: { input: I; ctx: ToolRunContext }): Promise<unknown>;
+};
+
+export type ToolCallResult = {
+  content: Array<{ type: "text"; text: string }>;
+  structuredContent?: unknown;
+  isError?: boolean;
+};
+
+function text(value: string): ToolCallResult["content"] {
+  return [{ type: "text", text: value }];
+}
+
+export function wrapTool<I>(
+  def: ToolDef<I>,
+  deps: { audit: AdminMcpAuditRepository },
+): (rawInput: unknown, ctx: ToolRunContext) => Promise<ToolCallResult> {
+  return async (rawInput, ctx) => {
+    const startedAt = ctx.nowMs();
+
+    const parsed = def.inputSchema.safeParse(rawInput ?? {});
+    if (!parsed.success) {
+      const message = `Invalid input: ${parsed.error.issues
+        .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+        .join("; ")}`;
+      await deps.audit.insert({
+        sessionId: ctx.sessionId,
+        toolName: def.name,
+        requestId: ctx.requestId,
+        input: rawInput,
+        status: "error",
+        wasConfirmed: false,
+        durationMs: ctx.nowMs() - startedAt,
+        errorMessage: message,
+      });
+      return { content: text(message), isError: true };
+    }
+
+    const input = parsed.data as Record<string, unknown>;
+
+    if (def.destructive) {
+      const { confirmToken, ...normalizedArgs } = input;
+      const nowMs = ctx.nowMs();
+      const sessionId = ctx.sessionId ?? "";
+
+      if (typeof confirmToken !== "string") {
+        const token = issueConfirmToken({
+          secret: ctx.secret,
+          tool: def.name,
+          normalizedArgs,
+          sessionId,
+          nowMs,
+        });
+        const envelope = {
+          requiresConfirmation: true,
+          tool: def.name,
+          args: normalizedArgs,
+          confirmToken: token,
+          note: "Re-call this tool with the returned confirmToken to execute. Token expires in ~2 minutes.",
+        };
+        await deps.audit.insert({
+          sessionId: ctx.sessionId,
+          toolName: def.name,
+          requestId: ctx.requestId,
+          input: normalizedArgs,
+          output: { requiresConfirmation: true },
+          status: "dry_run",
+          wasConfirmed: false,
+          durationMs: ctx.nowMs() - startedAt,
+        });
+        return {
+          content: text(JSON.stringify(envelope)),
+          structuredContent: envelope,
+        };
+      }
+
+      const valid = verifyConfirmToken({
+        token: confirmToken,
+        secret: ctx.secret,
+        tool: def.name,
+        normalizedArgs,
+        sessionId,
+        nowMs,
+      });
+      if (!valid) {
+        const message =
+          "Invalid or expired confirmToken. Re-run without a token to get a fresh one.";
+        await deps.audit.insert({
+          sessionId: ctx.sessionId,
+          toolName: def.name,
+          requestId: ctx.requestId,
+          input: normalizedArgs,
+          status: "confirm_rejected",
+          wasConfirmed: false,
+          durationMs: ctx.nowMs() - startedAt,
+          errorMessage: message,
+        });
+        return { content: text(message), isError: true };
+      }
+    }
+
+    try {
+      const result = await def.run({ input: parsed.data, ctx });
+      await deps.audit.insert({
+        sessionId: ctx.sessionId,
+        toolName: def.name,
+        requestId: ctx.requestId,
+        input,
+        output: result,
+        status: "ok",
+        wasConfirmed: def.destructive,
+        durationMs: ctx.nowMs() - startedAt,
+      });
+      return {
+        content: text(JSON.stringify(result)),
+        structuredContent: result,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await deps.audit.insert({
+        sessionId: ctx.sessionId,
+        toolName: def.name,
+        requestId: ctx.requestId,
+        input,
+        status: "error",
+        wasConfirmed: def.destructive,
+        durationMs: ctx.nowMs() - startedAt,
+        errorMessage: message,
+      });
+      return { content: text(message), isError: true };
+    }
+  };
+}

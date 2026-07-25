@@ -121,6 +121,24 @@ export function parseSerpPayload(payload: unknown): SerpResult {
   };
 }
 
+/**
+ * DataForSEO's own per-task status, read off a task_get (or postback) payload
+ * — distinct from the HTTP status, which is 200 even for an in-queue or
+ * errored task. `statusCode` is `null` when the payload doesn't carry one
+ * (unexpected shape); callers should treat that as "proceed as before"
+ * rather than as a failure.
+ */
+export function getTaskStatus(payload: unknown): {
+  statusCode: number | null;
+  statusMessage: string;
+} {
+  const task = firstTask(payload);
+  return {
+    statusCode: asNumberOrNull(task?.status_code),
+    statusMessage: asString(task?.status_message),
+  };
+}
+
 /** Best-ranking organic item of a domain within a parsed SERP; null if not present. */
 export function ownItemForDomain(
   items: readonly SerpResultItem[],
@@ -155,7 +173,9 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
     ? (task!.data as Record<string, unknown>)
     : null;
   const locationCode = asNumberOrNull(data?.location_code);
-  const languageCode = data?.language_code ? asString(data.language_code) : null;
+  const languageCode = data?.language_code
+    ? asString(data.language_code)
+    : null;
   const results: VolumeResult[] = [];
 
   for (const row of resultRows(task)) {
@@ -491,5 +511,7 @@ export async function fetchDataForSeoLanguages(): Promise<
       languageCode: asString(row.language_code),
       languageName: asString(row.language_name),
     }))
-    .filter((row) => row.languageCode.length > 0 && row.languageName.length > 0);
+    .filter(
+      (row) => row.languageCode.length > 0 && row.languageName.length > 0,
+    );
 }
