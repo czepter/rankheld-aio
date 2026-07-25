@@ -323,9 +323,11 @@ export default {
       reconcileSuccess: "Abgleich gestartet",
       reconcileFailed: "Abgleich konnte nicht gestartet werden",
       recoverTasksTitle: "Nach Task-ID wiederherstellen",
-      recoverTasksPlaceholder: "Eine Task-ID pro Zeile (oder durch Komma getrennt)",
+      recoverTasksPlaceholder:
+        "Eine Task-ID pro Zeile (oder durch Komma getrennt) — Stapel klein halten (≤10), um Timeouts zu vermeiden",
       recoverTasksSubmit: "Wiederherstellen",
       recoverTasksEmpty: "Mindestens eine Task-ID eingeben.",
+      recoverTasksFailed: "Wiederherstellung fehlgeschlagen",
       cols: {
         keyword: "Keyword",
         location: "Standort",

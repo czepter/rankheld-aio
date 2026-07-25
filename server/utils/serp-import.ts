@@ -10,6 +10,7 @@ import {
 } from "#server/db/schema.postgres";
 import {
   DataForSeoSerpProvider,
+  getTaskStatus,
   parseSerpPayload,
   parseVolumePayload,
 } from "#server/workers/lib/serp/dataforseo";
@@ -168,6 +169,7 @@ export async function importVolumeResult(
 }
 
 const RECOVER_TASKS_CAP = 50;
+const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
 /**
  * Recover specific SERP tasks by DataForSEO provider task ID — the fallback
@@ -182,7 +184,7 @@ export async function recoverSerpTasksByProviderId(
 ): Promise<
   { taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]
 > {
-  const capped = taskIds.slice(0, RECOVER_TASKS_CAP);
+  const capped = [...new Set(taskIds)].slice(0, RECOVER_TASKS_CAP);
   const provider = new DataForSeoSerpProvider();
   const results: {
     taskId: string;
@@ -194,6 +196,25 @@ export async function recoverSerpTasksByProviderId(
   for (const taskId of capped) {
     try {
       const payload = await provider.fetchSerpTaskResult(taskId);
+
+      // Ids here are human-typed/pasted, not IDs the system itself tracked
+      // as dispatched — task_get returns HTTP 200 with a real task object
+      // even for an in-queue or errored task, and importSerpResult would
+      // otherwise happily upsert an empty serp_rankings row over real data.
+      // Guard on DataForSEO's own status_code before importing anything.
+      const { statusCode, statusMessage } = getTaskStatus(payload);
+      if (
+        statusCode !== null &&
+        statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE
+      ) {
+        results.push({
+          taskId,
+          ok: false,
+          error: statusMessage || `task not ready (status_code ${statusCode})`,
+        });
+        continue;
+      }
+
       const result = await importSerpResult(payload, JSON.stringify(payload));
       if (result.ok) {
         const parsed = parseSerpPayload(payload);
