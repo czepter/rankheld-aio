@@ -12,6 +12,7 @@ import {
   adminListUsersDef,
   adminDataForSeoStatusDef,
 } from "./tools/stats";
+import { adminRecoverSerpTasksDef } from "./tools/dataforseo-recover";
 
 // Heterogeneous tool defs (`ToolDef<I>` for varying `I`) collected into one
 // array; there is no sound covariant supertype for `I` here.
@@ -27,6 +28,7 @@ export const ADMIN_MCP_TOOL_DEFS: ToolDef<any>[] = [
   adminGetStatsDef,
   adminListUsersDef,
   adminDataForSeoStatusDef,
+  adminRecoverSerpTasksDef,
 ];
 
 export const ADMIN_MCP_INSTRUCTIONS =
