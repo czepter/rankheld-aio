@@ -26,6 +26,17 @@ vi.mock("#server/utils/events", () => ({
 }));
 vi.stubGlobal("useStorage", () => ({ setItem: mocks.storageSetItem }));
 
+const mocks_fetchSerpTaskResult = vi.fn();
+vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#server/workers/lib/serp/dataforseo")>();
+  return {
+    ...actual,
+    DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
+      fetchSerpTaskResult: mocks_fetchSerpTaskResult,
+    })),
+  };
+});
+
 function insertChain() {
   const chain: Record<string, unknown> = {};
   chain.values = vi.fn(() => chain);
@@ -134,5 +145,66 @@ describe("importVolumeResult", () => {
 
     expect(result).toEqual({ rows: 1, upserted: 1 });
     expect(mocks.db.insert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recoverSerpTasksByProviderId", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.db.insert.mockReturnValue(insertChain());
+    mocks.db.update.mockReturnValue(updateChain());
+    mocks.db.select.mockReturnValue(selectChain([]));
+  });
+
+  it("imports each id independently, reporting per-id success", async () => {
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:42" }));
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:43" }));
+
+    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const results = await recoverSerpTasksByProviderId(["task-1", "task-2"]);
+
+    expect(mocks_fetchSerpTaskResult).toHaveBeenCalledWith("task-1");
+    expect(mocks_fetchSerpTaskResult).toHaveBeenCalledWith("task-2");
+    expect(results).toEqual([
+      { taskId: "task-1", ok: true, serpKeywordId: 42 },
+      { taskId: "task-2", ok: true, serpKeywordId: 43 },
+    ]);
+  });
+
+  it("isolates a failure on one id — continues to the next and reports the error", async () => {
+    mocks_fetchSerpTaskResult.mockRejectedValueOnce(new Error("HTTP 404"));
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:42" }));
+
+    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const results = await recoverSerpTasksByProviderId(["bad-id", "good-id"]);
+
+    expect(results).toEqual([
+      { taskId: "bad-id", ok: false, error: "HTTP 404" },
+      { taskId: "good-id", ok: true, serpKeywordId: 42 },
+    ]);
+  });
+
+  it("reports unresolved-tag as a non-throwing failure", async () => {
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:not-a-number" }),
+    );
+
+    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const results = await recoverSerpTasksByProviderId(["task-1"]);
+
+    expect(results).toEqual([
+      { taskId: "task-1", ok: false, error: "unresolved-tag" },
+    ]);
+  });
+
+  it("caps input at 50 ids, ignoring the rest", async () => {
+    mocks_fetchSerpTaskResult.mockResolvedValue(buildSerpPayload({ tag: "run-abc:1" }));
+
+    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const ids = Array.from({ length: 60 }, (_, i) => `task-${i}`);
+    const results = await recoverSerpTasksByProviderId(ids);
+
+    expect(results).toHaveLength(50);
+    expect(mocks_fetchSerpTaskResult).toHaveBeenCalledTimes(50);
   });
 });
