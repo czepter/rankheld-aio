@@ -46,4 +46,23 @@ describe("POST /api/admin/dataforseo/recover-tasks", () => {
     ).rejects.toThrow();
     expect(recoverMock).not.toHaveBeenCalled();
   });
+
+  it("trims whitespace-only entries before forwarding taskIds", async () => {
+    const handler = (await import("../dataforseo/recover-tasks.post")).default;
+
+    await handler({
+      body: { taskIds: ["  ", "task-1"] },
+    } as never);
+
+    expect(recoverMock).toHaveBeenCalledWith(["task-1"]);
+  });
+
+  it("rejects an all-whitespace taskIds array with a 400", async () => {
+    const handler = (await import("../dataforseo/recover-tasks.post")).default;
+
+    await expect(
+      handler({ body: { taskIds: ["   "] } } as never),
+    ).rejects.toThrow();
+    expect(recoverMock).not.toHaveBeenCalled();
+  });
 });
