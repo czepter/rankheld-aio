@@ -314,6 +314,10 @@ export default {
       reconcileNow: "Reconcile now",
       reconcileSuccess: "Reconcile sweep started",
       reconcileFailed: "Could not start reconcile sweep",
+      recoverTasksTitle: "Recover by task ID",
+      recoverTasksPlaceholder: "One task ID per line (or comma-separated)",
+      recoverTasksSubmit: "Recover",
+      recoverTasksEmpty: "Enter at least one task ID.",
       cols: {
         keyword: "Keyword",
         location: "Location",

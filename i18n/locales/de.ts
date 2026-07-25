@@ -322,6 +322,10 @@ export default {
       reconcileNow: "Jetzt abgleichen",
       reconcileSuccess: "Abgleich gestartet",
       reconcileFailed: "Abgleich konnte nicht gestartet werden",
+      recoverTasksTitle: "Nach Task-ID wiederherstellen",
+      recoverTasksPlaceholder: "Eine Task-ID pro Zeile (oder durch Komma getrennt)",
+      recoverTasksSubmit: "Wiederherstellen",
+      recoverTasksEmpty: "Mindestens eine Task-ID eingeben.",
       cols: {
         keyword: "Keyword",
         location: "Standort",
