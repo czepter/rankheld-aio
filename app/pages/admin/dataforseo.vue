@@ -71,6 +71,35 @@ async function reconcileNow() {
   }
 }
 
+const recoverTaskIdsInput = ref("");
+const recoverPending = ref(false);
+const recoverResults = ref<
+  { taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]
+>([]);
+
+async function recoverTasks() {
+  const taskIds = recoverTaskIdsInput.value
+    .split(/[\n,]/)
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+  if (taskIds.length === 0) {
+    $toast.error(t("admin.dataforseo.recoverTasksEmpty"));
+    return;
+  }
+  recoverPending.value = true;
+  try {
+    const response = await $fetch<{ results: typeof recoverResults.value }>(
+      "/api/admin/dataforseo/recover-tasks",
+      { method: "POST", body: { taskIds } },
+    );
+    recoverResults.value = response.results;
+  } catch {
+    $toast.error(t("admin.dataforseo.recoverTasksFailed"));
+  } finally {
+    recoverPending.value = false;
+  }
+}
+
 const { data: spend } = await useAsyncData("admin-dataforseo-spend", () =>
   $fetch<SpendSummary>("/api/admin/dataforseo/spend"),
 );
@@ -157,12 +186,36 @@ async function toggleTracked(row: TrackedKeywordRow) {
           :disabled="locationsSyncPending"
           @click="syncLocationsAndLanguages"
         >
-          {{ locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync" }}
+          {{
+            locationsSyncPending ? "Sync läuft…" : "Locations/Languages sync"
+          }}
         </Button>
         <Button :disabled="reconcilePending" @click="reconcileNow">
           {{ $t("admin.dataforseo.reconcileNow") }}
         </Button>
       </div>
+    </div>
+
+    <div class="prototype-card flex flex-col gap-2 p-4">
+      <h3 class="text-sm font-medium">
+        {{ $t("admin.dataforseo.recoverTasksTitle") }}
+      </h3>
+      <textarea
+        v-model="recoverTaskIdsInput"
+        rows="4"
+        :placeholder="$t('admin.dataforseo.recoverTasksPlaceholder')"
+        class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
+      />
+      <Button :disabled="recoverPending" @click="recoverTasks">
+        {{ $t("admin.dataforseo.recoverTasksSubmit") }}
+      </Button>
+      <ul v-if="recoverResults.length > 0" class="mt-2 space-y-1 text-xs">
+        <li v-for="r in recoverResults" :key="r.taskId">
+          {{ r.taskId }} —
+          <span v-if="r.ok">✅ serpKeywordId {{ r.serpKeywordId }}</span>
+          <span v-else>❌ {{ r.error }}</span>
+        </li>
+      </ul>
     </div>
 
     <div
@@ -185,7 +238,9 @@ async function toggleTracked(row: TrackedKeywordRow) {
             class="border-b border-border text-left text-xs text-muted-foreground"
           >
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.keyword") }}</th>
-            <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.location") }}</th>
+            <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.location") }}
+            </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.device") }}</th>
             <th class="px-3 py-2">
               {{ $t("admin.dataforseo.cols.costToDate") }}
@@ -193,7 +248,9 @@ async function toggleTracked(row: TrackedKeywordRow) {
             <th class="px-3 py-2">
               {{ $t("admin.dataforseo.cols.lastMeasured") }}
             </th>
-            <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.trackedBy") }}</th>
+            <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.trackedBy") }}
+            </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.active") }}</th>
           </tr>
         </thead>
@@ -213,7 +270,11 @@ async function toggleTracked(row: TrackedKeywordRow) {
             <td class="px-3 py-2">{{ row.lastMeasuredAt ?? "—" }}</td>
             <td class="tnum px-3 py-2">{{ row.trackedByCount }}</td>
             <td class="px-3 py-2">
-              <Button size="sm" variant="outline" @click.stop="toggleKeyword(row)">
+              <Button
+                size="sm"
+                variant="outline"
+                @click.stop="toggleKeyword(row)"
+              >
                 {{
                   row.active
                     ? $t("admin.dataforseo.pause")
@@ -263,7 +324,11 @@ async function toggleTracked(row: TrackedKeywordRow) {
           {{ $t("admin.dataforseo.drilldown.tasksHeading") }}
         </h2>
         <ul class="mt-2 divide-y divide-border">
-          <li v-for="row in tasksData?.rows ?? []" :key="row.id" class="py-2 text-sm">
+          <li
+            v-for="row in tasksData?.rows ?? []"
+            :key="row.id"
+            class="py-2 text-sm"
+          >
             {{ row.createdAt }} · {{ row.status }} · ${{
               (row.cost ?? 0).toFixed(3)
             }}

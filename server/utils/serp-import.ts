@@ -9,6 +9,8 @@ import {
   trackedKeywords,
 } from "#server/db/schema.postgres";
 import {
+  DataForSeoSerpProvider,
+  getTaskStatus,
   parseSerpPayload,
   parseVolumePayload,
 } from "#server/workers/lib/serp/dataforseo";
@@ -164,4 +166,74 @@ export async function importVolumeResult(
   });
 
   return { rows: rows.length, upserted };
+}
+
+const RECOVER_TASKS_CAP = 50;
+const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
+
+/**
+ * Recover specific SERP tasks by DataForSEO provider task ID — the fallback
+ * of last resort for a task that's already fallen off both reconcile
+ * sweeps (dropped from tasks_ready once DataForSEO attempted postback
+ * delivery, and predates the serp_task_log table so has no log row). Each
+ * id is imported independently via importSerpResult; one failing id does
+ * not stop the rest.
+ */
+export async function recoverSerpTasksByProviderId(
+  taskIds: string[],
+): Promise<
+  { taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]
+> {
+  const capped = [...new Set(taskIds)].slice(0, RECOVER_TASKS_CAP);
+  const provider = new DataForSeoSerpProvider();
+  const results: {
+    taskId: string;
+    ok: boolean;
+    serpKeywordId?: number;
+    error?: string;
+  }[] = [];
+
+  for (const taskId of capped) {
+    try {
+      const payload = await provider.fetchSerpTaskResult(taskId);
+
+      // Ids here are human-typed/pasted, not IDs the system itself tracked
+      // as dispatched — task_get returns HTTP 200 with a real task object
+      // even for an in-queue or errored task, and importSerpResult would
+      // otherwise happily upsert an empty serp_rankings row over real data.
+      // Guard on DataForSEO's own status_code before importing anything.
+      const { statusCode, statusMessage } = getTaskStatus(payload);
+      if (
+        statusCode !== null &&
+        statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE
+      ) {
+        results.push({
+          taskId,
+          ok: false,
+          error: statusMessage || `task not ready (status_code ${statusCode})`,
+        });
+        continue;
+      }
+
+      const result = await importSerpResult(payload, JSON.stringify(payload));
+      if (result.ok) {
+        const parsed = parseSerpPayload(payload);
+        results.push({
+          taskId,
+          ok: true,
+          serpKeywordId: Number(parsed.tag.split(":")[1]),
+        });
+      } else {
+        results.push({ taskId, ok: false, error: result.reason });
+      }
+    } catch (error) {
+      results.push({
+        taskId,
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return results;
 }
