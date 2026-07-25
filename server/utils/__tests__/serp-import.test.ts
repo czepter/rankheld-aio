@@ -28,7 +28,10 @@ vi.stubGlobal("useStorage", () => ({ setItem: mocks.storageSetItem }));
 
 const mocks_fetchSerpTaskResult = vi.fn();
 vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("#server/workers/lib/serp/dataforseo")>();
+  const actual =
+    await importOriginal<
+      typeof import("#server/workers/lib/serp/dataforseo")
+    >();
   return {
     ...actual,
     DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
@@ -157,8 +160,12 @@ describe("recoverSerpTasksByProviderId", () => {
   });
 
   it("imports each id independently, reporting per-id success", async () => {
-    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:42" }));
-    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:43" }));
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:42" }),
+    );
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:43" }),
+    );
 
     const { recoverSerpTasksByProviderId } = await import("../serp-import");
     const results = await recoverSerpTasksByProviderId(["task-1", "task-2"]);
@@ -173,7 +180,9 @@ describe("recoverSerpTasksByProviderId", () => {
 
   it("isolates a failure on one id — continues to the next and reports the error", async () => {
     mocks_fetchSerpTaskResult.mockRejectedValueOnce(new Error("HTTP 404"));
-    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:42" }));
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:42" }),
+    );
 
     const { recoverSerpTasksByProviderId } = await import("../serp-import");
     const results = await recoverSerpTasksByProviderId(["bad-id", "good-id"]);
@@ -198,7 +207,9 @@ describe("recoverSerpTasksByProviderId", () => {
   });
 
   it("caps input at 50 ids, ignoring the rest", async () => {
-    mocks_fetchSerpTaskResult.mockResolvedValue(buildSerpPayload({ tag: "run-abc:1" }));
+    mocks_fetchSerpTaskResult.mockResolvedValue(
+      buildSerpPayload({ tag: "run-abc:1" }),
+    );
 
     const { recoverSerpTasksByProviderId } = await import("../serp-import");
     const ids = Array.from({ length: 60 }, (_, i) => `task-${i}`);
@@ -206,5 +217,49 @@ describe("recoverSerpTasksByProviderId", () => {
 
     expect(results).toHaveLength(50);
     expect(mocks_fetchSerpTaskResult).toHaveBeenCalledTimes(50);
+  });
+
+  it("rejects a task that isn't done yet (status_code != 20000) without writing anything", async () => {
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce({
+      tasks: [
+        {
+          id: "x",
+          status_code: 40602,
+          status_message: "Task In Queue.",
+          tag: "run:1",
+        },
+      ],
+    });
+
+    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const results = await recoverSerpTasksByProviderId(["x"]);
+
+    expect(results).toEqual([
+      {
+        taskId: "x",
+        ok: false,
+        error: expect.stringContaining("Task In Queue"),
+      },
+    ]);
+    expect(mocks.db.insert).not.toHaveBeenCalled();
+    expect(mocks.db.update).not.toHaveBeenCalled();
+  });
+
+  it("dedupes a repeated id — one fetch call, one result entry", async () => {
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:42" }),
+    );
+
+    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const results = await recoverSerpTasksByProviderId([
+      "task-1",
+      "task-1",
+      "task-1",
+    ]);
+
+    expect(mocks_fetchSerpTaskResult).toHaveBeenCalledTimes(1);
+    expect(results).toEqual([
+      { taskId: "task-1", ok: true, serpKeywordId: 42 },
+    ]);
   });
 });

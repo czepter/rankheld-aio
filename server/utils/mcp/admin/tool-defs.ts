@@ -1,5 +1,8 @@
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
-import { adminListSchedulesDef, adminTriggerScheduleDef } from "./tools/schedules";
+import {
+  adminListSchedulesDef,
+  adminTriggerScheduleDef,
+} from "./tools/schedules";
 import { adminQueryTaskEventsDef } from "./tools/task-events";
 import {
   adminListQueuesDef,
@@ -32,4 +35,4 @@ export const ADMIN_MCP_TOOL_DEFS: ToolDef<any>[] = [
 ];
 
 export const ADMIN_MCP_INSTRUCTIONS =
-  "Operator-only Rankheld admin MCP. Read tools inspect schedules, task-event logs, BullMQ queues, and system/user stats. Destructive tools (trigger schedule, retry/drain queue, reveal user emails) return a confirmToken on first call; re-invoke with the token to execute. Never expose raw user emails without an explicit reveal.";
+  "Operator-only Rankheld admin MCP. Read tools inspect schedules, task-event logs, BullMQ queues, and system/user stats. Destructive tools (trigger schedule, retry/drain queue, reveal user emails, recover SERP tasks) return a confirmToken on first call; re-invoke with the token to execute. Never expose raw user emails without an explicit reveal.";

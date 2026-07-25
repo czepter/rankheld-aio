@@ -261,8 +261,7 @@ export default {
           "monthly-cloud-cwv": "Monthly Cloud CWV",
           "monthly-t2-derivation": "Monthly T2 derivation",
           "daily-serp-tracking": "Daily SERP tracking",
-          "monthly-dataforseo-locations-sync":
-            "Monthly location/language sync",
+          "monthly-dataforseo-locations-sync": "Monthly location/language sync",
           "daily-search-volume": "Daily search volume",
         },
         lastRunStatuses: {
@@ -315,9 +314,11 @@ export default {
       reconcileSuccess: "Reconcile sweep started",
       reconcileFailed: "Could not start reconcile sweep",
       recoverTasksTitle: "Recover by task ID",
-      recoverTasksPlaceholder: "One task ID per line (or comma-separated)",
+      recoverTasksPlaceholder:
+        "One task ID per line (or comma-separated) — keep batches small (≤10) to avoid timeouts",
       recoverTasksSubmit: "Recover",
       recoverTasksEmpty: "Enter at least one task ID.",
+      recoverTasksFailed: "Could not run recovery",
       cols: {
         keyword: "Keyword",
         location: "Location",
@@ -404,7 +405,7 @@ export default {
       kpiPagesTop10: "Pages Top 10",
       kpiVisibility: "Visibility",
       empty:
-        "No tracked keywords yet. Add some in the \"SERP tracking\" tab to measure rank daily.",
+        'No tracked keywords yet. Add some in the "SERP tracking" tab to measure rank daily.',
       pendingStatus: "Measuring…",
       activeStatus: "Active",
       trend: {
@@ -421,7 +422,7 @@ export default {
         keywordsEmpty: "No tracked keywords yet.",
         keywordsEmptyUp: "No keywords trending up.",
         keywordsEmptyDown: "No keywords trending down.",
-        groupsEmpty: "No keyword groups yet. Add some in the \"Keywords\" tab.",
+        groupsEmpty: 'No keyword groups yet. Add some in the "Keywords" tab.',
         groupsEmptyUp: "No groups trending up.",
         groupsEmptyDown: "No groups trending down.",
         columns: {
