@@ -1,3 +1,4 @@
+import type { H3Event } from "h3";
 import { matchingLoopbackOrigin } from "#server/utils/auth-origins";
 import { auth } from "#server/utils/auth";
 import {
@@ -11,6 +12,24 @@ import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 function stringField(body: Record<string, unknown>, key: string) {
   const value = body[key];
   return typeof value === "string" ? value : undefined;
+}
+
+// $fetch clients (the consent page's Allow/Deny buttons) can't follow a 302
+// redirect from a cross-origin XHR/fetch in a way that navigates the browser,
+// so they ask for the target URL back as JSON instead and navigate manually
+// via window.location.assign. Non-JS/form-post clients still get a real 302.
+function wantsJsonRedirect(event: H3Event) {
+  return (
+    getHeader(event, "x-requested-with") === "fetch" ||
+    (getHeader(event, "accept") ?? "").includes("application/json")
+  );
+}
+
+function respondWithRedirect(event: H3Event, redirect: URL) {
+  if (wantsJsonRedirect(event)) {
+    return { redirect: redirect.toString() };
+  }
+  return sendRedirect(event, redirect.toString());
 }
 
 // Exported for unit testing — see server/api/oauth/__tests__/consent.test.ts.
@@ -82,7 +101,7 @@ export default defineEventHandler(async (event) => {
     if (decision !== "approve") {
       redirect.searchParams.set("error", "access_denied");
       if (validated.state) redirect.searchParams.set("state", validated.state);
-      return sendRedirect(event, redirect.toString());
+      return respondWithRedirect(event, redirect);
     }
 
     const consent = await store.createConsent({
@@ -108,7 +127,7 @@ export default defineEventHandler(async (event) => {
 
     redirect.searchParams.set("code", code);
     if (validated.state) redirect.searchParams.set("state", validated.state);
-    return sendRedirect(event, redirect.toString());
+    return respondWithRedirect(event, redirect);
   } catch (error) {
     const { statusCode, body } = toOAuthErrorResponse(error);
     setResponseStatus(event, statusCode);
