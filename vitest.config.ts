@@ -5,29 +5,50 @@ import { defineConfig } from "vitest/config";
 const resolvePath = (path: string) =>
   fileURLToPath(new URL(path, import.meta.url));
 
+const alias = {
+  "#server": resolvePath("./server"),
+  "#shared": resolvePath("./shared"),
+  "~~": resolvePath("./"),
+  "@@": resolvePath("./"),
+  "~": resolvePath("./app"),
+  "@": resolvePath("./app"),
+};
+
 export default defineConfig({
   test: {
-    environment: "node",
-    globals: true,
-    include: [
-      "server/**/*.test.ts",
-      "server/**/__tests__/**/*.ts",
-      "app/**/*.test.ts",
-      "app/**/__tests__/**/*.ts",
-      "shared/**/*.test.ts",
-      "shared/**/__tests__/**/*.ts",
-      "i18n/**/*.test.ts",
-      "i18n/**/__tests__/**/*.ts",
+    projects: [
+      {
+        resolve: { alias },
+        test: {
+          name: "unit",
+          environment: "node",
+          globals: true,
+          include: [
+            "server/**/*.test.ts",
+            "server/**/__tests__/**/*.ts",
+            "app/**/*.test.ts",
+            "app/**/__tests__/**/*.ts",
+            "shared/**/*.test.ts",
+            "shared/**/__tests__/**/*.ts",
+            "i18n/**/*.test.ts",
+            "i18n/**/__tests__/**/*.ts",
+          ],
+          exclude: ["**/node_modules/**", "**/*.itest.ts"],
+        },
+      },
+      {
+        resolve: { alias },
+        test: {
+          name: "integration",
+          environment: "node",
+          globals: true,
+          include: ["server/**/*.itest.ts"],
+          globalSetup: ["./server/test/global-setup.ts"],
+          setupFiles: ["./server/test/setup-integration.ts"],
+          fileParallelism: false,
+        },
+      },
     ],
   },
-  resolve: {
-    alias: {
-      "#server": resolvePath("./server"),
-      "#shared": resolvePath("./shared"),
-      "~~": resolvePath("./"),
-      "@@": resolvePath("./"),
-      "~": resolvePath("./app"),
-      "@": resolvePath("./app"),
-    },
-  },
+  resolve: { alias },
 });
