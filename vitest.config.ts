@@ -46,6 +46,11 @@ export default defineConfig({
           globalSetup: ["./server/test/global-setup.ts"],
           setupFiles: ["./server/test/setup-integration.ts"],
           fileParallelism: false,
+          // Integration snapshots must not depend on the developer's host
+          // timezone. Pinning TZ here (rather than mutating process.env in
+          // an individual test file) applies deterministically to every
+          // file in this project regardless of run order.
+          env: { TZ: "UTC" },
           poolOptions: {
             threads: { singleThread: true },
             forks: { singleFork: true },
