@@ -1,0 +1,72 @@
+import { sql } from "drizzle-orm";
+import { describe } from "vitest";
+
+import { db } from "#server/db";
+import { resolveTestDatabaseUrl } from "./env";
+import { resetFactorySequence } from "./factories";
+
+/**
+ * Root application tables reachable from every fixture the harness currently
+ * creates (server/test/factories.ts touches user, projects, gsc_connections,
+ * project_gsc_properties, gsc_daily). Postgres TRUNCATE ... CASCADE follows
+ * the full foreign-key graph transitively, so listing "user" and "projects"
+ * here is sufficient to also clear every table that (directly or indirectly)
+ * references them — e.g. sessions, accounts, sync_jobs/sync_events, all
+ * gsc_daily_* variants, pages, snapshots, tracked_keywords, etc. — even
+ * though those tables are not spelled out below. Verified against the actual
+ * FK graph in the rankheld_aio_test database (55 tables total).
+ *
+ * Deliberately NOT covered because no current fixture touches them or
+ * anything that cascades from them: serp_keywords, serp_rankings,
+ * serp_task_log, dataforseo_locations, dataforseo_languages,
+ * keyword_search_volume, verification. Add them here if a fixture starts
+ * inserting into that part of the graph.
+ *
+ * `drizzle_migrations` is deliberately absent: truncating it would force a
+ * re-migration mid-run.
+ */
+const TABLES = [
+  "mcp_project_contexts",
+  "performance_annotation_keywords",
+  "performance_annotation_pages",
+  "performance_annotations",
+  "gsc_daily_query",
+  "gsc_daily_page",
+  "gsc_daily",
+  "sync_jobs",
+  "sync_events",
+  "project_gsc_properties",
+  "gsc_connections",
+  "projects",
+  "user",
+] as const;
+
+export async function truncateAll() {
+  await db.execute(
+    sql.raw(
+      `TRUNCATE TABLE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
+    ),
+  );
+}
+
+export async function withCleanDb<T>(fn: () => Promise<T>): Promise<T> {
+  await truncateAll();
+  resetFactorySequence();
+  return fn();
+}
+
+/**
+ * describe() that skips loudly when the harness is not configured. In CI,
+ * resolveTestDatabaseUrl throws instead, so a missing database fails the build.
+ */
+export const describeIntegration: typeof describe = ((
+  name: string,
+  fn: () => void,
+) => {
+  const url = resolveTestDatabaseUrl();
+  if (!url) {
+    console.warn(`[integration] skipping "${name}" — TEST_DATABASE_URL unset`);
+    return describe.skip(name, fn);
+  }
+  return describe(name, fn);
+}) as typeof describe;
