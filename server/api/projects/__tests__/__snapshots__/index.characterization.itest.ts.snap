@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects characterization > matches the committed response contract 1`] = `
+{
+  "projects": [
+    {
+      "avgCtr": 0,
+      "avgPosition": 0,
+      "clicks": 0,
+      "domain": "https://bare.example.com",
+      "id": "char-project-bare",
+      "impressions": 0,
+      "lastSyncAt": null,
+      "name": "Bare Project",
+      "verifiedAt": "<created-date>",
+    },
+    {
+      "avgCtr": 4.17,
+      "avgPosition": 7,
+      "clicks": "100",
+      "domain": "https://synced.example.com",
+      "id": "char-project-synced",
+      "impressions": "2400",
+      "lastSyncAt": "2026-07-14T03:05:00.000Z",
+      "name": "Synced Project",
+      "verifiedAt": "<created-date>",
+    },
+  ],
+}
+`;
