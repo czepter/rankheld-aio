@@ -7,10 +7,9 @@
 // compared against. Left unpinned, this snapshot's `lastSyncAt` value would
 // differ between a UTC CI runner and a CEST/PST developer machine — the
 // exact "byte-identical across machines" failure mode this harness exists
-// to prevent. Pinning TZ=UTC here (production/CI environments run UTC)
-// removes that machine-dependence without touching the endpoint or the
-// sync-status service being characterized.
-process.env.TZ = "UTC";
+// to prevent. The integration project pins TZ=UTC via `env` in
+// vitest.config.ts (applies deterministically to every file, regardless of
+// run order), so no per-file process.env mutation is needed here.
 
 import { beforeAll, expect, it, vi } from "vitest";
 
