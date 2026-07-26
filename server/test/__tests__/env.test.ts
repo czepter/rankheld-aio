@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveTestDatabaseUrl } from "#server/test/env";
+import {
+  resolveTestDatabaseUrl,
+  resolveTestDatabaseUrlIdempotent,
+} from "#server/test/env";
 
 const TEST_URL = "postgres://app:app@127.0.0.1:5433/app_test";
 const DEV_URL = "postgres://app:app@127.0.0.1:5432/app";
@@ -100,5 +103,46 @@ describe("resolveTestDatabaseUrl", () => {
         DATABASE_URL: DEV_URL,
       }),
     ).toThrow(/must name a database ending in _test/);
+  });
+});
+
+describe("resolveTestDatabaseUrlIdempotent", () => {
+  it("throws when TEST_DATABASE_URL equals DATABASE_URL but names a non-_test database", () => {
+    const sharedDevUrl = "postgres://u:p@localhost:5432/rankheld_aio";
+    expect(() =>
+      resolveTestDatabaseUrlIdempotent({
+        TEST_DATABASE_URL: sharedDevUrl,
+        DATABASE_URL: sharedDevUrl,
+      }),
+    ).toThrow(/must name a database ending in _test/);
+  });
+
+  it("returns the url when both are equal and the name ends in _test", () => {
+    const sharedTestUrl = "postgres://u:p@localhost:5432/rankheld_aio_test";
+    expect(
+      resolveTestDatabaseUrlIdempotent({
+        TEST_DATABASE_URL: sharedTestUrl,
+        DATABASE_URL: sharedTestUrl,
+      }),
+    ).toBe(sharedTestUrl);
+  });
+
+  it("throws on an unparseable URL even when both are equal (fail closed)", () => {
+    const malformed = "not a url at all";
+    expect(() =>
+      resolveTestDatabaseUrlIdempotent({
+        TEST_DATABASE_URL: malformed,
+        DATABASE_URL: malformed,
+      }),
+    ).toThrow(/must name a database ending in _test/);
+  });
+
+  it("delegates to resolveTestDatabaseUrl when not already rewritten", () => {
+    expect(
+      resolveTestDatabaseUrlIdempotent({
+        TEST_DATABASE_URL: TEST_URL,
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toBe(TEST_URL);
   });
 });
