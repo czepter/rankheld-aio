@@ -13,6 +13,10 @@ import {
   syncEvents,
 } from "#server/db/schema.postgres";
 import { setKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
+import {
+  getProjectSyncStatus,
+  getProjectSyncStatuses,
+} from "#server/utils/project-sync-status";
 
 import type { McpRequestAuth } from "../auth";
 import {
@@ -217,12 +221,16 @@ export function createRankheldMcpToolHandlers() {
         .limit(input.limit + 1);
       const items = rows.slice(0, input.limit);
 
+      const syncStatuses = await getProjectSyncStatuses(
+        items.map((project) => project.id),
+      );
+
       return {
         items: items.map((project) => ({
           cuid: project.cuid,
           name: project.name,
           rootUrl: project.rootUrl,
-          syncStatus: null,
+          syncStatus: syncStatuses.get(project.id)?.syncStatus ?? null,
         })),
         nextCursor:
           rows.length > input.limit ? String(rows[input.limit]!.id) : null,
@@ -235,14 +243,36 @@ export function createRankheldMcpToolHandlers() {
       const project = await findOwnedProject(input.userId, input.projectCuid);
       if (!project) return null;
 
+      const syncStatus = await getProjectSyncStatus(project.id);
+
+      const contextRows = await db
+        .select({
+          contextKey: mcpProjectContexts.contextKey,
+          content: mcpProjectContexts.content,
+        })
+        .from(mcpProjectContexts)
+        .where(
+          and(
+            eq(mcpProjectContexts.projectId, project.id),
+            eq(mcpProjectContexts.userId, input.userId),
+          ),
+        )
+        .orderBy(mcpProjectContexts.contextKey);
+
+      const persistedContext = contextRows.length
+        ? contextRows
+            .map((row) => `## ${row.contextKey}\n\n${row.content}`)
+            .join("\n\n")
+        : null;
+
       return {
         cuid: project.cuid,
         name: project.name,
         rootUrl: project.rootUrl,
-        syncStatus: null,
-        gscProperty: null,
-        latestSyncAt: null,
-        persistedContext: null,
+        syncStatus: syncStatus.syncStatus,
+        gscProperty: syncStatus.gscProperty,
+        latestSyncAt: syncStatus.latestSyncAt?.toISOString() ?? null,
+        persistedContext,
       };
     },
   };
