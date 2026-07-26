@@ -23,6 +23,28 @@ describe("buildUserMcpServer", () => {
     expect(names).toHaveLength(10);
   });
 
+  it("registers the analyze-seo-drop and weekly-performance-review prompts", () => {
+    const server = buildUserMcpServer(record, "s1");
+    const prompts = Object.keys(
+      (server as unknown as { _registeredPrompts: Record<string, unknown> })
+        ._registeredPrompts,
+    );
+    expect(prompts).toContain("analyze-seo-drop");
+    expect(prompts).toContain("weekly-performance-review");
+  });
+
+  it("registers the project-context resource template", () => {
+    const server = buildUserMcpServer(record, "s1");
+    const resourceTemplates = Object.keys(
+      (
+        server as unknown as {
+          _registeredResourceTemplates: Record<string, unknown>;
+        }
+      )._registeredResourceTemplates,
+    );
+    expect(resourceTemplates).toContain("project-context");
+  });
+
   it("throws when the session record carries an admin principal", () => {
     expect(() =>
       buildUserMcpServer(

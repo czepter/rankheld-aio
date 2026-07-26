@@ -27,7 +27,7 @@ All `/api/mcp*` requests must be sticky-routed based on the `Mcp-Session-Id` hea
 
 If a request for an existing session lands on a non-owner instance (e.g. due to a load balancer miss or instance restart), the session manager throws `SessionNotFoundHere` and returns HTTP 404.
 
-The client must treat a 404 as a signal to reinitialize the session with a new POST request to `/api/mcp/user/initialize`. The new session will be owned by whichever instance handles that request.
+The client must treat a 404 as a signal to reinitialize the session: send a new `POST /api/mcp` request with NO `Mcp-Session-Id` header (there is no separate `/api/mcp/user/initialize` route). The server will provision a fresh session and return its ID; the new session will be owned by whichever instance handles that request.
 
 This behavior is implemented in `server/utils/mcp/sdk/session-manager.ts`:
 - `getOrCreateTransport()` checks the local `Map<string, StreamableHTTPServerTransport>` for an in-process session transport
@@ -56,7 +56,7 @@ The `lastSeenAt` field is updated on every request (via `touch()`), keeping the 
 
 Sessions expire after **30 minutes** of inactivity. The TTL is configured in `userMcpSessionManager()` as `ttlSeconds: 60 * 30`.
 
-Event replay for SSE and other session state is stored in the Redis event store, also tied to the session record TTL.
+Event replay for SSE is stored separately in the Redis event store (`createRedisEventStore(redis)`, called with no options in `session.ts`), which uses its own independent defaults: key prefix `mcp:events:` and a 3600s (1 hour) TTL. This is NOT tied to the 1800s (30 minute) session-record TTL above — event history can outlive or expire independently of the session record.
 
 ## Deployment Checklist
 
