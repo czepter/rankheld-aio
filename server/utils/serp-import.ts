@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -23,6 +23,45 @@ import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
 /**
+ * Resolve the target serp_keywords unit for a parsed task.
+ *
+ * Primary: the reconciliation tag `${runCuid}:${serpKeywordId}` — every task
+ * this system enqueues carries it, so this is a pure string parse, no DB hit.
+ *
+ * Fallback: when the tag is missing or malformed (a legacy task, or one posted
+ * before the current tag scheme), attribute by the technical unit echoed in the
+ * task's `data` — keyword × location × language × device, the unique
+ * `serp_keywords` index. Deterministic (≤1 row by that index), so a real
+ * completed scrape can still be imported by task id even with no usable tag.
+ *
+ * Returns null only when neither the tag nor a matching unit resolves — a
+ * genuine orphan the caller reports as unresolved-tag.
+ */
+async function resolveSerpKeywordId(
+  parsed: ReturnType<typeof parseSerpPayload>,
+): Promise<number | null> {
+  const fromTag = Number(parsed.tag.split(":")[1]);
+  if (Number.isFinite(fromTag)) return fromTag;
+
+  const unit = parsed.unitKey;
+  if (!unit) return null;
+
+  const [row] = await db
+    .select({ id: serpKeywords.id })
+    .from(serpKeywords)
+    .where(
+      and(
+        eq(serpKeywords.normalizedKeyword, unit.normalizedKeyword),
+        eq(serpKeywords.locationCode, unit.locationCode),
+        eq(serpKeywords.languageCode, unit.languageCode),
+        eq(serpKeywords.device, unit.device),
+      ),
+    );
+
+  return row?.id ?? null;
+}
+
+/**
  * Import one SERP task result — shared by the postback handler, the reconcile
  * sweep, and manual recovery, so every delivery path writes through the exact
  * same logic (raw storage, serp_rankings upsert, last_measured_at, audit
@@ -39,7 +78,7 @@ export async function importSerpResult(
   payload: unknown,
   rawText: string,
 ): Promise<
-  | { ok: true }
+  | { ok: true; serpKeywordId: number }
   | { ok: false; reason: "unresolved-tag" }
   | {
       ok: false;
@@ -54,14 +93,17 @@ export async function importSerpResult(
   }
 
   const parsed = parseSerpPayload(payload);
-  const serpKeywordId = Number(parsed.tag.split(":")[1]);
-  if (!Number.isFinite(serpKeywordId)) {
-    // Unknown tag — acknowledge so DataForSEO does not retry (postback path)
-    // and so the reconcile sweep doesn't loop on it forever.
+  const serpKeywordId = await resolveSerpKeywordId(parsed);
+  if (serpKeywordId === null) {
+    // Neither the tag nor a matching unit resolved — acknowledge so DataForSEO
+    // does not retry (postback path) and the reconcile sweep doesn't loop on it
+    // forever.
     return { ok: false, reason: "unresolved-tag" };
   }
 
-  const date = new Date().toISOString().slice(0, 10);
+  // Prefer the crawl day off the payload so a recovered/late task lands on its
+  // real date; fall back to today for a payload with no parseable datetime.
+  const date = parsed.measuredDate ?? new Date().toISOString().slice(0, 10);
 
   // Keep the untouched payload for reprocessing if parsing logic changes
   // later — the DB row only ever holds today's derived subset. providerTaskId
@@ -134,7 +176,7 @@ export async function importSerpResult(
     ),
   );
 
-  return { ok: true };
+  return { ok: true, serpKeywordId };
 }
 
 /** Import a search-volume task result — shared by postback and reconcile. */
@@ -220,11 +262,10 @@ export async function recoverSerpTasksByProviderId(
       const payload = await provider.fetchSerpTaskResult(taskId);
       const result = await importSerpResult(payload, JSON.stringify(payload));
       if (result.ok) {
-        const parsed = parseSerpPayload(payload);
         results.push({
           taskId,
           ok: true,
-          serpKeywordId: Number(parsed.tag.split(":")[1]),
+          serpKeywordId: result.serpKeywordId,
         });
       } else if (result.reason === "not-ready") {
         results.push({

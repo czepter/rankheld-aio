@@ -126,6 +126,69 @@ describe("parseSerpPayload", () => {
     expect(parseSerpPayload({ tasks: [] }).items).toEqual([]);
     expect(parseSerpPayload({}).resultCount).toBe(0);
   });
+
+  it("extracts the technical unit key from the task's data block", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          data: {
+            keyword: "SEO Tool",
+            location_code: 2276,
+            language_code: "de",
+            device: "mobile",
+          },
+          result: [{ items: [] }],
+        },
+      ],
+    });
+    expect(result.unitKey).toEqual({
+      normalizedKeyword: normalizeSerpKeyword("SEO Tool"),
+      locationCode: 2276,
+      languageCode: "de",
+      device: "mobile",
+    });
+  });
+
+  it("defaults unit-key device to desktop and is null without location/language", () => {
+    const withoutDevice = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          data: { keyword: "k", location_code: 1, language_code: "en" },
+          result: [{ items: [] }],
+        },
+      ],
+    });
+    expect(withoutDevice.unitKey?.device).toBe("desktop");
+
+    const noData = parseSerpPayload({
+      tasks: [{ id: "t", tag: "run:1", result: [{ items: [] }] }],
+    });
+    expect(noData.unitKey).toBeNull();
+  });
+
+  it("extracts the crawl date from the result row datetime", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [{ datetime: "2026-07-23 12:34:56 +00:00", items: [] }],
+        },
+      ],
+    });
+    expect(result.measuredDate).toBe("2026-07-23");
+  });
+
+  it("measuredDate is null when no result row carries a datetime", () => {
+    const result = parseSerpPayload({
+      tasks: [{ id: "t", tag: "run:1", result: [{ items: [] }] }],
+    });
+    expect(result.measuredDate).toBeNull();
+  });
 });
 
 describe("ownRankForDomain", () => {

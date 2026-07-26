@@ -100,10 +100,118 @@ describe("importSerpResult", () => {
 
     const result = await importSerpResult(buildSerpPayload(), "{}");
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
     // insert called for serp_rankings, update called for serp_keywords AND serp_task_log
     expect(mocks.db.insert).toHaveBeenCalledTimes(1);
     expect(mocks.db.update).toHaveBeenCalledTimes(2);
+    // tag resolved to an id — no unit lookup, only the project fan-out select
+    expect(mocks.db.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves by unit key when the tag is unparseable but the keyword unit exists", async () => {
+    // First select = unit lookup (found id 77); second = project fan-out (none).
+    mocks.db.select
+      .mockReturnValueOnce(selectChain([{ id: 77 }]))
+      .mockReturnValue(selectChain([]));
+
+    const { importSerpResult } = await import("../serp-import");
+
+    const payload = {
+      tasks: [
+        {
+          id: "task-x",
+          tag: "legacy-no-id",
+          data: {
+            keyword: "seo tool",
+            location_code: 2276,
+            language_code: "de",
+            device: "desktop",
+          },
+          result: [
+            {
+              items: [
+                {
+                  type: "organic",
+                  rank_group: 1,
+                  url: "https://example.com/seo",
+                  domain: "example.com",
+                  title: "Example SEO",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = await importSerpResult(payload, "{}");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 77 });
+    expect(mocks.db.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns unresolved-tag when the tag is bad AND no matching unit exists", async () => {
+    mocks.db.select.mockReturnValue(selectChain([])); // unit lookup finds nothing
+
+    const { importSerpResult } = await import("../serp-import");
+
+    const payload = {
+      tasks: [
+        {
+          id: "task-x",
+          tag: "legacy-no-id",
+          data: {
+            keyword: "untracked keyword",
+            location_code: 1,
+            language_code: "en",
+            device: "desktop",
+          },
+          result: [{ items: [] }],
+        },
+      ],
+    };
+
+    const result = await importSerpResult(payload, "{}");
+
+    expect(result).toEqual({ ok: false, reason: "unresolved-tag" });
+    expect(mocks.db.insert).not.toHaveBeenCalled();
+    expect(mocks.db.update).not.toHaveBeenCalled();
+  });
+
+  it("dates the ranking by the payload's crawl datetime, not the import day", async () => {
+    const chain = insertChain();
+    mocks.db.insert.mockReturnValue(chain);
+
+    const { importSerpResult } = await import("../serp-import");
+
+    const payload = {
+      tasks: [
+        {
+          id: "task-123",
+          tag: "run-abc:42",
+          result: [
+            {
+              datetime: "2026-07-23 09:00:00 +00:00",
+              items: [
+                {
+                  type: "organic",
+                  rank_group: 1,
+                  url: "https://example.com/seo",
+                  domain: "example.com",
+                  title: "Example SEO",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    await importSerpResult(payload, "{}");
+
+    expect(chain.values).toHaveBeenCalledWith(
+      expect.objectContaining({ date: "2026-07-23" }),
+    );
   });
 
   it("rejects a not-ready payload (status_code != 20000) without writing anything", async () => {
