@@ -33,6 +33,18 @@ export default defineNuxtConfig({
     "/api/oauth/**": mcpRouteSecurity,
     "/.well-known/oauth-protected-resource": mcpRouteSecurity,
     "/.well-known/oauth-authorization-server": mcpRouteSecurity,
+    // The OAuth consent screen submits a top-level HTML form POST to
+    // /api/oauth/consent, whose CSRF guard validates the Origin/Referer. The
+    // app-wide nuxt-security default `Referrer-Policy: no-referrer` strips the
+    // Referer, and some browsers (Firefox) omit Origin on same-origin form-POST
+    // navigations — leaving the guard nothing to validate ("Untrusted request
+    // origin"). Emit a same-origin Referer here so the guard always has a
+    // trustworthy signal; cross-origin navigations still leak only the origin.
+    "/oauth-consent": {
+      security: {
+        headers: { referrerPolicy: "strict-origin-when-cross-origin" as const },
+      },
+    },
   },
   modules: [
     "@pinia/nuxt",
