@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { makeProject, makeUser } from "#server/test/factories";
-import { truncateAll } from "#server/test/harness";
+import { describeIntegration, truncateAll } from "#server/test/harness";
 
-describe("truncateAll", () => {
+describeIntegration("truncateAll", () => {
   it("succeeds against the live test database", async () => {
     await makeUser();
     await expect(truncateAll()).resolves.toBeUndefined();

@@ -10,27 +10,36 @@
  * where a silent skip would let a refactor land green while verifying nothing.
  */
 /**
- * Validates that `testUrl` names a database ending in `_test`. Parses
- * properly rather than splitting on "/": a naive split-then-strip takes the
- * last "/"-delimited segment before removing the query string, so a query
- * value containing a slash (e.g. "?options=/x_test") can smuggle a fake
- * "_test" tail past the guard while the real path names another project's
- * database. URL parsing keeps path and query separate, and a trailing slash
- * in the path is stripped so it doesn't falsely reject a valid database name.
+ * Parses the database name out of a Postgres connection URL. Parses properly
+ * rather than splitting on "/": a naive split-then-strip takes the last
+ * "/"-delimited segment before removing the query string, so a query value
+ * containing a slash (e.g. "?options=/x_test") can smuggle a fake "_test"
+ * tail past callers while the real path names another project's database.
+ * URL parsing keeps path and query separate, and a trailing slash in the
+ * path is stripped so it doesn't falsely reject a valid database name.
+ *
+ * Returns "" on an unparseable URL (fail-closed for callers that reject an
+ * empty name) rather than throwing, so it can also be used by callers that
+ * just want the name for display/comparison, e.g. the CI canary test that
+ * asserts the live connection matches the configured TEST_DATABASE_URL.
+ */
+export function parseDatabaseName(url: string): string {
+  try {
+    return new URL(url).pathname.replace(/^\/+|\/+$/g, "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Validates that `testUrl` names a database ending in `_test`.
  *
  * Throws (fail-closed) on an unparseable URL or a name not ending in _test.
  * Shared by resolveTestDatabaseUrl and resolveTestDatabaseUrlIdempotent so
  * the name check can never be skipped on either path.
  */
 function assertTestDatabaseName(testUrl: string): void {
-  let databaseName = "";
-  try {
-    databaseName = new URL(testUrl).pathname.replace(/^\/+|\/+$/g, "");
-  } catch {
-    // Unparseable URL: fail closed. Leaving databaseName as "" below causes
-    // the _test-suffix check to reject it, same as any other invalid name.
-    databaseName = "";
-  }
+  const databaseName = parseDatabaseName(testUrl);
   if (!databaseName.endsWith("_test")) {
     throw new Error(
       `TEST_DATABASE_URL must name a database ending in _test (got "${databaseName}"). ` +

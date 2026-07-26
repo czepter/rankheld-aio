@@ -28,3 +28,38 @@ exports[`GET /api/projects characterization > matches the committed response con
   ],
 }
 `;
+
+exports[`GET /api/projects characterization > matches the committed response contract for a user with no projects 1`] = `
+{
+  "projects": [],
+}
+`;
+
+exports[`GET /api/projects characterization > matches the committed response contract in the endpoint's own order 1`] = `
+{
+  "projects": [
+    {
+      "avgCtr": 0,
+      "avgPosition": 0,
+      "clicks": 0,
+      "domain": "https://first.example.com",
+      "id": "unsorted-project-first",
+      "impressions": 0,
+      "lastSyncAt": null,
+      "name": "First Created",
+      "verifiedAt": "<created-date>",
+    },
+    {
+      "avgCtr": 0,
+      "avgPosition": 0,
+      "clicks": 0,
+      "domain": "https://second.example.com",
+      "id": "unsorted-project-second",
+      "impressions": 0,
+      "lastSyncAt": null,
+      "name": "Second Created",
+      "verifiedAt": "<created-date>",
+    },
+  ],
+}
+`;

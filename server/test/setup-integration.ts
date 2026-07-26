@@ -18,7 +18,16 @@ const url = resolveTestDatabaseUrlIdempotent();
 if (url) {
   process.env.DATABASE_URL = url;
 } else {
-  process.env.DATABASE_URL ??= "postgres://unset:unset@127.0.0.1:1/unset";
+  // Unconditional assignment (`=`, not `??=`): if TEST_DATABASE_URL is unset
+  // but DATABASE_URL happens to be set — a fresh clone/worktree with no
+  // .env, or any shell that exports DATABASE_URL for other tooling — `??=`
+  // would leave DATABASE_URL pointed at whatever it already was, which can
+  // be the developer's real dev database. The integration project must
+  // never inherit a dev DATABASE_URL, so this always overwrites it with a
+  // placeholder that only ever resolves to a refused connection.
+  // describeIntegration (server/test/harness.ts) is what makes suites skip
+  // before they'd ever try to use this placeholder.
+  process.env.DATABASE_URL = "postgres://unset:unset@127.0.0.1:1/unset";
 }
 
 export const integrationDatabaseUrl = url;

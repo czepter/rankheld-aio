@@ -6,6 +6,12 @@ deferred).
 
 Target: this count only ever goes down.
 
+Known bypass: the rule matches exact import specifiers only (`#server/db`,
+`#server/db/schema.postgres`), so a relative import (e.g. `../../db`) or a
+deeper specifier (e.g. `#server/db/index`) is not caught and would not add to
+this count. Sub-projects 1-3 should watch for those forms while cleaning up
+the paths listed below.
+
 ## Baseline count
 
 `npx eslint server/api server/utils/mcp` reports **99** `no-restricted-imports`

@@ -120,4 +120,70 @@ describeIntegration("GET /api/projects characterization", () => {
   it("keeps the fixed clock assumption valid", () => {
     expect(FIXED_NOW.toISOString()).toBe("2026-07-15T12:00:00.000Z");
   });
+
+  it("matches the committed response contract in the endpoint's own order", async () => {
+    // The test above sorts by id before snapshotting so its assertion is
+    // resilient to row-order drift, but that means the endpoint's actual
+    // ordering (whatever `db.select().from(projects)` returns with no
+    // ORDER BY) is not part of any committed contract — a later refactor
+    // that reorders results would sail through undetected. This test
+    // snapshots the response exactly as returned, unsorted, so that
+    // ordering is pinned too. It uses its own fixtures (rather than
+    // reusing the sorted test's) so this file's suites don't depend on
+    // shared mutable state or run order.
+    vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+
+    try {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "unsorted-user" });
+
+        await makeProject({
+          userId: user.id,
+          cuid: "unsorted-project-first",
+          name: "First Created",
+          rootUrl: "https://first.example.com",
+        });
+        await makeProject({
+          userId: user.id,
+          cuid: "unsorted-project-second",
+          name: "Second Created",
+          rootUrl: "https://second.example.com",
+        });
+
+        await mockSession(user.id);
+        const result = await callEndpoint<{
+          projects: Array<Record<string, unknown>>;
+        }>(handler);
+
+        const normalized = {
+          projects: result.projects.map((project) => ({
+            ...project,
+            verifiedAt: "<created-date>",
+          })),
+        };
+
+        expect(normalized).toMatchSnapshot();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("matches the committed response contract for a user with no projects", async () => {
+    // server/api/projects/index.get.ts returns `{ projects: [] }` early when
+    // the user owns no rows, skipping the sync-status/metrics queries
+    // entirely. That branch had no snapshot at all before this test, so a
+    // regression there (e.g. throwing instead of returning empty) could
+    // land undetected.
+    await withCleanDb(async () => {
+      const user = await makeUser({ id: "no-projects-user" });
+
+      await mockSession(user.id);
+      const result = await callEndpoint<{
+        projects: Array<Record<string, unknown>>;
+      }>(handler);
+
+      expect(result).toMatchSnapshot();
+    });
+  });
 });
