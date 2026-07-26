@@ -437,7 +437,13 @@ const groupToRow = (group: KeywordGroupListResponse["groups"][number]) => ({
   keywordDelta: formatTrendChange(group.activeKeywordDelta ?? 0),
   pages: formatInt(group.pageCount ?? 0),
   clicks: formatInt(group.clicks),
+  clicksDelta: group.deltaClicks
+    ? formatTrendChange(group.deltaClicks)
+    : "",
   impressions: formatInt(group.impressions),
+  impressionsDelta: group.deltaImpressions
+    ? formatTrendChange(group.deltaImpressions)
+    : "",
   ctr: formatPct(group.ctr),
   position: formatOptionalPosition(group.position),
   to: localePath(
@@ -913,7 +919,30 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           :rows="activeGroupTrendRows"
           :empty-text="groupTrendEmptyText"
           :row-to="rowDestination"
-        />
+        >
+          <template #cell-clicks="{ row }">
+            <div class="flex flex-col items-end leading-tight">
+              <span>{{ row.clicks }}</span>
+              <span
+                v-if="row.clicksDelta"
+                class="text-[11px] text-muted-foreground"
+              >
+                {{ row.clicksDelta }}
+              </span>
+            </div>
+          </template>
+          <template #cell-impressions="{ row }">
+            <div class="flex flex-col items-end leading-tight">
+              <span>{{ row.impressions }}</span>
+              <span
+                v-if="row.impressionsDelta"
+                class="text-[11px] text-muted-foreground"
+              >
+                {{ row.impressionsDelta }}
+              </span>
+            </div>
+          </template>
+        </AppPrototypeDataTable>
       </div>
     </section>
   </div>
