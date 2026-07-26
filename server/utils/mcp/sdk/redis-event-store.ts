@@ -87,3 +87,11 @@ export class RedisEventStore implements EventStore {
     return streamId;
   }
 }
+
+/** Convenience factory for callers that just need an `EventStore`. */
+export function createRedisEventStore(
+  redis: Redis,
+  opts?: { keyPrefix?: string; ttlSeconds?: number },
+): EventStore {
+  return new RedisEventStore(redis, opts);
+}
