@@ -41,7 +41,39 @@ const TABLES = [
   "user",
 ] as const;
 
+/**
+ * Pure guard: throws unless the given database name is a test database.
+ * Factored out of truncateAll() so it can be unit tested without a live
+ * connection — see server/test/__tests__/harness.test.ts.
+ */
+export function assertTestDatabase(databaseName: string): void {
+  if (!databaseName.endsWith("_test")) {
+    throw new Error(
+      `Refusing to truncate database "${databaseName}": truncateAll() only runs ` +
+        "against databases whose name ends in _test. The Postgres instance is " +
+        "shared with other projects; this check protects them from accidental " +
+        "data loss if truncateAll() is ever imported outside the integration " +
+        "test project.",
+    );
+  }
+}
+
+/**
+ * Verifies the LIVE connection (not env vars) points at a test database
+ * before truncating. This is deliberately stronger than re-checking
+ * DATABASE_URL: it stays correct even if DATABASE_URL is rewritten, unset,
+ * or drifts from what the pool actually connected to at import time.
+ */
+async function assertConnectedToTestDatabase(): Promise<void> {
+  const rows = await db.execute<{ current_database: string }>(
+    sql`select current_database()`,
+  );
+  const databaseName = rows[0]?.current_database ?? "";
+  assertTestDatabase(databaseName);
+}
+
 export async function truncateAll() {
+  await assertConnectedToTestDatabase();
   await db.execute(
     sql.raw(
       `TRUNCATE TABLE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
