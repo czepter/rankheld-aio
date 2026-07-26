@@ -71,10 +71,19 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
   // close or otherwise act on someone else's session.
   if (sessionId) {
     const existing = await mgr.lookupRecord(sessionId);
+    if (!existing) {
+      // Record gone (TTL expired, or deleted) -> never serve a possibly-orphaned
+      // local transport for this id, which could still be bound to a DIFFERENT
+      // user's principal. Evict any orphaned in-process transport and force the
+      // client to reinitialize.
+      await mgr.close(sessionId).catch(() => {});
+      setResponseStatus(event, 404);
+      return;
+    }
     if (
-      existing &&
-      (existing.principal.kind !== "user" ||
-        existing.principal.userId !== auth.userId)
+      existing.principal.kind !== "user" ||
+      existing.principal.userId !== auth.userId ||
+      existing.principal.clientId !== auth.clientId
     ) {
       setResponseStatus(event, 403);
       return;

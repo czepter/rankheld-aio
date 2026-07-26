@@ -118,6 +118,86 @@ describe("handleUserMcpRequest", () => {
     expect(res.node.res.statusCode).toBe(400);
   });
 
+  it("404 + evicts the local transport when the session record is gone (null-record hijack guard)", async () => {
+    (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockResolvedValue({
+      userId: "attacker",
+      clientId: "c1",
+      scopes: [],
+      resource: "r",
+      tokenId: "t1",
+    });
+    const close = vi.fn().mockResolvedValue(undefined);
+    const getOrCreateTransport = vi.fn();
+    __setUserMcpManagerForTests({
+      lookupRecord: vi.fn().mockResolvedValue(null),
+      getOrCreateTransport,
+      close,
+    } as never);
+    const res = ev(
+      "POST",
+      { "mcp-session-id": "victim-session" },
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    );
+    await handleUserMcpRequest(res).catch(() => {});
+    expect(close).toHaveBeenCalledWith("victim-session");
+    expect(getOrCreateTransport).not.toHaveBeenCalled();
+    expect(res.node.res.statusCode).toBe(404);
+  });
+
+  it("403 when the token's clientId differs from the session record's clientId (same userId)", async () => {
+    (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockResolvedValue({
+      userId: "owner",
+      clientId: "other-client",
+      scopes: [],
+      resource: "r",
+      tokenId: "t1",
+    });
+    const getOrCreateTransport = vi.fn();
+    __setUserMcpManagerForTests({
+      lookupRecord: vi.fn().mockResolvedValue({
+        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+      }),
+      getOrCreateTransport,
+      close: vi.fn(),
+    } as never);
+    const res = ev(
+      "POST",
+      { "mcp-session-id": "s1" },
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    );
+    await handleUserMcpRequest(res).catch(() => {});
+    expect(getOrCreateTransport).not.toHaveBeenCalled();
+    expect(res.node.res.statusCode).toBe(403);
+  });
+
+  it("valid POST with a matching-owner (userId + clientId) session serves the request", async () => {
+    (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockResolvedValue({
+      userId: "owner",
+      clientId: "c1",
+      scopes: [],
+      resource: "r",
+      tokenId: "t1",
+    });
+    const handleRequest = vi.fn();
+    __setUserMcpManagerForTests({
+      lookupRecord: vi.fn().mockResolvedValue({
+        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+      }),
+      getOrCreateTransport: vi
+        .fn()
+        .mockResolvedValue({ transport: { handleRequest }, sessionId: "s1" }),
+      close: vi.fn(),
+    } as never);
+    const res = ev(
+      "POST",
+      { "mcp-session-id": "s1" },
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    );
+    await handleUserMcpRequest(res);
+    expect(handleRequest).toHaveBeenCalledTimes(1);
+    expect(res.node.res.statusCode).toBeUndefined();
+  });
+
   it("closes a matching-owner session on DELETE and returns 204", async () => {
     (requireMcpBearerAuth as ReturnType<typeof vi.fn>).mockResolvedValue({
       userId: "owner",
