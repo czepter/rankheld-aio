@@ -82,6 +82,16 @@ export type KeywordGroupSummary = {
    * window. Positive = the group gained ranking keywords. List endpoint only.
    */
   activeKeywordDelta?: number | null;
+  /**
+   * Clicks change vs the equal-length previous window (current − previous).
+   * Positive = the group gained clicks. List endpoint only.
+   */
+  deltaClicks?: number | null;
+  /**
+   * Impressions change vs the equal-length previous window (current − previous).
+   * Positive = the group gained impressions. List endpoint only.
+   */
+  deltaImpressions?: number | null;
   /** Flat rules for legacy rendering (e.g. quick displays). */
   rules: KeywordGroupRuleDto[];
   /** Full logical structure for exact matching and structured editing. */
