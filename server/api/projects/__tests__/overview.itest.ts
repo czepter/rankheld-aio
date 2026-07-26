@@ -1,95 +1,50 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { it, expect, beforeAll, afterAll } from "vitest";
 import { db } from "#server/db";
 import {
   projects,
   projectGscProperties,
-  gscConnections,
   gscDaily,
   gscDailyQuery,
   gscDailyPage,
-  user,
 } from "#server/db/schema.postgres";
 import { eq, sql } from "drizzle-orm";
+import { describeIntegration, truncateAll, withCleanDb } from "#server/test/harness";
+import { FIXED_NOW, makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 
-describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () => {
+describeIntegration("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () => {
   const testUserId = "test-user-kpi-verify";
   const otherUserId = "other-user";
   const testProjectCuid = "test-proj-kpi-verify";
   let testProjectId: number;
   let testGscPropertyId: number;
-  let testGscConnectionId: number;
 
   beforeAll(async () => {
-    try {
-      await db
-        .insert(user)
-        .values([
-          {
-            id: testUserId,
-            name: "KPI Verification Test User",
-            email: "test-user-kpi-verify@example.com",
-            emailVerified: true,
-          },
-          {
-            id: otherUserId,
-            name: "Other Test User",
-            email: "other-user@example.com",
-            emailVerified: true,
-          },
-        ])
-        .onConflictDoNothing();
+    await withCleanDb(async () => {
+      await makeUser({ id: testUserId, email: "test-user-kpi-verify@example.com" });
+      await makeUser({ id: otherUserId, email: "other-user@example.com" });
 
-      // Create test project
-      const projectResult = await db
-        .insert(projects)
-        .values({
-          cuid: testProjectCuid,
-          userId: testUserId,
-          name: "KPI Verification Test Project",
-          rootUrl: "https://example.com",
-        })
-        .returning();
+      const project = await makeProject({
+        userId: testUserId,
+        cuid: testProjectCuid,
+        name: "KPI Verification Test Project",
+        rootUrl: "https://example.com",
+      });
+      testProjectId = project.id;
 
-      testProjectId = projectResult[0].id;
+      const property = await makeGscProperty({
+        projectId: testProjectId,
+        userId: testUserId,
+        propertyUrl: "sc-domain:kpi-verify.example.com",
+      });
+      testGscPropertyId = property.id;
 
-      // Create test GSC connection
-      const connResult = await db
-        .insert(gscConnections)
-        .values({
-          cuid: "test-conn-kpi-verify",
-          userId: testUserId,
-          googleAccountEmail: "test-kpi@example.com",
-          accessTokenEncrypted: "test-access",
-          refreshTokenEncrypted: "test-refresh",
-          scopes: ["https://www.googleapis.com/auth/webmasters.readonly"],
-          expiresAt: new Date(Date.now() + 86400000),
-        })
-        .returning();
-
-      testGscConnectionId = connResult[0].id;
-
-      // Create test GSC property
-      const propResult = await db
-        .insert(projectGscProperties)
-        .values({
-          cuid: "test-gsc-prop-kpi-verify",
-          projectId: testProjectId,
-          gscConnectionId: connResult[0].id,
-          propertyUrl: "sc-domain:kpi-verify.example.com",
-          propertyType: "domain",
-          backfillMonths: 3,
-        })
-        .returning();
-
-      testGscPropertyId = propResult[0].id;
-
-      // Insert test GSC daily data (within last 30 days)
-      const today = new Date();
-      const dates = [];
+      // Insert test GSC daily data (within last 30 days, relative to the
+      // pinned factory clock so results are deterministic across runs).
+      const dates: string[] = [];
       for (let i = 0; i < 10; i++) {
-        const d = new Date(today);
-        d.setDate(d.getDate() - i);
-        dates.push(d.toISOString().split("T")[0]);
+        const d = new Date(FIXED_NOW);
+        d.setUTCDate(d.getUTCDate() - i);
+        dates.push(d.toISOString().split("T")[0]!);
       }
 
       await db.insert(gscDaily).values(
@@ -107,7 +62,7 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
       await db.insert(gscDailyQuery).values([
         {
           projectGscPropertyId: testGscPropertyId,
-          date: dates[0],
+          date: dates[0]!,
           query: "top query 1",
           clicks: 500,
           impressions: 5000,
@@ -116,7 +71,7 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
         },
         {
           projectGscPropertyId: testGscPropertyId,
-          date: dates[0],
+          date: dates[0]!,
           query: "top query 2",
           clicks: 300,
           impressions: 3500,
@@ -125,7 +80,7 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
         },
         {
           projectGscPropertyId: testGscPropertyId,
-          date: dates[1],
+          date: dates[1]!,
           query: "top query 3",
           clicks: 200,
           impressions: 2000,
@@ -134,7 +89,7 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
         },
         {
           projectGscPropertyId: testGscPropertyId,
-          date: dates[1],
+          date: dates[1]!,
           query: "top query 1",
           clicks: 450,
           impressions: 4500,
@@ -164,41 +119,11 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
           position: 3.1,
         },
       ]);
-    } catch (err) {
-      console.error("Test setup error:", err);
-    }
+    });
   });
 
   afterAll(async () => {
-    try {
-      // Cleanup test data
-      if (testGscPropertyId) {
-        await db
-          .delete(gscDaily)
-          .where(eq(gscDaily.projectGscPropertyId, testGscPropertyId));
-        await db
-          .delete(gscDailyQuery)
-          .where(eq(gscDailyQuery.projectGscPropertyId, testGscPropertyId));
-        await db
-          .delete(gscDailyPage)
-          .where(eq(gscDailyPage.projectGscPropertyId, testGscPropertyId));
-        await db
-          .delete(projectGscProperties)
-          .where(eq(projectGscProperties.id, testGscPropertyId));
-      }
-      if (testGscConnectionId) {
-        await db
-          .delete(gscConnections)
-          .where(eq(gscConnections.id, testGscConnectionId));
-      }
-      if (testProjectId) {
-        await db.delete(projects).where(eq(projects.id, testProjectId));
-      }
-      await db.delete(user).where(eq(user.id, testUserId));
-      await db.delete(user).where(eq(user.id, otherUserId));
-    } catch (err) {
-      console.error("Test cleanup error:", err);
-    }
+    await truncateAll();
   });
 
   it("should return overview data with aggregated clicks from gsc_daily", async () => {
@@ -209,15 +134,10 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
       .where(eq(gscDaily.projectGscPropertyId, testGscPropertyId));
 
     expect(dailyData.length).toBeGreaterThan(0);
-    expect(dailyData[0].clicks).toBeGreaterThan(0);
+    expect(dailyData[0]!.clicks).toBeGreaterThan(0);
   });
 
   it("should calculate total clicks and impressions correctly from 30-day data", async () => {
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    // thirtyDaysAgoStr is not used in this test, but keeping for reference
-    // const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
-
     const dailyRows = await db
       .select()
       .from(gscDaily)
@@ -335,28 +255,23 @@ describe("GET /api/projects/[cuid]/overview - Dashboard KPI verification", () =>
 
   it("should scope data to only this project's GSC properties (no IDOR)", async () => {
     // Create a second test project to verify IDOR protection
-    const otherProjectResult = await db
-      .insert(projects)
-      .values({
-        cuid: "test-proj-other",
-        userId: otherUserId,
-        name: "Other User Project",
-        rootUrl: "https://other.com",
-      })
-      .returning();
-
-    const otherProjectId = otherProjectResult[0].id;
+    const otherProject = await makeProject({
+      userId: otherUserId,
+      cuid: "test-proj-other",
+      name: "Other User Project",
+      rootUrl: "https://other.com",
+    });
 
     // The overview endpoint should not return data from this other project
     // This test verifies the WHERE clause correctly filters by project ID
     const properties = await db
       .select()
       .from(projectGscProperties)
-      .where(eq(projectGscProperties.projectId, otherProjectId));
+      .where(eq(projectGscProperties.projectId, otherProject.id));
 
     expect(properties.length).toBe(0); // No properties for the other project
 
     // Cleanup
-    await db.delete(projects).where(eq(projects.id, otherProjectId));
+    await db.delete(projects).where(eq(projects.id, otherProject.id));
   });
 });
