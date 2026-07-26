@@ -46,6 +46,10 @@ export default defineConfig({
           globalSetup: ["./server/test/global-setup.ts"],
           setupFiles: ["./server/test/setup-integration.ts"],
           fileParallelism: false,
+          poolOptions: {
+            threads: { singleThread: true },
+            forks: { singleFork: true },
+          },
         },
       },
     ],

@@ -54,3 +54,32 @@ export function resolveTestDatabaseUrl(
 
   return testUrl;
 }
+
+/**
+ * Same resolution as resolveTestDatabaseUrl, but tolerant of being called
+ * after server/test/setup-integration.ts has already rewritten
+ * process.env.DATABASE_URL to TEST_DATABASE_URL.
+ *
+ * That rewrite happens once per test file (it has to run before db/index.ts
+ * opens its connection). When integration test files share a single process
+ * — which they must, to avoid concurrent files truncating the same tables —
+ * process.env is shared OS-process state, so the rewrite from an earlier
+ * file is still in place when a later file's setup runs. At that point
+ * DATABASE_URL legitimately equals TEST_DATABASE_URL, and re-running
+ * resolveTestDatabaseUrl's mismatch guard against that intentional equality
+ * would throw a false positive. Detect the already-rewritten case up front
+ * and short-circuit to it; anything else (unset, not yet rewritten, wrong
+ * suffix) still goes through the full, unweakened resolveTestDatabaseUrl().
+ */
+export function resolveTestDatabaseUrlIdempotent(
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const testUrl = env.TEST_DATABASE_URL?.trim();
+  const devUrl = env.DATABASE_URL?.trim();
+
+  if (testUrl && devUrl === testUrl) {
+    return testUrl;
+  }
+
+  return resolveTestDatabaseUrl(env);
+}
