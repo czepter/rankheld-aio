@@ -310,6 +310,23 @@ function derivePostbackUrl(): string | null {
   if (!secret) return null;
 
   const appUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+  // A localhost postback_url is unreachable from DataForSEO's servers: the task
+  // bills, the result is POSTed to nowhere, and DataForSEO drops it from
+  // tasks_ready (so the reconcile sweep can't recover it either). This silently
+  // burned money for days when the worker container was missing BETTER_AUTH_URL
+  // — fail loud instead of posting a dead postback_url in production.
+  if (
+    process.env.NODE_ENV === "production" &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)/.test(appUrl)
+  ) {
+    console.error(
+      `[serp] BETTER_AUTH_URL resolves to ${appUrl} in production — DataForSEO ` +
+        `postbacks would be delivered to localhost and lost. Set BETTER_AUTH_URL ` +
+        `on the worker to the public canonical URL. Sending tasks WITHOUT a ` +
+        `postback_url; results will be pulled by the reconcile sweep instead.`,
+    );
+    return null;
+  }
   return `${appUrl}/api/serp/postback/${secret}`;
 }
 
