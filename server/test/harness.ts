@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { describe } from "vitest";
 
 import { db } from "#server/db";
-import { resolveTestDatabaseUrl } from "./env";
+import { resolveTestDatabaseUrlIdempotent } from "./env";
 import { resetFactorySequence } from "./factories";
 
 /**
@@ -90,12 +90,21 @@ export async function withCleanDb<T>(fn: () => Promise<T>): Promise<T> {
 /**
  * describe() that skips loudly when the harness is not configured. In CI,
  * resolveTestDatabaseUrl throws instead, so a missing database fails the build.
+ *
+ * server/test/setup-integration.ts (a Vitest setupFile) rewrites
+ * process.env.DATABASE_URL to TEST_DATABASE_URL before a test file's module
+ * graph is imported, so that db/index.ts connects to the test database. By
+ * the time this function runs (inside a test file, at collection time),
+ * that rewrite has already happened — so DATABASE_URL legitimately equals
+ * TEST_DATABASE_URL. Use the idempotent resolver so that expected equality
+ * isn't mistaken for the misconfiguration resolveTestDatabaseUrl guards
+ * against.
  */
 export const describeIntegration: typeof describe = ((
   name: string,
   fn: () => void,
 ) => {
-  const url = resolveTestDatabaseUrl();
+  const url = resolveTestDatabaseUrlIdempotent();
   if (!url) {
     console.warn(`[integration] skipping "${name}" — TEST_DATABASE_URL unset`);
     return describe.skip(name, fn);
