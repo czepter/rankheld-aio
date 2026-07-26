@@ -68,6 +68,11 @@ const createAnnotationInput = z.object({
   keywords: z.array(z.string()).optional(),
   pages: z.array(z.string()).optional(),
   idempotency_key: z.string().optional(),
+  // `wrapTool` (server/utils/mcp/sdk/tool-wrapper.ts) re-parses raw input
+  // through this schema before checking for a confirmToken; z.object strips
+  // unknown keys, so confirmToken must be declared here or the destructive
+  // dry-run/confirm flow never sees it (matches admin/tools/queues.ts).
+  confirmToken: z.string().optional(),
 });
 
 export const rankheldCreateAnnotationDef: ToolDef<
@@ -81,8 +86,9 @@ export const rankheldCreateAnnotationDef: ToolDef<
   annotations: { destructiveHint: true },
   run: async ({ input, ctx }) => {
     requireUserScope(ctx, "rankheld:annotation:write");
+    const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_create_annotation({
-      input,
+      input: handlerInput,
       auth: userAuthFromCtx(ctx),
     });
   },
@@ -101,6 +107,7 @@ const updateAnnotationInput = z.object({
   evidence: z.unknown().optional(),
   keywords: z.array(z.string()).optional(),
   pages: z.array(z.string()).optional(),
+  confirmToken: z.string().optional(),
 });
 
 export const rankheldUpdateAnnotationDef: ToolDef<
@@ -114,8 +121,9 @@ export const rankheldUpdateAnnotationDef: ToolDef<
   annotations: { destructiveHint: true, idempotentHint: true },
   run: async ({ input, ctx }) => {
     requireUserScope(ctx, "rankheld:annotation:write");
+    const { confirmToken: _confirmToken, ...handlerInput } = input;
     return handlers.rankheld_update_annotation({
-      input,
+      input: handlerInput,
       auth: userAuthFromCtx(ctx),
     });
   },
