@@ -24,7 +24,10 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
     "migration:run": "tsx server/db/migrate.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:test:migrate": "DATABASE_URL=$TEST_DATABASE_URL tsx server/db/migrate.ts",
+    "test:integration": "vitest run --project integration",
+    "test:unit": "vitest run --project unit"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.2",
