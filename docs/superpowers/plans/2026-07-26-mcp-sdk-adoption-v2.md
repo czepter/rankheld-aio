@@ -198,7 +198,7 @@ Create the remaining 8 defs the same way, in the grouped files:
 - `annotations.ts`: `rankheld_get_annotation_timeline` (`rankheld:analysis:read`, read), `rankheld_get_measure_board` (`rankheld:analysis:read`, read), `rankheld_create_annotation` (`rankheld:annotation:write`, **destructive**), `rankheld_update_annotation` (`rankheld:annotation:write`, **destructive**).
 - `context-keywords.ts`: `rankheld_set_project_context` (`rankheld:context:write`, **destructive**), `rankheld_set_keyword_target_page` (`rankheld:keyword:write`, **destructive**).
 
-Use the exact input Zod shapes and `requiredScope` mapping from v1 Task 2. For each destructive def, do NOT add a `confirmToken` field to `inputSchema` — the wrapper strips/handles it. Map input key names to the handler's expected keys (e.g. `idempotency_key` → whatever `rankheldCreateAnnotation` reads; confirm against the handler).
+Use the exact input Zod shapes and `requiredScope` mapping from v1 Task 2. For each **destructive** def, ADD `confirmToken: z.string().optional()` to its `inputSchema` — this is REQUIRED and matches the admin convention (`admin/tools/queues.ts`, `schedules.ts`). `wrapTool` re-parses raw input through `def.inputSchema.safeParse`, and `z.object` strips unknown keys, so without this field the confirm token never reaches the wrapper and every destructive call is stuck re-issuing the dry-run envelope (`run()` is never reached). Map input key names to the handler's expected keys (e.g. `analyze_performance` uses a nested `date_range: z.object({ from, to })` because the handler reads `input.date_range.from/to`; confirm each against the handler).
 
 ```ts
 // server/utils/mcp/user/tool-defs.ts
