@@ -27,10 +27,13 @@ export const rankheldAnalyzePerformanceDef: ToolDef<
   annotations: { readOnlyHint: true },
   run: async ({ input, ctx }) => {
     requireUserScope(ctx, "rankheld:analysis:read");
-    return handlers.rankheld_analyze_performance({
+    await ctx.sendProgress?.({ progress: 0, total: 1, message: "Analyzing…" });
+    const result = await handlers.rankheld_analyze_performance({
       input,
       auth: userAuthFromCtx(ctx),
     });
+    await ctx.sendProgress?.({ progress: 1, total: 1, message: "Done" });
+    return result;
   },
 };
 
