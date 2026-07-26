@@ -66,13 +66,9 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
   const mgr = userMcpSessionManager();
   const sessionId = getHeader(event, "mcp-session-id") ?? undefined;
 
-  if (event.method === "DELETE") {
-    if (sessionId) await mgr.close(sessionId);
-    setResponseStatus(event, 204);
-    return;
-  }
-
-  let record: McpSessionRecord | null = null;
+  // Owner guard first, for ANY request naming a session (DELETE included) —
+  // must run before any session action so a mismatched caller can never
+  // close or otherwise act on someone else's session.
   if (sessionId) {
     const existing = await mgr.lookupRecord(sessionId);
     if (
@@ -83,17 +79,34 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
       setResponseStatus(event, 403);
       return;
     }
-  } else {
-    record = {
-      principal: userPrincipalFromAuth(auth),
-      ownerInstanceId: "",
-      createdAt: 0,
-      lastSeenAt: 0,
-    };
   }
 
-  const body =
-    event.method === "POST" ? await readBody(event).catch(() => undefined) : undefined;
+  if (event.method === "DELETE") {
+    if (!sessionId) {
+      setResponseStatus(event, 400);
+      return;
+    }
+    await mgr.close(sessionId);
+    setResponseStatus(event, 204);
+    return;
+  }
+
+  if (event.method === "GET" && !sessionId) {
+    // GET must never provision a new session — only POST may initialize.
+    setResponseStatus(event, 400);
+    return;
+  }
+
+  const record: McpSessionRecord | null = sessionId
+    ? null
+    : {
+        principal: userPrincipalFromAuth(auth),
+        ownerInstanceId: "",
+        createdAt: 0,
+        lastSeenAt: 0,
+      };
+
+  const body = event.method === "POST" ? await readBody(event) : undefined;
   try {
     const { transport } = await mgr.getOrCreateTransport(sessionId, record);
     await transport.handleRequest(event.node.req, event.node.res, body);
