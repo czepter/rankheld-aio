@@ -1,0 +1,81 @@
+# Layering violation baseline (sub-project 0)
+
+Rules are `warn` until sub-project 3 completes, then flip to `error` for the
+paths cleaned by sub-projects 1-3. Workers are out of scope (sub-project 5,
+deferred).
+
+Target: this count only ever goes down.
+
+## Baseline count
+
+`npx eslint server/api server/utils/mcp` reports **99** `no-restricted-imports`
+warnings across **50** files: **45** under `server/api/**` and **5** under
+`server/utils/mcp/**`. Most files import both `#server/db` and
+`#server/db/schema.postgres` (2 warnings each); one file imports only one of
+the two.
+
+## Per-file list (sorted)
+
+- server/api/account/mcp/consents/[id].delete.ts
+- server/api/admin/page-status-checks.post.ts
+- server/api/gsc/connections/[id]/sites.get.ts
+- server/api/gsc/oauth-callback.get.ts
+- server/api/gsc/oauth-start.get.ts
+- server/api/projects/[cuid]/annotations.get.ts
+- server/api/projects/[cuid]/competitors/[id].delete.ts
+- server/api/projects/[cuid]/competitors/index.get.ts
+- server/api/projects/[cuid]/competitors/index.post.ts
+- server/api/projects/[cuid]/competitors/suggestions/[domain]/decline.post.ts
+- server/api/projects/[cuid]/cwv.get.ts
+- server/api/projects/[cuid]/events.get.ts
+- server/api/projects/[cuid]/groups/[groupId].delete.ts
+- server/api/projects/[cuid]/groups/[groupId].get.ts
+- server/api/projects/[cuid]/groups/[groupId].put.ts
+- server/api/projects/[cuid]/groups/index.post.ts
+- server/api/projects/[cuid]/overview.get.ts
+- server/api/projects/[cuid]/page-groups/[groupId].delete.ts
+- server/api/projects/[cuid]/page-groups/[groupId].put.ts
+- server/api/projects/[cuid]/page-groups/index.post.ts
+- server/api/projects/[cuid]/pages.get.ts
+- server/api/projects/[cuid]/pages/[slug].get.ts
+- server/api/projects/[cuid]/pages/options.get.ts
+- server/api/projects/[cuid]/performance/daily-details.get.ts
+- server/api/projects/[cuid]/queries.get.ts
+- server/api/projects/[cuid]/queries/[query].get.ts
+- server/api/projects/[cuid]/rankings.get.ts
+- server/api/projects/[cuid]/serp-trend.get.ts
+- server/api/projects/[cuid]/sitemaps.get.ts
+- server/api/projects/[cuid]/tracked-keyword-groups/[groupId].delete.ts
+- server/api/projects/[cuid]/tracked-keyword-groups/[groupId].get.ts
+- server/api/projects/[cuid]/tracked-keyword-groups/[groupId].patch.ts
+- server/api/projects/[cuid]/tracked-keyword-groups/index.get.ts
+- server/api/projects/[cuid]/tracked-keyword-groups/index.post.ts
+- server/api/projects/[cuid]/tracked-keywords/[id].get.ts
+- server/api/projects/[cuid]/tracked-keywords/[id].patch.ts
+- server/api/projects/[cuid]/tracked-keywords/[id]/history.get.ts
+- server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get.ts
+- server/api/projects/[cuid]/tracked-keywords/bulk-frequency.post.ts
+- server/api/projects/[cuid]/tracked-keywords/index.get.ts
+- server/api/projects/[cuid]/tracked-keywords/index.post.ts
+- server/api/projects/count.get.ts
+- server/api/projects/index.get.ts
+- server/api/projects/index.post.ts
+- server/api/resend-verification.post.ts
+- server/utils/mcp/admin/audit.ts
+- server/utils/mcp/admin/tools/task-events.ts
+- server/utils/mcp/audit.ts
+- server/utils/mcp/oauth-store.ts
+- server/utils/mcp/tools/handlers.ts
+
+## Known pre-existing, unrelated lint failures
+
+`npx eslint server/api server/utils/mcp` currently exits **1**, not 0. This is
+caused entirely by 18 pre-existing `import/first` errors in five
+`__tests__/*.test.ts` files under `server/utils/mcp/**` (a `vi.mock(...)` call
+placed before a later `import`, a common Vitest hoisting pattern that this
+project's existing lint config flags). These errors are unrelated to the two
+new layering rules added in this task — they were confirmed present on the
+pre-task commit (`dcf8143`) via `git stash`, and this task's rules add zero
+errors (only the 99 warnings above). Fixing them is out of scope here (this
+task adds lint config and this document only); flagging so a future cleanup
+task picks it up.
