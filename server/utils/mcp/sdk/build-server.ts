@@ -11,6 +11,9 @@ import {
 
 type BuildArgs = {
   instructions: string;
+  // Overrides the MCP `serverInfo` reported to clients. Defaults to the
+  // admin server's identity below so existing admin behavior is unchanged.
+  serverInfo?: { name: string; version: string };
   // Heterogeneous tool defs (`ToolDef<I>` for varying `I`) are collected into
   // one array; there is no sound covariant supertype for `I` here, so `any`
   // is the least-bad option (see Task 12 review discussion of drizzle-style
@@ -59,7 +62,7 @@ export function buildMcpServer(args: BuildArgs): McpServer {
   const server =
     args._serverFactory?.() ??
     new McpServer(
-      { name: "rankheld-admin-mcp", version: "1.0.0" },
+      args.serverInfo ?? { name: "rankheld-admin-mcp", version: "1.0.0" },
       { instructions: args.instructions },
     );
 
