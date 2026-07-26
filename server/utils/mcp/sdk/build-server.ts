@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type {
+  CallToolResult,
+  ServerNotification,
+  ServerRequest,
+} from "@modelcontextprotocol/sdk/types.js";
+import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { AdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
 import {
   wrapTool,
@@ -11,6 +16,9 @@ import {
 
 type BuildArgs = {
   instructions: string;
+  // Overrides the MCP `serverInfo` reported to clients. Defaults to the
+  // admin server's identity below so existing admin behavior is unchanged.
+  serverInfo?: { name: string; version: string };
   // Heterogeneous tool defs (`ToolDef<I>` for varying `I`) are collected into
   // one array; there is no sound covariant supertype for `I` here, so `any`
   // is the least-bad option (see Task 12 review discussion of drizzle-style
@@ -59,7 +67,7 @@ export function buildMcpServer(args: BuildArgs): McpServer {
   const server =
     args._serverFactory?.() ??
     new McpServer(
-      { name: "rankheld-admin-mcp", version: "1.0.0" },
+      args.serverInfo ?? { name: "rankheld-admin-mcp", version: "1.0.0" },
       { instructions: args.instructions },
     );
 
@@ -75,11 +83,31 @@ export function buildMcpServer(args: BuildArgs): McpServer {
           : def.outputSchema,
         annotations: def.annotations,
       },
-      async (rawInput: unknown, extra: { requestId: string | number }) => {
+      async (
+        rawInput: unknown,
+        extra: RequestHandlerExtra<ServerRequest, ServerNotification>,
+      ) => {
         const ctx = args.makeCtx({
           requestId: String(extra?.requestId ?? "unknown"),
           sessionId: args.sessionId,
         });
+        // Populate an optional progress channel from the SDK's `extra` when
+        // the request carried a `progressToken`. Only tools that opt in
+        // (e.g. `rankheld_analyze_performance`) call `ctx.sendProgress`;
+        // admin tools never reference it, so this is a no-op for them.
+        const progressToken = extra?._meta?.progressToken;
+        if (
+          progressToken != null &&
+          typeof extra.sendNotification === "function"
+        ) {
+          const sendNotification = extra.sendNotification;
+          ctx.sendProgress = async (p) => {
+            await sendNotification({
+              method: "notifications/progress",
+              params: { progressToken, ...p },
+            }).catch(() => {});
+          };
+        }
         // wrapTool's ToolCallResult (Task 4) types structuredContent as `unknown`,
         // while the SDK's CallToolResult requires an object shape. Every def's
         // `run()` resolves to a JSON object, so this narrowing cast is safe.
