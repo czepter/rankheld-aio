@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -10,9 +10,9 @@ import {
   makeProject,
   makeUser,
 } from "#server/test/factories";
-import { withCleanDb } from "#server/test/harness";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
 
-describe("factories", () => {
+describeIntegration("factories", () => {
   it("creates a project owned by a user", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
