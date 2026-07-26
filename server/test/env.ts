@@ -9,6 +9,36 @@
  * A missing URL is tolerated locally (suites skip loudly) but fatal in CI,
  * where a silent skip would let a refactor land green while verifying nothing.
  */
+/**
+ * Validates that `testUrl` names a database ending in `_test`. Parses
+ * properly rather than splitting on "/": a naive split-then-strip takes the
+ * last "/"-delimited segment before removing the query string, so a query
+ * value containing a slash (e.g. "?options=/x_test") can smuggle a fake
+ * "_test" tail past the guard while the real path names another project's
+ * database. URL parsing keeps path and query separate, and a trailing slash
+ * in the path is stripped so it doesn't falsely reject a valid database name.
+ *
+ * Throws (fail-closed) on an unparseable URL or a name not ending in _test.
+ * Shared by resolveTestDatabaseUrl and resolveTestDatabaseUrlIdempotent so
+ * the name check can never be skipped on either path.
+ */
+function assertTestDatabaseName(testUrl: string): void {
+  let databaseName = "";
+  try {
+    databaseName = new URL(testUrl).pathname.replace(/^\/+|\/+$/g, "");
+  } catch {
+    // Unparseable URL: fail closed. Leaving databaseName as "" below causes
+    // the _test-suffix check to reject it, same as any other invalid name.
+    databaseName = "";
+  }
+  if (!databaseName.endsWith("_test")) {
+    throw new Error(
+      `TEST_DATABASE_URL must name a database ending in _test (got "${databaseName}"). ` +
+        "The Postgres instance is shared with other projects and the harness truncates tables.",
+    );
+  }
+}
+
 export function resolveTestDatabaseUrl(
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
@@ -30,27 +60,7 @@ export function resolveTestDatabaseUrl(
     );
   }
 
-  let databaseName = "";
-  try {
-    // Parse properly rather than splitting on "/": a naive split-then-strip
-    // takes the last "/"-delimited segment before removing the query string,
-    // so a query value containing a slash (e.g. "?options=/x_test") can smuggle
-    // a fake "_test" tail past the guard while the real path names another
-    // project's database. URL parsing keeps path and query separate, and a
-    // trailing slash in the path is stripped so it doesn't falsely reject a
-    // valid database name.
-    databaseName = new URL(testUrl).pathname.replace(/^\/+|\/+$/g, "");
-  } catch {
-    // Unparseable URL: fail closed. Leaving databaseName as "" below causes
-    // the _test-suffix check to reject it, same as any other invalid name.
-    databaseName = "";
-  }
-  if (!databaseName.endsWith("_test")) {
-    throw new Error(
-      `TEST_DATABASE_URL must name a database ending in _test (got "${databaseName}"). ` +
-        "The Postgres instance is shared with other projects and the harness truncates tables.",
-    );
-  }
+  assertTestDatabaseName(testUrl);
 
   return testUrl;
 }
@@ -78,6 +88,11 @@ export function resolveTestDatabaseUrlIdempotent(
   const devUrl = env.DATABASE_URL?.trim();
 
   if (testUrl && devUrl === testUrl) {
+    // The DATABASE_URL-equality guard is intentionally skipped here (that's
+    // the whole point of this function) but every other check still
+    // applies: fail closed on an unparseable URL and require the _test
+    // suffix, same as resolveTestDatabaseUrl.
+    assertTestDatabaseName(testUrl);
     return testUrl;
   }
 
