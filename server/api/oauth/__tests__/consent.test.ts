@@ -112,13 +112,21 @@ describe("POST /api/oauth/consent (approve/deny wiring)", () => {
     revokedAt: null,
   };
 
-  function stubEventGlobals(body: Record<string, unknown>) {
+  function stubEventGlobals(
+    body: Record<string, unknown>,
+    extraHeaders: Record<string, string> = {},
+  ) {
     const sendRedirectMock = vi.fn();
     vi.stubGlobal(
       "getHeader",
-      vi.fn((_event: unknown, key: string) =>
-        key === "origin" ? expectedOrigin : undefined,
-      ),
+      vi.fn((_event: unknown, key: string) => {
+        if (key === "origin") return expectedOrigin;
+        const lowerKey = key.toLowerCase();
+        for (const [headerName, value] of Object.entries(extraHeaders)) {
+          if (headerName.toLowerCase() === lowerKey) return value;
+        }
+        return undefined;
+      }),
     );
     vi.stubGlobal("readBody", vi.fn().mockResolvedValue(body));
     vi.stubGlobal("setResponseStatus", vi.fn());
@@ -219,5 +227,97 @@ describe("POST /api/oauth/consent (approve/deny wiring)", () => {
     expect(createConsentMock).not.toHaveBeenCalled();
     const redirectUrl = sendRedirectMock.mock.calls[0]?.[1] as string;
     expect(redirectUrl).toContain("error=access_denied");
+  });
+
+  it("legacy form post (no fetch header) still 302s via sendRedirect on approve", async () => {
+    const sendRedirectMock = stubEventGlobals({
+      response_type: "code",
+      client_id: client.clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: "abc",
+      code_challenge_method: "S256",
+      scope: "rankheld:project:read",
+      state: "xyz",
+      decision: "approve",
+    });
+
+    const result = await handler(fakeEvent);
+
+    expect(sendRedirectMock).toHaveBeenCalledTimes(1);
+    expect(result).toBe(undefined);
+  });
+
+  it("approve + X-Requested-With: fetch returns { redirect } JSON (200), not a 302", async () => {
+    const sendRedirectMock = stubEventGlobals(
+      {
+        response_type: "code",
+        client_id: client.clientId,
+        redirect_uri: "https://client.example/callback",
+        code_challenge: "abc",
+        code_challenge_method: "S256",
+        scope: "rankheld:project:read",
+        state: "xyz",
+        decision: "approve",
+      },
+      { "x-requested-with": "fetch" },
+    );
+
+    const result = (await handler(fakeEvent)) as { redirect: string };
+
+    expect(createConsentMock).toHaveBeenCalledTimes(1);
+    expect(createAuthorizationCodeMock).toHaveBeenCalledTimes(1);
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ redirect: expect.any(String) });
+    expect(result.redirect).toContain("code=");
+    expect(result.redirect).toContain("state=xyz");
+    expect(result.redirect).not.toContain("error=");
+  });
+
+  it("deny + X-Requested-With: fetch returns { redirect } JSON (200) with error=access_denied, not a 302", async () => {
+    const sendRedirectMock = stubEventGlobals(
+      {
+        response_type: "code",
+        client_id: client.clientId,
+        redirect_uri: "https://client.example/callback",
+        code_challenge: "abc",
+        code_challenge_method: "S256",
+        scope: "rankheld:project:read",
+        state: "xyz",
+        decision: "deny",
+      },
+      { "x-requested-with": "fetch" },
+    );
+
+    const result = (await handler(fakeEvent)) as { redirect: string };
+
+    expect(createConsentMock).not.toHaveBeenCalled();
+    expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ redirect: expect.any(String) });
+    expect(result.redirect).toContain("error=access_denied");
+    expect(result.redirect).toContain("state=xyz");
+    expect(result.redirect).not.toContain("code=");
+  });
+
+  it("approve + Accept: application/json (no X-Requested-With) also returns { redirect } JSON, not a 302", async () => {
+    const sendRedirectMock = stubEventGlobals(
+      {
+        response_type: "code",
+        client_id: client.clientId,
+        redirect_uri: "https://client.example/callback",
+        code_challenge: "abc",
+        code_challenge_method: "S256",
+        scope: "rankheld:project:read",
+        state: "xyz",
+        decision: "approve",
+      },
+      { accept: "application/json, text/plain, */*" },
+    );
+
+    const result = (await handler(fakeEvent)) as { redirect: string };
+
+    expect(sendRedirectMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ redirect: expect.any(String) });
+    expect(result.redirect).toContain("code=");
   });
 });
