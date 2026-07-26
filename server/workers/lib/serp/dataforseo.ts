@@ -10,6 +10,11 @@ import type {
   VolumeFetchInput,
   VolumeResult,
 } from "./provider";
+import {
+  isSerpKeywordDevice,
+  normalizeSerpKeyword,
+  type SerpKeywordUnit,
+} from "~~/shared/utils/serp-keyword-normalize";
 
 /**
  * DataForSEO backend — the only vendor-specific file (see the DataForSEO spec).
@@ -76,6 +81,45 @@ function resultRows(task: Record<string, unknown> | null): unknown[] {
 }
 
 /**
+ * The technical unit echoed in the task's `data` block — DataForSEO returns the
+ * request params we posted (keyword, location, language, device). Normalized so
+ * it matches the unique `serp_keywords` index even for a legacy task that stored
+ * a raw keyword. Null unless keyword + location + language are all present.
+ */
+function taskUnitKey(
+  task: Record<string, unknown> | null,
+): SerpKeywordUnit | null {
+  const data = isRecord(task?.data) ? task.data : null;
+  if (!data) return null;
+  const keyword = asString(data.keyword);
+  const locationCode = asNumberOrNull(data.location_code);
+  const languageCode = asString(data.language_code);
+  if (!keyword || locationCode === null || !languageCode) return null;
+  return {
+    normalizedKeyword: normalizeSerpKeyword(keyword),
+    locationCode,
+    languageCode,
+    device: isSerpKeywordDevice(data.device) ? data.device : "desktop",
+  };
+}
+
+/**
+ * The crawl day (YYYY-MM-DD) from the first result row's `datetime`
+ * ("2026-07-23 12:34:56 +00:00"). Null when no row carries a parseable date —
+ * so a late/recovered task lands on the day it was actually measured, not the
+ * day it was imported.
+ */
+function taskMeasuredDate(task: Record<string, unknown> | null): string | null {
+  for (const row of resultRows(task)) {
+    if (!isRecord(row)) continue;
+    const datetime = asString(row.datetime);
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(datetime);
+    if (match) return match[1]!;
+  }
+  return null;
+}
+
+/**
  * Parse a SERP postback into normalized organic rankings + present features.
  * Pure — unit-tested against fixtures.
  */
@@ -118,6 +162,8 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     resultCount: items.length,
     providerTaskId,
     cost: asNumberOrNull(task?.cost) ?? 0,
+    unitKey: taskUnitKey(task),
+    measuredDate: taskMeasuredDate(task),
   };
 }
 
