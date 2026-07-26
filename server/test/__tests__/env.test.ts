@@ -72,4 +72,33 @@ describe("resolveTestDatabaseUrl", () => {
       }),
     ).toBe(shared);
   });
+
+  it("rejects a query string containing a slash that fakes a _test tail", () => {
+    expect(() =>
+      resolveTestDatabaseUrl({
+        TEST_DATABASE_URL:
+          "postgres://adonisjs:x@localhost:5432/rankheld_d4s?options=/x_test",
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toThrow(/must name a database ending in _test/);
+  });
+
+  it("accepts a trailing-slash URL naming a valid _test database", () => {
+    const shared = "postgres://user:pw@localhost:5432/rankheld_aio_test/";
+    expect(
+      resolveTestDatabaseUrl({
+        TEST_DATABASE_URL: shared,
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toBe(shared);
+  });
+
+  it("rejects a malformed URL (fails closed)", () => {
+    expect(() =>
+      resolveTestDatabaseUrl({
+        TEST_DATABASE_URL: "not a url at all",
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toThrow(/must name a database ending in _test/);
+  });
 });
