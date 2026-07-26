@@ -9,12 +9,34 @@ describe("oauth-consent page", () => {
     expect(page).toContain('middleware: "auth"');
   });
 
-  it("submits a plain form POST to /api/oauth/consent, not fetch", () => {
+  it("submits consent via $fetch, not a plain form POST", () => {
     const page = read("app/pages/oauth-consent.vue");
-    expect(page).toContain('action="/api/oauth/consent"');
-    expect(page).toContain('method="post"');
-    expect(page).not.toContain("$fetch(\"/api/oauth/consent\"");
-    expect(page).not.toContain("$fetch('/api/oauth/consent'");
+    expect(page).not.toContain("<form");
+    expect(page).not.toContain('action="/api/oauth/consent"');
+    expect(page).toContain('$fetch<{ redirect: string }>("/api/oauth/consent"');
+    expect(page).toContain('method: "POST"');
+  });
+
+  it("sends X-Requested-With: fetch so the server returns a redirect target instead of a 302", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).toContain('"X-Requested-With": "fetch"');
+  });
+
+  it("navigates to the server-returned redirect via window.location.assign", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).toContain("window.location.assign(res.redirect)");
+  });
+
+  it("the Allow button calls submitConsent('approve') and Deny calls submitConsent('deny')", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).toContain("@click=\"submitConsent('approve')\"");
+    expect(page).toContain("@click=\"submitConsent('deny')\"");
+  });
+
+  it("builds the fetch body from decision plus every hidden field", () => {
+    const page = read("app/pages/oauth-consent.vue");
+    expect(page).toContain("const body: Record<string, string> = { decision }");
+    expect(page).toContain("for (const field of HIDDEN_FIELDS) body[field] = queryString(field)");
   });
 
   it("carries every original authorize param as a hidden field", () => {
@@ -34,11 +56,10 @@ describe("oauth-consent page", () => {
     }
   });
 
-  it("has separate approve and deny submit buttons sharing the decision field", () => {
+  it("has separate approve and deny buttons sharing the decision function", () => {
     const page = read("app/pages/oauth-consent.vue");
-    expect(page).toContain('name="decision"');
-    expect(page).toContain('value="approve"');
-    expect(page).toContain('value="deny"');
+    expect(page).toContain("submitConsent('approve')");
+    expect(page).toContain("submitConsent('deny')");
   });
 
   it("shows a verified badge or an explicit unverified warning, never trusting client_name alone for trust styling", () => {

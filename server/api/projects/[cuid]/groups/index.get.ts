@@ -44,28 +44,40 @@ export default defineEventHandler(
 
     const previous = previousWindow(filters.startDate, filters.endDate);
 
-    const [metricsByQuery, pagePairs, previousActiveQueries] = await Promise.all(
-      [
-        fetchKeywordGroupQueryMetrics({
-          propertyIds,
-          filters,
-          queries: unionQueries,
-        }),
-        fetchKeywordGroupQueryPagePairs({
-          propertyIds,
-          queries: unionQueries,
-          startDate: filters.startDate,
-          endDate: filters.endDate,
-        }),
-        fetchActiveQueries({
-          propertyIds,
-          country: filters.country,
-          queries: unionQueries,
+    const [
+      metricsByQuery,
+      previousMetricsByQuery,
+      pagePairs,
+      previousActiveQueries,
+    ] = await Promise.all([
+      fetchKeywordGroupQueryMetrics({
+        propertyIds,
+        filters,
+        queries: unionQueries,
+      }),
+      fetchKeywordGroupQueryMetrics({
+        propertyIds,
+        filters: {
+          ...filters,
           startDate: previous.startDate,
           endDate: previous.endDate,
-        }),
-      ],
-    );
+        },
+        queries: unionQueries,
+      }),
+      fetchKeywordGroupQueryPagePairs({
+        propertyIds,
+        queries: unionQueries,
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+      }),
+      fetchActiveQueries({
+        propertyIds,
+        country: filters.country,
+        queries: unionQueries,
+        startDate: previous.startDate,
+        endDate: previous.endDate,
+      }),
+    ]);
 
     // query -> distinct pages it ranked on this window.
     const pagesByQuery = new Map<string, Set<string>>();
@@ -94,17 +106,26 @@ export default defineEventHandler(
         const pages = new Set<string>();
         let activeNow = 0;
         let activePrevious = 0;
+        let previousClicks = 0;
+        let previousImpressions = 0;
         for (const candidate of matched) {
           const queryPages = pagesByQuery.get(candidate.query);
           if (queryPages) for (const url of queryPages) pages.add(url);
           if (currentActiveQueries.has(candidate.query)) activeNow += 1;
           if (previousActiveQueries.has(candidate.query)) activePrevious += 1;
+          const previousMetrics = previousMetricsByQuery.get(candidate.query);
+          if (previousMetrics) {
+            previousClicks += Number(previousMetrics.clicks ?? 0);
+            previousImpressions += Number(previousMetrics.impressions ?? 0);
+          }
         }
 
         return {
           ...summary,
           pageCount: pages.size,
           activeKeywordDelta: activeNow - activePrevious,
+          deltaClicks: summary.clicks - previousClicks,
+          deltaImpressions: summary.impressions - previousImpressions,
         };
       })
       .sort((a, b) => b.clicks - a.clicks || a.name.localeCompare(b.name));

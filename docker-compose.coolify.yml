@@ -107,6 +107,7 @@ services:
       - APP_KEY=${SERVICE_BASE64_APPKEY}
       - DATABASE_URL=postgres://app:${SERVICE_PASSWORD_DB}@timescaledb:5432/app
       - REDIS_URL=redis://redis:6379
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:?BETTER_AUTH_URL is required (set to public canonical URL, e.g. https://aio.rankheld.de — no port)}
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
       - BROWSERLESS_API_KEY=rankheld-browserless-api-key
