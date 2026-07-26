@@ -6,6 +6,7 @@ import {
   formatInt,
   formatOptionalPosition,
   formatPct,
+  formatTrendChange,
 } from "~/utils/prototype-format";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import type {
@@ -141,7 +142,13 @@ const groupRows = computed(() =>
       ? `≥ ${formatInt(group.matchedQueryCount)}`
       : formatInt(group.matchedQueryCount),
     clicks: formatInt(group.clicks),
+    clicksDelta: group.deltaClicks
+      ? formatTrendChange(group.deltaClicks)
+      : "",
     impressions: formatInt(group.impressions),
+    impressionsDelta: group.deltaImpressions
+      ? formatTrendChange(group.deltaImpressions)
+      : "",
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
     trend: formatTrend(group.change),
@@ -322,7 +329,30 @@ function resolveGroupErrorMessage(error: unknown): string {
           :rows="groupRows"
           :row-to="rowDestination"
           empty-text="Noch keine Gruppen. Erstelle eine Gruppe, um verwandte Suchanfragen (z. B. „hochzeitsfotograf“) zu bündeln."
-        />
+        >
+          <template #cell-clicks="{ row }">
+            <div class="flex flex-col items-end leading-tight">
+              <span>{{ row.clicks }}</span>
+              <span
+                v-if="row.clicksDelta"
+                class="text-[11px] text-muted-foreground"
+              >
+                {{ row.clicksDelta }}
+              </span>
+            </div>
+          </template>
+          <template #cell-impressions="{ row }">
+            <div class="flex flex-col items-end leading-tight">
+              <span>{{ row.impressions }}</span>
+              <span
+                v-if="row.impressionsDelta"
+                class="text-[11px] text-muted-foreground"
+              >
+                {{ row.impressionsDelta }}
+              </span>
+            </div>
+          </template>
+        </AppPrototypeDataTable>
       </div>
     </section>
   </div>

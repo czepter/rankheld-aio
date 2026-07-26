@@ -28,6 +28,14 @@ export type ToolRunContext = {
   requestId: string;
   secret: string;
   nowMs: () => number;
+  // Optional progress channel, populated by `build-server.ts` only when the
+  // SDK request carried a `progressToken`. Absent (undefined) otherwise, so
+  // admin tools — which never call it — are completely unaffected.
+  sendProgress?: (p: {
+    progress: number;
+    total: number;
+    message: string;
+  }) => Promise<void>;
 };
 
 export type ToolDef<I = unknown> = {

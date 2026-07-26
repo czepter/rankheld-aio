@@ -1,0 +1,130 @@
+import { z } from "zod";
+import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
+import { requireUserScope, userAuthFromCtx } from "../scope-guard";
+
+const handlers = createRankheldMcpToolHandlers();
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
+
+const annotationTimelineInput = z.object({
+  project_cuid: z.string().min(1),
+  limit: z.number().int().min(1).max(100).optional(),
+  cursor: z.string().optional(),
+  kind: z.string().optional(),
+});
+
+export const rankheldGetAnnotationTimelineDef: ToolDef<
+  z.infer<typeof annotationTimelineInput>
+> = {
+  name: "rankheld_get_annotation_timeline",
+  description: "Read existing performance annotations for a project.",
+  inputSchema: annotationTimelineInput,
+  outputSchema: z.looseObject({}),
+  destructive: false,
+  annotations: { readOnlyHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:analysis:read");
+    return handlers.rankheld_get_annotation_timeline({
+      input,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};
+
+const measureBoardInput = z.object({
+  project_cuid: z.string().min(1),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+export const rankheldGetMeasureBoardDef: ToolDef<
+  z.infer<typeof measureBoardInput>
+> = {
+  name: "rankheld_get_measure_board",
+  description: "Read measure annotations grouped by status and priority.",
+  inputSchema: measureBoardInput,
+  outputSchema: z.looseObject({}),
+  destructive: false,
+  annotations: { readOnlyHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:analysis:read");
+    return handlers.rankheld_get_measure_board({
+      input,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};
+
+const createAnnotationInput = z.object({
+  project_cuid: z.string().min(1),
+  date: isoDate,
+  note: z.string().min(1),
+  kind: z.enum(["note", "measure", "incident", "experiment"]).optional(),
+  status: z
+    .enum(["suggested", "planned", "in_progress", "done", "dismissed"])
+    .optional(),
+  priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+  evidence: z.unknown().optional(),
+  keywords: z.array(z.string()).optional(),
+  pages: z.array(z.string()).optional(),
+  idempotency_key: z.string().optional(),
+  // `wrapTool` (server/utils/mcp/sdk/tool-wrapper.ts) re-parses raw input
+  // through this schema before checking for a confirmToken; z.object strips
+  // unknown keys, so confirmToken must be declared here or the destructive
+  // dry-run/confirm flow never sees it (matches admin/tools/queues.ts).
+  confirmToken: z.string().optional(),
+});
+
+export const rankheldCreateAnnotationDef: ToolDef<
+  z.infer<typeof createAnnotationInput>
+> = {
+  name: "rankheld_create_annotation",
+  description: "Create a performance annotation or measure.",
+  inputSchema: createAnnotationInput,
+  outputSchema: z.looseObject({}),
+  destructive: true,
+  annotations: { destructiveHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:annotation:write");
+    const { confirmToken: _confirmToken, ...handlerInput } = input;
+    return handlers.rankheld_create_annotation({
+      input: handlerInput,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};
+
+const updateAnnotationInput = z.object({
+  annotation_cuid: z.string().min(1),
+  project_cuid: z.string().min(1).optional(),
+  date: isoDate.optional(),
+  note: z.string().optional(),
+  kind: z.enum(["note", "measure", "incident", "experiment"]).optional(),
+  status: z
+    .enum(["suggested", "planned", "in_progress", "done", "dismissed"])
+    .optional(),
+  priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+  evidence: z.unknown().optional(),
+  keywords: z.array(z.string()).optional(),
+  pages: z.array(z.string()).optional(),
+  confirmToken: z.string().optional(),
+});
+
+export const rankheldUpdateAnnotationDef: ToolDef<
+  z.infer<typeof updateAnnotationInput>
+> = {
+  name: "rankheld_update_annotation",
+  description: "Update a performance annotation or measure.",
+  inputSchema: updateAnnotationInput,
+  outputSchema: z.looseObject({}),
+  destructive: true,
+  annotations: { destructiveHint: true, idempotentHint: true },
+  run: async ({ input, ctx }) => {
+    requireUserScope(ctx, "rankheld:annotation:write");
+    const { confirmToken: _confirmToken, ...handlerInput } = input;
+    return handlers.rankheld_update_annotation({
+      input: handlerInput,
+      auth: userAuthFromCtx(ctx),
+    });
+  },
+};

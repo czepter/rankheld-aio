@@ -59,6 +59,17 @@ const HIDDEN_FIELDS = [
   "resource",
   "prompt",
 ] as const;
+
+async function submitConsent(decision: "approve" | "deny") {
+  const body: Record<string, string> = { decision };
+  for (const field of HIDDEN_FIELDS) body[field] = queryString(field);
+  const res = await $fetch<{ redirect: string }>("/api/oauth/consent", {
+    method: "POST",
+    body,
+    headers: { "X-Requested-With": "fetch" },
+  });
+  window.location.assign(res.redirect);
+}
 </script>
 
 <template>
@@ -94,25 +105,12 @@ const HIDDEN_FIELDS = [
         </div>
       </CardContent>
       <CardFooter>
-        <form
-          method="post"
-          action="/api/oauth/consent"
-          class="flex w-full justify-end gap-2"
-        >
-          <input
-            v-for="field in HIDDEN_FIELDS"
-            :key="field"
-            type="hidden"
-            :name="field"
-            :value="queryString(field)"
-          />
-          <Button type="submit" name="decision" value="deny" variant="outline">
+        <div class="flex w-full justify-end gap-2">
+          <Button variant="outline" @click="submitConsent('deny')">
             Deny
           </Button>
-          <Button type="submit" name="decision" value="approve">
-            Allow
-          </Button>
-        </form>
+          <Button @click="submitConsent('approve')"> Allow </Button>
+        </div>
       </CardFooter>
     </Card>
   </div>
