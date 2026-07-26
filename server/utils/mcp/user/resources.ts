@@ -10,6 +10,8 @@ import type { OAuthUserPrincipal } from "#server/utils/mcp/sdk/principal";
 
 type Handlers = ReturnType<typeof createRankheldMcpToolHandlers>;
 
+const PROJECT_READ_SCOPE: McpScope = "rankheld:project:read";
+
 // There is no `ctx` (and thus no `ToolRunContext`) outside of a tool call, so
 // resources/completions build an `McpRequestAuth` directly from the session's
 // `OAuthUserPrincipal` — mirrors `userAuthFromCtx` in scope-guard.ts.
@@ -23,6 +25,16 @@ function authFromPrincipal(principal: OAuthUserPrincipal): McpRequestAuth {
   };
 }
 
+function hasProjectReadScope(principal: OAuthUserPrincipal): boolean {
+  return principal.scopes.includes(PROJECT_READ_SCOPE);
+}
+
+// Resources/completions run outside `wrapTool` (no `ctx`, so no
+// `requireUserScope` call site), so the scope check that every equivalent
+// tool performs (`requireUserScope(ctx, "rankheld:project:read")`) has to be
+// re-applied here explicitly — otherwise a token scoped to e.g.
+// `rankheld:annotation:write` only could still enumerate/read projects via
+// resources/completions, bypassing the scope model entirely.
 export function buildProjectCuidCompletion(
   principal: OAuthUserPrincipal,
   deps: { handlers?: Handlers } = {},
@@ -30,6 +42,7 @@ export function buildProjectCuidCompletion(
   const handlers = deps.handlers ?? createRankheldMcpToolHandlers();
   const auth = authFromPrincipal(principal);
   return async (value: string) => {
+    if (!hasProjectReadScope(principal)) return { values: [] };
     const { projects } = await handlers.rankheld_list_projects({
       input: { limit: 100 },
       auth,
@@ -70,6 +83,9 @@ export function registerRankheldResources(
       mimeType: "application/json",
     },
     async (uri: URL, variables: Record<string, string | string[]>) => {
+      if (!hasProjectReadScope(principal)) {
+        throw new Error(`Missing required scope: ${PROJECT_READ_SCOPE}`);
+      }
       const projectCuid = String(variables.project_cuid);
       const payload = await handlers.rankheld_get_project_context({
         input: { project_cuid: projectCuid },
