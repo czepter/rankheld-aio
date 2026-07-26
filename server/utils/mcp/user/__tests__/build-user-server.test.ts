@@ -22,4 +22,18 @@ describe("buildUserMcpServer", () => {
     expect(names).toContain("rankheld_list_projects");
     expect(names).toHaveLength(10);
   });
+
+  it("throws when the session record carries an admin principal", () => {
+    expect(() =>
+      buildUserMcpServer(
+        {
+          principal: { kind: "admin", subject: "admin" },
+          ownerInstanceId: "A",
+          createdAt: 0,
+          lastSeenAt: 0,
+        },
+        "s1",
+      ),
+    ).toThrow();
+  });
 });
