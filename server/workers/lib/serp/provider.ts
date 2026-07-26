@@ -2,7 +2,10 @@ import type {
   SerpFeatureFlag,
   SerpResultItem,
 } from "~~/shared/types/serp-rankings";
-import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
+import type {
+  SerpKeywordDevice,
+  SerpKeywordUnit,
+} from "~~/shared/utils/serp-keyword-normalize";
 
 /**
  * Provider-agnostic SERP + search-volume interfaces (see docs/superpowers/specs/
@@ -33,6 +36,20 @@ export type SerpResult = {
   providerTaskId: string | null;
   /** actual DataForSEO charge for this task, in USD; 0 if the field is absent. */
   cost: number;
+  /**
+   * Technical unit echoed back in the task's `data` block (keyword × location ×
+   * language × device). The tag-independent fallback for attributing a task
+   * whose reconciliation tag is missing or malformed — matches the unique
+   * `serp_keywords` index. Null when `data` lacks keyword/location/language.
+   */
+  unitKey: SerpKeywordUnit | null;
+  /**
+   * The day the SERP was actually crawled (YYYY-MM-DD), read from the result
+   * row's `datetime`. Used as the `serp_rankings.date` so a recovered/late task
+   * lands on its real day instead of the import day. Null when the payload
+   * carries no parseable datetime — callers fall back to today.
+   */
+  measuredDate: string | null;
 };
 
 export type VolumeFetchInput = {
