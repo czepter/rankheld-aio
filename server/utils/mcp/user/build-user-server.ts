@@ -6,6 +6,8 @@ import { RANKHELD_MCP_INSTRUCTIONS } from "#server/utils/mcp/server";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
 import { RANKHELD_USER_TOOL_DEFS } from "./tool-defs";
 import { createUserMcpAuditRepository } from "./audit";
+import { registerRankheldPrompts } from "./prompts";
+import { registerRankheldResources } from "./resources";
 
 export function buildUserMcpServer(record: McpSessionRecord, sessionId: string): McpServer {
   if (record.principal.kind !== "user") {
@@ -28,6 +30,7 @@ export function buildUserMcpServer(record: McpSessionRecord, sessionId: string):
       nowMs: () => Date.now(),
     }),
   });
-  // Prompts, resources and completions are attached in Task 5.
+  registerRankheldPrompts(server);
+  registerRankheldResources(server, principal);
   return server;
 }
