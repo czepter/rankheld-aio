@@ -5,14 +5,30 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 describe("project list freshness source", () => {
   it("falls back to completed sync jobs and fetched GSC data, not generic sync activity", () => {
-    const projectsApi = read("server/api/projects/index.get.ts");
+    const syncStatus = read("server/utils/project-sync-status.ts");
 
-    expect(projectsApi).toContain("syncJobs");
-    expect(projectsApi).toContain("latestSyncJobRows");
-    expect(projectsApi).not.toContain("syncEvents");
-    expect(projectsApi).not.toContain("latestSyncEventRows");
-    expect(projectsApi).toContain("lastFetchedAt");
-    expect(projectsApi).toContain("lastSyncAtByProject");
+    expect(syncStatus).toContain("syncJobs");
+    expect(syncStatus).toContain("latestSyncJobRows");
+    expect(syncStatus).not.toContain("syncEvents");
+    expect(syncStatus).not.toContain("latestSyncEventRows");
+    expect(syncStatus).toContain("lastFetchedAt");
+    expect(syncStatus).toContain("latestSyncAtByProject");
+  });
+
+  it("derives project list and MCP freshness from the same service", () => {
+    const projectsApi = read("server/api/projects/index.get.ts");
+    const mcpHandlers = read("server/utils/mcp/tools/handlers.ts");
+
+    expect(projectsApi).toContain("getProjectSyncStatuses");
+    expect(mcpHandlers).toContain("getProjectSyncStatuses");
+    expect(mcpHandlers).toContain("getProjectSyncStatus");
+  });
+
+  it("bounds the gsc_daily freshness scan to avoid unbounded chunk scans", () => {
+    const syncStatus = read("server/utils/project-sync-status.ts");
+
+    expect(syncStatus).toContain("subtractDaysIso");
+    expect(syncStatus).toContain("gte(gscDaily.date, cutoff)");
   });
 
   it("persists successful incremental sync timestamps on the project property", () => {
