@@ -1,0 +1,40 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization > matches the committed response contract for range=7d 1`] = `
+{
+  "history": [
+    {
+      "date": "2026-07-08",
+      "exactRank": 7,
+      "gscClicks": null,
+    },
+  ],
+}
+`;
+
+exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization > matches the committed response contract for the default 90-day range 1`] = `
+{
+  "history": [
+    {
+      "date": "2026-04-16",
+      "exactRank": 6,
+      "gscClicks": 3,
+    },
+    {
+      "date": "2026-06-01",
+      "exactRank": null,
+      "gscClicks": null,
+    },
+    {
+      "date": "2026-07-01",
+      "exactRank": 4,
+      "gscClicks": null,
+    },
+    {
+      "date": "2026-07-15",
+      "exactRank": 2,
+      "gscClicks": 5,
+    },
+  ],
+}
+`;
