@@ -3,8 +3,8 @@
 // of this endpoint's queries onto the service layer must reproduce these
 // snapshots byte-for-byte.
 //
-// This endpoint also calls into #server/utils/project-keyword-target-pages,
-// which belongs to a different sub-project — this test seeds enough
+// This endpoint also calls into server/services/performance/target-pages.ts's
+// computeKeywordTargetStatus (sub-project 3, Task 6) — this test seeds enough
 // keyword-target-page state (one query with a real target page, one with a
 // target URL but no matching page row, one with neither) to exercise that
 // code path without modifying it.
