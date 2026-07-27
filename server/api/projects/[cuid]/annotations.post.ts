@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { createProjectAnnotation } from "#server/services/annotations/writes";
+import { ServiceError } from "#server/services/errors";
 import { auth } from "#server/utils/auth";
-import { createProjectAnnotationForUser } from "#server/utils/project-performance-annotations";
 
 const bodySchema = z
   .object({
@@ -28,14 +29,27 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const annotation = await createProjectAnnotationForUser({
-    projectCuid,
-    userId: session.user.id,
-    date: body.data.date,
-    note: body.data.note,
-    keywords: body.data.keywords,
-    pages: body.data.pages,
-  });
+  try {
+    const annotation = await createProjectAnnotation(
+      session.user.id,
+      projectCuid,
+      {
+        date: body.data.date,
+        note: body.data.note,
+        keywords: body.data.keywords,
+        pages: body.data.pages,
+      },
+    );
 
-  return { annotation };
+    return { annotation };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });
