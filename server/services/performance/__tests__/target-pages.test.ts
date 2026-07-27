@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeKeywordTargetStatus,
   isTargetPageRow,
-} from "../project-keyword-target-pages";
+} from "#server/services/performance/target-pages";
 
 const target = { id: "page_target", url: "https://example.com/target/" };
 
