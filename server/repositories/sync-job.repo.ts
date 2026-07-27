@@ -10,8 +10,9 @@ export type LatestCompletedSyncRow = {
 
 /**
  * Newest `completed_at` per project, restricted to `status = "completed"`
- * jobs for the given properties. Same predicate as the pre-extraction
- * server/utils/project-sync-status.ts:99-113.
+ * jobs for the given properties. Consumed by
+ * server/services/projects/sync-status.ts, which this replaced the
+ * query half of.
  *
  * `MAX(${syncJobs.completedAt})` comes back over the wire as a naive
  * `timestamp without time zone` STRING (e.g. "2026-07-14 03:00:00"), not a
