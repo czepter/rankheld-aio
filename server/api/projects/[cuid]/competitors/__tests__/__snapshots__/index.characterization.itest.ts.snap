@@ -1,0 +1,24 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/competitors characterization > matches the committed response contract 1`] = `
+{
+  "competitors": [
+    {
+      "avgPosition": null,
+      "domain": "absent.com",
+      "id": "test-tracked-competitor-0010",
+      "label": null,
+      "overlapCount": 0,
+      "visibilityPct": 0,
+    },
+    {
+      "avgPosition": 5.5,
+      "domain": "rival.com",
+      "id": "test-tracked-competitor-0009",
+      "label": "Rival Co",
+      "overlapCount": 2,
+      "visibilityPct": 100,
+    },
+  ],
+}
+`;
