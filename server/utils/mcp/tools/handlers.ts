@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -6,12 +6,10 @@ import {
   performanceAnnotationKeywords,
   performanceAnnotationPages,
   performanceAnnotations,
-  gscDailyPage,
-  gscDailyQuery,
-  projectGscProperties,
   syncEvents,
 } from "#server/db/schema.postgres";
 import { ServiceError } from "#server/services/errors";
+import { analyzeProjectPerformanceForMcp } from "#server/services/performance/mcp-analyze";
 import { getProjectContext } from "#server/services/projects/context";
 import { listProjectsPageForUser } from "#server/services/projects/list";
 import { requireOwnedProject } from "#server/services/projects/ownership";
@@ -33,100 +31,6 @@ import {
 } from "./write-annotations";
 
 type AnnotationRow = typeof performanceAnnotations.$inferSelect;
-
-type PerformanceRow = {
-  key: string;
-  clicks: number;
-  impressions: number;
-  ctr: number;
-  position: number | null;
-};
-
-function aggregatePerformanceRows<
-  T extends {
-    clicks: number;
-    impressions: number;
-    ctr: number;
-    position: number | null;
-  },
->(rows: T[], keyForRow: (row: T) => string) {
-  const byKey = new Map<
-    string,
-    {
-      clicks: number;
-      impressions: number;
-      ctrTotal: number;
-      positionTotal: number;
-      positionCount: number;
-      count: number;
-    }
-  >();
-
-  for (const row of rows) {
-    const key = keyForRow(row);
-    const aggregate = byKey.get(key) ?? {
-      clicks: 0,
-      impressions: 0,
-      ctrTotal: 0,
-      positionTotal: 0,
-      positionCount: 0,
-      count: 0,
-    };
-    aggregate.clicks += row.clicks;
-    aggregate.impressions += row.impressions;
-    aggregate.ctrTotal += row.ctr;
-    aggregate.count += 1;
-    if (row.position !== null) {
-      aggregate.positionTotal += row.position;
-      aggregate.positionCount += 1;
-    }
-    byKey.set(key, aggregate);
-  }
-
-  return [...byKey.entries()].map(([key, aggregate]) => ({
-    key,
-    clicks: aggregate.clicks,
-    impressions: aggregate.impressions,
-    ctr: aggregate.count > 0 ? aggregate.ctrTotal / aggregate.count : 0,
-    position:
-      aggregate.positionCount > 0
-        ? aggregate.positionTotal / aggregate.positionCount
-        : null,
-  }));
-}
-
-function topWinners(rows: PerformanceRow[], type: "query" | "page") {
-  return [...rows]
-    .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
-    .slice(0, 10)
-    .map((row) => ({
-      type,
-      value: row.key,
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: row.ctr,
-      position: row.position,
-    }));
-}
-
-function topLosers(rows: PerformanceRow[], type: "query" | "page") {
-  return [...rows]
-    .filter((row) => row.impressions > 0)
-    .sort((a, b) => {
-      const positionA = a.position ?? 0;
-      const positionB = b.position ?? 0;
-      return positionB - positionA || b.impressions - a.impressions;
-    })
-    .slice(0, 10)
-    .map((row) => ({
-      type,
-      value: row.key,
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: row.ctr,
-      position: row.position,
-    }));
-}
 
 async function annotationTargets(annotationIds: number[]) {
   if (annotationIds.length === 0) {
@@ -255,69 +159,11 @@ export function createRankheldMcpToolHandlers() {
       to: string;
       focus: "queries" | "pages" | "cwv" | "mixed";
     }) {
-      const project = await requireOwnedProject(input.userId, input.projectCuid);
-
-      const propertyRows = await db
-        .select({ id: projectGscProperties.id })
-        .from(projectGscProperties)
-        .where(eq(projectGscProperties.projectId, project.id));
-      const propertyIds = propertyRows.map((row) => row.id);
-      if (propertyIds.length === 0) {
-        return {
-          winners: [],
-          losers: [],
-          warnings: ["No GSC properties are linked to this project."],
-        };
-      }
-
-      const warnings: string[] = [];
-      const winners: unknown[] = [];
-      const losers: unknown[] = [];
-
-      if (input.focus === "queries" || input.focus === "mixed") {
-        const rows = await db
-          .select()
-          .from(gscDailyQuery)
-          .where(
-            and(
-              inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
-              gte(gscDailyQuery.date, input.from),
-              lte(gscDailyQuery.date, input.to),
-            ),
-          );
-        const aggregates = aggregatePerformanceRows(rows, (row) => row.query);
-        winners.push(...topWinners(aggregates, "query"));
-        losers.push(...topLosers(aggregates, "query"));
-      }
-
-      if (input.focus === "pages" || input.focus === "mixed") {
-        const rows = await db
-          .select()
-          .from(gscDailyPage)
-          .where(
-            and(
-              inArray(gscDailyPage.projectGscPropertyId, propertyIds),
-              gte(gscDailyPage.date, input.from),
-              lte(gscDailyPage.date, input.to),
-            ),
-          );
-        const aggregates = aggregatePerformanceRows(rows, (row) => row.pageUrl);
-        winners.push(...topWinners(aggregates, "page"));
-        losers.push(...topLosers(aggregates, "page"));
-      }
-
-      if (input.focus === "cwv") {
-        warnings.push("CWV MCP analysis is not available in this tool yet.");
-      }
-      if (
-        winners.length === 0 &&
-        losers.length === 0 &&
-        warnings.length === 0
-      ) {
-        warnings.push("No GSC rows matched the requested date range.");
-      }
-
-      return { winners, losers, warnings };
+      return analyzeProjectPerformanceForMcp(input.userId, input.projectCuid, {
+        from: input.from,
+        to: input.to,
+        focus: input.focus,
+      });
     },
   };
 
