@@ -16,6 +16,34 @@ import {
  * server/repositories/gsc-daily.repo.ts for the same rationale on `gsc_daily`.
  */
 
+export type DailyQueryRow = typeof gscDailyQuery.$inferSelect;
+
+/**
+ * Every raw `gsc_daily_query` row (one per property/date/query) in the given
+ * date range — the caller aggregates in JS. Consumed by the MCP
+ * `rankheld_analyze_performance` tool (server/services/performance/mcp-analyze.ts),
+ * which needs the row-level `ctr`/`position` values rather than a SQL-side
+ * aggregate.
+ */
+export async function listByDateRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<DailyQueryRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  return db
+    .select()
+    .from(gscDailyQuery)
+    .where(
+      and(
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+        gte(gscDailyQuery.date, startDate),
+        lte(gscDailyQuery.date, endDate),
+      ),
+    );
+}
+
 export type AggregatedQueryRow = {
   query: string;
   clicks: unknown;
