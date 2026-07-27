@@ -103,10 +103,12 @@ describeIntegration("GET /api/projects characterization", () => {
 
         const normalized = {
           projects: result.projects
-            .map((project) => ({
-              ...project,
-              verifiedAt: "<created-date>",
-            }))
+            .map(
+              (project): Record<string, unknown> => ({
+                ...project,
+                verifiedAt: "<created-date>",
+              }),
+            )
             .sort((a, b) => String(a.id).localeCompare(String(b.id))),
         };
 
