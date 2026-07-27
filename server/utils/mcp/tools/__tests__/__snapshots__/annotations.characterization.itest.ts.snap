@@ -1,0 +1,38 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`MCP annotation + target-page tools characterization > rankheld_set_keyword_target_page: persists the target page and validates required fields 1`] = `
+{
+  "keywordQuery": {
+    "firstSeenDate": "2026-06-01",
+    "id": "mcp-target-kq",
+    "lastSeenDate": "2026-07-01",
+    "targetPage": {
+      "id": "mcp-target-page",
+      "url": "/shoes-a",
+    },
+  },
+  "targetPage": {
+    "id": "mcp-target-page",
+    "url": "/shoes-a",
+  },
+  "targetStatus": "mismatch",
+}
+`;
+
+exports[`MCP annotation + target-page tools characterization > rankheld_update_annotation: patches only the given fields, always re-stamps createdByClientId, replaces links only when provided 1`] = `
+{
+  "createdAt": "<created-date>",
+  "cuid": "mcp-update-annotation",
+  "date": "2026-07-01",
+  "evidence": null,
+  "keywords": [
+    "new-keyword",
+  ],
+  "kind": "note",
+  "note": "Patched note only",
+  "pages": [],
+  "priority": null,
+  "status": null,
+  "updatedAt": "<updated-date>",
+}
+`;
