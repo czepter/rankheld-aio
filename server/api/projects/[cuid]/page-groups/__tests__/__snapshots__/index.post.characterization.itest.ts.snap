@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects/[cuid]/page-groups characterization > creates a group, matches candidate pages by rule, and returns the group detail 1`] = `
+{
+  "group": {
+    "bestPage": {
+      "change": 0,
+      "clicks": 10,
+      "ctr": 10,
+      "id": "pgpost-page-shoes",
+      "impressions": 100,
+      "position": 0,
+      "title": null,
+      "url": "/shoes/nike",
+    },
+    "capped": false,
+    "change": 0,
+    "clicks": 10,
+    "coverage": {
+      "bestPosition": 0,
+      "bestPositionDelta": 0,
+      "pageCount": 1,
+      "pageCountDelta": 1,
+      "top10Count": 1,
+      "top10CountDelta": 1,
+      "top3Count": 1,
+      "top3CountDelta": 1,
+    },
+    "ctr": 10,
+    "deltas": {
+      "clicks": null,
+      "ctr": 10,
+      "impressions": null,
+      "position": 0,
+    },
+    "id": "<generated-cuid>",
+    "impressions": 100,
+    "lastDate": null,
+    "matchedPageCount": 1,
+    "name": "Footwear",
+    "position": 0,
+    "ruleCount": 1,
+    "ruleTree": [
+      {
+        "id": "rule-tree-0",
+        "kind": "group",
+        "not": false,
+        "operator": "or",
+        "rules": [
+          {
+            "field": "url",
+            "id": "rule-tree-0-0",
+            "kind": "rule",
+            "mode": "contains",
+            "not": false,
+            "term": "/shoes/",
+          },
+        ],
+      },
+    ],
+    "rules": [
+      {
+        "field": "url",
+        "id": "sscz6zsxg0cuofz5812qqm5e-0",
+        "mode": "contains",
+        "not": false,
+        "term": "/shoes/",
+      },
+    ],
+    "trend": [],
+  },
+}
+`;

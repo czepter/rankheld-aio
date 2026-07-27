@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PUT /api/projects/[cuid]/page-groups/[groupId] characterization > renames the group and replaces its rule set wholesale, re-matching candidates 1`] = `
+{
+  "group": {
+    "bestPage": {
+      "change": 0,
+      "clicks": 7,
+      "ctr": 10,
+      "id": "pgput-page-boots",
+      "impressions": 70,
+      "position": 0,
+      "title": null,
+      "url": "/boots/hiking",
+    },
+    "capped": false,
+    "change": 0,
+    "clicks": 7,
+    "coverage": {
+      "bestPosition": 0,
+      "bestPositionDelta": 0,
+      "pageCount": 1,
+      "pageCountDelta": 1,
+      "top10Count": 1,
+      "top10CountDelta": 1,
+      "top3Count": 1,
+      "top3CountDelta": 1,
+    },
+    "ctr": 10,
+    "deltas": {
+      "clicks": null,
+      "ctr": 10,
+      "impressions": null,
+      "position": 0,
+    },
+    "id": "<generated-cuid>",
+    "impressions": 70,
+    "lastDate": null,
+    "matchedPageCount": 1,
+    "name": "Footwear Renamed",
+    "position": 0,
+    "ruleCount": 1,
+    "ruleTree": [
+      {
+        "id": "rule-tree-0",
+        "kind": "group",
+        "not": false,
+        "operator": "or",
+        "rules": [
+          {
+            "field": "url",
+            "id": "rule-tree-0-0",
+            "kind": "rule",
+            "mode": "contains",
+            "not": false,
+            "term": "/boots/",
+          },
+        ],
+      },
+    ],
+    "rules": [
+      {
+        "field": "url",
+        "id": "cvss2fj8yq2infvkuvza5sn9-0",
+        "mode": "contains",
+        "not": false,
+        "term": "/boots/",
+      },
+    ],
+    "trend": [],
+  },
+}
+`;
