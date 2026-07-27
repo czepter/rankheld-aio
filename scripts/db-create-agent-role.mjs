@@ -16,6 +16,7 @@
 
 import "dotenv/config";
 
+import { randomBytes } from "node:crypto";
 import postgres from "postgres";
 
 const url = process.env.DATABASE_URL;
@@ -26,7 +27,12 @@ if (!url) {
 
 const databaseName = new URL(url).pathname.replace(/^\/+|\/+$/g, "");
 const roleName = "rankheld_agent_ro";
-const rolePassword = process.env.AGENT_DB_PASSWORD ?? "agent_ro";
+
+// Never ship a default password. Take one from the environment if given,
+// otherwise mint a random one and print the resulting url once so it can be
+// pasted into .env.
+const suppliedPassword = process.env.AGENT_DB_PASSWORD;
+const generatedPassword = randomBytes(24).toString("base64url");
 
 const sql = postgres(url, { max: 1 });
 
@@ -34,13 +40,28 @@ async function main() {
   const existing =
     await sql`select 1 as x from pg_roles where rolname = ${roleName}`;
 
+  const quote = (value) => `'${value.replace(/'/g, "''")}'`;
+  let printedPassword = null;
+
   if (existing.length === 0) {
+    printedPassword = suppliedPassword ?? generatedPassword;
     await sql.unsafe(
-      `CREATE ROLE ${roleName} LOGIN PASSWORD '${rolePassword.replace(/'/g, "''")}'`,
+      `CREATE ROLE ${roleName} LOGIN PASSWORD ${quote(printedPassword)}`,
     );
     console.log(`created role ${roleName}`);
+  } else if (suppliedPassword) {
+    printedPassword = suppliedPassword;
+    await sql.unsafe(
+      `ALTER ROLE ${roleName} PASSWORD ${quote(printedPassword)}`,
+    );
+    console.log(`role ${roleName} exists; password rotated from AGENT_DB_PASSWORD`);
   } else {
-    console.log(`role ${roleName} already exists`);
+    // Re-running to refresh grants must not silently invalidate the url
+    // already sitting in .env.
+    console.log(
+      `role ${roleName} already exists; leaving its password unchanged ` +
+        `(set AGENT_DB_PASSWORD to rotate it)`,
+    );
   }
 
   await sql.unsafe(`GRANT CONNECT ON DATABASE "${databaseName}" TO ${roleName}`);
@@ -58,10 +79,12 @@ async function main() {
 
   console.log(`granted SELECT-only on ${databaseName} to ${roleName}`);
 
-  const host = new URL(url);
-  console.log(
-    `\nAdd to .env:\nAGENT_DATABASE_URL=postgres://${roleName}:${rolePassword}@${host.host}/${databaseName}`,
-  );
+  if (printedPassword) {
+    const host = new URL(url);
+    console.log(
+      `\nAdd to .env (shown once):\nAGENT_DATABASE_URL=postgres://${roleName}:${encodeURIComponent(printedPassword)}@${host.host}/${databaseName}`,
+    );
+  }
 }
 
 main()
