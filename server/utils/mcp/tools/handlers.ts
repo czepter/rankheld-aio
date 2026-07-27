@@ -214,7 +214,9 @@ export function createRankheldMcpToolHandlers() {
           syncStatus: syncStatuses.get(project.id)?.syncStatus ?? null,
         })),
         nextCursor:
-          rows.length > input.limit ? String(rows[input.limit]!.id) : null,
+          rows.length > input.limit
+            ? String(items[items.length - 1]!.id)
+            : null,
       };
     },
     async getProjectContextForUser(input: {
