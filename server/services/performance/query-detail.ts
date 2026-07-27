@@ -4,8 +4,8 @@ import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import * as unassignedKeywordPageDailyRepo from "#server/repositories/unassigned-keyword-page-daily.repo";
+import { computeKeywordTargetStatus } from "#server/services/performance/target-pages";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import { computeKeywordTargetStatus } from "#server/utils/project-keyword-target-pages";
 import {
   HISTORICAL_PAGE_LOOKBACK_DAYS,
   subtractDaysIso,
@@ -49,10 +49,8 @@ function decodeRouteParam(value: string) {
  * predicate, and the unassigned-keyword branch's `trend[].clicks` comes back
  * as a string.
  *
- * Still imports `computeKeywordTargetStatus` from
- * server/utils/project-keyword-target-pages.ts, which itself queries the
- * database directly — that module belongs to a different sub-project of the
- * service-layer migration and is left as-is here.
+ * Imports the pure `computeKeywordTargetStatus` helper from
+ * server/services/performance/target-pages.ts (sub-project 3, Task 6).
  *
  * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
  * does not exist or is not owned by this user.
