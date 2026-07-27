@@ -9,14 +9,14 @@ import {
   gscDailyPage,
   gscDailyQuery,
   projectGscProperties,
-  projects,
   syncEvents,
 } from "#server/db/schema.postgres";
+import * as projectRepo from "#server/repositories/project.repo";
+import { ServiceError } from "#server/services/errors";
+import { getProjectContext } from "#server/services/projects/context";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
 import { setKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
-import {
-  getProjectSyncStatus,
-  getProjectSyncStatuses,
-} from "#server/utils/project-sync-status";
 
 import type { McpRequestAuth } from "../auth";
 import {
@@ -32,15 +32,6 @@ import {
   rankheldCreateAnnotation,
   rankheldUpdateAnnotation,
 } from "./write-annotations";
-
-async function findOwnedProject(userId: string, projectCuid: string) {
-  const rows = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.userId, userId), eq(projects.cuid, projectCuid)))
-    .limit(1);
-  return rows[0] ?? null;
-}
 
 type AnnotationRow = typeof performanceAnnotations.$inferSelect;
 
@@ -204,21 +195,11 @@ export function createRankheldMcpToolHandlers() {
       cursor?: string;
     }) {
       const cursorId = input.cursor ? Number(input.cursor) : null;
-      const where =
-        cursorId && Number.isFinite(cursorId)
-          ? and(eq(projects.userId, input.userId), gt(projects.id, cursorId))
-          : eq(projects.userId, input.userId);
-      const rows = await db
-        .select({
-          id: projects.id,
-          cuid: projects.cuid,
-          name: projects.name,
-          rootUrl: projects.rootUrl,
-        })
-        .from(projects)
-        .where(where)
-        .orderBy(projects.id)
-        .limit(input.limit + 1);
+      const rows = await projectRepo.listByUserAfterId(
+        input.userId,
+        cursorId,
+        input.limit + 1,
+      );
       const items = rows.slice(0, input.limit);
 
       const syncStatuses = await getProjectSyncStatuses(
@@ -240,40 +221,26 @@ export function createRankheldMcpToolHandlers() {
       userId: string;
       projectCuid: string;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) return null;
-
-      const syncStatus = await getProjectSyncStatus(project.id);
-
-      const contextRows = await db
-        .select({
-          contextKey: mcpProjectContexts.contextKey,
-          content: mcpProjectContexts.content,
-        })
-        .from(mcpProjectContexts)
-        .where(
-          and(
-            eq(mcpProjectContexts.projectId, project.id),
-            eq(mcpProjectContexts.userId, input.userId),
-          ),
-        )
-        .orderBy(mcpProjectContexts.contextKey);
-
-      const persistedContext = contextRows.length
-        ? contextRows
-            .map((row) => `## ${row.contextKey}\n\n${row.content}`)
-            .join("\n\n")
-        : null;
-
-      return {
-        cuid: project.cuid,
-        name: project.name,
-        rootUrl: project.rootUrl,
-        syncStatus: syncStatus.syncStatus,
-        gscProperty: syncStatus.gscProperty,
-        latestSyncAt: syncStatus.latestSyncAt?.toISOString() ?? null,
-        persistedContext,
-      };
+      try {
+        const context = await getProjectContext(
+          input.userId,
+          input.projectCuid,
+        );
+        return {
+          cuid: context.cuid,
+          name: context.name,
+          rootUrl: context.rootUrl,
+          syncStatus: context.syncStatus,
+          gscProperty: context.gscProperty,
+          latestSyncAt: context.latestSyncAt?.toISOString() ?? null,
+          persistedContext: context.persistedContext,
+        };
+      } catch (error) {
+        if (error instanceof ServiceError && error.statusCode === 404) {
+          return null;
+        }
+        throw error;
+      }
     },
   };
 
@@ -285,12 +252,7 @@ export function createRankheldMcpToolHandlers() {
       to: string;
       focus: "queries" | "pages" | "cwv" | "mixed";
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) {
-        throw Object.assign(new Error("Project not found"), {
-          statusCode: 404,
-        });
-      }
+      const project = await requireOwnedProject(input.userId, input.projectCuid);
 
       const propertyRows = await db
         .select({ id: projectGscProperties.id })
@@ -363,12 +325,7 @@ export function createRankheldMcpToolHandlers() {
       limit: number;
       cursor?: string;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) {
-        throw Object.assign(new Error("Project not found"), {
-          statusCode: 404,
-        });
-      }
+      const project = await requireOwnedProject(input.userId, input.projectCuid);
       const cursorId = input.cursor ? Number(input.cursor) : null;
       const where =
         cursorId && Number.isFinite(cursorId)
@@ -408,12 +365,7 @@ export function createRankheldMcpToolHandlers() {
       cursor?: string;
       kind?: string;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) {
-        throw Object.assign(new Error("Project not found"), {
-          statusCode: 404,
-        });
-      }
+      const project = await requireOwnedProject(input.userId, input.projectCuid);
 
       const cursorId = input.cursor ? Number(input.cursor) : null;
       const conditions = [
@@ -450,12 +402,7 @@ export function createRankheldMcpToolHandlers() {
       projectCuid: string;
       limit: number;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) {
-        throw Object.assign(new Error("Project not found"), {
-          statusCode: 404,
-        });
-      }
+      const project = await requireOwnedProject(input.userId, input.projectCuid);
 
       const rows = await db
         .select()
@@ -481,7 +428,10 @@ export function createRankheldMcpToolHandlers() {
       projectCuid: string;
       idempotencyKey: string;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
+      const project = await projectRepo.findByCuidAndUser(
+        input.projectCuid,
+        input.userId,
+      );
       if (!project) return null;
 
       const rows = await db
@@ -512,12 +462,7 @@ export function createRankheldMcpToolHandlers() {
       pages: string[];
       idempotencyKey?: string;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) {
-        throw Object.assign(new Error("Project not found"), {
-          statusCode: 404,
-        });
-      }
+      const project = await requireOwnedProject(input.userId, input.projectCuid);
 
       const rows = await db
         .insert(performanceAnnotations)
@@ -574,7 +519,10 @@ export function createRankheldMcpToolHandlers() {
         eq(performanceAnnotations.cuid, input.annotationCuid),
       ];
       if (input.projectCuid) {
-        const project = await findOwnedProject(input.userId, input.projectCuid);
+        const project = await projectRepo.findByCuidAndUser(
+          input.projectCuid,
+          input.userId,
+        );
         if (!project) return null;
         conditions.push(eq(performanceAnnotations.projectId, project.id));
       }
@@ -640,12 +588,7 @@ export function createRankheldMcpToolHandlers() {
       content: string;
       contentType: string;
     }) {
-      const project = await findOwnedProject(input.userId, input.projectCuid);
-      if (!project) {
-        throw Object.assign(new Error("Project not found"), {
-          statusCode: 404,
-        });
-      }
+      const project = await requireOwnedProject(input.userId, input.projectCuid);
 
       const rows = await db
         .insert(mcpProjectContexts)
