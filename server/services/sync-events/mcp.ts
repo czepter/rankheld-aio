@@ -4,9 +4,14 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 /**
  * MCP-facing sync-event service, relocated from
  * server/utils/mcp/tools/handlers.ts (sub-project 3, Task 5), backing
- * `rankheld_list_sync_events`. This is a pure relocation — the cursor
- * pagination defect (see server/repositories/sync-event.repo.ts) is fixed
- * separately, in its own commit.
+ * `rankheld_list_sync_events`.
+ *
+ * `nextCursor` is the id of the LAST item ON this page (`items`), not the
+ * first excluded row (`rows[input.limit]`) — with `desc(id)` ordering and
+ * the repository's `lt(id, cursorId)` filter, the next page must start
+ * strictly older than what was already returned. Using the excluded row's
+ * id here would silently drop it (the mirror of the projects-list defect
+ * fixed in commit 586c50d).
  */
 
 export type McpSyncEventDto = {
@@ -43,6 +48,6 @@ export async function listSyncEventsForUser(input: {
       createdAt: event.createdAt.toISOString(),
     })),
     nextCursor:
-      rows.length > input.limit ? String(rows[input.limit]!.id) : null,
+      rows.length > input.limit ? String(items[items.length - 1]!.id) : null,
   };
 }

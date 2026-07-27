@@ -165,18 +165,13 @@ describeIntegration("MCP annotation + target-page tools characterization", () =>
         (firstPage.events as Array<{ title: string }>).map((e) => e.title),
       ).toEqual(["Sync event 3", "Sync event 2"]);
 
-      // FINDING (reported, not fixed — out of scope for a characterization
-      // task): the repository's cursor branch uses `gt(syncEvents.id,
-      // cursorId)` combined with `orderBy(desc(id))`. For descending order,
-      // "older than the last row on this page" is `lt`, not `gt` — `gt`
-      // walks back toward the newest rows instead of forward toward older
-      // ones. With 4 seeded events (ids 1-4) and limit 2: page 1 returns
-      // ids [4,3] with nextCursor "2" (the smallest id on the page); page 2
-      // then queries `id > 2`, which still matches ids [4,3] — the exact
-      // same page — and now finds nothing beyond it, so nextCursor comes
-      // back null. Ids 1 and 2 are never reachable by cursor pagination.
-      // This pins the CURRENT (buggy) behavior so a repository move in a
-      // later task doesn't accidentally silently fix or worsen it.
+      // FIXED (sub-project 3, Task 5): the repository's cursor branch used
+      // `gt(syncEvents.id, cursorId)` combined with `orderBy(desc(id))`. For
+      // descending order, "older than the last row on this page" is `lt`,
+      // not `gt` — `gt` walked back toward the newest rows instead of
+      // forward toward older ones, so with 4 seeded events (ids 1-4) and
+      // limit 2, page two repeated page one's rows and ids 1-2 were never
+      // reachable. Now page two returns the next-older pair.
       const secondPage = await handlers.rankheld_list_sync_events({
         input: {
           project_cuid: "mcp-sync-project",
@@ -187,8 +182,33 @@ describeIntegration("MCP annotation + target-page tools characterization", () =>
       });
       expect(
         (secondPage.events as Array<{ title: string }>).map((e) => e.title),
-      ).toEqual(["Sync event 3", "Sync event 2"]);
+      ).toEqual(["Sync event 1", "Sync event 0"]);
       expect(secondPage.nextCursor).toBeNull();
+
+      // Non-overlap alone is satisfied by a lossy implementation too (that
+      // is exactly how the `gt`/`lt` off-by-one survived). Walk the cursor
+      // to exhaustion and assert completeness: the union of every page must
+      // equal the full seeded set, with nothing skipped or repeated at a
+      // page boundary.
+      const seenTitles: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await handlers.rankheld_list_sync_events({
+          input: { project_cuid: "mcp-sync-project", limit: 2, cursor },
+          auth,
+        });
+        seenTitles.push(
+          ...(page.events as Array<{ title: string }>).map((e) => e.title),
+        );
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+
+      const expectedTitles = Array.from(
+        { length: 4 },
+        (_, index) => `Sync event ${index}`,
+      );
+      expect(new Set(seenTitles)).toEqual(new Set(expectedTitles));
+      expect(seenTitles).toHaveLength(expectedTitles.length);
 
       const intruder = await makeUser({ id: "mcp-sync-intruder" });
       await expect(
