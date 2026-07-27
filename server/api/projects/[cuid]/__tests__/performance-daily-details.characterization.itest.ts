@@ -255,7 +255,10 @@ describeIntegration(
             params: { cuid: project.cuid },
             query: { date: "not-a-date" },
           }),
-        ).rejects.toMatchObject({ statusCode: 400 });
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          statusMessage: "A valid date query parameter is required.",
+        });
       });
     });
 
