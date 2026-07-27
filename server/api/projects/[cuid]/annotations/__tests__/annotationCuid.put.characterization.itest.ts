@@ -32,6 +32,11 @@ type UpdateResponse = {
   };
 };
 
+// A comfortably-past, DB-independent instant for `insertAnnotation`'s
+// optional `updatedAt` override — see its docstring for why the ordering
+// assertion needs it.
+const WELL_IN_THE_PAST = new Date("2000-01-01T00:00:00.000Z");
+
 async function insertAnnotation(input: {
   cuid: string;
   projectId: number;
@@ -40,6 +45,7 @@ async function insertAnnotation(input: {
   note: string;
   keywords?: string[];
   pages?: string[];
+  updatedAt?: Date;
 }) {
   const [row] = await db
     .insert(performanceAnnotations)
@@ -49,6 +55,7 @@ async function insertAnnotation(input: {
       userId: input.userId,
       date: input.date,
       note: input.note,
+      ...(input.updatedAt ? { updatedAt: input.updatedAt } : {}),
     })
     .returning();
   const annotation = row!;
@@ -120,6 +127,17 @@ describeIntegration(
           userId: owner.id,
           cuid: "annput-project",
         });
+        // `updatedAt` is pinned well in the past rather than left to the
+        // column's `defaultNow()`: this row is inserted straight through
+        // Postgres's own clock, while the PUT below sets its new `updatedAt`
+        // from the Node process's clock (server/services/annotations/writes.ts
+        // -> `new Date()`). Those two clocks are not guaranteed to agree to
+        // sub-millisecond precision, so comparing "the moment this insert's
+        // default ran" against "the moment that new Date() ran" is flaky by
+        // construction — confirmed flaky on unmodified f6be142 (verified by
+        // stash). Pinning the baseline to an unambiguous past instant keeps
+        // the assertion below meaningful (updatedAt must still strictly
+        // advance) without depending on two different clocks' agreement.
         const original = await insertAnnotation({
           cuid: "annput-annotation",
           projectId: project.id,
@@ -128,6 +146,7 @@ describeIntegration(
           note: "Original note",
           keywords: ["old-keyword"],
           pages: ["/old-page"],
+          updatedAt: WELL_IN_THE_PAST,
         });
 
         await mockSession(owner.id);
