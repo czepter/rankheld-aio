@@ -1,0 +1,108 @@
+// This test freezes
+// server/api/projects/[cuid]/tracked-keywords/index.get.ts's current response
+// contract exactly as it behaves today, bugs included. Sub-project 4 moves
+// this endpoint's queries onto the service layer; this snapshot is the gate
+// that move must reproduce byte-for-byte.
+
+import { beforeAll, expect, it, vi } from "vitest";
+
+import {
+  callEndpoint,
+  installNitroGlobals,
+  mockSession,
+} from "#server/test/endpoint";
+import {
+  makeProject,
+  makeSerpKeyword,
+  makeSerpRanking,
+  makeTrackedKeyword,
+  makeUser,
+} from "#server/test/factories";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+installNitroGlobals();
+
+vi.mock("#server/utils/auth", () => ({
+  auth: { api: { getSession: vi.fn() } },
+}));
+
+describeIntegration(
+  "GET /api/projects/:cuid/tracked-keywords characterization",
+  () => {
+    let handler: typeof import("#server/api/projects/[cuid]/tracked-keywords/index.get").default;
+
+    beforeAll(async () => {
+      handler = (
+        await import("#server/api/projects/[cuid]/tracked-keywords/index.get")
+      ).default;
+    });
+
+    it("matches the committed response contract", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "listkw-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-listkw",
+          rootUrl: "https://listkw.example.com",
+        });
+
+        const unit = await makeSerpKeyword({
+          keyword: "alpha keyword",
+          normalizedKeyword: "alpha keyword",
+        });
+        const tracked = await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: unit.id,
+          keyword: "alpha keyword",
+          normalizedKeyword: "alpha keyword",
+        });
+        await makeSerpRanking({
+          serpKeywordId: unit.id,
+          date: "2026-07-14",
+          items: [
+            { rank: 4, url: "https://listkw.example.com/alpha", domain: "listkw.example.com", title: "Alpha" },
+          ],
+        });
+        await makeSerpRanking({
+          serpKeywordId: unit.id,
+          date: "2026-07-15",
+          items: [
+            { rank: 2, url: "https://listkw.example.com/alpha", domain: "listkw.example.com", title: "Alpha" },
+          ],
+        });
+
+        await mockSession(owner.id);
+        const result = await callEndpoint<{
+          keywords: Array<Record<string, unknown>>;
+        }>(handler, { params: { cuid: project.cuid } });
+
+        expect(result.keywords).toHaveLength(1);
+        expect(result.keywords[0]).toMatchObject({
+          id: tracked.cuid,
+          keyword: "alpha keyword",
+          position: 2,
+          change: 2,
+        });
+
+        expect(result).toMatchSnapshot();
+      });
+    });
+
+    it("returns 404 for a project owned by a different user", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "listkw-owner-2" });
+        const other = await makeUser({ id: "listkw-intruder" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-listkw-guarded",
+        });
+
+        await mockSession(other.id);
+
+        await expect(
+          callEndpoint(handler, { params: { cuid: project.cuid } }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+  },
+);
