@@ -15,13 +15,13 @@ exports[`PUT /api/projects/[cuid]/groups/[groupId] characterization > renames th
     "ruleCount": 1,
     "ruleTree": [
       {
-        "id": "y4735hqx2yhvc0ne9osi6xvc-0",
+        "id": "<generated-id>",
         "kind": "group",
         "not": false,
         "operator": "or",
         "rules": [
           {
-            "id": "y4735hqx2yhvc0ne9osi6xvc-0-0",
+            "id": "<generated-id>",
             "mode": "contains",
             "not": false,
             "term": "boot",
@@ -31,7 +31,7 @@ exports[`PUT /api/projects/[cuid]/groups/[groupId] characterization > renames th
     ],
     "rules": [
       {
-        "id": "hdc6fenqi1s0uck56srup522-0",
+        "id": "<generated-id>",
         "mode": "contains",
         "not": false,
         "term": "boot",

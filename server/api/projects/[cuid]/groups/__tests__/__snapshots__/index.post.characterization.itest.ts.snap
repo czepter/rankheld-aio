@@ -15,13 +15,13 @@ exports[`POST /api/projects/[cuid]/groups characterization > creates a group, ma
     "ruleCount": 1,
     "ruleTree": [
       {
-        "id": "lnfgp72rwq8wmdtoiho61ll7-0",
+        "id": "<generated-id>",
         "kind": "group",
         "not": false,
         "operator": "or",
         "rules": [
           {
-            "id": "lnfgp72rwq8wmdtoiho61ll7-0-0",
+            "id": "<generated-id>",
             "mode": "contains",
             "not": false,
             "term": "shoe",
@@ -31,7 +31,7 @@ exports[`POST /api/projects/[cuid]/groups characterization > creates a group, ma
     ],
     "rules": [
       {
-        "id": "impau9d03uun4cp1yhnxdeea-0",
+        "id": "<generated-id>",
         "mode": "contains",
         "not": false,
         "term": "shoe",

@@ -42,14 +42,14 @@ exports[`POST /api/projects/[cuid]/page-groups characterization > creates a grou
     "ruleCount": 1,
     "ruleTree": [
       {
-        "id": "rule-tree-0",
+        "id": "<generated-id>",
         "kind": "group",
         "not": false,
         "operator": "or",
         "rules": [
           {
             "field": "url",
-            "id": "rule-tree-0-0",
+            "id": "<generated-id>",
             "kind": "rule",
             "mode": "contains",
             "not": false,
@@ -61,7 +61,7 @@ exports[`POST /api/projects/[cuid]/page-groups characterization > creates a grou
     "rules": [
       {
         "field": "url",
-        "id": "sscz6zsxg0cuofz5812qqm5e-0",
+        "id": "<generated-id>",
         "mode": "contains",
         "not": false,
         "term": "/shoes/",

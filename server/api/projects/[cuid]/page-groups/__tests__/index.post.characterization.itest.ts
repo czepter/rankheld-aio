@@ -51,6 +51,25 @@ async function loadPersistedGroup(projectId: number, cuid: string) {
   return { row, rules };
 }
 
+// rules[].id and ruleTree[].id are derived from auto-generated row cuids
+// (page_group_rules.cuid / the group's own cuid), which are random on every
+// insert — not stable across test runs — so they must be redacted before
+// snapshotting, same as the top-level group.id. (bestPage.id is the page's
+// own cuid, which this fixture sets explicitly, so it is left alone.)
+function redactRuleIds(nodes: readonly Record<string, unknown>[]): unknown[] {
+  return nodes.map((node) => {
+    const { id: _id, rules, ...rest } = node as {
+      id: unknown;
+      rules?: Record<string, unknown>[];
+    };
+    return {
+      ...rest,
+      ...(rules ? { rules: redactRuleIds(rules) } : {}),
+      id: "<generated-id>",
+    };
+  });
+}
+
 describeIntegration(
   "POST /api/projects/[cuid]/page-groups characterization",
   () => {
@@ -121,7 +140,16 @@ describeIntegration(
           expect(result.group.clicks).toBe(10);
 
           const normalized = {
-            group: { ...result.group, id: "<generated-cuid>" },
+            group: {
+              ...result.group,
+              id: "<generated-cuid>",
+              rules: redactRuleIds(
+                result.group.rules as unknown as Record<string, unknown>[],
+              ),
+              ruleTree: redactRuleIds(
+                result.group.ruleTree as unknown as Record<string, unknown>[],
+              ),
+            },
           };
           expect(normalized).toMatchSnapshot();
 
