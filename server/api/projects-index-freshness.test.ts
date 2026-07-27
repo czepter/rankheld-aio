@@ -5,13 +5,16 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 describe("project list freshness source", () => {
   it("falls back to completed sync jobs and fetched GSC data, not generic sync activity", () => {
-    const syncStatus = read("server/utils/project-sync-status.ts");
+    const syncStatus = read("server/services/projects/sync-status.ts");
+    const syncJobRepo = read("server/repositories/sync-job.repo.ts");
+    const gscDailyRepo = read("server/repositories/gsc-daily.repo.ts");
 
-    expect(syncStatus).toContain("syncJobs");
+    expect(syncStatus).toContain("syncJobRepo");
     expect(syncStatus).toContain("latestSyncJobRows");
     expect(syncStatus).not.toContain("syncEvents");
-    expect(syncStatus).not.toContain("latestSyncEventRows");
-    expect(syncStatus).toContain("lastFetchedAt");
+    expect(syncJobRepo).not.toContain("syncEvents");
+    expect(gscDailyRepo).not.toContain("syncEvents");
+    expect(gscDailyRepo).toContain("lastFetchedAt");
     expect(syncStatus).toContain("latestSyncAtByProject");
   });
 
@@ -31,10 +34,11 @@ describe("project list freshness source", () => {
   });
 
   it("bounds the gsc_daily freshness scan to avoid unbounded chunk scans", () => {
-    const syncStatus = read("server/utils/project-sync-status.ts");
+    const syncStatus = read("server/services/projects/sync-status.ts");
+    const gscDailyRepo = read("server/repositories/gsc-daily.repo.ts");
 
     expect(syncStatus).toContain("subtractDaysIso");
-    expect(syncStatus).toContain("gte(gscDaily.date, cutoff)");
+    expect(gscDailyRepo).toContain("gte(gscDaily.date, sinceIsoDate)");
   });
 
   it("persists successful incremental sync timestamps on the project property", () => {
