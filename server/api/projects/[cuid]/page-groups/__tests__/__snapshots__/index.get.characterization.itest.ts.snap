@@ -1,0 +1,70 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/page-groups characterization > matches the committed response contract 1`] = `
+{
+  "groups": [
+    {
+      "capped": false,
+      "change": 0,
+      "clicks": 7,
+      "ctr": 10,
+      "id": "<footwear-cuid>",
+      "impressions": 70,
+      "matchedPageCount": 1,
+      "name": "Footwear",
+      "position": 0,
+      "ruleCount": 1,
+      "ruleTree": [
+        {
+          "field": "url",
+          "id": "<generated-id>",
+          "kind": "rule",
+          "mode": "contains",
+          "not": false,
+          "term": "/boots/",
+        },
+      ],
+      "rules": [
+        {
+          "field": "url",
+          "id": "<generated-id>",
+          "mode": "contains",
+          "not": undefined,
+          "term": "/boots/",
+        },
+      ],
+    },
+    {
+      "capped": false,
+      "change": null,
+      "clicks": 0,
+      "ctr": 0,
+      "id": "<empty-cuid>",
+      "impressions": 0,
+      "matchedPageCount": 0,
+      "name": "Empty",
+      "position": null,
+      "ruleCount": 1,
+      "ruleTree": [
+        {
+          "field": "url",
+          "id": "<generated-id>",
+          "kind": "rule",
+          "mode": "contains",
+          "not": false,
+          "term": "/zzz-no-match/",
+        },
+      ],
+      "rules": [
+        {
+          "field": "url",
+          "id": "<generated-id>",
+          "mode": "contains",
+          "not": undefined,
+          "term": "/zzz-no-match/",
+        },
+      ],
+    },
+  ],
+}
+`;
