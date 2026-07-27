@@ -27,7 +27,9 @@
     "db:studio": "drizzle-kit studio",
     "db:test:migrate": "tsx server/test/migrate-test.ts",
     "test:integration": "vitest run --project integration",
-    "test:unit": "vitest run --project unit"
+    "test:unit": "vitest run --project unit",
+    "db:dump": "node scripts/db-dump.mjs",
+    "db:agent-role": "node scripts/db-create-agent-role.mjs"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.2",
