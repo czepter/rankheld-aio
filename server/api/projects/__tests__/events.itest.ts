@@ -1,50 +1,29 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { db } from "#server/db";
-import { projects, user } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import { it, expect, beforeAll, afterAll } from "vitest";
+import { describeIntegration, truncateAll, withCleanDb } from "#server/test/harness";
+import { makeProject, makeUser } from "#server/test/factories";
 
-describe("GET /api/projects/[cuid]/events - SSE endpoint", () => {
+describeIntegration("GET /api/projects/[cuid]/events - SSE endpoint", () => {
   const testUserId = "test-user-sse";
   const testProjectCuid = "test-proj-sse";
   let testProjectId: number;
 
   beforeAll(async () => {
-    try {
-      await db
-        .insert(user)
-        .values({
-          id: testUserId,
-          name: "SSE Test User",
-          email: "test-user-sse@example.com",
-          emailVerified: true,
-        })
-        .onConflictDoNothing();
+    await withCleanDb(async () => {
+      await makeUser({ id: testUserId, email: "test-user-sse@example.com" });
 
-      const projectResult = await db
-        .insert(projects)
-        .values({
-          cuid: testProjectCuid,
-          userId: testUserId,
-          name: "SSE Test Project",
-          rootUrl: "https://example.com",
-        })
-        .returning();
+      const project = await makeProject({
+        userId: testUserId,
+        cuid: testProjectCuid,
+        name: "SSE Test Project",
+        rootUrl: "https://example.com",
+      });
 
-      testProjectId = projectResult[0].id;
-    } catch (err) {
-      console.error("Test setup error:", err);
-    }
+      testProjectId = project.id;
+    });
   });
 
   afterAll(async () => {
-    try {
-      if (testProjectId) {
-        await db.delete(projects).where(eq(projects.id, testProjectId));
-      }
-      await db.delete(user).where(eq(user.id, testUserId));
-    } catch (err) {
-      console.error("Test cleanup error:", err);
-    }
+    await truncateAll();
   });
 
   it("should verify SSE endpoint configuration", async () => {

@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { db } from "#server/db";
 import {
   gscConnections,
@@ -10,10 +10,8 @@ import {
   gscDailyQueryCountry,
   gscDailyQueryPage,
   projectGscProperties,
-  projects,
   syncEvents,
   syncJobs,
-  user,
 } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import {
@@ -29,6 +27,8 @@ import {
   queueProjectGscBackfillForProject,
   updateLatestProjectSyncJobStatus,
 } from "#server/utils/project-gsc-sync";
+import { describeIntegration, truncateAll } from "#server/test/harness";
+import { makeProject, makeUser } from "#server/test/factories";
 
 vi.mock("#server/utils/gsc-sync", () => ({
   enqueueGscBackfill: vi.fn(),
@@ -67,7 +67,7 @@ const mockedEnqueueGscBackfill = vi.mocked(enqueueGscBackfill);
 const mockedEnqueueGscIncremental = vi.mocked(enqueueGscIncremental);
 const mockedPublishProjectEvent = vi.mocked(publishProjectEvent);
 
-describe("queueProjectGscBackfillForProject", () => {
+describeIntegration("queueProjectGscBackfillForProject", () => {
   const testUserId = "test-user-project-gsc-sync";
   const projectCuid = "test-project-gsc-sync";
   const projectWithoutPropertyCuid = "test-project-gsc-sync-empty";
@@ -81,39 +81,25 @@ describe("queueProjectGscBackfillForProject", () => {
     mockedEnqueueGscIncremental.mockReset();
     mockedPublishProjectEvent.mockReset();
 
-    await db.delete(projects).where(eq(projects.userId, testUserId));
-    await db
-      .delete(gscConnections)
-      .where(eq(gscConnections.userId, testUserId));
-    await db.delete(user).where(eq(user.id, testUserId));
+    await truncateAll();
 
-    await db.insert(user).values({
-      id: testUserId,
-      name: "Project GSC Sync Test User",
-      email: "project-gsc-sync@example.com",
-      emailVerified: true,
+    await makeUser({ id: testUserId, email: "project-gsc-sync@example.com" });
+
+    const project = await makeProject({
+      userId: testUserId,
+      cuid: projectCuid,
+      name: "Project With Property",
+      rootUrl: "https://example.com",
+    });
+    const projectWithoutProperty = await makeProject({
+      userId: testUserId,
+      cuid: projectWithoutPropertyCuid,
+      name: "Project Without Property",
+      rootUrl: "https://empty.example.com",
     });
 
-    const projectRows = await db
-      .insert(projects)
-      .values([
-        {
-          cuid: projectCuid,
-          userId: testUserId,
-          name: "Project With Property",
-          rootUrl: "https://example.com",
-        },
-        {
-          cuid: projectWithoutPropertyCuid,
-          userId: testUserId,
-          name: "Project Without Property",
-          rootUrl: "https://empty.example.com",
-        },
-      ])
-      .returning();
-
-    projectId = projectRows[0]!.id;
-    projectWithoutPropertyId = projectRows[1]!.id;
+    projectId = project.id;
+    projectWithoutPropertyId = projectWithoutProperty.id;
 
     const connectionRows = await db
       .insert(gscConnections)
@@ -146,11 +132,7 @@ describe("queueProjectGscBackfillForProject", () => {
   });
 
   afterAll(async () => {
-    await db.delete(projects).where(eq(projects.userId, testUserId));
-    await db
-      .delete(gscConnections)
-      .where(eq(gscConnections.userId, testUserId));
-    await db.delete(user).where(eq(user.id, testUserId));
+    await truncateAll();
   });
 
   it("queues backfill for each connected property owned by the user", async () => {
