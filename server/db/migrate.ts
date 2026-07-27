@@ -2,9 +2,7 @@
 
 import "dotenv/config";
 
-import { migrate as migratePostgres } from "drizzle-orm/postgres-js/migrator";
-import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { runMigrations } from "#server/db/run-migrations";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -12,12 +10,7 @@ if (!url) {
 }
 
 async function main() {
-  const client = postgres(url, { max: 1 });
-  const db = drizzlePostgres(client);
-  await migratePostgres(db, {
-    migrationsFolder: "./server/db/migrations/postgres",
-  });
-  await client.end();
+  await runMigrations(url);
   console.log("postgres migrations applied");
 }
 

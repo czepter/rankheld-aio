@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { db } from "#server/db";
-import { projects, syncEvents, user } from "#server/db/schema.postgres";
+import { syncEvents } from "#server/db/schema.postgres";
 import { eq } from "drizzle-orm";
 import {
   createGscBackfillCompleteEvent,
@@ -8,6 +8,8 @@ import {
   publishProjectEvent,
   recordProjectSyncEvent,
 } from "#server/utils/events";
+import { describeIntegration, truncateAll } from "#server/test/harness";
+import { makeProject, makeUser } from "#server/test/factories";
 
 const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
@@ -19,30 +21,25 @@ vi.mock("ioredis", () => ({
   })),
 }));
 
-describe("project sync events", () => {
+describeIntegration("project sync events", () => {
   const testUserId = "test-user-sync-events";
   let projectId: number;
 
   beforeEach(async () => {
     mocks.publish.mockReset();
-    await db.delete(projects).where(eq(projects.userId, testUserId));
-    await db.delete(user).where(eq(user.id, testUserId));
-    await db.insert(user).values({
-      id: testUserId,
-      name: "Sync Event User",
-      email: "sync-events@example.com",
-      emailVerified: true,
+    await truncateAll();
+    await makeUser({ id: testUserId, email: "sync-events@example.com" });
+    const project = await makeProject({
+      userId: testUserId,
+      cuid: "test-sync-events-project",
+      name: "Sync Events Project",
+      rootUrl: "https://example.com",
     });
-    const [project] = await db
-      .insert(projects)
-      .values({
-        cuid: "test-sync-events-project",
-        userId: testUserId,
-        name: "Sync Events Project",
-        rootUrl: "https://example.com",
-      })
-      .returning();
-    projectId = project!.id;
+    projectId = project.id;
+  });
+
+  afterAll(async () => {
+    await truncateAll();
   });
 
   it("records events without publishing", async () => {

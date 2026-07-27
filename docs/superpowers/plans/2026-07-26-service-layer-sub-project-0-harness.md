@@ -4,7 +4,7 @@
 
 **Goal:** Build an integration-test harness backed by a dedicated test database, able to invoke REST endpoints and snapshot their responses, plus ESLint rules that catalogue every layering violation — so sub-projects 1–3 can extract services with proof that behavior did not change.
 
-**Architecture:** A separate `postgres-test` container (host port 5433, ephemeral tmpfs storage) holds the test database. Vitest gains a second project, `integration`, whose setup file rewrites `process.env.DATABASE_URL` to `TEST_DATABASE_URL` before `#server/db` is imported, so endpoints and services under test transparently hit the test database. Endpoints are invoked in-process by installing real `h3` functions as globals, replacing the Nitro auto-imports that do not exist under Vitest. ESLint `no-restricted-imports` rules land in warn mode.
+**Architecture:** The test database `rankheld_aio_test` lives on the developer's existing shared TimescaleDB instance (`databases-postgres-1`, localhost:5432), alongside other projects' databases — so the environment guard enforces both a URL distinct from `DATABASE_URL` and a database name ending in `_test`. Vitest gains a second project, `integration`, whose setup file rewrites `process.env.DATABASE_URL` to `TEST_DATABASE_URL` before `#server/db` is imported, so endpoints and services under test transparently hit the test database. Endpoints are invoked in-process by installing real `h3` functions as globals, replacing the Nitro auto-imports that do not exist under Vitest. ESLint `no-restricted-imports` rules land in warn mode.
 
 **Tech Stack:** Vitest 3.2 (`test.projects`), Drizzle ORM + `postgres-js`, TimescaleDB (`timescale/timescaledb:latest-pg18`), h3 1.15.x, ESLint flat config via `withNuxt`, pnpm 10.
 
@@ -22,94 +22,59 @@
 
 ---
 
-### Task 1: Dedicated test database container and environment plumbing
+### Task 1: Test database scripts and documentation
 
 **Files:**
-- Modify: `docker-compose.yml` (add a `postgres-test` service after the existing `postgres` service, around line 22-33)
-- Modify: `package.json:24-27` (scripts block)
+- Modify: `package.json` scripts block (after `"db:studio"`)
 - Create: `.env.test.example`
 
 **Interfaces:**
 - Consumes: nothing (first task).
-- Produces: a reachable test database at `postgres://app:app@127.0.0.1:5433/app_test`, and the scripts `db:test:up`, `db:test:down`, `db:test:migrate`.
+- Produces: the scripts `db:test:migrate` and `test:integration`, and a documented `TEST_DATABASE_URL`.
 
-- [ ] **Step 1: Add the test database service to docker-compose.yml**
+**Already done by the controller — do not redo:**
 
-The existing `postgres` service exposes no host port and stores data in a named volume. The test service is the opposite: it publishes port 5433 and keeps data in tmpfs so every `db:test:up` starts clean and fast. Add after the `postgres` service block:
+The developer runs a shared TimescaleDB container (`databases-postgres-1`, image `timescale/timescaledb:2.27.1-pg18`) on `localhost:5432`, hosting nine databases across several projects. Rather than adding a second container, the test database `rankheld_aio_test` has been created on that instance, following the existing `*_test` convention already used by sibling projects. Migrations are applied (55 tables). `TEST_DATABASE_URL` is set in the worktree's git-ignored `.env`.
 
-```yaml
-  postgres-test:
-    image: timescale/timescaledb:latest-pg18
-    container_name: rankheld-postgres-test
-    restart: "no"
-    environment:
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
-      POSTGRES_DB: app_test
-    ports:
-      - "5433:5432"
-    tmpfs:
-      - /var/lib/postgresql/data
-    networks:
-      - rankheld-network
-```
+Because `vitest.config.ts` imports `dotenv/config`, `TEST_DATABASE_URL` is available to tests automatically — **no test command in this plan needs an inline `TEST_DATABASE_URL=` prefix.**
 
-Do not add comment lines inside the `environment:` block.
+Do not add a `postgres-test` service to `docker-compose.yml`, and do not change `DATABASE_URL`.
 
-- [ ] **Step 2: Add the test database scripts**
+- [ ] **Step 1: Add the test scripts**
 
 In `package.json`, inside `"scripts"`, after `"db:studio"`:
 
 ```json
-    "db:test:up": "docker compose up -d postgres-test",
-    "db:test:down": "docker compose rm -sf postgres-test",
     "db:test:migrate": "DATABASE_URL=$TEST_DATABASE_URL tsx server/db/migrate.ts",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "test:unit": "vitest run --project unit"
 ```
 
-- [ ] **Step 3: Document the variable**
+- [ ] **Step 2: Document the variable**
 
 Create `.env.test.example`:
 
 ```
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test
+TEST_DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/rankheld_aio_test
 ```
 
-- [ ] **Step 4: Start the container and verify it accepts connections**
+Use that literal placeholder text. Never commit real credentials — the working value lives in the git-ignored `.env`.
+
+- [ ] **Step 3: Verify the test database is reachable and migrated**
 
 Run:
 
 ```bash
-pnpm db:test:up
-sleep 5
-docker exec rankheld-postgres-test psql -U app -d app_test -c "select 1 as ok"
+docker exec databases-postgres-1 psql -U adonisjs -d rankheld_aio_test -tc "select count(*) from information_schema.tables where table_schema='public'"
 ```
 
-Expected: a table printing `ok = 1`. If the container is not ready yet, wait and retry — TimescaleDB takes a few seconds on first boot.
+Expected: `55`.
 
-- [ ] **Step 5: Apply migrations to the test database**
-
-Run:
+- [ ] **Step 4: Commit**
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test pnpm db:test:migrate
-```
-
-Expected: `postgres migrations applied`.
-
-Then confirm the schema landed:
-
-```bash
-docker exec rankheld-postgres-test psql -U app -d app_test -c "\dt" | head -20
-```
-
-Expected: tables including `projects`, `project_gsc_properties`, `gsc_daily`.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add docker-compose.yml package.json .env.test.example
-git commit -m "test: add dedicated test database container and scripts"
+git add package.json .env.test.example
+git commit -m "test: add test database scripts and env documentation"
 ```
 
 ---
@@ -175,6 +140,36 @@ describe("resolveTestDatabaseUrl", () => {
       }),
     ).toThrow(/must not equal DATABASE_URL/);
   });
+
+  it("rejects a database whose name does not end in _test", () => {
+    expect(() =>
+      resolveTestDatabaseUrl({
+        TEST_DATABASE_URL: "postgres://app:app@localhost:5432/rankheld_d4s",
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toThrow(/must name a database ending in _test/);
+  });
+
+  it("accepts a _test database on the shared instance", () => {
+    const shared = "postgres://app:app@localhost:5432/rankheld_aio_test";
+    expect(
+      resolveTestDatabaseUrl({
+        TEST_DATABASE_URL: shared,
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toBe(shared);
+  });
+
+  it("ignores query parameters when checking the database name", () => {
+    const shared =
+      "postgres://app:app@localhost:5432/rankheld_aio_test?sslmode=disable";
+    expect(
+      resolveTestDatabaseUrl({
+        TEST_DATABASE_URL: shared,
+        DATABASE_URL: DEV_URL,
+      }),
+    ).toBe(shared);
+  });
 });
 ```
 
@@ -192,10 +187,13 @@ Create `server/test/env.ts`:
 /**
  * Resolves the integration-test database URL.
  *
- * Integration tests must never touch the development database, so this refuses
- * a URL identical to DATABASE_URL. A missing URL is tolerated locally (suites
- * skip loudly) but fatal in CI, where a silent skip would let a refactor land
- * green while verifying nothing.
+ * The harness TRUNCATEs every table it knows about, and the developer's
+ * Postgres instance is shared across several projects' databases. Two guards
+ * stand between a typo and someone else's data: the URL must differ from
+ * DATABASE_URL, and the database name must end in _test.
+ *
+ * A missing URL is tolerated locally (suites skip loudly) but fatal in CI,
+ * where a silent skip would let a refactor land green while verifying nothing.
  */
 export function resolveTestDatabaseUrl(
   env: NodeJS.ProcessEnv = process.env,
@@ -215,6 +213,14 @@ export function resolveTestDatabaseUrl(
   if (devUrl && testUrl === devUrl) {
     throw new Error(
       "TEST_DATABASE_URL must not equal DATABASE_URL. Integration tests truncate every table.",
+    );
+  }
+
+  const databaseName = testUrl.split("/").pop()?.split("?")[0] ?? "";
+  if (!databaseName.endsWith("_test")) {
+    throw new Error(
+      `TEST_DATABASE_URL must name a database ending in _test (got "${databaseName}"). ` +
+        "The Postgres instance is shared with other projects and the harness truncates tables.",
     );
   }
 
@@ -267,7 +273,7 @@ describe("integration harness", () => {
     const rows = await db.execute<{ current_database: string }>(
       sql`select current_database()`,
     );
-    expect(rows[0]?.current_database).toBe("app_test");
+    expect(rows[0]?.current_database).toBe("rankheld_aio_test");
   });
 
   it("has the projects table from migrations", async () => {
@@ -305,7 +311,7 @@ export default async function setup() {
   if (!url) {
     console.warn(
       "\n[integration] TEST_DATABASE_URL is not set — integration tests will skip.\n" +
-        "Run `pnpm db:test:up` and set TEST_DATABASE_URL to enable them.\n",
+        "Set TEST_DATABASE_URL in .env to enable them.\n",
     );
     return;
   }
@@ -412,10 +418,10 @@ export default defineConfig({
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration
+npx vitest run --project integration
 ```
 
-Expected: PASS (2 tests), with `current_database()` returning `app_test`.
+Expected: PASS (2 tests), with `current_database()` returning `rankheld_aio_test`.
 
 - [ ] **Step 7: Verify the unit project still passes and excludes .itest.ts**
 
@@ -641,7 +647,7 @@ export async function makeDaily(input: {
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration server/test/__tests__/factories.itest.ts
+npx vitest run --project integration server/test/__tests__/factories.itest.ts
 ```
 
 Expected: PASS (2 tests).
@@ -735,7 +741,7 @@ export const describeIntegration: typeof describe = ((
 Run:
 
 ```bash
-docker exec rankheld-postgres-test psql -U app -d app_test -c "\dt" | wc -l
+docker exec databases-postgres-1 psql -U adonisjs -d rankheld_aio_test -c "\dt" | wc -l
 ```
 
 Compare against the `TABLES` list. Any application table used by a factory but missing from `TABLES` leaves rows behind and makes suites order-dependent. Tables not touched by any fixture may be omitted; note the omission in a comment if you leave one out deliberately.
@@ -745,7 +751,7 @@ Compare against the `TABLES` list. Any application table used by a factory but m
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration
+npx vitest run --project integration
 ```
 
 Expected: PASS — canary (2) and factories (2).
@@ -868,7 +874,7 @@ describeIntegration("callEndpoint", () => {
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration server/test/__tests__/endpoint.itest.ts
+npx vitest run --project integration server/test/__tests__/endpoint.itest.ts
 ```
 
 Expected: FAIL — cannot resolve `#server/test/endpoint`.
@@ -980,7 +986,7 @@ If `require` is unavailable in this ESM context, replace the body of `mockSessio
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration server/test/__tests__/endpoint.itest.ts
+npx vitest run --project integration server/test/__tests__/endpoint.itest.ts
 ```
 
 Expected: PASS (3 tests).
@@ -1117,7 +1123,7 @@ describeIntegration("GET /api/projects characterization", () => {
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration server/api/projects/__tests__/index.characterization.itest.ts
+npx vitest run --project integration server/api/projects/__tests__/index.characterization.itest.ts
 ```
 
 Expected: PASS, with `1 snapshot written`.
@@ -1175,7 +1181,7 @@ In the renamed file:
 Run:
 
 ```bash
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration server/api/projects/__tests__/overview.itest.ts
+npx vitest run --project integration server/api/projects/__tests__/overview.itest.ts
 ```
 
 Expected: PASS. If it now fails, the test was previously passing only because its seeding silently no-opped — fix the assertions against real seeded data rather than restoring the try/catch.
@@ -1196,7 +1202,7 @@ Run:
 
 ```bash
 npx vitest run --project unit
-TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration
+npx vitest run --project integration
 ```
 
 Expected: both green.
@@ -1409,10 +1415,10 @@ Expected: `yaml ok`.
 Run:
 
 ```bash
-pnpm db:test:up
+
 npx tsc --noEmit
 npx vitest run --project unit
-CI=true TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5433/app_test npx vitest run --project integration
+CI=true npx vitest run --project integration
 ```
 
 Expected: all four green. This is exactly what CI will run.
