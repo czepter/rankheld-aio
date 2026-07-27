@@ -830,6 +830,8 @@ git commit -m "refactor(api): serve the project list from the service layer"
 
 Because the snapshot froze the buggy behavior, this is the one case where re-recording is correct rather than forbidden. Update the pagination snapshot deliberately, in its own commit, with a message explaining the change; the new snapshot must show pages `a, b` then `c, d` with nothing missing. **Every other snapshot entry must stay byte-identical.**
 
+Add a **completeness assertion** while you are there. The existing test checks only that pages do not overlap, which a lossy implementation also satisfies — that is precisely how this bug survived. Walk the cursor to exhaustion and assert the union of all pages equals the full set of seeded project cuids. Non-overlap plus completeness is what makes pagination provably correct.
+
 Preserve exactly:
 - keyset pagination by ascending `id`, fetching `limit + 1` to detect "more"; the cursor is the stringified id
 - `persistedContext` joins rows as `## <contextKey>\n\n<content>` separated by `\n\n`, ordered by `contextKey`, and is `null` when there are no rows
