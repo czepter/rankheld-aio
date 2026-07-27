@@ -1,0 +1,45 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`MCP project tools characterization > matches the committed list + context contract 1`] = `
+{
+  "bareContext": {
+    "project": {
+      "cuid": "mcp-char-bare",
+      "gscProperty": null,
+      "latestSyncAt": null,
+      "name": "Bare Project",
+      "persistedContext": null,
+      "rootUrl": "https://bare.example.com",
+      "syncStatus": null,
+    },
+  },
+  "list": {
+    "nextCursor": null,
+    "projects": [
+      {
+        "cuid": "mcp-char-bare",
+        "name": "Bare Project",
+        "rootUrl": "https://bare.example.com",
+        "syncStatus": null,
+      },
+      {
+        "cuid": "mcp-char-synced",
+        "name": "Synced Project",
+        "rootUrl": "https://synced.example.com",
+        "syncStatus": "completed",
+      },
+    ],
+  },
+  "syncedContext": {
+    "project": {
+      "cuid": "mcp-char-synced",
+      "gscProperty": "sc-domain:synced.example.com",
+      "latestSyncAt": "2026-07-14T03:00:00.000Z",
+      "name": "Synced Project",
+      "persistedContext": null,
+      "rootUrl": "https://synced.example.com",
+      "syncStatus": "completed",
+    },
+  },
+}
+`;
