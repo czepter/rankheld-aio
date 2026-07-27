@@ -122,6 +122,67 @@ so it remains on the violations list until those sub-projects land.
 - server/utils/mcp/oauth-store.ts
 - server/utils/mcp/tools/handlers.ts
 
+## Sub-project 3, Task 7: the rule flips from advisory to enforced (2026-07-27)
+
+As of 2026-07-27, `npx eslint server/api server/utils/mcp` reports **81**
+`no-restricted-imports` warnings (down from 85) across **41** files, plus 19
+pre-existing unrelated `import/first` errors (see below — unchanged). The
+2-warning drop is `server/utils/mcp/tools/handlers.ts`, which lost its last
+direct import (`server/utils/project-keyword-target-pages.ts`, itself retired
+this task) when `set_keyword_target_page` was rewired onto
+`server/services/performance/target-pages.ts`.
+
+**The rule is now `error` for exactly the 15 files verified to carry zero
+warnings and traceable to a "serve ... from the service layer" refactor
+commit** (`eslint.config.mjs`, the block above the general `server/services/**`
+block):
+
+- `server/api/projects/index.get.ts` — sub-project 1
+- `server/api/projects/[cuid]/overview.get.ts`
+- `server/api/projects/[cuid]/queries.get.ts`
+- `server/api/projects/[cuid]/queries/[query].get.ts`
+- `server/api/projects/[cuid]/pages.get.ts`
+- `server/api/projects/[cuid]/pages/[slug].get.ts`
+- `server/api/projects/[cuid]/performance/daily-details.get.ts`
+- `server/utils/mcp/tools/performance.ts` — sub-project 2
+- `server/api/projects/[cuid]/annotations.get.ts`
+- `server/api/projects/[cuid]/annotations.post.ts`
+- `server/api/projects/[cuid]/annotations/[annotationCuid].put.ts`
+- `server/api/projects/[cuid]/annotations/timeline.get.ts`
+- `server/api/projects/[cuid]/queries/[query]/target-page.patch.ts`
+- `server/api/projects/[cuid]/queries/[query]/target-page.delete.ts`
+- `server/utils/mcp/tools/handlers.ts` — sub-project 3
+
+Verified the flip actually fires, not just exists: temporarily added
+`import { db } from "#server/db"` and
+`import { projects } from "#server/db/schema.postgres"` to
+`server/api/projects/index.get.ts` (now in the error-scoped list), ran
+`npx eslint`, confirmed both produced errors (not warnings), then reverted
+and confirmed `git status` was clean.
+
+**The general `server/api/**`/`server/utils/mcp/**` rule stays at `warn`.**
+The remaining 41 warning-files break down as:
+
+| Owner | Files | Status |
+|---|---|---|
+| SERP / tracked-keywords / competitors | 18 | Deferred to sub-projects 4-5 |
+| OAuth + GSC connections, CWV, events (SSE), keyword & page groups, admin, MCP consents | 22 | **Unplanned** — no sub-project covers these; nobody owns them yet |
+| Everything else (`server/utils/mcp/admin/**`) | 1 | Unplanned admin/audit tooling |
+
+Deliberately excluded from the error-scoped list despite currently showing
+zero warnings: `server/api/projects/[cuid]/index.delete.ts`,
+`gsc-connect.*`, `gsc-sync.post.ts`, `groups/**`, `page-groups/**`,
+`serp-defaults.*`, `competitors/suggestions.get.ts`,
+`server/api/projects/[cuid]/syncs.get.ts`,
+`server/api/projects/[cuid]/syncs/events.get.ts`,
+`server/api/user/properties/*`, and everything under `server/api/admin`,
+`server/api/oauth`, `server/api/dataforseo`, `server/api/auth`. These are
+clean by original design (checked via `git log --follow` — no
+"serve ... from the service layer" refactor commit touches them; they never
+imported the database directly in the first place), not because any of the
+three sub-projects verified and cleaned them. Flipping them to `error` would
+overclaim what this programme actually checked.
+
 ## Known pre-existing, unrelated lint failures
 
 `npx eslint server/api server/utils/mcp` currently exits **1**, not 0. This is

@@ -1,37 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
-  ANNOTATION_TIMELINE_LIMIT,
-  buildAnnotationEvaluationWindow,
   buildAnnotationResponse,
-  buildAnnotationTimelineSummary,
-  buildAnnotationTimelineItemsFromDailyRows,
   buildAnnotationTimelineItem,
+  buildAnnotationTimelineItemsFromDailyRows,
+  buildAnnotationTimelineSummary,
   calculatePositionDelta,
-  createProjectAnnotationForUser,
   normalizeAnnotationLinks,
-  resolveAnnotationTimelineLimit,
   summarizeAnnotationStatus,
-  updateProjectAnnotationForUser,
-} from "#server/utils/project-performance-annotations";
+} from "#server/services/annotations/presentation";
+import { ANNOTATION_TIMELINE_LIMIT } from "#server/services/annotations/window";
 
-const dbMock = vi.hoisted(() => ({
-  db: {
-    select: vi.fn(),
-    update: vi.fn(),
-    delete: vi.fn(),
-    insert: vi.fn(),
-    transaction: vi.fn(),
-  },
-}));
-
-vi.mock("#server/db", () => dbMock);
-
-describe("project performance annotations", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
+describe("annotation presentation helpers", () => {
   it("normalizes annotation links from comma and newline separated values", () => {
     expect(
       normalizeAnnotationLinks([
@@ -54,30 +34,6 @@ describe("project performance annotations", () => {
     expect(summarizeAnnotationStatus(3, 1)).toBe("teilweise");
     expect(summarizeAnnotationStatus(3, 0)).toBe("kein Ranking");
     expect(summarizeAnnotationStatus(0, 0)).toBe("kein Ranking");
-  });
-
-  it("builds a 14 day before and after evaluation window", () => {
-    expect(buildAnnotationEvaluationWindow("2026-06-15", "2026-07-10")).toEqual(
-      {
-        beforeStartDate: "2026-06-01",
-        beforeEndDate: "2026-06-14",
-        afterStartDate: "2026-06-16",
-        afterEndDate: "2026-06-29",
-        isPartial: false,
-      },
-    );
-  });
-
-  it("marks recent annotations as partial when the post window is incomplete", () => {
-    expect(buildAnnotationEvaluationWindow("2026-06-15", "2026-06-21")).toEqual(
-      {
-        beforeStartDate: "2026-06-01",
-        beforeEndDate: "2026-06-14",
-        afterStartDate: "2026-06-16",
-        afterEndDate: "2026-06-21",
-        isPartial: true,
-      },
-    );
   });
 
   it("builds the normalized annotation response shape", () => {
@@ -184,143 +140,6 @@ describe("project performance annotations", () => {
     });
   });
 
-  it("updates annotation row and replaces links inside a transaction", async () => {
-    const rootDb = dbMock.db;
-    const transactionDb = {
-      update: vi.fn(),
-      delete: vi.fn(),
-      insert: vi.fn(),
-    };
-    const projectLimit = vi.fn(async () => [{ id: 17 }]);
-    const projectWhere = vi.fn(() => ({ limit: projectLimit }));
-    const projectFrom = vi.fn(() => ({ where: projectWhere }));
-
-    rootDb.select.mockReturnValue({ from: projectFrom });
-    rootDb.transaction.mockImplementation(async (callback) =>
-      callback(transactionDb),
-    );
-
-    const updateReturning = vi.fn(async () => [
-      {
-        id: 23,
-        cuid: "annotation_cuid",
-        date: "2026-06-15",
-        note: "updated note",
-        createdAt: new Date("2026-06-15T08:30:00.000Z"),
-      },
-    ]);
-    const updateWhere = vi.fn(() => ({ returning: updateReturning }));
-    const updateSet = vi.fn(() => ({ where: updateWhere }));
-    transactionDb.update.mockReturnValue({ set: updateSet });
-
-    transactionDb.delete.mockReturnValue({
-      where: vi.fn(async () => undefined),
-    });
-
-    const insertKeywordsOnConflict = vi.fn(async () => undefined);
-    const insertKeywordValues = vi.fn(() => ({
-      onConflictDoNothing: insertKeywordsOnConflict,
-    }));
-    const insertPagesOnConflict = vi.fn(async () => undefined);
-    const insertPageValues = vi.fn(() => ({
-      onConflictDoNothing: insertPagesOnConflict,
-    }));
-    transactionDb.insert
-      .mockReturnValueOnce({ values: insertKeywordValues })
-      .mockReturnValueOnce({ values: insertPageValues });
-
-    const result = await updateProjectAnnotationForUser({
-      annotationCuid: "annotation_cuid",
-      date: "2026-06-15",
-      keywords: ["rank tracker"],
-      note: "updated note",
-      pages: ["/features/position-tracking"],
-      projectCuid: "project_cuid",
-      userId: "user_1",
-    });
-
-    expect(result).toMatchObject({
-      id: "annotation_cuid",
-      date: "2026-06-15",
-      note: "updated note",
-      keywords: ["rank tracker"],
-      pages: ["/features/position-tracking"],
-    });
-    expect(rootDb.transaction).toHaveBeenCalledTimes(1);
-    expect(transactionDb.update).toHaveBeenCalledTimes(1);
-    expect(transactionDb.delete).toHaveBeenCalledTimes(2);
-    expect(transactionDb.insert).toHaveBeenCalledTimes(2);
-    expect(rootDb.update).not.toHaveBeenCalled();
-    expect(rootDb.delete).not.toHaveBeenCalled();
-    expect(rootDb.insert).not.toHaveBeenCalled();
-  });
-
-  it("creates annotation row and links inside a transaction", async () => {
-    const rootDb = dbMock.db;
-    const transactionDb = {
-      insert: vi.fn(),
-    };
-    const projectLimit = vi.fn(async () => [{ id: 17 }]);
-    const projectWhere = vi.fn(() => ({ limit: projectLimit }));
-    const projectFrom = vi.fn(() => ({ where: projectWhere }));
-
-    rootDb.select.mockReturnValue({ from: projectFrom });
-    rootDb.transaction.mockImplementation(async (callback) =>
-      callback(transactionDb),
-    );
-
-    const annotationReturning = vi.fn(async () => [
-      {
-        id: 31,
-        cuid: "annotation_new",
-        date: "2026-06-16",
-        note: "new note",
-        createdAt: new Date("2026-06-16T08:30:00.000Z"),
-      },
-    ]);
-    const annotationValues = vi.fn(() => ({ returning: annotationReturning }));
-    const insertKeywordsOnConflict = vi.fn(async () => undefined);
-    const insertKeywordValues = vi.fn(() => ({
-      onConflictDoNothing: insertKeywordsOnConflict,
-    }));
-    const insertPagesOnConflict = vi.fn(async () => undefined);
-    const insertPageValues = vi.fn(() => ({
-      onConflictDoNothing: insertPagesOnConflict,
-    }));
-    transactionDb.insert
-      .mockReturnValueOnce({ values: annotationValues })
-      .mockReturnValueOnce({ values: insertKeywordValues })
-      .mockReturnValueOnce({ values: insertPageValues });
-
-    const result = await createProjectAnnotationForUser({
-      date: "2026-06-16",
-      keywords: ["rank tracker"],
-      note: "new note",
-      pages: ["/features/position-tracking"],
-      projectCuid: "project_cuid",
-      userId: "user_1",
-    });
-
-    expect(result).toMatchObject({
-      id: "annotation_new",
-      date: "2026-06-16",
-      note: "new note",
-      keywords: ["rank tracker"],
-      pages: ["/features/position-tracking"],
-    });
-    expect(rootDb.transaction).toHaveBeenCalledTimes(1);
-    expect(transactionDb.insert).toHaveBeenCalledTimes(3);
-    expect(rootDb.insert).not.toHaveBeenCalled();
-  });
-
-  it("caps annotation timeline requests to a bounded page size", () => {
-    expect(ANNOTATION_TIMELINE_LIMIT).toBe(100);
-    expect(resolveAnnotationTimelineLimit()).toBe(ANNOTATION_TIMELINE_LIMIT);
-    expect(resolveAnnotationTimelineLimit(25)).toBe(25);
-    expect(resolveAnnotationTimelineLimit(250)).toBe(ANNOTATION_TIMELINE_LIMIT);
-    expect(resolveAnnotationTimelineLimit(0)).toBe(1);
-  });
-
   it("separates total annotation count from returned timeline count", () => {
     expect(
       buildAnnotationTimelineSummary({
@@ -415,7 +234,7 @@ describe("project performance annotations", () => {
       annotations,
       keywordRows,
       pageRows,
-      today: "2026-07-10",
+      now: new Date("2026-07-10T00:00:00.000Z"),
     });
 
     expect(items).toHaveLength(ANNOTATION_TIMELINE_LIMIT);

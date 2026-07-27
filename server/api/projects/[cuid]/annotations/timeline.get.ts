@@ -1,8 +1,6 @@
+import { getProjectAnnotationTimeline } from "#server/services/annotations/reads";
+import { ServiceError } from "#server/services/errors";
 import { auth } from "#server/utils/auth";
-import {
-  loadProjectAnnotationTimeline,
-  loadProjectForUser,
-} from "#server/utils/project-performance-annotations";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -11,7 +9,16 @@ export default defineEventHandler(async (event) => {
   const projectCuid = getRouterParam(event, "cuid");
   if (!projectCuid) throw createError({ statusCode: 404 });
 
-  const project = await loadProjectForUser(projectCuid, session.user.id);
-
-  return loadProjectAnnotationTimeline({ projectId: project.id });
+  try {
+    return await getProjectAnnotationTimeline(session.user.id, projectCuid);
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });
