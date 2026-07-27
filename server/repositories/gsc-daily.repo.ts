@@ -1,7 +1,11 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { gscDaily, projectGscProperties } from "#server/db/schema.postgres";
+import {
+  gscDaily,
+  gscDailyCountry,
+  projectGscProperties,
+} from "#server/db/schema.postgres";
 
 export type LatestFetchedRow = {
   projectId: number;
@@ -106,4 +110,238 @@ export async function sumMetricsByPropertyIds(
       ),
     )
     .groupBy(sql`${projectGscProperties.projectId}`);
+}
+
+export type DailyAggregateRow = {
+  date: string | Date;
+  clicks: unknown;
+  impressions: unknown;
+  positionSum: unknown;
+  positionCount: unknown;
+};
+
+// Moved from server/api/projects/[cuid]/overview.get.ts unchanged. This is
+// the "reactive chunking" path: try the full range first (fast path for
+// windows that fit in one Append-scan), and only pay the per-chunk overhead
+// when Postgres actually reports 53200 out_of_memory. Do not change the
+// constant or pre-emptively chunk every call — that was a deliberate
+// trade-off in the original endpoint.
+const DAILY_METRIC_QUERY_CHUNK_DAYS = 31;
+
+function isPostgresOutOfMemoryError(error: unknown): boolean {
+  if (!error) return false;
+  const anyError = error as { code?: string; message?: string };
+  return (
+    anyError.code === "53200" ||
+    (typeof anyError.message === "string" &&
+      anyError.message.includes("Out of memory"))
+  );
+}
+
+function addIsoDays(dateIso: string, days: number): string {
+  const date = new Date(`${dateIso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function splitDateRangeIntoChunks(
+  startDate: string,
+  endDate: string,
+  chunkDays: number,
+): Array<{ start: string; end: string }> {
+  if (!startDate || !endDate) return [{ start: startDate, end: endDate }];
+  if (chunkDays <= 0) return [{ start: startDate, end: endDate }];
+
+  const ranges: Array<{ start: string; end: string }> = [];
+  let currentStart = startDate;
+  while (currentStart <= endDate) {
+    const candidateEnd = addIsoDays(currentStart, chunkDays - 1);
+    const rangeEnd = candidateEnd <= endDate ? candidateEnd : endDate;
+    ranges.push({ start: currentStart, end: rangeEnd });
+    if (rangeEnd === endDate) break;
+    currentStart = addIsoDays(rangeEnd, 1);
+  }
+  return ranges;
+}
+
+async function runDailyAggregateQuery(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+): Promise<DailyAggregateRow[]> {
+  if (country === "all") {
+    return (await db
+      .select({
+        date: sql<string>`${gscDaily.date}`.as("date"),
+        clicks: sql`COALESCE(SUM(${gscDaily.clicks}), 0)`,
+        impressions: sql`COALESCE(SUM(${gscDaily.impressions}), 0)`,
+        positionSum: sql`COALESCE(SUM(${gscDaily.position}), 0)`,
+        positionCount: sql`COUNT(*)`,
+      })
+      .from(gscDaily)
+      .where(
+        and(
+          inArray(gscDaily.projectGscPropertyId, propertyIds),
+          gte(gscDaily.date, startDate),
+          lte(gscDaily.date, endDate),
+        ),
+      )
+      .groupBy(sql`date`)
+      .orderBy(sql`date`)
+      .execute()) as DailyAggregateRow[];
+  }
+
+  return (await db
+    .select({
+      date: sql<string>`${gscDailyCountry.date}`.as("date"),
+      clicks: sql`COALESCE(SUM(${gscDailyCountry.clicks}), 0)`,
+      impressions: sql`COALESCE(SUM(${gscDailyCountry.impressions}), 0)`,
+      positionSum: sql`COALESCE(SUM(${gscDailyCountry.position}), 0)`,
+      positionCount: sql`COUNT(*)`,
+    })
+    .from(gscDailyCountry)
+    .where(
+      and(
+        inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+        gte(gscDailyCountry.date, startDate),
+        lte(gscDailyCountry.date, endDate),
+        eq(gscDailyCountry.country, country),
+      ),
+    )
+    .groupBy(sql`date`)
+    .orderBy(sql`date`)
+    .execute()) as DailyAggregateRow[];
+}
+
+/**
+ * Daily clicks/impressions/position totals for `gsc_daily`
+ * (`country === "all"`) or `gsc_daily_country` (specific country), grouped by
+ * date, ordered by date. Consumed by
+ * server/api/projects/[cuid]/overview.get.ts's trend + KPI totals.
+ *
+ * `startDate`/`endDate` are mandatory SQL bounds, not optional — see the
+ * module-level rationale on `latestFetchedAtByPropertyIds`.
+ *
+ * Preserves the endpoint's reactive chunk-and-retry behavior verbatim: on a
+ * wide window the initial single Append-scan can exhaust backend memory and
+ * fail with SQLSTATE 53200. Only on that specific error do we split the range
+ * into `DAILY_METRIC_QUERY_CHUNK_DAYS`-day chunks and re-run sequentially,
+ * concatenating the per-chunk rows. Any other error propagates unchanged.
+ */
+export async function dailyAggregateByDateRangeChunked(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+): Promise<DailyAggregateRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  try {
+    return await runDailyAggregateQuery(
+      propertyIds,
+      startDate,
+      endDate,
+      country,
+    );
+  } catch (error) {
+    if (!isPostgresOutOfMemoryError(error)) {
+      throw error;
+    }
+
+    const chunks = splitDateRangeIntoChunks(
+      startDate,
+      endDate,
+      DAILY_METRIC_QUERY_CHUNK_DAYS,
+    );
+    const rows: DailyAggregateRow[] = [];
+    for (const range of chunks) {
+      rows.push(
+        ...(await runDailyAggregateQuery(
+          propertyIds,
+          range.start,
+          range.end,
+          country,
+        )),
+      );
+    }
+    return rows;
+  }
+}
+
+export type WeightedDailyMetricsRow = {
+  date: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+};
+
+/**
+ * Daily clicks/impressions/weighted-average-position for `gsc_daily`
+ * (`country === "all"`) or `gsc_daily_country`, grouped by date. Consumed by
+ * server/api/projects/[cuid]/performance/daily-details.get.ts for both the
+ * selected day (`startDate === endDate`) and the 7-day baseline window —
+ * both callers pass an inclusive `[startDate, endDate]` bound, so a
+ * single-day lookup is just a one-day-wide range.
+ *
+ * Unlike `dailyAggregateByDateRangeChunked`, this is never called with a
+ * multi-week range in the current endpoints (selected day, or a fixed
+ * 7-day baseline), so it does not need the chunk-and-retry wrapper — adding
+ * one here without a caller that needs it would be exactly the kind of
+ * invented generality this layer avoids. If a future caller needs a wide
+ * range, route it through `dailyAggregateByDateRangeChunked` instead or add
+ * chunking here explicitly.
+ */
+export async function dailyMetricsByDateRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+): Promise<WeightedDailyMetricsRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  if (country === "all") {
+    return (await db
+      .select({
+        date: sql<string>`${gscDaily.date}`,
+        clicks: sql<number>`COALESCE(SUM(${gscDaily.clicks}), 0)`,
+        impressions: sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`,
+        position: sql<number>`
+          SUM(${gscDaily.position} * CASE WHEN ${gscDaily.impressions} > 0 THEN ${gscDaily.impressions} ELSE 1 END) * 1.0 /
+          NULLIF(SUM(CASE WHEN ${gscDaily.impressions} > 0 THEN ${gscDaily.impressions} ELSE 1 END), 0)
+        `,
+      })
+      .from(gscDaily)
+      .where(
+        and(
+          inArray(gscDaily.projectGscPropertyId, propertyIds),
+          gte(gscDaily.date, startDate),
+          lte(gscDaily.date, endDate),
+        ),
+      )
+      .groupBy(sql`${gscDaily.date}`)
+      .execute()) as WeightedDailyMetricsRow[];
+  }
+
+  return (await db
+    .select({
+      date: sql<string>`${gscDailyCountry.date}`,
+      clicks: sql<number>`COALESCE(SUM(${gscDailyCountry.clicks}), 0)`,
+      impressions: sql<number>`COALESCE(SUM(${gscDailyCountry.impressions}), 0)`,
+      position: sql<number>`
+        SUM(${gscDailyCountry.position} * CASE WHEN ${gscDailyCountry.impressions} > 0 THEN ${gscDailyCountry.impressions} ELSE 1 END) * 1.0 /
+        NULLIF(SUM(CASE WHEN ${gscDailyCountry.impressions} > 0 THEN ${gscDailyCountry.impressions} ELSE 1 END), 0)
+      `,
+    })
+    .from(gscDailyCountry)
+    .where(
+      and(
+        inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+        gte(gscDailyCountry.date, startDate),
+        lte(gscDailyCountry.date, endDate),
+        eq(gscDailyCountry.country, country),
+      ),
+    )
+    .groupBy(sql`${gscDailyCountry.date}`)
+    .execute()) as WeightedDailyMetricsRow[];
 }

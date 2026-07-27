@@ -1,0 +1,137 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`MCP performance tool characterization > matches the committed contract for queries-only focus (a different code path than mixed) 1`] = `
+{
+  "dateRange": {
+    "capped": false,
+    "from": "2026-07-10",
+    "to": "2026-07-15",
+  },
+  "focus": "queries",
+  "losers": [
+    {
+      "clicks": 7,
+      "ctr": 0.1,
+      "impressions": 70,
+      "position": 2,
+      "type": "query",
+      "value": "solo-query",
+    },
+  ],
+  "warnings": [],
+  "winners": [
+    {
+      "clicks": 7,
+      "ctr": 0.1,
+      "impressions": 70,
+      "position": 2,
+      "type": "query",
+      "value": "solo-query",
+    },
+  ],
+}
+`;
+
+exports[`MCP performance tool characterization > matches the committed winners/losers contract for mixed focus, with rows seeded on both sides of the window boundary 1`] = `
+{
+  "dateRange": {
+    "capped": false,
+    "from": "2026-07-10",
+    "to": "2026-07-15",
+  },
+  "focus": "mixed",
+  "losers": [
+    {
+      "clicks": 15,
+      "ctr": 0.1,
+      "impressions": 150,
+      "position": 6,
+      "type": "page",
+      "value": "https://perf-char.example.com/blog",
+    },
+    {
+      "clicks": 70,
+      "ctr": 0.1,
+      "impressions": 700,
+      "position": 3,
+      "type": "page",
+      "value": "https://perf-char.example.com/home",
+    },
+    {
+      "clicks": 30,
+      "ctr": 0.1,
+      "impressions": 300,
+      "position": 4,
+      "type": "query",
+      "value": "alpha",
+    },
+    {
+      "clicks": 5,
+      "ctr": 0.1,
+      "impressions": 50,
+      "position": 8,
+      "type": "query",
+      "value": "beta",
+    },
+  ],
+  "warnings": [],
+  "winners": [
+    {
+      "clicks": 15,
+      "ctr": 0.1,
+      "impressions": 150,
+      "position": 6,
+      "type": "page",
+      "value": "https://perf-char.example.com/blog",
+    },
+    {
+      "clicks": 70,
+      "ctr": 0.1,
+      "impressions": 700,
+      "position": 3,
+      "type": "page",
+      "value": "https://perf-char.example.com/home",
+    },
+    {
+      "clicks": 30,
+      "ctr": 0.1,
+      "impressions": 300,
+      "position": 4,
+      "type": "query",
+      "value": "alpha",
+    },
+    {
+      "clicks": 5,
+      "ctr": 0.1,
+      "impressions": 50,
+      "position": 8,
+      "type": "query",
+      "value": "beta",
+    },
+    {
+      "clicks": 0,
+      "ctr": 0,
+      "impressions": 0,
+      "position": 0,
+      "type": "query",
+      "value": "gamma",
+    },
+  ],
+}
+`;
+
+exports[`MCP performance tool characterization > warns instead of throwing when no GSC property is linked to the project 1`] = `
+{
+  "dateRange": {
+    "capped": false,
+    "from": "2026-07-10",
+    "to": "2026-07-15",
+  },
+  "focus": "mixed",
+  "losers": [],
+  "warnings": [
+    "No GSC properties are linked to this project.",
+  ],
+  "winners": [],
+}
+`;

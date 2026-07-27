@@ -1,0 +1,288 @@
+import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
+import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
+import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
+import * as pageRepo from "#server/repositories/page.repo";
+import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
+import { fetchReachTotals } from "#server/services/performance/overview-reach";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import {
+  aggregateDailyPerformanceRows,
+  buildTopQueries,
+  buildTrend,
+  calculateTrendWindows,
+  normalizeDailyAggregateRows,
+  toNullableNumber,
+  toNumber,
+  type AggregatedUnassignedKeywordRow,
+  type TopPage,
+  type TopQuery,
+} from "#server/services/performance/overview-helpers";
+import { calculateProjectPerformanceKpiDeltas } from "#server/utils/project-performance-kpi-deltas";
+import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
+import {
+  aggregateProjectPagePerformanceRows,
+  type ProjectPageIdentity,
+} from "#server/utils/project-pages";
+import {
+  mergeRankingTrendCounts,
+  rankingPeriodReach,
+  type NewKeywordCountRow,
+  type NewPageCountRow,
+  type RankingKeywordCountRow,
+  type RankingPageCountRow,
+} from "#server/utils/project-performance-ranking-counts";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import {
+  UNASSIGNED_KEYWORD_COUNTRY_ALL,
+  UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  UNASSIGNED_KEYWORD_QUERY,
+} from "~~/shared/utils/project-unassigned-keyword";
+
+export type ProjectOverview = Record<string, unknown>;
+
+/**
+ * Domain-level project overview (KPIs, trend, ranking summary, top
+ * queries/pages) for a user, ready for an adapter to serialize into whatever
+ * wire shape its transport needs. Moved from
+ * server/api/projects/[cuid]/overview.get.ts (Task 4 of the sub-project 2
+ * plan) with database calls routed through repositories; the aggregation
+ * logic itself is unchanged — including its known bugs, which the endpoint's
+ * characterization snapshot deliberately freezes.
+ *
+ * Throws `ServiceError(404)` (via `requireOwnedProject`) when the project
+ * does not exist or is not owned by this user.
+ */
+export async function getProjectOverview(
+  userId: string,
+  projectCuid: string,
+  filters: ProjectPerformanceRequestFilters,
+  now: Date = new Date(),
+): Promise<ProjectOverview> {
+  const project = await requireOwnedProject(userId, projectCuid);
+
+  // Get property IDs for this project to prevent IDOR
+  const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
+  const propertyIds = propertyRows.map((p) => p.id);
+
+  if (propertyIds.length === 0) {
+    return {
+      projectCuid,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      compare: filters.compare,
+      totalClicks: 0,
+      totalImpressions: 0,
+      avgCtr: 0,
+      avgPosition: 0,
+      clicksDeltaPercent: null,
+      impressionsDeltaPercent: null,
+      ctrDeltaPoints: null,
+      positionDelta: null,
+      keywordsTop1Total: 0,
+      keywordsTop1Delta: 0,
+      keywordsTop3Total: 0,
+      keywordsTop3Delta: 0,
+      keywordsTop10Total: 0,
+      keywordsTop10Delta: 0,
+      pagesTop10Total: 0,
+      pagesTop10Delta: 0,
+      newKeywordsTotal: 0,
+      newKeywordsDelta: 0,
+      newPagesTotal: 0,
+      newPagesDelta: 0,
+      trend: [],
+      topQueries: [],
+      topPages: [],
+    };
+  }
+
+  const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
+
+  const since = filters.startDate;
+  const endDate = filters.endDate;
+  const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
+
+  const currentDailyRows = await gscDailyRepo.dailyAggregateByDateRangeChunked(
+    propertyIds,
+    since,
+    endDate,
+    filters.country,
+  );
+  const previousDailyRows =
+    await gscDailyRepo.dailyAggregateByDateRangeChunked(
+      propertyIds,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+      filters.country,
+    );
+  const dailyRows = normalizeDailyAggregateRows(currentDailyRows);
+  const previousDailyRowsAggregated =
+    normalizeDailyAggregateRows(previousDailyRows);
+
+  const currentTotals = aggregateDailyPerformanceRows(dailyRows);
+  const previousTotals = aggregateDailyPerformanceRows(
+    previousDailyRowsAggregated,
+  );
+  const kpiDeltas = calculateProjectPerformanceKpiDeltas(
+    currentTotals,
+    previousTotals,
+  );
+  const { totalClicks, totalImpressions, avgCtr, avgPosition } = currentTotals;
+
+  const trend = buildTrend(dailyRows);
+  const { recentSince, previousSince } = calculateTrendWindows(now);
+
+  // Per-day ranking-visibility counts (distinct entities whose that-day's
+  // position falls inside the bucket). COUNT(DISTINCT ...) dedupes an entity
+  // that appears under multiple GSC properties on the same day.
+  const rankingKeywordDailyRows = (await gscDailyQueryRepo.rankingKeywordDailyCounts(
+    propertyIds,
+    since,
+    endDate,
+    filters.country,
+  )) as RankingKeywordCountRow[];
+
+  const rankingPageDailyRows = (await gscDailyPageRepo.rankingPageDailyCounts(
+    propertyIds,
+    since,
+    endDate,
+    filters.country,
+  )) as RankingPageCountRow[];
+
+  // New keywords are discovered project-wide (no country dimension on
+  // first-seen), so this series is independent of the country filter.
+  const newKeywordDailyRows = (await keywordQueryRepo.firstSeenDailyCounts(
+    project.id,
+    since,
+    endDate,
+  )) as NewKeywordCountRow[];
+
+  // New pages are discovered project-wide as well (page first-seen has no
+  // country dimension), so this series is independent of the country filter.
+  const newPageDailyRows = (await pageRepo.firstSeenDailyCounts(
+    project.id,
+    since,
+    endDate,
+  )) as NewPageCountRow[];
+
+  // These aggregations scan many TimescaleDB chunks over wide date windows.
+  // Firing all eight at once exhausts Postgres backend memory ("could not
+  // open file: Out of memory") on constrained instances, so cap the
+  // in-flight count (see overview-reach.ts's REACH_QUERY_CONCURRENCY).
+  const { currentRankingTotals, previousRankingTotals } =
+    await fetchReachTotals(
+      propertyIds,
+      project.id,
+      filters.country,
+      { startDate: since, endDate },
+      comparisonRange,
+    );
+  const rankingSummary = rankingPeriodReach(
+    currentRankingTotals,
+    previousRankingTotals,
+  );
+
+  const rankingTrend = mergeRankingTrendCounts(trend, {
+    keywords: rankingKeywordDailyRows,
+    pages: rankingPageDailyRows,
+    newKeywords: newKeywordDailyRows,
+    newPages: newPageDailyRows,
+  });
+
+  const queryTotals = await gscDailyQueryRepo.queryClicksTotal(
+    propertyIds,
+    since,
+    endDate,
+    filters.country,
+  );
+  const queryClicks = toNumber(queryTotals?.clicks);
+  const unassignedCountry =
+    filters.country === "all"
+      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+      : filters.country;
+  const unassignedRow = (await unassignedKeywordDailyRepo.sumByDateRange(
+    propertyIds,
+    since,
+    endDate,
+    unassignedCountry,
+  )) as AggregatedUnassignedKeywordRow | undefined;
+  const unassignedClicks = toNumber(unassignedRow?.clicks);
+  const unassignedImpressions = toNumber(unassignedRow?.impressions);
+
+  const topQueries = (await gscDailyQueryRepo.topQueriesByDateRange(
+    propertyIds,
+    since,
+    endDate,
+    filters.country,
+    recentSince,
+    previousSince,
+  )) as TopQuery[];
+
+  const topPages = (await gscDailyPageRepo.aggregatedPagesByDateRange(
+    propertyIds,
+    since,
+    endDate,
+    filters.country,
+    recentSince,
+    previousSince,
+    10,
+  )) as TopPage[];
+
+  const pageIdentityRows = await pageRepo.listByProjectId(project.id);
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      title: page.title,
+      canonicalUrl: page.canonicalUrl,
+    }),
+  );
+
+  const shapedTopQueries = buildTopQueries(
+    topQueries,
+    keywordQueryByNormalizedQuery,
+    UNASSIGNED_KEYWORD_QUERY,
+    UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    unassignedClicks,
+    unassignedImpressions,
+    normalizeProjectKeywordQuery,
+  );
+
+  return {
+    projectCuid,
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+    compare: filters.compare,
+    totalClicks,
+    queryClicks,
+    anonymizedQueryClicks: unassignedClicks,
+    totalImpressions,
+    avgCtr: Math.round(avgCtr * 10000) / 10000,
+    avgPosition: Math.round(avgPosition * 100) / 100,
+    ...kpiDeltas,
+    ...rankingSummary,
+    trend: rankingTrend,
+    topQueries: shapedTopQueries,
+    topPages: aggregateProjectPagePerformanceRows(
+      topPages.map((p) => ({
+        pageId: toNullableNumber(p.pageId),
+        pageUrl: p.pageUrl,
+        clicks: toNumber(p.clicks),
+        impressions: toNumber(p.impressions),
+        position: toNullableNumber(p.position),
+        recentWeightedPositionTotal: p.recentWeightedPositionTotal,
+        recentWeightTotal: p.recentWeightTotal,
+        previousWeightedPositionTotal: p.previousWeightedPositionTotal,
+        previousWeightTotal: p.previousWeightTotal,
+      })),
+      pageIdentities,
+    ).slice(0, 10),
+  };
+}
