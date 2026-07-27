@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// Repointed from server/utils/__tests__/tracked-competitors.test.ts (Task 7
+// of the sub-project 4 plan) onto server/services/serp/competitors.ts, the
+// relocation target from Task 6. `summarizeCompetitor` and
+// `resolveCompetitorRanking` are pure and ported unchanged. `suggestCompetitorDomains`
+// now takes `rootUrl` as an explicit argument (the caller resolves the
+// project) instead of querying it itself, so its test mocks the
+// repositories the service now depends on instead of `#server/db` directly.
 
-import { resolveCompetitorRanking, summarizeCompetitor, suggestCompetitorDomains } from "../tracked-competitors";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   dbResults: {
-    project: null as { rootUrl: string } | null,
     existing: [] as { domain: string }[],
     declined: [] as { domain: string }[],
     tracked: [] as {
@@ -21,71 +26,21 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("#server/db", async () => {
-  // Import actual schema objects
-  const {
-    projects,
-    serpRankings,
-    trackedCompetitorDeclines,
-    trackedCompetitors,
-    trackedKeywords,
-  } = await import("#server/db/schema.postgres");
+vi.mock("#server/repositories/tracked-competitor.repo", () => ({
+  listDomainsByProject: vi.fn(async () => mocks.dbResults.existing),
+  listDeclinedDomainsByProject: vi.fn(async () => mocks.dbResults.declined),
+}));
 
-  const makeChain = () => {
-    let fromTableRef: unknown = null;
+vi.mock("#server/repositories/tracked-keyword.repo", () => ({
+  listByProject: vi.fn(async () => mocks.dbResults.tracked),
+}));
 
-    return {
-      select: vi.fn(function () {
-        return this;
-      }),
-      from: vi.fn(function (table: unknown) {
-        fromTableRef = table;
-        return this;
-      }),
-      where: vi.fn(function () {
-        return this;
-      }),
-      limit: vi.fn(async function () {
-        if (fromTableRef === projects) {
-          return mocks.dbResults.project
-            ? [mocks.dbResults.project]
-            : [];
-        }
-        return [];
-      }),
-      orderBy: vi.fn(function () {
-        return this;
-      }),
-      then: async function (
-        onFulfilled?: (value: unknown) => unknown,
-      ) {
-        let result: unknown = [];
+vi.mock("#server/repositories/serp-ranking.repo", () => ({
+  listBySerpKeywordIds: vi.fn(async () => mocks.dbResults.rankings),
+}));
 
-        if (fromTableRef === projects) {
-          result = mocks.dbResults.project
-            ? [mocks.dbResults.project]
-            : [];
-        } else if (fromTableRef === trackedCompetitors) {
-          result = mocks.dbResults.existing;
-        } else if (fromTableRef === trackedCompetitorDeclines) {
-          result = mocks.dbResults.declined;
-        } else if (fromTableRef === trackedKeywords) {
-          result = mocks.dbResults.tracked;
-        } else if (fromTableRef === serpRankings) {
-          result = mocks.dbResults.rankings;
-        }
-
-        return onFulfilled ? onFulfilled(result) : result;
-      },
-    };
-  };
-
-  return {
-    db: {
-      select: vi.fn(() => makeChain()),
-    },
-  };
-});
+const { summarizeCompetitor, resolveCompetitorRanking, suggestCompetitorDomains } =
+  await import("../competitors");
 
 describe("summarizeCompetitor", () => {
   it("averages position only over keywords where the competitor ranked", () => {
@@ -178,7 +133,6 @@ describe("suggestCompetitorDomains", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.dbResults = {
-      project: { rootUrl: "https://mysite.com" },
       existing: [],
       declined: [],
       tracked: [],
@@ -243,7 +197,7 @@ describe("suggestCompetitorDomains", () => {
       },
     ];
 
-    const suggestions = await suggestCompetitorDomains(projectId);
+    const suggestions = await suggestCompetitorDomains(projectId, "https://mysite.com");
 
     // "example.com" should NOT be suggested because it's already tracked
     // (even though it was stored as "WWW.Example.com")
