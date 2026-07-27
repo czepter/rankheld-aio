@@ -1,24 +1,27 @@
-import { and, eq } from "drizzle-orm";
-
-import { db } from "#server/db";
-import { pageGroups } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { loadPageGroupByCuid } from "#server/utils/page-groups";
-
-const groupDb = db as any;
+import { deletePageGroup } from "#server/services/groups/page-group-writes";
+import { ServiceError } from "#server/services/errors";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const projectCuid = getRouterParam(event, "cuid");
+  if (!projectCuid) throw createError({ statusCode: 404 });
+
   const groupId = getRouterParam(event, "groupId") as string;
 
-  const existing = await loadPageGroupByCuid(project.id, groupId);
-  if (!existing) throw createError({ statusCode: 404 });
-
-  await groupDb
-    .delete(pageGroups)
-    .where(
-      and(eq(pageGroups.id, existing.id), eq(pageGroups.projectId, project.id)),
-    );
-
-  return { ok: true };
+  try {
+    await deletePageGroup(session.user.id, projectCuid, groupId);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });
