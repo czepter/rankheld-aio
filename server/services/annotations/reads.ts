@@ -1,4 +1,5 @@
 import * as annotationRepo from "#server/repositories/annotation.repo";
+import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import {
   buildAnnotationResponse,
@@ -95,6 +96,20 @@ export async function buildAnnotationResponses(
       pagesByAnnotation.get(row.id) ?? [],
     ),
   );
+}
+
+/**
+ * Earliest synced `gsc_daily` date for a project, or `null` when nothing has
+ * synced yet. Backs GET /api/projects/[cuid]/annotations' `dataStartDate`
+ * field — an inline query on the endpoint that was not part of the Task 3
+ * relocation; see server/repositories/gsc-daily.repo.ts's `coverageStartDate`.
+ */
+export async function getProjectAnnotationsDataStartDate(
+  userId: string,
+  projectCuid: string,
+): Promise<string | null> {
+  const project = await requireOwnedProject(userId, projectCuid);
+  return gscDailyRepo.coverageStartDate(project.id);
 }
 
 /** GET /api/projects/[cuid]/annotations — list, optionally filtered. */
