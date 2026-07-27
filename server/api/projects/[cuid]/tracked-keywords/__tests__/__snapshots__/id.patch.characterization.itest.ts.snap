@@ -1,0 +1,26 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > persists targetPageId/groupId/active/fetchFrequency and returns the refreshed detail 1`] = `
+{
+  "active": true,
+  "avgPosition": null,
+  "bestPosition": null,
+  "change": null,
+  "device": "desktop",
+  "features": [],
+  "fetchFrequency": "high",
+  "gscAvgPosition": null,
+  "gscClicks": null,
+  "gscClicksChangePercent": null,
+  "id": "test-tracked-keyword-0004",
+  "keyword": "alpha keyword",
+  "languageCode": "de",
+  "lastMeasuredAt": null,
+  "locationCode": 2276,
+  "pending": true,
+  "position": null,
+  "searchVolume": null,
+  "targetPageUrl": "/alpha",
+  "worstPosition": null,
+}
+`;
