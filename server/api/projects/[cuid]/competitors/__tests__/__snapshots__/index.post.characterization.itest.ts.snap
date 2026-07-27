@@ -1,0 +1,11 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects/[cuid]/competitors characterization > normalizes the domain (strips protocol/www) before persisting, with a label 1`] = `
+{
+  "competitor": {
+    "domain": "rival.com",
+    "id": "<generated-cuid>",
+    "label": "Rival Co",
+  },
+}
+`;
