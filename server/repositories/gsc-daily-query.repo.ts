@@ -482,6 +482,173 @@ export async function queryClicksTotal(
   return row;
 }
 
+export type DailyPerformanceDriverRow = {
+  date: string;
+  query: string;
+  pageId: number | null;
+  pageUrl: string | null;
+  clicks: number;
+  impressions: number;
+  position: number;
+};
+
+/**
+ * Per-(date, query, page) clicks/impressions/weighted-average-position rows
+ * for a single day, from `gsc_daily_query_page` (`country === "all"`, with
+ * page attribution) or `gsc_daily_query_country` (specific country, no page
+ * attribution — `pageId`/`pageUrl` come back `NULL`), ordered by clicks then
+ * impressions descending and capped at 100. Consumed by
+ * server/api/projects/[cuid]/performance/daily-details.get.ts's "drivers"
+ * section for the selected day.
+ */
+export async function driverRowsForDate(
+  propertyIds: number[],
+  date: string,
+  country: string,
+): Promise<DailyPerformanceDriverRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  if (country === "all") {
+    return (await db
+      .select({
+        date: sql<string>`${gscDailyQueryPage.date}`,
+        query: sql<string>`${gscDailyQueryPage.query}`,
+        pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+        pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+        clicks: sql<number>`COALESCE(SUM(${gscDailyQueryPage.clicks}), 0)`,
+        impressions: sql<number>`COALESCE(SUM(${gscDailyQueryPage.impressions}), 0)`,
+        position: sql<number>`
+          SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 /
+          NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)
+        `,
+      })
+      .from(gscDailyQueryPage)
+      .where(
+        and(
+          inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+          eq(gscDailyQueryPage.date, date),
+        ),
+      )
+      .groupBy(
+        sql`${gscDailyQueryPage.date}`,
+        sql`${gscDailyQueryPage.query}`,
+        sql`${gscDailyQueryPage.pageUrl}`,
+      )
+      .orderBy(
+        desc(sql`SUM(${gscDailyQueryPage.clicks})`),
+        desc(sql`SUM(${gscDailyQueryPage.impressions})`),
+      )
+      .limit(100)
+      .execute()) as DailyPerformanceDriverRow[];
+  }
+
+  return (await db
+    .select({
+      date: sql<string>`${gscDailyQueryCountry.date}`,
+      query: sql<string>`${gscDailyQueryCountry.query}`,
+      pageId: sql<number | null>`NULL`,
+      pageUrl: sql<string | null>`NULL`,
+      clicks: sql<number>`COALESCE(SUM(${gscDailyQueryCountry.clicks}), 0)`,
+      impressions: sql<number>`COALESCE(SUM(${gscDailyQueryCountry.impressions}), 0)`,
+      position: sql<number>`
+        SUM(${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END) * 1.0 /
+        NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END), 0)
+      `,
+    })
+    .from(gscDailyQueryCountry)
+    .where(
+      and(
+        inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+        eq(gscDailyQueryCountry.date, date),
+        eq(gscDailyQueryCountry.country, country),
+      ),
+    )
+    .groupBy(
+      sql`${gscDailyQueryCountry.date}`,
+      sql`${gscDailyQueryCountry.query}`,
+    )
+    .orderBy(
+      desc(sql`SUM(${gscDailyQueryCountry.clicks})`),
+      desc(sql`SUM(${gscDailyQueryCountry.impressions})`),
+    )
+    .limit(100)
+    .execute()) as DailyPerformanceDriverRow[];
+}
+
+/**
+ * Same per-(date, query, page) shape as `driverRowsForDate`, unordered and
+ * uncapped, over a date range — consumed by
+ * server/api/projects/[cuid]/performance/daily-details.get.ts's 7-day
+ * baseline window, which needs every row (to compute a per-driver average)
+ * rather than just the day's top 100.
+ */
+export async function driverRowsByDateRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+): Promise<DailyPerformanceDriverRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  if (country === "all") {
+    return (await db
+      .select({
+        date: sql<string>`${gscDailyQueryPage.date}`,
+        query: sql<string>`${gscDailyQueryPage.query}`,
+        pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+        pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+        clicks: sql<number>`COALESCE(SUM(${gscDailyQueryPage.clicks}), 0)`,
+        impressions: sql<number>`COALESCE(SUM(${gscDailyQueryPage.impressions}), 0)`,
+        position: sql<number>`
+          SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 /
+          NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)
+        `,
+      })
+      .from(gscDailyQueryPage)
+      .where(
+        and(
+          inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+          gte(gscDailyQueryPage.date, startDate),
+          lte(gscDailyQueryPage.date, endDate),
+        ),
+      )
+      .groupBy(
+        sql`${gscDailyQueryPage.date}`,
+        sql`${gscDailyQueryPage.query}`,
+        sql`${gscDailyQueryPage.pageUrl}`,
+      )
+      .execute()) as DailyPerformanceDriverRow[];
+  }
+
+  return (await db
+    .select({
+      date: sql<string>`${gscDailyQueryCountry.date}`,
+      query: sql<string>`${gscDailyQueryCountry.query}`,
+      pageId: sql<number | null>`NULL`,
+      pageUrl: sql<string | null>`NULL`,
+      clicks: sql<number>`COALESCE(SUM(${gscDailyQueryCountry.clicks}), 0)`,
+      impressions: sql<number>`COALESCE(SUM(${gscDailyQueryCountry.impressions}), 0)`,
+      position: sql<number>`
+        SUM(${gscDailyQueryCountry.position} * CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END) * 1.0 /
+        NULLIF(SUM(CASE WHEN ${gscDailyQueryCountry.impressions} > 0 THEN ${gscDailyQueryCountry.impressions} ELSE 1 END), 0)
+      `,
+    })
+    .from(gscDailyQueryCountry)
+    .where(
+      and(
+        inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds),
+        gte(gscDailyQueryCountry.date, startDate),
+        lte(gscDailyQueryCountry.date, endDate),
+        eq(gscDailyQueryCountry.country, country),
+      ),
+    )
+    .groupBy(
+      sql`${gscDailyQueryCountry.date}`,
+      sql`${gscDailyQueryCountry.query}`,
+    )
+    .execute()) as DailyPerformanceDriverRow[];
+}
+
 export type TopQueryRow = {
   query: string;
   clicks: unknown;
