@@ -149,6 +149,30 @@ describeIntegration(
       });
     });
 
+    // Regression test for the Task 4/5 adapter rewire, which validated the
+    // request body BEFORE resolving the group, so an invalid body against an
+    // unknown groupId returned 400 instead of 404. The group must be
+    // resolved/authorized first — see resolveTrackedKeywordGroup in
+    // server/services/serp/group-writes.ts.
+    it("returns 404 (not 400) for an unknown groupId even when the body is also invalid", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "tkgpatch-404-400-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "tkgpatch-404-400-project",
+        });
+
+        await mockSession(owner.id);
+        await expect(
+          callEndpoint(handler, {
+            method: "PATCH",
+            params: { cuid: project.cuid, groupId: "does-not-exist" },
+            body: { name: "", rules: "not-an-array" },
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+
     // Same dead-catch finding as index.post: `error.code` is undefined on the
     // wrapped DrizzleQueryError (the real 23505 is on `error.cause.code`), so
     // renaming into a taken name throws the raw update error uncaught

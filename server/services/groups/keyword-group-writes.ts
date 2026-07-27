@@ -6,6 +6,7 @@ import {
   loadKeywordQueryCandidates,
   loadProjectPropertyIds,
   matchGroupQueries,
+  type KeywordGroupRecord,
 } from "#server/services/groups/keyword-group-shared";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
@@ -70,6 +71,24 @@ async function loadDetailForGroup(
   });
 
   return buildKeywordGroupDetail({ group, matched, capped, metricsByQuery });
+}
+
+/**
+ * Resolves and authorizes a keyword group ahead of a write, throwing a 404
+ * (`ServiceError`) if the project isn't owned by `userId` or the group
+ * doesn't exist within it. Adapters call this BEFORE validating the request
+ * body so an invalid body against a nonexistent/foreign group still resolves
+ * to 404, matching the pre-service-extraction ordering.
+ */
+export async function resolveKeywordGroup(
+  userId: string,
+  projectCuid: string,
+  groupCuid: string,
+): Promise<KeywordGroupRecord> {
+  const project = await requireOwnedProject(userId, projectCuid);
+  const existing = await loadKeywordGroupByCuid(project.id, groupCuid);
+  if (!existing) throw new ServiceError(404, "Keyword group not found");
+  return existing;
 }
 
 /** POST /api/projects/[cuid]/groups. */
