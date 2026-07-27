@@ -63,6 +63,14 @@ export default withNuxt(
               message:
                 "Services must not import table objects directly. Route persistence through #server/repositories instead.",
             },
+            {
+              // Banning only the table objects leaves the connection itself
+              // reachable: a service could `import { db }` and query directly,
+              // which is the exact bypass this layer exists to prevent.
+              name: "#server/db",
+              message:
+                "Services must not open database connections. Route persistence through #server/repositories instead.",
+            },
           ],
         },
       ],
