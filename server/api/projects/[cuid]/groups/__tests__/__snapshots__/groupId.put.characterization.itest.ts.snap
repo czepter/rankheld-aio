@@ -1,0 +1,42 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PUT /api/projects/[cuid]/groups/[groupId] characterization > renames the group and replaces its rule set wholesale, re-matching candidates 1`] = `
+{
+  "group": {
+    "capped": false,
+    "change": null,
+    "clicks": 0,
+    "ctr": 0,
+    "id": "<generated-cuid>",
+    "impressions": 0,
+    "matchedQueryCount": 1,
+    "name": "Footwear Renamed",
+    "position": null,
+    "ruleCount": 1,
+    "ruleTree": [
+      {
+        "id": "y4735hqx2yhvc0ne9osi6xvc-0",
+        "kind": "group",
+        "not": false,
+        "operator": "or",
+        "rules": [
+          {
+            "id": "y4735hqx2yhvc0ne9osi6xvc-0-0",
+            "mode": "contains",
+            "not": false,
+            "term": "boot",
+          },
+        ],
+      },
+    ],
+    "rules": [
+      {
+        "id": "hdc6fenqi1s0uck56srup522-0",
+        "mode": "contains",
+        "not": false,
+        "term": "boot",
+      },
+    ],
+  },
+}
+`;
