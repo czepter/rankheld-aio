@@ -50,6 +50,24 @@ function requireNonEmptyRules(
   return rules;
 }
 
+/**
+ * Resolves and authorizes a tracked keyword group ahead of a write, throwing
+ * a 404 (`ServiceError`) if the project isn't owned by `userId` or the group
+ * doesn't exist within it. Adapters call this BEFORE validating the request
+ * body so an invalid body against a nonexistent/foreign group still resolves
+ * to 404, matching the pre-service-extraction ordering.
+ */
+export async function resolveTrackedKeywordGroup(
+  userId: string,
+  projectCuid: string,
+  groupCuid: string,
+): Promise<trackedKeywordGroupRepo.TrackedKeywordGroupRow> {
+  const project = await requireOwnedProject(userId, projectCuid);
+  const group = await trackedKeywordGroupRepo.findByProjectAndCuid(project.id, groupCuid);
+  if (!group) throw new ServiceError(404, "Tracked keyword group not found");
+  return group;
+}
+
 /** POST /api/projects/[cuid]/tracked-keyword-groups. */
 export async function createTrackedKeywordGroup(
   userId: string,

@@ -2,6 +2,7 @@ import * as pageGroupRepo from "#server/repositories/page-group.repo";
 import {
   fetchCanonicalPageGroupMetricRows,
   loadPageGroupByCuid,
+  type PageGroupRecord,
 } from "#server/services/groups/page-group-metrics";
 import {
   buildPageGroupDetail,
@@ -66,6 +67,24 @@ async function loadDetailForGroup(
   const { matched, capped } = findMatchingPageGroupPages(group, pages);
 
   return buildPageGroupDetail({ group, matched, capped });
+}
+
+/**
+ * Resolves and authorizes a page group ahead of a write, throwing a 404
+ * (`ServiceError`) if the project isn't owned by `userId` or the group
+ * doesn't exist within it. Adapters call this BEFORE validating the request
+ * body so an invalid body against a nonexistent/foreign group still resolves
+ * to 404, matching the pre-service-extraction ordering.
+ */
+export async function resolvePageGroup(
+  userId: string,
+  projectCuid: string,
+  groupCuid: string,
+): Promise<PageGroupRecord> {
+  const project = await requireOwnedProject(userId, projectCuid);
+  const existing = await loadPageGroupByCuid(project.id, groupCuid);
+  if (!existing) throw new ServiceError(404, "Page group not found");
+  return existing;
 }
 
 /** POST /api/projects/[cuid]/page-groups. */

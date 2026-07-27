@@ -253,5 +253,30 @@ describeIntegration(
         ).rejects.toMatchObject({ statusCode: 404 });
       });
     });
+
+    // Regression test for the Task 4 adapter rewire, which validated the
+    // request body BEFORE resolving/authorizing the project, so an invalid
+    // body against a foreign project cuid returned 400 instead of 404. The
+    // project must be resolved/authorized first — see requireOwnedProject in
+    // server/services/projects/ownership.ts.
+    it("refuses a project owned by someone else with 404 even when the body is also invalid", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "gpost-404-400-owner" });
+        const intruder = await makeUser({ id: "gpost-404-400-intruder" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "gpost-404-400-project",
+        });
+
+        await mockSession(intruder.id);
+        await expect(
+          callEndpoint(handler, {
+            method: "POST",
+            params: { cuid: project.cuid },
+            body: { name: "", rules: "not-an-array" },
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
   },
 );

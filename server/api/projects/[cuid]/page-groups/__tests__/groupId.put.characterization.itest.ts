@@ -203,6 +203,30 @@ describeIntegration(
       });
     });
 
+    // Regression test for the Task 4 adapter rewire, which validated the
+    // request body BEFORE resolving the group, so an invalid body against an
+    // unknown groupId returned 400 instead of 404. The group must be
+    // resolved/authorized first — see resolvePageGroup in
+    // server/services/groups/page-group-writes.ts.
+    it("returns 404 (not 400) for an unknown groupId even when the body is also invalid", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "pgput-404-400-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "pgput-404-400-project",
+        });
+
+        await mockSession(owner.id);
+        await expect(
+          callEndpoint(handler, {
+            method: "PUT",
+            params: { cuid: project.cuid, groupId: "does-not-exist" },
+            body: { name: "", rules: "not-an-array" },
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+
     // Same dead-catch finding as page-groups/index.post: isUniqueViolation
     // misses both the wrapped error's `.code` (undefined) and its `.message`
     // ("Failed query: update ..." — no "unique" text), so renaming into a
