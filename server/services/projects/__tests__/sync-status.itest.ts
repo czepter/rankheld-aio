@@ -87,7 +87,7 @@ describeIntegration("getProjectSyncStatus", () => {
     });
   });
 
-  it("ignores gsc_daily rows outside the 30-day window", async () => {
+  it("ignores gsc_daily rows far outside any plausible window", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
@@ -109,6 +109,40 @@ describeIntegration("getProjectSyncStatus", () => {
       const status = await getProjectSyncStatus(project.id, NOW);
       expect(status.latestSyncAt?.toISOString()).toBe(
         "2026-07-14T03:00:00.000Z",
+      );
+    });
+  });
+
+  it("honors the injected `now` for the 30-day window, not the wall clock", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+        lastSyncAt: new Date("2026-06-16T03:00:00.000Z"),
+        lastSyncStatus: "completed",
+      });
+
+      // 2026-06-20 is deliberately chosen to disagree between the injected
+      // window and the real wall-clock window: with NOW = 2026-07-15, the
+      // injected 30-day cutoff is 2026-06-15, so this row is INSIDE it. But
+      // relative to the real "today" (well past 2026-07-20 by the time this
+      // suite runs), the real 30-day cutoff is already past 2026-06-20, so
+      // this row would be OUTSIDE a window computed from `new Date()`. If the
+      // service ever stops honoring its `now` parameter, this row silently
+      // drops out and the assertion below fails. Do not "simplify" this back
+      // to a date far in the past — that would no longer discriminate.
+      const newerFetch = new Date("2026-06-21T09:00:00.000Z");
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-06-20",
+        fetchedAt: newerFetch,
+      });
+
+      const status = await getProjectSyncStatus(project.id, NOW);
+      expect(status.latestSyncAt?.toISOString()).toBe(
+        newerFetch.toISOString(),
       );
     });
   });
