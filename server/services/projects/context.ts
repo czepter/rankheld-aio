@@ -53,3 +53,37 @@ export async function getProjectContext(
     persistedContext,
   };
 }
+
+export type ProjectContextUpsertInput = {
+  userId: string;
+  clientId: string;
+  projectCuid: string;
+  contextKey: string;
+  content: string;
+  contentType: string;
+};
+
+/**
+ * Domain-level MCP project-context upsert, relocated from
+ * server/utils/mcp/tools/handlers.ts (sub-project 3, Task 5). Backs
+ * `rankheld_set_project_context`. Throws `ServiceError(404)` (via
+ * `requireOwnedProject`) when the project does not exist or is not owned by
+ * this user.
+ */
+export async function upsertProjectContextForUser(
+  input: ProjectContextUpsertInput,
+): Promise<{ cuid: string }> {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+
+  const row = await mcpProjectContextRepo.upsert({
+    projectId: project.id,
+    userId: input.userId,
+    contextKey: input.contextKey,
+    content: input.content,
+    contentType: input.contentType,
+    visibility: "private",
+    sourceClientId: input.clientId,
+  });
+
+  return { cuid: row.cuid };
+}

@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PATCH /api/projects/[cuid]/queries/[query]/target-page characterization > persists the target page and reports 'ok' when it is also the best-ranking page 1`] = `
+{
+  "filters": {
+    "country": "all",
+    "endDate": "2026-07-10",
+    "startDate": "2026-07-01",
+  },
+  "keywordQuery": {
+    "firstSeenDate": "2026-06-01",
+    "id": "tpatch-kq",
+    "lastSeenDate": "2026-07-01",
+    "targetPage": {
+      "id": "tpatch-page-a",
+      "url": "/shoes-a",
+    },
+  },
+  "targetPage": {
+    "id": "tpatch-page-a",
+    "url": "/shoes-a",
+  },
+  "targetStatus": "ok",
+}
+`;

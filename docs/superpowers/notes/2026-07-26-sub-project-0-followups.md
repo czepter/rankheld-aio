@@ -107,6 +107,44 @@ Each endpoint has a dedicated test pinning this behavior down.
 **A string where every sibling is a number.** The unassigned-keyword branch of
 `queries/[query].get.ts` returns `trend[].clicks` as a raw SQL string.
 
+## Fixed in sub-project 3
+
+**MCP `list_sync_events` pagination cursor loop, found and fixed in sub-project 3**
+(commit `d7c1a62`, `fix(mcp): stop repeating the same sync-events page
+forever`). `listByProjectPaged` ordered `desc(id)` (newest first) but paged
+with `gt(id, cursorId)` — "greater than" walks back toward the newest rows,
+not forward toward older ones, so every page after the first re-served the
+same rows forever and older events were never reachable. Same defect shape as
+the projects-list cursor bug sub-project 1 fixed (commit `586c50d`). Fixed by
+switching the repository filter to `lt(id, cursorId)` and computing
+`nextCursor` from the last id on the returned page rather than the first
+excluded row (`server/services/sync-events/mcp.ts`).
+
+## Open product findings — still real, deliberate, unfixed, and snapshot-frozen
+
+Sub-project 3 (this branch) did not touch any of the following. Each is
+covered by a characterization snapshot recorded on purpose; fixing any of
+them means a sanctioned re-record, not a silent behavior change, and none of
+that happened here — `git diff --stat -- '*.snap'` is empty for this branch's
+entire history.
+
+- **String-typed `clicks`/`impressions` on `GET /api/projects`.** Postgres
+  `SUM()` returns bigint, `postgres-js` maps it to a string, and the endpoint
+  passes it through untouched; `avgCtr`/`avgPosition` are numbers. See
+  "Product findings in pre-existing code" above — still open.
+- **GSC rows with no matching page row are silently dropped**, in both
+  `overview.get.ts` and `pages.get.ts`. See "Product findings from
+  sub-project 2" above — still open.
+- **The country filter never reaches the query/page attribution join**, in
+  both `queries/[query].get.ts` and `pages/[slug].get.ts`. See "Product
+  findings from sub-project 2" above — still open.
+- **`trend[].clicks` is a raw SQL string in the unassigned-keyword branch**
+  of `queries/[query].get.ts`. See "Product findings from sub-project 2"
+  above — still open.
+
+None of these are in scope for the annotations/target-page/MCP-handler work
+this sub-project shipped. No owner is currently assigned to fix them.
+
 ## Fixed in sub-project 2
 
 **The MCP internal-error leak is closed** (commit 1141855), via

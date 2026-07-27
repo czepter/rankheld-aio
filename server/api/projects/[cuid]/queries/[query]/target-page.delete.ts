@@ -1,5 +1,6 @@
+import { clearKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
+import { ServiceError } from "#server/services/errors";
 import { auth } from "#server/utils/auth";
-import { clearKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -10,9 +11,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404 });
   }
 
-  return clearKeywordQueryTargetPageForUser({
-    userId: session.user.id,
-    projectCuid: cuid,
-    keywordQueryCuidOrText: query,
-  });
+  try {
+    return await clearKeywordQueryTargetPageForUser(
+      session.user.id,
+      cuid,
+      query,
+    );
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });
