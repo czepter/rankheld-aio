@@ -2,6 +2,8 @@ import { db } from "#server/db";
 import {
   gscConnections,
   gscDaily,
+  gscDailyPage,
+  gscDailyQuery,
   projectGscProperties,
   projects,
   user,
@@ -114,6 +116,58 @@ export async function makeDaily(input: {
     .values({
       projectGscPropertyId: input.propertyId,
       date: input.date,
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? 0,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeDailyQuery(input: {
+  propertyId: number;
+  date: string;
+  query: string;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(gscDailyQuery)
+    .values({
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      query: input.query,
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? 0,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeDailyPage(input: {
+  propertyId: number;
+  date: string;
+  pageUrl: string;
+  pageId?: number | null;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(gscDailyPage)
+    .values({
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      pageUrl: input.pageUrl,
+      pageId: input.pageId ?? null,
       clicks: input.clicks ?? 0,
       impressions: input.impressions ?? 0,
       ctr: input.ctr ?? 0,
