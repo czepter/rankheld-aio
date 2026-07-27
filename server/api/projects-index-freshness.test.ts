@@ -22,15 +22,22 @@ describe("project list freshness source", () => {
     // The project list's freshness lookup lives behind the service layer
     // (server/services/projects/list.ts), with server/api/projects/index.get.ts
     // reduced to a thin session/serialization adapter — see Task 5 of the
-    // service-layer refactor. The invariant this test protects (list page and
-    // MCP tools read freshness from the same function) still holds; only the
-    // file that calls it moved.
+    // service-layer refactor. The MCP adapter (server/utils/mcp/tools/handlers.ts)
+    // no longer calls getProjectSyncStatus(es) itself either — it was pulled
+    // out of the adapter and into server/services/projects/list.ts and
+    // server/services/projects/context.ts, per the adapters-must-not-contain-
+    // business-logic rule. The invariant this test protects (list page and
+    // MCP tools read freshness from the same underlying service functions)
+    // still holds; it is just proven one layer down now.
     const projectsListService = read("server/services/projects/list.ts");
+    const projectContextService = read("server/services/projects/context.ts");
     const mcpHandlers = read("server/utils/mcp/tools/handlers.ts");
 
     expect(projectsListService).toContain("getProjectSyncStatuses");
-    expect(mcpHandlers).toContain("getProjectSyncStatuses");
-    expect(mcpHandlers).toContain("getProjectSyncStatus");
+    expect(projectsListService).toContain("listProjectsPageForUser");
+    expect(projectContextService).toContain("getProjectSyncStatus");
+    expect(mcpHandlers).toContain("listProjectsPageForUser");
+    expect(mcpHandlers).toContain("getProjectContext");
   });
 
   it("bounds the gsc_daily freshness scan to avoid unbounded chunk scans", () => {

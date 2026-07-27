@@ -11,11 +11,10 @@ import {
   projectGscProperties,
   syncEvents,
 } from "#server/db/schema.postgres";
-import * as projectRepo from "#server/repositories/project.repo";
 import { ServiceError } from "#server/services/errors";
 import { getProjectContext } from "#server/services/projects/context";
+import { listProjectsPageForUser } from "#server/services/projects/list";
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
 import { setKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
 
 import type { McpRequestAuth } from "../auth";
@@ -187,36 +186,38 @@ async function serializeAnnotations(rows: AnnotationRow[]) {
   }));
 }
 
+/**
+ * Ownership-scoped project lookup that returns `null` instead of throwing on
+ * not-found/not-owned, for adapter call sites that pre-date `ServiceError`
+ * and expect a nullable result rather than a 404 throw.
+ */
+async function findOwnedProjectOrNull(userId: string, projectCuid: string) {
+  try {
+    return await requireOwnedProject(userId, projectCuid);
+  } catch (error) {
+    if (error instanceof ServiceError && error.statusCode === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export function createRankheldMcpToolHandlers() {
-  const projectRepository = {
+  const projectToolAdapter = {
     async listProjectsForUser(input: {
       userId: string;
       limit: number;
-      cursor?: string;
+      cursor: number | null;
     }) {
-      const cursorId = input.cursor ? Number(input.cursor) : null;
-      const rows = await projectRepo.listByUserAfterId(
-        input.userId,
-        cursorId,
-        input.limit + 1,
-      );
-      const items = rows.slice(0, input.limit);
-
-      const syncStatuses = await getProjectSyncStatuses(
-        items.map((project) => project.id),
-      );
+      const page = await listProjectsPageForUser(input.userId, {
+        limit: input.limit,
+        cursor: input.cursor,
+      });
 
       return {
-        items: items.map((project) => ({
-          cuid: project.cuid,
-          name: project.name,
-          rootUrl: project.rootUrl,
-          syncStatus: syncStatuses.get(project.id)?.syncStatus ?? null,
-        })),
+        items: page.items,
         nextCursor:
-          rows.length > input.limit
-            ? String(items[items.length - 1]!.id)
-            : null,
+          page.nextCursor === null ? null : String(page.nextCursor),
       };
     },
     async getProjectContextForUser(input: {
@@ -430,9 +431,9 @@ export function createRankheldMcpToolHandlers() {
       projectCuid: string;
       idempotencyKey: string;
     }) {
-      const project = await projectRepo.findByCuidAndUser(
-        input.projectCuid,
+      const project = await findOwnedProjectOrNull(
         input.userId,
+        input.projectCuid,
       );
       if (!project) return null;
 
@@ -521,9 +522,9 @@ export function createRankheldMcpToolHandlers() {
         eq(performanceAnnotations.cuid, input.annotationCuid),
       ];
       if (input.projectCuid) {
-        const project = await projectRepo.findByCuidAndUser(
-          input.projectCuid,
+        const project = await findOwnedProjectOrNull(
           input.userId,
+          input.projectCuid,
         );
         if (!project) return null;
         conditions.push(eq(performanceAnnotations.projectId, project.id));
@@ -627,12 +628,12 @@ export function createRankheldMcpToolHandlers() {
 
   return {
     rankheld_list_projects: ({ input, auth }: ToolHandlerInput) =>
-      rankheldListProjects(input, auth, projectRepository),
+      rankheldListProjects(input, auth, projectToolAdapter),
     rankheld_get_project_context: ({ input, auth }: ToolHandlerInput) =>
       rankheldGetProjectContext(
         input as { project_cuid: string },
         auth,
-        projectRepository,
+        projectToolAdapter,
       ),
     rankheld_analyze_performance: ({ input, auth }: ToolHandlerInput) =>
       rankheldAnalyzePerformance(

@@ -177,6 +177,36 @@ describeIntegration("MCP project tools characterization", () => {
     });
   });
 
+  it("treats a non-numeric cursor as the first page instead of 500ing", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser({ id: "mcp-char-bad-cursor-user" });
+      await makeProject({
+        userId: user.id,
+        cuid: "mcp-bad-cursor-project",
+        name: "Bad Cursor Project",
+        rootUrl: "https://bad-cursor.example.com",
+      });
+
+      const handlers = createRankheldMcpToolHandlers();
+      const auth = authFor(user.id);
+
+      const firstPage = await handlers.rankheld_list_projects({
+        input: { limit: 25 },
+        auth,
+      });
+
+      // A garbage cursor must not reach the database as `gt(id, NaN)` (which
+      // Postgres rejects with "invalid input syntax for type bigint" and
+      // 500s the whole tool call) — it must be treated as no cursor at all.
+      const badCursorPage = await handlers.rankheld_list_projects({
+        input: { limit: 25, cursor: "abc" },
+        auth,
+      });
+
+      expect(badCursorPage).toEqual(firstPage);
+    });
+  });
+
   it("refuses a project owned by someone else", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser();

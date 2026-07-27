@@ -104,3 +104,45 @@ export async function listProjectsForUser(
     };
   });
 }
+
+export type ProjectPageItem = {
+  cuid: string;
+  name: string;
+  rootUrl: string;
+  syncStatus: string | null;
+};
+
+export type ProjectPage = {
+  items: ProjectPageItem[];
+  /** Id of the last item on this page, or `null` when there is no next page. */
+  nextCursor: number | null;
+};
+
+/**
+ * Keyset-paginated project list for a user (ascending id), each item's
+ * sync-status attached. This is the domain-level shape for MCP-style tools;
+ * an adapter maps it into whatever wire shape its transport needs.
+ */
+export async function listProjectsPageForUser(
+  userId: string,
+  { limit, cursor }: { limit: number; cursor: number | null },
+  now: Date = new Date(),
+): Promise<ProjectPage> {
+  const rows = await projectRepo.listByUserAfterId(userId, cursor, limit + 1);
+  const items = rows.slice(0, limit);
+
+  const syncStatuses = await getProjectSyncStatuses(
+    items.map((project) => project.id),
+    now,
+  );
+
+  return {
+    items: items.map((project) => ({
+      cuid: project.cuid,
+      name: project.name,
+      rootUrl: project.rootUrl,
+      syncStatus: syncStatuses.get(project.id)?.syncStatus ?? null,
+    })),
+    nextCursor: rows.length > limit ? items[items.length - 1]!.id : null,
+  };
+}
