@@ -26,9 +26,9 @@ import { UNASSIGNED_KEYWORD_NORMALIZED_QUERY } from "~~/shared/utils/project-una
  * services are transport-agnostic. Adapters translate `ServiceError` back
  * into `createError`.
  *
- * server/utils/project-keyword-target-pages.ts itself is left in place —
- * server/utils/mcp/tools/handlers.ts and two pre-existing unit test files
- * still import it directly. Task 7 retires it once those are moved too.
+ * server/utils/project-keyword-target-pages.ts was retired in Task 7 —
+ * server/utils/mcp/tools/handlers.ts and its former unit/endpoint tests now
+ * point at this service instead.
  */
 
 type KeywordQueryTargetPageArgs = {
