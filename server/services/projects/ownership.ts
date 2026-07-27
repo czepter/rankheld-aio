@@ -17,3 +17,23 @@ export async function requireOwnedProject(
   if (!project) throw new ServiceError(404, "Project not found");
   return project;
 }
+
+/**
+ * Ownership-scoped project lookup that returns `null` instead of throwing on
+ * not-found/not-owned, for call sites that pre-date `ServiceError` and expect
+ * a nullable result rather than a 404 throw (e.g. the MCP annotation
+ * adapters, which use `null` to signal "nothing to do" rather than raising).
+ */
+export async function findOwnedProjectOrNull(
+  userId: string,
+  projectCuid: string,
+): Promise<projectRepo.ProjectRow | null> {
+  try {
+    return await requireOwnedProject(userId, projectCuid);
+  } catch (error) {
+    if (error instanceof ServiceError && error.statusCode === 404) {
+      return null;
+    }
+    throw error;
+  }
+}

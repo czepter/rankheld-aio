@@ -1,0 +1,77 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/[cuid]/annotations characterization > applies the startDate/endDate boundary inclusively 1`] = `
+{
+  "annotations": [
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-07-01",
+      "id": "annget-range-in",
+      "keywords": [],
+      "note": "On the boundary",
+      "pages": [],
+    },
+  ],
+  "dataStartDate": null,
+}
+`;
+
+exports[`GET /api/projects/[cuid]/annotations characterization > intersects keyword and page filters instead of unioning them 1`] = `
+{
+  "annotations": [
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-07-01",
+      "id": "annget-filter-both",
+      "keywords": [
+        "shoes",
+      ],
+      "note": "Has both links",
+      "pages": [
+        "/shoes-page",
+      ],
+    },
+  ],
+  "dataStartDate": null,
+}
+`;
+
+exports[`GET /api/projects/[cuid]/annotations characterization > matches the committed response contract, scoped to the owner's project 1`] = `
+{
+  "annotations": [
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-07-01",
+      "id": "annget-a",
+      "keywords": [
+        "shoes",
+      ],
+      "note": "Launched shoes campaign",
+      "pages": [
+        "/shoes-page",
+      ],
+    },
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-07-10",
+      "id": "annget-b",
+      "keywords": [
+        "boots",
+      ],
+      "note": "Boots restock",
+      "pages": [],
+    },
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-06-15",
+      "id": "annget-c",
+      "keywords": [],
+      "note": "Coats page refresh",
+      "pages": [
+        "/coats-page",
+      ],
+    },
+  ],
+  "dataStartDate": "2026-06-01",
+}
+`;
