@@ -98,3 +98,28 @@ export async function updateTrackedKeyword(
 
   return { ok: true };
 }
+
+/**
+ * Relocated from `bulk-frequency.post.ts` (Task 6 of the sub-project 4
+ * plan). `isSerpFetchFrequency` validation stays the adapter's job (it needs
+ * to 400 before any DB write) — this service assumes `fetchFrequency` is
+ * already validated and just does the bulk update + per-unit recompute.
+ */
+export async function bulkUpdateTrackedKeywordFetchFrequency(
+  projectId: number,
+  cuids: readonly string[],
+  fetchFrequency: SerpFetchFrequency,
+): Promise<{ updated: number }> {
+  const updated = await trackedKeywordRepo.updateFetchFrequencyByProjectAndCuids(
+    projectId,
+    cuids,
+    fetchFrequency,
+  );
+
+  const distinctUnits = [...new Set(updated.map((r) => r.serpKeywordId))];
+  for (const serpKeywordId of distinctUnits) {
+    await recomputeSerpKeywordFrequency(serpKeywordId);
+  }
+
+  return { updated: updated.length };
+}

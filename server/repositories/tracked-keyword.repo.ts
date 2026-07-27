@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { trackedKeywords } from "#server/db/schema.postgres";
@@ -114,4 +114,25 @@ export type TrackedKeywordPatch = Partial<{
 export async function update(id: number, patch: TrackedKeywordPatch): Promise<void> {
   if (Object.keys(patch).length === 0) return;
   await db.update(trackedKeywords).set(patch).where(eq(trackedKeywords.id, id));
+}
+
+/**
+ * Bulk `fetchFrequency` update scoped to a project's own tracked keywords
+ * (`cuid IN ids AND projectId = projectId`, so unowned/foreign cuids in the
+ * list are silently excluded rather than erroring). Returns the affected
+ * technical units so the caller can recompute their resolved cadence.
+ * Consumed by `bulk-frequency.post.ts`.
+ */
+export async function updateFetchFrequencyByProjectAndCuids(
+  projectId: number,
+  cuids: readonly string[],
+  fetchFrequency: string,
+): Promise<{ serpKeywordId: number }[]> {
+  return db
+    .update(trackedKeywords)
+    .set({ fetchFrequency })
+    .where(
+      and(eq(trackedKeywords.projectId, projectId), inArray(trackedKeywords.cuid, [...cuids])),
+    )
+    .returning({ serpKeywordId: trackedKeywords.serpKeywordId });
 }
