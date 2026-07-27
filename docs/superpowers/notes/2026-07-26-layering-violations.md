@@ -20,6 +20,24 @@ warnings across **50** files: **45** under `server/api/**` and **5** under
 `#server/db/schema.postgres` (2 warnings each); one file imports only one of
 the two.
 
+## Update: end of sub-project 1 (projects)
+
+`npx eslint server/api server/utils/mcp` now reports **97** `no-restricted-imports`
+warnings across **49** files (down from the 99/50 baseline above).
+
+Sub-project 1 cleared exactly one file from the list: `server/api/projects/index.get.ts`
+(its 2 warnings — one for `#server/db`, one for `#server/db/schema.postgres` —
+are gone; the endpoint now goes through `server/services/projects/list.ts` and
+`server/repositories/*.ts` instead of importing Drizzle directly).
+
+The count did not drop further because `server/utils/mcp/tools/handlers.ts`
+still imports `#server/db` directly for its performance, annotations and
+sync-events repositories. Those belong to sub-projects 2 and 3 respectively
+(this sub-project only extracted the project-list/sync-status path); the
+`projectRepository` portion of `handlers.ts` was moved onto the service layer,
+but the file as a whole still has other Drizzle-importing repositories inline,
+so it remains on the violations list until those sub-projects land.
+
 ## Per-file list (sorted)
 
 - server/api/account/mcp/consents/[id].delete.ts

@@ -11,15 +11,36 @@ that branch; each item is either deferred by decision or belongs to a later sub-
 varies by row. Any frontend arithmetic on `clicks` is string concatenation. Deliberately frozen in the
 characterization snapshot — fixing it means re-recording that snapshot on purpose, with a note.
 
+**Still OPEN after sub-project 1.** `server/repositories/gsc-daily.repo.ts`'s `sumMetricsByPropertyIds`
+carries this forward deliberately (see its docstring): `clicks`/`impressions` stay `number | string` and are
+not normalized, because doing so would silently change the wire contract the committed characterization
+snapshot freezes. Not fixed here; still tracked for whichever sub-project decides to re-record that
+snapshot on purpose.
+
 **Host-timezone bug in `server/utils/project-sync-status.ts`** (merged to `dev` in d449923). The
 `sql\`MAX(...)\`` aggregates come back as naive strings (`"2026-07-14 03:05:00"`), which `toDate()` feeds to
 `new Date()` — parsed in host-local time — while `property.lastSyncAt` arrives as a driver-built `Date`.
 Comparing them mixes two clocks, so on a UTC+2 machine a genuinely newer `gsc_daily.fetched_at` can lose to
 an older `last_sync_at`. `latestSyncAt` can therefore report the wrong time or pick the wrong source.
 
-Fix during sub-project 1, which relocates this module into the service layer. **The characterization
-snapshot gives no signal either way**: the integration project pins `TZ=UTC`, so the snapshot is
-byte-identical whether the bug is fixed or not. Verify this one with a targeted test, not the snapshot.
+**FIXED in sub-project 1.** The old module is retired; the replacement repositories
+(`server/repositories/sync-job.repo.ts`, `server/repositories/gsc-daily.repo.ts`) route the raw `MAX(...)`
+aggregate through `.mapWith(column)` on the corresponding typed Drizzle column, so the aggregate is decoded
+with the exact same `PgTimestamp#mapFromDriverValue` logic as the typed column it's compared against —
+both reads describe the same instant regardless of host timezone. Guarded by
+`server/repositories/__tests__/timestamp-roundtrip.itest.ts`, which passes both under the integration
+project's pinned `TZ=UTC` and under `TZ=Europe/Berlin` (verified directly as part of Task 7). The
+characterization snapshot still gives no signal either way — it stays byte-identical whether the bug is
+fixed or not, by design — so this regression test is what protects the fix.
+
+## Cross-sub-project findings
+
+**MCP list-projects pagination cursor off-by-one, found and fixed in sub-project 1** (commit `586c50d`,
+`fix(mcp): stop dropping a project at every list-pagination boundary`). The cursor-based pagination in the
+MCP project-list tool dropped one project at every page boundary. Found while serving project tools from
+the service layer (commit `dfb9f2a`) and fixed alongside it. Recorded here since this document is where
+cross-sub-project findings live, even though the fix itself landed as part of sub-project 1's own work
+rather than as a followup from sub-project 0.
 
 ## Harness caveats for later sub-projects
 

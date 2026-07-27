@@ -1,10 +1,13 @@
-// getProjectSyncStatuses (server/utils/project-sync-status.ts) parses
-// gsc_daily.fetched_at — a `timestamp` column with no timezone attached —
-// via a bare `new Date(rawString)`. That parses as the HOST'S local
-// timezone, not UTC, so on a non-UTC machine (e.g. CEST) the resulting
-// instant is shifted by the local UTC offset relative to the other
-// timezone-aware columns (project_gsc_properties.last_sync_at) it is
-// compared against. Left unpinned, this snapshot's `lastSyncAt` value would
+// HISTORICAL: the original getProjectSyncStatuses parsed gsc_daily.fetched_at
+// — a `timestamp` column with no timezone attached — via a bare
+// `new Date(rawString)`. That parses as the HOST'S local timezone, not UTC, so
+// on a non-UTC machine (e.g. CEST) the resulting instant was shifted by the
+// local UTC offset relative to the other columns
+// (project_gsc_properties.last_sync_at) it was compared against. That bug is
+// fixed — server/repositories/*.repo.ts now decode aggregates with
+// .mapWith(column), guarded by
+// server/repositories/__tests__/timestamp-roundtrip.itest.ts. The TZ pin below
+// stays regardless: without it this snapshot's `lastSyncAt` value would
 // differ between a UTC CI runner and a CEST/PST developer machine — the
 // exact "byte-identical across machines" failure mode this harness exists
 // to prevent. The integration project pins TZ=UTC via `env` in
@@ -103,10 +106,12 @@ describeIntegration("GET /api/projects characterization", () => {
 
         const normalized = {
           projects: result.projects
-            .map((project) => ({
-              ...project,
-              verifiedAt: "<created-date>",
-            }))
+            .map(
+              (project): Record<string, unknown> => ({
+                ...project,
+                verifiedAt: "<created-date>",
+              }),
+            )
             .sort((a, b) => String(a.id).localeCompare(String(b.id))),
         };
 
