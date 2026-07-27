@@ -2,10 +2,20 @@ import { db } from "#server/db";
 import {
   gscConnections,
   gscDaily,
+  gscDailyCountry,
   gscDailyPage,
+  gscDailyPageCountry,
   gscDailyQuery,
+  gscDailyQueryCountry,
+  gscDailyQueryPage,
+  keywordQueries,
+  pages,
+  pageStateEvents,
   projectGscProperties,
   projects,
+  sitemapUrlMembershipEvents,
+  unassignedKeywordDaily,
+  unassignedKeywordPageDaily,
   user,
 } from "#server/db/schema.postgres";
 
@@ -175,4 +185,274 @@ export async function makeDailyPage(input: {
       fetchedAt: input.fetchedAt ?? FIXED_NOW,
     })
     .onConflictDoNothing();
+}
+
+export async function makeDailyCountry(input: {
+  propertyId: number;
+  date: string;
+  country?: string;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(gscDailyCountry)
+    .values({
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      country: input.country ?? "usa",
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? 0,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeDailyQueryCountry(input: {
+  propertyId: number;
+  date: string;
+  query: string;
+  country?: string;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(gscDailyQueryCountry)
+    .values({
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      query: input.query,
+      country: input.country ?? "usa",
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? 0,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeDailyPageCountry(input: {
+  propertyId: number;
+  date: string;
+  pageUrl: string;
+  pageId?: number | null;
+  country?: string;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(gscDailyPageCountry)
+    .values({
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      pageUrl: input.pageUrl,
+      pageId: input.pageId ?? null,
+      country: input.country ?? "usa",
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? 0,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeDailyQueryPage(input: {
+  propertyId: number;
+  date: string;
+  query: string;
+  pageUrl: string;
+  pageId?: number | null;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(gscDailyQueryPage)
+    .values({
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      query: input.query,
+      pageUrl: input.pageUrl,
+      pageId: input.pageId ?? null,
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? 0,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeUnassignedKeywordDaily(input: {
+  projectId: number;
+  propertyId: number;
+  date: string;
+  country?: string;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number | null;
+  calculatedAt?: Date;
+}) {
+  await db
+    .insert(unassignedKeywordDaily)
+    .values({
+      projectId: input.projectId,
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      country: input.country ?? "all",
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? null,
+      calculatedAt: input.calculatedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeUnassignedKeywordPageDaily(input: {
+  projectId: number;
+  propertyId: number;
+  date: string;
+  pageUrl: string;
+  pageId?: number | null;
+  clicks?: number;
+  impressions?: number;
+  ctr?: number;
+  position?: number | null;
+  calculatedAt?: Date;
+}) {
+  await db
+    .insert(unassignedKeywordPageDaily)
+    .values({
+      projectId: input.projectId,
+      projectGscPropertyId: input.propertyId,
+      date: input.date,
+      pageUrl: input.pageUrl,
+      pageId: input.pageId ?? null,
+      clicks: input.clicks ?? 0,
+      impressions: input.impressions ?? 0,
+      ctr: input.ctr ?? 0,
+      position: input.position ?? null,
+      calculatedAt: input.calculatedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makePage(input: {
+  projectId: number;
+  cuid?: string;
+  url: string;
+  title?: string | null;
+  firstSeenDate?: string | null;
+  lastSeenDate?: string | null;
+  statusCode?: number | null;
+  canonicalUrl?: string | null;
+  metaRobots?: string | null;
+  robotsBlocked?: boolean | null;
+  lastStatusCheckAt?: Date | null;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(pages)
+    .values({
+      projectId: input.projectId,
+      cuid: input.cuid ?? `test-page-${suffix}`,
+      url: input.url,
+      title: input.title ?? null,
+      firstSeenDate: input.firstSeenDate ?? null,
+      lastSeenDate: input.lastSeenDate ?? null,
+      statusCode: input.statusCode ?? null,
+      canonicalUrl: input.canonicalUrl ?? null,
+      metaRobots: input.metaRobots ?? null,
+      robotsBlocked: input.robotsBlocked ?? null,
+      lastStatusCheckAt: input.lastStatusCheckAt ?? null,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeKeywordQuery(input: {
+  projectId: number;
+  cuid?: string;
+  query: string;
+  normalizedQuery: string;
+  firstSeenDate?: string | null;
+  lastSeenDate?: string | null;
+  targetPageId?: number | null;
+  targetPageUrl?: string | null;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(keywordQueries)
+    .values({
+      projectId: input.projectId,
+      cuid: input.cuid ?? `test-keyword-query-${suffix}`,
+      query: input.query,
+      normalizedQuery: input.normalizedQuery,
+      firstSeenDate: input.firstSeenDate ?? null,
+      lastSeenDate: input.lastSeenDate ?? null,
+      targetPageId: input.targetPageId ?? null,
+      targetPageUrl: input.targetPageUrl ?? null,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makePageStateEvent(input: {
+  pageId: number;
+  projectId: number;
+  capturedAt?: Date;
+  statusCode?: number | null;
+  redirectChain?: string[] | null;
+  finalUrl?: string | null;
+  canonicalUrl?: string | null;
+  metaRobots?: string | null;
+  robotsBlocked?: boolean | null;
+  errorMessage?: string | null;
+}) {
+  await db.insert(pageStateEvents).values({
+    pageId: input.pageId,
+    projectId: input.projectId,
+    capturedAt: input.capturedAt ?? FIXED_NOW,
+    statusCode: input.statusCode ?? null,
+    redirectChain: input.redirectChain ?? null,
+    finalUrl: input.finalUrl ?? null,
+    canonicalUrl: input.canonicalUrl ?? null,
+    metaRobots: input.metaRobots ?? null,
+    robotsBlocked: input.robotsBlocked ?? null,
+    errorMessage: input.errorMessage ?? null,
+  });
+}
+
+export async function makeSitemapUrlMembershipEvent(input: {
+  projectId: number;
+  sitemapId: string;
+  pageUrl: string;
+  capturedAt?: Date;
+  event?: string;
+}) {
+  await db.insert(sitemapUrlMembershipEvents).values({
+    projectId: input.projectId,
+    sitemapId: input.sitemapId,
+    pageUrl: input.pageUrl,
+    capturedAt: input.capturedAt ?? FIXED_NOW,
+    event: input.event ?? "added",
+  });
 }
