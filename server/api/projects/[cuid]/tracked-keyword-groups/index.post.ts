@@ -1,39 +1,35 @@
-import { db } from "#server/db";
-import { trackedKeywordGroupRules, trackedKeywordGroups } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { keywordGroupBodySchema, normalizeKeywordGroupRules } from "#server/utils/keyword-group-rule-input";
+import { createTrackedKeywordGroup } from "#server/services/serp/group-writes";
+import { ServiceError } from "#server/services/errors";
+import { auth } from "#server/utils/auth";
+import { keywordGroupBodySchema } from "#server/utils/keyword-group-rule-input";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const cuid = getRouterParam(event, "cuid");
+  if (!cuid) throw createError({ statusCode: 404 });
 
   const body = await readValidatedBody(event, keywordGroupBodySchema.safeParse);
   if (!body.success) {
     throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
   }
 
-  const rules = normalizeKeywordGroupRules(body.data.rules);
-  if (rules.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: "At least one valid rule is required" });
-  }
-
-  let inserted: { id: number; cuid: string; name: string } | undefined;
   try {
-    const rows = await db
-      .insert(trackedKeywordGroups)
-      .values({ projectId: project.id, name: body.data.name })
-      .returning({ id: trackedKeywordGroups.id, cuid: trackedKeywordGroups.cuid, name: trackedKeywordGroups.name });
-    inserted = rows[0];
+    const group = await createTrackedKeywordGroup(session.user.id, cuid, {
+      name: body.data.name,
+      rules: body.data.rules,
+    });
+
+    return group;
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    if (code === "23505") throw createError({ statusCode: 409, statusMessage: "Gruppenname bereits vergeben" });
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
     throw error;
   }
-  if (!inserted) throw createError({ statusCode: 500 });
-
-  await db
-    .insert(trackedKeywordGroupRules)
-    .values(rules.map((rule) => ({ groupId: inserted!.id, mode: rule.mode, term: rule.term, normalizedTerm: rule.normalizedTerm })))
-    .onConflictDoNothing();
-
-  return { id: inserted.cuid, name: inserted.name };
 });
