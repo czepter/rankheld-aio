@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { wrapTool } from "../tool-wrapper";
 import { issueConfirmToken } from "#server/utils/mcp/admin/confirm-token";
+import { ServiceError } from "#server/services/errors";
 import type { ToolRunContext } from "../tool-wrapper";
 
 const audit = { insert: vi.fn().mockResolvedValue(undefined) };
@@ -118,5 +119,61 @@ describe("wrapTool", () => {
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toBe("boom");
     expect(res.content[0].text).not.toContain("at ");
+  });
+
+  it("does not leak a non-404 ServiceError's internal message to the client", async () => {
+    const internalDetail =
+      "internal: user 42 lacks scope rankheld:analysis:read on property 991";
+    const wrapped = wrapTool(
+      {
+        ...readDef,
+        run: async () => {
+          throw new ServiceError(403, internalDetail);
+        },
+      },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).not.toBe(internalDetail);
+    expect(res.content[0].text).not.toContain("user 42");
+    // The real detail still lands in the audit log — server-side only.
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ errorMessage: internalDetail }),
+    );
+  });
+
+  it("still surfaces the same 404 message as before for a not-found ServiceError", async () => {
+    const wrapped = wrapTool(
+      {
+        ...readDef,
+        run: async () => {
+          throw new ServiceError(404, "Project not found");
+        },
+      },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toBe("Project not found");
+  });
+
+  it("degrades an unmapped ServiceError status to a generic message", async () => {
+    const wrapped = wrapTool(
+      {
+        ...readDef,
+        run: async () => {
+          throw new ServiceError(422, "some internal validation detail");
+        },
+      },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).not.toContain("internal validation detail");
+    expect(res.content[0].text).toBe("An unexpected error occurred.");
   });
 });

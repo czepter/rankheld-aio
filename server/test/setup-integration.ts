@@ -30,4 +30,20 @@ if (url) {
   process.env.DATABASE_URL = "postgres://unset:unset@127.0.0.1:1/unset";
 }
 
+/**
+ * Cap each test file's connection pool at one.
+ *
+ * Vitest isolates modules per file, so every integration test file re-imports
+ * #server/db and opens a SEPARATE pool, and none of them are closed. At
+ * postgres-js's default of 10 that is up to 500 connections for a 50-file run
+ * against a server allowing 100 — the run starts failing partway through with
+ * "select current_database()" errors, TRUNCATE failures and refused
+ * connections. Those look like a corrupted or crashing database, which is how
+ * this was repeatedly misread as an environment problem.
+ *
+ * Must be set here, before the module graph loads, for the same reason the
+ * DATABASE_URL rewrite is: #server/db opens its pool at import time.
+ */
+process.env.DB_POOL_MAX = "1";
+
 export const integrationDatabaseUrl = url;

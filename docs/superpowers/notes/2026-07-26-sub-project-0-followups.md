@@ -84,3 +84,38 @@ reclassified them:
 - `test-user-sync-events` (2026-07-26, written during the harness build by a then-misclassified unit test)
 
 Neither has dependent projects. Left in place pending the owner's decision.
+
+## Product findings from sub-project 2 (frozen, unfixed)
+
+All three are captured in characterization snapshots. Each is real, each is
+deliberately left as-is, and fixing any of them means a sanctioned snapshot
+re-record rather than a silent change.
+
+**GSC rows with no matching page are silently dropped.** `overview.get.ts` and
+`pages.get.ts` both discard a `gsc_daily_page` row whose URL has no row in
+`pages`. The clicks vanish from the response with no signal to the caller, so
+the dashboard under-reports whenever Search Console returns a URL the crawler
+has not recorded — redirects, parameterised URLs, newly discovered pages.
+
+**The country filter does not reach the attribution query.**
+`queries/[query].get.ts` and `pages/[slug].get.ts` apply no country predicate to
+the ranking/query-attribution join. Filtering to one country narrows the trend
+and summary metrics but not which pages or queries appear beside them, nor their
+click volumes — so the two halves of the same screen describe different data.
+Each endpoint has a dedicated test pinning this behavior down.
+
+**A string where every sibling is a number.** The unassigned-keyword branch of
+`queries/[query].get.ts` returns `trend[].clicks` as a raw SQL string.
+
+## Fixed in sub-project 2
+
+**The MCP internal-error leak is closed** (commit 1141855), via
+`server/utils/mcp/error-boundary.ts`.
+
+Worth recording precisely, because the earlier diagnosis in these notes was
+wrong: for **tool calls** the leak path is `wrapTool`'s catch in
+`server/utils/mcp/sdk/tool-wrapper.ts`, which swallows tool errors into
+`{ isError: true }` and never rethrows — so `server/api/mcp/index.post.ts` only
+ever sees resource-path errors. A fix confined to `index.post.ts`, as those
+notes prescribed, would have left every tool leaking while appearing handled.
+Both boundaries now translate through the shared helper.
