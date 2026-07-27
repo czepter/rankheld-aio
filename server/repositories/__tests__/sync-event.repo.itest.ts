@@ -40,7 +40,7 @@ describeIntegration("sync-event.repo", () => {
     });
   });
 
-  it("listByProjectPaged with a cursorId only returns events with a strictly greater id", async () => {
+  it("listByProjectPaged with a cursorId only returns events with a strictly smaller id", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
@@ -48,12 +48,16 @@ describeIntegration("sync-event.repo", () => {
       const first = await makeSyncEvent({ projectId: project.id });
       const second = await makeSyncEvent({ projectId: project.id });
 
+      // The listing is newest-first, so paging forward means descending ids:
+      // a cursor on the newest row must yield the OLDER one. Filtering for a
+      // greater id — as this repository originally did — returned the same
+      // page forever, which is why that behavior was fixed rather than frozen.
       const rows = await repo.listByProjectPaged(project.id, {
-        cursorId: first.id,
+        cursorId: second.id,
         limit: 10,
       });
 
-      expect(rows.map((r) => r.id)).toEqual([second.id]);
+      expect(rows.map((r) => r.id)).toEqual([first.id]);
     });
   });
 
