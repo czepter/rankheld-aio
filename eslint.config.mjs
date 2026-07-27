@@ -30,6 +30,39 @@ export default withNuxt(
               message:
                 "Adapters must not import table objects. Call a service in #server/services instead.",
             },
+            {
+              name: "#server/repositories",
+              message:
+                "Adapters must not query repositories directly. Call a service in #server/services instead.",
+            },
+          ],
+          patterns: [
+            {
+              // See the "#" escaping note in the repositories block below —
+              // an unescaped "#" starts a comment in this glob syntax and
+              // the pattern silently never matches.
+              group: ["\\#server/repositories/*"],
+              message:
+                "Adapters must not query repositories directly. Call a service in #server/services instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["server/services/**/*.ts"],
+    ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "warn",
+        {
+          paths: [
+            {
+              name: "#server/db/schema.postgres",
+              message:
+                "Services must not import table objects directly. Route persistence through #server/repositories instead.",
+            },
           ],
         },
       ],

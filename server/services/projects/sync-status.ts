@@ -34,6 +34,18 @@ function emptyStatus(projectId: number): ProjectSyncStatus {
 }
 
 /**
+ * Normalizes a possibly-decoded timestamp to a valid `Date`, or `null`.
+ * `.mapWith` can decode a Postgres `timestamp 'infinity'` (or any other
+ * unparseable value) into an `Invalid Date`, which is truthy — callers must
+ * not store it as-is, or a later `.toISOString()` throws a `RangeError`.
+ */
+export function toDate(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+/**
  * "Newest wins" merge, kept as a small pure helper so it can be reasoned about
  * without a database: folds a batch of (projectId, timestamp) pairs into the
  * running latest-per-project map.
@@ -41,13 +53,15 @@ function emptyStatus(projectId: number): ProjectSyncStatus {
 function recordLatest(
   target: Map<number, Date>,
   projectId: number | null | undefined,
-  value: Date | null | undefined,
+  value: Date | string | null | undefined,
 ) {
   if (typeof projectId !== "number") return;
-  if (!value) return;
+
+  const date = toDate(value);
+  if (!date) return;
 
   const current = target.get(projectId);
-  if (!current || value > current) target.set(projectId, value);
+  if (!current || date > current) target.set(projectId, date);
 }
 
 /**

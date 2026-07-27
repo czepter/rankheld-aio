@@ -27,10 +27,11 @@ export type ProjectContext = {
 export async function getProjectContext(
   userId: string,
   projectCuid: string,
+  now: Date = new Date(),
 ): Promise<ProjectContext> {
   const project = await requireOwnedProject(userId, projectCuid);
 
-  const syncStatus = await getProjectSyncStatus(project.id);
+  const syncStatus = await getProjectSyncStatus(project.id, now);
   const contextRows = await mcpProjectContextRepo.listByProjectAndUser(
     project.id,
     userId,
