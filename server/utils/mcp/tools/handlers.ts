@@ -6,8 +6,8 @@ import {
   upsertProjectContextForUser,
 } from "#server/services/projects/context";
 import { listProjectsPageForUser } from "#server/services/projects/list";
+import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
 import * as syncEventsMcpService from "#server/services/sync-events/mcp";
-import { setKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
 
 import type { McpRequestAuth } from "../auth";
 import {
@@ -109,7 +109,18 @@ export function createRankheldMcpToolHandlers() {
   };
 
   const keywordTargetPageRepository = {
-    setKeywordTargetPageForUser: setKeywordQueryTargetPageForUser,
+    setKeywordTargetPageForUser: (input: {
+      userId: string;
+      projectCuid: string;
+      keywordQueryCuidOrText: string;
+      targetPageCuid: string;
+    }) =>
+      setKeywordQueryTargetPageForUser(
+        input.userId,
+        input.projectCuid,
+        input.keywordQueryCuidOrText,
+        input.targetPageCuid,
+      ),
   };
 
   return {
