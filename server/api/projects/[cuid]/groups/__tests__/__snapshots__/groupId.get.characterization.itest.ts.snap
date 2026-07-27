@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/groups/:groupId characterization > matches the committed response contract 1`] = `
+{
+  "bestPage": null,
+  "capped": false,
+  "coverage": {
+    "bestPosition": null,
+    "bestPositionDelta": 0,
+    "pageCount": 0,
+    "pageCountDelta": 0,
+    "top10Count": 0,
+    "top10CountDelta": 0,
+    "top3Count": 0,
+    "top3CountDelta": 0,
+  },
+  "deltas": {
+    "clicks": null,
+    "ctr": 10,
+    "impressions": null,
+    "position": 0,
+  },
+  "group": {
+    "capped": false,
+    "change": null,
+    "clicks": 5,
+    "ctr": 10,
+    "id": "<generated-cuid>",
+    "impressions": 50,
+    "matchedQueryCount": 1,
+    "name": "Footwear",
+    "position": 0,
+    "ruleCount": 1,
+    "ruleTree": [
+      {
+        "id": "<generated-id>",
+        "mode": "contains",
+        "not": undefined,
+        "term": "shoe",
+      },
+    ],
+    "rules": [
+      {
+        "id": "<generated-id>",
+        "mode": "contains",
+        "not": undefined,
+        "term": "shoe",
+      },
+    ],
+  },
+  "lastDate": "2026-07-14",
+  "members": [
+    {
+      "change": null,
+      "clicks": 5,
+      "ctr": 10,
+      "id": "ggdet-query-member",
+      "impressions": 50,
+      "position": 0,
+      "query": "running shoes",
+    },
+  ],
+  "pages": [],
+  "trend": [
+    {
+      "clicks": 5,
+      "date": "2026-07-14",
+      "impressions": 50,
+      "position": 0,
+    },
+  ],
+}
+`;
