@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import * as annotationRepo from "#server/repositories/annotation.repo";
 import {
   getProjectAnnotations,
   getProjectAnnotationTimeline,
@@ -221,6 +222,46 @@ describeIntegration("annotations service writes", () => {
 
       const persisted = await getProjectAnnotations(user.id, project.cuid);
       expect(persisted).toEqual([updated]);
+    });
+  });
+
+  it("rolls back the annotation row when a link insert fails mid-transaction", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+
+      // Call the repository directly (not the service) so the DB-level
+      // failure is the thing under test, not JS-level input validation:
+      // `createProjectAnnotation` normalizes `keywords` through
+      // `normalizeAnnotationLinks`, which would throw on a `null` entry
+      // (`item.split` on `null`) before ever reaching the DB, making that
+      // path unable to discriminate the transaction wrapper at all.
+      //
+      // `keyword` is NOT NULL at the DB level (schema.postgres.ts's
+      // `performanceAnnotationKeywords`), and `insertKeywordLinksIgnoringDuplicates`
+      // only ignores UNIQUE-constraint conflicts via `onConflictDoNothing` —
+      // a NOT NULL violation still throws. `createWithLinks` opens its own
+      // `db.transaction` (server/repositories/annotation.repo.ts), so this
+      // forces a genuine mid-transaction failure on the second of three
+      // statements. If that transaction wrapper were ever dropped in favor
+      // of three loose statements, the annotation insert from the first
+      // statement would already be committed and this assertion would fail.
+      await expect(
+        annotationRepo.createWithLinks(
+          {
+            projectId: project.id,
+            userId: user.id,
+            date: "2026-07-01",
+            note: "should not persist",
+            updatedAt: new Date(),
+          },
+          [null as unknown as string],
+          [],
+        ),
+      ).rejects.toThrow();
+
+      const persisted = await getProjectAnnotations(user.id, project.cuid);
+      expect(persisted).toEqual([]);
     });
   });
 
