@@ -1,0 +1,321 @@
+import { expect, it } from "vitest";
+
+import * as repo from "#server/repositories/gsc-daily-page.repo";
+import {
+  makeDailyPage,
+  makeDailyPageCountry,
+  makeGscProperty,
+  makeProject,
+  makeUser,
+} from "#server/test/factories";
+import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+describeIntegration("gsc-daily-page.repo", () => {
+  it("aggregatedPagesByDateRange excludes rows outside the date bound", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/in-range",
+        clicks: 5,
+        impressions: 10,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-06-01",
+        pageUrl: "https://example.com/out-of-range",
+        clicks: 99,
+        impressions: 99,
+      });
+
+      const rows = await repo.aggregatedPagesByDateRange(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+        "2026-07-08",
+        "2026-07-01",
+      );
+
+      expect(rows.map((r) => r.pageUrl)).toEqual([
+        "https://example.com/in-range",
+      ]);
+    });
+  });
+
+  it("aggregatedPagesByDateRange excludes another project's rows", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
+      const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
+      const propertyA = await makeGscProperty({
+        projectId: projectA.id,
+        userId: user.id,
+      });
+      const propertyB = await makeGscProperty({
+        projectId: projectB.id,
+        userId: user.id,
+      });
+
+      await makeDailyPage({
+        propertyId: propertyA.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/mine",
+        clicks: 5,
+        impressions: 10,
+      });
+      await makeDailyPage({
+        propertyId: propertyB.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/not-mine",
+        clicks: 5,
+        impressions: 10,
+      });
+
+      const rows = await repo.aggregatedPagesByDateRange(
+        [propertyA.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+        "2026-07-08",
+        "2026-07-01",
+      );
+
+      expect(rows.map((r) => r.pageUrl)).toEqual([
+        "https://example.com/mine",
+      ]);
+    });
+  });
+
+  it("aggregatedPagesByDateRange returns empty for empty propertyIds without querying", async () => {
+    await withCleanDb(async () => {
+      const rows = await repo.aggregatedPagesByDateRange(
+        [],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+        "2026-07-08",
+        "2026-07-01",
+      );
+      expect(rows).toEqual([]);
+    });
+  });
+
+  it("aggregatedPagesByDateRange applies limit only when provided", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      for (let i = 0; i < 3; i += 1) {
+        await makeDailyPage({
+          propertyId: property.id,
+          date: "2026-07-10",
+          pageUrl: `https://example.com/page-${i}`,
+          clicks: 10 - i,
+          impressions: 10,
+        });
+      }
+
+      const unlimited = await repo.aggregatedPagesByDateRange(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+        "2026-07-08",
+        "2026-07-01",
+      );
+      const limited = await repo.aggregatedPagesByDateRange(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+        "2026-07-08",
+        "2026-07-01",
+        2,
+      );
+
+      expect(unlimited).toHaveLength(3);
+      expect(limited).toHaveLength(2);
+    });
+  });
+
+  it("aggregatedPagesByDateRange routes through gsc_daily_page_country for a specific country", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      await makeDailyPageCountry({
+        propertyId: property.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/usa",
+        country: "usa",
+        clicks: 3,
+        impressions: 6,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/all",
+        clicks: 100,
+        impressions: 100,
+      });
+
+      const rows = await repo.aggregatedPagesByDateRange(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "usa",
+        "2026-07-08",
+        "2026-07-01",
+      );
+
+      expect(rows.map((r) => r.pageUrl)).toEqual(["https://example.com/usa"]);
+    });
+  });
+
+  it("pageDetailTrendRows returns empty without querying when both pageIds and pageUrls are empty", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      const rows = await repo.pageDetailTrendRows(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        [],
+        [],
+        "all",
+      );
+
+      expect(rows).toEqual([]);
+    });
+  });
+
+  it("pageDetailTrendRows matches by pageUrl when pageId is null", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/widgets",
+        pageId: null,
+        clicks: 3,
+      });
+
+      const rows = await repo.pageDetailTrendRows(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        [],
+        ["https://example.com/widgets"],
+        "all",
+      );
+
+      expect(rows).toHaveLength(1);
+    });
+  });
+
+  it("rankingPageDailyCounts buckets by position threshold within the date bound", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/top",
+        position: 5,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/low",
+        position: 50,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-05-01",
+        pageUrl: "https://example.com/old",
+        position: 1,
+      });
+
+      const rows = await repo.rankingPageDailyCounts(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+      );
+
+      expect(rows).toHaveLength(1);
+      expect(Number(rows[0]!.top10)).toBe(1);
+    });
+  });
+
+  it("pageReachCounts counts each page once by its best position in the window", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
+
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-05",
+        pageUrl: "https://example.com/widgets",
+        position: 20,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-06",
+        pageUrl: "https://example.com/widgets",
+        position: 3,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-01-01",
+        pageUrl: "https://example.com/widgets",
+        position: 1,
+      });
+
+      const row = await repo.pageReachCounts(
+        [property.id],
+        "2026-07-01",
+        "2026-07-15",
+        "all",
+      );
+
+      expect(Number(row?.top10)).toBe(1);
+    });
+  });
+});

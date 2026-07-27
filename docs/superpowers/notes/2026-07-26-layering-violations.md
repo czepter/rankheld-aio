@@ -1,10 +1,41 @@
-# Layering violation baseline (sub-project 0)
+# Layering violation baseline
 
-Rules are `warn` until sub-project 3 completes, then flip to `error` for the
-paths cleaned by sub-projects 1-3. Workers are out of scope (sub-project 5,
-deferred).
+Rules are `warn` until sub-project 3 completes, then flip to `error` **for the
+paths those sub-projects actually cleaned** — not repository-wide. Workers are
+out of scope (sub-project 5, deferred).
 
 Target: this count only ever goes down.
+
+## Progress
+
+| Point | Warnings |
+|---|---|
+| Sub-project 0 (baseline) | 99 |
+| After sub-project 1 (projects & sync) | 97 |
+| After sub-project 2 (performance reads) | 85 |
+
+Sub-project 2 cleared all six GSC read endpoints (`overview`, `queries`,
+`queries/[query]`, `pages`, `pages/[slug]`, `performance/daily-details`) and the
+MCP performance tool. Those endpoints went from 3,049 combined lines to 177 and
+now import no database module at all.
+
+## What the remaining 85 warnings actually are
+
+Counted 2026-07-27 across 43 files. **Most of them belong to no planned
+sub-project**, which was not visible when the 99-file baseline was first taken:
+
+| Owner | Files | Status |
+|---|---|---|
+| SERP / tracked-keywords / competitors | 18 | Sub-projects 4-5 — deferred by the design spec |
+| Annotations, sync events, MCP handlers, target pages | 3 | Sub-project 3 — planned |
+| OAuth + GSC connections, CWV, events (SSE), keyword & page groups, admin, MCP consents | 22 | **Unplanned** — no sub-project covers these |
+
+Consequence for sub-project 3's final task: flipping the rules to `error`
+repository-wide would fail the build on day one. The flip must be scoped to the
+directories sub-projects 1-3 actually cleaned, with the rest left as warnings
+until someone schedules them. Flipping with a long ignore list would be worse
+than not flipping — it makes the boundary look enforced while exempting half
+the surface.
 
 Known bypass: the rule matches exact import specifiers only (`#server/db`,
 `#server/db/schema.postgres`), so a relative import (e.g. `../../db`) or a
