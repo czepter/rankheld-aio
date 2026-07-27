@@ -1,0 +1,119 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/[cuid]/annotations/timeline characterization > matches the committed response contract: partial vs. full evaluation windows, ordering and rollup 1`] = `
+{
+  "annotations": [
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-07-10",
+      "id": "timeline-a",
+      "keywordDetails": [
+        {
+          "clicksDeltaPercent": 50,
+          "position": 10,
+          "positionDelta": 5,
+          "status": "rankt",
+          "value": "gadgets",
+        },
+      ],
+      "keywords": [
+        "gadgets",
+      ],
+      "note": "Gadgets push",
+      "pageDetails": [
+        {
+          "clicksDeltaPercent": 60,
+          "position": 18,
+          "positionDelta": 2,
+          "status": "rankt",
+          "value": "/gadgets",
+        },
+      ],
+      "pages": [
+        "/gadgets",
+      ],
+      "summary": {
+        "averagePosition": 14,
+        "isPartial": true,
+        "positionDelta": 3.5,
+        "status": "rankt",
+      },
+      "targetSummary": {
+        "keywordCount": 1,
+        "label": "1 Page · 1 Keyword",
+        "pageCount": 1,
+      },
+    },
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-06-20",
+      "id": "timeline-b",
+      "keywordDetails": [
+        {
+          "clicksDeltaPercent": 50,
+          "position": 5,
+          "positionDelta": 3,
+          "status": "rankt",
+          "value": "widgets",
+        },
+      ],
+      "keywords": [
+        "widgets",
+      ],
+      "note": "Widgets push",
+      "pageDetails": [
+        {
+          "clicksDeltaPercent": 50,
+          "position": 9,
+          "positionDelta": 3,
+          "status": "rankt",
+          "value": "/widgets",
+        },
+      ],
+      "pages": [
+        "/widgets",
+      ],
+      "summary": {
+        "averagePosition": 7,
+        "isPartial": false,
+        "positionDelta": 3,
+        "status": "rankt",
+      },
+      "targetSummary": {
+        "keywordCount": 1,
+        "label": "1 Page · 1 Keyword",
+        "pageCount": 1,
+      },
+    },
+    {
+      "createdAt": "<created-date>",
+      "date": "2026-05-01",
+      "id": "timeline-c",
+      "keywordDetails": [],
+      "keywords": [],
+      "note": "Untargeted note",
+      "pageDetails": [],
+      "pages": [],
+      "summary": {
+        "averagePosition": null,
+        "isPartial": false,
+        "positionDelta": null,
+        "status": "kein Ranking",
+      },
+      "targetSummary": {
+        "keywordCount": 0,
+        "label": "Keine Links",
+        "pageCount": 0,
+      },
+    },
+  ],
+  "summary": {
+    "hasMore": false,
+    "limit": 100,
+    "positive": 2,
+    "returned": 3,
+    "total": 3,
+    "withoutRanking": 1,
+  },
+}
+`;
