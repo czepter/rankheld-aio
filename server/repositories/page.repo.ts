@@ -1,7 +1,11 @@
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { pages } from "#server/db/schema.postgres";
+import {
+  pageStateEvents,
+  pages,
+  sitemapUrlMembershipEvents,
+} from "#server/db/schema.postgres";
 
 export type PageRow = typeof pages.$inferSelect;
 
@@ -69,4 +73,85 @@ export async function firstSeenCount(
     )
     .execute();
   return row;
+}
+
+export type SitemapMembershipRow = {
+  sitemapId: string;
+  capturedAt: Date;
+};
+
+/**
+ * Most recent "added" sitemap-membership event across any of a page's
+ * equivalent URLs — consumed by
+ * server/api/projects/[cuid]/pages/[slug].get.ts to resolve `discoveredVia`.
+ * Returns `undefined` without querying when `pageUrls` is empty.
+ */
+export async function findLatestSitemapMembership(
+  projectId: number,
+  pageUrls: string[],
+): Promise<SitemapMembershipRow | undefined> {
+  if (pageUrls.length === 0) return undefined;
+
+  const [row] = await db
+    .select({
+      sitemapId: sitemapUrlMembershipEvents.sitemapId,
+      capturedAt: sitemapUrlMembershipEvents.capturedAt,
+    })
+    .from(sitemapUrlMembershipEvents)
+    .where(
+      and(
+        eq(sitemapUrlMembershipEvents.projectId, projectId),
+        inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
+        eq(sitemapUrlMembershipEvents.event, "added"),
+      ),
+    )
+    .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .limit(1)
+    .execute();
+
+  return row;
+}
+
+export type PageStatusEventRow = {
+  capturedAt: Date;
+  statusCode: number | null;
+  redirectChain: unknown;
+  finalUrl: string | null;
+  canonicalUrl: string | null;
+  metaRobots: string | null;
+  robotsBlocked: boolean | null;
+  errorMessage: string | null;
+};
+
+/**
+ * Most recent 20 `page_state_events` rows (crawl-status history) for a
+ * single canonical page — consumed by
+ * server/api/projects/[cuid]/pages/[slug].get.ts to build the page's status
+ * timeline.
+ */
+export async function findRecentStatusEvents(
+  projectId: number,
+  pageId: number,
+): Promise<PageStatusEventRow[]> {
+  return db
+    .select({
+      capturedAt: pageStateEvents.capturedAt,
+      statusCode: pageStateEvents.statusCode,
+      redirectChain: pageStateEvents.redirectChain,
+      finalUrl: pageStateEvents.finalUrl,
+      canonicalUrl: pageStateEvents.canonicalUrl,
+      metaRobots: pageStateEvents.metaRobots,
+      robotsBlocked: pageStateEvents.robotsBlocked,
+      errorMessage: pageStateEvents.errorMessage,
+    })
+    .from(pageStateEvents)
+    .where(
+      and(
+        eq(pageStateEvents.projectId, projectId),
+        eq(pageStateEvents.pageId, pageId),
+      ),
+    )
+    .orderBy(desc(pageStateEvents.capturedAt))
+    .limit(20)
+    .execute();
 }
