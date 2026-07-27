@@ -59,20 +59,27 @@ export default withNuxt(
     // must only ever grow as more directories are cleaned; do not widen it
     // to `server/api/**` or `server/utils/mcp/**` while the 41 files listed
     // in that doc still warn.
+    // Square brackets MUST be escaped. ESLint matches `files` with globs, so an
+    // unescaped `[cuid]` is a character class — it matches a single character
+    // from {c,u,i,d}, never the literal directory named `[cuid]`. Written
+    // plainly, 14 of these 15 entries silently matched nothing and only
+    // `index.get.ts` was ever enforced. Verified by probe: an unescaped
+    // bracketed path reported a warning (the repo-wide rule) instead of the
+    // error below.
     files: [
       "server/api/projects/index.get.ts",
-      "server/api/projects/[cuid]/overview.get.ts",
-      "server/api/projects/[cuid]/queries.get.ts",
-      "server/api/projects/[cuid]/queries/[query].get.ts",
-      "server/api/projects/[cuid]/pages.get.ts",
-      "server/api/projects/[cuid]/pages/[slug].get.ts",
-      "server/api/projects/[cuid]/performance/daily-details.get.ts",
-      "server/api/projects/[cuid]/annotations.get.ts",
-      "server/api/projects/[cuid]/annotations.post.ts",
-      "server/api/projects/[cuid]/annotations/[annotationCuid].put.ts",
-      "server/api/projects/[cuid]/annotations/timeline.get.ts",
-      "server/api/projects/[cuid]/queries/[query]/target-page.patch.ts",
-      "server/api/projects/[cuid]/queries/[query]/target-page.delete.ts",
+      "server/api/projects/\\[cuid\\]/overview.get.ts",
+      "server/api/projects/\\[cuid\\]/queries.get.ts",
+      "server/api/projects/\\[cuid\\]/queries/\\[query\\].get.ts",
+      "server/api/projects/\\[cuid\\]/pages.get.ts",
+      "server/api/projects/\\[cuid\\]/pages/\\[slug\\].get.ts",
+      "server/api/projects/\\[cuid\\]/performance/daily-details.get.ts",
+      "server/api/projects/\\[cuid\\]/annotations.get.ts",
+      "server/api/projects/\\[cuid\\]/annotations.post.ts",
+      "server/api/projects/\\[cuid\\]/annotations/\\[annotationCuid\\].put.ts",
+      "server/api/projects/\\[cuid\\]/annotations/timeline.get.ts",
+      "server/api/projects/\\[cuid\\]/queries/\\[query\\]/target-page.patch.ts",
+      "server/api/projects/\\[cuid\\]/queries/\\[query\\]/target-page.delete.ts",
       "server/utils/mcp/tools/performance.ts",
       "server/utils/mcp/tools/handlers.ts",
     ],
