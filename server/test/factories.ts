@@ -9,11 +9,19 @@ import {
   gscDailyQueryCountry,
   gscDailyQueryPage,
   keywordQueries,
+  keywordSearchVolume,
   pages,
   pageStateEvents,
   projectGscProperties,
   projects,
+  serpKeywords,
+  serpRankings,
   sitemapUrlMembershipEvents,
+  trackedCompetitorDeclines,
+  trackedCompetitors,
+  trackedKeywordGroupRules,
+  trackedKeywordGroups,
+  trackedKeywords,
   unassignedKeywordDaily,
   unassignedKeywordPageDaily,
   user,
@@ -455,4 +463,213 @@ export async function makeSitemapUrlMembershipEvent(input: {
     capturedAt: input.capturedAt ?? FIXED_NOW,
     event: input.event ?? "added",
   });
+}
+
+/**
+ * Shared SERP technical unit (server/utils/serp-keywords.ts's
+ * findOrCreateSerpKeyword target). Not project-scoped — callers pass an
+ * already-normalized keyword, matching the production write path rather than
+ * recomputing normalization here.
+ */
+export async function makeSerpKeyword(input: {
+  keyword: string;
+  normalizedKeyword: string;
+  cuid?: string;
+  locationCode?: number;
+  languageCode?: string;
+  device?: string;
+  fetchFrequency?: string;
+  active?: boolean;
+  lastEnqueuedAt?: Date | null;
+  lastMeasuredAt?: Date | null;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(serpKeywords)
+    .values({
+      cuid: input.cuid ?? `test-serp-keyword-${suffix}`,
+      keyword: input.keyword,
+      normalizedKeyword: input.normalizedKeyword,
+      locationCode: input.locationCode ?? 2276,
+      languageCode: input.languageCode ?? "de",
+      device: input.device ?? "desktop",
+      fetchFrequency: input.fetchFrequency ?? "medium",
+      active: input.active ?? true,
+      lastEnqueuedAt: input.lastEnqueuedAt ?? null,
+      lastMeasuredAt: input.lastMeasuredAt ?? null,
+    })
+    .returning();
+
+  return row!;
+}
+
+/** T1 raw hypertable row: the measured top-100 for one serp_keywords unit on one day. */
+export async function makeSerpRanking(input: {
+  serpKeywordId: number;
+  date: string;
+  items: Array<{ rank: number; url: string; domain: string; title: string }>;
+  features?: string[];
+  topDomain?: string | null;
+  topDomainRank?: number | null;
+  resultCount?: number;
+  providerTaskId?: string | null;
+  rawStorageKey?: string | null;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(serpRankings)
+    .values({
+      serpKeywordId: input.serpKeywordId,
+      date: input.date,
+      topDomain: input.topDomain ?? null,
+      topDomainRank: input.topDomainRank ?? null,
+      items: input.items,
+      features: input.features ?? [],
+      resultCount: input.resultCount ?? input.items.length,
+      providerTaskId: input.providerTaskId ?? null,
+      rawStorageKey: input.rawStorageKey ?? null,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+/** Project-scoped keyword the user chose to track (references a serp_keywords unit). */
+export async function makeTrackedKeyword(input: {
+  projectId: number;
+  serpKeywordId: number;
+  keyword: string;
+  normalizedKeyword: string;
+  cuid?: string;
+  source?: string;
+  targetPageId?: number | null;
+  targetPageUrl?: string | null;
+  groupId?: number | null;
+  active?: boolean;
+  fetchFrequency?: string;
+  createdAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(trackedKeywords)
+    .values({
+      cuid: input.cuid ?? `test-tracked-keyword-${suffix}`,
+      projectId: input.projectId,
+      serpKeywordId: input.serpKeywordId,
+      keyword: input.keyword,
+      normalizedKeyword: input.normalizedKeyword,
+      source: input.source ?? "manual",
+      targetPageId: input.targetPageId ?? null,
+      targetPageUrl: input.targetPageUrl ?? null,
+      groupId: input.groupId ?? null,
+      active: input.active ?? true,
+      fetchFrequency: input.fetchFrequency ?? "medium",
+      createdAt: input.createdAt ?? FIXED_NOW,
+      updatedAt: input.createdAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeTrackedKeywordGroup(input: {
+  projectId: number;
+  name: string;
+  cuid?: string;
+  createdAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(trackedKeywordGroups)
+    .values({
+      cuid: input.cuid ?? `test-tracked-keyword-group-${suffix}`,
+      projectId: input.projectId,
+      name: input.name,
+      createdAt: input.createdAt ?? FIXED_NOW,
+      updatedAt: input.createdAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeTrackedKeywordGroupRule(input: {
+  groupId: number;
+  mode: string;
+  term: string;
+  normalizedTerm: string;
+}) {
+  const [row] = await db
+    .insert(trackedKeywordGroupRules)
+    .values({
+      groupId: input.groupId,
+      mode: input.mode,
+      term: input.term,
+      normalizedTerm: input.normalizedTerm,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeTrackedCompetitor(input: {
+  projectId: number;
+  domain: string;
+  label?: string | null;
+  cuid?: string;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(trackedCompetitors)
+    .values({
+      cuid: input.cuid ?? `test-tracked-competitor-${suffix}`,
+      projectId: input.projectId,
+      domain: input.domain,
+      label: input.label ?? null,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeTrackedCompetitorDecline(input: {
+  projectId: number;
+  domain: string;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(trackedCompetitorDeclines)
+    .values({
+      cuid: `test-tracked-competitor-decline-${suffix}`,
+      projectId: input.projectId,
+      domain: input.domain,
+    })
+    .returning();
+
+  return row!;
+}
+
+/** Device-independent search-volume row keyed on (normalizedKeyword, location, language). */
+export async function makeKeywordSearchVolume(input: {
+  normalizedKeyword: string;
+  locationCode?: number;
+  languageCode?: string;
+  searchVolume?: number | null;
+  cpc?: number | null;
+  competitionIndex?: number | null;
+  monthlySearches?: unknown;
+  fetchedAt?: Date;
+}) {
+  await db
+    .insert(keywordSearchVolume)
+    .values({
+      normalizedKeyword: input.normalizedKeyword,
+      locationCode: input.locationCode ?? 2276,
+      languageCode: input.languageCode ?? "de",
+      searchVolume: input.searchVolume ?? null,
+      cpc: input.cpc ?? null,
+      competitionIndex: input.competitionIndex ?? null,
+      monthlySearches: input.monthlySearches ?? null,
+      fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
 }
