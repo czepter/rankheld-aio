@@ -113,7 +113,11 @@ Extract `server/utils/project-keyword-target-pages.ts` into a service plus repos
 ### Task 7: Retire, flip the lint rules to error, update the baseline
 
 - Delete any module left with no importers (`project-performance-annotations.ts`, `project-keyword-target-pages.ts` if fully absorbed). Prove no importers remain first.
-- **Flip the layering rules from `warn` to `error`** in `eslint.config.mjs` for `server/api/**` and `server/utils/mcp/**`. This is the point of the whole programme: the boundary stops being advisory. The count must be zero for those paths before flipping — if anything remains, list it and explain why it is out of scope rather than flipping with exceptions.
+- **Flip the layering rules from `warn` to `error` — but only over the paths sub-projects 1-3 actually cleaned.** A repository-wide flip fails the build on day one, and sub-project 2's audit shows why: of the 43 files still carrying warnings, only 3 belong to this sub-project. 18 are SERP/tracked-keyword (deferred to sub-projects 4-5 by the design spec) and **22 are unplanned entirely** — OAuth and GSC connections, CWV, SSE events, keyword and page groups, admin, MCP consents. The 99-file baseline was taken before anyone asked which files it contained.
+
+  So: add a narrowly-scoped `error`-level block listing the directories this programme owns (the project, performance and annotation adapter paths), and leave the repository-wide rule at `warn`. Do **not** flip globally with an ignore list covering half the surface — that makes the boundary look enforced while exempting most of it, which is worse than an honest warning.
+
+  Record in the baseline document exactly which paths became errors and which remain warnings, with their owners.
 - Update `docs/superpowers/notes/2026-07-26-layering-violations.md` with the final count and the date the rules became errors.
 - Update `docs/superpowers/notes/2026-07-26-sub-project-0-followups.md`: close what this sub-project fixed, and leave the open product findings (string-typed sums; the `topPages` / `pages.get.ts` URL-match drops; the missing country predicate on the attribution query; the string-typed `clicks` in the unassigned-keyword branch) clearly marked as deliberate, unfixed, and frozen in snapshots.
 
