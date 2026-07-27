@@ -1,0 +1,491 @@
+import { and, count, desc, eq, gte, inArray, lt, lte } from "drizzle-orm";
+
+import { db } from "#server/db";
+import {
+  gscDailyPage,
+  gscDailyQuery,
+  performanceAnnotationKeywords,
+  performanceAnnotationPages,
+  performanceAnnotations,
+} from "#server/db/schema.postgres";
+
+/**
+ * Any function below that writes to more than one of
+ * `performance_annotations` / `performance_annotation_keywords` /
+ * `performance_annotation_pages` accepts an optional `executor` (defaulting
+ * to the module `db`) so a caller can pass a `db.transaction(...)` callback's
+ * transaction handle through instead. This repository never opens a
+ * transaction itself — see server/utils/project-performance-annotations.ts
+ * and server/utils/mcp/tools/handlers.ts for the two existing call sites,
+ * which differ in whether they wrap the three-table write in one (REST does;
+ * the MCP repository does not, so a partial write is currently possible
+ * there — this repository preserves both behaviors rather than picking one).
+ */
+type Executor = typeof db;
+
+export type AnnotationRow = typeof performanceAnnotations.$inferSelect;
+export type NewAnnotationRow = typeof performanceAnnotations.$inferInsert;
+export type AnnotationKeywordLinkRow =
+  typeof performanceAnnotationKeywords.$inferSelect;
+export type AnnotationPageLinkRow =
+  typeof performanceAnnotationPages.$inferSelect;
+
+export type AnnotationDailyRow = {
+  target: string;
+  date: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+};
+
+/**
+ * `performance_annotation_keywords` ids linked to the given keyword text.
+ * Consumed by server/utils/project-performance-annotations.ts's
+ * `loadLinkedAnnotationIds` to intersect the keyword and page filters of
+ * `GET /annotations`.
+ */
+export async function listAnnotationIdsByKeyword(
+  keyword: string,
+): Promise<Array<{ annotationId: number }>> {
+  return db
+    .select({ annotationId: performanceAnnotationKeywords.annotationId })
+    .from(performanceAnnotationKeywords)
+    .where(eq(performanceAnnotationKeywords.keyword, keyword));
+}
+
+/**
+ * `performance_annotation_pages` ids linked to the given page text. Same
+ * caller/rationale as `listAnnotationIdsByKeyword`.
+ */
+export async function listAnnotationIdsByPage(
+  page: string,
+): Promise<Array<{ annotationId: number }>> {
+  return db
+    .select({ annotationId: performanceAnnotationPages.annotationId })
+    .from(performanceAnnotationPages)
+    .where(eq(performanceAnnotationPages.page, page));
+}
+
+/**
+ * Annotations for a project, optionally bounded by an inclusive date range
+ * and/or narrowed to a specific id set (the keyword/page filter
+ * intersection). Returns `[]` without querying when `annotationIds` is
+ * provided as an empty array — mirrors
+ * server/utils/project-performance-annotations.ts's
+ * `loadProjectAnnotations` short-circuit for "filter matched nothing".
+ */
+export async function listByProject(
+  projectId: number,
+  filters: {
+    startDate?: string | null;
+    endDate?: string | null;
+    annotationIds?: number[] | null;
+  } = {},
+): Promise<AnnotationRow[]> {
+  if (filters.annotationIds !== null && filters.annotationIds?.length === 0) {
+    return [];
+  }
+
+  const conditions = [eq(performanceAnnotations.projectId, projectId)];
+  if (filters.startDate) {
+    conditions.push(gte(performanceAnnotations.date, filters.startDate));
+  }
+  if (filters.endDate) {
+    conditions.push(lte(performanceAnnotations.date, filters.endDate));
+  }
+  if (filters.annotationIds) {
+    conditions.push(inArray(performanceAnnotations.id, filters.annotationIds));
+  }
+
+  return db
+    .select()
+    .from(performanceAnnotations)
+    .where(and(...conditions));
+}
+
+/**
+ * Most recent `limit` annotations for a project, newest date first.
+ * Consumed by `loadProjectAnnotationTimeline` for `GET
+ * /annotations/timeline`.
+ */
+export async function listByProjectOrderedByDateDesc(
+  projectId: number,
+  limit: number,
+): Promise<AnnotationRow[]> {
+  return db
+    .select()
+    .from(performanceAnnotations)
+    .where(eq(performanceAnnotations.projectId, projectId))
+    .orderBy(desc(performanceAnnotations.date))
+    .limit(limit);
+}
+
+/**
+ * Total annotation count for a project, independent of the timeline's
+ * `limit`. Consumed by `loadProjectAnnotationTimeline`'s summary `total`.
+ */
+export async function countByProject(projectId: number): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(performanceAnnotations)
+    .where(eq(performanceAnnotations.projectId, projectId));
+
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * User+project-scoped annotation page, newest date/id first, optionally
+ * narrowed by `kind` and paged by a `< cursorId` id cursor. Consumed by the
+ * MCP `annotationRepository.listAnnotationTimelineForUser`
+ * (`rankheld_get_annotation_timeline`). Callers wanting an extra "is there a
+ * next page" row should pass `limit + 1` and slice, as the original code
+ * did — this repository does not add that off-by-one itself.
+ */
+export async function listByProjectAndUserPaged(
+  projectId: number,
+  userId: string,
+  options: {
+    kind?: string | null;
+    cursorId?: number | null;
+    limit: number;
+  },
+): Promise<AnnotationRow[]> {
+  const conditions = [
+    eq(performanceAnnotations.userId, userId),
+    eq(performanceAnnotations.projectId, projectId),
+  ];
+  if (options.kind) {
+    conditions.push(eq(performanceAnnotations.kind, options.kind));
+  }
+  if (options.cursorId && Number.isFinite(options.cursorId)) {
+    conditions.push(lt(performanceAnnotations.id, options.cursorId));
+  }
+
+  return db
+    .select()
+    .from(performanceAnnotations)
+    .where(and(...conditions))
+    .orderBy(desc(performanceAnnotations.date), desc(performanceAnnotations.id))
+    .limit(options.limit);
+}
+
+/**
+ * The project's "measure" kind annotations (the MCP measure board), newest
+ * update first. Consumed by
+ * `annotationRepository.listMeasureBoardForUser`
+ * (`rankheld_get_measure_board`).
+ */
+export async function listMeasuresByProjectAndUser(
+  projectId: number,
+  userId: string,
+  limit: number,
+): Promise<AnnotationRow[]> {
+  return db
+    .select()
+    .from(performanceAnnotations)
+    .where(
+      and(
+        eq(performanceAnnotations.userId, userId),
+        eq(performanceAnnotations.projectId, projectId),
+        eq(performanceAnnotations.kind, "measure"),
+      ),
+    )
+    .orderBy(
+      desc(performanceAnnotations.updatedAt),
+      desc(performanceAnnotations.id),
+    )
+    .limit(limit);
+}
+
+/**
+ * The single annotation matching a client-supplied idempotency key, scoped
+ * to project+user. Consumed by
+ * `annotationRepository.findAnnotationByIdempotencyKey` so
+ * `rankheld_create_annotation` can be retried safely.
+ */
+export async function findByIdempotencyKey(
+  projectId: number,
+  userId: string,
+  idempotencyKey: string,
+): Promise<AnnotationRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(performanceAnnotations)
+    .where(
+      and(
+        eq(performanceAnnotations.userId, userId),
+        eq(performanceAnnotations.projectId, projectId),
+        eq(performanceAnnotations.idempotencyKey, idempotencyKey),
+      ),
+    )
+    .limit(1);
+
+  return row;
+}
+
+/**
+ * Keyword links for a set of annotation ids. Returns `[]` without querying
+ * when `annotationIds` is empty — both `buildAnnotationResponses` (REST) and
+ * `annotationTargets` (MCP) call this with `[]` when the input row set is
+ * empty.
+ */
+export async function listKeywordLinksByAnnotationIds(
+  annotationIds: number[],
+): Promise<AnnotationKeywordLinkRow[]> {
+  if (annotationIds.length === 0) return [];
+
+  return db
+    .select()
+    .from(performanceAnnotationKeywords)
+    .where(inArray(performanceAnnotationKeywords.annotationId, annotationIds));
+}
+
+/**
+ * Page links for a set of annotation ids. Same rationale as
+ * `listKeywordLinksByAnnotationIds`.
+ */
+export async function listPageLinksByAnnotationIds(
+  annotationIds: number[],
+): Promise<AnnotationPageLinkRow[]> {
+  if (annotationIds.length === 0) return [];
+
+  return db
+    .select()
+    .from(performanceAnnotationPages)
+    .where(inArray(performanceAnnotationPages.annotationId, annotationIds));
+}
+
+/** Inserts one annotation row and returns it in full. */
+export async function insert(
+  values: NewAnnotationRow,
+  executor: Executor = db,
+): Promise<AnnotationRow> {
+  const rows = await executor
+    .insert(performanceAnnotations)
+    .values(values)
+    .returning();
+
+  return rows[0]!;
+}
+
+/**
+ * Plain keyword-link insert (no conflict handling) — matches the MCP
+ * `createAnnotationForUser`/`updateAnnotationForUser` behavior, which throws
+ * on a duplicate `(annotationId, keyword)` pair rather than silently
+ * dropping it. No-ops on an empty `keywords` array without querying.
+ */
+export async function insertKeywordLinks(
+  annotationId: number,
+  keywords: string[],
+  executor: Executor = db,
+): Promise<void> {
+  if (keywords.length === 0) return;
+
+  await executor
+    .insert(performanceAnnotationKeywords)
+    .values(keywords.map((keyword) => ({ annotationId, keyword })));
+}
+
+/**
+ * Keyword-link insert that silently drops duplicate `(annotationId,
+ * keyword)` pairs — matches the REST
+ * `createProjectAnnotationForUser`/`updateProjectAnnotationForUser`
+ * behavior in server/utils/project-performance-annotations.ts. No-ops on an
+ * empty `keywords` array without querying.
+ */
+export async function insertKeywordLinksIgnoringDuplicates(
+  annotationId: number,
+  keywords: string[],
+  executor: Executor = db,
+): Promise<void> {
+  if (keywords.length === 0) return;
+
+  await executor
+    .insert(performanceAnnotationKeywords)
+    .values(keywords.map((keyword) => ({ annotationId, keyword })))
+    .onConflictDoNothing();
+}
+
+/** Plain page-link insert — see `insertKeywordLinks`. */
+export async function insertPageLinks(
+  annotationId: number,
+  pages: string[],
+  executor: Executor = db,
+): Promise<void> {
+  if (pages.length === 0) return;
+
+  await executor
+    .insert(performanceAnnotationPages)
+    .values(pages.map((page) => ({ annotationId, page })));
+}
+
+/** Conflict-ignoring page-link insert — see `insertKeywordLinksIgnoringDuplicates`. */
+export async function insertPageLinksIgnoringDuplicates(
+  annotationId: number,
+  pages: string[],
+  executor: Executor = db,
+): Promise<void> {
+  if (pages.length === 0) return;
+
+  await executor
+    .insert(performanceAnnotationPages)
+    .values(pages.map((page) => ({ annotationId, page })))
+    .onConflictDoNothing();
+}
+
+/** Deletes every keyword link for an annotation. */
+export async function deleteKeywordLinks(
+  annotationId: number,
+  executor: Executor = db,
+): Promise<void> {
+  await executor
+    .delete(performanceAnnotationKeywords)
+    .where(eq(performanceAnnotationKeywords.annotationId, annotationId));
+}
+
+/** Deletes every page link for an annotation. */
+export async function deletePageLinks(
+  annotationId: number,
+  executor: Executor = db,
+): Promise<void> {
+  await executor
+    .delete(performanceAnnotationPages)
+    .where(eq(performanceAnnotationPages.annotationId, annotationId));
+}
+
+/**
+ * Updates an annotation matched by `(cuid, projectId, userId)` together —
+ * the REST `updateProjectAnnotationForUser` write shape. Returns `undefined`
+ * when no row matched (wrong cuid, wrong project, or not owned by this
+ * user), which the caller turns into a 404.
+ */
+export async function updateByCuidProjectUser(
+  input: {
+    cuid: string;
+    projectId: number;
+    userId: string;
+    date: string;
+    note: string;
+    updatedAt: Date;
+  },
+  executor: Executor = db,
+): Promise<AnnotationRow | undefined> {
+  const rows = await executor
+    .update(performanceAnnotations)
+    .set({ date: input.date, note: input.note, updatedAt: input.updatedAt })
+    .where(
+      and(
+        eq(performanceAnnotations.cuid, input.cuid),
+        eq(performanceAnnotations.projectId, input.projectId),
+        eq(performanceAnnotations.userId, input.userId),
+      ),
+    )
+    .returning();
+
+  return rows[0];
+}
+
+/**
+ * Updates an annotation matched by `(cuid, userId)`, optionally narrowed to
+ * a project — the MCP `updateAnnotationForUser` write shape, which only
+ * checks project ownership when the tool call supplied a `project_cuid`.
+ * `patch` is the exact partial column set the caller wants changed (already
+ * assembled — this repository does not infer which fields to touch).
+ * Returns `undefined` when no row matched.
+ */
+export async function updateByCuidAndUser(
+  input: {
+    cuid: string;
+    userId: string;
+    projectId?: number | null;
+    patch: Partial<NewAnnotationRow>;
+  },
+  executor: Executor = db,
+): Promise<AnnotationRow | undefined> {
+  const conditions = [
+    eq(performanceAnnotations.userId, input.userId),
+    eq(performanceAnnotations.cuid, input.cuid),
+  ];
+  if (input.projectId !== undefined && input.projectId !== null) {
+    conditions.push(eq(performanceAnnotations.projectId, input.projectId));
+  }
+
+  const rows = await executor
+    .update(performanceAnnotations)
+    .set(input.patch)
+    .where(and(...conditions))
+    .returning();
+
+  return rows[0];
+}
+
+/**
+ * Per-day `gsc_daily_query` rows (target = query text) for a fixed set of
+ * property ids and query texts, bounded in SQL by `[startDate, endDate]` —
+ * `gsc_daily_query` is a TimescaleDB hypertable chunked by `date`, so the
+ * bound must stay a SQL predicate rather than a JS filter (see
+ * server/repositories/gsc-daily-query.repo.ts). Consumed by
+ * server/utils/project-performance-annotations.ts's `loadTimelineDailyRows`
+ * to build the before/after evaluation window for each annotation's linked
+ * keywords. Returns `[]` without querying when `propertyIds` or `targets` is
+ * empty.
+ */
+export async function keywordDailyRowsForTargets(
+  propertyIds: number[],
+  targets: string[],
+  startDate: string,
+  endDate: string,
+): Promise<AnnotationDailyRow[]> {
+  if (propertyIds.length === 0 || targets.length === 0) return [];
+
+  return (await db
+    .select({
+      target: gscDailyQuery.query,
+      date: gscDailyQuery.date,
+      clicks: gscDailyQuery.clicks,
+      impressions: gscDailyQuery.impressions,
+      position: gscDailyQuery.position,
+    })
+    .from(gscDailyQuery)
+    .where(
+      and(
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+        inArray(gscDailyQuery.query, targets),
+        gte(gscDailyQuery.date, startDate),
+        lte(gscDailyQuery.date, endDate),
+      ),
+    )) as AnnotationDailyRow[];
+}
+
+/**
+ * Per-day `gsc_daily_page` rows (target = page url) for a fixed set of
+ * property ids and page urls, bounded in SQL by `[startDate, endDate]`. Same
+ * rationale and caller as `keywordDailyRowsForTargets`, for a project's
+ * annotation page links instead of keyword links.
+ */
+export async function pageDailyRowsForTargets(
+  propertyIds: number[],
+  targets: string[],
+  startDate: string,
+  endDate: string,
+): Promise<AnnotationDailyRow[]> {
+  if (propertyIds.length === 0 || targets.length === 0) return [];
+
+  return (await db
+    .select({
+      target: gscDailyPage.pageUrl,
+      date: gscDailyPage.date,
+      clicks: gscDailyPage.clicks,
+      impressions: gscDailyPage.impressions,
+      position: gscDailyPage.position,
+    })
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        inArray(gscDailyPage.pageUrl, targets),
+        gte(gscDailyPage.date, startDate),
+        lte(gscDailyPage.date, endDate),
+      ),
+    )) as AnnotationDailyRow[];
+}
