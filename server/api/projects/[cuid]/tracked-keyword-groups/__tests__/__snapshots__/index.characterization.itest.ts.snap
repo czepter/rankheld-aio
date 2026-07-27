@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/tracked-keyword-groups characterization > matches the committed response contract 1`] = `
+{
+  "groups": [
+    {
+      "avgPosition": 2,
+      "change": 3,
+      "id": "test-tracked-keyword-group-0003",
+      "keywordCount": 1,
+      "name": "Brand",
+    },
+    {
+      "avgPosition": 10,
+      "change": null,
+      "id": "test-tracked-keyword-group-0004",
+      "keywordCount": 1,
+      "name": "Generic",
+    },
+  ],
+}
+`;
