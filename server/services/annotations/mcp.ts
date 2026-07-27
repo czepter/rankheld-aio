@@ -18,6 +18,28 @@ import {
 
 type AnnotationRow = annotationRepo.AnnotationRow;
 
+/**
+ * Encodes a `(date, id)` pagination cursor as an opaque string. `date` is
+ * always a plain `YYYY-MM-DD` value (see `performanceAnnotations.date`),
+ * which never contains `:`, so a single `date:id` split is unambiguous.
+ */
+function encodeAnnotationCursor(row: { date: string; id: number }): string {
+  return `${row.date}:${row.id}`;
+}
+
+function decodeAnnotationCursor(
+  cursor: string,
+): { date: string; id: number } | null {
+  const separatorIndex = cursor.lastIndexOf(":");
+  if (separatorIndex === -1) return null;
+
+  const date = cursor.slice(0, separatorIndex);
+  const id = Number(cursor.slice(separatorIndex + 1));
+  if (!date || !Number.isFinite(id)) return null;
+
+  return { date, id };
+}
+
 export type McpAnnotationDto = {
   cuid: string;
   date: string;
@@ -94,23 +116,30 @@ export async function listAnnotationTimelineForUser(input: {
 }): Promise<{ annotations: McpAnnotationDto[]; nextCursor: string | null }> {
   const project = await requireOwnedProject(input.userId, input.projectCuid);
 
-  const cursorId = input.cursor ? Number(input.cursor) : null;
+  const cursor = input.cursor ? decodeAnnotationCursor(input.cursor) : null;
   const rows = await annotationRepo.listByProjectAndUserPaged(
     project.id,
     input.userId,
     {
       kind: input.kind ?? null,
-      cursorId,
+      cursor,
       limit: input.limit + 1,
     },
   );
   const items = rows.slice(0, input.limit);
   const annotations = await serializeAnnotations(items);
 
+  // FIXED (post-merge review): nextCursor must describe the LAST row
+  // actually returned on this page, not the first excluded row — the latter
+  // caused the next page to re-return an already-shown row (the same shape
+  // fixed in 586c50d for the projects list and d7c1a62 for sync events).
+  const lastItem = items.at(-1);
   return {
     annotations,
     nextCursor:
-      rows.length > input.limit ? String(rows[input.limit]!.id) : null,
+      rows.length > input.limit && lastItem
+        ? encodeAnnotationCursor({ date: lastItem.date, id: lastItem.id })
+        : null,
   };
 }
 
