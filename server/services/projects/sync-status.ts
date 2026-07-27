@@ -1,11 +1,6 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
-
-import { db } from "#server/db";
-import {
-  gscDaily,
-  projectGscProperties,
-  syncJobs,
-} from "#server/db/schema.postgres";
+import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as syncJobRepo from "#server/repositories/sync-job.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 /**
@@ -38,12 +33,23 @@ function emptyStatus(projectId: number): ProjectSyncStatus {
   };
 }
 
-function toDate(value: Date | string | null | undefined) {
+/**
+ * Normalizes a possibly-decoded timestamp to a valid `Date`, or `null`.
+ * `.mapWith` can decode a Postgres `timestamp 'infinity'` (or any other
+ * unparseable value) into an `Invalid Date`, which is truthy — callers must
+ * not store it as-is, or a later `.toISOString()` throws a `RangeError`.
+ */
+export function toDate(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+/**
+ * "Newest wins" merge, kept as a small pure helper so it can be reasoned about
+ * without a database: folds a batch of (projectId, timestamp) pairs into the
+ * running latest-per-project map.
+ */
 function recordLatest(
   target: Map<number, Date>,
   projectId: number | null | undefined,
@@ -65,22 +71,14 @@ function recordLatest(
  */
 export async function getProjectSyncStatuses(
   projectIds: number[],
+  now: Date = new Date(),
 ): Promise<Map<number, ProjectSyncStatus>> {
   const statuses = new Map<number, ProjectSyncStatus>(
     projectIds.map((projectId) => [projectId, emptyStatus(projectId)]),
   );
   if (projectIds.length === 0) return statuses;
 
-  const properties = await db
-    .select({
-      id: projectGscProperties.id,
-      projectId: projectGscProperties.projectId,
-      propertyUrl: projectGscProperties.propertyUrl,
-      lastSyncAt: projectGscProperties.lastSyncAt,
-      lastSyncStatus: projectGscProperties.lastSyncStatus,
-    })
-    .from(projectGscProperties)
-    .where(inArray(projectGscProperties.projectId, projectIds));
+  const properties = await gscPropertyRepo.findByProjectIds(projectIds);
 
   const latestSyncAtByProject = new Map<number, Date>();
 
@@ -96,52 +94,22 @@ export async function getProjectSyncStatuses(
   const propertyIds = properties.map((property) => property.id);
 
   if (propertyIds.length > 0) {
-    const latestSyncJobRows = await db
-      .select({
-        projectId: sql<number>`${syncJobs.projectId}`.as("projectId"),
-        lastSyncAt: sql<Date | null>`MAX(${syncJobs.completedAt})`.as(
-          "lastSyncAt",
-        ),
-      })
-      .from(syncJobs)
-      .where(
-        and(
-          inArray(syncJobs.projectGscPropertyId, propertyIds),
-          eq(syncJobs.status, "completed"),
-        ),
-      )
-      .groupBy(sql`${syncJobs.projectId}`);
+    const latestSyncJobRows =
+      await syncJobRepo.latestCompletedByPropertyIds(propertyIds);
 
     for (const row of latestSyncJobRows) {
       recordLatest(latestSyncAtByProject, row.projectId, row.lastSyncAt);
     }
 
     const cutoff = subtractDaysIso(
-      new Date().toISOString().split("T")[0] as string,
+      now.toISOString().split("T")[0] as string,
       FRESHNESS_LOOKBACK_DAYS,
     );
 
-    const latestFetchRows = await db
-      .select({
-        projectId: sql<number>`${projectGscProperties.projectId}`.as(
-          "projectId",
-        ),
-        lastFetchedAt: sql<Date | null>`MAX(${gscDaily.fetchedAt})`.as(
-          "lastFetchedAt",
-        ),
-      })
-      .from(gscDaily)
-      .innerJoin(
-        projectGscProperties,
-        eq(projectGscProperties.id, gscDaily.projectGscPropertyId),
-      )
-      .where(
-        and(
-          inArray(projectGscProperties.id, propertyIds),
-          gte(gscDaily.date, cutoff),
-        ),
-      )
-      .groupBy(sql`${projectGscProperties.projectId}`);
+    const latestFetchRows = await gscDailyRepo.latestFetchedAtByPropertyIds(
+      propertyIds,
+      cutoff,
+    );
 
     for (const row of latestFetchRows) {
       recordLatest(latestSyncAtByProject, row.projectId, row.lastFetchedAt);
@@ -158,7 +126,8 @@ export async function getProjectSyncStatuses(
 
 export async function getProjectSyncStatus(
   projectId: number,
+  now: Date = new Date(),
 ): Promise<ProjectSyncStatus> {
-  const statuses = await getProjectSyncStatuses([projectId]);
+  const statuses = await getProjectSyncStatuses([projectId], now);
   return statuses.get(projectId) ?? emptyStatus(projectId);
 }

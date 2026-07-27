@@ -826,8 +826,14 @@ git commit -m "refactor(api): serve the project list from the service layer"
 
 **Task 2's MCP snapshot is the gate here.** It must pass byte-identical.
 
+**One deliberate behavior change in this task — the only one.** Task 2 discovered a real off-by-one in the existing cursor pagination: `nextCursor` is set to `rows[limit].id`, the id of the first EXCLUDED row, while the next page queries `id > cursor`. That row is therefore skipped and appears on no page at all. The committed snapshot proves it — with four projects at `limit: 2`, page one returns `a, b`, page two returns `d`, and `c` is lost. This is silent data loss, not a cosmetic quirk, so fix it here: the cursor must be the id of the LAST INCLUDED row.
+
+Because the snapshot froze the buggy behavior, this is the one case where re-recording is correct rather than forbidden. Update the pagination snapshot deliberately, in its own commit, with a message explaining the change; the new snapshot must show pages `a, b` then `c, d` with nothing missing. **Every other snapshot entry must stay byte-identical.**
+
+Add a **completeness assertion** while you are there. The existing test checks only that pages do not overlap, which a lossy implementation also satisfies — that is precisely how this bug survived. Walk the cursor to exhaustion and assert the union of all pages equals the full set of seeded project cuids. Non-overlap plus completeness is what makes pagination provably correct.
+
 Preserve exactly:
-- keyset pagination by ascending `id`, fetching `limit + 1` to compute `nextCursor`; the cursor is the stringified id
+- keyset pagination by ascending `id`, fetching `limit + 1` to detect "more"; the cursor is the stringified id
 - `persistedContext` joins rows as `## <contextKey>\n\n<content>` separated by `\n\n`, ordered by `contextKey`, and is `null` when there are no rows
 - `latestSyncAt` serialized as an ISO string
 - `getProjectContextForUser` returns **null** for a project the user does not own — the tool wrapper in `server/utils/mcp/tools/projects.ts:84` turns that into the 404. Do not make the service throw here unless you also update that wrapper; the snapshot covers this case.

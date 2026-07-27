@@ -45,3 +45,6 @@ client_secret_*
 
 # git worktrees
 .claude/worktrees/
+
+# Local database dumps (scripts/db-dump.mjs)
+backups/
