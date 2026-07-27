@@ -59,7 +59,7 @@ Zeta notes body",
 exports[`MCP project tools characterization > paginates the project list with a cursor 1`] = `
 {
   "firstPage": {
-    "nextCursor": "3",
+    "nextCursor": "2",
     "projects": [
       {
         "cuid": "mcp-page-a",
@@ -78,6 +78,12 @@ exports[`MCP project tools characterization > paginates the project list with a 
   "secondPage": {
     "nextCursor": null,
     "projects": [
+      {
+        "cuid": "mcp-page-c",
+        "name": "Page Project mcp-page-c",
+        "rootUrl": "https://mcp-page-c.example.com",
+        "syncStatus": null,
+      },
       {
         "cuid": "mcp-page-d",
         "name": "Page Project mcp-page-d",

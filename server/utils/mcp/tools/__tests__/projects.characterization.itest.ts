@@ -156,6 +156,24 @@ describeIntegration("MCP project tools characterization", () => {
       }
 
       expect({ firstPage, secondPage }).toMatchSnapshot();
+
+      // Non-overlap alone is satisfied by a lossy implementation too (that is
+      // exactly how the cursor off-by-one survived). Walk the cursor to
+      // exhaustion and assert completeness: the union of every page must
+      // equal the full seeded set, with nothing skipped at a page boundary.
+      const seenCuids: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await handlers.rankheld_list_projects({
+          input: { limit: 2, cursor },
+          auth,
+        });
+        seenCuids.push(...page.projects.map((p) => p.cuid));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+
+      expect(new Set(seenCuids)).toEqual(new Set(cuids));
+      expect(seenCuids).toHaveLength(cuids.length);
     });
   });
 
