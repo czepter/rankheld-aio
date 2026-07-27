@@ -38,6 +38,7 @@ export type ProjectListItem = {
  */
 export async function listProjectsForUser(
   userId: string,
+  now: Date = new Date(),
 ): Promise<ProjectListItem[]> {
   const userProjects = await projectRepo.listByUser(userId);
 
@@ -45,12 +46,12 @@ export async function listProjectsForUser(
 
   const projectIds = userProjects.map((project) => project.id);
 
-  const syncStatuses = await getProjectSyncStatuses(projectIds);
+  const syncStatuses = await getProjectSyncStatuses(projectIds, now);
 
   const propertyRows = await gscPropertyRepo.findByProjectIds(projectIds);
   const propertyIds = propertyRows.map((row) => row.id);
 
-  const today = new Date().toISOString().split("T")[0] as string;
+  const today = now.toISOString().split("T")[0] as string;
   const sinceIsoDate = subtractDaysIso(today, METRICS_WINDOW_DAYS);
 
   const dailyProjectMetrics = await gscDailyRepo.sumMetricsByPropertyIds(
