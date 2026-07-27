@@ -8,9 +8,13 @@ import {
   gscDailyQuery,
   gscDailyQueryCountry,
   gscDailyQueryPage,
+  keywordGroupRules,
+  keywordGroups,
   keywordQueries,
   keywordSearchVolume,
   mcpProjectContexts,
+  pageGroupRules,
+  pageGroups,
   pages,
   pageStateEvents,
   performanceAnnotationKeywords,
@@ -787,4 +791,90 @@ export async function makeKeywordSearchVolume(input: {
       fetchedAt: input.fetchedAt ?? FIXED_NOW,
     })
     .onConflictDoNothing();
+}
+
+/** GSC-query group (topic cluster over `keyword_queries`). */
+export async function makeKeywordGroup(input: {
+  projectId: number;
+  name: string;
+  cuid?: string;
+  updatedAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(keywordGroups)
+    .values({
+      cuid: input.cuid ?? `test-keyword-group-${suffix}`,
+      projectId: input.projectId,
+      name: input.name,
+      updatedAt: input.updatedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeKeywordGroupRule(input: {
+  groupId: number;
+  mode: string;
+  term: string;
+  normalizedTerm: string;
+  updatedAt?: Date;
+}) {
+  const [row] = await db
+    .insert(keywordGroupRules)
+    .values({
+      groupId: input.groupId,
+      mode: input.mode,
+      term: input.term,
+      normalizedTerm: input.normalizedTerm,
+      updatedAt: input.updatedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+/** Page group (topic cluster over canonical `pages`). */
+export async function makePageGroup(input: {
+  projectId: number;
+  name: string;
+  cuid?: string;
+  updatedAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(pageGroups)
+    .values({
+      cuid: input.cuid ?? `test-page-group-${suffix}`,
+      projectId: input.projectId,
+      name: input.name,
+      updatedAt: input.updatedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makePageGroupRule(input: {
+  groupId: number;
+  field: string;
+  mode: string;
+  term: string;
+  normalizedTerm: string;
+  updatedAt?: Date;
+}) {
+  const [row] = await db
+    .insert(pageGroupRules)
+    .values({
+      groupId: input.groupId,
+      field: input.field,
+      mode: input.mode,
+      term: input.term,
+      normalizedTerm: input.normalizedTerm,
+      updatedAt: input.updatedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
 }
