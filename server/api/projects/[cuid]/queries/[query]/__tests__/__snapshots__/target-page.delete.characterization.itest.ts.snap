@@ -1,0 +1,14 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`DELETE /api/projects/[cuid]/queries/[query]/target-page characterization > clears a previously-set target page and matches the committed response contract 1`] = `
+{
+  "keywordQuery": {
+    "firstSeenDate": "2026-06-01",
+    "id": "tdel-kq",
+    "lastSeenDate": "2026-07-01",
+    "targetPage": null,
+  },
+  "targetPage": null,
+  "targetStatus": "unset",
+}
+`;

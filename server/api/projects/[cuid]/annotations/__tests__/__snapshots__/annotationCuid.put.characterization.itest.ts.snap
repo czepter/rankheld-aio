@@ -1,0 +1,16 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PUT /api/projects/[cuid]/annotations/[annotationCuid] characterization > replaces both link tables in full, and leaves untouched columns alone 1`] = `
+{
+  "createdAt": "<created-date>",
+  "date": "2026-07-15",
+  "id": "annput-annotation",
+  "keywords": [
+    "new-keyword",
+  ],
+  "note": "Updated note",
+  "pages": [
+    "/new-page",
+  ],
+}
+`;

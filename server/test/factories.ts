@@ -10,13 +10,18 @@ import {
   gscDailyQueryPage,
   keywordQueries,
   keywordSearchVolume,
+  mcpProjectContexts,
   pages,
   pageStateEvents,
+  performanceAnnotationKeywords,
+  performanceAnnotationPages,
+  performanceAnnotations,
   projectGscProperties,
   projects,
   serpKeywords,
   serpRankings,
   sitemapUrlMembershipEvents,
+  syncEvents,
   trackedCompetitorDeclines,
   trackedCompetitors,
   trackedKeywordGroupRules,
@@ -447,6 +452,116 @@ export async function makePageStateEvent(input: {
     robotsBlocked: input.robotsBlocked ?? null,
     errorMessage: input.errorMessage ?? null,
   });
+}
+
+export async function makeAnnotation(input: {
+  projectId: number;
+  userId: string;
+  cuid?: string;
+  date: string;
+  note?: string;
+  kind?: string;
+  status?: string | null;
+  priority?: string | null;
+  evidence?: unknown;
+  createdByClientId?: string | null;
+  idempotencyKey?: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(performanceAnnotations)
+    .values({
+      projectId: input.projectId,
+      userId: input.userId,
+      cuid: input.cuid ?? `test-annotation-${suffix}`,
+      date: input.date,
+      note: input.note ?? `Test annotation ${suffix}`,
+      kind: input.kind ?? "note",
+      status: input.status ?? null,
+      priority: input.priority ?? null,
+      evidence: input.evidence ?? null,
+      createdByClientId: input.createdByClientId ?? null,
+      idempotencyKey: input.idempotencyKey ?? null,
+      createdAt: input.createdAt ?? FIXED_NOW,
+      updatedAt: input.updatedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeAnnotationKeywordLink(input: {
+  annotationId: number;
+  keyword: string;
+}) {
+  await db
+    .insert(performanceAnnotationKeywords)
+    .values({ annotationId: input.annotationId, keyword: input.keyword });
+}
+
+export async function makeAnnotationPageLink(input: {
+  annotationId: number;
+  page: string;
+}) {
+  await db
+    .insert(performanceAnnotationPages)
+    .values({ annotationId: input.annotationId, page: input.page });
+}
+
+export async function makeSyncEvent(input: {
+  projectId: number;
+  projectGscPropertyId?: number | null;
+  syncJobId?: number | null;
+  type?: string;
+  title?: string;
+  detail?: string | null;
+  metadata?: unknown;
+  createdAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(syncEvents)
+    .values({
+      projectId: input.projectId,
+      projectGscPropertyId: input.projectGscPropertyId ?? null,
+      syncJobId: input.syncJobId ?? null,
+      type: input.type ?? "sync",
+      title: input.title ?? `Test sync event ${suffix}`,
+      detail: input.detail ?? null,
+      metadata: input.metadata ?? null,
+      createdAt: input.createdAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+export async function makeMcpProjectContext(input: {
+  projectId: number;
+  userId: string;
+  cuid?: string;
+  contextKey: string;
+  content?: string;
+  contentType?: string;
+  sourceClientId?: string;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(mcpProjectContexts)
+    .values({
+      projectId: input.projectId,
+      userId: input.userId,
+      cuid: input.cuid ?? `test-mcp-context-${suffix}`,
+      contextKey: input.contextKey,
+      content: input.content ?? `Test context ${suffix}`,
+      contentType: input.contentType ?? "text/markdown",
+      sourceClientId: input.sourceClientId ?? `test-client-${suffix}`,
+    })
+    .returning();
+
+  return row!;
 }
 
 export async function makeSitemapUrlMembershipEvent(input: {

@@ -21,6 +21,30 @@ export type ProjectMetricsTotalsRow = {
 };
 
 /**
+ * Earliest `gsc_daily.date` synced for a project, joined via
+ * `project_gsc_properties.projectId` (not a specific property id list, unlike
+ * this file's other helpers) — `null` when the project has no synced rows at
+ * all. Moved from an inline query in
+ * server/api/projects/[cuid]/annotations.get.ts (sub-project 3, Task 4);
+ * that endpoint's `dataStartDate` field is unrelated to the annotation
+ * date-range filter and is computed independent of it, same as before.
+ */
+export async function coverageStartDate(
+  projectId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ dataStartDate: sql<string | null>`MIN(${gscDaily.date})` })
+    .from(gscDaily)
+    .innerJoin(
+      projectGscProperties,
+      eq(gscDaily.projectGscPropertyId, projectGscProperties.id),
+    )
+    .where(eq(projectGscProperties.projectId, projectId));
+
+  return row?.dataStartDate ?? null;
+}
+
+/**
  * Newest `fetched_at` per project among `gsc_daily` rows for the given
  * properties, joined via `project_gsc_properties`.
  *

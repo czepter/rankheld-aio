@@ -1,0 +1,16 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects/[cuid]/annotations characterization > persists an annotation with both keyword and page links populated, and defaults the untouched columns 1`] = `
+{
+  "createdAt": "<created-date>",
+  "date": "2026-07-05",
+  "id": "<generated-cuid>",
+  "keywords": [
+    "shoes",
+  ],
+  "note": "Both links populated",
+  "pages": [
+    "/shoes-page",
+  ],
+}
+`;
