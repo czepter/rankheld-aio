@@ -12,6 +12,34 @@ import { gscDailyPage, gscDailyPageCountry } from "#server/db/schema.postgres";
  * rationale on `gsc_daily`.
  */
 
+export type DailyPageRow = typeof gscDailyPage.$inferSelect;
+
+/**
+ * Every raw `gsc_daily_page` row (one per property/date/page) in the given
+ * date range — the caller aggregates in JS. Consumed by the MCP
+ * `rankheld_analyze_performance` tool (server/services/performance/mcp-analyze.ts),
+ * which needs the row-level `ctr`/`position` values rather than a SQL-side
+ * aggregate.
+ */
+export async function listByDateRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<DailyPageRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  return db
+    .select()
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        gte(gscDailyPage.date, startDate),
+        lte(gscDailyPage.date, endDate),
+      ),
+    );
+}
+
 export type AggregatedPageRow = {
   pageId: unknown;
   pageUrl: string;
