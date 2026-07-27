@@ -1,13 +1,10 @@
-import { defineEventHandler } from "h3";
-import { and, eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { auth } from "#server/utils/auth";
-import {
-  listTrackedKeywordDtos,
-  projectDomain,
-} from "#server/utils/serp-keywords";
 import type { TrackedKeywordListResponse } from "~~/shared/types/serp-rankings";
 
 export default defineEventHandler(
@@ -16,22 +13,24 @@ export default defineEventHandler(
     if (!session?.user?.id) throw createError({ statusCode: 401 });
 
     const { cuid } = getRouterParams(event);
-    const [project] = await db
-      .select({ id: projects.id, rootUrl: projects.rootUrl })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.cuid, cuid as string),
-          eq(projects.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-    if (!project) throw createError({ statusCode: 404 });
 
-    const keywords = await listTrackedKeywordDtos(
-      project.id,
-      projectDomain(project.rootUrl),
-    );
-    return { keywords };
+    try {
+      const project = await requireOwnedProject(session.user.id, cuid as string);
+
+      const keywords = await listTrackedKeywordDtos(
+        project.id,
+        projectDomain(project.rootUrl),
+      );
+      return { keywords };
+    } catch (error) {
+      if (error instanceof ServiceError) {
+        throw createError(
+          error.statusCode < 500
+            ? { statusCode: error.statusCode, statusMessage: error.message }
+            : { statusCode: error.statusCode },
+        );
+      }
+      throw error;
+    }
   },
 );
