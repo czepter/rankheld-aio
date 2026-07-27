@@ -1,0 +1,225 @@
+import * as annotationRepo from "#server/repositories/annotation.repo";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import {
+  buildAnnotationResponse,
+  buildAnnotationTimelineItemsFromDailyRows,
+  buildAnnotationTimelineSummary,
+  toNullableNumber,
+  uniqueTargets,
+} from "#server/services/annotations/presentation";
+import type {
+  AnnotationResponse,
+  AnnotationRow,
+  AnnotationTimelineDailyRow,
+  LoadAnnotationsOptions,
+  LoadTimelineOptions,
+} from "#server/services/annotations/types";
+import {
+  resolveAnnotationTimelineLimit,
+  resolveTimelineDailyRange,
+} from "#server/services/annotations/window";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+
+/**
+ * Read paths relocated from server/utils/project-performance-annotations.ts
+ * (sub-project 3, Task 3), with Drizzle queries swapped for
+ * server/repositories/annotation.repo.ts and
+ * server/repositories/gsc-property.repo.ts calls. Logic is unchanged; only
+ * the persistence layer moved, plus the `now` clock injection on the
+ * timeline read (see window.ts).
+ */
+
+async function loadLinkedAnnotationIds({
+  keyword,
+  page,
+}: {
+  keyword?: string | null;
+  page?: string | null;
+}) {
+  const linkedSets: Array<Set<number>> = [];
+
+  if (keyword) {
+    const rows = await annotationRepo.listAnnotationIdsByKeyword(keyword);
+    linkedSets.push(new Set(rows.map((row) => row.annotationId)));
+  }
+
+  if (page) {
+    const rows = await annotationRepo.listAnnotationIdsByPage(page);
+    linkedSets.push(new Set(rows.map((row) => row.annotationId)));
+  }
+
+  if (linkedSets.length === 0) return null;
+
+  return [...linkedSets[0]!].filter((id) =>
+    linkedSets.every((linkedSet) => linkedSet.has(id)),
+  );
+}
+
+/**
+ * Resolves the keyword/page links for a batch of annotation rows into wire
+ * responses. Consumed by `getProjectAnnotations` and
+ * `getProjectAnnotationTimeline`.
+ */
+export async function buildAnnotationResponses(
+  annotationRows: AnnotationRow[],
+): Promise<AnnotationResponse[]> {
+  const annotationIds = annotationRows.map((row) => row.id);
+  const [keywordRows, pageRows] =
+    annotationIds.length === 0
+      ? [[], []]
+      : await Promise.all([
+          annotationRepo.listKeywordLinksByAnnotationIds(annotationIds),
+          annotationRepo.listPageLinksByAnnotationIds(annotationIds),
+        ]);
+
+  const keywordsByAnnotation = new Map<number, string[]>();
+  for (const row of keywordRows) {
+    keywordsByAnnotation.set(row.annotationId, [
+      ...(keywordsByAnnotation.get(row.annotationId) ?? []),
+      row.keyword,
+    ]);
+  }
+
+  const pagesByAnnotation = new Map<number, string[]>();
+  for (const row of pageRows) {
+    pagesByAnnotation.set(row.annotationId, [
+      ...(pagesByAnnotation.get(row.annotationId) ?? []),
+      row.page,
+    ]);
+  }
+
+  return annotationRows.map((row) =>
+    buildAnnotationResponse(
+      row,
+      keywordsByAnnotation.get(row.id) ?? [],
+      pagesByAnnotation.get(row.id) ?? [],
+    ),
+  );
+}
+
+/** GET /api/projects/[cuid]/annotations — list, optionally filtered. */
+export async function getProjectAnnotations(
+  userId: string,
+  projectCuid: string,
+  options: LoadAnnotationsOptions = {},
+): Promise<AnnotationResponse[]> {
+  const project = await requireOwnedProject(userId, projectCuid);
+
+  const linkedIds = await loadLinkedAnnotationIds({
+    keyword: options.keyword?.trim() || null,
+    page: options.page?.trim() || null,
+  });
+
+  if (linkedIds?.length === 0) return [];
+
+  const annotationRows = await annotationRepo.listByProject(project.id, {
+    startDate: options.startDate ?? null,
+    endDate: options.endDate ?? null,
+    annotationIds: linkedIds,
+  });
+
+  return buildAnnotationResponses(annotationRows);
+}
+
+async function loadProjectPropertyIds(projectId: number) {
+  const propertyRows = await gscPropertyRepo.findByProjectIds([projectId]);
+  return propertyRows.map((row) => row.id);
+}
+
+async function loadTimelineDailyRows({
+  endDate,
+  propertyIds,
+  startDate,
+  targets,
+  targetType,
+}: {
+  endDate: string;
+  propertyIds: number[];
+  startDate: string;
+  targets: string[];
+  targetType: "keyword" | "page";
+}): Promise<AnnotationTimelineDailyRow[]> {
+  if (propertyIds.length === 0 || targets.length === 0) return [];
+
+  const rows =
+    targetType === "keyword"
+      ? await annotationRepo.keywordDailyRowsForTargets(
+          propertyIds,
+          targets,
+          startDate,
+          endDate,
+        )
+      : await annotationRepo.pageDailyRowsForTargets(
+          propertyIds,
+          targets,
+          startDate,
+          endDate,
+        );
+
+  return rows.map((row) => ({
+    target: row.target,
+    date: row.date,
+    clicks: Number(row.clicks ?? 0),
+    impressions: Number(row.impressions ?? 0),
+    position: toNullableNumber(row.position),
+  }));
+}
+
+/** GET /api/projects/[cuid]/annotations/timeline. */
+export async function getProjectAnnotationTimeline(
+  userId: string,
+  projectCuid: string,
+  options: LoadTimelineOptions = {},
+  now: Date = new Date(),
+) {
+  const project = await requireOwnedProject(userId, projectCuid);
+
+  const resolvedLimit = resolveAnnotationTimelineLimit(options.limit);
+  const annotationRows = await annotationRepo.listByProjectOrderedByDateDesc(
+    project.id,
+    resolvedLimit,
+  );
+  const total = await annotationRepo.countByProject(project.id);
+  const annotations = await buildAnnotationResponses(annotationRows);
+  const propertyIds = await loadProjectPropertyIds(project.id);
+  const dailyRange = resolveTimelineDailyRange(annotations, now);
+
+  const [keywordRows, pageRows] = dailyRange
+    ? await Promise.all([
+        loadTimelineDailyRows({
+          propertyIds,
+          targets: uniqueTargets(
+            annotations.map((annotation) => annotation.keywords),
+          ),
+          targetType: "keyword",
+          startDate: dailyRange.startDate,
+          endDate: dailyRange.endDate,
+        }),
+        loadTimelineDailyRows({
+          propertyIds,
+          targets: uniqueTargets(
+            annotations.map((annotation) => annotation.pages),
+          ),
+          targetType: "page",
+          startDate: dailyRange.startDate,
+          endDate: dailyRange.endDate,
+        }),
+      ])
+    : [[], []];
+
+  const items = buildAnnotationTimelineItemsFromDailyRows({
+    annotations,
+    keywordRows,
+    pageRows,
+    now,
+  });
+
+  return {
+    summary: buildAnnotationTimelineSummary({
+      items,
+      limit: resolvedLimit,
+      total: Number(total ?? items.length),
+    }),
+    annotations: items,
+  };
+}

@@ -10,16 +10,24 @@ import {
 } from "#server/db/schema.postgres";
 
 /**
- * Any function below that writes to more than one of
+ * Most functions below that write to more than one of
  * `performance_annotations` / `performance_annotation_keywords` /
- * `performance_annotation_pages` accepts an optional `executor` (defaulting
+ * `performance_annotation_pages` accept an optional `executor` (defaulting
  * to the module `db`) so a caller can pass a `db.transaction(...)` callback's
- * transaction handle through instead. This repository never opens a
- * transaction itself — see server/utils/project-performance-annotations.ts
- * and server/utils/mcp/tools/handlers.ts for the two existing call sites,
- * which differ in whether they wrap the three-table write in one (REST does;
- * the MCP repository does not, so a partial write is currently possible
- * there — this repository preserves both behaviors rather than picking one).
+ * transaction handle through instead, rather than this repository opening a
+ * transaction itself.
+ *
+ * `createWithLinks` and `updateWithLinks` (below) are the one exception: they
+ * open the transaction themselves. That is deliberate, not a layering
+ * violation — the REST annotation write path
+ * (server/services/annotations/writes.ts, relocated from
+ * server/utils/project-performance-annotations.ts) wraps its three-table
+ * write in one transaction, but services may not import `#server/db` (see
+ * the layering ESLint rule), so the transaction has to be opened here. The
+ * MCP write path (server/utils/mcp/tools/handlers.ts) does NOT call either
+ * function — it stays non-transactional, so a partial write is currently
+ * possible there. This repository preserves both behaviors rather than
+ * picking one.
  */
 type Executor = typeof db;
 
@@ -463,6 +471,65 @@ export async function keywordDailyRowsForTargets(
  * rationale and caller as `keywordDailyRowsForTargets`, for a project's
  * annotation page links instead of keyword links.
  */
+/**
+ * Atomic three-table create: insert the annotation, then its keyword and
+ * page links, ignoring link-table duplicates — the REST
+ * `createProjectAnnotationForUser` write shape from
+ * server/utils/project-performance-annotations.ts, which wraps all three
+ * writes in one `db.transaction(...)`. That transaction has to open
+ * somewhere; the service layer above is not allowed to import `#server/db`
+ * (see server/services/errors.ts and the layering ESLint rule), so it opens
+ * here rather than in the caller, unlike this file's other multi-table
+ * helpers which take an `executor` and assume the caller already opened one.
+ * The MCP write path (server/utils/mcp/tools/handlers.ts) does NOT use this
+ * function — it stays non-transactional per the docstring above.
+ */
+export async function createWithLinks(
+  values: NewAnnotationRow,
+  keywords: string[],
+  pages: string[],
+): Promise<AnnotationRow> {
+  return db.transaction(async (tx) => {
+    const annotation = await insert(values, tx);
+    await insertKeywordLinksIgnoringDuplicates(annotation.id, keywords, tx);
+    await insertPageLinksIgnoringDuplicates(annotation.id, pages, tx);
+    return annotation;
+  });
+}
+
+/**
+ * Atomic update: updates the annotation row matched by `(cuid, projectId,
+ * userId)`, and — only when a row matched — replaces its keyword and page
+ * links wholesale (delete-all then insert, ignoring duplicates). Mirrors the
+ * REST `updateProjectAnnotationForUser` transaction shape. Returns
+ * `undefined` without touching the link tables when no annotation matched,
+ * same as `updateByCuidProjectUser`.
+ */
+export async function updateWithLinks(
+  input: {
+    cuid: string;
+    projectId: number;
+    userId: string;
+    date: string;
+    note: string;
+    updatedAt: Date;
+  },
+  keywords: string[],
+  pages: string[],
+): Promise<AnnotationRow | undefined> {
+  return db.transaction(async (tx) => {
+    const annotation = await updateByCuidProjectUser(input, tx);
+    if (!annotation) return undefined;
+
+    await deleteKeywordLinks(annotation.id, tx);
+    await deletePageLinks(annotation.id, tx);
+    await insertKeywordLinksIgnoringDuplicates(annotation.id, keywords, tx);
+    await insertPageLinksIgnoringDuplicates(annotation.id, pages, tx);
+
+    return annotation;
+  });
+}
+
 export async function pageDailyRowsForTargets(
   propertyIds: number[],
   targets: string[],
