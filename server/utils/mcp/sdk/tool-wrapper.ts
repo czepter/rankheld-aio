@@ -4,6 +4,7 @@ import {
   verifyConfirmToken,
 } from "#server/utils/mcp/admin/confirm-token";
 import type { AdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
+import { toSafeMcpServiceError } from "#server/utils/mcp/error-boundary";
 import type { Principal } from "./principal";
 
 /**
@@ -163,7 +164,13 @@ export function wrapTool<I>(
         structuredContent: result,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      // The real detail (whatever it is) always goes to the audit log —
+      // that's server-side only. What goes back to the MCP client is
+      // narrowed below: a `ServiceError` is translated to a client-safe
+      // message via the shared boundary (never its own `.message`); any
+      // other error shape (auth/oauth errors, unexpected bugs) keeps this
+      // tool wrapper's pre-existing behavior.
+      const rawMessage = error instanceof Error ? error.message : String(error);
       await deps.audit.insert({
         sessionId: ctx.sessionId,
         toolName: def.name,
@@ -172,9 +179,10 @@ export function wrapTool<I>(
         status: "error",
         wasConfirmed: def.destructive,
         durationMs: ctx.nowMs() - startedAt,
-        errorMessage: message,
+        errorMessage: rawMessage,
       });
-      return { content: text(message), isError: true };
+      const safe = toSafeMcpServiceError(error);
+      return { content: text(safe ? safe.message : rawMessage), isError: true };
     }
   };
 }
