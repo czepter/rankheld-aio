@@ -94,7 +94,11 @@ Four endpoints onto the service. Each keeps only session, params, `ServiceError`
 
 Move `annotationRepository`, `syncEventRepository`, `projectContextRepository` (upsert) and `keywordTargetPageRepository` onto services.
 
-**If sub-project 2 has not already done so, fix the `ServiceError` message leak here.** `server/api/mcp/index.post.ts` passes `error.message` straight to the client. Once services throw non-404 statuses, the first one hands an internal message to an MCP client. Translate explicitly at the boundary: known statuses to client-safe messages, anything unexpected to a generic message with the detail logged server-side. Do not rely on the dispatcher duck-typing `error.statusCode`. Add a test asserting a non-404 `ServiceError` does not surface its internal message.
+**The `ServiceError` message leak is already fixed — route new translation through the existing helper.** Sub-project 2 closed it in commit `1141855` via `server/utils/mcp/error-boundary.ts`.
+
+Note what that work corrected, because earlier notes (including this plan's first draft) had it wrong: the leak path for **tool calls** is `wrapTool`'s catch in `server/utils/mcp/sdk/tool-wrapper.ts`, which swallows tool errors into `{ isError: true }` and never rethrows — so `server/api/mcp/index.post.ts` only ever sees resource-path errors. A fix confined to `index.post.ts` would have left every tool leaking while appearing handled. Both boundaries now share `error-boundary.ts`.
+
+Your obligation here is narrower: every `ServiceError` this sub-project introduces must pass through that helper, and no adapter may reintroduce a bare `error.message` passthrough. Add a test asserting a non-404 `ServiceError` raised from an annotations service does not surface its internal message to the client, and prove the test can fail (disable the translation, watch it fail, restore it).
 
 After this task, `server/utils/mcp/tools/handlers.ts` must import no Drizzle tables and no `#server/db`.
 
