@@ -5,7 +5,9 @@ import {
   getQuery,
   getRequestURL,
   getRouterParam,
+  getRouterParams,
   readBody,
+  readValidatedBody,
   setResponseStatus,
   type EventHandler,
   type H3Event,
@@ -22,7 +24,9 @@ export function installNitroGlobals() {
     createError,
     getQuery,
     getRouterParam,
+    getRouterParams,
     readBody,
+    readValidatedBody,
     setResponseStatus,
     getHeader,
     getRequestURL,
@@ -37,26 +41,36 @@ type CallOptions = {
   params?: Record<string, string>;
   query?: Record<string, string>;
   method?: string;
+  body?: unknown;
 };
 
 /**
  * Minimal H3Event good enough for read endpoints: router params, query string,
- * headers and method. Endpoints needing a request body should extend this.
+ * headers and method. Write endpoints additionally pass `body`, which is
+ * exposed via `event._requestBody` — the same short-circuit h3's own
+ * `readRawBody` checks before falling back to streaming `node.req` — so
+ * `readBody`/`readValidatedBody` resolve it without a real request stream.
+ * `content-type` is pinned to `application/json` because that's the only
+ * content type any endpoint under characterization here sends.
  */
 function buildEvent(options: CallOptions): H3Event {
   const query = new URLSearchParams(options.query ?? {}).toString();
   const path = `/api/test${query ? `?${query}` : ""}`;
+  const method = options.method ?? (options.body !== undefined ? "POST" : "GET");
 
   const event = {
-    method: options.method ?? "GET",
+    method,
     path,
     headers: new Headers(),
     context: { params: options.params ?? {} },
+    _requestBody: options.body,
     node: {
       req: {
-        method: options.method ?? "GET",
+        method,
         url: path,
-        headers: {},
+        headers: {
+          "content-type": "application/json",
+        },
       },
       res: {
         statusCode: 200,
