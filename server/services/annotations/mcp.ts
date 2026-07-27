@@ -1,0 +1,261 @@
+import { sql } from "drizzle-orm";
+
+import * as annotationRepo from "#server/repositories/annotation.repo";
+import {
+  findOwnedProjectOrNull,
+  requireOwnedProject,
+} from "#server/services/projects/ownership";
+
+/**
+ * MCP-facing annotation service, relocated from
+ * server/utils/mcp/tools/handlers.ts (sub-project 3, Task 5). Behavior is
+ * unchanged from the original inline handlers.ts logic — see
+ * server/repositories/annotation.repo.ts's module docstring for why this
+ * stays deliberately NON-transactional with throwing (not
+ * conflict-ignoring) link inserts, unlike the REST write path in
+ * server/services/annotations/writes.ts. Do not unify the two shapes here.
+ */
+
+type AnnotationRow = annotationRepo.AnnotationRow;
+
+export type McpAnnotationDto = {
+  cuid: string;
+  date: string;
+  note: string;
+  kind: string;
+  status: string | null;
+  priority: string | null;
+  evidence: unknown;
+  keywords: string[];
+  pages: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+async function annotationTargets(annotationIds: number[]) {
+  if (annotationIds.length === 0) {
+    return {
+      keywordsById: new Map<number, string[]>(),
+      pagesById: new Map<number, string[]>(),
+    };
+  }
+
+  const [keywordRows, pageRows] = await Promise.all([
+    annotationRepo.listKeywordLinksByAnnotationIds(annotationIds),
+    annotationRepo.listPageLinksByAnnotationIds(annotationIds),
+  ]);
+
+  const keywordsById = new Map<number, string[]>();
+  for (const row of keywordRows) {
+    const keywords = keywordsById.get(row.annotationId) ?? [];
+    keywords.push(row.keyword);
+    keywordsById.set(row.annotationId, keywords);
+  }
+
+  const pagesById = new Map<number, string[]>();
+  for (const row of pageRows) {
+    const pages = pagesById.get(row.annotationId) ?? [];
+    pages.push(row.page);
+    pagesById.set(row.annotationId, pages);
+  }
+
+  return { keywordsById, pagesById };
+}
+
+async function serializeAnnotations(
+  rows: AnnotationRow[],
+): Promise<McpAnnotationDto[]> {
+  const { keywordsById, pagesById } = await annotationTargets(
+    rows.map((row) => row.id),
+  );
+
+  return rows.map((annotation) => ({
+    cuid: annotation.cuid,
+    date: annotation.date,
+    note: annotation.note,
+    kind: annotation.kind,
+    status: annotation.status,
+    priority: annotation.priority,
+    evidence: annotation.evidence,
+    keywords: keywordsById.get(annotation.id) ?? [],
+    pages: pagesById.get(annotation.id) ?? [],
+    createdAt: annotation.createdAt.toISOString(),
+    updatedAt: annotation.updatedAt.toISOString(),
+  }));
+}
+
+/** `rankheld_get_annotation_timeline`. */
+export async function listAnnotationTimelineForUser(input: {
+  userId: string;
+  projectCuid: string;
+  limit: number;
+  cursor?: string;
+  kind?: string;
+}): Promise<{ annotations: McpAnnotationDto[]; nextCursor: string | null }> {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+
+  const cursorId = input.cursor ? Number(input.cursor) : null;
+  const rows = await annotationRepo.listByProjectAndUserPaged(
+    project.id,
+    input.userId,
+    {
+      kind: input.kind ?? null,
+      cursorId,
+      limit: input.limit + 1,
+    },
+  );
+  const items = rows.slice(0, input.limit);
+  const annotations = await serializeAnnotations(items);
+
+  return {
+    annotations,
+    nextCursor:
+      rows.length > input.limit ? String(rows[input.limit]!.id) : null,
+  };
+}
+
+/** `rankheld_get_measure_board`. */
+export async function listMeasureBoardForUser(input: {
+  userId: string;
+  projectCuid: string;
+  limit: number;
+}): Promise<{ measures: McpAnnotationDto[] }> {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+
+  const rows = await annotationRepo.listMeasuresByProjectAndUser(
+    project.id,
+    input.userId,
+    input.limit,
+  );
+  const measures = await serializeAnnotations(rows);
+
+  return { measures };
+}
+
+/** Idempotency-key lookup backing `rankheld_create_annotation`'s retry gate. */
+export async function findAnnotationByIdempotencyKey(input: {
+  userId: string;
+  projectCuid: string;
+  idempotencyKey: string;
+}): Promise<McpAnnotationDto | null> {
+  const project = await findOwnedProjectOrNull(
+    input.userId,
+    input.projectCuid,
+  );
+  if (!project) return null;
+
+  const row = await annotationRepo.findByIdempotencyKey(
+    project.id,
+    input.userId,
+    input.idempotencyKey,
+  );
+  if (!row) return null;
+
+  const serialized = await serializeAnnotations([row]);
+  return serialized[0] ?? null;
+}
+
+/**
+ * `rankheld_create_annotation`. Deliberately non-transactional: the
+ * annotation row and its two link-table inserts are three separate
+ * statements, each throwing on conflict rather than ignoring it — the MCP
+ * write shape, distinct from the REST path's
+ * `annotationRepo.createWithLinks`.
+ */
+export async function createAnnotationForUser(input: {
+  userId: string;
+  clientId: string;
+  projectCuid: string;
+  date: string;
+  note: string;
+  kind: string;
+  status?: string;
+  priority?: string;
+  evidence?: unknown;
+  keywords: string[];
+  pages: string[];
+  idempotencyKey?: string;
+}): Promise<McpAnnotationDto> {
+  const project = await requireOwnedProject(input.userId, input.projectCuid);
+
+  const annotation = await annotationRepo.insert({
+    projectId: project.id,
+    userId: input.userId,
+    date: input.date,
+    note: input.note,
+    kind: input.kind,
+    status: input.status,
+    priority: input.priority,
+    evidence: input.evidence,
+    createdByClientId: input.clientId,
+    idempotencyKey: input.idempotencyKey,
+  });
+
+  await annotationRepo.insertKeywordLinks(annotation.id, input.keywords);
+  await annotationRepo.insertPageLinks(annotation.id, input.pages);
+
+  const serialized = await serializeAnnotations([annotation]);
+  return serialized[0]!;
+}
+
+/**
+ * `rankheld_update_annotation`. Same non-transactional shape as
+ * `createAnnotationForUser` — link tables are wholesale-replaced (delete
+ * then throwing insert) only when the caller supplied that field.
+ */
+export async function updateAnnotationForUser(input: {
+  userId: string;
+  clientId: string;
+  annotationCuid: string;
+  projectCuid?: string;
+  date?: string;
+  note?: string;
+  kind?: string;
+  status?: string;
+  priority?: string;
+  evidence?: unknown;
+  keywords?: string[];
+  pages?: string[];
+}): Promise<McpAnnotationDto | null> {
+  let projectId: number | undefined;
+  if (input.projectCuid) {
+    const project = await findOwnedProjectOrNull(
+      input.userId,
+      input.projectCuid,
+    );
+    if (!project) return null;
+    projectId = project.id;
+  }
+
+  const patch: Partial<annotationRepo.NewAnnotationRow> = {
+    updatedAt: sql`now()` as unknown as Date,
+  };
+  if (input.date !== undefined) patch.date = input.date;
+  if (input.note !== undefined) patch.note = input.note;
+  if (input.kind !== undefined) patch.kind = input.kind;
+  if (input.status !== undefined) patch.status = input.status;
+  if (input.priority !== undefined) patch.priority = input.priority;
+  if (input.evidence !== undefined) patch.evidence = input.evidence;
+  patch.createdByClientId = input.clientId;
+
+  const annotation = await annotationRepo.updateByCuidAndUser({
+    cuid: input.annotationCuid,
+    userId: input.userId,
+    projectId,
+    patch,
+  });
+  if (!annotation) return null;
+
+  if (input.keywords !== undefined) {
+    await annotationRepo.deleteKeywordLinks(annotation.id);
+    await annotationRepo.insertKeywordLinks(annotation.id, input.keywords);
+  }
+
+  if (input.pages !== undefined) {
+    await annotationRepo.deletePageLinks(annotation.id);
+    await annotationRepo.insertPageLinks(annotation.id, input.pages);
+  }
+
+  const serialized = await serializeAnnotations([annotation]);
+  return serialized[0]!;
+}
