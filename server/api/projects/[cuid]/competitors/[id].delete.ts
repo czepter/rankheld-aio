@@ -1,20 +1,31 @@
-import { and, eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { trackedCompetitors } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { removeCompetitor } from "#server/services/serp/competitors";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
-  const id = getRouterParam(event, "id") as string;
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-  const [row] = await db
-    .select({ id: trackedCompetitors.id })
-    .from(trackedCompetitors)
-    .where(and(eq(trackedCompetitors.cuid, id), eq(trackedCompetitors.projectId, project.id)))
-    .limit(1);
-  if (!row) throw createError({ statusCode: 404 });
+  const { cuid, id } = getRouterParams(event);
 
-  await db.delete(trackedCompetitors).where(eq(trackedCompetitors.id, row.id));
-  return { ok: true };
+  try {
+    const project = await requireOwnedProject(session.user.id, cuid as string);
+
+    const result = await removeCompetitor(project.id, id as string);
+    if (!result.ok) throw createError({ statusCode: 404 });
+
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });
