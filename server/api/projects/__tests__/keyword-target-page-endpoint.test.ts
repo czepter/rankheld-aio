@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as targetPageService from "#server/services/performance/target-pages";
 import * as targetPageUtils from "#server/utils/project-keyword-target-pages";
 import { UNASSIGNED_KEYWORD_NORMALIZED_QUERY } from "~~/shared/utils/project-unassigned-keyword";
 
@@ -318,7 +319,7 @@ describe("keyword target page PATCH endpoint", () => {
   it("requires an authenticated user", async () => {
     mocks.authGetSession.mockResolvedValue(null);
     const helper = vi.spyOn(
-      targetPageUtils,
+      targetPageService,
       "setKeywordQueryTargetPageForUser",
     );
     const handler = await loadEndpointHandler();
@@ -333,7 +334,7 @@ describe("keyword target page PATCH endpoint", () => {
     expect(helper).not.toHaveBeenCalled();
   });
 
-  it("calls the helper with route params, body target page, and filters", async () => {
+  it("calls the service with route params, body target page, and filters", async () => {
     mocks.authGetSession.mockResolvedValue({ user: { id: "user_1" } });
     mocks.getFilters.mockReturnValue({
       startDate: "2026-01-01",
@@ -358,7 +359,7 @@ describe("keyword target page PATCH endpoint", () => {
       targetStatus: "ok" as const,
     };
     const helper = vi
-      .spyOn(targetPageUtils, "setKeywordQueryTargetPageForUser")
+      .spyOn(targetPageService, "setKeywordQueryTargetPageForUser")
       .mockResolvedValue(helperResult);
     const handler = await loadEndpointHandler();
 
@@ -368,18 +369,20 @@ describe("keyword target page PATCH endpoint", () => {
       body: { targetPageCuid: "page_cuid" },
     });
 
-    expect(helper).toHaveBeenCalledWith({
-      userId: "user_1",
-      projectCuid: "project_cuid",
-      keywordQueryCuidOrText: "keyword_cuid",
-      targetPageCuid: "page_cuid",
-      filters: {
-        startDate: "2026-01-01",
-        endDate: "2026-01-31",
-        country: "deu",
-        compare: "previous",
+    expect(helper).toHaveBeenCalledWith(
+      "user_1",
+      "project_cuid",
+      "keyword_cuid",
+      "page_cuid",
+      {
+        filters: {
+          startDate: "2026-01-01",
+          endDate: "2026-01-31",
+          country: "deu",
+          compare: "previous",
+        },
       },
-    });
+    );
     expect(response).toEqual({
       ...helperResult,
       filters: {
@@ -399,7 +402,7 @@ describe("keyword target page DELETE endpoint", () => {
   it("requires an authenticated user", async () => {
     mocks.authGetSession.mockResolvedValue(null);
     const helper = vi.spyOn(
-      targetPageUtils,
+      targetPageService,
       "clearKeywordQueryTargetPageForUser",
     );
     const handler = await loadDeleteEndpointHandler();
@@ -413,7 +416,7 @@ describe("keyword target page DELETE endpoint", () => {
     expect(helper).not.toHaveBeenCalled();
   });
 
-  it("calls the clear helper with route params", async () => {
+  it("calls the clear service with route params", async () => {
     mocks.authGetSession.mockResolvedValue({ user: { id: "user_1" } });
     const helperResult = {
       keywordQuery: {
@@ -426,7 +429,7 @@ describe("keyword target page DELETE endpoint", () => {
       targetStatus: "unset" as const,
     };
     const helper = vi
-      .spyOn(targetPageUtils, "clearKeywordQueryTargetPageForUser")
+      .spyOn(targetPageService, "clearKeywordQueryTargetPageForUser")
       .mockResolvedValue(helperResult);
     const handler = await loadDeleteEndpointHandler();
 
@@ -435,11 +438,11 @@ describe("keyword target page DELETE endpoint", () => {
       params: { cuid: "project_cuid", query: "keyword_cuid" },
     });
 
-    expect(helper).toHaveBeenCalledWith({
-      userId: "user_1",
-      projectCuid: "project_cuid",
-      keywordQueryCuidOrText: "keyword_cuid",
-    });
+    expect(helper).toHaveBeenCalledWith(
+      "user_1",
+      "project_cuid",
+      "keyword_cuid",
+    );
     expect(response).toEqual(helperResult);
   });
 });
