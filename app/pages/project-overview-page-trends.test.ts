@@ -7,11 +7,16 @@ const overviewSource = () =>
     resolve(import.meta.dirname, "project/[project]/index.vue"),
     "utf8",
   );
-const overviewApiSource = () =>
+// overview.get.ts was reduced to a thin session/serialization adapter by the
+// sub-project 2 service-layer refactor; the page-identity mapping this test
+// protects (carrying `title` through so the top-pages card can fall back to
+// a display URL) moved into server/services/performance/overview.ts. See
+// server/api/projects-index-freshness.test.ts for the same pattern.
+const overviewServiceSource = () =>
   readFileSync(
     resolve(
       import.meta.dirname,
-      "../../server/api/projects/[cuid]/overview.get.ts",
+      "../../server/services/performance/overview.ts",
     ),
     "utf8",
   );
@@ -25,6 +30,6 @@ describe("project overview page trends", () => {
   });
 
   it("passes discovered page titles through overview top pages", () => {
-    expect(overviewApiSource()).toContain("title: page.title");
+    expect(overviewServiceSource()).toContain("title: page.title");
   });
 });
