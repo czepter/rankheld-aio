@@ -17,6 +17,22 @@ if (!url) {
 
 export const dialect: Dialect = "postgres";
 
-const client = postgres(url, { prepare: false });
+/**
+ * Optional pool ceiling, honoured only when DB_POOL_MAX is set; production is
+ * unchanged (postgres-js defaults to 10).
+ *
+ * Vitest isolates modules per test file, so every integration test file
+ * re-imports this module and opens its OWN pool, and nothing closes them. At
+ * the default of 10 connections a 50-file run reaches for 500 against a server
+ * allowing 100, and starts failing around the 30th file with connection errors
+ * that look exactly like database corruption — the symptom that was
+ * misdiagnosed as environmental repeatedly. server/test/setup-integration.ts
+ * pins this to 1 for the integration project.
+ */
+const poolMax = Number(process.env.DB_POOL_MAX);
+const client = postgres(url, {
+  prepare: false,
+  ...(Number.isFinite(poolMax) && poolMax > 0 ? { max: poolMax } : {}),
+});
 export const db = drizzlePostgres(client, { schema: postgresSchema });
 export const schema: Schema = postgresSchema;
