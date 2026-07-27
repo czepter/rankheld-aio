@@ -16,10 +16,16 @@ describe("project list freshness source", () => {
   });
 
   it("derives project list and MCP freshness from the same service", () => {
-    const projectsApi = read("server/api/projects/index.get.ts");
+    // The project list's freshness lookup lives behind the service layer
+    // (server/services/projects/list.ts), with server/api/projects/index.get.ts
+    // reduced to a thin session/serialization adapter — see Task 5 of the
+    // service-layer refactor. The invariant this test protects (list page and
+    // MCP tools read freshness from the same function) still holds; only the
+    // file that calls it moved.
+    const projectsListService = read("server/services/projects/list.ts");
     const mcpHandlers = read("server/utils/mcp/tools/handlers.ts");
 
-    expect(projectsApi).toContain("getProjectSyncStatuses");
+    expect(projectsListService).toContain("getProjectSyncStatuses");
     expect(mcpHandlers).toContain("getProjectSyncStatuses");
     expect(mcpHandlers).toContain("getProjectSyncStatus");
   });

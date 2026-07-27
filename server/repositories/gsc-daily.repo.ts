@@ -8,6 +8,14 @@ export type LatestFetchedRow = {
   lastFetchedAt: Date | null;
 };
 
+export type ProjectMetricsTotalsRow = {
+  projectId: number;
+  clicks: number | string;
+  impressions: number | string;
+  positionTotal: number;
+  positionCount: number;
+};
+
 /**
  * Newest `fetched_at` per project among `gsc_daily` rows for the given
  * properties, joined via `project_gsc_properties`.
@@ -41,6 +49,50 @@ export async function latestFetchedAtByPropertyIds(
       lastFetchedAt: sql<Date | null>`MAX(${gscDaily.fetchedAt})`
         .mapWith(gscDaily.fetchedAt)
         .as("lastFetchedAt"),
+    })
+    .from(gscDaily)
+    .innerJoin(
+      projectGscProperties,
+      eq(projectGscProperties.id, gscDaily.projectGscPropertyId),
+    )
+    .where(
+      and(
+        inArray(projectGscProperties.id, propertyIds),
+        gte(gscDaily.date, sinceIsoDate),
+      ),
+    )
+    .groupBy(sql`${projectGscProperties.projectId}`);
+}
+
+/**
+ * Per-project totals (clicks, impressions, summed position + row count) over
+ * `gsc_daily` rows for the given properties, bounded by `sinceIsoDate` for the
+ * same hypertable-chunk-scan reason as `latestFetchedAtByPropertyIds`.
+ *
+ * `SUM(${gscDaily.clicks})` / `SUM(${gscDaily.impressions})` come back over
+ * the wire as bigint, which postgres-js maps to a STRING (not a number) —
+ * left un-normalized deliberately: `server/api/projects/index.get.ts`'s
+ * committed characterization snapshot freezes `clicks`/`impressions` as
+ * strings for a project with any `gsc_daily` rows, and as numeric `0` when a
+ * project has none (the `COALESCE(..., 0)` case, or no rows at all). Do not
+ * add `.mapWith`/`Number(...)` here — that would silently change the wire
+ * contract.
+ */
+export async function sumMetricsByPropertyIds(
+  propertyIds: number[],
+  sinceIsoDate: string,
+): Promise<ProjectMetricsTotalsRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  return db
+    .select({
+      projectId: sql<number>`${projectGscProperties.projectId}`.as(
+        "projectId",
+      ),
+      clicks: sql<number | string>`COALESCE(SUM(${gscDaily.clicks}), 0)`,
+      impressions: sql<number | string>`COALESCE(SUM(${gscDaily.impressions}), 0)`,
+      positionTotal: sql<number>`COALESCE(SUM(${gscDaily.position}), 0)`,
+      positionCount: sql<number>`COUNT(*)`,
     })
     .from(gscDaily)
     .innerJoin(
