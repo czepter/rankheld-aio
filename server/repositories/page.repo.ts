@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -16,6 +16,39 @@ export type PageRow = typeof pages.$inferSelect;
  */
 export async function listByProjectId(projectId: number): Promise<PageRow[]> {
   return db.select().from(pages).where(eq(pages.projectId, projectId));
+}
+
+/**
+ * Project pages matching either an id in `pageIds` or a url in `pageUrls`.
+ * Filters in SQL rather than pulling every `pages` row for the project and
+ * filtering in JS — consumed by
+ * server/services/performance/queries-list.ts, which only ever needs the
+ * small set of pages referenced by keyword targets or ranking rows, not the
+ * project's entire page table.
+ *
+ * Returns `[]` without querying when both `pageIds` and `pageUrls` are
+ * empty, matching the original `queries.get.ts`'s short-circuit.
+ */
+export async function findByProjectAndIdentifiers(
+  projectId: number,
+  pageIds: number[],
+  pageUrls: string[],
+): Promise<PageRow[]> {
+  if (pageIds.length === 0 && pageUrls.length === 0) return [];
+
+  return db
+    .select()
+    .from(pages)
+    .where(
+      and(
+        eq(pages.projectId, projectId),
+        pageIds.length > 0 && pageUrls.length > 0
+          ? or(inArray(pages.id, pageIds), inArray(pages.url, pageUrls))
+          : pageIds.length > 0
+            ? inArray(pages.id, pageIds)
+            : inArray(pages.url, pageUrls),
+      ),
+    );
 }
 
 export type FirstSeenDailyCountRow = {

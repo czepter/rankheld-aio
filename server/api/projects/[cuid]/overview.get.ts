@@ -21,7 +21,11 @@ export default defineEventHandler(async (event) => {
     );
   } catch (error) {
     if (error instanceof ServiceError) {
-      throw createError({ statusCode: error.statusCode });
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
     }
     throw error;
   }

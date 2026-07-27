@@ -124,12 +124,14 @@ export async function getProjectQueries(
   const rankingPageUrls = Array.from(
     new Set(queryPageRows.map((row) => row.pageUrl)),
   );
-  const projectPageIds = new Set([...targetPageIds, ...rankingPageIds]);
-  const projectPageUrls = new Set(rankingPageUrls);
+  const projectPageIds = Array.from(
+    new Set([...targetPageIds, ...rankingPageIds]),
+  );
 
-  const allProjectPageRows = await pageRepo.listByProjectId(project.id);
-  const projectPageRows = allProjectPageRows.filter(
-    (page) => projectPageIds.has(page.id) || projectPageUrls.has(page.url),
+  const projectPageRows = await pageRepo.findByProjectAndIdentifiers(
+    project.id,
+    projectPageIds,
+    rankingPageUrls,
   );
   const projectPageById = new Map(
     projectPageRows.map((page) => [page.id, page]),
