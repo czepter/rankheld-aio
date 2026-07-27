@@ -301,6 +301,98 @@ describeIntegration("MCP annotation + target-page tools characterization", () =>
     });
   });
 
+  it("rankheld_get_annotation_timeline: paginates a (date, id) cursor to exhaustion without skips or repeats", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "mcp-timeline-page-owner" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "mcp-timeline-page-project",
+      });
+
+      // Dates deliberately do NOT co-order with insertion id — this is the
+      // case that breaks a cursor carrying only `id` while the sort key is
+      // `(date desc, id desc)`. Sorted by (date desc, id desc), the expected
+      // walk order is: A (07-10, id 1), C (07-05, id 3), B (07-01, id 2).
+      const a = await insertAnnotation({
+        cuid: "mcp-timeline-page-a",
+        projectId: project.id,
+        userId: owner.id,
+        date: "2026-07-10",
+        note: "A",
+      });
+      const b = await insertAnnotation({
+        cuid: "mcp-timeline-page-b",
+        projectId: project.id,
+        userId: owner.id,
+        date: "2026-07-01",
+        note: "B",
+      });
+      const c = await insertAnnotation({
+        cuid: "mcp-timeline-page-c",
+        projectId: project.id,
+        userId: owner.id,
+        date: "2026-07-05",
+        note: "C",
+      });
+      expect([a.id, b.id, c.id]).toEqual([a.id, a.id + 1, a.id + 2]);
+
+      const handlers = createRankheldMcpToolHandlers();
+      const auth = authFor(owner.id);
+
+      const firstPage = await handlers.rankheld_get_annotation_timeline({
+        input: { project_cuid: "mcp-timeline-page-project", limit: 2 },
+        auth,
+      });
+      expect(
+        (firstPage.annotations as Array<{ cuid: string }>).map((r) => r.cuid),
+      ).toEqual(["mcp-timeline-page-a", "mcp-timeline-page-c"]);
+      expect(firstPage.nextCursor).not.toBeNull();
+
+      const secondPage = await handlers.rankheld_get_annotation_timeline({
+        input: {
+          project_cuid: "mcp-timeline-page-project",
+          limit: 2,
+          cursor: firstPage.nextCursor as string,
+        },
+        auth,
+      });
+      expect(
+        (secondPage.annotations as Array<{ cuid: string }>).map(
+          (r) => r.cuid,
+        ),
+      ).toEqual(["mcp-timeline-page-b"]);
+      expect(secondPage.nextCursor).toBeNull();
+
+      // Non-overlap alone would pass a lossy implementation; overlap alone
+      // would pass a repeating one. Walk to exhaustion and assert the union
+      // of pages is exactly the seeded set, with the right count.
+      const seenCuids: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await handlers.rankheld_get_annotation_timeline({
+          input: {
+            project_cuid: "mcp-timeline-page-project",
+            limit: 2,
+            cursor,
+          },
+          auth,
+        });
+        seenCuids.push(
+          ...(page.annotations as Array<{ cuid: string }>).map((r) => r.cuid),
+        );
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+
+      const expectedCuids = [
+        "mcp-timeline-page-a",
+        "mcp-timeline-page-b",
+        "mcp-timeline-page-c",
+      ];
+      expect(new Set(seenCuids)).toEqual(new Set(expectedCuids));
+      expect(seenCuids).toHaveLength(expectedCuids.length);
+    });
+  });
+
   it("rankheld_create_annotation: persists both link tables, defaults, idempotency key gating and dedup", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "mcp-create-owner" });

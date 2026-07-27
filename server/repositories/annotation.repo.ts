@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, lt, lte } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, lte, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -151,18 +151,28 @@ export async function countByProject(projectId: number): Promise<number> {
 
 /**
  * User+project-scoped annotation page, newest date/id first, optionally
- * narrowed by `kind` and paged by a `< cursorId` id cursor. Consumed by the
- * MCP `annotationRepository.listAnnotationTimelineForUser`
+ * narrowed by `kind` and paged by a compound `(date, id)` cursor. Consumed by
+ * the MCP `annotationRepository.listAnnotationTimelineForUser`
  * (`rankheld_get_annotation_timeline`). Callers wanting an extra "is there a
  * next page" row should pass `limit + 1` and slice, as the original code
  * did — this repository does not add that off-by-one itself.
+ *
+ * FIXED (post-merge review): the sort key is `(date, id)` but the cursor used
+ * to carry only `id`, filtered with `lt(id, cursorId)`. That desynchronises
+ * ordering from filtering whenever a user-supplied `date` doesn't co-order
+ * with insertion id — e.g. an annotation backdated to an earlier date but
+ * inserted later. The cursor now carries the last-seen `(date, id)` pair and
+ * the filter is the matching compound "strictly after this row in
+ * `(date desc, id desc)` order" predicate: `date < cursor.date`, OR `date =
+ * cursor.date AND id < cursor.id`. Ordering itself (`date` desc, `id` desc)
+ * is unchanged — only the cursor's shape and the filter changed.
  */
 export async function listByProjectAndUserPaged(
   projectId: number,
   userId: string,
   options: {
     kind?: string | null;
-    cursorId?: number | null;
+    cursor?: { date: string; id: number } | null;
     limit: number;
   },
 ): Promise<AnnotationRow[]> {
@@ -173,8 +183,14 @@ export async function listByProjectAndUserPaged(
   if (options.kind) {
     conditions.push(eq(performanceAnnotations.kind, options.kind));
   }
-  if (options.cursorId && Number.isFinite(options.cursorId)) {
-    conditions.push(lt(performanceAnnotations.id, options.cursorId));
+  if (options.cursor && Number.isFinite(options.cursor.id)) {
+    const { date, id } = options.cursor;
+    conditions.push(
+      or(
+        lt(performanceAnnotations.date, date),
+        and(eq(performanceAnnotations.date, date), lt(performanceAnnotations.id, id)),
+      )!,
+    );
   }
 
   return db
