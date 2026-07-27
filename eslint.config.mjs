@@ -82,6 +82,38 @@ export default withNuxt(
       "server/api/projects/\\[cuid\\]/queries/\\[query\\]/target-page.delete.ts",
       "server/utils/mcp/tools/performance.ts",
       "server/utils/mcp/tools/handlers.ts",
+      // Sub-project 4 (SERP), Task 7 — verified zero no-restricted-imports
+      // warnings for every path below via `npx eslint server/api
+      // server/utils/mcp`. server/api/admin/dataforseo/tracked-keywords/[id].patch.ts
+      // is deliberately NOT listed: it stays on a direct db import by design
+      // (see its characterization itest and
+      // docs/superpowers/notes/2026-07-26-layering-violations.md).
+      "server/api/projects/\\[cuid\\]/competitors/\\[id\\].delete.ts",
+      "server/api/projects/\\[cuid\\]/competitors/index.get.ts",
+      "server/api/projects/\\[cuid\\]/competitors/index.post.ts",
+      "server/api/projects/\\[cuid\\]/competitors/suggestions.get.ts",
+      "server/api/projects/\\[cuid\\]/competitors/suggestions/\\[domain\\]/decline.post.ts",
+      "server/api/projects/\\[cuid\\]/groups/\\[groupId\\].delete.ts",
+      "server/api/projects/\\[cuid\\]/groups/\\[groupId\\].get.ts",
+      "server/api/projects/\\[cuid\\]/groups/\\[groupId\\].put.ts",
+      "server/api/projects/\\[cuid\\]/groups/index.post.ts",
+      "server/api/projects/\\[cuid\\]/page-groups/\\[groupId\\].delete.ts",
+      "server/api/projects/\\[cuid\\]/page-groups/\\[groupId\\].put.ts",
+      "server/api/projects/\\[cuid\\]/page-groups/index.post.ts",
+      "server/api/projects/\\[cuid\\]/rankings.get.ts",
+      "server/api/projects/\\[cuid\\]/serp-trend.get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/\\[groupId\\].delete.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/\\[groupId\\].get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/\\[groupId\\].patch.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/index.get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/index.post.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\].get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\].patch.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\]/history.get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\]/snapshot.get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/bulk-frequency.post.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/index.get.ts",
+      "server/api/projects/\\[cuid\\]/tracked-keywords/index.post.ts",
     ],
     rules: {
       "no-restricted-imports": [
