@@ -16,10 +16,21 @@ import { resetFactorySequence } from "./factories";
  * though those tables are not spelled out below. Verified against the actual
  * FK graph in the rankheld_aio_test database (55 tables total).
  *
+ * serp_keywords, serp_rankings, serp_task_log and keyword_search_volume are
+ * listed explicitly (rather than relying on cascade) because they are NOT
+ * project-scoped — serp_keywords is a shared technical unit keyed on
+ * (normalized_keyword, location, language, device), and keyword_search_volume
+ * matches it by those same columns with no FK at all. Nothing about
+ * truncating "projects" or "user" reaches them, so a fixture that inserts
+ * into either leaves rows behind across tests unless they're named here.
+ * tracked_keywords, tracked_keyword_groups, tracked_keyword_group_rules,
+ * tracked_competitors and tracked_competitor_declines are NOT listed
+ * separately — they all carry a project_id FK back to `projects`, so
+ * TRUNCATE ... CASCADE on "projects" already clears them.
+ *
  * Deliberately NOT covered because no current fixture touches them or
- * anything that cascades from them: serp_keywords, serp_rankings,
- * serp_task_log, dataforseo_locations, dataforseo_languages,
- * keyword_search_volume, verification. Add them here if a fixture starts
+ * anything that cascades from them: dataforseo_locations,
+ * dataforseo_languages, verification. Add them here if a fixture starts
  * inserting into that part of the graph.
  *
  * `drizzle_migrations` is deliberately absent: truncating it would force a
@@ -39,6 +50,10 @@ const TABLES = [
   "gsc_connections",
   "projects",
   "user",
+  "serp_task_log",
+  "serp_rankings",
+  "serp_keywords",
+  "keyword_search_volume",
 ] as const;
 
 /**
