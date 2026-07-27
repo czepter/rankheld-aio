@@ -13,6 +13,8 @@ Target: this count only ever goes down.
 | Sub-project 0 (baseline) | 99 |
 | After sub-project 1 (projects & sync) | 97 |
 | After sub-project 2 (performance reads) | 85 |
+| After sub-project 3 (annotations/target-pages/MCP), rule flipped to `error` for 15 files | 81 |
+| After sub-project 4 (SERP), Task 7 — 25 more files flipped to `error` | 31 |
 
 Sub-project 2 cleared all six GSC read endpoints (`overview`, `queries`,
 `queries/[query]`, `pages`, `pages/[slug]`, `performance/daily-details`) and the
@@ -195,3 +197,71 @@ pre-task commit (`dcf8143`) via `git stash`, and this task's rules add zero
 errors (only the 99 warnings above). Fixing them is out of scope here (this
 task adds lint config and this document only); flagging so a future cleanup
 task picks it up.
+
+## Sub-project 4 (SERP), Task 7: 25 more files flip to `error` (2026-07-27)
+
+`npx eslint server/api server/utils/mcp` now reports **31**
+`no-restricted-imports` warnings across **16** files (down from 81/41).
+
+The rule flips to `error` for exactly the 25 competitors/groups/page-groups/
+tracked-keyword-groups/tracked-keywords/rankings/serp-trend adapter files
+sub-project 4 verified clean (zero warnings, importing only
+`#server/services/*`) — see the list in `eslint.config.mjs`. This includes
+`competitors/suggestions.get.ts`, rewired this task off
+`server/utils/tracked-competitors.ts` and `server/utils/keyword-groups.ts`'s
+`resolveOwnedProject` onto `server/services/serp/competitors.ts` +
+`server/services/projects/ownership.ts`'s `requireOwnedProject`.
+
+Verified the flip actually fires, on a **bracketed** path this time (the
+sub-project 3 postmortem above is about exactly this mistake): temporarily
+injected `#server/db` and `#server/db/schema.postgres` imports into
+`tracked-keywords/[id].patch.ts`, ran eslint, confirmed both produced errors
+(not warnings), reverted, confirmed `git status` clean.
+
+**Deliberately left off the error-scoped list, and off the warning count
+above, despite touching this task:**
+
+- `server/api/admin/dataforseo/tracked-keywords/[id].patch.ts` — id-based,
+  admin-only, not project-scoped; does not fit `requireOwnedProject`. Stays on
+  a direct `db`/schema import by design (see its characterization itest). It
+  was never in the 81/41 warning count either — it imports via the `~~/server/db`
+  Nuxt-root alias, not the `#server/db` specifier the rule matches (the "known
+  bypass" this document flagged back at the 99/50 baseline).
+- `server/api/projects/[cuid]/groups/index.get.ts`,
+  `groups/suggestions.get.ts`, `page-groups/index.get.ts`,
+  `page-groups/[groupId].get.ts` — a separate, still-unfinished migration
+  front (GSC-based keyword/page grouping, distinct from SERP tracked-keyword
+  groups) that this task did not touch: their mutation siblings
+  (`index.post`, `[groupId].put/delete`) were already rewired onto "the
+  groups service" before this task started, but these four GET/list/suggestions
+  endpoints still call `server/utils/keyword-groups.ts` directly. They never
+  imported `#server/db` themselves (all db access is behind that utils file),
+  so they were never in this warning count and adding them to the
+  error-scoped list would not change eslint's output — but they are not
+  "cleaned" in the service-layer sense either. No sub-project currently owns
+  finishing this migration.
+
+**What retired vs. survived (Task 7's own retirement pass):**
+
+- `server/utils/tracked-competitors.ts` and `server/utils/tracked-keyword-groups.ts`
+  are deleted — fully dead once `competitors/suggestions.get.ts` was rewired.
+- `server/utils/serp-keywords.ts` and `server/utils/tracked-keyword-group-resolve.ts`
+  **survive**: both are still imported (directly or transitively) by the
+  admin endpoint above.
+- `server/utils/keyword-groups.ts` and `server/utils/keyword-group-list-metrics.ts`
+  **survive**: real importers remain in the unfinished GSC groups/page-groups
+  migration front described above, entirely outside this task's or any
+  planned sub-project's scope.
+- `server/utils/serp-volume-pending.ts` **survives** as previously documented
+  — consumed by `server/workers/processors/serp-volume-enqueue.ts`
+  (sub-project 5).
+
+**Remaining 16 warning-files, by owner:**
+
+| Owner | Files |
+|---|---|
+| Sub-project 5 (workers) + the ~6 unplanned adapters called out in the sub-project 4 plan: GSC OAuth, CWV, SSE events, sitemaps, admin, MCP consents | `server/api/gsc/oauth-callback.get.ts`, `server/api/gsc/oauth-start.get.ts`, `server/api/gsc/connections/[id]/sites.get.ts`, `server/api/projects/[cuid]/cwv.get.ts`, `server/api/projects/[cuid]/events.get.ts`, `server/api/projects/[cuid]/sitemaps.get.ts`, `server/api/admin/page-status-checks.post.ts`, `server/api/account/mcp/consents/[id].delete.ts` |
+| Unplanned — no sub-project covers these; nobody owns them yet | `server/api/projects/[cuid]/pages/options.get.ts`, `server/api/projects/count.get.ts`, `server/api/projects/index.post.ts`, `server/api/resend-verification.post.ts`, `server/utils/mcp/admin/audit.ts`, `server/utils/mcp/admin/tools/task-events.ts`, `server/utils/mcp/audit.ts`, `server/utils/mcp/oauth-store.ts` |
+
+This task adds no new unplanned files to the count — every file above was
+already unowned before Task 7 started.
