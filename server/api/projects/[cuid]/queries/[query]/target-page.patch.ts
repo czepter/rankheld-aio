@@ -1,8 +1,9 @@
 import { z } from "zod";
 
+import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
+import { ServiceError } from "#server/services/errors";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import { setKeywordQueryTargetPageForUser } from "#server/utils/project-keyword-target-pages";
 
 const bodySchema = z.object({
   targetPageCuid: z.string().min(1),
@@ -27,20 +28,32 @@ export default defineEventHandler(async (event) => {
   }
 
   const filters = getProjectPerformanceRequestFilters(event);
-  const result = await setKeywordQueryTargetPageForUser({
-    userId: session.user.id,
-    projectCuid: cuid,
-    keywordQueryCuidOrText: query,
-    targetPageCuid: body.data.targetPageCuid,
-    filters,
-  });
 
-  return {
-    ...result,
-    filters: {
-      startDate: filters.startDate,
-      endDate: filters.endDate,
-      country: filters.country,
-    },
-  };
+  try {
+    const result = await setKeywordQueryTargetPageForUser(
+      session.user.id,
+      cuid,
+      query,
+      body.data.targetPageCuid,
+      { filters },
+    );
+
+    return {
+      ...result,
+      filters: {
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+        country: filters.country,
+      },
+    };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });
