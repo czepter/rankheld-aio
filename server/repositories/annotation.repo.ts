@@ -29,7 +29,15 @@ import {
  * possible there. This repository preserves both behaviors rather than
  * picking one.
  */
-type Executor = typeof db;
+// `Omit<..., "$client">` rather than `typeof db` outright: `db.transaction`'s
+// callback receives a `PgTransaction` handle, which has every query method
+// this file's `executor`-accepting functions use (insert/update/delete) but
+// lacks `$client` (the raw postgres-js connection, only present on the
+// top-level `db`). Typing `Executor` as `typeof db` verbatim makes passing a
+// transaction handle to those functions a type error even though it works at
+// runtime — this omission is what actually reflects "anything queryable",
+// which is all these functions need.
+type Executor = Omit<typeof db, "$client">;
 
 export type AnnotationRow = typeof performanceAnnotations.$inferSelect;
 export type NewAnnotationRow = typeof performanceAnnotations.$inferInsert;
