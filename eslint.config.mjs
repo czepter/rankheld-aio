@@ -51,6 +51,64 @@ export default withNuxt(
     },
   },
   {
+    // Scoped flip from `warn` to `error` for the adapter files sub-projects
+    // 1-3 of the service-layer programme actually cleaned (verified via
+    // `npx eslint server/api server/utils/mcp` reporting zero
+    // no-restricted-imports warnings for every path below, 2026-07-27) — see
+    // docs/superpowers/notes/2026-07-26-layering-violations.md. This list
+    // must only ever grow as more directories are cleaned; do not widen it
+    // to `server/api/**` or `server/utils/mcp/**` while the 41 files listed
+    // in that doc still warn.
+    files: [
+      "server/api/projects/index.get.ts",
+      "server/api/projects/[cuid]/overview.get.ts",
+      "server/api/projects/[cuid]/queries.get.ts",
+      "server/api/projects/[cuid]/queries/[query].get.ts",
+      "server/api/projects/[cuid]/pages.get.ts",
+      "server/api/projects/[cuid]/pages/[slug].get.ts",
+      "server/api/projects/[cuid]/performance/daily-details.get.ts",
+      "server/api/projects/[cuid]/annotations.get.ts",
+      "server/api/projects/[cuid]/annotations.post.ts",
+      "server/api/projects/[cuid]/annotations/[annotationCuid].put.ts",
+      "server/api/projects/[cuid]/annotations/timeline.get.ts",
+      "server/api/projects/[cuid]/queries/[query]/target-page.patch.ts",
+      "server/api/projects/[cuid]/queries/[query]/target-page.delete.ts",
+      "server/utils/mcp/tools/performance.ts",
+      "server/utils/mcp/tools/handlers.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "#server/db",
+              message:
+                "Adapters must not query the database directly. Call a service in #server/services instead.",
+            },
+            {
+              name: "#server/db/schema.postgres",
+              message:
+                "Adapters must not import table objects. Call a service in #server/services instead.",
+            },
+            {
+              name: "#server/repositories",
+              message:
+                "Adapters must not query repositories directly. Call a service in #server/services instead.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["\\#server/repositories/*"],
+              message:
+                "Adapters must not query repositories directly. Call a service in #server/services instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["server/services/**/*.ts"],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
