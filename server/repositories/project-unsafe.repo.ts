@@ -32,3 +32,27 @@ export async function findByCuidUnsafeNoOwnershipCheck(
     .limit(1);
   return rows[0] ?? null;
 }
+
+/**
+ * The same, by internal numeric id, for workers. BullMQ job payloads carry
+ * `projectId` (the serial primary key) rather than the cuid the HTTP surface
+ * uses, so the system-context path needs both forms.
+ *
+ * Everything in the doc comment above applies here too: unscoped, no ownership
+ * check, and reachable only through `findProjectByIdAsSystem` in ownership.ts,
+ * which the eslint rule permits and every other service is denied.
+ *
+ * Nothing user-facing addresses a project by internal id, so there is
+ * deliberately no ownership-scoped sibling to this — if one is ever needed,
+ * it belongs in project.repo.ts taking a userId, not here.
+ */
+export async function findByIdUnsafeNoOwnershipCheck(
+  projectId: number,
+): Promise<ProjectRow | null> {
+  const rows = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  return rows[0] ?? null;
+}
