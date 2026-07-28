@@ -21,13 +21,13 @@ import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
  * new rule set (a crash after the DELETE but before the INSERT leaves the
  * group with zero rules). Do not wrap either in a transaction.
  *
- * `isUniqueViolation` below is preserved as dead code on purpose, exactly as
- * in keyword-group-writes.ts: under this drizzle-orm version a
- * unique-constraint violation on insert/update arrives as a
- * `DrizzleQueryError` whose own `.code` is undefined (the real `23505` is on
- * `error.cause.code`) and whose own `.message` never contains "unique", so
- * both of its checks miss and the raw error propagates uncaught instead of a
- * 409. This is frozen by the characterization tests — do not fix it here.
+ * `isUniqueViolation` below is preserved as dead code on purpose, matching
+ * the original tracked-keyword-groups route handlers (code-only check):
+ * under this drizzle-orm version a unique-constraint violation on
+ * insert/update arrives as a `DrizzleQueryError` whose own `.code` is
+ * undefined (the real `23505` is on `error.cause.code`), so the check misses
+ * and the raw error propagates uncaught instead of a 409. This is frozen by
+ * the characterization tests — do not fix it here.
  */
 
 export type TrackedKeywordGroupWriteInput = {
@@ -37,7 +37,7 @@ export type TrackedKeywordGroupWriteInput = {
 
 function isUniqueViolation(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
-  return code === "23505" || /unique/i.test(String((error as Error)?.message));
+  return code === "23505";
 }
 
 function requireNonEmptyRules(

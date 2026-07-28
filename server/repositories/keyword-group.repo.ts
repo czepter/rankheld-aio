@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -322,7 +322,7 @@ export async function historicalPageRowsByQueries(
       and(
         inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
         gte(gscDailyQueryPage.date, startDate),
-        lte(gscDailyQueryPage.date, beforeDate),
+        lt(gscDailyQueryPage.date, beforeDate),
         inArray(gscDailyQueryPage.query, queries),
       ),
     )
