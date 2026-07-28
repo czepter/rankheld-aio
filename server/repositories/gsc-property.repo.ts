@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projectGscProperties } from "#server/db/schema.postgres";
@@ -32,4 +32,40 @@ export async function findByProjectIds(
     })
     .from(projectGscProperties)
     .where(inArray(projectGscProperties.projectId, projectIds));
+}
+
+/**
+ * A single GSC property joined with its OAuth connection (or `null` if the
+ * property has none), for the worker sync path. Moved verbatim from
+ * `db.query.projectGscProperties.findFirst({ with: { gscConnection: true }
+ * })` in server/workers/processors/gsc-incremental.ts and
+ * gsc-backfill.ts — both processors used the identical query.
+ */
+export async function findByIdWithConnection(projectGscPropertyId: number) {
+  const property = await db.query.projectGscProperties.findFirst({
+    where: eq(projectGscProperties.id, projectGscPropertyId),
+    with: { gscConnection: true },
+  });
+  return property ?? null;
+}
+
+export type GscPropertyWithConnection = NonNullable<
+  Awaited<ReturnType<typeof findByIdWithConnection>>
+>;
+
+/**
+ * Marks a property's sync as completed — moved verbatim from the identical
+ * `db.update(projectGscProperties).set({ lastSyncAt, lastSyncStatus
+ * }).where(eq(id, projectGscPropertyId))` call duplicated in both
+ * gsc-incremental.ts and gsc-backfill.ts.
+ */
+export async function markSyncCompleted(
+  projectGscPropertyId: number,
+  values: { lastSyncAt: Date; lastSyncStatus: string },
+): Promise<void> {
+  await db
+    .update(projectGscProperties)
+    .set(values)
+    .where(eq(projectGscProperties.id, projectGscPropertyId))
+    .execute();
 }

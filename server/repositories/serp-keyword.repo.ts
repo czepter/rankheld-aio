@@ -163,3 +163,78 @@ export async function selectPendingVolumeUnits(
       ),
     );
 }
+
+/**
+ * All active technical units — the daily-cron branch of the enqueue sweep
+ * (no explicit id set), filtered further in the service by cadence
+ * (`isSerpKeywordDue`).
+ */
+export async function findAllActive(): Promise<SerpKeywordRow[]> {
+  return db.select().from(serpKeywords).where(eq(serpKeywords.active, true));
+}
+
+/**
+ * Stamps `last_enqueued_at` on a batch of units after a successful post —
+ * unconditional on whether the post actually produced a logged task row
+ * (see `serp-task-log.repo.ts`'s `insertLogRowsIgnoringDuplicates`; a null
+ * `providerTaskId` still stamps this).
+ */
+export async function updateLastEnqueuedAtByIds(
+  ids: number[],
+  timestamp: Date,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: timestamp })
+    .where(inArray(serpKeywords.id, ids));
+}
+
+/** Stamps `last_measured_at` after a SERP result is imported for a unit. */
+export async function updateLastMeasuredAt(
+  id: number,
+  timestamp: Date,
+): Promise<void> {
+  await db
+    .update(serpKeywords)
+    .set({ lastMeasuredAt: timestamp })
+    .where(eq(serpKeywords.id, id));
+}
+
+export type UpsertSearchVolumeInput = {
+  normalizedKeyword: string;
+  locationCode: number;
+  languageCode: string;
+  searchVolume: number | null;
+  cpc: number | null;
+  competitionIndex: number | null;
+  monthlySearches: unknown;
+  fetchedAt: Date;
+};
+
+/**
+ * Upsert a `keyword_search_volume` row, keyed on the
+ * `(normalizedKeyword, locationCode, languageCode)` unique index. Consumed
+ * by `importVolumeResult`.
+ */
+export async function upsertSearchVolume(
+  row: UpsertSearchVolumeInput,
+): Promise<void> {
+  await db
+    .insert(keywordSearchVolume)
+    .values(row)
+    .onConflictDoUpdate({
+      target: [
+        keywordSearchVolume.normalizedKeyword,
+        keywordSearchVolume.locationCode,
+        keywordSearchVolume.languageCode,
+      ],
+      set: {
+        searchVolume: row.searchVolume,
+        cpc: row.cpc,
+        competitionIndex: row.competitionIndex,
+        monthlySearches: row.monthlySearches,
+        fetchedAt: row.fetchedAt,
+      },
+    });
+}
