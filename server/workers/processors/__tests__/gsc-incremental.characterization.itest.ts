@@ -461,7 +461,7 @@ describeIntegration("processGscIncremental", () => {
     );
   });
 
-  it("returns {status:'skipped', reason:'lock_exists'} without calling the GSC client when another sync holds the lock — and (pinned as-is) still deletes the lock key in its finally block, which would release a DIFFERENT job's still-active lock", async () => {
+  it("RE-RECORDED: returns {status:'skipped', reason:'lock_exists'} without calling the GSC client, and no longer deletes the lock key it never acquired", async () => {
     redisMocks.set.mockResolvedValueOnce(null); // NX fails: lock already held by another job
     const job = makeJob({ projectGscPropertyId: propertyId, projectId });
 
@@ -469,6 +469,13 @@ describeIntegration("processGscIncremental", () => {
 
     expect(result).toEqual({ status: "skipped", reason: "lock_exists" });
     expect(gscQueryMock).not.toHaveBeenCalled();
+    // RE-RECORDED 2026-07-28: the finally block used to DEL unconditionally,
+    // so the job that FAILED to acquire released the lock the running job was
+    // still holding — the dedup did not dedup. It is now guarded on having
+    // actually taken the lock.
+    expect(redisMocks.del).not.toHaveBeenCalledWith(
+      `gsc-incremental-lock:${propertyId}`,
+    );
 
     const jobRows = await db
       .select()
@@ -477,9 +484,6 @@ describeIntegration("processGscIncremental", () => {
     // Status update never ran — the seeded row is still "queued".
     expect(jobRows[0]!.status).toBe("queued");
 
-    // BUG pinned as-is: the finally block unconditionally deletes the lock
-    // key even though THIS job never acquired it.
-    expect(redisMocks.del).toHaveBeenCalledWith(`gsc-incremental-lock:${propertyId}`);
   });
 
   it("on a RATE_LIMIT GscClientError: persists a failed job + error event, then rethrows a wrapped Error so BullMQ retries with backoff", async () => {

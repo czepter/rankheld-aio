@@ -405,7 +405,7 @@ describeIntegration("processCacheWarm characterization", () => {
   // -----------------------------------------------------------------------
   // Unbounded read: getProjectSnapshots has no validForDate predicate at all
   // -----------------------------------------------------------------------
-  it("(unbounded-read shape) getProjectSnapshots has no date filter — with snapshots on two far-apart dates it still correctly returns only the latest, but does so with NO chunk-exclusion bound for the hypertable planner to use", async () => {
+  it("RE-RECORDED: latestProjectSnapshot is now bounded to a 90-day lookback, so the planner can exclude chunks — with snapshots on two far-apart dates it still returns only the latest", async () => {
     const project = await seedProject();
     await seedProjectSnapshot(project.id, {
       validForDate: "2025-01-01",

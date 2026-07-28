@@ -1,3 +1,4 @@
+import { UnrecoverableError } from "bullmq";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { Redis } from "ioredis";
 
@@ -289,6 +290,16 @@ export async function processGscFreshnessProbe(
         projectGscPropertyId,
         trigger: "gsc-freshness-probe",
       });
+
+      // Dead-letter rather than retry. Expired credentials cannot be resolved
+      // by trying again — only the user reconnecting the account fixes it — so
+      // rethrowing the raw error had BullMQ retry a job that was guaranteed to
+      // fail identically every time, on a three-hourly cron, until someone
+      // noticed. gsc-incremental already converts this same condition to an
+      // UnrecoverableError; the probe was the outlier.
+      throw new UnrecoverableError(
+        error instanceof Error ? error.message : String(error),
+      );
     }
     throw error;
   }
