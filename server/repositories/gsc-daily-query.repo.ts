@@ -8,6 +8,90 @@ import {
 } from "#server/db/schema.postgres";
 
 /**
+ * Upsert helpers below are moved verbatim from the identical
+ * `db.insert(...).onConflictDoUpdate(...)` blocks duplicated across
+ * server/workers/processors/gsc-incremental.ts (unchunked, one call per GSC
+ * API page) and gsc-backfill.ts (one call per `chunkRowsForInsert` chunk —
+ * see server/services/gsc/level-upsert.ts, which both processors now share).
+ */
+
+export type DailyQueryUpsertRow = typeof gscDailyQuery.$inferInsert;
+export type DailyQueryCountryUpsertRow =
+  typeof gscDailyQueryCountry.$inferInsert;
+export type DailyQueryPageUpsertRow = typeof gscDailyQueryPage.$inferInsert;
+
+export async function upsertDailyQueryRows(
+  rows: DailyQueryUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDailyQuery)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [
+        gscDailyQuery.projectGscPropertyId,
+        gscDailyQuery.date,
+        gscDailyQuery.query,
+      ],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
+export async function upsertDailyQueryCountryRows(
+  rows: DailyQueryCountryUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDailyQueryCountry)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [
+        gscDailyQueryCountry.projectGscPropertyId,
+        gscDailyQueryCountry.date,
+        gscDailyQueryCountry.query,
+        gscDailyQueryCountry.country,
+      ],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
+export async function upsertDailyQueryPageRows(
+  rows: DailyQueryPageUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDailyQueryPage)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [
+        gscDailyQueryPage.projectGscPropertyId,
+        gscDailyQueryPage.date,
+        gscDailyQueryPage.query,
+        gscDailyQueryPage.pageUrl,
+      ],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
+/**
  * Every method here is bounded by a mandatory `startDate`/`endDate` SQL
  * range. `gsc_daily_query`, `gsc_daily_query_country` and
  * `gsc_daily_query_page` are TimescaleDB hypertables chunked by `date`;

@@ -7,6 +7,61 @@ import {
   projectGscProperties,
 } from "#server/db/schema.postgres";
 
+/**
+ * Upsert helpers below are moved verbatim from the identical
+ * `db.insert(...).onConflictDoUpdate(...)` blocks duplicated across
+ * server/workers/processors/gsc-incremental.ts (unchunked, one call per GSC
+ * API page) and gsc-backfill.ts (one call per `chunkRowsForInsert` chunk —
+ * see server/services/gsc/level-upsert.ts, which both processors now share).
+ * The `EXCLUDED.*` conflict-update columns and the conflict targets are
+ * unchanged from the original inline calls.
+ */
+
+export type DailyUpsertRow = typeof gscDaily.$inferInsert;
+export type DailyCountryUpsertRow = typeof gscDailyCountry.$inferInsert;
+
+export async function upsertDailyRows(
+  rows: DailyUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDaily)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [gscDaily.projectGscPropertyId, gscDaily.date],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
+export async function upsertDailyCountryRows(
+  rows: DailyCountryUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDailyCountry)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [
+        gscDailyCountry.projectGscPropertyId,
+        gscDailyCountry.date,
+        gscDailyCountry.country,
+      ],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
 export type LatestFetchedRow = {
   projectId: number;
   lastFetchedAt: Date | null;

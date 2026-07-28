@@ -1,0 +1,100 @@
+import { and, eq, gt, inArray, isNull, lt, lte } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { serpTaskLog } from "#server/db/schema.postgres";
+
+export type SerpTaskLogRow = typeof serpTaskLog.$inferSelect;
+export type NewSerpTaskLogRow = typeof serpTaskLog.$inferInsert;
+
+/**
+ * Technical units with an open (unretrieved, non-abandoned) `serp_task_log`
+ * row among a candidate id set. Consumed by the enqueue in-flight dedup —
+ * presence of an open row for a unit means it is already posted and should
+ * not be posted again.
+ */
+export async function findOpenSerpKeywordIds(
+  serpKeywordIds: number[],
+): Promise<{ serpKeywordId: number }[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({ serpKeywordId: serpTaskLog.serpKeywordId })
+    .from(serpTaskLog)
+    .where(
+      and(
+        inArray(serpTaskLog.serpKeywordId, serpKeywordIds),
+        isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
+      ),
+    );
+}
+
+/**
+ * Insert-or-ignore a batch of freshly posted task rows. A retried BullMQ job
+ * could re-post the same provider task; the unique index on
+ * `provider_task_id` would otherwise throw and abort the whole job, so
+ * conflicts are swallowed here rather than surfaced.
+ */
+export async function insertLogRowsIgnoringDuplicates(
+  rows: { serpKeywordId: number; providerTaskId: string }[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db.insert(serpTaskLog).values(rows).onConflictDoNothing();
+}
+
+/**
+ * Marks the row for a delivered provider task id retrieved. Unconditional —
+ * matches the original inline query verbatim, no `isNull` guard on
+ * `retrievedAt`/`abandonedAt` (a no-op if no row matches the task id).
+ */
+export async function markRetrieved(providerTaskId: string): Promise<void> {
+  await db
+    .update(serpTaskLog)
+    .set({ retrievedAt: new Date() })
+    .where(eq(serpTaskLog.providerTaskId, providerTaskId));
+}
+
+/**
+ * Open rows whose `enqueued_at` falls strictly between the give-up cutoff
+ * and the stale cutoff — old enough to retry directly (sweep 2), not yet
+ * old enough to give up on (sweep 3). Bounds are exact: the lower bound is
+ * a strict `>` so a row exactly at the give-up threshold falls through to
+ * `findAbandonable`'s `<=` instead of being retried here.
+ */
+export async function findStaleOpenRows(
+  staleCutoff: Date,
+  giveUpCutoff: Date,
+): Promise<{ providerTaskId: string }[]> {
+  return db
+    .select({ providerTaskId: serpTaskLog.providerTaskId })
+    .from(serpTaskLog)
+    .where(
+      and(
+        isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
+        lt(serpTaskLog.enqueuedAt, staleCutoff),
+        gt(serpTaskLog.enqueuedAt, giveUpCutoff),
+      ),
+    );
+}
+
+/**
+ * Marks every still-open row at or past the give-up cutoff abandoned, and
+ * returns the rows it touched. Lower bound is an inclusive `<=` — a row
+ * exactly at the give-up threshold is caught here (not by
+ * `findStaleOpenRows`'s strict `>` lower bound).
+ */
+export async function abandonPastGiveUp(
+  giveUpCutoff: Date,
+): Promise<{ providerTaskId: string }[]> {
+  return db
+    .update(serpTaskLog)
+    .set({ abandonedAt: new Date() })
+    .where(
+      and(
+        isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
+        lte(serpTaskLog.enqueuedAt, giveUpCutoff),
+      ),
+    )
+    .returning({ providerTaskId: serpTaskLog.providerTaskId });
+}
