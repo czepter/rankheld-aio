@@ -6,6 +6,15 @@ function read(rel: string) {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 }
 
+// Slices a named function's body out of `src` so assertions can pin a call
+// site rather than a mere declaration elsewhere in the file.
+function extractFnBody(src: string, exportSignature: string) {
+  const start = src.indexOf(exportSignature);
+  expect(start).toBeGreaterThan(-1);
+  const end = src.indexOf("\n}", start);
+  return src.slice(start, end);
+}
+
 // Sub-project 4 moved SERP/tracked-competitor queries out of these adapters
 // and into server/services/serp/competitors.ts (business logic) and
 // server/repositories/tracked-competitor.repo.ts (Drizzle/SQL). The adapters
@@ -21,9 +30,15 @@ describe("competitors endpoints", () => {
     expect(src).not.toContain("#server/db");
 
     // `summarizeCompetitor` (the derived-metrics computation) now lives in
-    // the service that `listCompetitorsWithSummary` calls.
+    // the service that `listCompetitorsWithSummary` calls. Assert against
+    // the function's own body, not just the file, so the check pins the
+    // call site rather than the (separate) declaration below it.
     const serviceSrc = read("../../../services/serp/competitors.ts");
-    expect(serviceSrc).toContain("summarizeCompetitor");
+    const summaryFnBody = extractFnBody(
+      serviceSrc,
+      "export async function listCompetitorsWithSummary",
+    );
+    expect(summaryFnBody).toContain("summarizeCompetitor(");
   });
 
   it("GET / fetches SERP snapshot data once per request, not once per competitor", () => {
@@ -37,10 +52,10 @@ describe("competitors endpoints", () => {
     // identical unbounded hypertable scans (formerly
     // server/utils/tracked-competitors.ts, now retired).
     const serviceSrc = read("../../../services/serp/competitors.ts");
-    const summaryFnStart = serviceSrc.indexOf("export async function listCompetitorsWithSummary");
-    expect(summaryFnStart).toBeGreaterThan(-1);
-    const summaryFnEnd = serviceSrc.indexOf("\n}", summaryFnStart);
-    const summaryFnBody = serviceSrc.slice(summaryFnStart, summaryFnEnd);
+    const summaryFnBody = extractFnBody(
+      serviceSrc,
+      "export async function listCompetitorsWithSummary",
+    );
 
     // `latestSerpItemsByKeyword` must be called exactly once within this
     // function, outside the per-competitor `rows.map`, so N tracked
