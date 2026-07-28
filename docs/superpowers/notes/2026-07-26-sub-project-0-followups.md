@@ -324,3 +324,74 @@ many redirects" message discarded at insert time, and the SERP unit stamped
 the totals remain internally consistent.
 
 All pinned in the corresponding `*.characterization.itest.ts`. No owner assigned.
+
+### The two features that are silently inert (2026-07-28)
+
+These are not refactor hazards. They are shipped features that do nothing, and
+both were found by characterizing rather than by anyone noticing an absence.
+
+**Rendering detection has never run, on any project.**
+`sampleProjectUrls` in `server/workers/processors/rendering-detect.ts` builds
+`db.selectDistinct({url}).from(pages).orderBy(() => Math.random()).limit(n)`.
+Drizzle compiles that predicate to `ORDER BY $n` — a bound literal rather than a
+selected-column expression — and Postgres rejects it every time with `42P10`,
+"for SELECT DISTINCT, ORDER BY expressions must appear in select list". The
+surrounding try/catch swallows the error and returns `[]`.
+
+So `processRenderingDetection` always takes its no-URLs branch, for every
+project, whatever its page count. It never fetches, never reaches Browserless,
+never publishes an event, and never reaches the `db.update(projects)` at the end
+— `renderingMode` and `renderingDetectedAt` are dead columns. It returns
+`{success: true, detectedMode: "auto", confidence: 0}` unconditionally, so a SQL
+construction bug is indistinguishable from "this project has no pages".
+
+**The Browserless half of dynamic rendering is inert too.**
+`fetchUrlWithBrowserless` in `page-status-check.ts` hardcodes `canonicalUrl`,
+`metaRobots`, `title` and `robotsBlocked` to `null` in every return branch, so
+the `??` in the caller always falls through to the direct crawl's values. Only
+`statusCode`, `finalUrl` and `errorMessage` can ever come from Browserless.
+
+Taken together: the feature decides *whether* a page needs dynamic rendering with
+code that cannot run, and *renders* it with code that discards its own content
+signals. Neither half has ever contributed anything.
+
+### Other findings from the same pass
+
+**`gsc-freshness-probe` retries auth failures forever.** On `AUTH_ERROR` it calls
+`notifyGscAuthExpired` and rethrows the original `GscClientError` unwrapped.
+`gsc-incremental` converts the identical condition to `UnrecoverableError` so
+BullMQ dead-letters it. Same error, two processors, opposite handling — the probe
+will retry a job that cannot succeed until someone reconnects the account by hand.
+
+**`unassigned-keyword-derive` scans unbounded when a date argument is omitted.**
+No implicit cutoff; pinned with a row over a year old still picked up. Given this
+database's history of `53200 Out of memory` from queries scanning too many
+hypertable chunks, that is the failure mode already seen in production, sitting
+in a scheduled job. It also runs without a transaction, so when the trailing
+`t2-derive` enqueue throws, the rows written earlier stay committed.
+
+**A CWV metric of exactly 0 is stored identically to one never measured.**
+`extractMetrics`/`extractLighthouseScores` use `metrics.lcp || null`. The two
+extractors are copy-pasted between `cwv-on-discovery.ts` and `cwv-scheduled.ts`,
+so the bug exists in both. Same shape as `t2-derive`'s `val ? parseFloat(val) : undefined`.
+
+**`cwv-scheduled` has no staleness filter.** `orderBy(desc(lastSeenDate)).limit(5)`
+— nothing checks when a page was last measured, despite a doc comment implying a
+monthly cadence. A NULL `lastSeenDate` sorts first under Postgres's default
+NULLS FIRST for DESC, so undated pages displace the most-stale dated ones.
+
+**Page deduplication has no URL normalization.** `page-discovery` dedups on the
+byte-identical URL string, so trailing slash, scheme, `www`, query string,
+fragment, path case and percent-encoding each create a separate `pages` row —
+nine variants of one page pinned as nine rows.
+
+**A three-level sitemap-index chain writes an index URL into `pages`.** The
+recursion cap is `maxDepth=3` and a chain that deep stops one level short of the
+leaf. The index heuristic is `u.includes("sitemap")`, so an ordinary page URL
+containing that substring also triggers a recursion attempt.
+
+**`t2-derive` and `unassigned-keyword-derive` disagree on a missing project.**
+The first throws "Project not found"; the second silently skips. Two derivation
+jobs, two contracts for the same input.
+
+All pinned in the corresponding `*.characterization.itest.ts`. No owner assigned.
