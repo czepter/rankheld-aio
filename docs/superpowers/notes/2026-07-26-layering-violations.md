@@ -265,3 +265,55 @@ above, despite touching this task:**
 
 This task adds no new unplanned files to the count — every file above was
 already unowned before Task 7 started.
+
+---
+
+## Closed, 2026-07-28
+
+**Final count: zero.**
+
+```
+npx eslint server/api server/utils/mcp server/workers
+  no-restricted-imports: 0 errors, 0 warnings
+```
+
+Every file in the table above is migrated. The rule that reports this now runs
+at `error` across `server/api/**`, `server/utils/mcp/**` and `server/workers/**`
+with **no ignore list** beyond test files — the per-file allowlist that tracked
+which adapters had been cleaned is deleted, because the answer is all of them.
+
+Enforcement began with commit `c9d6ff1` (the flip) on branch
+`feat/service-layer-workers`, merged to `dev` as `d207658`.
+
+### How to keep it there
+
+The rule is only as good as its coverage, and this one was wrong about its own
+coverage for most of the programme's life. It reported **31 violations when 83
+existed**. Three blind spots, each worth remembering because they generalise:
+
+1. **`server/workers/**` was in no rule block's `files` glob at all.** Not a
+   specifier trick — the rule simply never looked there, hiding 15 files.
+2. **`paths` matches EXACT specifier strings.** `#server/db`, `~~/server/db` and
+   a relative `../../db` are three separate holes into one module. Banning a
+   module by name only works if you enumerate every name it can be reached by;
+   that is what the `patterns` entry exists for.
+3. **ESLint reads `[cuid]` in a glob as a character class.** An unescaped path
+   for `server/api/projects/[cuid]/**` silently matches nothing. Escape them.
+
+So: if you add a new adapter root, add it to the `files` glob. If you add a new
+alias for the database module, add it to `paths` *and* `patterns`. And whenever
+you touch this rule, **probe it in both directions** — write a file that
+violates it, watch it error, then confirm a clean file stays silent. This
+programme shipped four guards that could not fail, and this rule was one of
+them. A check that cannot fail is worse than no check, because it gets believed.
+
+### Modules retired at the close
+
+- `server/utils/serp-keywords.ts` (965 lines) — the file carried as a permanent
+  architectural exception because the admin tracked-keywords PATCH endpoint was
+  id-based with no project owner to resolve. That framing was wrong: there was
+  no ownership check to bypass, so the endpoint needed one repository function
+  returning `{id, serpKeywordId}`, not a design decision.
+- `server/utils/cache.ts` — zero importers.
+- `server/utils/serp-volume-pending.ts` — its logic was duplicated in
+  `serp-keyword.repo.ts`; the worker now imports the service.
