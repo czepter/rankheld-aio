@@ -235,6 +235,12 @@ export async function refreshProjectKeywordQueriesFromGsc(args: {
           normalizedQuery: row.normalizedQuery,
           firstSeenDate: row.firstSeenDate,
           lastSeenDate: row.lastSeenDate,
+          // buildProjectKeywordQueryMetadata resolves these from
+          // gsc_daily_query_page (the best-performing page for the query), and
+          // until now they were computed and then thrown away — every row kept
+          // target_page_id/target_page_url null even when a match existed.
+          targetPageId: row.targetPageId,
+          targetPageUrl: row.targetPageUrl,
         })),
       )
       .onConflictDoUpdate({
@@ -247,6 +253,17 @@ export async function refreshProjectKeywordQueriesFromGsc(args: {
           firstSeenDate: sql.raw(`EXCLUDED.first_seen_date`),
           lastSeenDate: sql.raw(`EXCLUDED.last_seen_date`),
           updatedAt: sql`now()`,
+          // target_page_id/target_page_url are deliberately NOT updated here.
+          //
+          // They are user-owned: the keyword-target-pages feature lets someone
+          // set or clear a query's target page explicitly, through
+          // updateKeywordQueryTargetPage. Refreshing them from GSC on every
+          // sync would silently overwrite that choice on the next cron tick,
+          // which would be a worse bug than the one being fixed.
+          //
+          // So the derived value seeds the row on first insert and is never
+          // imposed afterwards. A user's explicit choice wins, and so does an
+          // explicit clear.
         },
       })
       .execute();
