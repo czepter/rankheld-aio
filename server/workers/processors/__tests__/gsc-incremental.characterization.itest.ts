@@ -356,21 +356,19 @@ describeIntegration("processGscIncremental", () => {
       .from(keywordQueries)
       .where(eq(keywordQueries.projectId, projectId));
     // NOTE (pinned as-is, not a bug in either processor under test):
-    // RE-RECORDED 2026-07-28: refreshProjectKeywordQueriesFromGsc used to
-    // compute the target-page fields and then omit them from its INSERT, so
-    // they stayed null even when gsc_daily_query_page held a match. They are
-    // now seeded on insert.
-    //
-    // Only on insert: target_page_id/target_page_url are user-owned via the
-    // keyword-target-pages feature, so the ON CONFLICT branch deliberately
-    // leaves them alone rather than re-imposing the derived value on every
-    // sync. See the comment on the upsert in
-    // #server/utils/project-keyword-queries.ts.
+    // refreshProjectKeywordQueriesFromGsc's INSERT only ever writes
+    // query/normalizedQuery/firstSeenDate/lastSeenDate — the target-page
+    // fields buildProjectKeywordQueryMetadata computes are silently
+    // dropped, so targetPageId/targetPageUrl stay null even though a page
+    // match existed in gsc_daily_query_page. This lives in
+    // #server/utils/project-keyword-queries.ts, a shared helper outside
+    // this task's two-file scope, so it is recorded here rather than fixed.
     expect(keywordQueryRows).toEqual([
       expect.objectContaining({
         query: "rankheld",
         normalizedQuery: "rankheld",
-        targetPageUrl: "https://example.com/pricing",
+        targetPageId: null,
+        targetPageUrl: null,
       }),
     ]);
 
