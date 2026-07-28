@@ -4,6 +4,7 @@ import { db } from "#server/db";
 import * as repo from "#server/repositories/keyword-group.repo";
 import {
   makeDailyQuery,
+  makeDailyQueryPage,
   makeGscProperty,
   makeKeywordGroup,
   makeKeywordGroupRule,
@@ -135,6 +136,40 @@ describeIntegration("keyword-group.repo", () => {
       const rows = await repo.listQueryCandidatesByProject(projectA.id);
 
       expect(rows.map((r) => r.query)).toEqual(["shoes"]);
+    });
+  });
+
+  it("historicalPageRowsByQueries excludes beforeDate itself (exclusive upper bound)", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const property = await makeGscProperty({ projectId: project.id, userId: user.id });
+
+      await makeDailyQueryPage({
+        propertyId: property.id,
+        date: "2026-07-15",
+        query: "shoes",
+        pageUrl: "https://example.com/in-window",
+        clicks: 3,
+        impressions: 7,
+      });
+      await makeDailyQueryPage({
+        propertyId: property.id,
+        date: "2026-07-20",
+        query: "shoes",
+        pageUrl: "https://example.com/on-before-date",
+        clicks: 99,
+        impressions: 99,
+      });
+
+      const rows = await repo.historicalPageRowsByQueries(
+        [property.id],
+        "2026-07-01",
+        "2026-07-20",
+        ["shoes"],
+      );
+
+      expect(rows.map((r) => r.pageUrl)).toEqual(["https://example.com/in-window"]);
     });
   });
 });
