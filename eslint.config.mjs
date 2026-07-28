@@ -15,9 +15,21 @@ export default withNuxt(
   {
     // Workers are a third adapter kind alongside REST (server/api) and MCP
     // (server/utils/mcp): they parse a job, call services, and translate
-    // errors — they must not query the database directly either. Kept at
-    // `warn` (not `error`) because these 15 files are not yet cleaned; the
-    // flip to `error` is a later task once they are.
+    // errors — they must not query the database directly either.
+    //
+    // `error`, repository-wide, with no ignore list beyond test files. This is
+    // the terminal criterion of the five-sub-project service-layer programme:
+    // every file under server/api, server/utils/mcp and server/workers has been
+    // moved onto services and repositories, so the rule no longer needs a
+    // per-file allowlist. It had one until 2026-07-28; the flip removed it.
+    //
+    // Note this block's `paths` and `patterns` are deliberately broader than a
+    // naive db ban. `paths` matches EXACT specifier strings, so `#server/db`,
+    // `~~/server/db` and a relative `../../db` are three separate holes into
+    // the same module — banning a module by name only works if you enumerate
+    // every name it can be reached by. That is what the `patterns` entry is
+    // for, and why this rule reported 31 violations when 83 existed until the
+    // aliases were covered.
     files: [
       "server/api/**/*.ts",
       "server/utils/mcp/**/*.ts",
@@ -26,7 +38,7 @@ export default withNuxt(
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
       "no-restricted-imports": [
-        "warn",
+        "error",
         {
           paths: [
             {
@@ -80,153 +92,6 @@ export default withNuxt(
               ],
               message:
                 "Adapters must not query the database directly. Call a service in #server/services instead.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    // Scoped flip from `warn` to `error` for the adapter files sub-projects
-    // 1-3 of the service-layer programme actually cleaned (verified via
-    // `npx eslint server/api server/utils/mcp` reporting zero
-    // no-restricted-imports warnings for every path below, 2026-07-27) — see
-    // docs/superpowers/notes/2026-07-26-layering-violations.md. This list
-    // must only ever grow as more directories are cleaned; do not widen it
-    // to `server/api/**` or `server/utils/mcp/**` while the 41 files listed
-    // in that doc still warn.
-    // Square brackets MUST be escaped. ESLint matches `files` with globs, so an
-    // unescaped `[cuid]` is a character class — it matches a single character
-    // from {c,u,i,d}, never the literal directory named `[cuid]`. Written
-    // plainly, 14 of these 15 entries silently matched nothing and only
-    // `index.get.ts` was ever enforced. Verified by probe: an unescaped
-    // bracketed path reported a warning (the repo-wide rule) instead of the
-    // error below.
-    files: [
-      "server/api/projects/index.get.ts",
-      "server/api/projects/\\[cuid\\]/overview.get.ts",
-      "server/api/projects/\\[cuid\\]/queries.get.ts",
-      "server/api/projects/\\[cuid\\]/queries/\\[query\\].get.ts",
-      "server/api/projects/\\[cuid\\]/pages.get.ts",
-      "server/api/projects/\\[cuid\\]/pages/\\[slug\\].get.ts",
-      "server/api/projects/\\[cuid\\]/performance/daily-details.get.ts",
-      "server/api/projects/\\[cuid\\]/annotations.get.ts",
-      "server/api/projects/\\[cuid\\]/annotations.post.ts",
-      "server/api/projects/\\[cuid\\]/annotations/\\[annotationCuid\\].put.ts",
-      "server/api/projects/\\[cuid\\]/annotations/timeline.get.ts",
-      "server/api/projects/\\[cuid\\]/queries/\\[query\\]/target-page.patch.ts",
-      "server/api/projects/\\[cuid\\]/queries/\\[query\\]/target-page.delete.ts",
-      "server/utils/mcp/tools/performance.ts",
-      "server/utils/mcp/tools/handlers.ts",
-      // Sub-project 4 (SERP), Task 7 — verified zero no-restricted-imports
-      // warnings for every path below via `npx eslint server/api
-      // server/utils/mcp`. server/api/admin/dataforseo/tracked-keywords/[id].patch.ts
-      // is deliberately NOT listed: it stays on a direct db import by design
-      // (see its characterization itest and
-      // docs/superpowers/notes/2026-07-26-layering-violations.md).
-      "server/api/projects/\\[cuid\\]/competitors/\\[id\\].delete.ts",
-      "server/api/projects/\\[cuid\\]/competitors/index.get.ts",
-      "server/api/projects/\\[cuid\\]/competitors/index.post.ts",
-      "server/api/projects/\\[cuid\\]/competitors/suggestions.get.ts",
-      "server/api/projects/\\[cuid\\]/competitors/suggestions/\\[domain\\]/decline.post.ts",
-      "server/api/projects/\\[cuid\\]/groups/\\[groupId\\].delete.ts",
-      "server/api/projects/\\[cuid\\]/groups/\\[groupId\\].get.ts",
-      "server/api/projects/\\[cuid\\]/groups/\\[groupId\\].put.ts",
-      "server/api/projects/\\[cuid\\]/groups/index.post.ts",
-      "server/api/projects/\\[cuid\\]/page-groups/\\[groupId\\].delete.ts",
-      "server/api/projects/\\[cuid\\]/page-groups/\\[groupId\\].put.ts",
-      "server/api/projects/\\[cuid\\]/page-groups/index.post.ts",
-      "server/api/projects/\\[cuid\\]/rankings.get.ts",
-      "server/api/projects/\\[cuid\\]/serp-trend.get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/\\[groupId\\].delete.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/\\[groupId\\].get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/\\[groupId\\].patch.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/index.get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keyword-groups/index.post.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\].get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\].patch.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\]/history.get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/\\[id\\]/snapshot.get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/bulk-frequency.post.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/index.get.ts",
-      "server/api/projects/\\[cuid\\]/tracked-keywords/index.post.ts",
-      // Sub-project 5, Task (workers rewire) — verified zero
-      // no-restricted-imports warnings for every path below via `npx eslint`
-      // on each file individually.
-      "server/api/dataforseo/languages.get.ts",
-      "server/api/dataforseo/locations/\\[code\\].get.ts",
-      "server/api/dataforseo/locations/countries.get.ts",
-      "server/api/dataforseo/locations/search.get.ts",
-      "server/api/admin/users/\\[id\\].get.ts",
-      "server/api/admin/users/\\[id\\].patch.ts",
-      "server/api/admin/users/\\[id\\].delete.ts",
-      "server/api/admin/worker-task-events.get.ts",
-      "server/api/admin/dataforseo/keywords/\\[id\\]/tasks.get.ts",
-      // Sub-project 5, Task (workers rewire, second batch) — verified zero
-      // no-restricted-imports warnings for every path below via `npx eslint`
-      // on each file individually.
-      "server/api/projects/\\[cuid\\]/cwv.get.ts",
-      "server/api/projects/\\[cuid\\]/pages/options.get.ts",
-      "server/api/projects/\\[cuid\\]/serp-defaults.get.ts",
-      "server/api/projects/\\[cuid\\]/serp-defaults.patch.ts",
-      "server/api/projects/\\[cuid\\]/sitemaps.get.ts",
-      "server/api/projects/count.get.ts",
-      "server/api/projects/index.post.ts",
-      "server/api/resend-verification.post.ts",
-      // Sub-project 5, Task (workers rewire — GSC OAuth adapters + MCP
-      // oauth-store/audit/task-events) — verified zero
-      // no-restricted-imports warnings for every path below via `npx eslint`
-      // on each file individually.
-      "server/api/gsc/oauth-start.get.ts",
-      "server/api/gsc/oauth-callback.get.ts",
-      "server/api/gsc/connections/\\[id\\]/sites.get.ts",
-      "server/api/projects/\\[cuid\\]/gsc-connect.post.ts",
-      "server/utils/mcp/oauth-store.ts",
-      "server/utils/mcp/audit.ts",
-      "server/utils/mcp/admin/audit.ts",
-      "server/utils/mcp/admin/tools/task-events.ts",
-      // Sub-project 5, Task (workers rewire — final six adapters). This
-      // closes the one exception this programme carried for months: the
-      // admin tracked-keywords patch endpoint (see its unmodified
-      // characterization itest at
-      // server/api/admin/dataforseo/tracked-keywords/__tests__/id.patch.characterization.itest.ts)
-      // now routes through updateTrackedKeywordActive
-      // (server/services/serp/keyword-units.ts) instead of a direct db
-      // import — verified zero no-restricted-imports warnings for every
-      // path below via `npx eslint` on each file individually.
-      "server/api/admin/dataforseo/tracked-keywords.get.ts",
-      "server/api/admin/dataforseo/tracked-keywords/\\[id\\].patch.ts",
-      "server/api/admin/page-status-checks.post.ts",
-      "server/api/account/mcp/consents/\\[id\\].delete.ts",
-      "server/api/dev/auto-login.post.ts",
-      "server/api/projects/\\[cuid\\]/events.get.ts",
-    ],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "#server/db",
-              message:
-                "Adapters must not query the database directly. Call a service in #server/services instead.",
-            },
-            {
-              name: "#server/db/schema.postgres",
-              message:
-                "Adapters must not import table objects. Call a service in #server/services instead.",
-            },
-            {
-              name: "#server/repositories",
-              message:
-                "Adapters must not query repositories directly. Call a service in #server/services instead.",
-            },
-          ],
-          patterns: [
-            {
-              group: ["\\#server/repositories/*"],
-              message:
-                "Adapters must not query repositories directly. Call a service in #server/services instead.",
             },
           ],
         },
