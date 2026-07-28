@@ -1,5 +1,6 @@
 import { db } from "#server/db";
 import {
+  cwvRuns,
   gscConnections,
   gscDaily,
   gscDailyCountry,
@@ -462,6 +463,44 @@ export async function makePageStateEvent(input: {
     robotsBlocked: input.robotsBlocked ?? null,
     errorMessage: input.errorMessage ?? null,
   });
+}
+
+/** Core Web Vitals run: notNull FK to both `pages` and `projects`. */
+export async function makeCwvRun(input: {
+  pageId: number;
+  projectId: number;
+  capturedAt?: Date;
+  device?: string;
+  lcp?: number | null;
+  fid?: number | null;
+  inp?: number | null;
+  cls?: number | null;
+  fcp?: number | null;
+  performanceScore?: number | null;
+  accessibilityScore?: number | null;
+  bestPracticesScore?: number | null;
+  seoScore?: number | null;
+}) {
+  const [row] = await db
+    .insert(cwvRuns)
+    .values({
+      pageId: input.pageId,
+      projectId: input.projectId,
+      capturedAt: input.capturedAt ?? FIXED_NOW,
+      device: input.device ?? "mobile",
+      lcp: input.lcp ?? null,
+      fid: input.fid ?? null,
+      inp: input.inp ?? null,
+      cls: input.cls ?? null,
+      fcp: input.fcp ?? null,
+      performanceScore: input.performanceScore ?? null,
+      accessibilityScore: input.accessibilityScore ?? null,
+      bestPracticesScore: input.bestPracticesScore ?? null,
+      seoScore: input.seoScore ?? null,
+    })
+    .returning();
+
+  return row!;
 }
 
 export async function makeAnnotation(input: {
