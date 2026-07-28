@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { gscDaily, syncEvents } from "#server/db/schema.postgres";
+import { UnrecoverableError } from "bullmq";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { makeDaily, makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 
@@ -378,14 +379,20 @@ describeIntegration("processGscFreshnessProbe", () => {
       expect(notifyGscAuthExpiredMock).not.toHaveBeenCalled();
     });
 
-    it("(pinned as-is, BUG) on an AUTH_ERROR GscClientError (reauthorization required): notifies once, but STILL rethrows the ORIGINAL GscClientError — never UnrecoverableError. Unlike gsc-incremental's equivalent branch, this processor has NO auth-error-to-dead-letter classification, so BullMQ retries a job that will fail identically every time until the connection is manually reconnected.", async () => {
+    it("RE-RECORDED: on an AUTH_ERROR GscClientError, notifies once and throws UnrecoverableError so BullMQ dead-letters it — matching gsc-incremental's equivalent branch", async () => {
       const authError = new GscClientError(
         "Google authorization expired or was revoked. Reconnect Google Search Console.",
         "AUTH_ERROR",
       );
       gscQueryMock.mockRejectedValueOnce(authError);
 
-      await expect(processGscFreshnessProbe(makeJob())).rejects.toBe(authError);
+      // RE-RECORDED 2026-07-28: this used to rethrow the original error, so
+      // BullMQ retried a three-hourly job that could not succeed until someone
+      // reconnected the account by hand. The message is preserved.
+      await expect(processGscFreshnessProbe(makeJob())).rejects.toMatchObject({
+        constructor: UnrecoverableError,
+        message: authError.message,
+      });
 
       expect(notifyGscAuthExpiredMock).toHaveBeenCalledWith({
         projectId,
@@ -437,7 +444,7 @@ describeIntegration("processGscFreshnessProbe", () => {
       expect(gscQueryMock).not.toHaveBeenCalled();
     });
 
-    it("never throws UnrecoverableError for any error path — confirmed by constructor name, since no such import exists anywhere in this processor", async () => {
+    it("RE-RECORDED: an AUTH_ERROR now throws UnrecoverableError; every other path still throws a plain error and retries", async () => {
       gscQueryMock.mockRejectedValueOnce(
         new GscClientError(
           "Google authorization expired or was revoked. Reconnect Google Search Console.",
@@ -449,7 +456,7 @@ describeIntegration("processGscFreshnessProbe", () => {
         await processGscFreshnessProbe(makeJob());
         expect.unreachable();
       } catch (err) {
-        expect((err as Error).constructor.name).not.toBe("UnrecoverableError");
+        expect((err as Error).constructor.name).toBe("UnrecoverableError");
       }
     });
   });

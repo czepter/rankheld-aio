@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -35,12 +35,35 @@ export async function latestProjectSnapshot(
   return db
     .select()
     .from(projectSnapshots)
-    .where(eq(projectSnapshots.projectId, projectId))
+    .where(
+      and(
+        eq(projectSnapshots.projectId, projectId),
+        // Lower bound so the planner can exclude chunks. Without it this read
+        // every 30-day partition the project has ever had, just to return one
+        // row — the shape behind this database's 53200 out-of-memory failures.
+        //
+        // 90 days matches the bound already used elsewhere in this codebase
+        // for the same reason. A snapshot older than that is not useful to
+        // warm a dashboard cache with, so bounding it costs nothing in
+        // practice: a project with no snapshot in 90 days now caches no
+        // snapshot rather than a stale one, and the next t2-derive run writes
+        // a fresh one.
+        gte(projectSnapshots.validForDate, snapshotLowerBound()),
+      ),
+    )
     .orderBy(
       desc(projectSnapshots.validForDate),
       desc(projectSnapshots.calculatedAt),
     )
     .limit(1);
+}
+
+const LATEST_SNAPSHOT_LOOKBACK_DAYS = 90;
+
+function snapshotLowerBound(): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - LATEST_SNAPSHOT_LOOKBACK_DAYS);
+  return date.toISOString().slice(0, 10);
 }
 
 /**

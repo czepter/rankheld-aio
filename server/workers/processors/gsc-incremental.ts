@@ -69,10 +69,17 @@ export async function processGscIncremental(job: GscIncrementalJob) {
   console.log(`[gscIncremental] Processing property ${projectGscPropertyId}`);
 
   const lockKey = `gsc-incremental-lock:${projectGscPropertyId}`;
+  // Whether THIS invocation is the one holding the lock. The finally block
+  // below releases the lock unconditionally, so without this flag the job that
+  // *failed* to acquire deleted the lock the running job still held — leaving
+  // the next arrival free to acquire and run concurrently. The dedup did not
+  // dedup.
+  let holdsLock = false;
 
   try {
     // Try to acquire lock with 15 minute expiration
     const lockAcquired = await redis.set(lockKey, job.id, "NX", "EX", 900);
+    holdsLock = Boolean(lockAcquired);
     if (!lockAcquired) {
       console.log(
         `[gscIncremental] Another sync in progress for property ${projectGscPropertyId}`,
@@ -530,7 +537,10 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     // Retry with exponential backoff
     throw error;
   } finally {
-    // Release lock
-    await redis.del(lockKey);
+    // Release the lock only if this invocation actually took it. Releasing
+    // unconditionally meant the skip path deleted another job's live lock.
+    if (holdsLock) {
+      await redis.del(lockKey);
+    }
   }
 }
