@@ -7,7 +7,7 @@ function read(rel: string) {
 }
 
 const source = read("../[cuid]/tracked-keywords/[id].patch.ts");
-const utilSource = read("../../../utils/serp-keywords.ts");
+const utilSource = read("../../../services/serp/writes.ts");
 const projectRepoSource = read("../../../repositories/project.repo.ts");
 
 describe("tracked-keyword PATCH endpoint", () => {

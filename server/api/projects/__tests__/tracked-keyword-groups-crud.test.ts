@@ -59,7 +59,7 @@ describe("tracked-keyword-groups endpoints", () => {
     // The DELETE statement moved into the repository (Task 5 of the
     // sub-project 4 plan) — pin the guarantee there.
     const repoSrc = read("../../../repositories/tracked-keyword-group.repo.ts");
-    expect(repoSrc).toContain("db.delete(");
+    expect(repoSrc).toContain("db.delete(trackedKeywordGroups)");
   });
 
   it("tracked-keywords PATCH endpoint accepts groupId", () => {
