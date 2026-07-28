@@ -1,0 +1,52 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tracked keywords from a newline-separated blob and returns the created/skipped counts plus dtos 1`] = `
+{
+  "created": 2,
+  "keywords": [
+    {
+      "active": true,
+      "change": null,
+      "device": "desktop",
+      "features": [],
+      "fetchFrequency": "medium",
+      "groupId": null,
+      "groupIsManual": false,
+      "groupName": null,
+      "id": "<generated-cuid>",
+      "keyword": "alpha keyword",
+      "languageCode": "de",
+      "lastMeasuredAt": null,
+      "locationCode": 2276,
+      "pending": true,
+      "position": null,
+      "rankingUrl": null,
+      "searchVolume": null,
+      "source": "manual",
+      "targetPageUrl": null,
+    },
+    {
+      "active": true,
+      "change": null,
+      "device": "desktop",
+      "features": [],
+      "fetchFrequency": "medium",
+      "groupId": null,
+      "groupIsManual": false,
+      "groupName": null,
+      "id": "<generated-cuid>",
+      "keyword": "beta keyword",
+      "languageCode": "de",
+      "lastMeasuredAt": null,
+      "locationCode": 2276,
+      "pending": true,
+      "position": null,
+      "rankingUrl": null,
+      "searchVolume": null,
+      "source": "manual",
+      "targetPageUrl": null,
+    },
+  ],
+  "skipped": 0,
+}
+`;

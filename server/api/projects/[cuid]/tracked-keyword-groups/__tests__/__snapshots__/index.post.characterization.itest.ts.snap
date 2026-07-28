@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects/[cuid]/tracked-keyword-groups characterization > creates a group with its rules and returns {id, name} 1`] = `
+{
+  "id": "<generated-cuid>",
+  "name": "Brand",
+}
+`;

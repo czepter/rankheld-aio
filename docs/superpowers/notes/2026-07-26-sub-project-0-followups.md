@@ -157,3 +157,46 @@ wrong: for **tool calls** the leak path is `wrapTool`'s catch in
 ever sees resource-path errors. A fix confined to `index.post.ts`, as those
 notes prescribed, would have left every tool leaking while appearing handled.
 Both boundaries now translate through the shared helper.
+
+## Product findings from sub-project 4 (SERP, frozen, unfixed)
+
+All three are captured in characterization snapshots/itests recorded across
+sub-project 4's tasks. Each is real, each is deliberately left as-is, and
+fixing any of them means a sanctioned re-record rather than a silent
+behavior change — `git diff --stat -- '*.snap'` is empty for this branch's
+entire history, including Task 7.
+
+**The 409-on-duplicate catch is dead code on `tracked-keyword-groups`,
+`competitors`, `groups` and `page-groups` creation.** Each of these
+`index.post.ts` adapters catches an insert error and inspects `error.code`
+to translate a unique-constraint violation into a 409. But the error Drizzle
+actually throws is a `DrizzleQueryError` wrapping the underlying Postgres
+error — the Postgres error code lives on `error.cause.code`, not
+`error.code` — so `error.code` is always `undefined` and the catch's `if`
+never matches. A duplicate name therefore surfaces to the caller as an
+uncaught 500 (or whatever the outer error boundary does with it), never the
+clean 409 the code appears to promise. Found while characterizing the
+competitors/groups endpoints in Tasks 1-2; confirmed still present and unfixed
+by `tracked-keyword-group.repo.ts`'s and `tracked-competitor.repo.ts`'s
+docstrings ("Throws the raw `DrizzleQueryError` on a duplicate... see the
+frozen 409-dead-code finding from Task 2").
+
+**`page-groups/[groupId].get` returns `200` with `group: null` for an
+unknown id, while `groups/[groupId].get` throws `404` for the same shape of
+request.** Two endpoints that do the same thing (look up one group by cuid,
+scoped to the project) disagree on how to signal "not found" — a page-groups
+client has to check a body field, a groups client has to catch a thrown
+error. Neither is being unified here; each keeps its own frozen contract.
+
+**Group and page-group writes are non-transactional loose sequences.**
+Creating or updating a group's rules is a delete-then-insert (or
+insert-group-then-insert-rules) pair of separate statements, not wrapped in
+`db.transaction()` — matching the same shape `server/services/serp/writes.ts`
+and `keyword-units.ts` already document for tracked-keyword writes. A
+mid-sequence failure (e.g. the process dying between the rules delete and
+the rules insert during a group update) can leave a group with no rules at
+all rather than either its old or new rule set. Not fixed here, in keeping
+with sub-project 4's mandate to relocate behavior unchanged, not repair it.
+
+None of these are in scope for the SERP service-layer move this sub-project
+shipped. No owner is currently assigned to fix them.

@@ -1,0 +1,20 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/pages/options characterization > matches the committed response contract 1`] = `
+{
+  "pages": [
+    {
+      "id": "test-page-0004",
+      "url": "https://options.example.com/alpha",
+    },
+    {
+      "id": "test-page-0005",
+      "url": "https://options.example.com/mid",
+    },
+    {
+      "id": "test-page-0003",
+      "url": "https://options.example.com/zeta",
+    },
+  ],
+}
+`;

@@ -1,0 +1,63 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/serp-trend characterization > matches the committed response contract for a non-default days window 1`] = `
+{
+  "trend": [
+    {
+      "avgPosition": 5,
+      "date": "2026-07-08",
+      "pagesTop10": 1,
+      "pagesTop3": 0,
+      "rankingCount": 1,
+      "top1": 0,
+      "top10": 1,
+      "top3": 0,
+      "trackedCount": 1,
+      "visibilityScore": 22,
+    },
+  ],
+}
+`;
+
+exports[`GET /api/projects/:cuid/serp-trend characterization > matches the committed response contract for the default 90-day window 1`] = `
+{
+  "trend": [
+    {
+      "avgPosition": 2,
+      "date": "2026-04-16",
+      "pagesTop10": 1,
+      "pagesTop3": 1,
+      "rankingCount": 1,
+      "top1": 0,
+      "top10": 1,
+      "top3": 1,
+      "trackedCount": 1,
+      "visibilityScore": 60,
+    },
+    {
+      "avgPosition": 4.5,
+      "date": "2026-07-10",
+      "pagesTop10": 2,
+      "pagesTop3": 1,
+      "rankingCount": 2,
+      "top1": 1,
+      "top10": 2,
+      "top3": 1,
+      "trackedCount": 2,
+      "visibilityScore": 54.5,
+    },
+    {
+      "avgPosition": null,
+      "date": "2026-07-12",
+      "pagesTop10": 0,
+      "pagesTop3": 0,
+      "rankingCount": 0,
+      "top1": 0,
+      "top10": 0,
+      "top3": 0,
+      "trackedCount": 1,
+      "visibilityScore": 0,
+    },
+  ],
+}
+`;

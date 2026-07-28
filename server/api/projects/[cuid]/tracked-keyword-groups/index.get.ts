@@ -1,21 +1,34 @@
-import { eq } from "drizzle-orm";
+import { defineEventHandler, getRouterParam } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
-import { projectDomain } from "#server/utils/serp-keywords";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { listTrackedKeywordGroupDtos } from "#server/utils/tracked-keyword-groups";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { listTrackedKeywordGroupDtos } from "#server/services/serp/groups";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
-  const [row] = await db
-    .select({ rootUrl: projects.rootUrl })
-    .from(projects)
-    .where(eq(projects.id, project.id))
-    .limit(1);
-  const groups = await listTrackedKeywordGroupDtos(
-    project.id,
-    projectDomain(row?.rootUrl ?? ""),
-  );
-  return { groups };
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const cuid = getRouterParam(event, "cuid");
+  if (!cuid) throw createError({ statusCode: 404 });
+
+  try {
+    const project = await requireOwnedProject(session.user.id, cuid);
+
+    const groups = await listTrackedKeywordGroupDtos(
+      project.id,
+      projectDomain(project.rootUrl ?? ""),
+    );
+    return { groups };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });

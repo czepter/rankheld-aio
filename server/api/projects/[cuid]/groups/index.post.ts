@@ -1,26 +1,40 @@
-import { z } from "zod";
-
-import { db } from "#server/db";
-import { keywordGroupRules, keywordGroups } from "#server/db/schema.postgres";
-import {
-  buildKeywordGroupDetail,
-  fetchKeywordGroupQueryMetrics,
-  loadKeywordGroupByCuid,
-  loadKeywordQueryCandidates,
-  loadProjectPropertyIds,
-  matchGroupQueries,
-  resolveOwnedProject,
-} from "#server/utils/keyword-groups";
+import { createKeywordGroup } from "#server/services/groups/keyword-group-writes";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { auth } from "#server/utils/auth";
+import { keywordGroupBodySchema } from "#server/utils/keyword-group-rule-input";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import { normalizeKeywordGroupRules, keywordGroupBodySchema  } from "#server/utils/keyword-group-rule-input";
 import type { KeywordGroupMutationResponse } from "~~/shared/types/keyword-groups";
 
-const groupDb = db as any;
+function throwAsHttpError(error: unknown): never {
+  if (error instanceof ServiceError) {
+    throw createError(
+      error.statusCode < 500
+        ? { statusCode: error.statusCode, statusMessage: error.message }
+        : { statusCode: error.statusCode },
+    );
+  }
+  throw error;
+}
 
 export default defineEventHandler(
   async (event): Promise<KeywordGroupMutationResponse> => {
-    const { project } = await resolveOwnedProject(event);
+    const session = await auth.api.getSession({ headers: event.headers });
+    if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+    const projectCuid = getRouterParam(event, "cuid");
+    if (!projectCuid) throw createError({ statusCode: 404 });
+
     const filters = getProjectPerformanceRequestFilters(event);
+
+    // Resolve/authorize the project BEFORE validating the body: a request
+    // with both an invalid body and a nonexistent/foreign project cuid must
+    // still 404, matching the pre-service-extraction ordering.
+    try {
+      await requireOwnedProject(session.user.id, projectCuid);
+    } catch (error) {
+      throwAsHttpError(error);
+    }
 
     const body = await readValidatedBody(event, keywordGroupBodySchema.safeParse);
     if (!body.success) {
@@ -31,74 +45,17 @@ export default defineEventHandler(
       });
     }
 
-    const rules = normalizeKeywordGroupRules(body.data.rules);
-    if (rules.length === 0) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: "At least one valid rule is required",
-      });
-    }
-
-    let inserted: { id: number; cuid: string; name: string } | undefined;
     try {
-      const rows = await groupDb
-        .insert(keywordGroups)
-        .values({
-          projectId: project.id,
-          name: body.data.name,
-          updatedAt: new Date(),
-        })
-        .returning({
-          id: keywordGroups.id,
-          cuid: keywordGroups.cuid,
-          name: keywordGroups.name,
-        });
-      inserted = rows[0];
+      const group = await createKeywordGroup(
+        session.user.id,
+        projectCuid,
+        { name: body.data.name, rules: body.data.rules },
+        filters,
+      );
+
+      return { group };
     } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw createError({
-          statusCode: 409,
-          statusMessage: "Gruppenname bereits vergeben",
-        });
-      }
-      throw error;
+      throwAsHttpError(error);
     }
-    if (!inserted) throw createError({ statusCode: 500 });
-
-    await groupDb
-      .insert(keywordGroupRules)
-      .values(
-        rules.map((rule) => ({
-          groupId: inserted!.id,
-          mode: rule.mode,
-          term: rule.term,
-          normalizedTerm: rule.normalizedTerm,
-          updatedAt: new Date(),
-        })),
-      )
-      .onConflictDoNothing();
-
-    const group = await loadKeywordGroupByCuid(project.id, inserted.cuid);
-    if (!group) throw createError({ statusCode: 500 });
-
-    const [candidates, propertyIds] = await Promise.all([
-      loadKeywordQueryCandidates(project.id),
-      loadProjectPropertyIds(project.id),
-    ]);
-    const { matched, capped } = matchGroupQueries(group, candidates);
-    const metricsByQuery = await fetchKeywordGroupQueryMetrics({
-      propertyIds,
-      filters,
-      queries: matched.map((candidate) => candidate.query),
-    });
-
-    return {
-      group: buildKeywordGroupDetail({ group, matched, capped, metricsByQuery }),
-    };
   },
 );
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === "23505" || /unique/i.test(String((error as Error)?.message));
-}

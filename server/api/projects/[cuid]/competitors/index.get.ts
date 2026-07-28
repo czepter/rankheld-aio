@@ -1,29 +1,28 @@
-import { eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { trackedCompetitors } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import {
-  latestSerpItemsByKeyword,
-  resolveCompetitorRanking,
-  summarizeCompetitor,
-} from "#server/utils/tracked-competitors";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { listCompetitorsWithSummary } from "#server/services/serp/competitors";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-  const rows = await db
-    .select({ cuid: trackedCompetitors.cuid, domain: trackedCompetitors.domain, label: trackedCompetitors.label })
-    .from(trackedCompetitors)
-    .where(eq(trackedCompetitors.projectId, project.id));
+  const { cuid } = getRouterParams(event);
 
-  const byKeyword = await latestSerpItemsByKeyword(project.id);
-
-  const competitors = rows.map((row) => {
-    const rankings = resolveCompetitorRanking(byKeyword, row.domain);
-    const summary = summarizeCompetitor(rankings);
-    return { id: row.cuid, domain: row.domain, label: row.label, ...summary };
-  });
-
-  return { competitors };
+  try {
+    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const competitors = await listCompetitorsWithSummary(project.id);
+    return { competitors };
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      throw createError(
+        error.statusCode < 500
+          ? { statusCode: error.statusCode, statusMessage: error.message }
+          : { statusCode: error.statusCode },
+      );
+    }
+    throw error;
+  }
 });

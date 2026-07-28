@@ -1,40 +1,32 @@
-import { eq } from "drizzle-orm";
-
-import { db } from "#server/db";
-import { trackedKeywords } from "#server/db/schema.postgres";
-import { listTrackedKeywordDtos } from "./serp-keywords";
-// The actual group loading/resolution logic lives in tracked-keyword-group-resolve.ts
-// so serp-keywords.ts can depend on it too without creating an import cycle
-// (this file already imports listTrackedKeywordDtos from serp-keywords.ts). Import
-// (don't re-export) here — re-exporting caused duplicate-auto-import warnings
-// since Nuxt auto-imports named exports of both server/utils files globally.
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import { listTrackedKeywordDtos } from "./list";
 import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
-} from "./tracked-keyword-group-resolve";
+} from "./group-resolve";
+
+/**
+ * Relocated from server/utils/tracked-keyword-groups.ts's
+ * `listTrackedKeywordGroupDtos` (Task 5 of the sub-project 4 plan), database
+ * calls routed through repositories. See ./group-resolve.ts's docstring for
+ * why the resolve logic lives in its own file rather than here.
+ */
+
+export type TrackedKeywordGroupDto = {
+  id: string;
+  name: string;
+  keywordCount: number;
+  avgPosition: number | null;
+  change: number | null;
+};
 
 export async function listTrackedKeywordGroupDtos(
   projectId: number,
   domain: string,
-): Promise<
-  {
-    id: string;
-    name: string;
-    keywordCount: number;
-    avgPosition: number | null;
-    change: number | null;
-  }[]
-> {
+): Promise<TrackedKeywordGroupDto[]> {
   const [groups, trackedRows] = await Promise.all([
     loadTrackedKeywordGroupsWithRules(projectId),
-    db
-      .select({
-        cuid: trackedKeywords.cuid,
-        normalizedKeyword: trackedKeywords.normalizedKeyword,
-        groupId: trackedKeywords.groupId,
-      })
-      .from(trackedKeywords)
-      .where(eq(trackedKeywords.projectId, projectId)),
+    trackedKeywordRepo.listByProject(projectId),
   ]);
 
   if (groups.length === 0) return [];

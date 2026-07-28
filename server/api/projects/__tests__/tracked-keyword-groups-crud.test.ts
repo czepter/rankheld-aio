@@ -9,30 +9,57 @@ function read(rel: string) {
 describe("tracked-keyword-groups endpoints", () => {
   it("GET / lists groups scoped to the owned project", () => {
     const src = read("../[cuid]/tracked-keyword-groups/index.get.ts");
-    expect(src).toContain("resolveOwnedProject");
+    // Sub-project 4 renamed the ownership-scoping helper from
+    // resolveOwnedProject to requireOwnedProject; the guarantee pinned here
+    // (this endpoint is scoped to a project the caller owns) is unchanged —
+    // matches what the sibling already-passing adapters assert.
+    expect(src).toContain("requireOwnedProject");
     expect(src).toContain("listTrackedKeywordGroupDtos");
+    // The SQL moved into the service/repo layers; guard against a regression
+    // back to raw DB access in the adapter itself.
+    expect(src).not.toContain("#server/db");
   });
 
   it("POST / validates the body with keywordGroupBodySchema", () => {
     const src = read("../[cuid]/tracked-keyword-groups/index.post.ts");
     expect(src).toContain("keywordGroupBodySchema");
+    expect(src).not.toContain("#server/db");
+  });
+
+  it("createTrackedKeywordGroup normalizes rules via normalizeKeywordGroupRules", () => {
+    // normalizeKeywordGroupRules moved off the POST adapter and into the
+    // service that now owns group writes (server/services/serp/group-writes.ts,
+    // Task 5 of the sub-project 4 plan) — pin the guarantee there instead.
+    const src = read("../../../services/serp/group-writes.ts");
     expect(src).toContain("normalizeKeywordGroupRules");
   });
 
   it("GET /[groupId] returns group detail with matched keywords, filtering by the DTO's resolved groupId", () => {
     const src = read("../[cuid]/tracked-keyword-groups/[groupId].get.ts");
-    expect(src).toContain("listTrackedKeywordDtos");
-    expect(src).toContain("d.groupId === group.cuid");
+    expect(src).not.toContain("#server/db");
+
+    // The keyword-listing + group-membership filter moved into
+    // getTrackedKeywordGroupDetail (server/services/serp/group-detail.ts,
+    // Task 5 of the sub-project 4 plan) — pin the guarantee there.
+    const serviceSrc = read("../../../services/serp/group-detail.ts");
+    expect(serviceSrc).toContain("listTrackedKeywordDtos");
+    expect(serviceSrc).toContain("d.groupId === group.cuid");
   });
 
   it("PATCH /[groupId] replaces name/rules", () => {
     const src = read("../[cuid]/tracked-keyword-groups/[groupId].patch.ts");
     expect(src).toContain("keywordGroupBodySchema");
+    expect(src).not.toContain("#server/db");
   });
 
   it("DELETE /[groupId] removes the group", () => {
     const src = read("../[cuid]/tracked-keyword-groups/[groupId].delete.ts");
-    expect(src).toContain("delete(");
+    expect(src).not.toContain("#server/db");
+
+    // The DELETE statement moved into the repository (Task 5 of the
+    // sub-project 4 plan) — pin the guarantee there.
+    const repoSrc = read("../../../repositories/tracked-keyword-group.repo.ts");
+    expect(repoSrc).toContain("db.delete(trackedKeywordGroups)");
   });
 
   it("tracked-keywords PATCH endpoint accepts groupId", () => {
@@ -42,8 +69,16 @@ describe("tracked-keyword-groups endpoints", () => {
 
   it("POST bulk-frequency scopes to the owned project and recomputes affected units", () => {
     const src = read("../[cuid]/tracked-keywords/bulk-frequency.post.ts");
-    expect(src).toContain("resolveOwnedProject");
+    // See the rename note above: requireOwnedProject is the current name for
+    // the ownership-scoping guarantee.
+    expect(src).toContain("requireOwnedProject");
     expect(src).toContain("isSerpFetchFrequency");
-    expect(src).toContain("recomputeSerpKeywordFrequency");
+    expect(src).not.toContain("#server/db");
+
+    // The bulk update + per-unit frequency recompute moved into
+    // bulkUpdateTrackedKeywordFetchFrequency (server/services/serp/writes.ts,
+    // Task 6 of the sub-project 4 plan) — pin the guarantee there.
+    const serviceSrc = read("../../../services/serp/writes.ts");
+    expect(serviceSrc).toContain("recomputeSerpKeywordFrequency");
   });
 });

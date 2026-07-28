@@ -5,6 +5,35 @@ import { db } from "#server/db";
 import { resolveTestDatabaseUrlIdempotent } from "./env";
 import { resetFactorySequence } from "./factories";
 
+declare global {
+  // eslint-disable-next-line no-var
+  var __dbClient: typeof db.$client | undefined;
+}
+
+/**
+ * Stash the raw postgres-js client on globalThis so
+ * server/test/setup-integration.ts can close it in a per-test-file afterAll.
+ *
+ * This lives here, in the test harness, rather than in server/db/index.ts:
+ * production code should not carry a global that exists purely for the test
+ * teardown to find. harness.ts is a safe place to do it from because every
+ * integration test file imports it *statically* (verified: all 78
+ * server/**\/*.itest.ts files have a top-level `from ".../harness"` import),
+ * which puts this assignment in the exact same per-file module graph — and
+ * therefore the exact same isolated globalThis — as both the test file and
+ * setup-integration.ts's setupFile execution. That's what makes reading it
+ * back off globalThis reliable, unlike a dynamic `await import("#server/db")`
+ * from the setup file: a dynamic import is not guaranteed to resolve to the
+ * current file's isolated module instance, and doing that closed a pool
+ * still in use by a different test file (every file after the first started
+ * failing on "select current_database()" immediately). Reading the
+ * reference straight off globalThis sidesteps module-resolution/caching
+ * semantics entirely: it is always exactly the client this module's own
+ * top-level code just imported into the current file's isolated global
+ * scope.
+ */
+globalThis.__dbClient = db.$client;
+
 /**
  * Root application tables reachable from every fixture the harness currently
  * creates (server/test/factories.ts touches user, projects, gsc_connections,
@@ -16,10 +45,21 @@ import { resetFactorySequence } from "./factories";
  * though those tables are not spelled out below. Verified against the actual
  * FK graph in the rankheld_aio_test database (55 tables total).
  *
+ * serp_keywords, serp_rankings, serp_task_log and keyword_search_volume are
+ * listed explicitly (rather than relying on cascade) because they are NOT
+ * project-scoped — serp_keywords is a shared technical unit keyed on
+ * (normalized_keyword, location, language, device), and keyword_search_volume
+ * matches it by those same columns with no FK at all. Nothing about
+ * truncating "projects" or "user" reaches them, so a fixture that inserts
+ * into either leaves rows behind across tests unless they're named here.
+ * tracked_keywords, tracked_keyword_groups, tracked_keyword_group_rules,
+ * tracked_competitors and tracked_competitor_declines are NOT listed
+ * separately — they all carry a project_id FK back to `projects`, so
+ * TRUNCATE ... CASCADE on "projects" already clears them.
+ *
  * Deliberately NOT covered because no current fixture touches them or
- * anything that cascades from them: serp_keywords, serp_rankings,
- * serp_task_log, dataforseo_locations, dataforseo_languages,
- * keyword_search_volume, verification. Add them here if a fixture starts
+ * anything that cascades from them: dataforseo_locations,
+ * dataforseo_languages, verification. Add them here if a fixture starts
  * inserting into that part of the graph.
  *
  * `drizzle_migrations` is deliberately absent: truncating it would force a
@@ -39,6 +79,10 @@ const TABLES = [
   "gsc_connections",
   "projects",
   "user",
+  "serp_task_log",
+  "serp_rankings",
+  "serp_keywords",
+  "keyword_search_volume",
 ] as const;
 
 /**
