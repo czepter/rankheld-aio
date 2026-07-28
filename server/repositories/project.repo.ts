@@ -18,20 +18,12 @@ export async function findByCuidAndUser(
 }
 
 /**
- * Unscoped lookup by cuid, no ownership check. Only for privileged/system
- * call paths (see server/services/context.ts) — user-facing code must go
- * through `findByCuidAndUser`.
+ * The unscoped-by-cuid lookup (no ownership check at all) that backs the
+ * system-context path lives in `project-unsafe.repo.ts`, not here — it needs
+ * to be its own module so an eslint `no-restricted-imports` rule can ban the
+ * whole module for every service except ownership.ts. See that file's doc
+ * comment for why.
  */
-export async function findByCuid(
-  projectCuid: string,
-): Promise<ProjectRow | null> {
-  const rows = await db
-    .select()
-    .from(projects)
-    .where(eq(projects.cuid, projectCuid))
-    .limit(1);
-  return rows[0] ?? null;
-}
 
 export async function listByUser(userId: string): Promise<ProjectRow[]> {
   return db.select().from(projects).where(eq(projects.userId, userId));
