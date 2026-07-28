@@ -256,6 +256,14 @@ describe("processT2Derive", () => {
     mocks.selectResults.length = 0;
     mocks.snapshotDateValues.length = 0;
     mocks.selectResults.push(
+      // Project lookup: sub-project 5 moved this off `db.query.projects.findFirst`
+      // onto `findProjectByIdAsSystem` (server/services/projects/ownership.ts),
+      // which resolves the project via a plain `db.select(...).limit(1)` so the
+      // eslint rule restricting `project-unsafe.repo` to that one call site stays
+      // enforceable. That is one more `db.select()` in the sequence than before
+      // this refactor; `db.query.projects.findFirst` above is no longer read by
+      // the processor but is left in place as harmless unused mock surface.
+      [{ id: 17 }],
       [
         {
           totalClicks: 10,

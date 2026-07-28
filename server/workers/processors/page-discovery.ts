@@ -1,12 +1,11 @@
-import { db } from "#server/db";
 import {
-  pages,
-  gscDailyPage,
-  gscDailyQueryPage,
-  gscDailyPageCountry,
-  projectGscProperties,
-} from "#server/db/schema.postgres";
-import { eq, and } from "drizzle-orm";
+  createPage,
+  extractUrlsFromGscDailyPage,
+  findPageByUrl,
+  linkDiscoveredPageToGscRows,
+  loadPropertyForDiscovery,
+  touchPageLastSeen,
+} from "#server/services/pages/discovery";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
@@ -230,30 +229,6 @@ async function fetchAllSitemapUrls(
   }
 }
 
-/**
- * Extract URLs from gsc_daily_page results (pages that have appeared in GSC)
- */
-async function extractUrlsFromGscDailyPage(
-  projectGscPropertyId: number,
-): Promise<string[]> {
-  try {
-    const gscPages = await db
-      .selectDistinct({ pageUrl: gscDailyPage.pageUrl })
-      .from(gscDailyPage)
-      .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId));
-
-    return gscPages
-      .map((row) => row.pageUrl)
-      .filter((url) => url && typeof url === "string");
-  } catch (error) {
-    console.error(
-      `[pageDiscovery] Error extracting URLs from GSC daily page:`,
-      error,
-    );
-    return [];
-  }
-}
-
 interface PageDiscoveryJob {
   data: {
     projectGscPropertyId: number;
@@ -271,10 +246,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
   try {
     // Load property and related project
-    const property = await db.query.projectGscProperties.findFirst({
-      where: eq(projectGscProperties.id, projectGscPropertyId),
-      with: { project: true },
-    });
+    const property = await loadPropertyForDiscovery(projectGscPropertyId);
 
     if (!property) {
       throw new Error(`Property ${projectGscPropertyId} not found`);
@@ -410,32 +382,23 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     for (const url of urlsToProcess) {
       try {
         // Check if page already exists
-        const existingPage = await db.query.pages.findFirst({
-          where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
-        });
+        const existingPage = await findPageByUrl(projectId, url);
 
         const today = new Date().toISOString().split("T")[0];
 
         if (existingPage) {
           // Update lastSeenDate
-          await db
-            .update(pages)
-            .set({ lastSeenDate: today })
-            .where(eq(pages.id, existingPage.id))
-            .execute();
+          await touchPageLastSeen(existingPage.id, today);
 
           existingPagesUpdated++;
         } else {
           // Insert new page
-          await db
-            .insert(pages)
-            .values({
-              projectId,
-              url,
-              firstSeenDate: today,
-              lastSeenDate: today,
-            })
-            .execute();
+          await createPage({
+            projectId,
+            url,
+            firstSeenDate: today,
+            lastSeenDate: today,
+          });
 
           newPagesCreated++;
         }
@@ -450,44 +413,11 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     // Link discovered pages back into GSC page-level tables for downstream analysis.
     for (const url of urlsToProcess) {
-      const page = await db.query.pages.findFirst({
-        where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
-      });
+      const page = await findPageByUrl(projectId, url);
 
       if (!page) continue;
 
-      await db
-        .update(gscDailyPage)
-        .set({ pageId: page.id })
-        .where(
-          and(
-            eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
-            eq(gscDailyPage.pageUrl, url),
-          ),
-        )
-        .execute();
-
-      await db
-        .update(gscDailyQueryPage)
-        .set({ pageId: page.id })
-        .where(
-          and(
-            eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
-            eq(gscDailyQueryPage.pageUrl, url),
-          ),
-        )
-        .execute();
-
-      await db
-        .update(gscDailyPageCountry)
-        .set({ pageId: page.id })
-        .where(
-          and(
-            eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
-            eq(gscDailyPageCountry.pageUrl, url),
-          ),
-        )
-        .execute();
+      await linkDiscoveredPageToGscRows(projectGscPropertyId, url, page.id);
     }
 
     // Emit page:status-check job for each discovered page
@@ -497,9 +427,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     for (const url of urlsToProcess) {
       try {
-        const page = await db.query.pages.findFirst({
-          where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
-        });
+        const page = await findPageByUrl(projectId, url);
 
         if (page) {
           await queues.pageStatusCheck.add(

@@ -1,8 +1,12 @@
-import { db } from "#server/db";
-import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
-import { desc, eq } from "drizzle-orm";
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import { asSystem } from "#server/services/context";
+import {
+  findProjectForCwvScheduled,
+  insertCwvRun,
+  sampleProjectPages,
+  touchProjectUpdatedAt,
+} from "#server/services/cwv/scheduled";
 import { publishProjectEvent } from "#server/utils/events";
+import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
@@ -40,32 +44,6 @@ interface CwvScheduledJob {
     projectId: number;
     triggeredBy: string;
   };
-}
-
-/**
- * Sample 5-10 representative pages from a project
- * Orders by most recent GSC activity (via lastSeenDate) to get relevant pages
- */
-async function sampleProjectPages(
-  projectId: number,
-  sampleSize: number = 5,
-): Promise<Array<{ id: number; url: string }>> {
-  try {
-    const sampledPages = await db
-      .select({ id: pages.id, url: pages.url })
-      .from(pages)
-      .where(eq(pages.projectId, projectId))
-      .orderBy(desc(pages.lastSeenDate))
-      .limit(sampleSize);
-
-    return sampledPages;
-  } catch (error) {
-    console.error(
-      `[cwvScheduled] Error sampling pages for project ${projectId}:`,
-      error,
-    );
-    throw error;
-  }
 }
 
 /**
@@ -182,17 +160,19 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
   console.log(`[cwvScheduled] Processing monthly CWV for project ${projectId}`);
 
   try {
-    // Load project
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
+    // Load project. Workers act with no user, so the ownership check is
+    // bypassed explicitly and greppably via asSystem rather than implicitly.
+    const project = await findProjectForCwvScheduled(
+      asSystem("cwv-scheduled"),
+      projectId,
+    );
 
     if (!project) {
       throw new Error(`Project ${projectId} not found`);
     }
 
     // Sample pages from this project
-    const sampledPages = await sampleProjectPages(projectId, 5);
+    const sampledPages = await sampleProjectPages(projectId);
 
     if (sampledPages.length === 0) {
       console.log(`[cwvScheduled] No pages found for project ${projectId}`);
@@ -225,23 +205,20 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         const scores = extractLighthouseScores(browserlessResponse);
 
         // Upsert into cwv_runs
-        const cwvRun = await db
-          .insert(cwvRuns)
-          .values({
-            pageId: page.id,
-            projectId,
-            device: "mobile",
-            lcp: metrics.lcp ?? null,
-            fid: metrics.fid ?? null,
-            inp: metrics.inp ?? null,
-            cls: metrics.cls ?? null,
-            fcp: metrics.fcp ?? null,
-            performanceScore: scores.performanceScore,
-            accessibilityScore: scores.accessibilityScore,
-            bestPracticesScore: scores.bestPracticesScore,
-            seoScore: scores.seoScore,
-          })
-          .returning();
+        const cwvRun = await insertCwvRun({
+          pageId: page.id,
+          projectId,
+          device: "mobile",
+          lcp: metrics.lcp ?? null,
+          fid: metrics.fid ?? null,
+          inp: metrics.inp ?? null,
+          cls: metrics.cls ?? null,
+          fcp: metrics.fcp ?? null,
+          performanceScore: scores.performanceScore,
+          accessibilityScore: scores.accessibilityScore,
+          bestPracticesScore: scores.bestPracticesScore,
+          seoScore: scores.seoScore,
+        });
 
         console.log(
           `[cwvScheduled] Stored CWV run ${cwvRun[0]?.cuid} for page ${page.id}`,
@@ -293,10 +270,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
 
     // Update project's lastCwvScheduledAt timestamp
     try {
-      await db
-        .update(projects)
-        .set({ updatedAt: new Date() })
-        .where(eq(projects.id, projectId));
+      await touchProjectUpdatedAt(projectId);
 
       console.log(
         `[cwvScheduled] Updated project ${projectId} lastCwvScheduledAt`,

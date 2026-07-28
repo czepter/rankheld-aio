@@ -1,6 +1,8 @@
-import { db } from "#server/db";
-import { projects, pages } from "#server/db/schema.postgres";
-import { eq, sql } from "drizzle-orm";
+import {
+  loadProjectForRenderingDetect,
+  persistDetectedRenderingMode,
+  sampleProjectUrls as sampleProjectUrlsService,
+} from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
@@ -212,42 +214,12 @@ async function sampleProjectUrls(
   projectId: number,
   sampleSize: number = 4,
 ): Promise<string[]> {
-  try {
-    // Random sample of this project's distinct page URLs.
-    //
-    // This was `.selectDistinct(...).orderBy(() => Math.random())`, which
-    // Drizzle compiles to `ORDER BY $1` — a bound parameter, not an expression
-    // over a selected column. Postgres rejects that combination outright with
-    // 42P10 ("for SELECT DISTINCT, ORDER BY expressions must appear in select
-    // list"), so the query threw on every call, the catch below swallowed it,
-    // and this returned [] for every project. Rendering detection therefore
-    // never ran at all: the caller always took its no-URLs branch and never
-    // reached the update that writes renderingMode.
-    //
-    // The DISTINCT has to be resolved before the random ordering is applied,
-    // which is what the subquery does. `random()` is evaluated per row of the
-    // already-distinct set, so the sample is uniform over distinct URLs, and
-    // the LIMIT still bounds the work.
-    const distinctUrls = db
-      .selectDistinct({ url: pages.url })
-      .from(pages)
-      .where(eq(pages.projectId, projectId))
-      .as("distinct_urls");
-
-    const sampledPages = await db
-      .select({ url: distinctUrls.url })
-      .from(distinctUrls)
-      .orderBy(sql`random()`)
-      .limit(sampleSize);
-
-    return sampledPages.map((p) => p.url).filter((url) => url);
-  } catch (error) {
-    console.error(
-      `[renderingDetect] Error sampling URLs for project ${projectId}:`,
-      error,
-    );
-    return [];
-  }
+  // Random sample of this project's distinct page URLs. See
+  // server/repositories/page.repo.ts's `randomDistinctUrlSample` for why the
+  // DISTINCT has to be resolved in a subquery before `ORDER BY random()` is
+  // applied over it (a naive `.selectDistinct(...).orderBy(() =>
+  // Math.random())` throws Postgres 42P10 on every call).
+  return sampleProjectUrlsService(projectId, sampleSize);
 }
 
 /**
@@ -318,9 +290,7 @@ export async function processRenderingDetection(job: {
 
   try {
     // Load project
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
+    const project = await loadProjectForRenderingDetect(projectId);
 
     if (!project) {
       throw new Error(`Project ${projectId} not found`);
@@ -392,15 +362,7 @@ export async function processRenderingDetection(job: {
     // Update project with detected rendering mode
     const detectionTimestamp = new Date();
 
-    await db
-      .update(projects)
-      .set({
-        renderingMode: mode,
-        renderingDetectedAt: detectionTimestamp,
-        updatedAt: detectionTimestamp,
-      })
-      .where(eq(projects.id, projectId))
-      .execute();
+    await persistDetectedRenderingMode(projectId, mode, detectionTimestamp);
 
     console.log(
       `[renderingDetect] Detected rendering mode '${mode}' (confidence: ${(confidence * 100).toFixed(1)}%) for project ${projectId}`,
