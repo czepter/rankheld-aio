@@ -397,22 +397,23 @@ describeIntegration("processUnassignedKeywordDerive", () => {
       expect(dates).toEqual(["2026-07-01", "2026-07-05"]);
     });
 
-    it("(pinned as-is) omitting BOTH startDate and endDate deletes and re-derives across the property's ENTIRE history — no implicit bound is applied, an unbounded scan", async () => {
+    it("RE-RECORDED: omitting startDate now applies a 90-day lower bound, so a year-old row is excluded and the hypertable planner can drop chunks", async () => {
       const property = await makeGscProperty({ projectId });
-      // A row far outside any typical rolling window (a year+ old) is still
-      // picked up when no startDate/endDate is supplied — the query has no
-      // bound at all in that case, not an implicit 90-day/30-day cutoff.
+      // RE-RECORDED 2026-07-28: a row far outside the rolling window used to
+      // be picked up, because an absent startDate meant no lower bound at all
+      // and the query scanned every chunk the project had. The default is now
+      // a 90-day lookback; an explicit startDate still overrides it.
       await makeDaily({ propertyId: property.id, date: "2025-01-01", clicks: 5, impressions: 50, ctr: 0.1, position: 1 });
       await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
 
       const result = await processUnassignedKeywordDerive({ data: { projectId } });
 
-      expect(result.dailyRows).toBe(2);
+      expect(result.dailyRows).toBe(1);
       const dailyRows = await db
         .select()
         .from(unassignedKeywordDaily)
         .where(eq(unassignedKeywordDaily.projectId, projectId));
-      expect(dailyRows.map((r) => r.date).sort()).toEqual(["2025-01-01", "2026-07-01"]);
+      expect(dailyRows.map((r) => r.date)).toEqual(["2026-07-01"]);
     });
 
     it("(pinned as-is) supplying only startDate leaves endDate unbounded (no upper cutoff at all), and supplying only endDate leaves startDate unbounded", async () => {
