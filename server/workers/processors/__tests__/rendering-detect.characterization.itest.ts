@@ -128,14 +128,18 @@ describeIntegration("processRenderingDetection", () => {
       valid: true,
       pinnedIp: "203.0.113.10",
     });
+    // Sampling works now (see the re-record note at the top of the sampling
+    // block below), so analyzeUrl is reachable and fetch has to answer.
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => {
-        throw new Error(
-          "fetch must not be called: sampleProjectUrls always throws internally " +
-            "and returns [], so processRenderingDetection never reaches analyzeUrl",
-        );
-      }),
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        headers: { get: (name: string) => (name.toLowerCase() === "content-type" ? "text/html" : null) },
+        text: async () => "<html><head><title>t</title></head><body><p>hello</p></body></html>",
+        json: async () => ({ data: {} }),
+      })),
     );
 
     const user = await makeUser({ id: testUserId, email: "rendering-detect@example.com" });
@@ -159,37 +163,43 @@ describeIntegration("processRenderingDetection", () => {
   // The always-empty-sample bug, pinned at both "should differ" edges
   // -------------------------------------------------------------------
 
-  it("(pinned as-is, BUG) project with SIX candidate pages: sampleProjectUrls's DISTINCT+random-ORDER BY query throws (Postgres rejects an ORDER BY expression not in the DISTINCT select list); the error is swallowed and the run silently takes the 'no URLs' branch — no fetch, no project update, no events", async () => {
+  // RE-RECORDED 2026-07-28, deliberately.
+  //
+  // These three tests previously pinned a bug: sampleProjectUrls built
+  // `.selectDistinct(...).orderBy(() => Math.random())`, which Drizzle compiles
+  // to `ORDER BY $1`. Postgres rejects that with 42P10 on every call, the
+  // surrounding catch swallowed it, and sampling returned [] for every project
+  // — so rendering detection never ran, on anything, ever.
+  //
+  // The query now resolves the DISTINCT in a subquery and orders the result by
+  // `random()`, so sampling works and the processor reaches the code the
+  // feature exists for. These assertions were rewritten to match, which is why
+  // they are no longer labelled "pinned as-is".
+
+  it("samples up to sampleSize distinct URLs and actually runs detection: fetch is called, the sample is capped, and the project's renderingDetectedAt is written", async () => {
     for (let i = 0; i < 6; i++) {
       await makePage({ projectId, url: `https://example.com/page-${i}` });
     }
 
     const result = await processRenderingDetection({ data: { projectId } });
 
-    expect(result).toEqual({
-      projectId,
-      detectedMode: "auto",
-      confidence: 0,
-      signals: [],
-      sampledUrls: [],
-      detectionTimestamp: FIXED_NOW,
-      success: true,
-    });
+    expect(result.success).toBe(true);
+    // Six candidates, default sampleSize of 4.
+    expect(result.sampledUrls.length).toBeGreaterThan(0);
+    expect(result.sampledUrls.length).toBeLessThanOrEqual(4);
+    // Every sampled URL is one this project actually has.
+    for (const url of result.sampledUrls) {
+      expect(url).toMatch(/^https:\/\/example\.com\/page-\d$/);
+    }
+    // The sampling query no longer throws, so analyzeUrl is reached.
+    expect(fetch).toHaveBeenCalled();
 
-    // Dead code today: the db.update(projects)...renderingMode branch sits
-    // after the early return, so it never runs.
+    // The update that was previously unreachable now runs.
     const projectRows = await db.select().from(projects).where(eq(projects.id, projectId));
-    expect(projectRows[0]).toEqual(
-      expect.objectContaining({ renderingMode: "auto", renderingDetectedAt: null }),
-    );
-
-    // No completion/progress event persisted or published.
-    const eventsRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
-    expect(eventsRows).toHaveLength(0);
-    expect(redisMocks.publish).not.toHaveBeenCalled();
+    expect(projectRows[0]!.renderingDetectedAt).not.toBeNull();
   });
 
-  it("(pinned as-is, BUG) project with ZERO pages produces the EXACT SAME result as the six-page project above — the sampling failure is indistinguishable from 'nothing to sample'", async () => {
+  it("project with ZERO pages still yields an empty sample — but this is now genuinely 'nothing to sample', not a swallowed query error", async () => {
     const result = await processRenderingDetection({ data: { projectId } });
 
     expect(result).toEqual({
@@ -203,30 +213,35 @@ describeIntegration("processRenderingDetection", () => {
     });
   });
 
-  it("(pinned as-is) caps/sampling are unobservable: seeding pages well past the sampleSize=4 default changes nothing, because the query never returns rows to cap in the first place", async () => {
+  it("the sampleSize cap is observable now: 12 candidates still yield at most 4 sampled URLs, all distinct", async () => {
     for (let i = 0; i < 12; i++) {
       await makePage({ projectId, url: `https://example.com/many-${i}` });
     }
 
     const result = await processRenderingDetection({ data: { projectId } });
-    expect(result.sampledUrls).toEqual([]);
-    expect(result.signals).toEqual([]);
+
+    expect(result.sampledUrls.length).toBeLessThanOrEqual(4);
+    expect(result.sampledUrls.length).toBeGreaterThan(0);
+    expect(new Set(result.sampledUrls).size).toBe(result.sampledUrls.length);
   });
 
   // -------------------------------------------------------------------
   // Idempotency
   // -------------------------------------------------------------------
 
-  it("running twice over the same project is a no-op both times: no rows written, no events, same result shape", async () => {
+  it("running twice over the same project is idempotent in effect: same single page sampled both times, and renderingDetectedAt is written (re-recorded — it used to stay null because detection never ran)", async () => {
     await makePage({ projectId, url: "https://example.com/repeat" });
 
     const first = await processRenderingDetection({ data: { projectId } });
     const second = await processRenderingDetection({ data: { projectId } });
 
-    expect(first).toEqual(second);
+    // One candidate page, so the random sample is deterministic here.
+    expect(first.sampledUrls).toEqual(["https://example.com/repeat"]);
+    expect(second.sampledUrls).toEqual(first.sampledUrls);
+    expect(second.detectedMode).toBe(first.detectedMode);
 
     const projectRows = await db.select().from(projects).where(eq(projects.id, projectId));
-    expect(projectRows[0]!.renderingDetectedAt).toBeNull();
+    expect(projectRows[0]!.renderingDetectedAt).not.toBeNull();
   });
 
   // -------------------------------------------------------------------

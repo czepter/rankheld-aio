@@ -8,6 +8,7 @@ import {
   createPageStatusCheckCompleteEvent,
 } from "#server/utils/events";
 import {
+  createBrowserlessContentPayload,
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   getBrowserlessMissingConfigMessage,
@@ -411,6 +412,65 @@ async function fetchUrlWithRedirectTracking(
 /**
  * Fetch a URL using Browserless /performance endpoint for CSR pages
  */
+/**
+ * Fetch the post-render DOM from Browserless `/content` and pull the same
+ * index signals out of it that the direct crawl pulls from the static HTML.
+ *
+ * Best-effort by design: a failure here returns nulls rather than throwing, so
+ * the caller's `?? directResult.x` falls back to the static values and a
+ * content-endpoint problem cannot fail a status check that otherwise
+ * succeeded. The /performance status code is the more important result of the
+ * two and is already in hand by the time this runs.
+ */
+async function fetchRenderedHtmlSignals(
+  url: string,
+  finalUrl: string,
+  signal: AbortSignal,
+): Promise<HtmlIndexSignals> {
+  const empty: HtmlIndexSignals = {
+    canonicalUrl: null,
+    metaRobots: null,
+    title: null,
+  };
+
+  try {
+    const contentRequest = createBrowserlessRequest("/content");
+
+    const response = await fetch(contentRequest.url, {
+      method: "POST",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...contentRequest.headers,
+      },
+      body: JSON.stringify(createBrowserlessContentPayload({ url })),
+    });
+
+    if (!response.ok) {
+      console.warn(
+        `[pageStatusCheck] Browserless /content returned ${response.status}; keeping static index signals`,
+      );
+      return empty;
+    }
+
+    const html = await response.text();
+    if (!html) return empty;
+
+    return {
+      canonicalUrl: extractCanonicalHref(html, finalUrl),
+      metaRobots: extractMetaRobotsContent(html),
+      title: extractTitle(html),
+    };
+  } catch (error) {
+    // Do not log the URL — it can carry tokens.
+    console.warn(
+      `[pageStatusCheck] Browserless /content failed; keeping static index signals:`,
+      error,
+    );
+    return empty;
+  }
+}
+
 async function fetchUrlWithBrowserless(
   url: string,
   timeoutMs: number = 30000,
@@ -478,12 +538,27 @@ async function fetchUrlWithBrowserless(
     const statusCode = normalizeWebsiteStatusCode(data.data?.statusCode);
     const finalUrl = data.data?.finalUrl || url;
 
+    // /performance returns Lighthouse data only — no markup — so the index
+    // signals have to come from a second call to /content, which returns the
+    // DOM after client-side rendering. Without it this whole branch returned
+    // nulls for canonicalUrl/metaRobots/title, the caller's `?? directResult`
+    // always fell through, and dynamic rendering contributed nothing to the
+    // very fields it exists to resolve.
+    const rendered = await fetchRenderedHtmlSignals(
+      url,
+      finalUrl,
+      controller.signal,
+    );
+
     return {
       statusCode,
       finalUrl,
-      canonicalUrl: null,
-      metaRobots: null,
-      title: null,
+      canonicalUrl: rendered.canonicalUrl,
+      metaRobots: rendered.metaRobots,
+      title: rendered.title,
+      // robotsBlocked is derived from robots.txt, not from markup, so a
+      // rendered DOM cannot inform it. The direct crawl already computed it
+      // and the caller's `??` keeps that value.
       robotsBlocked: null,
       errorMessage:
         statusCode === null

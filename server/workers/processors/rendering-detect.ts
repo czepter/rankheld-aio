@@ -1,6 +1,6 @@
 import { db } from "#server/db";
 import { projects, pages } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 // import { Redis } from "ioredis";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
@@ -213,12 +213,31 @@ async function sampleProjectUrls(
   sampleSize: number = 4,
 ): Promise<string[]> {
   try {
-    // Get random sample of pages, preferring pages with recent GSC activity
-    const sampledPages = await db
+    // Random sample of this project's distinct page URLs.
+    //
+    // This was `.selectDistinct(...).orderBy(() => Math.random())`, which
+    // Drizzle compiles to `ORDER BY $1` — a bound parameter, not an expression
+    // over a selected column. Postgres rejects that combination outright with
+    // 42P10 ("for SELECT DISTINCT, ORDER BY expressions must appear in select
+    // list"), so the query threw on every call, the catch below swallowed it,
+    // and this returned [] for every project. Rendering detection therefore
+    // never ran at all: the caller always took its no-URLs branch and never
+    // reached the update that writes renderingMode.
+    //
+    // The DISTINCT has to be resolved before the random ordering is applied,
+    // which is what the subquery does. `random()` is evaluated per row of the
+    // already-distinct set, so the sample is uniform over distinct URLs, and
+    // the LIMIT still bounds the work.
+    const distinctUrls = db
       .selectDistinct({ url: pages.url })
       .from(pages)
       .where(eq(pages.projectId, projectId))
-      .orderBy(() => Math.random())
+      .as("distinct_urls");
+
+    const sampledPages = await db
+      .select({ url: distinctUrls.url })
+      .from(distinctUrls)
+      .orderBy(sql`random()`)
       .limit(sampleSize);
 
     return sampledPages.map((p) => p.url).filter((url) => url);

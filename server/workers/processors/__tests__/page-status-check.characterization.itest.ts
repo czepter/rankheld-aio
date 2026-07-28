@@ -262,6 +262,78 @@ describeIntegration("processPageStatusCheck", () => {
     );
   });
 
+  // ADDED 2026-07-28 alongside a deliberate fix.
+  //
+  // Until then, fetchUrlWithBrowserless hardcoded canonicalUrl, metaRobots,
+  // title and robotsBlocked to null in every branch, so the caller's
+  // `browserlessResult.x ?? directResult.x` always fell through and dynamic
+  // rendering contributed nothing to the fields it exists to resolve. Nothing
+  // caught it because no test in this suite exercised renderingMode "dynamic"
+  // at all — every page here is "static".
+  //
+  // fetchUrlWithBrowserless now also calls Browserless /content and runs the
+  // same extractors the direct crawl uses over the post-render DOM. This test
+  // is the discriminating one: the static shell and the rendered DOM carry
+  // DIFFERENT title/canonical/robots values, so an assertion on the rendered
+  // ones fails if the signals stop flowing.
+  it("dynamic rendering: index signals come from the Browserless-rendered DOM, overriding the static shell's", async () => {
+    const page = await makePage({
+      projectId,
+      url: "https://example.com/spa",
+      renderingMode: "dynamic",
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+
+        // The pre-hydration shell: a placeholder title, no canonical.
+        if (url === "https://example.com/spa") {
+          return htmlResponse(
+            `<html><head><title>Loading…</title>
+              <meta name="robots" content="noindex">
+            </head><body><div id="app"></div></body></html>`,
+          );
+        }
+        if (url === "https://example.com/robots.txt") return allowAllRobotsTxt();
+
+        if (url.startsWith("http://browserless.test/performance")) {
+          return new Response(
+            JSON.stringify({ data: { statusCode: 200, finalUrl: "https://example.com/spa" } }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+
+        // The post-render DOM: real title, canonical, and an indexable robots.
+        if (url.startsWith("http://browserless.test/content")) {
+          return htmlResponse(
+            `<html><head><title>Rendered Story</title>
+              <link rel="canonical" href="/spa-canonical">
+              <meta name="robots" content="index, follow">
+            </head><body><h1>hydrated</h1></body></html>`,
+          );
+        }
+
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+
+    const result = await processPageStatusCheck({ data: { pageId: page.id, projectId } });
+    expect(result).toEqual({ success: true });
+
+    const pageRows = await db.select().from(pages).where(eq(pages.id, page.id));
+    expect(pageRows[0]).toEqual(
+      expect.objectContaining({
+        statusCode: 200,
+        // From the rendered DOM, NOT the "Loading…"/noindex shell.
+        title: "Rendered Story",
+        canonicalUrl: "https://example.com/spa-canonical",
+        metaRobots: "index, follow",
+      }),
+    );
+  });
+
   it("emits a progress event AND a completion event (two sync_events rows) when index/total are supplied, before Browserless resolution runs", async () => {
     const page = await makePage({ projectId, url: "https://example.com/progress", renderingMode: "static" });
     vi.stubGlobal(
