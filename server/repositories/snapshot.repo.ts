@@ -1,0 +1,88 @@
+import { and, desc, eq } from "drizzle-orm";
+
+import { db } from "#server/db";
+import {
+  pageSnapshots,
+  projectSnapshots,
+  querySnapshots,
+} from "#server/db/schema.postgres";
+
+export type ProjectSnapshotRow = typeof projectSnapshots.$inferSelect;
+export type QuerySnapshotRow = typeof querySnapshots.$inferSelect;
+export type PageSnapshotRow = typeof pageSnapshots.$inferSelect;
+
+/**
+ * The single most recent project snapshot, newest `valid_for_date` first and
+ * newest `calculated_at` breaking ties.
+ *
+ * NOTE: there is no date predicate here, and there never was one — this is a
+ * verbatim move of the query from cache-warm.ts. `project_snapshots` is a
+ * TimescaleDB hypertable chunked on `valid_for_date` in 30-day partitions, so
+ * this scans every chunk the project has ever had in order to return one row.
+ * That is the same shape as the out-of-memory failures this database has hit
+ * before (SQLSTATE 53200, from queries touching too many chunks).
+ *
+ * It is left as-is deliberately: the sub-project moving these callers onto the
+ * service layer preserves behavior rather than repairing it, and its current
+ * result is frozen by
+ * server/workers/processors/__tests__/cache-warm.characterization.itest.ts.
+ * Bounding it is a real fix and should be a deliberate, separately-tested
+ * change — see the note in docs/superpowers/notes/2026-07-26-sub-project-0-followups.md.
+ */
+export async function latestProjectSnapshot(
+  projectId: number,
+): Promise<ProjectSnapshotRow[]> {
+  return db
+    .select()
+    .from(projectSnapshots)
+    .where(eq(projectSnapshots.projectId, projectId))
+    .orderBy(
+      desc(projectSnapshots.validForDate),
+      desc(projectSnapshots.calculatedAt),
+    )
+    .limit(1);
+}
+
+/**
+ * Top queries by clicks for one exact `valid_for_date`. The equality predicate
+ * bounds this to a single hypertable chunk.
+ */
+export async function topQueriesByClicks(
+  projectId: number,
+  validForDate: string,
+  limit: number,
+): Promise<QuerySnapshotRow[]> {
+  return db
+    .select()
+    .from(querySnapshots)
+    .where(
+      and(
+        eq(querySnapshots.projectId, projectId),
+        eq(querySnapshots.validForDate, validForDate),
+      ),
+    )
+    .orderBy(desc(querySnapshots.clicks))
+    .limit(limit);
+}
+
+/**
+ * Top pages by clicks for one exact `valid_for_date`. Bounded to a single
+ * chunk, as above.
+ */
+export async function topPagesByClicks(
+  projectId: number,
+  validForDate: string,
+  limit: number,
+): Promise<PageSnapshotRow[]> {
+  return db
+    .select()
+    .from(pageSnapshots)
+    .where(
+      and(
+        eq(pageSnapshots.projectId, projectId),
+        eq(pageSnapshots.validForDate, validForDate),
+      ),
+    )
+    .orderBy(desc(pageSnapshots.clicks))
+    .limit(limit);
+}

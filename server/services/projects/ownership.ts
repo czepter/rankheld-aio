@@ -3,7 +3,7 @@ import * as unsafeProjectRepo from "#server/repositories/project-unsafe.repo";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 
-import type { Actor } from "#server/services/context";
+import type { Actor, SystemContext } from "#server/services/context";
 
 /**
  * The single ownership check for project-scoped services. For a user actor
@@ -48,4 +48,24 @@ export async function findOwnedProjectOrNull(
     }
     throw error;
   }
+}
+
+/**
+ * Resolve a project by internal numeric id for a system caller — workers,
+ * whose BullMQ payloads carry `projectId` rather than the cuid the HTTP
+ * surface uses.
+ *
+ * The parameter is `SystemContext`, not `Actor`, so this cannot be called
+ * without writing `asSystem(...)` at the call site and `rg "asSystem\("`
+ * stays a complete inventory of every ownership bypass.
+ *
+ * Returns null rather than throwing, because the worker processors that need
+ * this each raise their own error with their own message, and those messages
+ * are pinned by characterization tests. A throwing variant would change them.
+ */
+export async function findProjectByIdAsSystem(
+  _system: SystemContext,
+  projectId: number,
+): Promise<projectRepo.ProjectRow | null> {
+  return unsafeProjectRepo.findByIdUnsafeNoOwnershipCheck(projectId);
 }
