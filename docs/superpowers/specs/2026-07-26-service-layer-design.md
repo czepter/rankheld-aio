@@ -265,3 +265,96 @@ cannot silently regress.
 3. **Response-shape freeze.** Characterization locks current REST output,
    including any existing bugs. Fixing such a bug means deliberately
    re-recording a snapshot with a note, not silently accepting a diff.
+
+---
+
+# Closing note — 2026-07-28
+
+The programme is complete. Merged to `dev` as `d207658`.
+
+```
+adapters importing the database   46 files / 83 sites  ->  0 / 0
+eslint no-restricted-imports      error, repository-wide, no ignore list
+tsc                               0 errors
+unit                              880 tests, success: true
+integration                       692 tests, 16/16 batches, 0 failed
+```
+
+## What the plan got right
+
+The five-sub-project split held. So did the central rule — **characterize before
+you move** — which is the only reason 45 files could be rewired by seven agents
+in parallel on the last day. The measure of that is not the tests that passed but
+the fixes that *didn't happen*: nine deliberately-wrong behaviours survived
+untouched, including a Redis lock that releases another job's lock and a
+not-ready result counted as neither success nor failure. Every agent spent hours
+in code that visibly wanted repairing, and the characterization suites would have
+failed if any had obliged.
+
+## What the plan missed
+
+**Scope, by roughly a factor of five.** Sub-project 5 was scoped as "15 worker
+files plus flip the lint rule". The real figure was 46 files across three roots:
+whole families were never counted — `admin/users/*`, `admin/dataforseo/*`,
+`dataforseo/locations/*`, `projects/count.get`, `projects/index.post`,
+`resend-verification.post`, `dev/auto-login.post`, and all four MCP files.
+
+**Two "architectural exceptions" that were not architectural.** The admin
+tracked-keywords PATCH endpoint was carried for months as needing either an
+admin-context service or permanent-exception status. It is id-based with no
+project cuid, so there was no ownership check to bypass and `asSystem` would have
+been ceremony; it needed one repository function returning `{id, serpKeywordId}`.
+That single function retired `serp-keywords.ts` — 965 lines. The groups/page-groups
+"unowned migration front" was likewise two plural loaders and two aggregate
+queries following patterns that already existed.
+
+**That verification, not implementation, is where the expensive defects live.**
+The two costliest findings of the programme were both guarantees that did not
+hold, and both looked green:
+
+- `npx tsc --noEmit` had been passing against a **stale `.nuxt`**. `tsconfig.json`
+  is only `{"extends": "./.nuxt/tsconfig.json"}`, and the generated config had
+  drifted. Run `nuxi prepare` first and 7 real errors appear — CI had been red
+  since sub-project 3, and locally it looked fine because nobody regenerates
+  `.nuxt`.
+- The layering rule reported **31 violations where 83 existed**. Flipping it to
+  `error` at that point would have turned CI green with 46 files still dirty.
+
+Four guards in this programme could not fail: a lint glob matching nothing, a
+probe testing the one path where the bug did not apply, an atomicity test whose
+validation threw before reaching the database, and the layering rule itself. A
+fifth was refused at the moment of writing, when an agent declined to repoint a
+source-grep assertion that would have matched an unrelated call and passed
+regardless of the regression it was named for.
+
+## What characterization found that nothing else would have
+
+Around 25 real defects, each pinned by a test so none can drift silently — see
+`docs/superpowers/notes/2026-07-26-sub-project-0-followups.md`. Two were shipped
+features that did nothing at all:
+
+- **Rendering detection had never run, on any project.**
+  `.selectDistinct(...).orderBy(() => Math.random())` compiles to `ORDER BY $1`,
+  which Postgres rejects with 42P10 every time; the surrounding catch swallowed
+  it and returned `[]`. `renderingMode` and `renderingDetectedAt` were dead
+  columns. A SQL construction bug was indistinguishable from "this project has
+  no pages" — both returned success.
+- **The Browserless half was independently inert**, hardcoding `canonicalUrl`,
+  `metaRobots`, `title` and `robotsBlocked` to null in every branch.
+
+One pattern recurred in **nine unrelated files**: an outcome the code's
+two-bucket accounting has nowhere to put. A not-ready result counted as neither
+success nor failure; a "Too many redirects" message discarded at insert; a failed
+fan-out item leaving no audit row; a URL rejected with only a `console.warn`.
+Each is invisible in monitoring *because* the totals stay internally consistent.
+That is a design property of the worker layer, not nine coincidences, and it is
+worth deciding once rather than nine times.
+
+## The rules that earned their place
+
+Carried forward in the remaining-work spec's "Process rules worth keeping",
+with four added by this programme's final stretch: verify the file you are
+reading is the file in effect; a mitigation that moves a failure later reads as
+a fix; success inferred from "it didn't throw" can be reported by never
+finishing; and where a defect was found is more informative than that it was
+found.
