@@ -395,3 +395,31 @@ The first throws "Project not found"; the second silently skips. Two derivation
 jobs, two contracts for the same input.
 
 All pinned in the corresponding `*.characterization.itest.ts`. No owner assigned.
+
+## Two coverage gaps left open by the sub-project 5 rewire (2026-07-28)
+
+Both were found and reported rather than papered over, and both are recorded
+here so they do not disappear now that the programme is finished.
+
+**A source-grep regression guard was dropped, not repointed.**
+`server/utils/__tests__/serp-keywords-detail.test.ts` asserted that two literal
+`inArray(...)` calls appeared inside the old `getTrackedKeywordDetail` body — a
+scoping guard. Sub-project 4 replaced that inlined pair with a single call to
+`gscDailyQueryRepo.queryDetailTrendRows`, so the shape the guard names no longer
+exists anywhere. Mechanically repointing it at the repository would have matched
+one of ~18 similarly-shaped calls in that file across unrelated functions, i.e.
+produced a guard that passes without catching the regression it is named for —
+the inert-guard failure this programme has hit four times.
+
+It was left out deliberately with a comment. If the guarantee still matters,
+it needs a *fresh* guard written against `services/serp/detail.ts` and
+`gsc-daily-query.repo.ts` and proven to fail, not a repoint. Pre-existing gap
+from sub-project 4, surfaced by the rewire.
+
+**`dev/auto-login.post.ts` cannot be exercised from the test harness.**
+`import.meta.dev` is a Nuxt build macro with no Vitest transform, so it is
+`undefined` under the integration harness and the route's outer guard always
+404s — verified by probe. The database-backed lookup below that guard is
+structurally unreachable from a test, before and after the rewire. Its
+characterization test documents this rather than asserting a path it never
+reaches; correctness of the moved code rests on tsc and eslint alone.
