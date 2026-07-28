@@ -13,7 +13,16 @@ export default withNuxt(
     },
   },
   {
-    files: ["server/api/**/*.ts", "server/utils/mcp/**/*.ts"],
+    // Workers are a third adapter kind alongside REST (server/api) and MCP
+    // (server/utils/mcp): they parse a job, call services, and translate
+    // errors — they must not query the database directly either. Kept at
+    // `warn` (not `error`) because these 15 files are not yet cleaned; the
+    // flip to `error` is a later task once they are.
+    files: [
+      "server/api/**/*.ts",
+      "server/utils/mcp/**/*.ts",
+      "server/workers/**/*.ts",
+    ],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
       "no-restricted-imports": [
@@ -35,6 +44,16 @@ export default withNuxt(
               message:
                 "Adapters must not query repositories directly. Call a service in #server/services instead.",
             },
+            {
+              name: "~~/server/db",
+              message:
+                "Adapters must not query the database directly. Call a service in #server/services instead.",
+            },
+            {
+              name: "~~/server/db/schema.postgres",
+              message:
+                "Adapters must not import table objects. Call a service in #server/services instead.",
+            },
           ],
           patterns: [
             {
@@ -44,6 +63,23 @@ export default withNuxt(
               group: ["\\#server/repositories/*"],
               message:
                 "Adapters must not query repositories directly. Call a service in #server/services instead.",
+            },
+            {
+              // `paths` only matches exact specifier strings, so it cannot
+              // see the relative forms (`../db`, `../../db`, `../../../db`,
+              // and the same three depths for schema.postgres) that reach
+              // the identical module. Cover every depth actually used under
+              // server/api, server/utils/mcp and server/workers.
+              group: [
+                "../db",
+                "../../db",
+                "../../../db",
+                "../db/schema.postgres",
+                "../../db/schema.postgres",
+                "../../../db/schema.postgres",
+              ],
+              message:
+                "Adapters must not query the database directly. Call a service in #server/services instead.",
             },
           ],
         },
