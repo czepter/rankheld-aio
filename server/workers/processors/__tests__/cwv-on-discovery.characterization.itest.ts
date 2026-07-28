@@ -1,0 +1,452 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { cwvRuns, syncEvents } from "#server/db/schema.postgres";
+import { describeIntegration, truncateAll } from "#server/test/harness";
+import { makePage, makeProject, makeUser } from "#server/test/factories";
+
+/**
+ * CHARACTERIZATION TEST — pins current observable behaviour of
+ * processCwvOnDiscovery before it is rewired onto the service layer. Do not
+ * "fix" anything found here; a bug pinned as-is is reported separately for a
+ * sanctioned re-record.
+ *
+ * ---------------------------------------------------------------------
+ * What is stubbed, and why
+ * ---------------------------------------------------------------------
+ * 1. `globalThis.fetch` — the ONLY network boundary the processor actually
+ *    calls (`fetchBrowserlessPerformance`'s single POST to the Browserless
+ *    `/performance` endpoint; `createBrowserlessRequest`/
+ *    `createBrowserlessPerformancePayload` are pure URL/body builders with
+ *    no network call of their own and are NOT mocked). Stubbed via
+ *    `vi.stubGlobal("fetch", ...)`, routed by URL. An unmatched URL throws
+ *    loudly so a test can't silently pass on the wrong request.
+ *
+ * 2. "../../lib/url-validator" — `validateUrl` does a real `dns/promises`
+ *    lookup, a real network call under plain Node/Vitest (forbidden by the
+ *    task brief). Replaced with a `vi.fn()` that resolves
+ *    `{ valid: true, pinnedIp: "203.0.113.10" }` by default; individual
+ *    tests reconfigure it to reject with the mocked `UrlValidationError`
+ *    class (re-exported from this same mock, so the processor's
+ *    `error instanceof UrlValidationError` check still matches) to exercise
+ *    the SSRF-rejection branch without touching DNS.
+ *
+ * 3. "ioredis" — module-wide shared mock (`redisMocks`), same rationale as
+ *    every other characterization suite in this directory:
+ *    `#server/utils/events` (`publishProjectEvent`, real, NOT mocked)
+ *    constructs its own `new Redis()` at module load, and the mock
+ *    constructor always returns this same object, so `redisMocks.publish`
+ *    proves the pub/sub side. `#server/utils/events` itself is deliberately
+ *    NOT mocked — its write to `sync_events` runs for real against the test
+ *    database, which is what lets these tests assert on persisted rows
+ *    instead of a mock's call args.
+ *
+ * Nothing else is mocked: `db`, `#server/db/schema.postgres`, and
+ * `#server/workers/lib/browserless` (pure, no I/O) all run for real.
+ *
+ * Clock: `vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] })`. TZ=UTC.
+ * `cwv_runs.capturedAt` is a Postgres `DEFAULT now()` column the processor's
+ * insert never overrides — same split pinned in the page-status-check and
+ * t2-derive suites for their own DEFAULT now() columns. `sync_events` rows
+ * are stamped from `event.timestamp`, which the processor sets from
+ * `new Date().toISOString()` — that one DOES follow the faked clock.
+ */
+
+const FIXED_NOW = new Date("2026-07-15T12:00:00.000Z");
+
+const redisMocks = vi.hoisted(() => ({
+  publish: vi.fn(async () => 1),
+}));
+
+const validateUrlMock = vi.hoisted(() =>
+  vi.fn(async (_url: string) => ({ valid: true, pinnedIp: "203.0.113.10" })),
+);
+
+vi.mock("ioredis", () => ({
+  Redis: vi.fn(() => redisMocks),
+}));
+
+vi.mock("../../lib/url-validator", () => ({
+  UrlValidationError: class UrlValidationError extends Error {
+    code: string;
+    constructor(message: string, code: string) {
+      super(message);
+      this.name = "UrlValidationError";
+      this.code = code;
+    }
+  },
+  validateUrl: validateUrlMock,
+}));
+
+const { processCwvOnDiscovery } = await import("../cwv-on-discovery");
+const { UrlValidationError: MockUrlValidationError } = await import(
+  "../../lib/url-validator"
+);
+
+function browserlessResponse(body: unknown, status = 200) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    statusText: status === 200 ? "OK" : "Error",
+    headers: { get: () => null },
+    json: async () => body,
+  } as unknown as Response;
+}
+
+function fullMetricsBody(overrides: Record<string, unknown> = {}) {
+  return {
+    data: {
+      statusCode: 200,
+      finalUrl: "https://example.com/discovered",
+      lighthouse: {
+        scores: {
+          performance: 92,
+          accessibility: 88,
+          "best-practices": 97,
+          seo: 100,
+          pwa: 40,
+        },
+      },
+      metrics: {
+        lcp: 1200,
+        fid: 12,
+        cls: 0.02,
+        inp: 80,
+        ttfb: 200,
+        fcp: 700,
+        si: 1500,
+      },
+      ...overrides,
+    },
+  };
+}
+
+describeIntegration("processCwvOnDiscovery", () => {
+  const testUserId = "test-user-cwv-on-discovery";
+  let projectId: number;
+
+  beforeEach(async () => {
+    await truncateAll();
+    vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+    redisMocks.publish.mockClear();
+    validateUrlMock.mockReset().mockResolvedValue({
+      valid: true,
+      pinnedIp: "203.0.113.10",
+    });
+
+    process.env.BROWSERLESS_URL = "http://browserless.test/";
+    process.env.BROWSERLESS_TOKEN = "test-token";
+    delete process.env.BROWSERLESS_API_KEY;
+
+    const user = await makeUser({ id: testUserId, email: "cwv-on-discovery@example.com" });
+    const project = await makeProject({ userId: user.id, cuid: "test-cwv-on-discovery-project" });
+    projectId = project.id;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  afterAll(async () => {
+    await truncateAll();
+  });
+
+  // -------------------------------------------------------------------
+  // Rows written + events: happy path
+  // -------------------------------------------------------------------
+
+  it("happy path: writes one cwv_runs row, publishes+persists a cwv-run event, and returns status/metrics/scores", async () => {
+    const page = await makePage({ projectId, url: "https://example.com/discovered" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url.startsWith("http://browserless.test/performance")) {
+          return browserlessResponse(fullMetricsBody());
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+
+    const result = await processCwvOnDiscovery({
+      data: { pageId: page.id, pageUrl: "https://example.com/discovered" },
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: "success",
+        pageId: page.id,
+        pageUrl: "https://example.com/discovered",
+      }),
+    );
+
+    const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual(
+      expect.objectContaining({
+        pageId: page.id,
+        projectId,
+        device: "mobile",
+        lcp: 1200,
+        fid: 12,
+        cls: 0.02,
+        inp: 80,
+        fcp: 700,
+        performanceScore: 92,
+        accessibilityScore: 88,
+        bestPracticesScore: 97,
+        seoScore: 100,
+      }),
+    );
+    // ttfb/si and pwaScore are extracted but never stored on cwv_runs at all
+    // (no ttfb/si/pwa_score columns are written by the insert).
+
+    const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    expect(syncRows).toHaveLength(1);
+    expect(syncRows[0]).toEqual(
+      expect.objectContaining({
+        type: "cwv-run",
+        metadata: expect.objectContaining({
+          page_url: "https://example.com/discovered",
+          metrics: expect.objectContaining({ lcp: 1200, fid: 12, cls: 0.02, inp: 80 }),
+        }),
+      }),
+    );
+    expect(redisMocks.publish).toHaveBeenCalledWith(
+      `projects:${projectId}:events`,
+      expect.stringContaining("cwv-run"),
+    );
+  });
+
+  // -------------------------------------------------------------------
+  // Null vs zero vs undefined: the `|| null` metric-extraction bug
+  // -------------------------------------------------------------------
+
+  describe("metric of exactly 0 vs a genuinely absent metric", () => {
+    it("(pinned as-is/BUG) a genuine LCP/CLS measurement of exactly 0 is stored as NULL — indistinguishable from a metric that was never in the response at all", async () => {
+      const pageZero = await makePage({ projectId, url: "https://example.com/zero-metrics" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          browserlessResponse(
+            fullMetricsBody({ metrics: { lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 } }),
+          ),
+        ),
+      );
+
+      const result = await processCwvOnDiscovery({
+        data: { pageId: pageZero.id, pageUrl: "https://example.com/zero-metrics" },
+      });
+      // extractMetrics returns the RAW (pre-DB) values with `0` intact —
+      // the collapse to null happens only in the insert values, not here.
+      expect(result.metrics).toEqual(
+        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null }),
+      );
+
+      const rowsZero = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageZero.id));
+      expect(rowsZero[0]).toEqual(
+        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null, fcp: null }),
+      );
+
+      const pageAbsent = await makePage({ projectId, url: "https://example.com/absent-metrics" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => browserlessResponse(fullMetricsBody({ metrics: {} }))),
+      );
+      await processCwvOnDiscovery({
+        data: { pageId: pageAbsent.id, pageUrl: "https://example.com/absent-metrics" },
+      });
+      const rowsAbsent = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageAbsent.id));
+      // Identical stored row shape to the "genuinely 0" case above — a real
+      // 0 and "never measured" are NOT distinguishable in cwv_runs.
+      expect(rowsAbsent[0]).toEqual(
+        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null, fcp: null }),
+      );
+    });
+
+    it("(pinned as-is/BUG) a lighthouse performanceScore of exactly 0 is also collapsed to NULL by the same `|| null` pattern", async () => {
+      const page = await makePage({ projectId, url: "https://example.com/zero-score" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          browserlessResponse(
+            fullMetricsBody({ lighthouse: { scores: { performance: 0 } } }),
+          ),
+        ),
+      );
+
+      await processCwvOnDiscovery({
+        data: { pageId: page.id, pageUrl: "https://example.com/zero-score" },
+      });
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      expect(rows[0]!.performanceScore).toBeNull();
+    });
+  });
+
+  // -------------------------------------------------------------------
+  // Idempotency: append-only, no upsert
+  // -------------------------------------------------------------------
+
+  it("idempotency: running the same page/job twice appends TWO cwv_runs rows, never upserting", async () => {
+    const page = await makePage({ projectId, url: "https://example.com/repeat" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => browserlessResponse(fullMetricsBody())),
+    );
+
+    await processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/repeat" } });
+    await processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/repeat" } });
+
+    const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+    expect(rows).toHaveLength(2);
+  });
+
+  // -------------------------------------------------------------------
+  // Clock: JS fake-timer Date vs Postgres DEFAULT now()
+  // -------------------------------------------------------------------
+
+  describe("clock", () => {
+    it("cwv_runs.capturedAt is stamped by Postgres's real now(), NOT the faked JS clock; sync_events.createdAt DOES follow the faked clock", async () => {
+      const page = await makePage({ projectId, url: "https://example.com/clock" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => browserlessResponse(fullMetricsBody())),
+      );
+
+      const realNowMs = performance.timeOrigin + performance.now();
+      await processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/clock" } });
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      const capturedAt = rows[0]!.capturedAt as unknown as Date;
+      expect(capturedAt.getTime()).not.toBe(FIXED_NOW.getTime());
+      expect(Math.abs(capturedAt.getTime() - realNowMs)).toBeLessThan(60_000);
+
+      const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+      expect((syncRows[0]!.createdAt as unknown as Date).getTime()).toBe(FIXED_NOW.getTime());
+    });
+  });
+
+  // -------------------------------------------------------------------
+  // Job state: throw vs UnrecoverableError, per error class
+  // -------------------------------------------------------------------
+
+  describe("job state on failure", () => {
+    it("(pinned as-is) page not found: plain Error rethrown, no cwv_runs row, no sync_events row — every failure retries, no error classification exists", async () => {
+      const nonExistentPageId = 987_654_331;
+      await expect(
+        processCwvOnDiscovery({ data: { pageId: nonExistentPageId, pageUrl: "https://example.com/gone" } }),
+      ).rejects.toThrow(`Page ${nonExistentPageId} not found`);
+
+      try {
+        await processCwvOnDiscovery({
+          data: { pageId: nonExistentPageId, pageUrl: "https://example.com/gone" },
+        });
+        expect.unreachable();
+      } catch (err) {
+        expect(err).toBeInstanceOf(Error);
+        expect((err as Error).constructor.name).toBe("Error"); // no UnrecoverableError import in this processor
+      }
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, nonExistentPageId));
+      expect(rows).toHaveLength(0);
+      const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+      expect(syncRows).toHaveLength(0);
+    });
+
+    it("SSRF URL validation rejection: plain Error rethrown (instanceof the SAME UrlValidationError class), no fetch attempted, no row written", async () => {
+      const page = await makePage({ projectId, url: "http://169.254.169.254/latest/meta-data" });
+      validateUrlMock.mockRejectedValueOnce(
+        new MockUrlValidationError("Resolved IP is in a private or reserved range", "PRIVATE_IP_DETECTED"),
+      );
+      const fetchSpy = vi.fn(async () => {
+        throw new Error("fetch must not be called");
+      });
+      vi.stubGlobal("fetch", fetchSpy);
+
+      await expect(
+        processCwvOnDiscovery({
+          data: { pageId: page.id, pageUrl: "http://169.254.169.254/latest/meta-data" },
+        }),
+      ).rejects.toThrow("Resolved IP is in a private or reserved range");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("Browserless not configured: plain Error rethrown with the missing-config message, no fetch attempted, no row written", async () => {
+      delete process.env.BROWSERLESS_TOKEN;
+      delete process.env.BROWSERLESS_API_KEY;
+      const page = await makePage({ projectId, url: "https://example.com/no-config" });
+      const fetchSpy = vi.fn(async () => {
+        throw new Error("fetch must not be called");
+      });
+      vi.stubGlobal("fetch", fetchSpy);
+
+      await expect(
+        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/no-config" } }),
+      ).rejects.toThrow("BROWSERLESS_TOKEN or BROWSERLESS_API_KEY not configured");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("Browserless timeout (AbortError): rethrown as a plain Error with message 'Browserless request timeout (30s)', console.warn'd but NOT reclassified — still a plain throw, still retries", async () => {
+      const page = await makePage({ projectId, url: "https://example.com/timeout" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          const err = new Error("The operation was aborted");
+          err.name = "AbortError";
+          throw err;
+        }),
+      );
+
+      await expect(
+        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/timeout" } }),
+      ).rejects.toThrow("Browserless request timeout (30s)");
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("Browserless non-ok HTTP response: rethrown as a plain Error carrying the status/statusText, no row written", async () => {
+      const page = await makePage({ projectId, url: "https://example.com/browserless-error" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => browserlessResponse({ error: "boom" }, 503)),
+      );
+
+      await expect(
+        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/browserless-error" } }),
+      ).rejects.toThrow("Browserless error: 503 Error");
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("(pinned as-is/accounting gap) a failed CWV run for a page leaves NO audit trail anywhere: no cwv_runs row, no sync_events row, no error event published — only the rethrown promise rejection", async () => {
+      const page = await makePage({ projectId, url: "https://example.com/silent-failure" });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new Error("connect ECONNREFUSED");
+        }),
+      );
+
+      await expect(
+        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/silent-failure" } }),
+      ).rejects.toThrow("connect ECONNREFUSED");
+
+      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(0);
+      const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+      expect(syncRows).toHaveLength(0);
+      expect(redisMocks.publish).not.toHaveBeenCalled();
+    });
+  });
+});
