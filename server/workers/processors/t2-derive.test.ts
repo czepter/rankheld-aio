@@ -230,6 +230,14 @@ vi.mock("drizzle-orm", () => {
       mocks.assertDateColumnValue("lte", left, value);
       return { operator: "lte", left, value };
     }),
+    // `lt` joined the imports when the prior comparison window's upper bound
+    // was made exclusive, so the two windows stop sharing a boundary day. It
+    // gets the same driver-safe value assertion as its siblings — that is what
+    // this suite exists to check.
+    lt: vi.fn((left: unknown, value: unknown) => {
+      mocks.assertDateColumnValue("lt", left, value);
+      return { operator: "lt", left, value };
+    }),
     inArray: vi.fn((left: unknown, values: unknown[]) => {
       expect(values.every((value) => typeof value === "number")).toBe(true);
       return { operator: "inArray", left, values };
