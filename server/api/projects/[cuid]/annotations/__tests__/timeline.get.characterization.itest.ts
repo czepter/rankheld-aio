@@ -8,6 +8,7 @@ import {
   performanceAnnotationPages,
   performanceAnnotations,
 } from "#server/db/schema.postgres";
+import type { getProjectAnnotationTimeline } from "#server/services/annotations/reads";
 import {
   callEndpoint,
   installNitroGlobals,
@@ -262,10 +263,9 @@ describeIntegration(
           });
 
           await mockSession(owner.id);
-          const result = await callEndpoint<{
-            annotations: Array<Record<string, unknown>>;
-            summary: unknown;
-          }>(handler, {
+          const result = await callEndpoint<
+            Awaited<ReturnType<typeof getProjectAnnotationTimeline>>
+          >(handler, {
             params: { cuid: "timeline-project" },
           });
 
@@ -287,14 +287,7 @@ describeIntegration(
           // B: keyword positionDelta = 8 - 5 = 3.0; page positionDelta =
           //    12 - 9 = 3.0; averagePosition = avg(5, 9) = 7.0;
           //    summary.positionDelta = 3.0; isPartial: false.
-          const annotations = (
-            result as {
-              annotations: Array<{
-                id: string;
-                summary: { positionDelta: number | null; isPartial: boolean };
-              }>;
-            }
-          ).annotations;
+          const annotations = result.annotations;
           const a = annotations.find((item) => item.id === "timeline-a")!;
           const b = annotations.find((item) => item.id === "timeline-b")!;
           expect(a.summary.positionDelta).toBe(3.5);
@@ -302,17 +295,7 @@ describeIntegration(
           expect(b.summary.positionDelta).toBe(3.0);
           expect(b.summary.isPartial).toBe(false);
 
-          const summary = (
-            result as {
-              summary: {
-                total: number;
-                returned: number;
-                hasMore: boolean;
-                positive: number;
-                withoutRanking: number;
-              };
-            }
-          ).summary;
+          const summary = result.summary;
           expect(summary).toEqual({
             total: 3,
             returned: 3,

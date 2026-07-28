@@ -10,6 +10,7 @@
 // leaves the group with zero rules.
 
 import { and, eq } from "drizzle-orm";
+import type { EventHandler } from "h3";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
@@ -51,19 +52,16 @@ async function loadPersistedGroup(projectId: number, cuid: string) {
 }
 
 async function createGroup(
-  handler: (event: unknown) => Promise<unknown>,
+  handler: EventHandler,
   projectCuid: string,
   name: string,
   term: string,
 ) {
-  return callEndpoint<KeywordGroupMutationResponse>(
-    handler as never,
-    {
-      method: "POST",
-      params: { cuid: projectCuid },
-      body: { name, rules: [{ mode: "contains", term }] },
-    },
-  );
+  return callEndpoint<KeywordGroupMutationResponse>(handler, {
+    method: "POST",
+    params: { cuid: projectCuid },
+    body: { name, rules: [{ mode: "contains", term }] },
+  });
 }
 
 // rules[].id and ruleTree[].id are derived from auto-generated row cuids

@@ -27,6 +27,7 @@
     "db:studio": "drizzle-kit studio",
     "db:test:migrate": "tsx server/test/migrate-test.ts",
     "test:integration": "vitest run --project integration",
+    "test:integration:batched": "node scripts/test-integration-batched.mjs",
     "test:unit": "vitest run --project unit",
     "db:dump": "node scripts/db-dump.mjs",
     "db:agent-role": "node scripts/db-create-agent-role.mjs",

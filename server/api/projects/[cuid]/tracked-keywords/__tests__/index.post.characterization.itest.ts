@@ -20,6 +20,7 @@ import {
 } from "#server/test/endpoint";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 
 installNitroGlobals();
 
@@ -61,11 +62,7 @@ describeIntegration(
         });
 
         await mockSession(owner.id);
-        const result = await callEndpoint<{
-          created: number;
-          skipped: number;
-          keywords: Array<Record<string, unknown>>;
-        }>(handler, {
+        const result = await callEndpoint<CreateTrackedKeywordsResponse>(handler, {
           method: "POST",
           params: { cuid: project.cuid },
           body: { keywords: "alpha keyword\nbeta keyword" },
