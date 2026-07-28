@@ -10,6 +10,20 @@ const mocks = vi.hoisted(() => {
   const publishProjectEvent = vi.fn(async () => undefined);
   const validateUrl = vi.fn(async () => undefined);
 
+  // sub-project 5 (workers-onto-service-layer): the processor no longer
+  // calls `db.query.pages.findFirst` itself — that moved to
+  // `page.repo.ts#findByIdWithProjectId`, a plain `db.select(...).where(...)
+  // .limit(1)` chain (the original's `with: { project: true }` join was
+  // fetched but never read, so it was dropped rather than ported — see that
+  // repo function's doc comment). This select-chain mock replaces the old
+  // `db.query.pages.findFirst` mock below, which no code path reads anymore.
+  const selectChain = {
+    from: vi.fn(() => selectChain),
+    where: vi.fn(() => selectChain),
+    limit: vi.fn(async () => [{ id: 42, url: "https://example.com/", projectId: 17 }]),
+  };
+  const select = vi.fn(() => selectChain);
+
   return {
     db: {
       query: {
@@ -21,11 +35,14 @@ const mocks = vi.hoisted(() => {
           })),
         },
       },
+      select,
       insert,
     },
     insert,
     publishProjectEvent,
     returning,
+    select,
+    selectChain,
     UrlValidationError: MockUrlValidationError,
     validateUrl,
     values,

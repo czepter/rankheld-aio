@@ -1,8 +1,9 @@
-import { db } from "#server/db";
-import { cwvRuns, pages } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import {
+  findPageForCwvOnDiscovery,
+  insertCwvRun,
+} from "#server/services/cwv/on-discovery";
 import { publishProjectEvent } from "#server/utils/events";
+import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
@@ -157,10 +158,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
 
   try {
     // Load page with project info
-    const page = await db.query.pages.findFirst({
-      where: eq(pages.id, pageId),
-      with: { project: true },
-    });
+    const page = await findPageForCwvOnDiscovery(pageId);
 
     if (!page) {
       throw new Error(`Page ${pageId} not found`);
@@ -177,23 +175,20 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     const scores = extractLighthouseScores(browserlessResponse);
 
     // Upsert into cwv_runs
-    const cwvRun = await db
-      .insert(cwvRuns)
-      .values({
-        pageId,
-        projectId,
-        device: "mobile",
-        lcp: metrics.lcp ?? null,
-        fid: metrics.fid ?? null,
-        inp: metrics.inp ?? null,
-        cls: metrics.cls ?? null,
-        fcp: metrics.fcp ?? null,
-        performanceScore: scores.performanceScore,
-        accessibilityScore: scores.accessibilityScore,
-        bestPracticesScore: scores.bestPracticesScore,
-        seoScore: scores.seoScore,
-      })
-      .returning();
+    const cwvRun = await insertCwvRun({
+      pageId,
+      projectId,
+      device: "mobile",
+      lcp: metrics.lcp ?? null,
+      fid: metrics.fid ?? null,
+      inp: metrics.inp ?? null,
+      cls: metrics.cls ?? null,
+      fcp: metrics.fcp ?? null,
+      performanceScore: scores.performanceScore,
+      accessibilityScore: scores.accessibilityScore,
+      bestPracticesScore: scores.bestPracticesScore,
+      seoScore: scores.seoScore,
+    });
 
     console.log(
       `[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.cuid} for page ${pageId}`,

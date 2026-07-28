@@ -9,53 +9,37 @@ import {
 } from "./page-status-check";
 
 const mocks = vi.hoisted(() => {
-  const updateExecute = vi.fn(async () => undefined);
-  const updateWhere = vi.fn(() => ({ execute: updateExecute }));
-  const updateSet = vi.fn(() => ({ where: updateWhere }));
-  const insertExecute = vi.fn(async () => undefined);
-  const insertValues = vi.fn(() => ({ execute: insertExecute }));
+  const loadPageForStatusCheck = vi.fn(async () => ({
+    id: 191,
+    projectId: 50,
+    url: "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+    renderingMode: "dynamic",
+  }));
+  // Mirrors the real service's page-level-override-wins behavior — every
+  // test here sets a concrete `renderingMode` on the mocked page, so the
+  // project-fallback branch is never exercised.
+  const resolveRenderingModeForPage = vi.fn(
+    async (page: { renderingMode: string | null }) =>
+      (page.renderingMode ?? "static") as "static" | "dynamic",
+  );
+  const updatePageAfterStatusCheck = vi.fn(async () => undefined);
+  const recordPageStatusEvent = vi.fn(async () => undefined);
   const publishProjectEvent = vi.fn(async () => undefined);
 
   return {
-    db: {
-      query: {
-        pages: {
-          findFirst: vi.fn(async () => ({
-            id: 191,
-            projectId: 50,
-            url: "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
-            renderingMode: "dynamic",
-            project: { id: 50 },
-          })),
-        },
-        projects: {
-          findFirst: vi.fn(),
-        },
-      },
-      update: vi.fn(() => ({ set: updateSet })),
-      insert: vi.fn(() => ({ values: insertValues })),
-    },
-    insertValues,
+    loadPageForStatusCheck,
+    resolveRenderingModeForPage,
+    updatePageAfterStatusCheck,
+    recordPageStatusEvent,
     publishProjectEvent,
-    updateSet,
   };
 });
 
-vi.mock("#server/db", () => ({
-  db: mocks.db,
-}));
-
-vi.mock("#server/db/schema", () => ({
-  pages: {
-    id: "pages.id",
-  },
-  projects: {
-    id: "projects.id",
-  },
-}));
-
-vi.mock("#server/db/schema.postgres", () => ({
-  pageStateEvents: {},
+vi.mock("#server/services/pages/status-check", () => ({
+  loadPageForStatusCheck: mocks.loadPageForStatusCheck,
+  resolveRenderingModeForPage: mocks.resolveRenderingModeForPage,
+  updatePageAfterStatusCheck: mocks.updatePageAfterStatusCheck,
+  recordPageStatusEvent: mocks.recordPageStatusEvent,
 }));
 
 vi.mock("#server/utils/events", async (importActual) => {
@@ -72,20 +56,23 @@ vi.mock("../lib/url-validator", () => ({
   validateUrl: vi.fn(async () => undefined),
 }));
 
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn((left: unknown, value: unknown) => ({
-    operator: "eq",
-    left,
-    value,
-  })),
-}));
-
 describe("processPageStatusCheck", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.BROWSERLESS_URL = "http://browserless:3000/";
     process.env.BROWSERLESS_TOKEN = "local-token";
     delete process.env.BROWSERLESS_API_KEY;
+
+    mocks.loadPageForStatusCheck.mockResolvedValue({
+      id: 191,
+      projectId: 50,
+      url: "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+      renderingMode: "dynamic",
+    });
+    mocks.resolveRenderingModeForPage.mockImplementation(
+      async (page: { renderingMode: string | null }) =>
+        (page.renderingMode ?? "static") as "static" | "dynamic",
+    );
 
     vi.stubGlobal(
       "fetch",
@@ -138,7 +125,8 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
-    expect(mocks.updateSet).toHaveBeenCalledWith(
+    expect(mocks.updatePageAfterStatusCheck).toHaveBeenCalledWith(
+      191,
       expect.objectContaining({
         statusCode: 200,
         canonicalUrl:
@@ -148,7 +136,7 @@ describe("processPageStatusCheck", () => {
         robotsBlocked: false,
       }),
     );
-    expect(mocks.insertValues).toHaveBeenCalledWith(
+    expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 200,
         finalUrl:
@@ -172,12 +160,11 @@ describe("processPageStatusCheck", () => {
   });
 
   it("keeps a direct 200 status when Browserless reports a conflicting redirect", async () => {
-    mocks.db.query.pages.findFirst.mockResolvedValueOnce({
+    mocks.loadPageForStatusCheck.mockResolvedValueOnce({
       id: 191,
       projectId: 50,
       url: "https://50mm-freunde.de/story/hochzeit-rittergut-positz-jenny-kevin/",
       renderingMode: "dynamic",
-      project: { id: 50 },
     });
     vi.stubGlobal(
       "fetch",
@@ -228,7 +215,8 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
-    expect(mocks.updateSet).toHaveBeenCalledWith(
+    expect(mocks.updatePageAfterStatusCheck).toHaveBeenCalledWith(
+      191,
       expect.objectContaining({
         statusCode: 200,
         canonicalUrl:
@@ -236,7 +224,7 @@ describe("processPageStatusCheck", () => {
         metaRobots: "index, follow",
       }),
     );
-    expect(mocks.insertValues).toHaveBeenCalledWith(
+    expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 200,
         finalUrl:
@@ -257,7 +245,7 @@ describe("processPageStatusCheck", () => {
   });
 
   it("records crawler failures without clearing the last successful page signals", async () => {
-    mocks.db.query.pages.findFirst.mockResolvedValueOnce({
+    mocks.loadPageForStatusCheck.mockResolvedValueOnce({
       id: 191,
       projectId: 50,
       url: "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
@@ -268,7 +256,6 @@ describe("processPageStatusCheck", () => {
       metaRobots: "index, follow",
       title: "Spontane Sommerhochzeit",
       robotsBlocked: false,
-      project: { id: 50 },
     });
     vi.stubGlobal(
       "fetch",
@@ -281,7 +268,7 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
-    const updatePayload = mocks.updateSet.mock.calls[0]?.[0] as Record<
+    const updatePayload = mocks.updatePageAfterStatusCheck.mock.calls[0]?.[1] as Record<
       string,
       unknown
     >;
@@ -296,7 +283,7 @@ describe("processPageStatusCheck", () => {
     expect(updatePayload).not.toHaveProperty("metaRobots");
     expect(updatePayload).not.toHaveProperty("title");
     expect(updatePayload).not.toHaveProperty("robotsBlocked");
-    expect(mocks.insertValues).toHaveBeenCalledWith(
+    expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: null,
         errorMessage: "Browserless connection failed",
@@ -315,12 +302,11 @@ describe("processPageStatusCheck", () => {
   });
 
   it("stores the redirect response status when the checked URL redirects", async () => {
-    mocks.db.query.pages.findFirst.mockResolvedValueOnce({
+    mocks.loadPageForStatusCheck.mockResolvedValueOnce({
       id: 191,
       projectId: 50,
       url: "https://50mm-freunde.de/story/redirect-source/",
       renderingMode: "static",
-      project: { id: 50 },
     });
     vi.stubGlobal(
       "fetch",
@@ -358,12 +344,13 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
-    expect(mocks.updateSet).toHaveBeenCalledWith(
+    expect(mocks.updatePageAfterStatusCheck).toHaveBeenCalledWith(
+      191,
       expect.objectContaining({
         statusCode: 301,
       }),
     );
-    expect(mocks.insertValues).toHaveBeenCalledWith(
+    expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 301,
         finalUrl: "https://50mm-freunde.de/story/redirect-target/",

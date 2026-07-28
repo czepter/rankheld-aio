@@ -1,32 +1,15 @@
-import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 
-import { db } from "#server/db";
-import {
-  gscConnections,
-  projectGscProperties,
-  projects,
-  user,
-} from "#server/db/schema.postgres";
 import { sendEmail } from "#server/emails/send";
-import type { EmailLocale } from "#server/emails/i18n";
+import { loadGscAuthExpiredNotificationContext as loadContextFromService } from "#server/services/gsc/auth-expired-notification";
+import type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
+
+export type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
 
 export type GscAuthExpiredNotificationTrigger =
   | "gsc-freshness-probe"
   | "gsc-incremental"
   | "gsc-backfill";
-
-export type GscAuthExpiredNotificationContext = {
-  projectCuid: string;
-  projectName: string;
-  propertyUrl: string;
-  ownerEmail: string;
-  ownerName: string;
-  ownerLocale: EmailLocale | null;
-  gscConnectionId: number;
-  googleAccountEmail: string;
-  connectionUpdatedAt: Date | string;
-};
 
 export type NotifyGscAuthExpiredArgs = {
   projectId: number;
@@ -96,36 +79,11 @@ function notificationKey(
 export async function loadGscAuthExpiredNotificationContext({
   projectId,
   projectGscPropertyId,
-}: Pick<NotifyGscAuthExpiredArgs, "projectId" | "projectGscPropertyId">) {
-  const rows = await db
-    .select({
-      projectCuid: projects.cuid,
-      projectName: projects.name,
-      propertyUrl: projectGscProperties.propertyUrl,
-      ownerEmail: user.email,
-      ownerName: user.name,
-      ownerLocale: user.locale,
-      gscConnectionId: gscConnections.id,
-      googleAccountEmail: gscConnections.googleAccountEmail,
-      connectionUpdatedAt: gscConnections.updatedAt,
-    })
-    .from(projectGscProperties)
-    .innerJoin(projects, eq(projectGscProperties.projectId, projects.id))
-    .innerJoin(user, eq(projects.userId, user.id))
-    .innerJoin(
-      gscConnections,
-      eq(projectGscProperties.gscConnectionId, gscConnections.id),
-    )
-    .where(
-      and(
-        eq(projectGscProperties.id, projectGscPropertyId),
-        eq(projects.id, projectId),
-      ),
-    )
-    .limit(1)
-    .execute();
-
-  return rows[0] ?? null;
+}: Pick<
+  NotifyGscAuthExpiredArgs,
+  "projectId" | "projectGscPropertyId"
+>): Promise<GscAuthExpiredNotificationContext | null> {
+  return loadContextFromService({ projectId, projectGscPropertyId });
 }
 
 export async function notifyGscAuthExpired(

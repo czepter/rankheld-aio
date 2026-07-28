@@ -1,6 +1,9 @@
 import type { Cron as CronSchedule } from "croner";
 import { Cron } from "croner";
-import { db } from "#server/db";
+import {
+  listAllProjects,
+  listGscPropertiesWithConnection,
+} from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 
@@ -272,9 +275,7 @@ export async function scheduleDailyPageDiscovery() {
 
       try {
         // Get all active GSC properties
-        const properties = await db.query.projectGscProperties.findMany({
-          with: { gscConnection: true },
-        });
+        const properties = await listGscPropertiesWithConnection();
         let queued = 0;
         let skipped = 0;
 
@@ -382,9 +383,7 @@ export async function scheduleGscFreshnessProbe() {
       });
 
       try {
-        const properties = await db.query.projectGscProperties.findMany({
-          with: { gscConnection: true },
-        });
+        const properties = await listGscPropertiesWithConnection();
         let queued = 0;
         let skipped = 0;
 
@@ -496,7 +495,7 @@ export async function scheduleWeeklyRenderingDetection() {
 
       try {
         // Get all projects
-        const allProjects = await db.query.projects.findMany();
+        const allProjects = await listAllProjects();
         let queued = 0;
 
         console.log(
@@ -602,7 +601,7 @@ export async function scheduleMonthlyCloudCwv() {
 
       try {
         // Get all projects
-        const allProjects = await db.query.projects.findMany();
+        const allProjects = await listAllProjects();
         let queued = 0;
 
         console.log(
@@ -702,7 +701,7 @@ export async function scheduleMonthlyT2Derivation() {
 
       try {
         // Get all projects
-        const allProjects = await db.query.projects.findMany();
+        const allProjects = await listAllProjects();
         let queued = 0;
 
         console.log(

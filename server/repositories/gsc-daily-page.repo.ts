@@ -1,7 +1,132 @@
 import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { gscDailyPage, gscDailyPageCountry } from "#server/db/schema.postgres";
+import {
+  gscDailyPage,
+  gscDailyPageCountry,
+  gscDailyQueryPage,
+} from "#server/db/schema.postgres";
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): upsert helpers moved
+ * verbatim from the identical `db.insert(...).onConflictDoUpdate(...)` blocks
+ * duplicated across server/workers/processors/gsc-incremental.ts (unchunked)
+ * and gsc-backfill.ts (chunked) — see server/repositories/gsc-daily.repo.ts
+ * for the full rationale, and server/services/gsc/level-upsert.ts, which both
+ * processors now share.
+ */
+
+export type DailyPageUpsertRow = typeof gscDailyPage.$inferInsert;
+export type DailyPageCountryUpsertRow = typeof gscDailyPageCountry.$inferInsert;
+
+export async function upsertDailyPageRows(
+  rows: DailyPageUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDailyPage)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [
+        gscDailyPage.projectGscPropertyId,
+        gscDailyPage.date,
+        gscDailyPage.pageUrl,
+      ],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
+export async function upsertDailyPageCountryRows(
+  rows: DailyPageCountryUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db
+    .insert(gscDailyPageCountry)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [
+        gscDailyPageCountry.projectGscPropertyId,
+        gscDailyPageCountry.date,
+        gscDailyPageCountry.pageUrl,
+        gscDailyPageCountry.country,
+      ],
+      set: {
+        clicks: sql.raw(`EXCLUDED.clicks`),
+        impressions: sql.raw(`EXCLUDED.impressions`),
+        ctr: sql.raw(`EXCLUDED.ctr`),
+        position: sql.raw(`EXCLUDED.position`),
+      },
+    })
+    .execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5): every distinct `pageUrl` that has appeared in
+ * `gsc_daily_page` for a property. Moved verbatim from
+ * `extractUrlsFromGscDailyPage` in server/workers/processors/page-discovery.ts
+ * — that function's own try/catch + `[]`-on-error fallback stays in the
+ * service layer, not here.
+ */
+export async function distinctPageUrlsByPropertyId(
+  projectGscPropertyId: number,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ pageUrl: gscDailyPage.pageUrl })
+    .from(gscDailyPage)
+    .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId));
+
+  return rows
+    .map((row) => row.pageUrl)
+    .filter((url): url is string => Boolean(url) && typeof url === "string");
+}
+
+/**
+ * ADDITIVE (sub-project 5): backfills `pageId` onto every `gsc_daily_page` /
+ * `gsc_daily_page_country` row for a property+url once the corresponding
+ * `pages` row exists. Moved verbatim from the identical
+ * `db.update(gscDailyPage).set({ pageId }).where(...)` /
+ * `db.update(gscDailyPageCountry)...` pair in
+ * server/workers/processors/page-discovery.ts.
+ */
+export async function linkPageId(
+  projectGscPropertyId: number,
+  pageUrl: string,
+  pageId: number,
+): Promise<void> {
+  await db
+    .update(gscDailyPage)
+    .set({ pageId })
+    .where(
+      and(
+        eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
+        eq(gscDailyPage.pageUrl, pageUrl),
+      ),
+    )
+    .execute();
+}
+
+export async function linkPageIdCountry(
+  projectGscPropertyId: number,
+  pageUrl: string,
+  pageId: number,
+): Promise<void> {
+  await db
+    .update(gscDailyPageCountry)
+    .set({ pageId })
+    .where(
+      and(
+        eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
+        eq(gscDailyPageCountry.pageUrl, pageUrl),
+      ),
+    )
+    .execute();
+}
 
 /**
  * Every method here is bounded by a mandatory `startDate`/`endDate` SQL
@@ -320,4 +445,163 @@ export async function pageReachCounts(
     .execute();
 
   return row as PageReachRow | undefined;
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). The two functions
+ * below back server/workers/processors/t2-derive.ts, moved verbatim (query
+ * shape unchanged) from `getTopPages` and `getPageDailyValues`.
+ */
+
+export type TopPageByClicksRow = {
+  page: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
+
+/**
+ * Top `limit` pages by summed clicks over `[startDate, endDate]` (both
+ * inclusive, date-only strings), across the given property ids. Moved
+ * verbatim from `getTopPages`.
+ */
+export async function topPagesByClicksInWindow(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  limit: number,
+): Promise<TopPageByClicksRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  return db
+    .select({
+      page: gscDailyPage.pageUrl,
+      clicks: sql<number>`SUM(${gscDailyPage.clicks})`.mapWith(Number),
+      impressions: sql<number>`SUM(${gscDailyPage.impressions})`.mapWith(
+        Number,
+      ),
+      ctr: sql<number>`AVG(${gscDailyPage.ctr})`.mapWith(Number),
+      position: sql<number>`AVG(${gscDailyPage.position})`.mapWith(Number),
+    })
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        gte(gscDailyPage.date, startDate),
+        lte(gscDailyPage.date, endDate),
+      ),
+    )
+    .groupBy(gscDailyPage.pageUrl)
+    .orderBy((t) => desc(t.clicks))
+    .limit(limit);
+}
+
+/**
+ * Raw (ungrouped) daily clicks for one exact page url, ordered by date — the
+ * volatility input series. Moved verbatim from `getPageDailyValues`.
+ */
+export async function clicksSeriesForPage(
+  propertyIds: number[],
+  pageUrl: string,
+  startDate: string,
+  endDate: string,
+): Promise<number[]> {
+  if (propertyIds.length === 0) return [];
+
+  const result = await db
+    .select({ clicks: gscDailyPage.clicks })
+    .from(gscDailyPage)
+    .where(
+      and(
+        inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+        eq(gscDailyPage.pageUrl, pageUrl),
+        gte(gscDailyPage.date, startDate),
+        lte(gscDailyPage.date, endDate),
+      ),
+    )
+    .orderBy(gscDailyPage.date);
+
+  return result.map((r) => r.clicks);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). The two functions
+ * below back server/workers/processors/unassigned-keyword-derive.ts, moved
+ * verbatim (query shape unchanged) from `loadPageRows`'s `gscDailyPage`
+ * "total" half and `gscDailyQueryPage` "assigned" half. `endDate` stays
+ * optional, matching the original `dateRangePredicates` helper.
+ */
+
+export type PropertyDatePageTotalsRow = {
+  projectGscPropertyId: number;
+  date: string;
+  pageId: number | null;
+  pageUrl: string;
+  clicks: number;
+  impressions: number;
+};
+
+export async function sumPageByPropertyAndDate(
+  propertyIds: number[],
+  startDate: string,
+  endDate?: string,
+): Promise<PropertyDatePageTotalsRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const predicates = [
+    inArray(gscDailyPage.projectGscPropertyId, propertyIds),
+    gte(gscDailyPage.date, startDate),
+  ];
+  if (endDate) predicates.push(lte(gscDailyPage.date, endDate));
+
+  return (await db
+    .select({
+      projectGscPropertyId: gscDailyPage.projectGscPropertyId,
+      date: gscDailyPage.date,
+      pageId: sql<number | null>`MAX(${gscDailyPage.pageId})`,
+      pageUrl: gscDailyPage.pageUrl,
+      clicks: sql<number>`SUM(${gscDailyPage.clicks})`,
+      impressions: sql<number>`SUM(${gscDailyPage.impressions})`,
+    })
+    .from(gscDailyPage)
+    .where(and(...predicates))
+    .groupBy(
+      gscDailyPage.projectGscPropertyId,
+      gscDailyPage.date,
+      gscDailyPage.pageUrl,
+    )
+    .execute()) as PropertyDatePageTotalsRow[];
+}
+
+export async function sumQueryPageByPropertyAndDate(
+  propertyIds: number[],
+  startDate: string,
+  endDate?: string,
+): Promise<PropertyDatePageTotalsRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const predicates = [
+    inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+    gte(gscDailyQueryPage.date, startDate),
+  ];
+  if (endDate) predicates.push(lte(gscDailyQueryPage.date, endDate));
+
+  return (await db
+    .select({
+      projectGscPropertyId: gscDailyQueryPage.projectGscPropertyId,
+      date: gscDailyQueryPage.date,
+      pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+      pageUrl: gscDailyQueryPage.pageUrl,
+      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
+      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
+    })
+    .from(gscDailyQueryPage)
+    .where(and(...predicates))
+    .groupBy(
+      gscDailyQueryPage.projectGscPropertyId,
+      gscDailyQueryPage.date,
+      gscDailyQueryPage.pageUrl,
+    )
+    .execute()) as PropertyDatePageTotalsRow[];
 }

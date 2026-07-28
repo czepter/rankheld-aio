@@ -1,6 +1,9 @@
-import { db } from "#server/db";
-import { pages, projects } from "#server/db/schema";
-import { eq } from "drizzle-orm";
+import {
+  loadPageForStatusCheck,
+  recordPageStatusEvent,
+  resolveRenderingModeForPage,
+  updatePageAfterStatusCheck,
+} from "#server/services/pages/status-check";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   publishProjectEvent,
@@ -600,41 +603,6 @@ async function fetchUrlWithBrowserless(
 }
 
 /**
- * Resolve rendering mode per page
- * Use page-level override if set, otherwise use project-level default
- */
-async function resolveRenderingMode(page: {
-  id: number;
-  projectId: number;
-  renderingMode: string | null;
-}): Promise<"static" | "dynamic"> {
-  // Page-level override takes precedence
-  if (
-    page.renderingMode &&
-    ["static", "dynamic"].includes(page.renderingMode)
-  ) {
-    return page.renderingMode as "static" | "dynamic";
-  }
-
-  // Fall back to project-level default
-  const project = await db.query.projects.findFirst({
-    where: eq(projects.id, page.projectId),
-  });
-
-  if (project?.renderingMode === "dynamic") {
-    return "dynamic";
-  }
-  if (project?.renderingMode === "auto") {
-    // Prefer dynamic checks for unknown rendering mode; fallback logic handles
-    // missing Browserless configuration.
-    return "dynamic";
-  }
-
-  // Default to static
-  return "static";
-}
-
-/**
  * Main processor for page status checking
  */
 export async function processPageStatusCheck(job: {
@@ -648,10 +616,7 @@ export async function processPageStatusCheck(job: {
 
   try {
     // Load page with project
-    const page = await db.query.pages.findFirst({
-      where: eq(pages.id, pageId),
-      with: { project: true },
-    });
+    const page = await loadPageForStatusCheck(pageId);
 
     if (!page) {
       throw new Error(`Page ${pageId} not found`);
@@ -673,7 +638,7 @@ export async function processPageStatusCheck(job: {
     }
 
     // Resolve rendering mode
-    const renderingMode = await resolveRenderingMode(page);
+    const renderingMode = await resolveRenderingModeForPage(page);
 
     let statusCode: number | null;
     let finalUrl: string;
@@ -753,11 +718,7 @@ export async function processPageStatusCheck(job: {
     }
 
     // Keep the last successful website-facing signals when this run only has a technical crawl error.
-    await db
-      .update(pages)
-      .set(pageUpdate)
-      .where(eq(pages.id, pageId))
-      .execute();
+    await updatePageAfterStatusCheck(pageId, pageUpdate);
 
     console.log(
       statusCode === null
@@ -766,21 +727,17 @@ export async function processPageStatusCheck(job: {
     );
 
     // Append page_state_events entry with event_type='status_changed'
-    const { pageStateEvents } = await import("#server/db/schema.postgres");
-    await db
-      .insert(pageStateEvents)
-      .values({
-        pageId,
-        projectId: effectiveProjectId,
-        statusCode,
-        finalUrl,
-        redirectChain,
-        canonicalUrl,
-        metaRobots,
-        robotsBlocked,
-        errorMessage: statusCode === null ? errorMessage : null,
-      })
-      .execute();
+    await recordPageStatusEvent({
+      pageId,
+      projectId: effectiveProjectId,
+      statusCode,
+      finalUrl,
+      redirectChain,
+      canonicalUrl,
+      metaRobots,
+      robotsBlocked,
+      errorMessage: statusCode === null ? errorMessage : null,
+    });
 
     console.log(
       `[pageStatusCheck] Recorded status_changed event for page ${pageId}`,
@@ -806,15 +763,11 @@ export async function processPageStatusCheck(job: {
     // Log error event
     try {
       if (effectiveProjectId !== undefined) {
-        const { pageStateEvents } = await import("#server/db/schema.postgres");
-        await db
-          .insert(pageStateEvents)
-          .values({
-            pageId,
-            projectId: effectiveProjectId,
-            errorMessage: err.message,
-          })
-          .execute();
+        await recordPageStatusEvent({
+          pageId,
+          projectId: effectiveProjectId,
+          errorMessage: err.message,
+        });
       }
     } catch (eventError) {
       console.error(

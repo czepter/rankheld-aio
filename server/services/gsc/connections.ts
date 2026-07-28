@@ -1,0 +1,73 @@
+import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
+import { ServiceError } from "#server/services/errors";
+import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { decryptToken, getOAuthClient } from "#server/utils/gsc-oauth";
+import { findMatchingGscSite, gscPropertyType } from "#server/utils/gsc-sync";
+
+interface GscSitesListResponse {
+  siteEntry?: Array<{
+    siteUrl?: string;
+    permissionLevel?: string;
+  }>;
+}
+
+export type GscSite = {
+  siteUrl: string;
+  permissionLevel: string;
+  propertyType: ReturnType<typeof gscPropertyType>;
+  verified: boolean;
+};
+
+/**
+ * Moved from server/api/gsc/connections/[id]/sites.get.ts (sub-project 5,
+ * workers-onto-service-layer). Preserves the token lifecycle exactly: the
+ * connection is looked up unscoped-by-user (matching the adapter's own
+ * post-fetch `connection.userId !== userId` check rather than a WHERE
+ * clause — see gsc-connection.repo.ts's `findById` doc comment), then both
+ * `accessTokenEncrypted`/`refreshTokenEncrypted` are decrypted with the same
+ * `decryptToken` calls, in the same order, before being handed to the OAuth
+ * client. No token value is ever returned from this function.
+ */
+export async function listGscConnectionSites(
+  userId: string,
+  connectionId: number,
+  projectCuid: string | undefined,
+): Promise<{ sites: GscSite[]; suggestedSiteUrl: string | null }> {
+  const connection = await gscConnectionRepo.findById(connectionId);
+
+  if (!connection || connection.userId !== userId) {
+    throw new ServiceError(404, "GSC connection not found");
+  }
+
+  const oauthClient = await getOAuthClient();
+  oauthClient.setCredentials({
+    access_token: await decryptToken(connection.accessTokenEncrypted),
+    refresh_token: await decryptToken(connection.refreshTokenEncrypted),
+  });
+
+  const response = await oauthClient.request<GscSitesListResponse>({
+    url: "https://www.googleapis.com/webmasters/v3/sites",
+  });
+
+  const sites = (response.data.siteEntry ?? [])
+    .filter((site) => site.siteUrl)
+    .map((site) => ({
+      siteUrl: site.siteUrl!,
+      permissionLevel: site.permissionLevel ?? "unknown",
+      propertyType: gscPropertyType(site.siteUrl!),
+      verified: site.permissionLevel !== "siteUnverifiedUser",
+    }));
+
+  // Best-fit preselection: if a (user-owned) project is supplied, match its
+  // rootUrl against the available verified properties via findMatchingGscSite.
+  let suggestedSiteUrl: string | null = null;
+  if (projectCuid) {
+    const project = await findOwnedProjectOrNull(userId, projectCuid);
+    const rootUrl = project?.rootUrl;
+    if (rootUrl) {
+      suggestedSiteUrl = findMatchingGscSite(sites, rootUrl)?.siteUrl ?? null;
+    }
+  }
+
+  return { sites, suggestedSiteUrl };
+}

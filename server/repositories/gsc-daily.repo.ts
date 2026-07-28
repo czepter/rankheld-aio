@@ -1,11 +1,13 @@
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
+  cwvRuns,
   gscDaily,
   gscDailyCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
+import { toOptionalInt } from "#server/repositories/cwv-run.repo";
 
 /**
  * Upsert helpers below are moved verbatim from the identical
@@ -348,6 +350,48 @@ export async function dailyAggregateByDateRangeChunked(
   }
 }
 
+export type RawDailyMetricRow = {
+  date: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+};
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): raw (non-aggregated)
+ * `gsc_daily` rows for one property within an inclusive date range — moved
+ * verbatim (same projection, same `and(eq, gte, lte)` predicate) from
+ * server/workers/processors/gsc-freshness-probe.ts's
+ * `defaultLoadLocalDailyRows`. That caller applies its own
+ * `normalizeDateValue` mapping to the returned `date` afterward; this
+ * function returns the raw driver values unmapped, same as the original
+ * inline query did.
+ */
+export async function rawDailyMetricRowsByPropertyAndDateRange(
+  projectGscPropertyId: number,
+  startDate: string,
+  endDate: string,
+): Promise<RawDailyMetricRow[]> {
+  return db
+    .select({
+      date: gscDaily.date,
+      clicks: gscDaily.clicks,
+      impressions: gscDaily.impressions,
+      ctr: gscDaily.ctr,
+      position: gscDaily.position,
+    })
+    .from(gscDaily)
+    .where(
+      and(
+        eq(gscDaily.projectGscPropertyId, projectGscPropertyId),
+        gte(gscDaily.date, startDate),
+        lte(gscDaily.date, endDate),
+      ),
+    )
+    .execute();
+}
+
 export type WeightedDailyMetricsRow = {
   date: string;
   clicks: unknown;
@@ -423,4 +467,216 @@ export async function dailyMetricsByDateRange(
     )
     .groupBy(sql`${gscDailyCountry.date}`)
     .execute()) as WeightedDailyMetricsRow[];
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). Both functions below
+ * back server/workers/processors/t2-derive.ts and are moved verbatim
+ * (query shape unchanged) from its `calculateProjectAggregates` and
+ * `calculateVs30dAgoDeltas` helpers.
+ */
+
+export type ProjectWindowAggregateRow = {
+  totalClicks: number;
+  totalImpressions: number;
+  avgCtr: number;
+  avgPosition: number;
+  dayCount: number;
+};
+
+/**
+ * Summed clicks/impressions and averaged ctr/position from `gsc_daily`,
+ * joined to `project_gsc_properties` by `projectId` directly (t2-derive
+ * has no property-id list of its own the way the overview endpoints do),
+ * over `[startDate, endDate]` (both inclusive, date-only strings). Moved
+ * verbatim from `calculateProjectAggregates`.
+ */
+export async function projectWindowAggregate(
+  projectId: number,
+  startDate: string,
+  endDate: string,
+): Promise<ProjectWindowAggregateRow> {
+  const result = await db
+    .select({
+      totalClicks: sql<number>`COALESCE(SUM(${gscDaily.clicks}), 0)`.mapWith(
+        Number,
+      ),
+      totalImpressions:
+        sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`.mapWith(
+          Number,
+        ),
+      avgCtr: sql<number>`COALESCE(AVG(${gscDaily.ctr}), 0)`.mapWith(Number),
+      avgPosition: sql<number>`COALESCE(AVG(${gscDaily.position}), 0)`.mapWith(
+        Number,
+      ),
+      dayCount: sql<number>`COUNT(DISTINCT ${gscDaily.date})`.mapWith(Number),
+    })
+    .from(gscDaily)
+    .innerJoin(
+      projectGscProperties,
+      eq(gscDaily.projectGscPropertyId, projectGscProperties.id),
+    )
+    .where(
+      and(
+        eq(projectGscProperties.projectId, projectId),
+        gte(gscDaily.date, startDate),
+        lte(gscDaily.date, endDate),
+      ),
+    );
+
+  return (
+    result[0] || {
+      totalClicks: 0,
+      totalImpressions: 0,
+      avgCtr: 0,
+      avgPosition: 0,
+      dayCount: 0,
+    }
+  );
+}
+
+export type PriorWindowAggregateRow = {
+  totalClicks: number;
+  avgCtr: number;
+  avgPerformanceScore?: number;
+};
+
+/**
+ * The "prior window" comparison aggregate from `calculateVs30dAgoDeltas`:
+ * summed clicks and averaged ctr from `gsc_daily` (joined to
+ * `project_gsc_properties` by `projectId`), left-joined to `cwv_runs` on
+ * that same project id with an EXCLUSIVE upper bound
+ * (`cwvEndExclusive`) so the two comparison windows in t2-derive.ts do not
+ * share a boundary day — see that processor's doc comment for why `lt`
+ * replaced `lte` here. `gscStartDate`/`gscEndDate` (date-only strings) bound
+ * `gsc_daily.date`; `cwvStart`/`cwvEndExclusive` (Date) bound
+ * `cwv_runs.captured_at`.
+ */
+export async function priorWindowClicksAndCtrWithCwvPerformance(
+  projectId: number,
+  gscStartDate: string,
+  gscEndDate: string,
+  cwvStart: Date,
+  cwvEndExclusive: Date,
+): Promise<PriorWindowAggregateRow> {
+  const result = await db
+    .select({
+      totalClicks: sql<number>`COALESCE(SUM(${gscDaily.clicks}), 0)`.mapWith(
+        Number,
+      ),
+      avgCtr: sql<number>`COALESCE(AVG(${gscDaily.ctr}), 0)`.mapWith(Number),
+      avgPerformanceScore:
+        sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
+          toOptionalInt,
+        ),
+    })
+    .from(gscDaily)
+    .innerJoin(
+      projectGscProperties,
+      eq(gscDaily.projectGscPropertyId, projectGscProperties.id),
+    )
+    .leftJoin(
+      cwvRuns,
+      and(
+        eq(cwvRuns.projectId, projectGscProperties.projectId),
+        gte(cwvRuns.capturedAt, cwvStart),
+        lt(cwvRuns.capturedAt, cwvEndExclusive),
+      ),
+    )
+    .where(
+      and(
+        eq(projectGscProperties.projectId, projectId),
+        gte(gscDaily.date, gscStartDate),
+        lt(gscDaily.date, gscEndDate),
+      ),
+    );
+
+  return (
+    result[0] || {
+      totalClicks: 0,
+      avgCtr: 0,
+      avgPerformanceScore: undefined,
+    }
+  );
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). The two functions
+ * below back server/workers/processors/unassigned-keyword-derive.ts, moved
+ * verbatim (query shape unchanged) from `loadDailyRows`'s `gscDaily` half
+ * and `loadCountryRows`'s `gscDailyCountry` half. `endDate` stays optional
+ * (an omitted upper bound is genuinely unbounded, matching the original
+ * `dateRangePredicates` helper).
+ */
+
+export type PropertyDateTotalsRow = {
+  projectGscPropertyId: number;
+  date: string;
+  clicks: number;
+  impressions: number;
+};
+
+export async function sumByPropertyAndDate(
+  propertyIds: number[],
+  startDate: string,
+  endDate?: string,
+): Promise<PropertyDateTotalsRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const predicates = [
+    inArray(gscDaily.projectGscPropertyId, propertyIds),
+    gte(gscDaily.date, startDate),
+  ];
+  if (endDate) predicates.push(lte(gscDaily.date, endDate));
+
+  return (await db
+    .select({
+      projectGscPropertyId: gscDaily.projectGscPropertyId,
+      date: gscDaily.date,
+      clicks: sql<number>`SUM(${gscDaily.clicks})`,
+      impressions: sql<number>`SUM(${gscDaily.impressions})`,
+    })
+    .from(gscDaily)
+    .where(and(...predicates))
+    .groupBy(gscDaily.projectGscPropertyId, gscDaily.date)
+    .execute()) as PropertyDateTotalsRow[];
+}
+
+export type PropertyDateCountryTotalsRow = {
+  projectGscPropertyId: number;
+  date: string;
+  country: string;
+  clicks: number;
+  impressions: number;
+};
+
+export async function sumCountryByPropertyAndDate(
+  propertyIds: number[],
+  startDate: string,
+  endDate?: string,
+): Promise<PropertyDateCountryTotalsRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const predicates = [
+    inArray(gscDailyCountry.projectGscPropertyId, propertyIds),
+    gte(gscDailyCountry.date, startDate),
+  ];
+  if (endDate) predicates.push(lte(gscDailyCountry.date, endDate));
+
+  return (await db
+    .select({
+      projectGscPropertyId: gscDailyCountry.projectGscPropertyId,
+      date: gscDailyCountry.date,
+      country: gscDailyCountry.country,
+      clicks: sql<number>`SUM(${gscDailyCountry.clicks})`,
+      impressions: sql<number>`SUM(${gscDailyCountry.impressions})`,
+    })
+    .from(gscDailyCountry)
+    .where(and(...predicates))
+    .groupBy(
+      gscDailyCountry.projectGscPropertyId,
+      gscDailyCountry.date,
+      gscDailyCountry.country,
+    )
+    .execute()) as PropertyDateCountryTotalsRow[];
 }

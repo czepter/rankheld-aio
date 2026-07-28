@@ -5,11 +5,18 @@ import {
   pageSnapshots,
   projectSnapshots,
   querySnapshots,
+  queryVolatilities,
 } from "#server/db/schema.postgres";
 
 export type ProjectSnapshotRow = typeof projectSnapshots.$inferSelect;
 export type QuerySnapshotRow = typeof querySnapshots.$inferSelect;
 export type PageSnapshotRow = typeof pageSnapshots.$inferSelect;
+export type QueryVolatilityRow = typeof queryVolatilities.$inferSelect;
+
+export type ProjectSnapshotInsert = typeof projectSnapshots.$inferInsert;
+export type QuerySnapshotInsert = typeof querySnapshots.$inferInsert;
+export type PageSnapshotInsert = typeof pageSnapshots.$inferInsert;
+export type QueryVolatilityInsert = typeof queryVolatilities.$inferInsert;
 
 /**
  * The single most recent project snapshot, newest `valid_for_date` first and
@@ -108,4 +115,96 @@ export async function topPagesByClicks(
     )
     .orderBy(desc(pageSnapshots.clicks))
     .limit(limit);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). The functions below
+ * back server/workers/processors/t2-derive.ts's delete-then-insert upsert
+ * pattern for each of its four snapshot tables — moved verbatim from the
+ * identical inline `db.delete(...).where(...)` / `db.insert(...).values(...)`
+ * calls in `processT2Derive`. Deletes run for the exact `(projectId,
+ * validForDate)` pair, a single hypertable chunk (see the module doc comment
+ * above on `latestProjectSnapshot` for the general chunk-scan rationale);
+ * the per-row inserts stay per-row (not batched) to match the original loop
+ * exactly.
+ */
+
+export async function deleteProjectSnapshot(
+  projectId: number,
+  validForDate: string,
+): Promise<void> {
+  await db
+    .delete(projectSnapshots)
+    .where(
+      and(
+        eq(projectSnapshots.projectId, projectId),
+        eq(projectSnapshots.validForDate, validForDate),
+      ),
+    );
+}
+
+export async function insertProjectSnapshot(
+  values: ProjectSnapshotInsert,
+): Promise<ProjectSnapshotRow[]> {
+  return db.insert(projectSnapshots).values(values).returning();
+}
+
+export async function deleteQuerySnapshots(
+  projectId: number,
+  validForDate: string,
+): Promise<void> {
+  await db
+    .delete(querySnapshots)
+    .where(
+      and(
+        eq(querySnapshots.projectId, projectId),
+        eq(querySnapshots.validForDate, validForDate),
+      ),
+    );
+}
+
+export async function insertQuerySnapshot(
+  values: QuerySnapshotInsert,
+): Promise<void> {
+  await db.insert(querySnapshots).values(values);
+}
+
+export async function deletePageSnapshots(
+  projectId: number,
+  validForDate: string,
+): Promise<void> {
+  await db
+    .delete(pageSnapshots)
+    .where(
+      and(
+        eq(pageSnapshots.projectId, projectId),
+        eq(pageSnapshots.validForDate, validForDate),
+      ),
+    );
+}
+
+export async function insertPageSnapshot(
+  values: PageSnapshotInsert,
+): Promise<void> {
+  await db.insert(pageSnapshots).values(values);
+}
+
+export async function deleteQueryVolatilities(
+  projectId: number,
+  validForDate: string,
+): Promise<void> {
+  await db
+    .delete(queryVolatilities)
+    .where(
+      and(
+        eq(queryVolatilities.projectId, projectId),
+        eq(queryVolatilities.validForDate, validForDate),
+      ),
+    );
+}
+
+export async function insertQueryVolatility(
+  values: QueryVolatilityInsert,
+): Promise<void> {
+  await db.insert(queryVolatilities).values(values);
 }
