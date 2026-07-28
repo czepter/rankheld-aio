@@ -200,3 +200,41 @@ with sub-project 4's mandate to relocate behavior unchanged, not repair it.
 
 None of these are in scope for the SERP service-layer move this sub-project
 shipped. No owner is currently assigned to fix them.
+
+---
+
+## Sub-project 5: findings from characterizing the workers (2026-07-28)
+
+Found while freezing worker behaviour before the rewire. Each is pinned as-is
+in `server/workers/processors/__tests__/*.characterization.itest.ts` — the
+tests assert the buggy behaviour, so a rewire that "fixes" one on the way past
+fails. That is deliberate: preserving behaviour through the move is the point,
+and repairing any of these is a separate decision.
+
+**`gsc-incremental` releases another job's lock.** It takes a Redis lock with
+`SET ... NX` to stop two syncs of the same property running at once. When the
+acquire *fails* — the case the lock exists for — the function returns
+`{status: "skipped", reason: "lock_exists"}` through a `finally` block that
+unconditionally `DEL`s the lock key. So the job that failed to acquire deletes
+the lock the *running* job is still holding, and the next arrival acquires
+freely. The dedup does not dedup. Note the failure is invisible in normal
+operation: the skip path returns success, nothing errors, and the only symptom
+is two syncs overlapping under load.
+
+**`gsc-backfill` has no lock at all.** It constructs a `Redis` client at module
+top level and never calls anything on it — dead code that reads, at a glance,
+as if locking is handled. There is no in-flight dedup for concurrent backfills
+of the same property and level. The rewire must not silently add one here for
+symmetry, nor silently drop the (broken) one in `gsc-incremental`; both are now
+pinned.
+
+**`refreshProjectKeywordQueriesFromGsc` drops the target page it just computed.**
+`server/utils/project-keyword-queries.ts` calls
+`buildProjectKeywordQueryMetadata` to resolve `targetPageId`/`targetPageUrl`,
+then inserts only `query`, `normalizedQuery`, `firstSeenDate` and
+`lastSeenDate`. Both target-page columns stay `null` in `keyword_queries` even
+when a page match was found. This one is not a worker bug — the helper is
+shared — and it is the most likely of the three to be affecting real data
+today.
+
+No owner assigned to fix any of these.
