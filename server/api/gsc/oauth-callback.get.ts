@@ -1,15 +1,8 @@
-import { createId } from "@paralleldrive/cuid2";
-import { and, eq } from "drizzle-orm";
 import { getQuery, sendRedirect } from "h3";
 
-import { db } from "#server/db";
-import { gscConnections, projects } from "#server/db/schema.postgres";
+import { ServiceError } from "#server/services/errors";
+import { completeGscOauth } from "#server/services/gsc/oauth-callback";
 import { auth } from "#server/utils/auth";
-import {
-  encryptToken,
-  getOAuthClient,
-  verifyOAuthState,
-} from "#server/utils/gsc-oauth";
 
 function appRedirect(path: string) {
   const baseUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
@@ -36,59 +29,34 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const { projectCuid, onboarding, returnTo } = verifyOAuthState(state);
-  const projectRows = await db
-    .select()
-    .from(projects)
-    .where(
-      and(eq(projects.cuid, projectCuid), eq(projects.userId, session.user.id)),
-    )
-    .limit(1);
-  const project = projectRows[0];
+  try {
+    const result = await completeGscOauth(
+      session.user.id,
+      state,
+      code,
+      session.user.email,
+    );
 
-  if (!project) {
-    throw createError({ statusCode: 404, message: "Project not found" });
+    if (result.kind === "missing-refresh-token") {
+      const missingRefreshPath =
+        result.returnTo === "settings-syncs"
+          ? `/project/${result.projectCuid}/settings/syncs?gsc=missing-refresh-token`
+          : `/project/${result.projectCuid}?gsc=missing-refresh-token`;
+      return sendRedirect(event, appRedirect(missingRefreshPath));
+    }
+
+    return sendRedirect(
+      event,
+      appRedirect(
+        `/project/${result.projectCuid}/gsc-select?connectionId=${result.connectionId}${
+          result.onboarding ? "&onboarding=1" : ""
+        }${result.returnTo ? `&returnTo=${encodeURIComponent(result.returnTo)}` : ""}`,
+      ),
+    );
+  } catch (error_) {
+    if (error_ instanceof ServiceError) {
+      throw createError({ statusCode: error_.statusCode, message: error_.message });
+    }
+    throw error_;
   }
-
-  const oauthClient = await getOAuthClient();
-  const { tokens } = await oauthClient.getToken(code);
-  oauthClient.setCredentials(tokens);
-
-  if (!tokens.access_token || !tokens.refresh_token) {
-    const missingRefreshPath =
-      returnTo === "settings-syncs"
-        ? `/project/${project.cuid}/settings/syncs?gsc=missing-refresh-token`
-        : `/project/${project.cuid}?gsc=missing-refresh-token`;
-    return sendRedirect(event, appRedirect(missingRefreshPath));
-  }
-
-  const connectionRows = await db
-    .insert(gscConnections)
-    .values({
-      cuid: createId(),
-      userId: session.user.id,
-      googleAccountEmail: session.user.email,
-      accessTokenEncrypted: await encryptToken(tokens.access_token),
-      refreshTokenEncrypted: await encryptToken(tokens.refresh_token),
-      scopes: (tokens.scope ?? "").split(/\s+/).filter(Boolean),
-      expiresAt: new Date(tokens.expiry_date ?? Date.now() + 3600_000),
-    })
-    .returning();
-  const connection = connectionRows[0];
-
-  if (!connection) {
-    throw createError({
-      statusCode: 500,
-      message: "Failed to save GSC connection",
-    });
-  }
-
-  return sendRedirect(
-    event,
-    appRedirect(
-      `/project/${project.cuid}/gsc-select?connectionId=${connection.id}${
-        onboarding ? "&onboarding=1" : ""
-      }${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`,
-    ),
-  );
 });

@@ -150,6 +150,56 @@ export default withNuxt(
       "server/api/projects/\\[cuid\\]/tracked-keywords/bulk-frequency.post.ts",
       "server/api/projects/\\[cuid\\]/tracked-keywords/index.get.ts",
       "server/api/projects/\\[cuid\\]/tracked-keywords/index.post.ts",
+      // Sub-project 5, Task (workers rewire) — verified zero
+      // no-restricted-imports warnings for every path below via `npx eslint`
+      // on each file individually.
+      "server/api/dataforseo/languages.get.ts",
+      "server/api/dataforseo/locations/\\[code\\].get.ts",
+      "server/api/dataforseo/locations/countries.get.ts",
+      "server/api/dataforseo/locations/search.get.ts",
+      "server/api/admin/users/\\[id\\].get.ts",
+      "server/api/admin/users/\\[id\\].patch.ts",
+      "server/api/admin/users/\\[id\\].delete.ts",
+      "server/api/admin/worker-task-events.get.ts",
+      "server/api/admin/dataforseo/keywords/\\[id\\]/tasks.get.ts",
+      // Sub-project 5, Task (workers rewire, second batch) — verified zero
+      // no-restricted-imports warnings for every path below via `npx eslint`
+      // on each file individually.
+      "server/api/projects/\\[cuid\\]/cwv.get.ts",
+      "server/api/projects/\\[cuid\\]/pages/options.get.ts",
+      "server/api/projects/\\[cuid\\]/serp-defaults.get.ts",
+      "server/api/projects/\\[cuid\\]/serp-defaults.patch.ts",
+      "server/api/projects/\\[cuid\\]/sitemaps.get.ts",
+      "server/api/projects/count.get.ts",
+      "server/api/projects/index.post.ts",
+      "server/api/resend-verification.post.ts",
+      // Sub-project 5, Task (workers rewire — GSC OAuth adapters + MCP
+      // oauth-store/audit/task-events) — verified zero
+      // no-restricted-imports warnings for every path below via `npx eslint`
+      // on each file individually.
+      "server/api/gsc/oauth-start.get.ts",
+      "server/api/gsc/oauth-callback.get.ts",
+      "server/api/gsc/connections/\\[id\\]/sites.get.ts",
+      "server/api/projects/\\[cuid\\]/gsc-connect.post.ts",
+      "server/utils/mcp/oauth-store.ts",
+      "server/utils/mcp/audit.ts",
+      "server/utils/mcp/admin/audit.ts",
+      "server/utils/mcp/admin/tools/task-events.ts",
+      // Sub-project 5, Task (workers rewire — final six adapters). This
+      // closes the one exception this programme carried for months: the
+      // admin tracked-keywords patch endpoint (see its unmodified
+      // characterization itest at
+      // server/api/admin/dataforseo/tracked-keywords/__tests__/id.patch.characterization.itest.ts)
+      // now routes through updateTrackedKeywordActive
+      // (server/services/serp/keyword-units.ts) instead of a direct db
+      // import — verified zero no-restricted-imports warnings for every
+      // path below via `npx eslint` on each file individually.
+      "server/api/admin/dataforseo/tracked-keywords.get.ts",
+      "server/api/admin/dataforseo/tracked-keywords/\\[id\\].patch.ts",
+      "server/api/admin/page-status-checks.post.ts",
+      "server/api/account/mcp/consents/\\[id\\].delete.ts",
+      "server/api/dev/auto-login.post.ts",
+      "server/api/projects/\\[cuid\\]/events.get.ts",
     ],
     rules: {
       "no-restricted-imports": [

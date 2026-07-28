@@ -1,17 +1,29 @@
 /* eslint-disable import/first -- Vitest hoisted mocks must be declared before importing the module under test. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const insertValues = vi.fn().mockResolvedValue(undefined);
-vi.mock("#server/db", () => ({
-  db: { insert: () => ({ values: insertValues }) },
+// Persistence moved behind server/repositories/admin-mcp-audit.repo.ts
+// (sub-project 5, workers-onto-service-layer) — mock the repository's
+// insert rather than #server/db directly; the guarantee under test
+// (confirmToken never survives into the persisted row) now lives one layer
+// down, at the repo boundary.
+vi.mock("#server/repositories/admin-mcp-audit.repo", () => ({
+  insertInvocation: vi.fn(),
 }));
 
 import { createAdminMcpAuditRepository } from "../audit";
 
 describe("admin mcp audit repository", () => {
-  beforeEach(() => insertValues.mockClear());
+  beforeEach(async () => {
+    const { insertInvocation } = (await import(
+      "#server/repositories/admin-mcp-audit.repo"
+    )) as unknown as { insertInvocation: ReturnType<typeof vi.fn> };
+    insertInvocation.mockClear().mockResolvedValue(undefined);
+  });
 
   it("hashes input, summarizes output, and never stores raw secrets", async () => {
+    const { insertInvocation } = (await import(
+      "#server/repositories/admin-mcp-audit.repo"
+    )) as unknown as { insertInvocation: ReturnType<typeof vi.fn> };
     const repo = createAdminMcpAuditRepository();
     await repo.insert({
       sessionId: "sess-1",
@@ -25,8 +37,8 @@ describe("admin mcp audit repository", () => {
       errorMessage: null,
     });
 
-    expect(insertValues).toHaveBeenCalledTimes(1);
-    const row = insertValues.mock.calls[0][0];
+    expect(insertInvocation).toHaveBeenCalledTimes(1);
+    const row = insertInvocation.mock.calls[0]![0];
     expect(row.principal).toBe("admin");
     expect(row.toolName).toBe("admin_trigger_schedule");
     expect(row.status).toBe("ok");
@@ -37,4 +49,9 @@ describe("admin mcp audit repository", () => {
     // output stored only as a truncated summary
     expect(row.outputSummary).toContain("queued");
   });
+
+  // Not covered before this move: server/repositories/admin-mcp-audit.repo.ts
+  // owns the actual insert now; its contract (row lands verbatim in
+  // admin_mcp_invocations, defaults apply) is covered by
+  // server/utils/mcp/admin/__tests__/audit.characterization.itest.ts.
 });

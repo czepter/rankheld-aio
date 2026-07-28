@@ -4,6 +4,7 @@ import { db } from "#server/db";
 import {
   pageStateEvents,
   pages,
+  projects,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
 
@@ -385,4 +386,30 @@ export async function findRecentStatusEvents(
     .orderBy(desc(pageStateEvents.capturedAt))
     .limit(20)
     .execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the `{id,
+ * projectId}` pairs server/api/admin/page-status-checks.post.ts needs to
+ * enqueue a page-status-check job per page. Moved verbatim from that
+ * adapter's inline `db.select().from(pages).execute()` call (unscoped) /
+ * `db.select().from(pages).innerJoin(projects, eq(pages.projectId,
+ * projects.id)).where(eq(projects.cuid, projectCuid)).execute()` call
+ * (cuid-scoped) — both narrowed here to just the two columns the caller
+ * actually reads off each row.
+ */
+export type PageIdAndProjectId = { id: number; projectId: number };
+
+export async function listAllIdsAndProjectIds(): Promise<PageIdAndProjectId[]> {
+  return db.select({ id: pages.id, projectId: pages.projectId }).from(pages);
+}
+
+export async function listIdsAndProjectIdsByProjectCuid(
+  projectCuid: string,
+): Promise<PageIdAndProjectId[]> {
+  return db
+    .select({ id: pages.id, projectId: pages.projectId })
+    .from(pages)
+    .innerJoin(projects, eq(pages.projectId, projects.id))
+    .where(eq(projects.cuid, projectCuid));
 }

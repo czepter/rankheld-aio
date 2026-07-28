@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/serp-defaults characterization > matches the committed response contract when defaults are unset 1`] = `
+{
+  "defaultSerpLanguageCode": null,
+  "defaultSerpLocationCode": null,
+}
+`;

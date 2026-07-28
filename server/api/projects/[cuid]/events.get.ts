@@ -4,9 +4,6 @@ import {
   defineEventHandler,
   getRouterParams,
 } from "h3";
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
-import { eq, and } from "drizzle-orm";
 import { auth } from "#server/utils/auth";
 import { Redis } from "ioredis";
 import type { ProjectEvent } from "#shared/types/events";
@@ -15,6 +12,7 @@ import {
   recordSseDisconnect,
   logSseEvent,
 } from "#server/utils/metrics";
+import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
@@ -31,29 +29,20 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event);
 
-  const projectRows = await db
-    .select()
-    .from(projects)
-    .where(
-      and(
-        eq(projects.cuid, cuid as string),
-        eq(projects.userId, session.user!.id),
-      ),
-    )
-    .limit(1)
-    .execute();
+  const project = await findOwnedProjectOrNull(
+    session.user.id,
+    cuid as string,
+  );
 
-  if (projectRows.length === 0) {
+  if (!project) {
     throw createError({ statusCode: 404 });
   }
-
-  const project = projectRows[0];
 
   const eventStream = createEventStream(event);
   const pubsub = redis.duplicate({
     enableReadyCheck: false,
   });
-  const channel = `projects:${project!.id}:events`;
+  const channel = `projects:${project.id}:events`;
 
   let isConnected = true;
   const idleTimeout = 5 * 60 * 1000; // 5 minutes
@@ -80,8 +69,8 @@ export default defineEventHandler(async (event) => {
     if (timeoutHandle) clearTimeout(timeoutHandle);
     pubsub.disconnect();
     // Record SSE disconnection
-    await recordSseDisconnect(project!.id);
-    logSseEvent("disconnect", project!.id, { userId: session.user!.id });
+    await recordSseDisconnect(project.id);
+    logSseEvent("disconnect", project.id, { userId: session.user!.id });
   };
 
   eventStream.onClosed(handleClose);
@@ -105,8 +94,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Record SSE connection
-  await recordSseConnection(project!.id);
-  logSseEvent("connect", project!.id, { userId: session.user!.id });
+  await recordSseConnection(project.id);
+  logSseEvent("connect", project.id, { userId: session.user!.id });
 
   pubsub.on("message", (subscribedChannel, message) => {
     if (subscribedChannel === channel && isConnected) {

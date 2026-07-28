@@ -58,6 +58,36 @@ export type CreateTrackedKeywordsResult = {
  * can change the max — a tracked_keywords insert, its fetchFrequency changing,
  * or it being (de)activated.
  */
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the write path for
+ * server/api/admin/dataforseo/tracked-keywords/[id].patch.ts — the one
+ * adapter this programme carried on a direct db import for months (it
+ * addresses a raw `trackedKeywords.id`, not a project cuid, so
+ * `requireOwnedProject` does not apply here). Toggles `active` and
+ * recomputes the technical unit's resolved cadence, returning `null` when
+ * no row matched the id so the adapter can 404 without a separate lookup —
+ * matching the endpoint's original `rows.length === 0` check.
+ */
+export type TrackedKeywordActiveUpdateResult = {
+  id: number;
+  serpKeywordId: number;
+};
+
+export async function updateTrackedKeywordActive(
+  id: number,
+  active: boolean,
+): Promise<TrackedKeywordActiveUpdateResult | null> {
+  const rows = await trackedKeywordRepo.updateReturningIdAndSerpKeywordId(id, {
+    active,
+  });
+  const row = rows[0];
+  if (!row) return null;
+
+  await recomputeSerpKeywordFrequency(row.serpKeywordId);
+
+  return row;
+}
+
 export async function recomputeSerpKeywordFrequency(
   serpKeywordId: number,
 ): Promise<void> {

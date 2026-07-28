@@ -83,6 +83,25 @@ const TABLES = [
   "serp_rankings",
   "serp_keywords",
   "keyword_search_volume",
+  // Added for sub-project 5: dataforseo_locations/dataforseo_languages have
+  // no FK back to `projects`/`user`, so TRUNCATE ... CASCADE on those roots
+  // never reaches them. worker_task_events is NOT listed here — it carries
+  // an FK to `projects` (ON DELETE SET NULL), and TRUNCATE ... CASCADE
+  // truncates any referencing table regardless of the FK's delete action, so
+  // it is already cleared via the "projects" truncation above.
+  "dataforseo_locations",
+  "dataforseo_languages",
+  // ADDITIVE (sub-project 5, workers-onto-service-layer): mcp_oauth_clients'
+  // only FK (created_by_user_id) is ON DELETE SET NULL to `user`, and
+  // admin_mcp_invocations has no FK back to `projects`/`user` at all — so
+  // TRUNCATE ... CASCADE on those roots never reaches either table. Listed
+  // explicitly, same reasoning as dataforseo_locations/dataforseo_languages
+  // above. mcp_oauth_consents/mcp_oauth_authorization_codes/
+  // mcp_oauth_refresh_tokens/mcp_tool_invocations are NOT listed: all four
+  // carry an ON DELETE CASCADE FK to `user`, so truncating "user" already
+  // clears them.
+  "mcp_oauth_clients",
+  "admin_mcp_invocations",
 ] as const;
 
 /**

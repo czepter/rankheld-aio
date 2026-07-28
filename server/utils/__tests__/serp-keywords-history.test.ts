@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { mergeRankAndClicksByDate } from "../serp-keywords";
+// Repointed (sub-project 5, workers-onto-service-layer): serp-keywords.ts is
+// retired — mergeRankAndClicksByDate moved unchanged to
+// server/services/serp/ranking-shapes.ts as part of sub-project 4.
+import { mergeRankAndClicksByDate } from "../../services/serp/ranking-shapes";
 
 describe("mergeRankAndClicksByDate", () => {
   it("left-joins GSC clicks onto every SERP-measured day, gaps stay null not 0", () => {
