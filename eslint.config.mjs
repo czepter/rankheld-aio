@@ -174,6 +174,69 @@ export default withNuxt(
     },
   },
   {
+    // findByCuidUnsafeNoOwnershipCheck (server/repositories/project-unsafe.repo.ts)
+    // is the unscoped project lookup that backs the system-context
+    // (asSystem(...)) path in ownership.ts. It must not be reachable from
+    // anywhere else, or the "grep for asSystem(" claim in
+    // server/services/context.ts stops being true.
+    //
+    // This bans the whole module rather than just the one named export.
+    // Restricting a single named export via `importNames` does not work
+    // here: this codebase's services import repositories with
+    // `import * as xRepo from "..."`, and ESLint cannot tell which property
+    // a namespace import will dereference, so `importNames` treats *any*
+    // namespace import of the module as importing every export — which
+    // false-positived on unrelated callers of project.repo.ts (e.g.
+    // list.ts, which only uses listByUser/listByUserAfterId) when tried.
+    // Splitting the unsafe lookup into its own single-export module lets a
+    // whole-module ban be both correct and precise.
+    //
+    // This is a distinct rule instance (not folded into the
+    // "server/services/**/*.ts" block below) because that block sets
+    // no-restricted-imports to "warn" for unrelated db-import restrictions,
+    // and a single no-restricted-imports rule instance can only carry one
+    // severity — "error" here would have silently downgraded to "warn" if
+    // merged into that block, or (as a later block targeting the same
+    // files) have replaced it outright and dropped the db-import warning
+    // for every non-ownership service file. That's why this uses the
+    // `@typescript-eslint/no-restricted-imports` rule name instead of the
+    // core `no-restricted-imports` one — a distinct rule name, so it layers
+    // instead of colliding.
+    //
+    // "paths" only matches the exact `#server/repositories/project-unsafe.repo`
+    // subpath-import specifier; "patterns" additionally catches a relative
+    // import (e.g. `../../repositories/project-unsafe.repo`) reaching the
+    // same module, which "paths" cannot see.
+    files: ["server/services/**/*.ts"],
+    ignores: [
+      "server/services/projects/ownership.ts",
+      "**/__tests__/**",
+      "**/*.test.ts",
+      "**/*.itest.ts",
+    ],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "#server/repositories/project-unsafe.repo",
+              message:
+                "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/ownership.ts. Use requireOwnedProject / findOwnedProjectOrNull instead.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["**/repositories/project-unsafe.repo"],
+              message:
+                "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/ownership.ts. Use requireOwnedProject / findOwnedProjectOrNull instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["server/repositories/**/*.ts"],
     rules: {
       "no-restricted-imports": [

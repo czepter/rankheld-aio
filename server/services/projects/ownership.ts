@@ -1,4 +1,5 @@
 import * as projectRepo from "#server/repositories/project.repo";
+import * as unsafeProjectRepo from "#server/repositories/project-unsafe.repo";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 
@@ -23,7 +24,7 @@ export async function requireOwnedProject(
   projectCuid: string,
 ): Promise<projectRepo.ProjectRow> {
   const project = isSystemContext(actor)
-    ? await projectRepo.findByCuid(projectCuid)
+    ? await unsafeProjectRepo.findByCuidUnsafeNoOwnershipCheck(projectCuid)
     : await projectRepo.findByCuidAndUser(projectCuid, actor);
   if (!project) throw new ServiceError(404, "Project not found");
   return project;
