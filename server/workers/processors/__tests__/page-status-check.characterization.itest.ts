@@ -118,6 +118,24 @@ function fakeStatusResponse(status: number) {
   } as unknown as Response;
 }
 
+/**
+ * A response-shaped object carrying a `Location` header value that the real
+ * WHATWG `Headers` constructor would reject outright (e.g. containing a
+ * control character). A real `Response`/`Headers` can't hold this value at
+ * all, so this hand-builds just the surface the processor actually reads:
+ * `.status` and `.headers.get(name)`.
+ */
+function fakeRedirectResponseWithRawLocation(location: string, status = 302) {
+  return {
+    status,
+    ok: false,
+    headers: {
+      get: (name: string) => (name.toLowerCase() === "location" ? location : null),
+    },
+    text: async () => "",
+  } as unknown as Response;
+}
+
 function allowAllRobotsTxt() {
   return new Response("User-agent: *\nAllow: /", {
     status: 200,
@@ -413,8 +431,11 @@ describeIntegration("processPageStatusCheck", () => {
         vi.fn(async (input: RequestInfo | URL) => {
           const url = input.toString();
           if (url === "https://example.com/r-bad-loc") {
-            // A control character makes `new URL(location, base)` throw.
-            return redirectResponse("http://\x00invalid", 302);
+            // A control character makes `new URL(location, base)` throw. A real
+            // `Headers`/`Response` would reject this value at construction time
+            // (before the processor ever saw it), so this is hand-built instead
+            // of going through `redirectResponse`.
+            return fakeRedirectResponseWithRawLocation("http://\x00invalid", 302);
           }
           throw new Error(`Unexpected fetch: ${url}`);
         }),
@@ -469,8 +490,15 @@ describeIntegration("processPageStatusCheck", () => {
       );
       await processPageStatusCheck({ data: { pageId: pageMax.id, projectId } });
       const maxRows = await db.select().from(pageStateEvents).where(eq(pageStateEvents.pageId, pageMax.id));
+      // fetchUrlWithRedirectTracking's internal result DOES set
+      // errorMessage: "Too many redirects" here, but the insert's
+      // `errorMessage: statusCode === null ? errorMessage : null` (same rule
+      // pinned on the "static 200 OK" happy-path test above) forces it back
+      // to null whenever a statusCode was captured at all — and the pinned
+      // `checkedUrlStatusCode ??=` bug means the FIRST response's 302 always
+      // counts as "a statusCode was captured", even on the max-redirects path.
       expect(maxRows[0]).toEqual(
-        expect.objectContaining({ statusCode: 302, errorMessage: "Too many redirects" }),
+        expect.objectContaining({ statusCode: 302, errorMessage: null }),
       );
     });
   });
@@ -948,7 +976,12 @@ describeIntegration("processPageStatusCheck", () => {
       }
     });
 
-    it("page not found WITH a projectId on the job: still writes a page_state_events error row (effectiveProjectId was seeded from job.data.projectId before the lookup)", async () => {
+    it("page not found WITH a projectId on the job: writes NO page_state_events row — the insert fails on the page_id FK and the error is silently swallowed", async () => {
+      // Why nothing is written: the processor's catch block tries to insert
+      // a page_state_events row with the non-existent pageId, but the foreign key
+      // page_state_events_page_id_pages_id_fk rejects it. The inner catch block
+      // (on the insert itself) only console.error()s the FK violation and does
+      // NOT rethrow, so the error is silently lost. Result: zero rows written.
       const nonExistentPageId = 987_654_322;
       await expect(
         processPageStatusCheck({ data: { pageId: nonExistentPageId, projectId } }),
@@ -958,16 +991,13 @@ describeIntegration("processPageStatusCheck", () => {
         .select()
         .from(pageStateEvents)
         .where(eq(pageStateEvents.pageId, nonExistentPageId));
-      expect(rows).toEqual([
-        expect.objectContaining({
-          projectId,
-          errorMessage: `Page ${nonExistentPageId} not found`,
-          statusCode: null,
-        }),
-      ]);
+      expect(rows).toHaveLength(0);
     });
 
-    it("(pinned as-is) page not found WITHOUT a projectId on the job: throws the SAME error, but writes ZERO page_state_events rows — the error is silently unrecorded", async () => {
+    it("(pinned as-is) page not found WITHOUT a projectId on the job: writes ZERO page_state_events rows — the error is silently unrecorded", async () => {
+      // Both this test and the one above assert zero rows, but they take different
+      // code paths through effectiveProjectId (one seeded from job.data, one undefined).
+      // Keeping both verifies that neither path writes a row on page-not-found FK violation.
       const nonExistentPageId = 987_654_323;
       await expect(
         processPageStatusCheck({ data: { pageId: nonExistentPageId } }),
