@@ -68,6 +68,7 @@ export async function makeProject(input: {
   cuid?: string;
   name?: string;
   rootUrl?: string;
+  renderingMode?: string;
 }) {
   const suffix = nextSuffix();
   const [row] = await db
@@ -77,6 +78,9 @@ export async function makeProject(input: {
       userId: input.userId,
       name: input.name ?? `Test Project ${suffix}`,
       rootUrl: input.rootUrl ?? "https://example.com",
+      ...(input.renderingMode !== undefined
+        ? { renderingMode: input.renderingMode }
+        : {}),
     })
     .returning({ id: projects.id, cuid: projects.cuid });
 
@@ -377,6 +381,7 @@ export async function makePage(input: {
   title?: string | null;
   firstSeenDate?: string | null;
   lastSeenDate?: string | null;
+  renderingMode?: string | null;
   statusCode?: number | null;
   canonicalUrl?: string | null;
   metaRobots?: string | null;
@@ -393,6 +398,7 @@ export async function makePage(input: {
       title: input.title ?? null,
       firstSeenDate: input.firstSeenDate ?? null,
       lastSeenDate: input.lastSeenDate ?? null,
+      renderingMode: input.renderingMode ?? null,
       statusCode: input.statusCode ?? null,
       canonicalUrl: input.canonicalUrl ?? null,
       metaRobots: input.metaRobots ?? null,
