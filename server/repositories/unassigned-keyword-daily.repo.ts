@@ -3,6 +3,9 @@ import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "#server/db";
 import { unassignedKeywordDaily } from "#server/db/schema.postgres";
 
+export type UnassignedKeywordDailyUpsertRow =
+  typeof unassignedKeywordDaily.$inferInsert;
+
 export type UnassignedKeywordSumRow = {
   clicks: unknown;
   impressions: unknown;
@@ -168,4 +171,110 @@ export async function sumWithSeenRangeByDateRange(
     .execute();
 
   return row;
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). The three functions
+ * below back server/workers/processors/unassigned-keyword-derive.ts and
+ * t2-derive.ts.
+ */
+
+const UNASSIGNED_KEYWORD_DAILY_INSERT_CHUNK_SIZE = 5_000;
+
+/**
+ * Delete `unassigned_keyword_daily` rows for a project, scoped to the given
+ * property ids and an optional date range — moved verbatim from
+ * `deleteExistingRows`'s `unassignedKeywordDaily` half in
+ * unassigned-keyword-derive.ts. `startDate`/`endDate` stay optional here
+ * (unlike this file's other methods) because that processor's caller
+ * resolves its own default lower bound before calling in; this mirrors the
+ * exact bound shape the processor had, including "no endDate == unbounded
+ * upper".
+ */
+export async function deleteInRange(
+  projectId: number,
+  propertyIds: number[],
+  startDate?: string,
+  endDate?: string,
+): Promise<void> {
+  const predicates = [
+    eq(unassignedKeywordDaily.projectId, projectId),
+    inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
+  ];
+  if (startDate) predicates.push(gte(unassignedKeywordDaily.date, startDate));
+  if (endDate) predicates.push(lte(unassignedKeywordDaily.date, endDate));
+
+  await db
+    .delete(unassignedKeywordDaily)
+    .where(and(...predicates))
+    .execute();
+}
+
+/**
+ * Chunked upsert (5,000 rows/statement) on the
+ * `(projectGscPropertyId, date, country)` conflict target — moved verbatim
+ * from `insertDailyRows` in unassigned-keyword-derive.ts.
+ */
+export async function upsertMany(
+  rows: UnassignedKeywordDailyUpsertRow[],
+): Promise<void> {
+  for (
+    let index = 0;
+    index < rows.length;
+    index += UNASSIGNED_KEYWORD_DAILY_INSERT_CHUNK_SIZE
+  ) {
+    const rowChunk = rows.slice(
+      index,
+      index + UNASSIGNED_KEYWORD_DAILY_INSERT_CHUNK_SIZE,
+    );
+    await db
+      .insert(unassignedKeywordDaily)
+      .values(rowChunk)
+      .onConflictDoUpdate({
+        target: [
+          unassignedKeywordDaily.projectGscPropertyId,
+          unassignedKeywordDaily.date,
+          unassignedKeywordDaily.country,
+        ],
+        set: {
+          projectId: sql.raw(`EXCLUDED.project_id`),
+          clicks: sql.raw(`EXCLUDED.clicks`),
+          impressions: sql.raw(`EXCLUDED.impressions`),
+          ctr: sql.raw(`EXCLUDED.ctr`),
+          position: sql.raw(`EXCLUDED.position`),
+          calculatedAt: sql`now()`,
+        },
+      })
+      .execute();
+  }
+}
+
+/**
+ * Raw (ungrouped) daily clicks for the project-wide "all" unassigned bucket
+ * — the t2-derive volatility input series for the synthetic unassigned
+ * query row. Moved verbatim from `getUnassignedQueryDailyValues` in
+ * t2-derive.ts. Unlike every other method in this file, this is scoped by
+ * `projectId` directly rather than a property-id list, matching the
+ * original inline query exactly.
+ */
+export async function clicksSeriesForProject(
+  projectId: number,
+  country: string,
+  startDate: string,
+  endDate: string,
+): Promise<number[]> {
+  const result = await db
+    .select({ clicks: unassignedKeywordDaily.clicks })
+    .from(unassignedKeywordDaily)
+    .where(
+      and(
+        eq(unassignedKeywordDaily.projectId, projectId),
+        eq(unassignedKeywordDaily.country, country),
+        gte(unassignedKeywordDaily.date, startDate),
+        lte(unassignedKeywordDaily.date, endDate),
+      ),
+    )
+    .orderBy(unassignedKeywordDaily.date);
+
+  return result.map((r) => r.clicks);
 }

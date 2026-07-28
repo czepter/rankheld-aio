@@ -1,7 +1,6 @@
-import { eq } from "drizzle-orm";
+import { createError, defineEventHandler } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { countProjectsForUser } from "#server/services/projects/count";
 import { auth } from "#server/utils/auth";
 
 // Lightweight project lookup for the onboarding redirect. Kept separate from
@@ -14,10 +13,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401 });
   }
 
-  const rows = await db
-    .select()
-    .from(projects)
-    .where(eq(projects.userId, session.user.id));
-
-  return { count: rows.length };
+  const count = await countProjectsForUser(session.user.id);
+  return { count };
 });

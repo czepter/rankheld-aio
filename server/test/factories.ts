@@ -1,5 +1,8 @@
 import { db } from "#server/db";
 import {
+  cwvRuns,
+  dataforseoLanguages,
+  dataforseoLocations,
   gscConnections,
   gscDaily,
   gscDailyCountry,
@@ -12,6 +15,7 @@ import {
   keywordGroups,
   keywordQueries,
   keywordSearchVolume,
+  mcpOauthConsents,
   mcpProjectContexts,
   pageGroupRules,
   pageGroups,
@@ -24,6 +28,7 @@ import {
   projects,
   serpKeywords,
   serpRankings,
+  sitemapFetchEvents,
   sitemapUrlMembershipEvents,
   syncEvents,
   trackedCompetitorDeclines,
@@ -34,6 +39,7 @@ import {
   unassignedKeywordDaily,
   unassignedKeywordPageDaily,
   user,
+  workerTaskEvents,
 } from "#server/db/schema.postgres";
 
 /** Pinned clock. Every fixture date is expressed relative to this instant. */
@@ -68,6 +74,7 @@ export async function makeProject(input: {
   cuid?: string;
   name?: string;
   rootUrl?: string;
+  renderingMode?: string;
 }) {
   const suffix = nextSuffix();
   const [row] = await db
@@ -77,6 +84,9 @@ export async function makeProject(input: {
       userId: input.userId,
       name: input.name ?? `Test Project ${suffix}`,
       rootUrl: input.rootUrl ?? "https://example.com",
+      ...(input.renderingMode !== undefined
+        ? { renderingMode: input.renderingMode }
+        : {}),
     })
     .returning({ id: projects.id, cuid: projects.cuid });
 
@@ -377,6 +387,7 @@ export async function makePage(input: {
   title?: string | null;
   firstSeenDate?: string | null;
   lastSeenDate?: string | null;
+  renderingMode?: string | null;
   statusCode?: number | null;
   canonicalUrl?: string | null;
   metaRobots?: string | null;
@@ -393,6 +404,7 @@ export async function makePage(input: {
       title: input.title ?? null,
       firstSeenDate: input.firstSeenDate ?? null,
       lastSeenDate: input.lastSeenDate ?? null,
+      renderingMode: input.renderingMode ?? null,
       statusCode: input.statusCode ?? null,
       canonicalUrl: input.canonicalUrl ?? null,
       metaRobots: input.metaRobots ?? null,
@@ -456,6 +468,44 @@ export async function makePageStateEvent(input: {
     robotsBlocked: input.robotsBlocked ?? null,
     errorMessage: input.errorMessage ?? null,
   });
+}
+
+/** Core Web Vitals run: notNull FK to both `pages` and `projects`. */
+export async function makeCwvRun(input: {
+  pageId: number;
+  projectId: number;
+  capturedAt?: Date;
+  device?: string;
+  lcp?: number | null;
+  fid?: number | null;
+  inp?: number | null;
+  cls?: number | null;
+  fcp?: number | null;
+  performanceScore?: number | null;
+  accessibilityScore?: number | null;
+  bestPracticesScore?: number | null;
+  seoScore?: number | null;
+}) {
+  const [row] = await db
+    .insert(cwvRuns)
+    .values({
+      pageId: input.pageId,
+      projectId: input.projectId,
+      capturedAt: input.capturedAt ?? FIXED_NOW,
+      device: input.device ?? "mobile",
+      lcp: input.lcp ?? null,
+      fid: input.fid ?? null,
+      inp: input.inp ?? null,
+      cls: input.cls ?? null,
+      fcp: input.fcp ?? null,
+      performanceScore: input.performanceScore ?? null,
+      accessibilityScore: input.accessibilityScore ?? null,
+      bestPracticesScore: input.bestPracticesScore ?? null,
+      seoScore: input.seoScore ?? null,
+    })
+    .returning();
+
+  return row!;
 }
 
 export async function makeAnnotation(input: {
@@ -873,6 +923,193 @@ export async function makePageGroupRule(input: {
       term: input.term,
       normalizedTerm: input.normalizedTerm,
       updatedAt: input.updatedAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+/**
+ * Cached DataForSEO reference-data rows. Added for sub-project 5's
+ * languages/locations adapter rewires (server/api/dataforseo/**) — neither
+ * table is reachable from any fixture above, so harness.ts's TABLES list
+ * carries "dataforseo_locations" and "dataforseo_languages" explicitly (they
+ * have no FK back to `projects`/`user` for TRUNCATE ... CASCADE to follow).
+ */
+export async function makeDataforseoLanguage(input: {
+  languageCode: string;
+  languageName: string;
+}) {
+  const [row] = await db
+    .insert(dataforseoLanguages)
+    .values({
+      languageCode: input.languageCode,
+      languageName: input.languageName,
+    })
+    .onConflictDoNothing()
+    .returning();
+
+  return row!;
+}
+
+export async function makeDataforseoLocation(input: {
+  locationCode: number;
+  locationName: string;
+  locationCodeParent?: number | null;
+  countryIsoCode: string;
+  locationType: string;
+  defaultLanguageCode?: string;
+}) {
+  const [row] = await db
+    .insert(dataforseoLocations)
+    .values({
+      locationCode: input.locationCode,
+      locationName: input.locationName,
+      locationCodeParent: input.locationCodeParent ?? null,
+      countryIsoCode: input.countryIsoCode,
+      locationType: input.locationType,
+      defaultLanguageCode: input.defaultLanguageCode ?? "en",
+    })
+    .onConflictDoNothing()
+    .returning();
+
+  return row!;
+}
+
+/**
+ * Worker task audit-log row. Added for sub-project 5's admin
+ * worker-task-events / dataforseo-keywords-tasks adapter rewires. `summary`
+ * defaults to null; pass e.g. `{ serpKeywordId, cost, resultCount,
+ * providerTaskId }` for the keyword-tasks endpoint's shape.
+ */
+export async function makeWorkerTaskEvent(input: {
+  source?: string;
+  eventType?: string;
+  taskName?: string;
+  queueName?: string | null;
+  jobId?: string | null;
+  cronExpression?: string | null;
+  triggeredBy?: string | null;
+  projectId?: number | null;
+  projectGscPropertyId?: number | null;
+  pageId?: number | null;
+  status?: string;
+  durationMs?: number | null;
+  attempts?: number | null;
+  summary?: Record<string, unknown> | null;
+  errorMessage?: string | null;
+  createdAt?: Date;
+}) {
+  const [row] = await db
+    .insert(workerTaskEvents)
+    .values({
+      source: input.source ?? "queue",
+      eventType: input.eventType ?? "completed",
+      taskName: input.taskName ?? "test-task",
+      queueName: input.queueName ?? null,
+      jobId: input.jobId ?? null,
+      cronExpression: input.cronExpression ?? null,
+      triggeredBy: input.triggeredBy ?? null,
+      projectId: input.projectId ?? null,
+      projectGscPropertyId: input.projectGscPropertyId ?? null,
+      pageId: input.pageId ?? null,
+      status: input.status ?? "success",
+      durationMs: input.durationMs ?? null,
+      attempts: input.attempts ?? null,
+      summary: input.summary ?? null,
+      errorMessage: input.errorMessage ?? null,
+      createdAt: input.createdAt ?? FIXED_NOW,
+    })
+    .returning();
+
+  return row!;
+}
+
+/**
+ * Sitemap fetch-history row. Added for sub-project 5's
+ * server/api/projects/[cuid]/sitemaps.get.ts rewire — no fixture above
+ * touches `sitemap_fetch_events`.
+ */
+export async function makeSitemapFetchEvent(input: {
+  projectId: number;
+  sitemapId: string;
+  capturedAt?: Date;
+  fetchStatus?: string;
+  urlCount?: number | null;
+  newUrls?: number | null;
+  removedUrls?: number | null;
+  errorMessage?: string | null;
+}) {
+  const [row] = await db
+    .insert(sitemapFetchEvents)
+    .values({
+      projectId: input.projectId,
+      sitemapId: input.sitemapId,
+      capturedAt: input.capturedAt ?? FIXED_NOW,
+      fetchStatus: input.fetchStatus ?? "ok",
+      urlCount: input.urlCount ?? null,
+      newUrls: input.newUrls ?? null,
+      removedUrls: input.removedUrls ?? null,
+      errorMessage: input.errorMessage ?? null,
+    })
+    .returning();
+
+  return row!;
+}
+
+/**
+ * A user row with explicit `emailVerified`/`locale`, for
+ * server/api/resend-verification.post.ts's characterization test. Kept
+ * separate from `makeUser` (which always inserts `emailVerified: true` and
+ * never sets `locale`) rather than widening that export, per this
+ * sub-project's "additive only" rule for shared test files.
+ */
+export async function makeUserForVerification(input: {
+  id?: string;
+  email?: string;
+  name?: string;
+  emailVerified?: boolean;
+  locale?: "de" | "en" | null;
+}) {
+  const suffix = nextSuffix();
+  const id = input.id ?? `test-verify-user-${suffix}`;
+  const email = input.email ?? `test-verify-user-${suffix}@example.com`;
+
+  await db
+    .insert(user)
+    .values({
+      id,
+      name: input.name ?? `Test Verify User ${suffix}`,
+      email,
+      emailVerified: input.emailVerified ?? false,
+      locale: input.locale ?? null,
+    })
+    .onConflictDoNothing();
+
+  return { id, email };
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): an MCP OAuth consent
+ * grant, for server/api/account/mcp/consents/[id].delete.ts's
+ * characterization test. No prior fixture touches `mcp_oauth_consents`.
+ */
+export async function makeMcpOauthConsent(input: {
+  userId: string;
+  clientId?: string;
+  resource?: string;
+  scope?: string;
+  revokedAt?: Date | null;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(mcpOauthConsents)
+    .values({
+      clientId: input.clientId ?? `test-mcp-client-${suffix}`,
+      userId: input.userId,
+      resource: input.resource ?? "https://example.com/mcp",
+      scope: input.scope ?? "mcp:read",
+      revokedAt: input.revokedAt ?? null,
     })
     .returning();
 

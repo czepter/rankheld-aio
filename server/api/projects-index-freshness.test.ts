@@ -49,16 +49,29 @@ describe("project list freshness source", () => {
   });
 
   it("persists successful incremental sync timestamps on the project property", () => {
+    // Moved behind server/services/gsc/incremental-sync.ts's
+    // `markGscPropertySynced` (sub-project 5, workers-onto-service-layer) —
+    // the processor no longer sets `lastSyncAt`/`lastSyncStatus` inline, it
+    // delegates to the service, which delegates to
+    // server/repositories/gsc-property.repo.ts's `markSyncCompleted`.
     const incremental = read("server/workers/processors/gsc-incremental.ts");
+    const incrementalSyncService = read(
+      "server/services/gsc/incremental-sync.ts",
+    );
+    const gscPropertyRepo = read("server/repositories/gsc-property.repo.ts");
 
-    expect(incremental).toContain("lastSyncAt: syncCompletedAt");
-    expect(incremental).toContain('lastSyncStatus: "completed"');
+    expect(incremental).toContain("markGscPropertySynced");
+    expect(incrementalSyncService).toContain("markSyncCompleted");
+    expect(incrementalSyncService).toContain('lastSyncStatus: "completed"');
+    expect(gscPropertyRepo).toContain(".update(projectGscProperties)");
   });
 
   it("persists successful backfill sync timestamps on the project property", () => {
+    // Same delegation as incremental: gsc-backfill.ts also calls
+    // `markGscPropertySynced` rather than updating `projectGscProperties`
+    // inline.
     const backfill = read("server/workers/processors/gsc-backfill.ts");
 
-    expect(backfill).toContain("lastSyncAt: syncCompletedAt");
-    expect(backfill).toContain('lastSyncStatus: "completed"');
+    expect(backfill).toContain("markGscPropertySynced");
   });
 });

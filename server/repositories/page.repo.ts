@@ -1,13 +1,33 @@
-import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
   pageStateEvents,
   pages,
+  projects,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
 
 export type PageRow = typeof pages.$inferSelect;
+
+export type PageOptionRow = { id: string; url: string };
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): a project's pages
+ * reduced to `{ id: cuid, url }`, ordered ascending by url. Moved verbatim
+ * from the identical `db.select({ id: pages.cuid, url: pages.url }).from(
+ * pages).where(and(eq(pages.projectId, project.id))).orderBy(asc(pages.url))`
+ * call in server/api/projects/[cuid]/pages/options.get.ts.
+ */
+export async function listOptionsByProjectId(
+  projectId: number,
+): Promise<PageOptionRow[]> {
+  return db
+    .select({ id: pages.cuid, url: pages.url })
+    .from(pages)
+    .where(eq(pages.projectId, projectId))
+    .orderBy(asc(pages.url));
+}
 
 /**
  * Every `pages` row for a project. Consumed by
@@ -49,6 +69,185 @@ export async function findByProjectAndIdentifiers(
             : inArray(pages.url, pageUrls),
       ),
     );
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the `sampleSize`
+ * most-recently-seen pages for a project, newest `lastSeenDate` first.
+ * Moved verbatim from `sampleProjectPages` in
+ * server/workers/processors/cwv-scheduled.ts. NULL `lastSeenDate` sorts
+ * FIRST under Postgres's default NULLS FIRST for DESC — pinned as-is by
+ * that processor's characterization test, not changed here.
+ */
+export async function sampleByProjectOrderedByLastSeen(
+  projectId: number,
+  sampleSize: number,
+): Promise<Array<{ id: number; url: string }>> {
+  return db
+    .select({ id: pages.id, url: pages.url })
+    .from(pages)
+    .where(eq(pages.projectId, projectId))
+    .orderBy(desc(pages.lastSeenDate))
+    .limit(sampleSize);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): a single page by id,
+ * with just enough columns for the CWV-on-discovery worker (which only ever
+ * reads `projectId`/`url` off the result). Moved from
+ * `db.query.pages.findFirst({ where: eq(pages.id, pageId), with: { project:
+ * true } })` in server/workers/processors/cwv-on-discovery.ts — the
+ * original `with: { project: true }` join was fetched but never read
+ * (only `page.projectId` was used), so it is dropped here rather than
+ * ported: it has no observable effect on the processor's behavior.
+ */
+export async function findByIdWithProjectId(
+  pageId: number,
+): Promise<{ id: number; url: string; projectId: number } | null> {
+  const rows = await db
+    .select({ id: pages.id, url: pages.url, projectId: pages.projectId })
+    .from(pages)
+    .where(eq(pages.id, pageId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): a single page by id,
+ * every column. Moved from `db.query.pages.findFirst({ where: eq(pages.id,
+ * pageId), with: { project: true } })` in
+ * server/workers/processors/page-status-check.ts — that call's `with: {
+ * project: true }` join result is never read (only the plain `page.*`
+ * columns are used by the processor), so it is dropped here rather than
+ * ported: it has no observable effect on behavior.
+ */
+export async function findById(pageId: number): Promise<PageRow | null> {
+  const rows = await db.select().from(pages).where(eq(pages.id, pageId)).limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * ADDITIVE (sub-project 5): a single project page by exact url match. Moved
+ * verbatim from the identical `db.query.pages.findFirst({ where: and(eq(
+ * pages.projectId, projectId), eq(pages.url, url)) })` call, used three times
+ * in server/workers/processors/page-discovery.ts.
+ */
+export async function findByProjectAndUrl(
+  projectId: number,
+  url: string,
+): Promise<PageRow | null> {
+  const rows = await db
+    .select()
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), eq(pages.url, url)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * ADDITIVE (sub-project 5): inserts a newly discovered page. Moved verbatim
+ * from the identical `db.insert(pages).values({ projectId, url,
+ * firstSeenDate, lastSeenDate })` call in
+ * server/workers/processors/page-discovery.ts.
+ */
+export type NewPageInsert = {
+  projectId: number;
+  url: string;
+  firstSeenDate: string;
+  lastSeenDate: string;
+};
+
+export async function insertPage(values: NewPageInsert): Promise<void> {
+  await db.insert(pages).values(values).execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5): updates `lastSeenDate` for an already-discovered
+ * page. Moved verbatim from the identical `db.update(pages).set({
+ * lastSeenDate }).where(eq(pages.id, existingPage.id))` call in
+ * server/workers/processors/page-discovery.ts.
+ */
+export async function updateLastSeenDate(
+  pageId: number,
+  lastSeenDate: string,
+): Promise<void> {
+  await db
+    .update(pages)
+    .set({ lastSeenDate })
+    .where(eq(pages.id, pageId))
+    .execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5): the status-check result written back onto a page
+ * after a crawl. Moved verbatim from the identical
+ * `db.update(pages).set(pageUpdate).where(eq(pages.id, pageId))` call in
+ * server/workers/processors/page-status-check.ts. `statusCode` etc. stay
+ * optional so the "technical failure, keep last successful signals" branch
+ * (which sends only `lastStatusCheckAt`/`updatedAt`) is representable.
+ */
+export type PageStatusCheckUpdate = {
+  statusCode?: number | null;
+  canonicalUrl?: string | null;
+  metaRobots?: string | null;
+  title?: string | null;
+  robotsBlocked?: boolean | null;
+  lastStatusCheckAt: Date;
+  updatedAt: Date;
+};
+
+export async function updateStatusCheckResult(
+  pageId: number,
+  values: PageStatusCheckUpdate,
+): Promise<void> {
+  await db.update(pages).set(values).where(eq(pages.id, pageId)).execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5): appends a `page_state_events` row. Moved
+ * verbatim from the two identical `const { pageStateEvents } = await
+ * import("#server/db/schema.postgres"); await db.insert(pageStateEvents)...`
+ * dynamic-import call sites (success path and catch block) in
+ * server/workers/processors/page-status-check.ts. Those were lazy loads on
+ * error paths, not cycle-dodges — routing them through a repository call
+ * keeps that surrounding error handling identical.
+ */
+export type PageStateEventInsert = typeof pageStateEvents.$inferInsert;
+
+export async function insertPageStateEvent(
+  values: PageStateEventInsert,
+): Promise<void> {
+  await db.insert(pageStateEvents).values(values).execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5): random sample of a project's distinct page URLs.
+ * Moved verbatim from `sampleProjectUrls` in
+ * server/workers/processors/rendering-detect.ts. The DISTINCT has to be
+ * resolved in a subquery before `ORDER BY random()` is applied over it —
+ * `.selectDistinct(...).orderBy(() => Math.random())` compiles to `ORDER BY
+ * $1` (a bound parameter, not an expression over a selected column), which
+ * Postgres rejects for `SELECT DISTINCT` with 42P10. That function's own
+ * try/catch + `[]`-on-error fallback and `.filter((url) => url)` stay in the
+ * service layer, not here.
+ */
+export async function randomDistinctUrlSample(
+  projectId: number,
+  sampleSize: number,
+): Promise<string[]> {
+  const distinctUrls = db
+    .selectDistinct({ url: pages.url })
+    .from(pages)
+    .where(eq(pages.projectId, projectId))
+    .as("distinct_urls");
+
+  const sampledPages = await db
+    .select({ url: distinctUrls.url })
+    .from(distinctUrls)
+    .orderBy(sql`random()`)
+    .limit(sampleSize);
+
+  return sampledPages.map((p) => p.url);
 }
 
 export type FirstSeenDailyCountRow = {
@@ -187,4 +386,30 @@ export async function findRecentStatusEvents(
     .orderBy(desc(pageStateEvents.capturedAt))
     .limit(20)
     .execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the `{id,
+ * projectId}` pairs server/api/admin/page-status-checks.post.ts needs to
+ * enqueue a page-status-check job per page. Moved verbatim from that
+ * adapter's inline `db.select().from(pages).execute()` call (unscoped) /
+ * `db.select().from(pages).innerJoin(projects, eq(pages.projectId,
+ * projects.id)).where(eq(projects.cuid, projectCuid)).execute()` call
+ * (cuid-scoped) — both narrowed here to just the two columns the caller
+ * actually reads off each row.
+ */
+export type PageIdAndProjectId = { id: number; projectId: number };
+
+export async function listAllIdsAndProjectIds(): Promise<PageIdAndProjectId[]> {
+  return db.select({ id: pages.id, projectId: pages.projectId }).from(pages);
+}
+
+export async function listIdsAndProjectIdsByProjectCuid(
+  projectCuid: string,
+): Promise<PageIdAndProjectId[]> {
+  return db
+    .select({ id: pages.id, projectId: pages.projectId })
+    .from(pages)
+    .innerJoin(projects, eq(pages.projectId, projects.id))
+    .where(eq(projects.cuid, projectCuid));
 }

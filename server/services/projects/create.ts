@@ -1,0 +1,75 @@
+import { createId } from "@paralleldrive/cuid2";
+
+import * as projectRepo from "#server/repositories/project.repo";
+import { ServiceError } from "#server/services/errors";
+
+/**
+ * Service layer for server/api/projects/index.post.ts (sub-project 5,
+ * workers-onto-service-layer). Moved verbatim, including
+ * `normalizeRootUrl`'s protocol-defaulting/path-stripping and the
+ * name-from-hostname fallback. A single `insertProject` call — there was no
+ * multi-row write sequence to preserve order for.
+ */
+
+function normalizeRootUrl(value: string): string {
+  const trimmed = value.trim();
+  const withProtocol = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  const url = new URL(withProtocol);
+  url.pathname = "/";
+  url.search = "";
+  url.hash = "";
+  return url.toString().replace(/\/$/, "");
+}
+
+export type CreateProjectInput = {
+  name?: string;
+  rootUrl?: string;
+  url?: string;
+};
+
+export type CreatedProject = {
+  id: string;
+  name: string;
+  domain: string;
+};
+
+export async function createProject(
+  userId: string,
+  input: CreateProjectInput,
+): Promise<{ project: CreatedProject }> {
+  const inputUrl = input.rootUrl ?? input.url;
+  if (!inputUrl) {
+    throw new ServiceError(400, "rootUrl is required");
+  }
+
+  let rootUrl: string;
+  try {
+    rootUrl = normalizeRootUrl(inputUrl);
+  } catch {
+    throw new ServiceError(400, "Invalid rootUrl");
+  }
+
+  const name = input.name?.trim() || new URL(rootUrl).hostname;
+
+  const rows = await projectRepo.insertProject({
+    cuid: createId(),
+    userId,
+    name,
+    rootUrl,
+  });
+
+  const project = rows[0];
+  if (!project) {
+    throw new ServiceError(500, "Failed to create project");
+  }
+
+  return {
+    project: {
+      id: project.cuid,
+      name: project.name,
+      domain: project.rootUrl,
+    },
+  };
+}

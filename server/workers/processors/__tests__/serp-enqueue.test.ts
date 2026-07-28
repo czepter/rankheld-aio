@@ -35,17 +35,48 @@ beforeEach(() => {
   mocks.db.select.mockReturnValue(selectChain([]));
 });
 
+// Slices a named function's body out of `src` so an assertion pins the call
+// site rather than a mere declaration elsewhere in the file.
+function extractFnBody(src: string, exportSignature: string) {
+  const start = src.indexOf(exportSignature);
+  expect(start).toBeGreaterThan(-1);
+  const end = src.indexOf("\n}", start);
+  return src.slice(start, end);
+}
+
 describe("processSerpEnqueue daily-cron active guard (regression)", () => {
   it("filters the daily-cron branch to active serp_keywords only", () => {
-    const source = readFileSync(
+    // Sub-project 5 moved the query out of this adapter and into
+    // server/repositories/serp-keyword.repo.ts's `findAllActive` (the
+    // daily-cron branch's data source — see server/services/serp/enqueue.ts).
+    // `eq(serpKeywords.active, true)` also appears in that same repo file's
+    // `selectPendingVolumeUnits`, so a bare file-level `toContain` would stay
+    // green even if `findAllActive` lost its filter; `extractFnBody` pins the
+    // assertion to `findAllActive`'s own body instead.
+    //
+    // This is the actual cost lever behind the admin pause toggle. If the
+    // predicate disappears from here, pausing a keyword in the admin UI
+    // silently stops working (the daily cron would keep fetching it).
+    const repoSource = readFileSync(
+      "server/repositories/serp-keyword.repo.ts",
+      "utf8",
+    );
+    const findAllActiveBody = extractFnBody(
+      repoSource,
+      "export async function findAllActive(",
+    );
+    expect(findAllActiveBody).toContain("eq(serpKeywords.active, true)");
+
+    // The adapter itself must no longer touch the database directly — a raw
+    // query (or a re-inlined table import) creeping back in here would defeat
+    // the whole point of routing this through the repository above. Broad
+    // form (not the narrower `'from "#server/db"'`) so a
+    // `#server/db/schema.postgres` table import trips it too.
+    const adapterSource = readFileSync(
       "server/workers/processors/serp-enqueue.ts",
       "utf8",
     );
-    // The branch with no explicit ids (daily cron) must filter on active=true —
-    // this is the actual cost lever behind the admin pause toggle. If this
-    // string disappears, pausing a keyword in the admin UI silently stops
-    // working (the daily cron would keep fetching it).
-    expect(source).toContain("eq(serpKeywords.active, true)");
+    expect(adapterSource).not.toContain("#server/db");
   });
 });
 

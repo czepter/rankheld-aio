@@ -230,6 +230,14 @@ vi.mock("drizzle-orm", () => {
       mocks.assertDateColumnValue("lte", left, value);
       return { operator: "lte", left, value };
     }),
+    // `lt` joined the imports when the prior comparison window's upper bound
+    // was made exclusive, so the two windows stop sharing a boundary day. It
+    // gets the same driver-safe value assertion as its siblings — that is what
+    // this suite exists to check.
+    lt: vi.fn((left: unknown, value: unknown) => {
+      mocks.assertDateColumnValue("lt", left, value);
+      return { operator: "lt", left, value };
+    }),
     inArray: vi.fn((left: unknown, values: unknown[]) => {
       expect(values.every((value) => typeof value === "number")).toBe(true);
       return { operator: "inArray", left, values };
@@ -248,6 +256,14 @@ describe("processT2Derive", () => {
     mocks.selectResults.length = 0;
     mocks.snapshotDateValues.length = 0;
     mocks.selectResults.push(
+      // Project lookup: sub-project 5 moved this off `db.query.projects.findFirst`
+      // onto `findProjectByIdAsSystem` (server/services/projects/ownership.ts),
+      // which resolves the project via a plain `db.select(...).limit(1)` so the
+      // eslint rule restricting `project-unsafe.repo` to that one call site stays
+      // enforceable. That is one more `db.select()` in the sequence than before
+      // this refactor; `db.query.projects.findFirst` above is no longer read by
+      // the processor but is left in place as harmless unused mock surface.
+      [{ id: 17 }],
       [
         {
           totalClicks: 10,
