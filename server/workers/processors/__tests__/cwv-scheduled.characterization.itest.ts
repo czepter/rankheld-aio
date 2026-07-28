@@ -277,13 +277,16 @@ describeIntegration("processCwvScheduled", () => {
   // -------------------------------------------------------------------
 
   describe("metric of exactly 0 vs a genuinely absent metric", () => {
-    it("(pinned as-is/BUG) a genuine metric of exactly 0 collapses to NULL in cwv_runs — identical to a metric that was never present in the response", async () => {
+    it("RE-RECORDED: a genuine metric of exactly 0 is stored as 0 in cwv_runs, distinguishable from a metric absent from the response", async () => {
       const pageZero = await makePage({ projectId, url: "https://example.com/zero" });
       stubBrowserlessAnyPage(fullMetricsBody({ metrics: { lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 } }));
       await processCwvScheduled({ data: { projectId, triggeredBy: "cron" } });
       const rowsZero = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageZero.id));
+      // RE-RECORDED 2026-07-28: `?? null` replaced `|| null`, so a real 0
+      // survives. The absent case below is still null — that contrast is the
+      // whole point of the fix.
       expect(rowsZero[0]).toEqual(
-        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null, fcp: null }),
+        expect.objectContaining({ lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 }),
       );
 
       await truncateAll();

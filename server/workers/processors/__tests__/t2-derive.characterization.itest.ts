@@ -162,12 +162,12 @@ describeIntegration("processT2Derive", () => {
     expect(vs30dAgo.delta_clicks).toBe(100);
     expect(vs30dAgo.delta_ctr as number).toBeCloseTo(0.1, 5);
     expect(vs30dAgo.change_percent).toBe(0);
-    // (pinned as-is, see the dedicated "no CWV data" test below) with zero
-    // CWV rows in the prior window, delta_performance is NOT omitted the way
-    // the `!== undefined` guard appears to intend — it comes out equal to
-    // the current ctr, because of a null/undefined mismatch in the mapWith
-    // fallback.
-    expect(vs30dAgo.delta_performance as number).toBeCloseTo(metrics.ctr, 5);
+    // RE-RECORDED 2026-07-28: with zero CWV rows in the prior window,
+    // delta_performance is now omitted, which is what the guard always
+    // intended. It previously came out equal to the current ctr because
+    // Drizzle skips a .mapWith() mapper on NULL, so the value arrived as
+    // `null`, passed the `!== undefined` check, and coerced to 0.
+    expect(vs30dAgo.delta_performance).toBeUndefined();
 
     // --- query_snapshots: top queries by clicks, both within limit=10 ---
     const querySnaps = await db.select().from(querySnapshots).where(eq(querySnapshots.projectId, projectId));
@@ -253,7 +253,7 @@ describeIntegration("processT2Derive", () => {
     expect(metrics.avg_lcp).toBeCloseTo(2.5, 5); // avg(2,3), not avg(1,2,3,4)
   });
 
-  it("(pinned as-is) the vs30dAgo 'prior period' window [60d,30d] and the current window [30d,0d] SHARE the boundary date — a single gsc_daily row dated exactly 30 days ago is counted in both totals, producing a false zero delta", async () => {
+  it("RE-RECORDED: the prior window's upper bound is now exclusive, so a row dated exactly 30 days ago counts only as current — a brand-new row reads as a real gain, not as 'no change'", async () => {
     const property = await makeGscProperty({ projectId });
     await makeDaily({ propertyId: property.id, date: THIRTY_DAYS_AGO_DATE, clicks: 42, impressions: 420, ctr: 0.1, position: 1 });
 
@@ -262,15 +262,18 @@ describeIntegration("processT2Derive", () => {
     const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     const vs30dAgo = projSnap[0]!.vs30dAgo as Record<string, unknown>;
-    // The ONLY row that has ever existed is double-counted as both "current"
-    // and "prior 30d", so the delta reads as "no change" rather than "+42
-    // clicks from nothing".
+    // Previously this row was counted in BOTH aggregates (both windows were
+    // inclusive at the shared boundary date), so the delta read as 0 — "no
+    // change" — for data that had just appeared. The prior window is now
+    // [60d, 30d) so the row counts once, as current.
     expect(metrics.clicks).toBe(42);
-    expect(vs30dAgo.delta_clicks).toBe(0);
+    expect(vs30dAgo.delta_clicks).toBe(42);
+    // change_percent stays 0: it guards on prior totalClicks > 0, and there
+    // genuinely is no prior data to compare against.
     expect(vs30dAgo.change_percent).toBe(0);
   });
 
-  it("(pinned as-is) deltaPerformance is computed from currentAggregates.ctr, not a performance metric — it subtracts a 0-100 performance score from a CTR fraction", async () => {
+  it("RE-RECORDED: deltaPerformance is a performance-vs-performance delta now, not a CTR fraction minus a 0-100 score", async () => {
     const property = await makeGscProperty({ projectId });
     // Current-window row (drives currentAggregates.ctr).
     await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 50, ctr: 0.2, position: 1 });
@@ -285,12 +288,13 @@ describeIntegration("processT2Derive", () => {
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     const vs30dAgo = projSnap[0]!.vs30dAgo as Record<string, unknown>;
     expect(metrics.ctr).toBeCloseTo(0.2, 5);
-    // 0.2 (current ctr) - 80 (prior avg performance score) = -79.8, not a
-    // performance-vs-performance delta.
-    expect(vs30dAgo.delta_performance as number).toBeCloseTo(-79.8, 3);
+    // The prior window has a CWV run scoring 80; the current window has none,
+    // so there is no current score to compare and the field is omitted rather
+    // than computed from the wrong unit. It used to be 0.2 - 80 = -79.8.
+    expect(vs30dAgo.delta_performance).toBeUndefined();
   });
 
-  it("(pinned as-is) with ZERO CWV rows in the prior 30-60d window, delta_performance is NOT omitted — a null/undefined mismatch in the mapWith fallback silently computes it as ctr - 0 instead", async () => {
+  it("RE-RECORDED: with ZERO CWV rows in the prior window, delta_performance is omitted — the null-vs-undefined mismatch that silently computed it as ctr - 0 is fixed", async () => {
     const property = await makeGscProperty({ projectId });
     // Only a current-window row; deliberately NO prior-window gsc_daily row
     // and NO cwv_runs row at all, so AVG(performance_score) truly aggregates
@@ -302,21 +306,15 @@ describeIntegration("processT2Derive", () => {
     const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     const vs30dAgo = projSnap[0]!.vs30dAgo as Record<string, unknown>;
-    // Root cause: `sql<number>\`COALESCE(AVG(...), null)\`.mapWith((val) =>
-    // val ? parseInt(val) : undefined)` — Drizzle passes a genuinely NULL
-    // aggregate straight through as JS `null` WITHOUT invoking the custom
-    // mapper, so `avgPerformanceScore` ends up `null`, not `undefined`. The
-    // caller's guard `priorRow.avgPerformanceScore !== undefined` therefore
-    // evaluates true (null !== undefined), and `currentAggregates.ctr - null`
-    // coerces the `null` to `0` in arithmetic, silently producing
-    // `delta_performance === ctr` instead of omitting the field as intended.
-    // This is a SEPARATE bug from (and compounds with) the "uses ctr not a
-    // performance metric" bug pinned above.
-    expect(vs30dAgo.delta_performance as number).toBeCloseTo(metrics.ctr, 5);
-    expect(vs30dAgo.delta_performance).not.toBeUndefined();
+    // Drizzle does not invoke a .mapWith() mapper when the aggregate is SQL
+    // NULL, so the value arrives as `null`. The guard is now `!= null` rather
+    // than `!== undefined`, so an absent score is treated as absent instead of
+    // coercing to 0 in the subtraction.
+    expect(metrics.ctr).toBeCloseTo(0.3, 5);
+    expect(vs30dAgo.delta_performance).toBeUndefined();
   });
 
-  it("(pinned as-is) an averaged CWV metric of exactly 0 is indistinguishable from 'never ran' — mapWith's `val ? parseFloat(val) : undefined` treats 0 as falsy and drops the key from metrics entirely", async () => {
+  it("RE-RECORDED: an averaged CWV metric of exactly 0 is preserved and distinguishable from 'never measured'", async () => {
     const page = await makePage({ projectId, url: "https://example.com/zero-lcp" });
     await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-07-01T00:00:00.000Z"), lcp: 0 });
 
@@ -324,7 +322,9 @@ describeIntegration("processT2Derive", () => {
 
     const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, unknown>;
-    expect(metrics).not.toHaveProperty("avg_lcp");
+    // A real measurement of 0 used to be dropped by a falsy check, making it
+    // indistinguishable from no measurement at all.
+    expect(metrics.avg_lcp).toBe(0);
   });
 
   // -------------------------------------------------------------------
