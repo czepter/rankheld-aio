@@ -1,0 +1,72 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/groups characterization > matches the committed response contract 1`] = `
+{
+  "groups": [
+    {
+      "activeKeywordDelta": 1,
+      "capped": false,
+      "change": null,
+      "clicks": 5,
+      "ctr": 10,
+      "deltaClicks": 5,
+      "deltaImpressions": 50,
+      "id": "<footwear-cuid>",
+      "impressions": 50,
+      "matchedQueryCount": 1,
+      "name": "Footwear",
+      "pageCount": 0,
+      "position": 0,
+      "ruleCount": 1,
+      "ruleTree": [
+        {
+          "id": "<generated-id>",
+          "mode": "contains",
+          "not": undefined,
+          "term": "shoe",
+        },
+      ],
+      "rules": [
+        {
+          "id": "<generated-id>",
+          "mode": "contains",
+          "not": undefined,
+          "term": "shoe",
+        },
+      ],
+    },
+    {
+      "activeKeywordDelta": 0,
+      "capped": false,
+      "change": null,
+      "clicks": 0,
+      "ctr": 0,
+      "deltaClicks": 0,
+      "deltaImpressions": 0,
+      "id": "<empty-cuid>",
+      "impressions": 0,
+      "matchedQueryCount": 0,
+      "name": "Empty",
+      "pageCount": 0,
+      "position": null,
+      "ruleCount": 1,
+      "ruleTree": [
+        {
+          "id": "<generated-id>",
+          "mode": "contains",
+          "not": undefined,
+          "term": "zzz-no-match",
+        },
+      ],
+      "rules": [
+        {
+          "id": "<generated-id>",
+          "mode": "contains",
+          "not": undefined,
+          "term": "zzz-no-match",
+        },
+      ],
+    },
+  ],
+}
+`;

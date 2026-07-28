@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PATCH /api/projects/[cuid]/tracked-keyword-groups/[groupId] characterization > renames the group and replaces its rule set wholesale 1`] = `
+{
+  "ok": true,
+}
+`;

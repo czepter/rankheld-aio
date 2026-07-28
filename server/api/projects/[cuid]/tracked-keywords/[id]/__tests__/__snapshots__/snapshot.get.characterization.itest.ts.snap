@@ -1,0 +1,26 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization > matches the committed response contract 1`] = `
+{
+  "features": [
+    "featured_snippet",
+  ],
+  "items": [
+    {
+      "domain": "snap.example.com",
+      "rank": 3,
+      "title": "Alpha",
+      "url": "https://snap.example.com/alpha",
+    },
+    {
+      "domain": "rival.com",
+      "rank": 7,
+      "title": "Rival",
+      "url": "https://rival.com/alpha",
+    },
+  ],
+  "measuredAt": "2026-07-15T04:00:00.000Z",
+  "ownDomain": "snap.example.com",
+  "ownRank": 3,
+}
+`;

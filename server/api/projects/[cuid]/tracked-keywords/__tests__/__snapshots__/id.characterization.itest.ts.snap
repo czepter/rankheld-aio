@@ -1,0 +1,28 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches the committed response contract 1`] = `
+{
+  "active": true,
+  "avgPosition": 3.33,
+  "bestPosition": 2,
+  "change": 1,
+  "device": "desktop",
+  "features": [
+    "featured_snippet",
+  ],
+  "fetchFrequency": "medium",
+  "gscAvgPosition": 2.67,
+  "gscClicks": 15,
+  "gscClicksChangePercent": 50,
+  "id": "test-tracked-keyword-0004",
+  "keyword": "alpha keyword",
+  "languageCode": "de",
+  "lastMeasuredAt": "2026-07-15T04:00:00.000Z",
+  "locationCode": 2276,
+  "pending": false,
+  "position": 2,
+  "searchVolume": 800,
+  "targetPageUrl": null,
+  "worstPosition": 5,
+}
+`;

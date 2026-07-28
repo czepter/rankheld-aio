@@ -1,10 +1,10 @@
-import { defineEventHandler } from "h3";
-import { and, eq } from "drizzle-orm";
+import { defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { getTrackedKeywordDetail } from "#server/services/serp/detail";
 import { auth } from "#server/utils/auth";
-import { getTrackedKeywordDetail, projectDomain } from "#server/utils/serp-keywords";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 
 export default defineEventHandler(
@@ -13,25 +13,27 @@ export default defineEventHandler(
     if (!session?.user?.id) throw createError({ statusCode: 401 });
 
     const { cuid, id } = getRouterParams(event);
-    const [project] = await db
-      .select({ id: projects.id, rootUrl: projects.rootUrl })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.cuid, cuid as string),
-          eq(projects.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-    if (!project) throw createError({ statusCode: 404 });
 
-    const detail = await getTrackedKeywordDetail(
-      project.id,
-      projectDomain(project.rootUrl),
-      id as string,
-    );
-    if (!detail) throw createError({ statusCode: 404 });
+    try {
+      const project = await requireOwnedProject(session.user.id, cuid as string);
 
-    return detail;
+      const detail = await getTrackedKeywordDetail(
+        project.id,
+        projectDomain(project.rootUrl),
+        id as string,
+      );
+      if (!detail) throw createError({ statusCode: 404 });
+
+      return detail;
+    } catch (error) {
+      if (error instanceof ServiceError) {
+        throw createError(
+          error.statusCode < 500
+            ? { statusCode: error.statusCode, statusMessage: error.message }
+            : { statusCode: error.statusCode },
+        );
+      }
+      throw error;
+    }
   },
 );
