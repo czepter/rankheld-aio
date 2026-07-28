@@ -50,13 +50,34 @@ function chunk<T>(values: T[], size: number) {
   return chunks;
 }
 
+/**
+ * How far back to look when a caller supplies no startDate.
+ *
+ * Both gsc_daily* tables are hypertables chunked on `date`, and an absent
+ * lower bound left the planner nothing to exclude — it scanned every chunk the
+ * project had ever accumulated. That is the shape behind this database's 53200
+ * out-of-memory failures, and this processor runs on a schedule with no date
+ * arguments, so it was the common path rather than an edge case.
+ *
+ * 90 days matches the bound already used elsewhere in this codebase for the
+ * same reason. Callers that genuinely want a different window still pass one;
+ * this only changes the previously-unbounded default.
+ */
+const DEFAULT_LOOKBACK_DAYS = 90;
+
+function defaultStartDate(): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - DEFAULT_LOOKBACK_DAYS);
+  return date.toISOString().slice(0, 10);
+}
+
 function dateRangePredicates<TColumn>(column: TColumn, args: {
   startDate?: string;
   endDate?: string;
 }) {
   const predicates = [];
 
-  if (args.startDate) predicates.push(gte(column as never, args.startDate));
+  predicates.push(gte(column as never, args.startDate ?? defaultStartDate()));
   if (args.endDate) predicates.push(lte(column as never, args.endDate));
 
   return predicates;
