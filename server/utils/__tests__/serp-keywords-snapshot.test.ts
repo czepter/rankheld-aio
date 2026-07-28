@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildSnapshotFromRanking } from "../serp-keywords";
+// Repointed (sub-project 5, workers-onto-service-layer): serp-keywords.ts is
+// retired — buildSnapshotFromRanking moved unchanged to
+// server/services/serp/ranking-shapes.ts as part of sub-project 4.
+import { buildSnapshotFromRanking } from "../../services/serp/ranking-shapes";
 
 describe("buildSnapshotFromRanking", () => {
   it("marks the own rank and passes through items/features", () => {

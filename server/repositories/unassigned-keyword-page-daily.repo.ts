@@ -1,7 +1,10 @@
-import { and, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { unassignedKeywordPageDaily } from "#server/db/schema.postgres";
+
+export type UnassignedKeywordPageDailyUpsertRow =
+  typeof unassignedKeywordPageDaily.$inferInsert;
 
 /**
  * `unassigned_keyword_page_daily` has no country dimension, so every method
@@ -154,4 +157,77 @@ export async function rowsByPages(
       ),
     )
     .execute()) as UnassignedKeywordPageRow[];
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer). The two functions
+ * below back server/workers/processors/unassigned-keyword-derive.ts.
+ */
+
+const UNASSIGNED_KEYWORD_PAGE_DAILY_INSERT_CHUNK_SIZE = 5_000;
+
+/**
+ * Delete `unassigned_keyword_page_daily` rows for a project, scoped to the
+ * given property ids and an optional date range — moved verbatim from
+ * `deleteExistingRows`'s `unassignedKeywordPageDaily` half in
+ * unassigned-keyword-derive.ts. Optional bounds for the same reason as
+ * `unassigned-keyword-daily.repo.ts#deleteInRange`.
+ */
+export async function deleteInRange(
+  projectId: number,
+  propertyIds: number[],
+  startDate?: string,
+  endDate?: string,
+): Promise<void> {
+  const predicates = [
+    eq(unassignedKeywordPageDaily.projectId, projectId),
+    inArray(unassignedKeywordPageDaily.projectGscPropertyId, propertyIds),
+  ];
+  if (startDate) predicates.push(gte(unassignedKeywordPageDaily.date, startDate));
+  if (endDate) predicates.push(lte(unassignedKeywordPageDaily.date, endDate));
+
+  await db
+    .delete(unassignedKeywordPageDaily)
+    .where(and(...predicates))
+    .execute();
+}
+
+/**
+ * Chunked upsert (5,000 rows/statement) on the
+ * `(projectGscPropertyId, date, pageUrl)` conflict target — moved verbatim
+ * from `insertPageRows` in unassigned-keyword-derive.ts.
+ */
+export async function upsertMany(
+  rows: UnassignedKeywordPageDailyUpsertRow[],
+): Promise<void> {
+  for (
+    let index = 0;
+    index < rows.length;
+    index += UNASSIGNED_KEYWORD_PAGE_DAILY_INSERT_CHUNK_SIZE
+  ) {
+    const rowChunk = rows.slice(
+      index,
+      index + UNASSIGNED_KEYWORD_PAGE_DAILY_INSERT_CHUNK_SIZE,
+    );
+    await db
+      .insert(unassignedKeywordPageDaily)
+      .values(rowChunk)
+      .onConflictDoUpdate({
+        target: [
+          unassignedKeywordPageDaily.projectGscPropertyId,
+          unassignedKeywordPageDaily.date,
+          unassignedKeywordPageDaily.pageUrl,
+        ],
+        set: {
+          projectId: sql.raw(`EXCLUDED.project_id`),
+          pageId: sql.raw(`EXCLUDED.page_id`),
+          clicks: sql.raw(`EXCLUDED.clicks`),
+          impressions: sql.raw(`EXCLUDED.impressions`),
+          ctr: sql.raw(`EXCLUDED.ctr`),
+          position: sql.raw(`EXCLUDED.position`),
+          calculatedAt: sql`now()`,
+        },
+      })
+      .execute();
+  }
 }

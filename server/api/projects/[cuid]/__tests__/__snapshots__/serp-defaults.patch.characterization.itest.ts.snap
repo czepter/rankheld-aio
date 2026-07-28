@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PATCH /api/projects/:cuid/serp-defaults characterization > matches the committed response contract for a valid update 1`] = `
+{
+  "defaultSerpLanguageCode": "en",
+  "defaultSerpLocationCode": 2840,
+}
+`;

@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 
+import { asSystem } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireOwnedProject } from "#server/services/projects/ownership";
+import {
+  findOwnedProjectOrNull,
+  requireOwnedProject,
+} from "#server/services/projects/ownership";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
@@ -37,6 +41,42 @@ describeIntegration("requireOwnedProject", () => {
       await expect(
         requireOwnedProject(user.id, "no-such-project"),
       ).rejects.toMatchObject({ statusCode: 404 });
+    });
+  });
+
+  it("a system actor resolves the project without an ownership check", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+
+      const found = await requireOwnedProject(
+        asSystem("test-system-actor"),
+        project.cuid,
+      );
+      expect(found.id).toBe(project.id);
+    });
+  });
+
+  it("a system actor still 404s when the project does not exist", async () => {
+    await withCleanDb(async () => {
+      await expect(
+        requireOwnedProject(asSystem("test-system-actor"), "no-such-project"),
+      ).rejects.toMatchObject({ statusCode: 404 });
+    });
+  });
+});
+
+describeIntegration("findOwnedProjectOrNull", () => {
+  it("a system actor resolves another user's project", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser();
+      const project = await makeProject({ userId: owner.id });
+
+      const found = await findOwnedProjectOrNull(
+        asSystem("test-system-actor"),
+        project.cuid,
+      );
+      expect(found?.id).toBe(project.id);
     });
   });
 });

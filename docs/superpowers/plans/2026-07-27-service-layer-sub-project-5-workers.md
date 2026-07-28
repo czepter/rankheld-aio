@@ -28,6 +28,33 @@ Sub-project 5 was originally scoped as "15 worker files + flip lint to error". A
 | GSC OAuth & connections | 3 | `gsc/oauth-start.get`, `gsc/oauth-callback.get`, `gsc/connections/[id]/sites.get` — token handling, treat carefully |
 | Miscellaneous adapters | ~4 | `projects/[cuid]/cwv.get`, `events.get` (SSE), `sitemaps.get`, `admin/page-status-checks.post`, `account/mcp/consents/[id].delete` |
 
+### Measured inventory, 2026-07-28
+
+The estimate above understated it. With the lint config made honest (`5914e5a`),
+the real figure is **46 files / 83 import sites**:
+
+| Directory | Files | Sites |
+|---|---|---|
+| `server/api` | 27 | 48 |
+| `server/utils/mcp` | 4 | 7 |
+| `server/workers` | 15 | 28 |
+
+The api figure is roughly double the "~6 unplanned adapters" this plan assumed,
+because whole families were never counted: `admin/users/*`, `admin/dataforseo/*`,
+`dataforseo/locations/*`, `projects/count.get`, `projects/index.post`,
+`resend-verification.post`, `dev/auto-login.post`.
+
+The work is **width, not depth**. Layer direction is already clean — no service
+imports a Drizzle table, no repository imports a service — and the audit found
+no file in the inventory that needs an architecture decision. Roughly 40 are
+mechanical rewires onto repositories that already exist.
+
+Budget extra care for one: **`page-status-check.ts` has two *dynamic*
+`await import("#server/db/schema.postgres")` calls inside function bodies**
+(around lines 694 and 734). Find out why they are dynamic before converting them
+— a mid-function dynamic import usually signals a deliberate lazy load, often to
+dodge a require cycle, which a static rewire would reintroduce.
+
 ---
 
 ### Task 1: The system context
@@ -73,10 +100,47 @@ Keep each processor's error handling and job-failure semantics identical — a j
 
 ### Task 5: The remaining adapters
 
-The ~6 unplanned files. Two need care:
+The unplanned files — **31, not ~6** (27 under `server/api`, 4 under
+`server/utils/mcp`). Two need care:
 
 - **GSC OAuth** (`oauth-start`, `oauth-callback`, `connections/[id]/sites`) handles refresh tokens. Move the persistence behind a repository without changing the token lifecycle, and never log or snapshot a token value.
 - **`events.get.ts`** is a Redis-backed SSE stream, not a request/response endpoint. Characterize it by asserting the events published for a seeded change, and keep the subscription lifecycle exactly as-is.
+
+### The two "known exceptions" are not exceptions — audited 2026-07-28
+
+Both were carried as open questions needing a decision. Neither does.
+
+**`admin/dataforseo/tracked-keywords/[id].patch.ts` does not need `asSystem`.**
+The system context exists to bypass *project-ownership* resolution for callers
+that hold a project cuid but no user. This endpoint has no project cuid at all —
+it addresses a `trackedKeywords.id` directly, behind `requireAdmin`. There is no
+ownership check to bypass, so routing it through `requireOwnedProject` would be
+ceremony over a check that structurally does not apply.
+
+The real gap is one function: `tracked-keyword.repo.ts` already has
+`update(id, patch)` but without `.returning()`, and the endpoint needs
+`{id, serpKeywordId}` back. Add that sibling, wrap it in a thin service beside
+`recomputeSerpKeywordFrequency`, and the adapter drops its `db` import. **That
+also kills `server/utils/serp-keywords.ts` (~395 lines)** — this endpoint is its
+last production importer, so it becomes a Task 7 deletion. No ownership tradeoff:
+`requireAdmin` is and remains the gate.
+
+**The groups front is mechanical.** Neither `groups/index.get.ts` nor
+`page-groups/index.get.ts` imports `#server/db` directly; they reach it through
+`keyword-groups.ts`, `keyword-group-list-metrics.ts` and `page-groups.ts`.
+`server/services/groups/keyword-group-shared.ts` already covers most of it. What
+is missing:
+
+- A **plural** `loadKeywordGroupsWithRules` — the service has only the singular
+  `loadKeywordGroupByCuid`, and `keyword-group.repo.ts` already has the two calls
+  it needs (`listGroupsByProject`, `listRulesByGroupIds`). Follow the singular.
+- Two genuinely new repo queries, `fetchActiveQueries` and
+  `fetchKeywordGroupQueryPagePairs`, against the same tables and in the same
+  shape as the existing `queryMetricsByQueries`.
+
+Same for page-groups: only the plural `loadPageGroupsWithRules` is missing, and
+`page-group.repo.ts` already has both backing calls. While rewiring, switch both
+adapters from `resolveOwnedProject` to `requireOwnedProject`.
 
 ---
 
@@ -88,6 +152,24 @@ Preconditions, all verifiable:
 1. `npx eslint server/api server/utils/mcp server/workers` reports **zero** `no-restricted-imports` warnings.
 2. Every service and repository respects its own direction (services import no tables; repositories import no services).
 
+> **Precondition 1 was gameable until `5914e5a`. Read this before trusting it.**
+>
+> That command reported ~31 warnings while 46 files / 83 sites actually violated
+> the layering, because the checker had three blind spots:
+>
+> - `server/workers/**` was in no rule block's `files` glob at all — the rule
+>   never looked there, hiding 15 files.
+> - The `~~/server/db` alias evaded every `paths` entry, hiding 19 files that
+>   import `db` and table objects exactly as the banned files do.
+> - The relative form (`../../db`) evaded too.
+>
+> `5914e5a` closes all three and probes each in both directions. **The mechanism
+> generalises: `paths` bans a specifier *string*, not a module.** Every alias for
+> the same module is a separate hole, so banning a module by name only works if
+> you enumerate every name it can be reached by — that is what `patterns` is for.
+>
+> Precondition 2 is already met as of 2026-07-28: zero direction violations.
+
 Then replace the scoped `error` blocks with a single repository-wide `error` rule and delete the `warn` variant. **No ignore list.** If anything still needs an exemption, the flip is premature — report what remains and why instead of exempting it.
 
 Probe the final rule with a file violating it in every way the layer forbids (`#server/db`, `#server/db/schema.postgres`, a relative `../../db`), confirm each errors, then delete the probe and confirm `git status` is clean.
@@ -98,7 +180,16 @@ Note the known bypass carried since sub-project 0: `no-restricted-imports` `path
 
 ### Task 7: Close the programme
 
-- Delete any module left with no importers.
+- Delete any module left with no importers. Confirmed dead as of 2026-07-28 by a
+  real import graph (resolving `#server/`, `#shared/`, `~~/`, `~/` and relative
+  specifiers against the file tree — not substring greps):
+  - `server/utils/cache.ts` — 0 importers.
+  - `server/services/serp/volume-pending.ts` — 0 importers. It is a re-export
+    shim duplicating `server/utils/serp-volume-pending.ts`, which is the one
+    `serp-volume-enqueue` actually imports. Decide whether the worker should
+    repoint at the services copy or the services copy should just go.
+  - `server/utils/serp-keywords.ts` — will reach 0 once the admin patch endpoint
+    is rewired (see Task 5).
 - Update `docs/superpowers/notes/2026-07-26-layering-violations.md`: final count (target zero), the date enforcement began, and how to keep it there.
 - Update `docs/superpowers/notes/2026-07-26-sub-project-0-followups.md`: close everything fixed; leave the open product findings clearly marked as real, deliberate and snapshot-frozen.
 - Write a short closing note in `docs/superpowers/specs/2026-07-26-service-layer-design.md` recording what the programme actually delivered versus what it planned, including the scope the original spec missed.

@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { syncJobs } from "#server/db/schema.postgres";
@@ -44,4 +44,65 @@ export async function latestCompletedByPropertyIds(
       ),
     )
     .groupBy(sql`${syncJobs.projectId}`);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): updates the
+ * highest-id `syncJobs` row for a property+kind. Moved verbatim from
+ * `updateBackfillJobStatus` in server/workers/processors/gsc-backfill.ts —
+ * the `select max(id) ... where project_gsc_property_id = ? and kind = ?`
+ * subquery targets the same "latest job of this kind" row the original
+ * inline `sql` template did.
+ */
+export async function updateLatestByPropertyAndKind(
+  projectGscPropertyId: number,
+  kind: string,
+  values: Partial<typeof syncJobs.$inferInsert>,
+): Promise<void> {
+  await db
+    .update(syncJobs)
+    .set(values)
+    .where(
+      sql`${syncJobs.id} = (
+        select max(${syncJobs.id})
+        from ${syncJobs}
+        where ${syncJobs.projectGscPropertyId} = ${projectGscPropertyId}
+          and ${syncJobs.kind} = ${kind}
+      )`,
+    )
+    .execute();
+}
+
+export type LatestKindStatusRow = {
+  kind: string;
+  status: string;
+};
+
+/**
+ * ADDITIVE (sub-project 5): every `syncJobs` row for a property restricted to
+ * `kind IN (kinds)`, newest-id first. Moved verbatim (query shape) from
+ * `loadCompletedUnassignedBackfillLevels` in
+ * server/workers/processors/gsc-backfill.ts — that function's own
+ * first-seen-per-kind reduction stays in the service layer, not here.
+ */
+export async function latestRowsByPropertyAndKinds(
+  projectGscPropertyId: number,
+  kinds: string[],
+): Promise<LatestKindStatusRow[]> {
+  if (kinds.length === 0) return [];
+
+  return db
+    .select({
+      kind: syncJobs.kind,
+      status: syncJobs.status,
+    })
+    .from(syncJobs)
+    .where(
+      and(
+        eq(syncJobs.projectGscPropertyId, projectGscPropertyId),
+        inArray(syncJobs.kind, kinds),
+      ),
+    )
+    .orderBy(desc(syncJobs.id))
+    .execute();
 }

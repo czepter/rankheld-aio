@@ -1,11 +1,10 @@
-import { db } from "#server/db";
 import {
-  projectSnapshots,
-  querySnapshots,
-  pageSnapshots,
-  projects,
-} from "#server/db/schema.postgres";
-import { and, eq, desc } from "drizzle-orm";
+  findProjectForCacheWarm,
+  loadLatestProjectSnapshots,
+  loadTopPages,
+  loadTopQueries,
+} from "#server/services/cache/warm-payload";
+import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/utils/events";
 import { Redis } from "ioredis";
 
@@ -20,77 +19,6 @@ interface CacheWarmJob {
 
 const CACHE_TTL_SECONDS = 86400; // 24 hours
 
-function toDateOnlyString(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * Fetch latest project snapshots for a project
- */
-async function getProjectSnapshots(projectId: number) {
-  const snapshots = await db
-    .select()
-    .from(projectSnapshots)
-    .where(eq(projectSnapshots.projectId, projectId))
-    .orderBy(
-      desc(projectSnapshots.validForDate),
-      desc(projectSnapshots.calculatedAt),
-    )
-    .limit(1);
-
-  return snapshots;
-}
-
-/**
- * Fetch top 10 queries by clicks (most recent date)
- */
-async function getTopQueries(projectId: number) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const validForDate = toDateOnlyString(today);
-
-  const queries = await db
-    .select()
-    .from(querySnapshots)
-    .where(
-      and(
-        eq(querySnapshots.projectId, projectId),
-        eq(querySnapshots.validForDate, validForDate),
-      ),
-    )
-    .orderBy(desc(querySnapshots.clicks))
-    .limit(10);
-
-  return queries;
-}
-
-/**
- * Fetch top 10 pages by clicks (most recent date)
- */
-async function getTopPages(projectId: number) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const validForDate = toDateOnlyString(today);
-
-  const pages = await db
-    .select()
-    .from(pageSnapshots)
-    .where(
-      and(
-        eq(pageSnapshots.projectId, projectId),
-        eq(pageSnapshots.validForDate, validForDate),
-      ),
-    )
-    .orderBy(desc(pageSnapshots.clicks))
-    .limit(10);
-
-  return pages;
-}
-
 /**
  * Main cache warming processor
  * Pre-populates Redis with dashboard data after T2 derivation
@@ -101,10 +29,12 @@ export async function processCacheWarm(job: CacheWarmJob) {
   console.log(`[cacheWarm] Processing cache warm for project ${projectId}`);
 
   try {
-    // Load project
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
+    // Load project. Workers act with no user, so the ownership check is
+    // bypassed explicitly and greppably via asSystem rather than implicitly.
+    const project = await findProjectForCacheWarm(
+      asSystem("cache-warm"),
+      projectId,
+    );
 
     if (!project) {
       throw new Error(`Project ${projectId} not found`);
@@ -115,7 +45,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
 
     // Step 1: Cache project snapshots
     console.log(`[cacheWarm] Step 1: Caching project snapshots`);
-    const projectSnaps = await getProjectSnapshots(projectId);
+    const projectSnaps = await loadLatestProjectSnapshots(projectId);
 
     if (projectSnaps.length > 0) {
       const key = `projects:${projectId}:snapshots`;
@@ -135,7 +65,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
 
     // Step 2: Cache top 10 queries
     console.log(`[cacheWarm] Step 2: Caching top queries`);
-    const topQueries = await getTopQueries(projectId);
+    const topQueries = await loadTopQueries(projectId, new Date());
 
     if (topQueries.length > 0) {
       const key = `projects:${projectId}:queries`;
@@ -155,7 +85,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
 
     // Step 3: Cache top 10 pages
     console.log(`[cacheWarm] Step 3: Caching top pages`);
-    const topPages = await getTopPages(projectId);
+    const topPages = await loadTopPages(projectId, new Date());
 
     if (topPages.length > 0) {
       const key = `projects:${projectId}:pages`;

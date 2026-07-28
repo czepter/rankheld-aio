@@ -1,6 +1,8 @@
-import { db } from "#server/db";
-import { projects, pages } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import {
+  loadProjectForRenderingDetect,
+  persistDetectedRenderingMode,
+  sampleProjectUrls as sampleProjectUrlsService,
+} from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
@@ -212,23 +214,12 @@ async function sampleProjectUrls(
   projectId: number,
   sampleSize: number = 4,
 ): Promise<string[]> {
-  try {
-    // Get random sample of pages, preferring pages with recent GSC activity
-    const sampledPages = await db
-      .selectDistinct({ url: pages.url })
-      .from(pages)
-      .where(eq(pages.projectId, projectId))
-      .orderBy(() => Math.random())
-      .limit(sampleSize);
-
-    return sampledPages.map((p) => p.url).filter((url) => url);
-  } catch (error) {
-    console.error(
-      `[renderingDetect] Error sampling URLs for project ${projectId}:`,
-      error,
-    );
-    return [];
-  }
+  // Random sample of this project's distinct page URLs. See
+  // server/repositories/page.repo.ts's `randomDistinctUrlSample` for why the
+  // DISTINCT has to be resolved in a subquery before `ORDER BY random()` is
+  // applied over it (a naive `.selectDistinct(...).orderBy(() =>
+  // Math.random())` throws Postgres 42P10 on every call).
+  return sampleProjectUrlsService(projectId, sampleSize);
 }
 
 /**
@@ -299,9 +290,7 @@ export async function processRenderingDetection(job: {
 
   try {
     // Load project
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
+    const project = await loadProjectForRenderingDetect(projectId);
 
     if (!project) {
       throw new Error(`Project ${projectId} not found`);
@@ -373,15 +362,7 @@ export async function processRenderingDetection(job: {
     // Update project with detected rendering mode
     const detectionTimestamp = new Date();
 
-    await db
-      .update(projects)
-      .set({
-        renderingMode: mode,
-        renderingDetectedAt: detectionTimestamp,
-        updatedAt: detectionTimestamp,
-      })
-      .where(eq(projects.id, projectId))
-      .execute();
+    await persistDetectedRenderingMode(projectId, mode, detectionTimestamp);
 
     console.log(
       `[renderingDetect] Detected rendering mode '${mode}' (confidence: ${(confidence * 100).toFixed(1)}%) for project ${projectId}`,

@@ -1,8 +1,7 @@
-import { eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "~~/server/db";
-import { dataforseoLocations } from "~~/server/db/schema.postgres";
-import { auth } from "~~/server/utils/auth";
+import { getLocationByCode } from "#server/services/dataforseo/reference-data";
+import { auth } from "#server/utils/auth";
 import type { DataForSeoLocationDto } from "~~/shared/types/dataforseo";
 
 export default defineEventHandler(async (event): Promise<{
@@ -17,17 +16,6 @@ export default defineEventHandler(async (event): Promise<{
     throw createError({ statusCode: 400, statusMessage: "Invalid location code" });
   }
 
-  const [row] = await db
-    .select({
-      locationCode: dataforseoLocations.locationCode,
-      locationName: dataforseoLocations.locationName,
-      countryIsoCode: dataforseoLocations.countryIsoCode,
-      locationType: dataforseoLocations.locationType,
-      defaultLanguageCode: dataforseoLocations.defaultLanguageCode,
-    })
-    .from(dataforseoLocations)
-    .where(eq(dataforseoLocations.locationCode, locationCode))
-    .limit(1);
-
-  return { location: row ?? null };
+  const location = await getLocationByCode(locationCode);
+  return { location };
 });

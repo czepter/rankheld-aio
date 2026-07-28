@@ -1,7 +1,12 @@
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projectGscProperties } from "#server/db/schema.postgres";
+import {
+  gscConnections,
+  projectGscProperties,
+  projects,
+  user,
+} from "#server/db/schema.postgres";
 
 export type GscPropertyRow = {
   id: number;
@@ -32,4 +37,222 @@ export async function findByProjectIds(
     })
     .from(projectGscProperties)
     .where(inArray(projectGscProperties.projectId, projectIds));
+}
+
+/**
+ * A single GSC property joined with its OAuth connection (or `null` if the
+ * property has none), for the worker sync path. Moved verbatim from
+ * `db.query.projectGscProperties.findFirst({ with: { gscConnection: true }
+ * })` in server/workers/processors/gsc-incremental.ts and
+ * gsc-backfill.ts — both processors used the identical query.
+ */
+export async function findByIdWithConnection(projectGscPropertyId: number) {
+  const property = await db.query.projectGscProperties.findFirst({
+    where: eq(projectGscProperties.id, projectGscPropertyId),
+    with: { gscConnection: true },
+  });
+  return property ?? null;
+}
+
+export type GscPropertyWithConnection = NonNullable<
+  Awaited<ReturnType<typeof findByIdWithConnection>>
+>;
+
+/**
+ * Marks a property's sync as completed — moved verbatim from the identical
+ * `db.update(projectGscProperties).set({ lastSyncAt, lastSyncStatus
+ * }).where(eq(id, projectGscPropertyId))` call duplicated in both
+ * gsc-incremental.ts and gsc-backfill.ts.
+ */
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): ids of a project's
+ * GSC properties, narrowed to a single id when `projectGscPropertyId` is
+ * given. Moved verbatim (as the query shape) from the identical
+ * `db.select({ id }).from(projectGscProperties).where(...)` blocks inlined
+ * in server/workers/processors/t2-derive.ts (`getTopQueries`/`getTopPages`/
+ * `getQueryDailyValues`/`getPageDailyValues`/`countPositionChanges`, all
+ * project-id-only) and unassigned-keyword-derive.ts's `loadPropertyIds`
+ * (project-id + optional property-id).
+ */
+export async function idsByProjectAndOptionalPropertyId(
+  projectId: number,
+  projectGscPropertyId?: number,
+): Promise<number[]> {
+  const predicates = [eq(projectGscProperties.projectId, projectId)];
+  if (typeof projectGscPropertyId === "number") {
+    predicates.push(eq(projectGscProperties.id, projectGscPropertyId));
+  }
+
+  const rows = await db
+    .select({ id: projectGscProperties.id })
+    .from(projectGscProperties)
+    .where(and(...predicates))
+    .execute();
+
+  return rows.map((row) => row.id);
+}
+
+export async function markSyncCompleted(
+  projectGscPropertyId: number,
+  values: { lastSyncAt: Date; lastSyncStatus: string },
+): Promise<void> {
+  await db
+    .update(projectGscProperties)
+    .set(values)
+    .where(eq(projectGscProperties.id, projectGscPropertyId))
+    .execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): a single GSC property
+ * joined with its parent project (or `null` if the property does not exist).
+ * Moved verbatim from `db.query.projectGscProperties.findFirst({ with: {
+ * project: true } })` in server/workers/processors/page-discovery.ts, which
+ * reads `property.projectId`, `property.propertyType`,
+ * `property.project?.cwvEnabled` and `property.project?.rootUrl` off the
+ * result.
+ */
+export async function findByIdWithProject(projectGscPropertyId: number) {
+  const property = await db.query.projectGscProperties.findFirst({
+    where: eq(projectGscProperties.id, projectGscPropertyId),
+    with: { project: true },
+  });
+  return property ?? null;
+}
+
+export type GscPropertyWithProject = NonNullable<
+  Awaited<ReturnType<typeof findByIdWithProject>>
+>;
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): every GSC property
+ * joined with its OAuth connection (or `null` per-row if it has none) —
+ * moved verbatim from `db.query.projectGscProperties.findMany({ with: {
+ * gscConnection: true } })`, duplicated identically in
+ * server/workers/lib/cron-scheduler.ts's `scheduleDailyPageDiscovery` and
+ * `scheduleGscFreshnessProbe`.
+ */
+export async function findAllWithConnection(): Promise<
+  GscPropertyWithConnection[]
+> {
+  return db.query.projectGscProperties.findMany({
+    with: { gscConnection: true },
+  });
+}
+
+export type GscAuthExpiredNotificationContextRow = {
+  projectCuid: string;
+  projectName: string;
+  propertyUrl: string;
+  ownerEmail: string;
+  ownerName: string;
+  ownerLocale: string | null;
+  gscConnectionId: number;
+  googleAccountEmail: string;
+  connectionUpdatedAt: Date;
+};
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the inner-join
+ * context row (property + owning project + owning user + OAuth connection)
+ * used to build the "GSC auth expired" reconnect email. Moved verbatim from
+ * server/workers/lib/gsc-auth-expired-notification.ts's
+ * `loadGscAuthExpiredNotificationContext` — same projection, same
+ * `innerJoin` chain, same `and(eq(propertyId), eq(projectId))` predicate,
+ * same `limit(1)`. Deliberately does not select
+ * `gscConnections.accessTokenEncrypted`/`refreshTokenEncrypted` — see that
+ * file's characterization test for why (token-safety assertion).
+ */
+export async function findAuthExpiredNotificationContext(
+  projectId: number,
+  projectGscPropertyId: number,
+): Promise<GscAuthExpiredNotificationContextRow | null> {
+  const rows = await db
+    .select({
+      projectCuid: projects.cuid,
+      projectName: projects.name,
+      propertyUrl: projectGscProperties.propertyUrl,
+      ownerEmail: user.email,
+      ownerName: user.name,
+      ownerLocale: user.locale,
+      gscConnectionId: gscConnections.id,
+      googleAccountEmail: gscConnections.googleAccountEmail,
+      connectionUpdatedAt: gscConnections.updatedAt,
+    })
+    .from(projectGscProperties)
+    .innerJoin(projects, eq(projectGscProperties.projectId, projects.id))
+    .innerJoin(user, eq(projects.userId, user.id))
+    .innerJoin(
+      gscConnections,
+      eq(projectGscProperties.gscConnectionId, gscConnections.id),
+    )
+    .where(
+      and(
+        eq(projectGscProperties.id, projectGscPropertyId),
+        eq(projects.id, projectId),
+      ),
+    )
+    .limit(1)
+    .execute();
+
+  return rows[0] ?? null;
+}
+
+export type ProjectGscPropertyRow = typeof projectGscProperties.$inferSelect;
+export type NewProjectGscProperty = typeof projectGscProperties.$inferInsert;
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the existing-property
+ * lookup used by server/api/projects/[cuid]/gsc-connect.post.ts before
+ * insert-or-update. Moved verbatim: when `reconnect` is true it matches any
+ * property already on the project; otherwise it additionally matches
+ * `propertyUrl`, exactly as the original inline `reconnect === true ? ... :
+ * and(...)` ternary did.
+ */
+export async function findExistingForConnect(
+  projectId: number,
+  propertyUrl: string,
+  reconnect: boolean,
+): Promise<ProjectGscPropertyRow | null> {
+  const rows = await db
+    .select()
+    .from(projectGscProperties)
+    .where(
+      reconnect
+        ? eq(projectGscProperties.projectId, projectId)
+        : and(
+            eq(projectGscProperties.projectId, projectId),
+            eq(projectGscProperties.propertyUrl, propertyUrl),
+          ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): moved verbatim from
+ * gsc-connect.post.ts's `db.insert(projectGscProperties).values({...}).returning()`.
+ */
+export async function insertProperty(
+  values: NewProjectGscProperty,
+): Promise<ProjectGscPropertyRow | undefined> {
+  const rows = await db.insert(projectGscProperties).values(values).returning();
+  return rows[0];
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): moved verbatim from
+ * gsc-connect.post.ts's `db.update(projectGscProperties).set({...}).where(eq(id,
+ * existingRows[0].id)).returning()`.
+ */
+export async function updateProperty(
+  id: number,
+  values: Partial<NewProjectGscProperty>,
+): Promise<ProjectGscPropertyRow | undefined> {
+  const rows = await db
+    .update(projectGscProperties)
+    .set(values)
+    .where(eq(projectGscProperties.id, id))
+    .returning();
+  return rows[0];
 }

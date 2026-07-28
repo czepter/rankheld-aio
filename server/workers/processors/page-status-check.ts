@@ -1,6 +1,9 @@
-import { db } from "#server/db";
-import { pages, projects } from "#server/db/schema";
-import { eq } from "drizzle-orm";
+import {
+  loadPageForStatusCheck,
+  recordPageStatusEvent,
+  resolveRenderingModeForPage,
+  updatePageAfterStatusCheck,
+} from "#server/services/pages/status-check";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   publishProjectEvent,
@@ -8,6 +11,7 @@ import {
   createPageStatusCheckCompleteEvent,
 } from "#server/utils/events";
 import {
+  createBrowserlessContentPayload,
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   getBrowserlessMissingConfigMessage,
@@ -411,6 +415,65 @@ async function fetchUrlWithRedirectTracking(
 /**
  * Fetch a URL using Browserless /performance endpoint for CSR pages
  */
+/**
+ * Fetch the post-render DOM from Browserless `/content` and pull the same
+ * index signals out of it that the direct crawl pulls from the static HTML.
+ *
+ * Best-effort by design: a failure here returns nulls rather than throwing, so
+ * the caller's `?? directResult.x` falls back to the static values and a
+ * content-endpoint problem cannot fail a status check that otherwise
+ * succeeded. The /performance status code is the more important result of the
+ * two and is already in hand by the time this runs.
+ */
+async function fetchRenderedHtmlSignals(
+  url: string,
+  finalUrl: string,
+  signal: AbortSignal,
+): Promise<HtmlIndexSignals> {
+  const empty: HtmlIndexSignals = {
+    canonicalUrl: null,
+    metaRobots: null,
+    title: null,
+  };
+
+  try {
+    const contentRequest = createBrowserlessRequest("/content");
+
+    const response = await fetch(contentRequest.url, {
+      method: "POST",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...contentRequest.headers,
+      },
+      body: JSON.stringify(createBrowserlessContentPayload({ url })),
+    });
+
+    if (!response.ok) {
+      console.warn(
+        `[pageStatusCheck] Browserless /content returned ${response.status}; keeping static index signals`,
+      );
+      return empty;
+    }
+
+    const html = await response.text();
+    if (!html) return empty;
+
+    return {
+      canonicalUrl: extractCanonicalHref(html, finalUrl),
+      metaRobots: extractMetaRobotsContent(html),
+      title: extractTitle(html),
+    };
+  } catch (error) {
+    // Do not log the URL — it can carry tokens.
+    console.warn(
+      `[pageStatusCheck] Browserless /content failed; keeping static index signals:`,
+      error,
+    );
+    return empty;
+  }
+}
+
 async function fetchUrlWithBrowserless(
   url: string,
   timeoutMs: number = 30000,
@@ -478,12 +541,27 @@ async function fetchUrlWithBrowserless(
     const statusCode = normalizeWebsiteStatusCode(data.data?.statusCode);
     const finalUrl = data.data?.finalUrl || url;
 
+    // /performance returns Lighthouse data only — no markup — so the index
+    // signals have to come from a second call to /content, which returns the
+    // DOM after client-side rendering. Without it this whole branch returned
+    // nulls for canonicalUrl/metaRobots/title, the caller's `?? directResult`
+    // always fell through, and dynamic rendering contributed nothing to the
+    // very fields it exists to resolve.
+    const rendered = await fetchRenderedHtmlSignals(
+      url,
+      finalUrl,
+      controller.signal,
+    );
+
     return {
       statusCode,
       finalUrl,
-      canonicalUrl: null,
-      metaRobots: null,
-      title: null,
+      canonicalUrl: rendered.canonicalUrl,
+      metaRobots: rendered.metaRobots,
+      title: rendered.title,
+      // robotsBlocked is derived from robots.txt, not from markup, so a
+      // rendered DOM cannot inform it. The direct crawl already computed it
+      // and the caller's `??` keeps that value.
       robotsBlocked: null,
       errorMessage:
         statusCode === null
@@ -525,41 +603,6 @@ async function fetchUrlWithBrowserless(
 }
 
 /**
- * Resolve rendering mode per page
- * Use page-level override if set, otherwise use project-level default
- */
-async function resolveRenderingMode(page: {
-  id: number;
-  projectId: number;
-  renderingMode: string | null;
-}): Promise<"static" | "dynamic"> {
-  // Page-level override takes precedence
-  if (
-    page.renderingMode &&
-    ["static", "dynamic"].includes(page.renderingMode)
-  ) {
-    return page.renderingMode as "static" | "dynamic";
-  }
-
-  // Fall back to project-level default
-  const project = await db.query.projects.findFirst({
-    where: eq(projects.id, page.projectId),
-  });
-
-  if (project?.renderingMode === "dynamic") {
-    return "dynamic";
-  }
-  if (project?.renderingMode === "auto") {
-    // Prefer dynamic checks for unknown rendering mode; fallback logic handles
-    // missing Browserless configuration.
-    return "dynamic";
-  }
-
-  // Default to static
-  return "static";
-}
-
-/**
  * Main processor for page status checking
  */
 export async function processPageStatusCheck(job: {
@@ -573,10 +616,7 @@ export async function processPageStatusCheck(job: {
 
   try {
     // Load page with project
-    const page = await db.query.pages.findFirst({
-      where: eq(pages.id, pageId),
-      with: { project: true },
-    });
+    const page = await loadPageForStatusCheck(pageId);
 
     if (!page) {
       throw new Error(`Page ${pageId} not found`);
@@ -598,7 +638,7 @@ export async function processPageStatusCheck(job: {
     }
 
     // Resolve rendering mode
-    const renderingMode = await resolveRenderingMode(page);
+    const renderingMode = await resolveRenderingModeForPage(page);
 
     let statusCode: number | null;
     let finalUrl: string;
@@ -678,11 +718,7 @@ export async function processPageStatusCheck(job: {
     }
 
     // Keep the last successful website-facing signals when this run only has a technical crawl error.
-    await db
-      .update(pages)
-      .set(pageUpdate)
-      .where(eq(pages.id, pageId))
-      .execute();
+    await updatePageAfterStatusCheck(pageId, pageUpdate);
 
     console.log(
       statusCode === null
@@ -691,21 +727,17 @@ export async function processPageStatusCheck(job: {
     );
 
     // Append page_state_events entry with event_type='status_changed'
-    const { pageStateEvents } = await import("#server/db/schema.postgres");
-    await db
-      .insert(pageStateEvents)
-      .values({
-        pageId,
-        projectId: effectiveProjectId,
-        statusCode,
-        finalUrl,
-        redirectChain,
-        canonicalUrl,
-        metaRobots,
-        robotsBlocked,
-        errorMessage: statusCode === null ? errorMessage : null,
-      })
-      .execute();
+    await recordPageStatusEvent({
+      pageId,
+      projectId: effectiveProjectId,
+      statusCode,
+      finalUrl,
+      redirectChain,
+      canonicalUrl,
+      metaRobots,
+      robotsBlocked,
+      errorMessage: statusCode === null ? errorMessage : null,
+    });
 
     console.log(
       `[pageStatusCheck] Recorded status_changed event for page ${pageId}`,
@@ -731,15 +763,11 @@ export async function processPageStatusCheck(job: {
     // Log error event
     try {
       if (effectiveProjectId !== undefined) {
-        const { pageStateEvents } = await import("#server/db/schema.postgres");
-        await db
-          .insert(pageStateEvents)
-          .values({
-            pageId,
-            projectId: effectiveProjectId,
-            errorMessage: err.message,
-          })
-          .execute();
+        await recordPageStatusEvent({
+          pageId,
+          projectId: effectiveProjectId,
+          errorMessage: err.message,
+        });
       }
     } catch (eventError) {
       console.error(

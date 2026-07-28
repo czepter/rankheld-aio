@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { trackedKeywords } from "#server/db/schema.postgres";
+import { projects, trackedKeywords } from "#server/db/schema.postgres";
 
 export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
 export type NewTrackedKeywordRow = typeof trackedKeywords.$inferInsert;
@@ -135,4 +135,60 @@ export async function updateFetchFrequencyByProjectAndCuids(
       and(eq(trackedKeywords.projectId, projectId), inArray(trackedKeywords.cuid, [...cuids])),
     )
     .returning({ serpKeywordId: trackedKeywords.serpKeywordId });
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): `update`'s sibling
+ * with `.returning({id, serpKeywordId})`, for
+ * server/api/admin/dataforseo/tracked-keywords/[id].patch.ts — the one
+ * endpoint that addresses a tracked keyword by its raw numeric id (no
+ * project cuid, no `requireOwnedProject`) and needs the affected
+ * `serpKeywordId` back to recompute the technical unit's resolved cadence.
+ * Moved verbatim from that adapter's inline `db.update(trackedKeywords)
+ * .set({active}).where(eq(trackedKeywords.id, id)).returning({id,
+ * serpKeywordId})` call.
+ */
+export async function updateReturningIdAndSerpKeywordId(
+  id: number,
+  patch: TrackedKeywordPatch,
+): Promise<{ id: number; serpKeywordId: number }[]> {
+  return db
+    .update(trackedKeywords)
+    .set(patch)
+    .where(eq(trackedKeywords.id, id))
+    .returning({ id: trackedKeywords.id, serpKeywordId: trackedKeywords.serpKeywordId });
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): tracked keywords for
+ * a technical unit joined with their project's `rootUrl`, for
+ * server/api/admin/dataforseo/tracked-keywords.get.ts. Moved verbatim from
+ * that adapter's inline `db.select({...}).from(trackedKeywords)
+ * .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+ * .where(eq(trackedKeywords.serpKeywordId, serpKeywordId))` call.
+ */
+export type TrackedKeywordWithProjectRow = {
+  id: number;
+  cuid: string;
+  projectId: number;
+  projectName: string;
+  keyword: string;
+  active: boolean;
+};
+
+export async function listWithProjectBySerpKeywordId(
+  serpKeywordId: number,
+): Promise<TrackedKeywordWithProjectRow[]> {
+  return db
+    .select({
+      id: trackedKeywords.id,
+      cuid: trackedKeywords.cuid,
+      projectId: trackedKeywords.projectId,
+      projectName: projects.rootUrl,
+      keyword: trackedKeywords.keyword,
+      active: trackedKeywords.active,
+    })
+    .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
 }
