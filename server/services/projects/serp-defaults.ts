@@ -4,6 +4,15 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { Actor } from "#server/services/context";
 import type { SerpDefaultsRow } from "#server/repositories/project.repo";
 
+// NOTE: `updateSerpDefaults` deliberately takes an already-resolved
+// `projectId` rather than re-resolving ownership itself (unlike
+// `getSerpDefaults`). The original serp-defaults.patch.ts reads the request
+// body *after* its ownership lookup, so the adapter resolves ownership via
+// `requireOwnedProject` first and reads the body second, then calls this
+// function — preserving that exact order (auth -> ownership -> body read ->
+// write) rather than having the service read the body before ownership is
+// known.
+
 /**
  * Service layer for server/api/projects/[cuid]/serp-defaults.{get,patch}.ts
  * (sub-project 5, workers-onto-service-layer).
@@ -38,12 +47,9 @@ export type SerpDefaultsPatchInput = {
  * `null`.
  */
 export async function updateSerpDefaults(
-  actor: Actor,
-  projectCuid: string,
+  projectId: number,
   input: SerpDefaultsPatchInput,
 ): Promise<SerpDefaultsRow> {
-  const project = await requireOwnedProject(actor, projectCuid);
-
   const locationCode =
     typeof input.locationCode === "number" ? input.locationCode : null;
   const languageCode =
@@ -51,7 +57,7 @@ export async function updateSerpDefaults(
       ? input.languageCode
       : null;
 
-  const updated = await projectRepo.updateSerpDefaultsById(project.id, {
+  const updated = await projectRepo.updateSerpDefaultsById(projectId, {
     defaultSerpLocationCode: locationCode,
     defaultSerpLanguageCode: languageCode,
   });

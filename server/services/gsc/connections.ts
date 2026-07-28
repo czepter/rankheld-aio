@@ -14,7 +14,7 @@ interface GscSitesListResponse {
 export type GscSite = {
   siteUrl: string;
   permissionLevel: string;
-  propertyType: ReturnType<typeof gscPropertyType>;
+  propertyType: string;
   verified: boolean;
 };
 

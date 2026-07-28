@@ -3,9 +3,7 @@
 // which is only registered on the auth instance when import.meta.dev is true
 // (see server/utils/auth.ts) — this route 404s outside development so it can
 // never be reachable in a production build.
-import { eq } from "drizzle-orm";
-
-import { db, schema } from "../../db";
+import { findDevLoginUserId } from "#server/services/auth/dev-login";
 
 const DEV_LOGIN_EMAIL = "christian@czepter.de";
 
@@ -14,13 +12,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: "Not Found" });
   }
 
-  const [user] = await db
-    .select({ id: schema.user.id })
-    .from(schema.user)
-    .where(eq(schema.user.email, DEV_LOGIN_EMAIL))
-    .limit(1);
+  const userId = await findDevLoginUserId(DEV_LOGIN_EMAIL);
 
-  if (!user) {
+  if (!userId) {
     throw createError({
       statusCode: 404,
       statusMessage: `Dev user ${DEV_LOGIN_EMAIL} not found`,
@@ -39,7 +33,7 @@ export default defineEventHandler(async (event) => {
   type AuthContextWithTestUtils = { test: { login: (opts: { userId: string }) => Promise<{ cookies: TestLoginCookie[] }> } };
 
   const ctx = (await auth.$context) as unknown as AuthContextWithTestUtils;
-  const { cookies } = await ctx.test.login({ userId: user.id });
+  const { cookies } = await ctx.test.login({ userId });
 
   for (const cookie of cookies) {
     setCookie(event, cookie.name, cookie.value, {

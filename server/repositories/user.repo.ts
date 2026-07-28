@@ -74,3 +74,20 @@ export async function findByEmailForVerification(
     .limit(1);
   return rows[0];
 }
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): a user's id by
+ * email, for server/api/dev/auto-login.post.ts. Moved verbatim from that
+ * adapter's inline `db.select({ id: schema.user.id }).from(schema.user)
+ * .where(eq(schema.user.email, DEV_LOGIN_EMAIL)).limit(1)` call.
+ */
+export async function findByEmail(
+  email: string,
+): Promise<{ id: string } | undefined> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.email, email))
+    .limit(1);
+  return rows[0];
+}
