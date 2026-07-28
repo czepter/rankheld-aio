@@ -47,3 +47,51 @@ if (url) {
 process.env.DB_POOL_MAX = "1";
 
 export const integrationDatabaseUrl = url;
+
+/**
+ * Close this test file's #server/db pool when the file finishes.
+ *
+ * DB_POOL_MAX=1 above only bounds each file's pool to a single connection;
+ * it does not close it. Vitest isolates modules per file, so every
+ * integration file that imports #server/db opens its own postgres-js client,
+ * and nothing was closing them — 78 files leaked 78 never-released backends
+ * for the life of the run, each holding a file descriptor on the Postgres
+ * server. Once enough accumulated, the server started refusing to open new
+ * files at all (SQLSTATE 53000 / insufficient_resources, out of
+ * `relmapper.c`), which surfaced as unrelated-looking "select
+ * current_database()" and TRUNCATE failures partway through the run.
+ *
+ * This reads the client straight off `globalThis.__dbClient`, which
+ * server/test/harness.ts sets at module scope from `db.$client` (public on
+ * the drizzle-orm postgres-js instance). This file itself never imports
+ * #server/db. Two things were tried and rejected first:
+ *
+ * - A module-scope static import of #server/db from this setup file:
+ *   rejected because #server/db opens its pool at import time, so this
+ *   would open a pool for every integration file, including Redis-only ones
+ *   that never touch Postgres (server/utils/__tests__/metrics.itest.ts,
+ *   rate-limiter.itest.ts), and would do so before the DATABASE_URL rewrite
+ *   above has even run.
+ * - A dynamic `await import("#server/db")` inside afterAll: this was tried
+ *   and measured to be unsafe. The assumption that Vitest's per-file module
+ *   isolation makes a dynamic re-import resolve to the same instance the
+ *   test file itself imported does not hold in practice — in a full-project
+ *   run, closing the pool this way broke every file after the first, all
+ *   failing immediately on "select current_database()", meaning the dynamic
+ *   import was reaching a pool shared with (or reused from) a different
+ *   file rather than the current one.
+ *
+ * Registering from harness.ts works because every integration test file
+ * statically imports it (verified across all 78 server/**\/*.itest.ts
+ * files), which puts the assignment in the exact same per-file module graph
+ * — and therefore the exact same isolated globalThis — as this setupFile.
+ * Reading `globalThis.__dbClient` sidesteps module-resolution/caching
+ * semantics entirely: Vitest resets globalThis per isolated test file, so
+ * this is always exactly the client harness.ts registered for the current
+ * file (undefined if a file never imports harness.ts's db-touching path —
+ * not currently the case, but the `?.` keeps it a correct no-op if it ever
+ * is).
+ */
+afterAll(async () => {
+  await globalThis.__dbClient?.end({ timeout: 5 });
+});

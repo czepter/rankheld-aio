@@ -5,6 +5,35 @@ import { db } from "#server/db";
 import { resolveTestDatabaseUrlIdempotent } from "./env";
 import { resetFactorySequence } from "./factories";
 
+declare global {
+  // eslint-disable-next-line no-var
+  var __dbClient: typeof db.$client | undefined;
+}
+
+/**
+ * Stash the raw postgres-js client on globalThis so
+ * server/test/setup-integration.ts can close it in a per-test-file afterAll.
+ *
+ * This lives here, in the test harness, rather than in server/db/index.ts:
+ * production code should not carry a global that exists purely for the test
+ * teardown to find. harness.ts is a safe place to do it from because every
+ * integration test file imports it *statically* (verified: all 78
+ * server/**\/*.itest.ts files have a top-level `from ".../harness"` import),
+ * which puts this assignment in the exact same per-file module graph — and
+ * therefore the exact same isolated globalThis — as both the test file and
+ * setup-integration.ts's setupFile execution. That's what makes reading it
+ * back off globalThis reliable, unlike a dynamic `await import("#server/db")`
+ * from the setup file: a dynamic import is not guaranteed to resolve to the
+ * current file's isolated module instance, and doing that closed a pool
+ * still in use by a different test file (every file after the first started
+ * failing on "select current_database()" immediately). Reading the
+ * reference straight off globalThis sidesteps module-resolution/caching
+ * semantics entirely: it is always exactly the client this module's own
+ * top-level code just imported into the current file's isolated global
+ * scope.
+ */
+globalThis.__dbClient = db.$client;
+
 /**
  * Root application tables reachable from every fixture the harness currently
  * creates (server/test/factories.ts touches user, projects, gsc_connections,
