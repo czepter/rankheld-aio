@@ -47,6 +47,20 @@ maintenanceUrl.pathname = "/postgres";
 
 const sql = postgres(maintenanceUrl.toString(), { max: 1 });
 
+// Fail closed. Every exit path below is explicit (process.exit at the end of
+// main, or the catch), so reaching the end of the event loop without one means
+// something died silently.
+//
+// This is not hypothetical: when the server crashed mid-reset on 2026-07-28
+// (57P02, "another server process exited abnormally"), the in-flight query
+// promise never settled — it neither resolved nor rejected — so main() never
+// returned, the catch never ran, node drained an empty event loop and exited
+// 0. The reset had dropped the test database and never recreated it, but
+// reported success; the next test run then failed all 90 repository tests with
+// "Failed query: select current_database()", which reads as a code defect
+// rather than a missing database.
+process.exitCode = 1;
+
 async function main() {
   console.log(`Resetting ${databaseName}`);
 
