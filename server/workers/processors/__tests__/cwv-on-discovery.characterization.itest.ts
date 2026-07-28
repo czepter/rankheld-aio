@@ -225,7 +225,7 @@ describeIntegration("processCwvOnDiscovery", () => {
   // -------------------------------------------------------------------
 
   describe("metric of exactly 0 vs a genuinely absent metric", () => {
-    it("(pinned as-is/BUG) a genuine LCP/CLS measurement of exactly 0 is stored as NULL — indistinguishable from a metric that was never in the response at all", async () => {
+    it("RE-RECORDED: a genuine LCP/CLS measurement of exactly 0 is stored as 0, distinguishable from a metric that was never in the response at all", async () => {
       const pageZero = await makePage({ projectId, url: "https://example.com/zero-metrics" });
       vi.stubGlobal(
         "fetch",
@@ -239,15 +239,15 @@ describeIntegration("processCwvOnDiscovery", () => {
       const result = await processCwvOnDiscovery({
         data: { pageId: pageZero.id, pageUrl: "https://example.com/zero-metrics" },
       });
-      // extractMetrics returns the RAW (pre-DB) values with `0` intact —
-      // the collapse to null happens only in the insert values, not here.
+      // RE-RECORDED 2026-07-28: `?? null` replaced `|| null`, so a genuine
+      // measurement of 0 survives instead of being discarded as falsy.
       expect(result.metrics).toEqual(
-        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null }),
+        expect.objectContaining({ lcp: 0, fid: 0, cls: 0, inp: 0 }),
       );
 
       const rowsZero = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageZero.id));
       expect(rowsZero[0]).toEqual(
-        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null, fcp: null }),
+        expect.objectContaining({ lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 }),
       );
 
       const pageAbsent = await makePage({ projectId, url: "https://example.com/absent-metrics" });
@@ -259,14 +259,14 @@ describeIntegration("processCwvOnDiscovery", () => {
         data: { pageId: pageAbsent.id, pageUrl: "https://example.com/absent-metrics" },
       });
       const rowsAbsent = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageAbsent.id));
-      // Identical stored row shape to the "genuinely 0" case above — a real
-      // 0 and "never measured" are NOT distinguishable in cwv_runs.
+      // The point of the re-record: an ABSENT metric is still null, and is now
+      // distinguishable from the genuine 0 stored above.
       expect(rowsAbsent[0]).toEqual(
         expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null, fcp: null }),
       );
     });
 
-    it("(pinned as-is/BUG) a lighthouse performanceScore of exactly 0 is also collapsed to NULL by the same `|| null` pattern", async () => {
+    it("RE-RECORDED: a lighthouse performanceScore of exactly 0 is stored as 0, not collapsed to NULL", async () => {
       const page = await makePage({ projectId, url: "https://example.com/zero-score" });
       vi.stubGlobal(
         "fetch",
@@ -282,7 +282,7 @@ describeIntegration("processCwvOnDiscovery", () => {
       });
 
       const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
-      expect(rows[0]!.performanceScore).toBeNull();
+      expect(rows[0]!.performanceScore).toBe(0);
     });
   });
 

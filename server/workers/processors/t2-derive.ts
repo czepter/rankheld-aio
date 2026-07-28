@@ -12,7 +12,7 @@ import {
   projects,
   projectGscProperties,
 } from "#server/db/schema.postgres";
-import { and, eq, gte, inArray, lte, desc, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, lte, desc, sql } from "drizzle-orm";
 import { publishProjectEvent } from "#server/utils/events";
 import { queues } from "../queues";
 import {
@@ -117,21 +117,24 @@ async function calculateProjectCwvAverages(
 
   const result = await db
     .select({
-      avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith((val) =>
-        val ? parseFloat(val) : undefined,
+      // toOptionalFloat/Int rather than `val ? parse(val) : undefined`: the
+      // falsy check discarded a genuine measurement of 0, making a real "this
+      // page scores 0" indistinguishable from "never measured".
+      avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith(
+        toOptionalFloat,
       ),
-      avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith((val) =>
-        val ? parseFloat(val) : undefined,
+      avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith(
+        toOptionalFloat,
       ),
-      avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith((val) =>
-        val ? parseFloat(val) : undefined,
+      avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith(
+        toOptionalFloat,
       ),
-      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith((val) =>
-        val ? parseFloat(val) : undefined,
+      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith(
+        toOptionalFloat,
       ),
       avgPerformanceScore:
         sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
-          (val) => (val ? parseInt(val) : undefined),
+          toOptionalInt,
         ),
     })
     .from(cwvRuns)
@@ -147,12 +150,39 @@ async function calculateProjectCwvAverages(
 }
 
 /**
+ * Normalize a nullable SQL aggregate into `number | undefined`.
+ *
+ * Two traps this avoids, both of which were live bugs:
+ *
+ * 1. A falsy check (`val ? parse(val) : undefined`) throws away a genuine 0,
+ *    so a real measurement of zero became indistinguishable from "no data".
+ * 2. Drizzle does NOT invoke a `.mapWith()` mapper when the column comes back
+ *    NULL — the null passes straight through. Code downstream that guarded
+ *    with `!== undefined` therefore saw `null`, treated it as present, and
+ *    coerced it to 0 in arithmetic. These helpers are still worth having for
+ *    the non-null path, but every consumer must use `== null`, never
+ *    `=== undefined`, to test for absence.
+ */
+function toOptionalFloat(val: unknown): number | undefined {
+  if (val === null || val === undefined) return undefined;
+  const parsed = parseFloat(String(val));
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+function toOptionalInt(val: unknown): number | undefined {
+  if (val === null || val === undefined) return undefined;
+  const parsed = parseInt(String(val), 10);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+/**
  * Calculate deltas by comparing current period to 30 days ago
  */
 async function calculateVs30dAgoDeltas(
   projectId: number,
   currentAggregates: Awaited<ReturnType<typeof calculateProjectAggregates>>,
   beforeDate: Date,
+  currentAvgPerformanceScore?: number,
 ): Promise<{
   deltaClicks: number;
   deltaCtr: number;
@@ -172,7 +202,7 @@ async function calculateVs30dAgoDeltas(
       avgCtr: sql<number>`COALESCE(AVG(${gscDaily.ctr}), 0)`.mapWith(Number),
       avgPerformanceScore:
         sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
-          (val) => (val ? parseInt(val) : undefined),
+          toOptionalInt,
         ),
     })
     .from(gscDaily)
@@ -185,14 +215,19 @@ async function calculateVs30dAgoDeltas(
       and(
         eq(cwvRuns.projectId, projectGscProperties.projectId),
         gte(cwvRuns.capturedAt, sixtyDaysAgo),
-        lte(cwvRuns.capturedAt, thirtyDaysAgo),
+        // Exclusive upper bound. The current window is
+        // [thirtyDaysAgo, beforeDate] inclusive, so an inclusive upper bound
+        // here put the day exactly 30 days ago in BOTH aggregates — it counted
+        // once as "now" and again as "before", which reports genuinely new
+        // data as no change.
+        lt(cwvRuns.capturedAt, thirtyDaysAgo),
       ),
     )
     .where(
       and(
         eq(projectGscProperties.projectId, projectId),
         gte(gscDaily.date, sixtyDaysAgoDateOnly),
-        lte(gscDaily.date, thirtyDaysAgoDateOnly),
+        lt(gscDaily.date, thirtyDaysAgoDateOnly),
       ),
     );
 
@@ -212,9 +247,21 @@ async function calculateVs30dAgoDeltas(
   return {
     deltaClicks,
     deltaCtr,
+    // Performance score now minus performance score then.
+    //
+    // This was `(currentAggregates.ctr || 0) - priorRow.avgPerformanceScore` —
+    // a 0-1 click-through fraction minus a 0-100 Lighthouse score, which is not
+    // a quantity in either unit and produced values like -79.8.
+    //
+    // The `!= null` matters: Drizzle skips a .mapWith() mapper entirely when
+    // the column is NULL, so avgPerformanceScore arrives as `null`, not
+    // `undefined`, whenever there is no CWV data in the prior window. The old
+    // `!== undefined` guard passed for null and `ctr - null` coerced to
+    // `ctr - 0`, so this field was silently populated with a bogus number in
+    // exactly the case it was written to skip.
     deltaPerformance:
-      priorRow.avgPerformanceScore !== undefined
-        ? (currentAggregates.ctr || 0) - priorRow.avgPerformanceScore
+      currentAvgPerformanceScore != null && priorRow.avgPerformanceScore != null
+        ? currentAvgPerformanceScore - priorRow.avgPerformanceScore
         : undefined,
     changePercent,
   };
@@ -597,6 +644,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       projectId,
       projectAggs,
       beforeDate,
+      cwvAvgs.avgPerformanceScore,
     );
 
     // Delete existing snapshot for this date to ensure fresh upsert
