@@ -238,3 +238,37 @@ shared — and it is the most likely of the three to be affecting real data
 today.
 
 No owner assigned to fix any of these.
+
+### From characterizing the SERP processors (2026-07-28)
+
+**There is no DataForSEO status-code guard anywhere on the search-volume path.**
+The SERP path has one: `importSerpResult` checks for `20000` and returns
+`{ok: false, reason: "not-ready"}` for anything else, writing nothing.
+`importVolumeResult` has no equivalent check, so a not-ready volume task is
+still counted in `tasksReadyVolume` and simply parses zero rows;
+`serp-volume-enqueue` never inspects a response body either. One of the two
+paths is guarded.
+
+**A not-ready SERP result is counted as neither a success nor a failure.** On
+the tasks_ready sweep it is not added to `tasksReadySerp` and not added to
+`failures` — it disappears from the return value with no signal. This and the
+finding above are the same shape: a third outcome the two-bucket accounting has
+nowhere to put, which is invisible in monitoring because the totals stay
+internally consistent.
+
+**`serp-enqueue` stamps `lastEnqueuedAt` for a unit the provider gave no task id
+for.** No `serp_task_log` row is written in that case, so the unit looks
+recently enqueued with nothing tracking it, and it will not be re-enqueued until
+the staleness window passes again. The reconcile sweep cannot recover it either,
+because recovery works from log rows and there is none.
+
+**`fetchReadySerpTasks`/`fetchReadyVolumeTasks` are called outside the per-task
+try/catch.** Each sweep's per-task body has its own catch, so one bad `task_get`
+is logged to `worker_task_events` and counted in `failures` rather than stopping
+the sweep. But a failure of the list call itself throws the whole job unhandled
+and no later sweep runs at all — confirmed by asserting zero `worker_task_events`
+rows in that case.
+
+All four are pinned in
+`server/workers/processors/__tests__/serp-*.characterization.itest.ts`.
+No owner assigned.
