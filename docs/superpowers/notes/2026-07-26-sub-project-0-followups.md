@@ -272,3 +272,55 @@ rows in that case.
 All four are pinned in
 `server/workers/processors/__tests__/serp-*.characterization.itest.ts`.
 No owner assigned.
+
+### From characterizing the scheduler and t2-derive (2026-07-28)
+
+**`t2-derive`'s two comparison windows share their boundary day.** The current
+window is `[30d, 0d]` and the prior window `[60d, 30d]`, and both are inclusive
+at exactly 30 days ago. A `gsc_daily` row dated on that day is counted in *both*
+aggregates, so genuinely new data produces a "no change" delta instead of the
+change it represents.
+
+**`deltaPerformance` subtracts a 0–100 score from a 0–1 fraction.**
+`(currentAggregates.ctr || 0) - priorRow.avgPerformanceScore`. The result is not
+a meaningful quantity in either unit — values like `-79.8` are typical.
+
+**A Drizzle `mapWith` is skipped on NULL, which makes the previous bug live.**
+`sql\`COALESCE(AVG(...), null)\`.mapWith(val => val ? parseInt(val) : undefined)`:
+when the aggregate matches no rows — the ordinary case when there is no historical
+CWV data — Drizzle returns the NULL as JS `null` **without calling the mapper at
+all**. The caller's guard is `priorRow.avgPerformanceScore !== undefined`, which
+`null` passes, and `ctr - null` coerces to `ctr - 0`. So `delta_performance` is
+silently written with a bogus value in precisely the case the code was written to
+skip. Worth reading together with the finding above: alone, that one looks
+guarded into irrelevance; this is what makes it fire.
+
+**A CWV average of exactly 0 is dropped as if it were missing.**
+`val ? parseFloat(val) : undefined` treats the number `0` as falsy, so a real
+measurement of zero is indistinguishable from "never measured". Same shape as the
+bug above — a falsy-check standing in for a null-check, twice in one file.
+
+**`page_snapshots.pageId`, `statusCode`, `renderingMode` and `avgCwvScore` are
+always null.** None is ever derived from the matching `pages` row,
+`gsc_daily_page.page_id`, or `cwv_runs`, even when all three exist and match.
+
+**The cron scheduler has no overlap prevention of any kind.** No lock, no dedup,
+croner is constructed without `protect`, and every `jobId` is `Date.now()`-derived.
+Two ticks at the same instant enqueue two jobs with identical ids, for all nine
+schedulers. Any deduplication would have to come from BullMQ jobId collision
+downstream.
+
+**A failed fan-out item leaves no trace in the audit trail.** In the five
+schedulers that fan out over projects or properties, the per-item catch does
+nothing but `console.error` — no `recordWorkerTaskEvent`. The item is counted
+neither in `queued` nor in `skipped`, and writes zero rows to
+`worker_task_events`, so the completed summary silently undercounts.
+
+That last one is the fourth instance of a single pattern across four unrelated
+files: an outcome the code's two-bucket accounting has nowhere to put. The others
+are the not-ready SERP result counted as neither success nor failure, the "Too
+many redirects" message discarded at insert time, and the SERP unit stamped
+`lastEnqueuedAt` with no log row. Each stays invisible in monitoring *because*
+the totals remain internally consistent.
+
+All pinned in the corresponding `*.characterization.itest.ts`. No owner assigned.
