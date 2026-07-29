@@ -244,6 +244,13 @@ describeIntegration("GET /api/projects/:cuid/overview characterization", () => {
         // identities for three of the four pageUrls above (not the
         // out-of-window "zeta" one) with a firstSeenDate well before the
         // query window so newPages/newPagesTotal stay 0.
+        //
+        // ADDITIVE (spec 6.3 finding 2): `unattributedPageClicks` reports what
+        // that vanishing costs. It is 0 in this snapshot, and deliberately so —
+        // "zeta" is the one pageUrl without an identity, but its row is dated
+        // outside the query window, so it never reaches the aggregation to be
+        // dropped. The non-zero case is pinned on the pages endpoint instead
+        // (pages.characterization.itest.ts seeds an in-window orphan).
         await db.insert(pages).values([
           {
             projectId: project.id,

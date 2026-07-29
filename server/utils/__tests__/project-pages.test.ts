@@ -392,6 +392,11 @@ describe("aggregateProjectPages", () => {
         "5xx": 1,
         unknown: 1,
       },
+      // ADDITIVE (spec 6.3 finding 2). This call passes no `unattributed`, so
+      // the default applies. That default has to be zeros and not omission:
+      // the field is how a response says whether anything was dropped, and a
+      // caller that cannot know must say "nothing measured", not stay silent.
+      unattributed: { rows: 0, clicks: 0, impressions: 0 },
     });
   });
 
