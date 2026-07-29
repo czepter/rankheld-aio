@@ -210,14 +210,52 @@ syncs settings page can say "reconnect needed" before a sync fails.
 
 ---
 
+## Addendum — 2.1 #1 is closed, by windowing rather than bounding
+
+Written after the discussion that followed this plan. The plan listed 2.1 #1
+under "deliberately not doing", on the grounds that a date bound would leave
+older rows permanently unlinked. That reasoning was right about the bound and
+wrong about the conclusion: the bound was never the only option.
+
+**Windowing gets the win without the loss.** The `53200` failure is peak
+concurrent chunks in ONE statement, not total work. So walking the property's
+whole history in 90-day windows touches the same rows, at a fraction of the
+peak. Measured against a real Postgres 16 with 7-day partitions and 17 months
+of rows: **105 partitions in one statement, down to 14**, with all 516 rows
+still linked and a re-run writing nothing.
+
+The bound would have been actively harmful, and the reason is worth keeping:
+`upsertDailyPageRows` never sets `page_id`, so a GSC backfill lands up to 16
+months of rows with it null, and the discovery backfill is the only code path
+that ever fills them in. A 90-day floor would have left everything older
+invisible to the nine reads that filter on `page_id` — widening 6.3 #2's
+silent under-reporting instead of closing anything.
+
+Two things checked rather than assumed, because both could have gone the
+other way:
+
+- **`page_id IS NULL` is safe to add.** A row's correct `page_id` never
+  changes — `pages_unique` is `(project_id, url)`, `pages` rows are never
+  deleted anywhere in the repository layer, and ids are stable. There is no
+  "needs re-linking" case for it to skip.
+- **The "anon" (`Nicht zugeordnet`) bucket is untouched.** Its derivation is
+  URL-keyed throughout — `pageDailyKey` is
+  `(property, date, page_url)` — and never reads `page_id`. Same for pages
+  that 404: they stay linked, because nothing un-links.
+
+**Not done: the watermark.** A `page_link_linked_through` column would make
+the steady-state run O(1 window) instead of O(history). `page_id IS NULL`
+already collapses the write cost, so this is state that has to be kept
+correct in exchange for scan cost that has not been shown to matter. Add it
+if a profile says so.
+
+---
+
 ## Deliberately not doing
 
-- **2.1 #1, the date bound on the batched `linkPageId` UPDATEs.** The N+1 is
-  already gone. A date bound would leave pre-window rows with a permanently
-  null `pageId` — a correctness loss for a modest scan saving, on the only
-  code path that ever sets that column. If profiling later demands it, the
-  safe shape is to bound the recurring path and run an unbounded sweep on a
-  schedule, not to bound this.
+- ~~**2.1 #1, the date bound.**~~ Closed after discussion — see the
+  addendum above. Windowed rather than bounded.
+
 - **6.1, `max_files_per_process`.** Shared infrastructure outside this repo,
   and it needs a container restart. Developer action.
 - **6.3 findings 2, 4, 6, 7.** Not attempted here; each is a separate product
