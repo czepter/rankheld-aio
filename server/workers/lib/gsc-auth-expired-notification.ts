@@ -1,7 +1,10 @@
 import { Redis } from "ioredis";
 
 import { sendEmail } from "#server/emails/send";
-import { loadGscAuthExpiredNotificationContext as loadContextFromService } from "#server/services/gsc/auth-expired-notification";
+import {
+  loadGscAuthExpiredNotificationContext as loadContextFromService,
+  markGscConnectionReauthRequired,
+} from "#server/services/gsc/auth-expired-notification";
 import type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
 
 export type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
@@ -19,6 +22,7 @@ export type NotifyGscAuthExpiredArgs = {
 
 type NotifyGscAuthExpiredDependencies = {
   baseUrl?: string;
+  markReauthRequired?: typeof markGscConnectionReauthRequired;
   loadContext?: (
     args: Pick<NotifyGscAuthExpiredArgs, "projectId" | "projectGscPropertyId">,
   ) => Promise<GscAuthExpiredNotificationContext | null>;
@@ -97,6 +101,25 @@ export async function notifyGscAuthExpired(
   const releaseNotification =
     dependencies.releaseNotification ?? defaultReleaseNotification;
   const send = dependencies.sendEmail ?? sendEmail;
+  const markReauthRequired =
+    dependencies.markReauthRequired ?? markGscConnectionReauthRequired;
+
+  // Persist the state BEFORE the dedupe check and before the mail. The dedupe
+  // exists so a user is emailed once a month, not once per failed job — but
+  // the settings page must reflect reality on every occurrence, and a mail
+  // that was deduped or failed to send must still leave the app able to say
+  // what is wrong. Best-effort: this must not stop the notification.
+  try {
+    await markReauthRequired({
+      projectId: args.projectId,
+      projectGscPropertyId: args.projectGscPropertyId,
+    });
+  } catch (error) {
+    console.error(
+      `[gscAuthExpired] failed to mark reauth required projectId=${args.projectId} propertyId=${args.projectGscPropertyId}:`,
+      error,
+    );
+  }
   const baseUrl =
     dependencies.baseUrl ??
     process.env.BETTER_AUTH_URL ??

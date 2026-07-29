@@ -272,7 +272,23 @@ export const gscConnections = pgTable("gsc_connections", {
   accessTokenEncrypted: text("access_token_encrypted").notNull(),
   refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
   scopes: text("scopes").array().notNull(),
+  /**
+   * ACCESS token expiry — roughly an hour out at all times, refreshed
+   * automatically. Deliberately not surfaced to users: a credential that is
+   * always about to expire is not a signal, it is noise. See
+   * `reauthRequiredAt` for the one that is.
+   */
   expiresAt: timestamp("expires_at").notNull(),
+  /**
+   * Set when a worker sees Google answer AUTH_ERROR — i.e. the REFRESH token
+   * is revoked or invalid and only the user reconnecting can fix it. Cleared
+   * when they do. Null means healthy.
+   *
+   * This exists because that condition was already detected and emailed about,
+   * but never persisted, so the app's own UI had no way to say a word about
+   * it: the email was the entire interface (spec 1.4).
+   */
+  reauthRequiredAt: timestamp("reauth_required_at", { withTimezone: true }),
   ...timestamps,
 });
 
