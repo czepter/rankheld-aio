@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { cwvRuns } from "#server/db/schema.postgres";
@@ -50,6 +50,16 @@ function recentRunsLowerBound(): Date {
  * `db.select().from(cwvRuns).where(eq(cwvRuns.projectId,
  * projectId)).orderBy(desc(cwvRuns.capturedAt))` call in
  * server/api/projects/[cuid]/cwv.get.ts, which had no date bound at all.
+ *
+ * Failed runs (`error_message IS NOT NULL`) are excluded. cwv-on-discovery
+ * now writes a row when a measurement fails instead of vanishing silently,
+ * and that row necessarily has null metrics. The report's only caller
+ * (`getCwvReport`) keeps the newest row per page and reads `row.lcp ?? 0`,
+ * so an included failure row would take over as "latest" and render a page
+ * that has never been measured successfully as 0/0/0 — which scores "good"
+ * on all three vitals. Excluding them keeps the report meaning "the most
+ * recent successful measurement", which is what it always meant back when a
+ * failure wrote nothing.
  */
 export async function listByProjectIdOrderedByCapturedAtDesc(
   projectId: number,
@@ -61,6 +71,7 @@ export async function listByProjectIdOrderedByCapturedAtDesc(
       and(
         eq(cwvRuns.projectId, projectId),
         gte(cwvRuns.capturedAt, recentRunsLowerBound()),
+        isNull(cwvRuns.errorMessage),
       ),
     )
     .orderBy(desc(cwvRuns.capturedAt))
@@ -146,4 +157,3 @@ export async function averagesByProjectAndWindow(
 
   return result[0] || {};
 }
-

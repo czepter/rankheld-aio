@@ -4,6 +4,7 @@ import {
   sampleProjectUrls as sampleProjectUrlsService,
 } from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
+import { missingRow, toJobError } from "../lib/job-failures";
 import {
   validateUrl,
   UrlValidationError,
@@ -305,7 +306,8 @@ export async function processRenderingDetection(job: {
     const project = await loadProjectForRenderingDetect(projectId);
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Sample representative URLs
@@ -400,6 +402,6 @@ export async function processRenderingDetection(job: {
       `[renderingDetect] Error processing project ${projectId}:`,
       error,
     );
-    throw error;
+    throw toJobError(error);
   }
 }
