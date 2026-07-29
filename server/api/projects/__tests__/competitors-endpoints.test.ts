@@ -1,18 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { extractFnBody } from "#server/test/source-scope";
 
 function read(rel: string) {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-}
-
-// Slices a named function's body out of `src` so assertions can pin a call
-// site rather than a mere declaration elsewhere in the file.
-function extractFnBody(src: string, exportSignature: string) {
-  const start = src.indexOf(exportSignature);
-  expect(start).toBeGreaterThan(-1);
-  const end = src.indexOf("\n}", start);
-  return src.slice(start, end);
 }
 
 // Sub-project 4 moved SERP/tracked-competitor queries out of these adapters
@@ -62,7 +54,8 @@ describe("competitors endpoints", () => {
     // competitors don't trigger N identical unbounded hypertable scans. A
     // regression that moves the fetch inside the map (or calls it per-row)
     // would push this count above 1.
-    const callCount = (summaryFnBody.match(/latestSerpItemsByKeyword\(/g) ?? []).length;
+    const callCount = (summaryFnBody.match(/latestSerpItemsByKeyword\(/g) ?? [])
+      .length;
     expect(callCount).toBe(1);
 
     const fetchIndex = summaryFnBody.indexOf("latestSerpItemsByKeyword(");
@@ -73,7 +66,9 @@ describe("competitors endpoints", () => {
 
     // Within that single fetch-then-map, resolveCompetitorRanking takes the
     // pre-built map, not the projectId, and is no longer awaited per-competitor.
-    expect(summaryFnBody).toContain("resolveCompetitorRanking(byKeyword, row.domain)");
+    expect(summaryFnBody).toContain(
+      "resolveCompetitorRanking(byKeyword, row.domain)",
+    );
   });
 
   it("POST / normalizes and inserts a domain", () => {
@@ -105,7 +100,9 @@ describe("competitors endpoints", () => {
   });
 
   it("POST /suggestions/[domain]/decline persists a decline", () => {
-    const src = read("../[cuid]/competitors/suggestions/[domain]/decline.post.ts");
+    const src = read(
+      "../[cuid]/competitors/suggestions/[domain]/decline.post.ts",
+    );
     expect(src).toContain("declineCompetitorDomain");
     expect(src).not.toContain("#server/db");
 

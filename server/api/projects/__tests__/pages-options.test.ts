@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { extractFnBody } from "#server/test/source-scope";
+
 // Sub-project 5 moved this endpoint's ownership/page queries onto the
 // service+repository layers (server/services/pages/options.ts,
 // server/repositories/page.repo.ts). The adapter itself no longer contains
@@ -17,9 +19,7 @@ const adapterSource = readFileSync(
 );
 
 const repoSource = readFileSync(
-  fileURLToPath(
-    new URL("../../../repositories/page.repo.ts", import.meta.url),
-  ),
+  fileURLToPath(new URL("../../../repositories/page.repo.ts", import.meta.url)),
   "utf8",
 );
 
@@ -46,9 +46,19 @@ describe("project pages options endpoint", () => {
   });
 
   it("selects only id (cuid) and url, ordered by url (page.repo.ts)", () => {
-    expect(repoSource).toContain("pages.cuid");
-    expect(repoSource).toContain("pages.url");
-    expect(repoSource).toContain("orderBy");
-    expect(repoSource).toContain("listOptionsByProjectId");
+    // All four assertions here were file-wide and none could fail:
+    // page.repo.ts has fourteen exported functions, `orderBy` appears at six
+    // unrelated call sites, `pages.cuid` also appears in a doc comment, and
+    // `listOptionsByProjectId` matched its own `export async function` line.
+    // Scope every one of them to the function that owns the guarantee — and
+    // pin the projection exactly, because "selects ONLY id and url" is the
+    // claim, and a `toContain` pair cannot say "only".
+    const body = extractFnBody(
+      repoSource,
+      "export async function listOptionsByProjectId",
+    );
+    expect(body).toContain(".select({ id: pages.cuid, url: pages.url })");
+    expect(body).toContain(".orderBy(asc(pages.url))");
+    expect(body).toContain("eq(pages.projectId, projectId)");
   });
 });

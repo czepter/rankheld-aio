@@ -268,10 +268,8 @@ describe("processPageStatusCheck", () => {
       processPageStatusCheck({ data: { pageId: 191 } }),
     ).resolves.toEqual({ success: true });
 
-    const updatePayload = mocks.updatePageAfterStatusCheck.mock.calls[0]?.[1] as Record<
-      string,
-      unknown
-    >;
+    const updatePayload = mocks.updatePageAfterStatusCheck.mock
+      .calls[0]?.[1] as Record<string, unknown>;
     expect(updatePayload).toEqual(
       expect.objectContaining({
         lastStatusCheckAt: expect.any(Date),
@@ -368,15 +366,14 @@ describe("processPageStatusCheck", () => {
     );
   });
 
-  it.skip("should check page status code and final URL", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should track redirect chains correctly", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
+  // Two `it.skip` stubs whose bodies were `expect(true).toBe(true)` used to
+  // sit here — "should check page status code and final URL" and "should
+  // track redirect chains correctly". Both are covered for real in
+  // server/workers/processors/__tests__/page-status-check.characterization.itest.ts,
+  // which has a whole `redirect chain tracking` describe block pinning the
+  // single-hop, multi-hop and missing-Location cases against a database.
+  // Deleted rather than left standing: a stub that asserts nothing still
+  // reads as a passing test in every coverage tool.
 });
 
 describe("extractCanonicalHref", () => {

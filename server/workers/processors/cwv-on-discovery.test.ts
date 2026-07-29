@@ -201,23 +201,21 @@ describe("processCwvOnDiscovery", () => {
     );
   });
 
-  it.skip("should fetch Browserless performance metrics and store CWV run", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should extract Core Web Vitals and Lighthouse scores correctly", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should handle SSRF protection via URL validation", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should retry on Browserless timeout with exponential backoff", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
+  // Four `it.skip` stubs whose bodies were `expect(true).toBe(true)` used to
+  // sit here. Each subject is covered for real elsewhere, so they are deleted
+  // rather than left reading as passing tests:
+  //
+  // - "fetch Browserless performance metrics and store CWV run" and "extract
+  //   Core Web Vitals and Lighthouse scores correctly" — the characterization
+  //   suite asserts the stored `cwv_runs` row's metric and score columns
+  //   against a database, which is the extraction's only observable effect.
+  // - "handle SSRF protection via URL validation" — the SSRF test directly
+  //   above, plus server/workers/lib/__tests__/url-validator.test.ts, which
+  //   covers rejection, TOCTOU pinning and per-hop redirect re-validation
+  //   without a real DNS lookup. This stub was the one the review singled
+  //   out: it claimed to cover the exact hole that was open in production.
+  // - "retry on Browserless timeout with exponential backoff" — the retry
+  //   policy is enqueue configuration, not processor logic, and
+  //   page-discovery.characterization.itest.ts pins it where it is actually
+  //   set (`attempts: 3`, `backoff: { type: "exponential", delay: 2000 }`).
 });

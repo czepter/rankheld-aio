@@ -23,7 +23,7 @@ import {
 
 // const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
-interface RenderingSignals {
+export interface RenderingSignals {
   staticDomSize: number;
   dynamicDomSize: number;
   domChangePercentage: number;
@@ -236,9 +236,16 @@ async function sampleProjectUrls(
 }
 
 /**
- * Detect rendering mode based on collected signals
+ * Detect rendering mode based on collected signals.
+ *
+ * Exported for testing: this is the scoring the whole processor exists to
+ * produce, and it is pure — signals in, mode + confidence out. The
+ * characterization suite mocks `fetch`, so it exercises sampling and
+ * persistence but never these thresholds; a stubbed-out
+ * `it.skip("should calculate rendering confidence score")` stood in for them
+ * and asserted `expect(true).toBe(true)`.
  */
-function detectRenderingMode(signals: RenderingSignals[]): {
+export function detectRenderingMode(signals: RenderingSignals[]): {
   mode: "static" | "dynamic" | "auto";
   confidence: number;
 } {

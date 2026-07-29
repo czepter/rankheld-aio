@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { extractCallArgs, extractFnBody } from "#server/test/source-scope";
+
 function read(rel: string) {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 }
@@ -27,11 +29,21 @@ describe("tracked-keyword-groups endpoints", () => {
   });
 
   it("createTrackedKeywordGroup normalizes rules via normalizeKeywordGroupRules", () => {
-    // normalizeKeywordGroupRules moved off the POST adapter and into the
-    // service that now owns group writes (server/services/serp/group-writes.ts,
-    // Task 5 of the sub-project 4 plan) — pin the guarantee there instead.
+    // A file-wide `toContain("normalizeKeywordGroupRules")` used to be the
+    // whole test, and it proved only that the import on line 5 existed — the
+    // call could have been deleted from every function in the file and this
+    // stayed green. The path is two hops, so pin both: the write calls
+    // `requireNonEmptyRules`, and `requireNonEmptyRules` is what normalizes.
     const src = read("../../../services/serp/group-writes.ts");
-    expect(src).toContain("normalizeKeywordGroupRules");
+
+    const createBody = extractFnBody(
+      src,
+      "export async function createTrackedKeywordGroup",
+    );
+    expect(createBody).toContain("requireNonEmptyRules(input)");
+
+    const normalizeBody = extractFnBody(src, "function requireNonEmptyRules");
+    expect(normalizeBody).toContain("normalizeKeywordGroupRules(input.rules)");
   });
 
   it("GET /[groupId] returns group detail with matched keywords, filtering by the DTO's resolved groupId", () => {
@@ -63,8 +75,14 @@ describe("tracked-keyword-groups endpoints", () => {
   });
 
   it("tracked-keywords PATCH endpoint accepts groupId", () => {
+    // Same defect as the `fetchFrequency` assertion in
+    // tracked-keyword-patch.test.ts: `toContain("groupId")` matched the
+    // `readBody<{ ... groupId?: string | null }>` type annotation, not the
+    // forwarding call, so the endpoint could stop accepting groupId entirely
+    // without this noticing. Scope to the call's own argument list.
     const src = read("../[cuid]/tracked-keywords/[id].patch.ts");
-    expect(src).toContain("groupId");
+    const args = extractCallArgs(src, "updateTrackedKeyword(");
+    expect(args).toContain("groupId: body?.groupId");
   });
 
   it("POST bulk-frequency scopes to the owned project and recomputes affected units", () => {

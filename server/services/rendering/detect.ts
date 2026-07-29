@@ -19,24 +19,27 @@ export async function loadProjectForRenderingDetect(
 }
 
 /**
- * Random sample of a project's distinct page URLs, moved verbatim from
- * `sampleProjectUrls` in server/workers/processors/rendering-detect.ts —
- * including its try/catch + `[]`-on-error fallback and per-project error log.
+ * Random sample of a project's distinct page URLs.
+ *
+ * The `catch { console.error(...); return []; }` this was moved here with is
+ * gone, and this is the site where that pattern did its documented damage:
+ * the underlying query compiled to `ORDER BY $1`, Postgres rejected it with
+ * 42P10 on every single call, the catch swallowed it, and sampling returned
+ * `[]` for every project — so rendering detection never ran, on anything,
+ * ever, while every run reported `success: true`. A failure that returns the
+ * same value as "nothing to sample" cannot be seen from outside.
+ *
+ * The query was fixed; the catch that hid it for months was not. A database
+ * error here is transient, so propagating it puts the job back on the queue
+ * with backoff instead of silently classifying the project as having no
+ * pages.
  */
 export async function sampleProjectUrls(
   projectId: number,
   sampleSize: number,
 ): Promise<string[]> {
-  try {
-    const urls = await pageRepo.randomDistinctUrlSample(projectId, sampleSize);
-    return urls.filter((url) => url);
-  } catch (error) {
-    console.error(
-      `[renderingDetect] Error sampling URLs for project ${projectId}:`,
-      error,
-    );
-    return [];
-  }
+  const urls = await pageRepo.randomDistinctUrlSample(projectId, sampleSize);
+  return urls.filter((url) => url);
 }
 
 export async function persistDetectedRenderingMode(
