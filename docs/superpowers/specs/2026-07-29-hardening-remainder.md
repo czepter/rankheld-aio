@@ -20,6 +20,52 @@ The parent spec's process rules still apply, unchanged:
 
 ---
 
+## Status — implemented
+
+All four phases landed. Two things the plan did not anticipate:
+
+**The layering rule caught something the moment it was widened.** Extending the
+adapter block over `server/utils/**` made `events.ts`,
+`worker-task-schedules.ts` and `auth.ts` fail on a _different_ clause — the one
+banning adapters from importing repositories directly. It was right: the first
+two were services in everything but directory (moved to
+`services/events/project-events.ts` and
+`services/scheduling/worker-task-schedules.ts`), and auth.ts's two Better Auth
+database hooks are business rules, not session parsing (moved to
+`services/auth/bootstrap.ts`). No exemption was added for any of it. Needing
+one would have been the signal that the rule was fighting the architecture
+rather than describing it.
+
+`worker-task-schedules.ts` also turned out to have a second database path the
+plan missed: a `TriggerDependencies.db` that reimplemented part of Drizzle's
+query API in a type so a test could stub it, standing in for two reads
+`services/scheduling/fanout.ts` already owns.
+
+**Phase D's premise was wrong.** Spec 1.4 reads as though checking `expiresAt`
+proactively is the fix. `expiresAt` is the ACCESS token's expiry — an hour out
+at all times, refreshed automatically — so surfacing it would show every user
+a permanently-expiring credential. The state that actually needs a user is the
+refresh token being revoked, which was detected and emailed about but never
+persisted. Migration 0035 adds `gsc_connections.reauth_required_at`; the
+settings page can now say what is wrong instead of the email being the entire
+interface.
+
+Writing Phase B's enqueue test also showed how that defect survived: the
+cadence suite's provider mock resolved to `[]` — no task ids at all — and still
+asserted `enqueued: 1`, because `enqueued` counted the batch regardless of what
+came back.
+
+Final state: `eslint` 0 errors 0 warnings (the `server/utils` block no longer
+exists), `tsc --noEmit` 0 errors, 941 unit tests / 0 failed / 0 skipped.
+
+**Integration tests were not run** — this container has Postgres 16 but no
+TimescaleDB, so the migrations cannot apply. Where a claim could be checked
+another way it was: the drizzle unique-violation error shape was read off a
+real Postgres 16 rather than inferred, and every new guard was watched failing
+against the code it replaces.
+
+---
+
 ## Two corrections to the parent spec
 
 ### 5.1's remainder is small, not the heavy part
