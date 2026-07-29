@@ -23,9 +23,18 @@ const SELECTION = {
   createdAt: user.createdAt,
 };
 
-export async function findById(id: string): Promise<AdminUserRow | undefined> {
-  const [row] = await db.select(SELECTION).from(user).where(eq(user.id, id)).limit(1);
-  return row;
+/**
+ * Returns `null`, not `undefined`, for not-found — see the same note on
+ * serp-keyword.repo.ts's `findById`. `| null` is this codebase's majority
+ * idiom (gsc-connection.repo.ts, page.repo.ts); these two were the outliers.
+ */
+export async function findById(id: string): Promise<AdminUserRow | null> {
+  const [row] = await db
+    .select(SELECTION)
+    .from(user)
+    .where(eq(user.id, id))
+    .limit(1);
+  return row ?? null;
 }
 
 export type UserUpdateFields = {
@@ -36,7 +45,10 @@ export type UserUpdateFields = {
   updatedAt: Date;
 };
 
-export async function updateById(id: string, fields: UserUpdateFields): Promise<void> {
+export async function updateById(
+  id: string,
+  fields: UserUpdateFields,
+): Promise<void> {
   await db.update(user).set(fields).where(eq(user.id, id));
 }
 

@@ -1,5 +1,6 @@
+import { asSystem } from "#server/services/context";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import {
-  loadProjectForRenderingDetect,
   persistDetectedRenderingMode,
   sampleProjectUrls as sampleProjectUrlsService,
 } from "#server/services/rendering/detect";
@@ -310,7 +311,14 @@ export async function processRenderingDetection(job: {
 
   try {
     // Load project
-    const project = await loadProjectForRenderingDetect(projectId);
+    // Workers act with no user, so the ownership check is bypassed
+    // explicitly and greppably via asSystem — `rg "asSystem\("` is meant to
+    // be a complete inventory of every bypass, and a one-line pass-through
+    // wrapper in the service put this one a hop away from that grep.
+    const project = await findProjectByIdAsSystem(
+      asSystem("rendering-detect"),
+      projectId,
+    );
 
     if (!project) {
       // Dead-letter: a deleted project never comes back.
