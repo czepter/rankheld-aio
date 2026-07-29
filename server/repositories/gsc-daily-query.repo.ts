@@ -1,6 +1,19 @@
-import { and, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
+import type { LinkWindow } from "#server/repositories/gsc-daily-page.repo";
 import {
   gscDailyQuery,
   gscDailyQueryCountry,
@@ -123,6 +136,7 @@ export async function linkPageId(
 export async function linkPageIdBatch(
   projectGscPropertyId: number,
   urlToPageId: ReadonlyMap<string, number>,
+  window: LinkWindow,
 ): Promise<void> {
   if (urlToPageId.size === 0) return;
   const entries = [...urlToPageId.entries()];
@@ -138,9 +152,30 @@ export async function linkPageIdBatch(
       and(
         eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
         inArray(gscDailyQueryPage.pageUrl, urls),
+        gte(gscDailyQueryPage.date, window.startDate),
+        lte(gscDailyQueryPage.date, window.endDate),
+        isNull(gscDailyQueryPage.pageId),
       ),
     )
     .execute();
+}
+
+/**
+ * Earliest `gsc_daily_query_page` date for a property, or null when it has no
+ * rows. Lower bound for the windowed page-id backfill — see `LinkWindow` in
+ * gsc-daily-page.repo.ts.
+ */
+export async function earliestPageDateByPropertyId(
+  projectGscPropertyId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ date: gscDailyQueryPage.date })
+    .from(gscDailyQueryPage)
+    .where(eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId))
+    .orderBy(asc(gscDailyQueryPage.date))
+    .limit(1);
+
+  return row?.date ?? null;
 }
 
 /**
