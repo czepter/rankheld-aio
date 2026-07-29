@@ -38,10 +38,12 @@ deliberately.
 of 3.3, 4.1, 4.2, 4.3, 4.4, 4.5, 5.2, 5.3, and five of the eight modules in
 5.1 (backlog 8 → 3).
 
-**Still open:** 1.4 (ticket), the date bound in 2.1 #1, the other eight
-instances of 3.3, the remaining three modules of 5.1
-(`dataforseo-admin.ts`, `events.ts`, `worker-task-schedules.ts`), 6.1
-(developer action on shared infrastructure outside this repo), and all of 6.3.
+**Still open:** 6.1 only (developer action on shared infrastructure outside
+this repo). Everything else listed here as open at the time — 1.4, 2.1 #1, the
+other eight instances of 3.3, the last three modules of 5.1, and all seven of
+6.3 — has since been closed. 2.1 #1 was closed by windowing rather than the
+date bound the paragraph above argues against; that argument was right about
+the bound and wrong that it was the only option.
 
 **Integration tests were not run.** The implementation container has Postgres
 16 but no TimescaleDB, and the migrations cannot run without it — `ALTER TABLE
@@ -402,10 +404,23 @@ database path is structurally unreachable from a test; correctness rests on
 `tsc` and eslint alone. Documented in its characterization test rather than
 papered over.
 
-### 6.3 Frozen product findings — deliberate, still open
+### 6.3 Frozen product findings — all seven now closed
 
-Each is pinned in a characterization snapshot, so none can drift silently.
-Fixing any is a separate decision requiring a sanctioned re-record.
+Each was pinned in a characterization snapshot, so none could drift silently.
+Fixing any was a separate decision requiring a sanctioned re-record; all seven
+have now been taken, in two passes (1/3/5, then 2/4/6/7). See the addenda in
+`2026-07-29-hardening-remainder.md` for what each turned out to be — three of
+the four in the second pass were not the product decisions they were filed as,
+and two were mis-stated here:
+
+- **Finding 3 is not a missing predicate.** `gsc_daily_query_page` has no
+  `country` column and the query x page x country cube is never synced. The
+  screens declare their scope instead.
+- **Finding 7 is data loss, not an awkward record.** The row below says "leaves
+  a group with no rules", which describes the create path. The update path is
+  UPDATE name, DELETE every rule, INSERT the new set — a failure between the
+  last two strips an EXISTING, working group of every rule. That is why it was
+  fixed before findings 2, 4 and 6 rather than after them.
 
 | #   | Finding                                                                                               | Impact                                                 |
 | --- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -417,8 +432,9 @@ Fixing any is a separate decision requiring a sanctioned re-record.
 | 6   | `page-groups/[groupId].get` returns `200 { group: null }`; `groups/[groupId].get` throws 404          | Sibling endpoints, two contracts                       |
 | 7   | Group and page-group writes are non-transactional loose sequences                                     | A mid-sequence failure leaves a group with no rules    |
 
-**Finding 3 remains the one worth fixing first** — it shows a user two
-contradictory numbers on the same screen.
+~~**Finding 3 remains the one worth fixing first**~~ — that ranking held while
+finding 7 was read as "a group with no rules". Re-read against the code, 7 is
+the one that destroys existing data, and it went first.
 
 ---
 

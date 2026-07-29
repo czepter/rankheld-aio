@@ -251,12 +251,86 @@ if a profile says so.
 
 ---
 
+## Addendum — 6.3 findings 2, 4, 6 and 7 are closed
+
+Written after the discussion that followed the 2.1 addendum. All four were
+listed below as "a separate product decision". Three of them turned out not to
+be one, and the fourth was not the finding it was filed as.
+
+**#7 was mis-ranked as a tidiness item.** Three files carried the same comment
+— _"Both writes stay NOT transactional… Do not wrap either in a transaction."_
+— justified by the create path, where a failure between the two writes leaves a
+brand-new group with no rules. The user can see that group and delete it. But
+the same comment covered the update path, which is UPDATE name, DELETE every
+rule, INSERT the new set. A failure between the DELETE and the INSERT does not
+produce a half-created group; it strips an **existing, working** group of every
+rule, so it silently matches nothing. That is data loss on a routine edit, and
+it is why this went first rather than last.
+
+The transaction opens in the repository, because services may not import
+`#server/db` — `annotation.repo.ts` already had the precedent. The granular
+`insertGroup` / `updateGroupName` / `deleteRulesByGroupId` /
+`insertRulesIgnoringDuplicates` exports are gone: leaving them public leaves
+the loose sequence one import away from being reassembled.
+
+**#4 was finding 1 in a file finding 1 missed.** Same driver behaviour —
+`SUM()` over an `integer` returns `bigint`, postgres-js maps a bigint to a
+string — and the committed snapshot froze `trend: [{clicks: "8"}]` in a field
+the response type declares as `number`. Three of the four functions had callers
+coercing with `toNumber(...)`, which reads as defensive and was actually
+load-bearing. Tightening the row types let three `as unknown as` casts go, so
+declaring the truth (`clicks: string`) is now a **compile error** rather than a
+silent runtime value.
+
+**#6 was narrower than it looked, and the check that mattered was the
+frontend.** `page-groups/[groupId].get` answered 200 with a zero body and
+`group: null`; the sibling throws 404. What the finding did not say is that PUT
+and DELETE on the _same_ resource already 404 — so one resource answered
+"missing" three ways depending on the verb. Converging cost nothing on screen:
+both detail pages fetch through `useAsyncData(..., { default: emptyDetail })`,
+whose default already carries `group: null`, so a rejected fetch renders what
+the 200 rendered. That was checked before the change, not asserted after it.
+
+**#2 is the one that genuinely was a product decision, and it was taken
+narrowly.** The rows stay dropped from `pages` — there is no page to attribute
+them to, and inventing one would put traffic on a URL the project may not own.
+What was added is the admission: `summary.unattributed` and
+`unattributedPageClicks`, shaped and styled exactly like the
+`anonymizedQueryClicks` line that already exists for queries GSC withholds.
+
+The real risk there was not counting but **drift**: a counter that judged
+attribution slightly differently from the aggregator would report a confidently
+wrong number. So both now call one `matchProjectPageIdentity`, and the guard
+that holds it is a conservation assertion — aggregated clicks plus
+unattributed clicks equals the input. The obvious wrong counter
+(`byUrl.has(row.pageUrl)`, ignoring page-id matches and canonical-URL
+equivalence) fails 3 of 6 cases, that one included.
+
+**Integration tests were not run** for any of the four — this container has
+Postgres 16 but no TimescaleDB. Every snapshot re-record below is reasoned from
+the fixture rather than observed, and said so in its commit.
+
+---
+
 ## Deliberately not doing
 
 - ~~**2.1 #1, the date bound.**~~ Closed after discussion — see the
   addendum above. Windowed rather than bounded.
+- ~~**6.3 findings 2, 4, 6, 7.**~~ Closed — see the addendum above.
 
 - **6.1, `max_files_per_process`.** Shared infrastructure outside this repo,
   and it needs a container restart. Developer action.
-- **6.3 findings 2, 4, 6, 7.** Not attempted here; each is a separate product
-  decision.
+
+### Left open on purpose
+
+- **Neither group detail page tells the user a group is gone.** Both render an
+  empty group for a 404 — that was true of the keyword page before #6 and is
+  now true of both, consistently. Making them say "not found" is a frontend
+  change with its own design question (empty state vs. error page vs.
+  redirect), not part of converging the contract.
+- **`aggregateProjectPages`'s drop is still a drop everywhere else.** #2 wired
+  the count into the two screens where a user tallies page clicks. The same
+  aggregator also runs in query detail, page-group metrics and historical
+  pages; those responses have no `unattributed` field. Adding it there is
+  cheap now that the helper exists, but it needs a place in each response
+  shape and each screen, and no evidence yet says those screens mislead.
