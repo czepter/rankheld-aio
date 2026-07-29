@@ -23,6 +23,7 @@ import type { ProjectPerformanceRequestFilters } from "#server/utils/project-per
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPagePerformanceRows,
+  summarizeUnattributedProjectPageRows,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
 import {
@@ -259,6 +260,18 @@ export async function getProjectOverview(
     normalizeProjectKeywordQuery,
   );
 
+  const topPageRows = topPages.map((p) => ({
+    pageId: toNullableNumber(p.pageId),
+    pageUrl: p.pageUrl,
+    clicks: toNumber(p.clicks),
+    impressions: toNumber(p.impressions),
+    position: toNullableNumber(p.position),
+    recentWeightedPositionTotal: p.recentWeightedPositionTotal,
+    recentWeightTotal: p.recentWeightTotal,
+    previousWeightedPositionTotal: p.previousWeightedPositionTotal,
+    previousWeightTotal: p.previousWeightTotal,
+  }));
+
   return {
     projectCuid,
     startDate: filters.startDate,
@@ -275,18 +288,20 @@ export async function getProjectOverview(
     trend: rankingTrend,
     topQueries: shapedTopQueries,
     topPages: aggregateProjectPagePerformanceRows(
-      topPages.map((p) => ({
-        pageId: toNullableNumber(p.pageId),
-        pageUrl: p.pageUrl,
-        clicks: toNumber(p.clicks),
-        impressions: toNumber(p.impressions),
-        position: toNullableNumber(p.position),
-        recentWeightedPositionTotal: p.recentWeightedPositionTotal,
-        recentWeightTotal: p.recentWeightTotal,
-        previousWeightedPositionTotal: p.previousWeightedPositionTotal,
-        previousWeightTotal: p.previousWeightTotal,
-      })),
+      topPageRows,
       pageIdentities,
     ).slice(0, 10),
+    // Spec 6.3 finding 2. `aggregateProjectPagePerformanceRows` drops every
+    // row it cannot attribute to a page, so topPages' clicks can be lower than
+    // the property's without anything saying so. This is the same admission
+    // `anonymizedQueryClicks` above already makes for queries GSC withholds:
+    // traffic that is real, is counted in `totalClicks`, and has nowhere to sit
+    // in the per-row list. Note it is measured over the rows fed to topPages,
+    // BEFORE the `.slice(0, 10)` — a page outside the top ten is not
+    // unattributed, it is just not shown.
+    unattributedPageClicks: summarizeUnattributedProjectPageRows(
+      topPageRows,
+      pageIdentities,
+    ).clicks,
   };
 }
