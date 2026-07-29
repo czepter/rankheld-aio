@@ -1,9 +1,21 @@
 import * as keywordGroupRepo from "#server/repositories/keyword-group.repo";
+import { withDbRetry } from "#server/utils/db-retry";
+import {
+  HISTORICAL_PAGE_LOOKBACK_DAYS,
+  subtractDaysIso,
+} from "#server/utils/date-window";
 import {
   aggregateKeywordGroupMetrics,
   type KeywordGroupQueryMetricRow,
 } from "#server/utils/project-group-detail";
+import type { DailyProjectPageRow } from "#server/utils/project-pages";
+import type {
+  DailyProjectQueryTrendRow,
+  HistoricalProjectQueryPageRow,
+} from "#server/utils/project-query-detail";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import type { SuggestionInputQuery } from "~~/shared/utils/keyword-group-suggestions";
 import {
   countRuleTreeLeaves,
   filterQueriesByRuleNodes,
@@ -59,6 +71,37 @@ export async function loadKeywordGroupByCuid(
     name: group.name,
     rules,
   };
+}
+
+/**
+ * Load every group for a project together with its rules. Relocated from
+ * server/utils/keyword-groups.ts's `loadKeywordGroupsWithRules` (the plural
+ * counterpart of `loadKeywordGroupByCuid` above) with persistence routed
+ * through `keywordGroupRepo.listGroupsByProject` + `listRulesByGroupIds`.
+ */
+export async function loadKeywordGroupsWithRules(
+  projectId: number,
+): Promise<KeywordGroupRecord[]> {
+  const groupRows = await keywordGroupRepo.listGroupsByProject(projectId);
+  if (groupRows.length === 0) return [];
+
+  const ruleRows = await keywordGroupRepo.listRulesByGroupIds(
+    groupRows.map((group) => group.id),
+  );
+
+  const rulesByGroup = new Map<number, KeywordGroupRuleRecord[]>();
+  for (const rule of ruleRows) {
+    const list = rulesByGroup.get(rule.groupId) ?? [];
+    list.push(rule);
+    rulesByGroup.set(rule.groupId, list);
+  }
+
+  return groupRows.map((group) => ({
+    id: group.id,
+    cuid: group.cuid,
+    name: group.name,
+    rules: rulesByGroup.get(group.id) ?? [],
+  }));
 }
 
 /** GSC property ids attached to the project (used to scope hypertable reads). */
@@ -204,6 +247,166 @@ export async function fetchKeywordGroupQueryMetrics(args: {
   );
 
   return new Map(rows.map((row) => [row.query, row]));
+}
+
+/**
+ * Daily group trend over the matched query set (summed per date). Relocated
+ * from server/utils/keyword-groups.ts's `fetchKeywordGroupTrendRows`, with
+ * persistence routed through `keywordGroupRepo.trendRowsByQueries`. Kept
+ * wrapped in `withDbRetry` — the endpoints this backs (groups/index.get,
+ * page-groups list/detail) characterize the retry-on-transient-503 behavior.
+ */
+export async function fetchKeywordGroupTrendRows(args: {
+  propertyIds: number[];
+  country: string;
+  queries: string[];
+  startDate: string;
+  endDate: string;
+}): Promise<DailyProjectQueryTrendRow[]> {
+  const { propertyIds, country, queries, startDate, endDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return [];
+
+  return (await withDbRetry(() =>
+    keywordGroupRepo.trendRowsByQueries(
+      propertyIds,
+      country,
+      queries,
+      startDate,
+      endDate,
+    ),
+  )) as DailyProjectQueryTrendRow[];
+}
+
+/**
+ * Ranking pages for the matched query set, summed per page URL. Relocated
+ * from server/utils/keyword-groups.ts's `fetchKeywordGroupPageRows`.
+ */
+export async function fetchKeywordGroupPageRows(args: {
+  propertyIds: number[];
+  queries: string[];
+  startDate: string;
+  endDate: string;
+}): Promise<DailyProjectPageRow[]> {
+  const { propertyIds, queries, startDate, endDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return [];
+
+  return (await withDbRetry(() =>
+    keywordGroupRepo.pageRowsByQueries(
+      propertyIds,
+      queries,
+      startDate,
+      endDate,
+    ),
+  )) as DailyProjectPageRow[];
+}
+
+/**
+ * Pages that ranked for the matched set before the current window (per
+ * page/day). Relocated from server/utils/keyword-groups.ts's
+ * `fetchKeywordGroupHistoricalPageRows` — the `subtractDaysIso` lower-bound
+ * computation stays here (a service-layer concern per the repo's doc
+ * comment), the repository only enforces `[startDate, beforeDate)`.
+ */
+export async function fetchKeywordGroupHistoricalPageRows(args: {
+  propertyIds: number[];
+  queries: string[];
+  beforeDate: string;
+}): Promise<HistoricalProjectQueryPageRow[]> {
+  const { propertyIds, queries, beforeDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return [];
+
+  return (await withDbRetry(() =>
+    keywordGroupRepo.historicalPageRowsByQueries(
+      propertyIds,
+      subtractDaysIso(beforeDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
+      beforeDate,
+      queries,
+    ),
+  )) as HistoricalProjectQueryPageRow[];
+}
+
+/**
+ * Per-query clicks/impressions for the project's top queries in the window,
+ * normalized — the input for the suggestion engine. Bounded by `limit` so
+ * token mining never pulls an unbounded set out of the hypertable. Relocated
+ * from server/utils/keyword-groups.ts's `fetchProjectQuerySuggestionInputs`.
+ */
+export async function fetchProjectQuerySuggestionInputs(args: {
+  propertyIds: number[];
+  filters: ProjectPerformanceRequestFilters;
+  limit?: number;
+}): Promise<SuggestionInputQuery[]> {
+  const { propertyIds, filters, limit = 2000 } = args;
+  if (propertyIds.length === 0) return [];
+
+  const rows = await withDbRetry(() =>
+    keywordGroupRepo.querySuggestionInputRows(
+      propertyIds,
+      filters.country,
+      filters.startDate,
+      filters.endDate,
+      limit,
+    ),
+  );
+
+  return rows.map((row) => ({
+    normalizedQuery: normalizeProjectKeywordQuery(row.query),
+    clicks: Number(row.clicks ?? 0),
+    impressions: Number(row.impressions ?? 0),
+  }));
+}
+
+/**
+ * Distinct (query, pageUrl) pairs for the matched set in the window. The
+ * caller folds these per group into a distinct-page count. Relocated from
+ * server/utils/keyword-group-list-metrics.ts's
+ * `fetchKeywordGroupQueryPagePairs`.
+ */
+export async function fetchKeywordGroupQueryPagePairs(args: {
+  propertyIds: number[];
+  queries: string[];
+  startDate: string;
+  endDate: string;
+}): Promise<{ query: string; pageUrl: string }[]> {
+  const { propertyIds, queries, startDate, endDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return [];
+
+  return await withDbRetry(() =>
+    keywordGroupRepo.queryPagePairsByQueries(
+      propertyIds,
+      queries,
+      startDate,
+      endDate,
+    ),
+  );
+}
+
+/**
+ * Subset of `queries` that had any impressions in the window
+ * (period-active). Relocated from
+ * server/utils/keyword-group-list-metrics.ts's `fetchActiveQueries`.
+ */
+export async function fetchActiveQueries(args: {
+  propertyIds: number[];
+  country: string;
+  queries: string[];
+  startDate: string;
+  endDate: string;
+}): Promise<Set<string>> {
+  const { propertyIds, country, queries, startDate, endDate } = args;
+  if (queries.length === 0 || propertyIds.length === 0) return new Set();
+
+  const rows = await withDbRetry(() =>
+    keywordGroupRepo.activeQueryRowsByQueries(
+      propertyIds,
+      country,
+      queries,
+      startDate,
+      endDate,
+    ),
+  );
+
+  return new Set(rows.map((row) => row.query));
 }
 
 /** Build a list-row summary for a group from the shared per-query metric map. */

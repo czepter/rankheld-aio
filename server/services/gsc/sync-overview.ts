@@ -1,29 +1,11 @@
-import { db } from "#server/db";
-import {
-  gscDaily,
-  gscDailyCountry,
-  gscDailyPage,
-  gscDailyPageCountry,
-  gscDailyQuery,
-  gscDailyQueryCountry,
-  gscDailyQueryPage,
-  gscConnections,
-  projectGscProperties,
-  projects,
-  syncEvents,
-  syncJobs,
-} from "#server/db/schema.postgres";
-import {
-  and,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  like,
-  lt,
-  or,
-  sql,
-} from "drizzle-orm";
+import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
+import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as gscSyncRepo from "#server/repositories/gsc-sync.repo";
+import * as syncEventRepo from "#server/repositories/sync-event.repo";
+import * as syncJobRepo from "#server/repositories/sync-job.repo";
+import { ServiceError } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
 import {
   enqueueGscBackfill,
   enqueueGscIncremental,
@@ -31,11 +13,26 @@ import {
 } from "#server/utils/gsc-sync";
 import { getRateLimiter } from "#server/utils/rate-limiter";
 import { createProgressEvent, publishProjectEvent } from "#server/utils/events";
+import type { SyncJobRow } from "#server/repositories/sync-job.repo";
 import type { GscLevel } from "~~/shared/types/gsc";
 
-function createHttpError(statusCode: number, message: string) {
-  return Object.assign(new Error(message), { statusCode });
-}
+/**
+ * Split out of server/utils/project-gsc-sync.ts (server/utils db-import
+ * cleanup, sixth sub-project). Queries moved verbatim into
+ * gsc-daily.repo.ts / gsc-property.repo.ts / gsc-connection.repo.ts /
+ * sync-job.repo.ts / sync-event.repo.ts / the new gsc-sync.repo.ts — see
+ * each function's doc comment for its origin. This file keeps the original
+ * logic: status mapping, coverage/job merging, and the GSC property lookup
+ * + backfill-queue + disconnect + overview orchestration.
+ *
+ * `getProjectByCuidForUser` did NOT move here — every internal call site now
+ * uses `requireOwnedProject` from server/services/projects/ownership.ts
+ * instead, which throws the identical `ServiceError(404, "Project not
+ * found")` for the identical `and(eq(cuid), eq(userId))` lookup (see
+ * project.repo.ts#findByCuidAndUser). Two call sites
+ * (server/api/projects/[cuid]/syncs/events.get.ts) that imported
+ * `getProjectByCuidForUser` directly now call `requireOwnedProject` too.
+ */
 
 const GSC_LEVEL_LABELS: Record<GscLevel, string> = {
   daily: "Täglich",
@@ -47,23 +44,9 @@ const GSC_LEVEL_LABELS: Record<GscLevel, string> = {
   daily_page_country: "Seiten + Länder",
 };
 
-const GSC_LEVEL_TABLES = [
-  { level: "daily", table: gscDaily },
-  { level: "daily_query", table: gscDailyQuery },
-  { level: "daily_page", table: gscDailyPage },
-  { level: "daily_query_page", table: gscDailyQueryPage },
-  { level: "daily_country", table: gscDailyCountry },
-  { level: "daily_query_country", table: gscDailyQueryCountry },
-  { level: "daily_page_country", table: gscDailyPageCountry },
-] as const;
-
 type SyncStatus = "not-started" | "queued" | "running" | "completed" | "failed";
 
 const GSC_INCREMENTAL_KIND = "gsc-incremental";
-const GSC_SYNC_EVENT_TYPES = [
-  "gsc-backfill-complete",
-  "gsc-incremental-complete",
-] as const;
 
 export type SyncLogEvent = {
   id: number;
@@ -75,7 +58,7 @@ export type SyncLogEvent = {
   createdAt: string;
 };
 
-function mapSyncEvent(row: typeof syncEvents.$inferSelect): SyncLogEvent {
+function mapSyncEvent(row: syncEventRepo.SyncEventRow): SyncLogEvent {
   return {
     id: row.id,
     cuid: row.cuid,
@@ -114,68 +97,16 @@ function isActiveSyncStatus(status: SyncStatus) {
   return status === "queued" || status === "running" || status === "failed";
 }
 
-async function hasExistingGscData(projectGscPropertyId: number) {
-  const rows = await db
-    .select({ value: sql<number>`1` })
-    .from(gscDaily)
-    .where(eq(gscDaily.projectGscPropertyId, projectGscPropertyId))
-    .limit(1)
-    .execute();
-
-  return rows.length > 0;
-}
-
-export async function getProjectByCuidForUser(args: {
-  projectCuid: string;
-  userId: string;
-}) {
-  const rows = await db
-    .select()
-    .from(projects)
-    .where(
-      and(
-        eq(projects.cuid, args.projectCuid),
-        eq(projects.userId, args.userId),
-      ),
-    )
-    .limit(1)
-    .execute();
-
-  const project = rows[0];
-  if (!project) {
-    throw createHttpError(404, "Project not found");
-  }
-
-  return project;
-}
-
 export async function listProjectSyncEvents(args: {
   projectId: number;
   cursor?: number | null;
   limit?: number;
 }) {
   const limit = Math.min(Math.max(args.limit ?? 25, 1), 100);
-  const whereParts = [
-    eq(syncEvents.projectId, args.projectId),
-    or(
-      isNotNull(syncEvents.projectGscPropertyId),
-      isNotNull(syncEvents.syncJobId),
-      inArray(syncEvents.type, [...GSC_SYNC_EVENT_TYPES]),
-      like(syncEvents.title, "gsc-%"),
-      like(syncEvents.title, "Backfill %"),
-    )!,
-  ];
-  if (args.cursor) {
-    whereParts.push(lt(syncEvents.id, args.cursor));
-  }
-
-  const rows = await db
-    .select()
-    .from(syncEvents)
-    .where(and(...whereParts))
-    .orderBy(desc(syncEvents.id))
-    .limit(limit + 1)
-    .execute();
+  const rows = await syncEventRepo.listGscScopedByProjectPaged(
+    args.projectId,
+    { cursor: args.cursor, limit: limit + 1 },
+  );
 
   const pageRows = rows.slice(0, limit);
   return {
@@ -187,58 +118,42 @@ export async function listProjectSyncEvents(args: {
 export async function updateLatestProjectSyncJobStatus(args: {
   projectGscPropertyId: number;
   kind: string;
-  values: Partial<typeof syncJobs.$inferInsert>;
+  values: Partial<SyncJobRow>;
 }) {
-  await db
-    .update(syncJobs)
-    .set(args.values)
-    .where(
-      sql`${syncJobs.id} = (
-        select max(${syncJobs.id})
-        from ${syncJobs}
-        where ${syncJobs.projectGscPropertyId} = ${args.projectGscPropertyId}
-          and ${syncJobs.kind} = ${args.kind}
-      )`,
-    )
-    .execute();
+  await syncJobRepo.updateLatestByPropertyAndKind(
+    args.projectGscPropertyId,
+    args.kind,
+    args.values,
+  );
 }
 
-export async function queueProjectGscBackfillForProject(_args: {
+export async function queueProjectGscBackfillForProject(args: {
   projectCuid: string;
   userId: string;
 }) {
-  const project = await getProjectByCuidForUser(_args);
+  const project = await requireOwnedProject(args.userId, args.projectCuid);
 
-  const properties = await db
-    .select()
-    .from(projectGscProperties)
-    .where(eq(projectGscProperties.projectId, project.id))
-    .execute();
+  const properties = await gscPropertyRepo.findAllByProjectId(project.id);
 
   if (properties.length === 0) {
-    throw createHttpError(409, "No Google Search Console property connected");
+    throw new ServiceError(409, "No Google Search Console property connected");
   }
 
-  await db
-    .update(projectGscProperties)
-    .set({ lastSyncStatus: "queued" })
-    .where(eq(projectGscProperties.projectId, project.id))
-    .execute();
+  await gscPropertyRepo.updateLastSyncStatusByProjectId(project.id, "queued");
 
   for (const property of properties) {
-    const existingData = await hasExistingGscData(property.id);
+    const existingData = await gscDailyRepo.existsForProperty(property.id);
 
     if (existingData) {
-      await db
-        .insert(syncJobs)
-        .values({
+      await syncJobRepo.insertJobs([
+        {
           projectId: project.id,
           projectGscPropertyId: property.id,
           kind: "gsc-incremental",
           status: "queued",
           payload: { windowDays: 5 },
-        })
-        .execute();
+        },
+      ]);
 
       await enqueueGscIncremental({
         projectGscPropertyId: property.id,
@@ -253,18 +168,15 @@ export async function queueProjectGscBackfillForProject(_args: {
       continue;
     }
 
-    await db
-      .insert(syncJobs)
-      .values(
-        GSC_BACKFILL_LEVELS.map((level) => ({
-          projectId: project.id,
-          projectGscPropertyId: property.id,
-          kind: `gsc-backfill:${level}`,
-          status: "queued",
-          payload: { level },
-        })),
-      )
-      .execute();
+    await syncJobRepo.insertJobs(
+      GSC_BACKFILL_LEVELS.map((level) => ({
+        projectId: project.id,
+        projectGscPropertyId: property.id,
+        kind: `gsc-backfill:${level}`,
+        status: "queued",
+        payload: { level },
+      })),
+    );
 
     await enqueueGscBackfill({
       projectGscPropertyId: property.id,
@@ -288,14 +200,10 @@ export async function assertProjectHasNoGscAccount(
   projectId: number,
   options: { allowExisting?: boolean } = {},
 ) {
-  const connectedProperties = await db
-    .select()
-    .from(projectGscProperties)
-    .where(eq(projectGscProperties.projectId, projectId))
-    .execute();
+  const connectedProperties = await gscPropertyRepo.findAllByProjectId(projectId);
 
   if (connectedProperties.length > 0 && !options.allowExisting) {
-    throw createHttpError(
+    throw new ServiceError(
       409,
       "Google Search Console account already connected",
     );
@@ -306,13 +214,11 @@ export async function disconnectProjectGscAccount(args: {
   projectCuid: string;
   userId: string;
 }) {
-  const project = await getProjectByCuidForUser(args);
+  const project = await requireOwnedProject(args.userId, args.projectCuid);
 
-  const deletedProperties = await db
-    .delete(projectGscProperties)
-    .where(eq(projectGscProperties.projectId, project.id))
-    .returning()
-    .execute();
+  const deletedProperties = await gscPropertyRepo.deleteByProjectIdReturning(
+    project.id,
+  );
   const connectionIds = [
     ...new Set(
       deletedProperties
@@ -328,11 +234,9 @@ export async function disconnectProjectGscAccount(args: {
     };
   }
 
-  const remainingReferences = await db
-    .select()
-    .from(projectGscProperties)
-    .where(inArray(projectGscProperties.gscConnectionId, connectionIds))
-    .execute();
+  const remainingReferences = await gscPropertyRepo.findByConnectionIds(
+    connectionIds,
+  );
   const stillReferencedConnectionIds = new Set(
     remainingReferences
       .map((property) => property.gscConnectionId)
@@ -343,16 +247,10 @@ export async function disconnectProjectGscAccount(args: {
   );
 
   const deletedConnections = orphanedConnectionIds.length
-    ? await db
-        .delete(gscConnections)
-        .where(
-          and(
-            inArray(gscConnections.id, orphanedConnectionIds),
-            eq(gscConnections.userId, args.userId),
-          ),
-        )
-        .returning()
-        .execute()
+    ? await gscConnectionRepo.deleteByIdsForUserReturning(
+        orphanedConnectionIds,
+        args.userId,
+      )
     : [];
 
   return {
@@ -373,42 +271,23 @@ async function defaultQuotaStatusForEmail(email: string): Promise<QuotaStatus> {
 }
 
 async function getBackfillCoverage(projectGscPropertyId: number) {
-  const levels = [];
+  const rows = await gscSyncRepo.backfillCoverageByProperty(projectGscPropertyId);
 
-  for (const levelTable of GSC_LEVEL_TABLES) {
-    const [coverage] = await db
-      .select({
-        rowsSynced: sql<number>`count(*)`.mapWith(Number),
-        firstDate: sql<string | null>`min(${levelTable.table.date})`,
-        lastDate: sql<string | null>`max(${levelTable.table.date})`,
-      })
-      .from(levelTable.table)
-      .where(eq(levelTable.table.projectGscPropertyId, projectGscPropertyId))
-      .execute();
-
-    levels.push({
-      level: levelTable.level,
-      label: GSC_LEVEL_LABELS[levelTable.level],
-      status: "not-started" as SyncStatus,
-      percentComplete: null as number | null,
-      rowsSynced: coverage?.rowsSynced ?? 0,
-      firstDate: coverage?.firstDate ?? null,
-      lastDate: coverage?.lastDate ?? null,
-      lastActivityAt: null as string | null,
-    });
-  }
-
-  return levels;
+  return rows.map((row) => ({
+    level: row.level,
+    label: GSC_LEVEL_LABELS[row.level],
+    status: "not-started" as SyncStatus,
+    percentComplete: null as number | null,
+    rowsSynced: row.rowsSynced,
+    firstDate: row.firstDate,
+    lastDate: row.lastDate,
+    lastActivityAt: null as string | null,
+  }));
 }
 
 async function getLatestBackfillJobs(projectGscPropertyId: number) {
-  const jobs = await db
-    .select()
-    .from(syncJobs)
-    .where(eq(syncJobs.projectGscPropertyId, projectGscPropertyId))
-    .orderBy(desc(syncJobs.id))
-    .execute();
-  const latestByLevel = new Map<GscLevel, typeof syncJobs.$inferSelect>();
+  const jobs = await syncJobRepo.allByPropertyIdDesc(projectGscPropertyId);
+  const latestByLevel = new Map<GscLevel, SyncJobRow>();
 
   for (const job of jobs) {
     const level = levelFromJobKind(job.kind);
@@ -424,25 +303,12 @@ async function getLatestProjectSyncJob(
   projectGscPropertyId: number,
   kind: string,
 ) {
-  const rows = await db
-    .select()
-    .from(syncJobs)
-    .where(
-      and(
-        eq(syncJobs.projectGscPropertyId, projectGscPropertyId),
-        eq(syncJobs.kind, kind),
-      ),
-    )
-    .orderBy(desc(syncJobs.id))
-    .limit(1)
-    .execute();
-
-  return rows[0] ?? null;
+  return syncJobRepo.latestByPropertyAndKind(projectGscPropertyId, kind);
 }
 
 function mergeCoverageWithJobStatus(
   coverage: Awaited<ReturnType<typeof getBackfillCoverage>>,
-  latestJobs: Map<GscLevel, typeof syncJobs.$inferSelect>,
+  latestJobs: Map<GscLevel, SyncJobRow>,
 ) {
   return coverage.map((level) => {
     const latestJob = latestJobs.get(level.level);
@@ -483,7 +349,7 @@ function getCurrentBackfillStatus(
 
 function getCurrentSyncStatus(
   levels: ReturnType<typeof mergeCoverageWithJobStatus>,
-  latestIncrementalJob: typeof syncJobs.$inferSelect | null,
+  latestIncrementalJob: SyncJobRow | null,
 ): SyncStatus {
   const incrementalStatus = mapSyncJobStatus(latestIncrementalJob?.status);
 
@@ -502,13 +368,9 @@ export async function getProjectGscSyncOverview(args: {
   const quotaStatusForEmail =
     args.quotaStatusForEmail ?? defaultQuotaStatusForEmail;
 
-  const project = await getProjectByCuidForUser(args);
+  const project = await requireOwnedProject(args.userId, args.projectCuid);
 
-  const properties = await db
-    .select()
-    .from(projectGscProperties)
-    .where(eq(projectGscProperties.projectId, project.id))
-    .execute();
+  const properties = await gscPropertyRepo.findAllByProjectId(project.id);
 
   const connectionIds = [
     ...new Set(
@@ -519,16 +381,7 @@ export async function getProjectGscSyncOverview(args: {
   ];
 
   const connections = connectionIds.length
-    ? await db
-        .select()
-        .from(gscConnections)
-        .where(
-          and(
-            inArray(gscConnections.id, connectionIds),
-            eq(gscConnections.userId, args.userId),
-          ),
-        )
-        .execute()
+    ? await gscConnectionRepo.findByIdsForUser(connectionIds, args.userId)
     : [];
   const connectionById = new Map(
     connections.map((connection) => [connection.id, connection]),
@@ -548,7 +401,7 @@ export async function getProjectGscSyncOverview(args: {
   const coverage = property ? await getBackfillCoverage(property.id) : [];
   const latestJobs = property
     ? await getLatestBackfillJobs(property.id)
-    : new Map<GscLevel, typeof syncJobs.$inferSelect>();
+    : new Map<GscLevel, SyncJobRow>();
   const latestIncrementalJob = property
     ? await getLatestProjectSyncJob(property.id, GSC_INCREMENTAL_KIND)
     : null;

@@ -4,11 +4,6 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import {
   gscDaily,
-  gscDailyCountry,
-  gscDailyPage,
-  gscDailyQuery,
-  gscDailyQueryCountry,
-  gscDailyQueryPage,
   keywordQueries,
   unassignedKeywordDaily,
   unassignedKeywordPageDaily,

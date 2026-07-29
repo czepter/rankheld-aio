@@ -2,9 +2,9 @@ import {
   fetchProjectQuerySuggestionInputs,
   loadKeywordGroupsWithRules,
   loadProjectPropertyIds,
-  resolveOwnedProject,
   toMatcherRules,
-} from "#server/utils/keyword-groups";
+} from "#server/services/groups/keyword-group-shared";
+import { resolveOwnedProject } from "#server/services/projects/ownership";
 import { buildKeywordGroupSuggestions } from "~~/shared/utils/keyword-group-suggestions";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupSuggestionsResponse } from "~~/shared/types/keyword-groups";

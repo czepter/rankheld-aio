@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createUserMcpAuditRepository } from "../audit";
+import { recordMcpToolInvocation } from "#server/utils/mcp/audit";
 
 vi.mock("#server/utils/mcp/audit", async (orig) => {
   const actual = await orig<typeof import("#server/utils/mcp/audit")>();
   return { ...actual, recordMcpToolInvocation: vi.fn().mockResolvedValue(undefined) };
 });
-import { recordMcpToolInvocation } from "#server/utils/mcp/audit";
 
 describe("createUserMcpAuditRepository", () => {
   it("records a user tool invocation with the bound principal", async () => {

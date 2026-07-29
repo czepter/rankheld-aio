@@ -35,7 +35,10 @@ export async function latestSerpItemsByKeyword(
   if (activeTracked.length === 0) return new Map();
 
   const serpKeywordIds = [...new Set(activeTracked.map((t) => t.serpKeywordId))];
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(serpKeywordIds);
+  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
+    serpKeywordIds,
+    serpRankingRepo.recentRankingsLowerBound(),
+  );
 
   const latestBySerpKeywordId = new Map<number, SerpItem[]>();
   for (const row of rankingRows) {

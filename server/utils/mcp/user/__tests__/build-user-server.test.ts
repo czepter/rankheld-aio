@@ -1,14 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+import { buildUserMcpServer } from "../build-user-server";
+import type { McpSessionRecord } from "#server/utils/mcp/sdk/session-manager";
+
 beforeEach(() => {
   vi.stubGlobal("useRuntimeConfig", () => ({
     betterAuthSecret: "test-secret",
     public: { betterAuthUrl: "http://localhost:3000" },
   }));
 });
-
-import { buildUserMcpServer } from "../build-user-server";
-import type { McpSessionRecord } from "#server/utils/mcp/sdk/session-manager";
 
 const record: McpSessionRecord = {
   principal: { kind: "user", userId: "u1", clientId: "c1", scopes: ["rankheld:project:read"] },

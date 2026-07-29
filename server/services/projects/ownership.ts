@@ -1,7 +1,10 @@
+import type { H3Event } from "h3";
+
 import * as projectRepo from "#server/repositories/project.repo";
 import * as unsafeProjectRepo from "#server/repositories/project-unsafe.repo";
 import { isSystemContext } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
+import { auth } from "#server/utils/auth";
 
 import type { Actor, SystemContext } from "#server/services/context";
 
@@ -68,4 +71,36 @@ export async function findProjectByIdAsSystem(
   projectId: number,
 ): Promise<projectRepo.ProjectRow | null> {
   return unsafeProjectRepo.findByIdUnsafeNoOwnershipCheck(projectId);
+}
+
+/**
+ * Event-based ownership resolution for API adapters, relocated from
+ * server/utils/keyword-groups.ts's `resolveOwnedProject` — one of the four
+ * "half-finished migration front" files sub-project 4 left in place because
+ * adapters still imported it directly. Persistence now goes through
+ * `projectRepo.findByCuidAndUser` instead of a raw `db.select(...)`.
+ *
+ * Deliberately raises bare `createError({ statusCode })` (no message, no
+ * `ServiceError`) rather than delegating to `requireOwnedProject` above:
+ * this preserves the exact 401/404 response shape the four call sites
+ * (groups/index.get, groups/suggestions.get, page-groups/index.get,
+ * page-groups/[groupId].get) already characterize. It is the one service
+ * function in this file that takes an `H3Event` rather than an already
+ * -extracted userId/cuid — kept that way so the four call sites don't have
+ * to duplicate the session + router-param extraction that used to live
+ * here.
+ */
+export async function resolveOwnedProject(
+  event: H3Event,
+): Promise<{ project: projectRepo.ProjectRow; userId: string }> {
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const cuid = getRouterParam(event, "cuid");
+  if (!cuid) throw createError({ statusCode: 404 });
+
+  const project = await projectRepo.findByCuidAndUser(cuid, session.user.id);
+  if (!project) throw createError({ statusCode: 404 });
+
+  return { project, userId: session.user.id };
 }

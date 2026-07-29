@@ -80,3 +80,27 @@ export async function linkDiscoveredPageToGscRows(
   await gscDailyQueryRepo.linkPageId(projectGscPropertyId, url, pageId);
   await gscDailyPageRepo.linkPageIdCountry(projectGscPropertyId, url, pageId);
 }
+
+/**
+ * Batched form of `linkDiscoveredPageToGscRows` for an entire
+ * page-discovery run: one UPDATE per GSC page-level table (three total)
+ * instead of three per discovered URL. server/workers/processors/
+ * page-discovery.ts used to call `linkDiscoveredPageToGscRows` once per URL
+ * in a loop, which fired 3 unbounded `UPDATE ... WHERE propertyId = ? AND
+ * pageUrl = ?` statements per URL — cost scaled with
+ * `urlsToProcess.length` times every hypertable chunk the property has ever
+ * had. Batching removes the per-URL multiplier: each table is now
+ * Append-scanned once per run, not once per URL. Same `pageId` ends up on
+ * the same rows either way, so this does not change results.
+ */
+export async function linkDiscoveredPagesToGscRows(
+  projectGscPropertyId: number,
+  urlToPageId: ReadonlyMap<string, number>,
+): Promise<void> {
+  await gscDailyPageRepo.linkPageIdBatch(projectGscPropertyId, urlToPageId);
+  await gscDailyQueryRepo.linkPageIdBatch(projectGscPropertyId, urlToPageId);
+  await gscDailyPageRepo.linkPageIdCountryBatch(
+    projectGscPropertyId,
+    urlToPageId,
+  );
+}

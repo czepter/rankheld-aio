@@ -6,6 +6,7 @@ import {
   gscDailyPageCountry,
   gscDailyQueryPage,
 } from "#server/db/schema.postgres";
+import { subtractDaysIso } from "#server/utils/date-window";
 
 /**
  * ADDITIVE (sub-project 5, workers-onto-service-layer): upsert helpers moved
@@ -73,13 +74,34 @@ export async function upsertDailyPageCountryRows(
  * — that function's own try/catch + `[]`-on-error fallback stays in the
  * service layer, not here.
  */
+// Lower bound so the planner can exclude chunks instead of Append-scanning
+// every 30-day partition the property has ever had just to list distinct
+// URLs. 90 days matches the bound already used elsewhere in this codebase
+// (see snapshot.repo.ts#latestProjectSnapshot). This changes results for a
+// property whose GSC data hasn't been synced in over 90 days: pages last
+// active before that point stop being (re)discovered/touched by
+// page-discovery on this run. That is safe here — the `pages` row for a URL
+// discovered previously already exists and is not deleted by this bound; the
+// only effect is that a very stale URL's `lastSeenDate` stops advancing,
+// which is the correct signal for a page GSC hasn't reported in three months.
+const DISTINCT_PAGE_URLS_LOOKBACK_DAYS = 90;
+
+function distinctPageUrlsLowerBound(): string {
+  return subtractDaysIso(new Date().toISOString().slice(0, 10), DISTINCT_PAGE_URLS_LOOKBACK_DAYS);
+}
+
 export async function distinctPageUrlsByPropertyId(
   projectGscPropertyId: number,
 ): Promise<string[]> {
   const rows = await db
     .selectDistinct({ pageUrl: gscDailyPage.pageUrl })
     .from(gscDailyPage)
-    .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId));
+    .where(
+      and(
+        eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
+        gte(gscDailyPage.date, distinctPageUrlsLowerBound()),
+      ),
+    );
 
   return rows
     .map((row) => row.pageUrl)
@@ -123,6 +145,64 @@ export async function linkPageIdCountry(
       and(
         eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
         eq(gscDailyPageCountry.pageUrl, pageUrl),
+      ),
+    )
+    .execute();
+}
+
+/**
+ * Batched form of `linkPageId`/`linkPageIdCountry`: one UPDATE per table for
+ * an entire page-discovery run instead of one per URL. `urlToPageId` maps
+ * every discovered URL to the `pages.id` it resolved to; the UPDATE's `SET`
+ * clause is a `CASE pageUrl WHEN ... THEN ... END` so a single statement
+ * fans a different `pageId` out to each matching `pageUrl` in one
+ * Append-scan of the hypertable instead of `urlToPageId.size` separate
+ * scans. This is a pure batching change — same rows end up with the same
+ * `pageId` as the old per-URL loop, so it does not change results, only how
+ * many times each chunk gets scanned. See
+ * server/workers/processors/page-discovery.ts for the caller.
+ */
+export async function linkPageIdBatch(
+  projectGscPropertyId: number,
+  urlToPageId: ReadonlyMap<string, number>,
+): Promise<void> {
+  if (urlToPageId.size === 0) return;
+  const entries = [...urlToPageId.entries()];
+  const urls = entries.map(([url]) => url);
+  const cases = entries.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
+
+  await db
+    .update(gscDailyPage)
+    .set({
+      pageId: sql`(CASE ${gscDailyPage.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
+    })
+    .where(
+      and(
+        eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
+        inArray(gscDailyPage.pageUrl, urls),
+      ),
+    )
+    .execute();
+}
+
+export async function linkPageIdCountryBatch(
+  projectGscPropertyId: number,
+  urlToPageId: ReadonlyMap<string, number>,
+): Promise<void> {
+  if (urlToPageId.size === 0) return;
+  const entries = [...urlToPageId.entries()];
+  const urls = entries.map(([url]) => url);
+  const cases = entries.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
+
+  await db
+    .update(gscDailyPageCountry)
+    .set({
+      pageId: sql`(CASE ${gscDailyPageCountry.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
+    })
+    .where(
+      and(
+        eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
+        inArray(gscDailyPageCountry.pageUrl, urls),
       ),
     )
     .execute();

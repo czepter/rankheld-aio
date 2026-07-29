@@ -1,9 +1,22 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, like, lt, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { syncEvents } from "#server/db/schema.postgres";
 
 export type SyncEventRow = typeof syncEvents.$inferSelect;
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): the event types the GSC
+ * sync log's `type IN (...)` predicate matches, alongside the
+ * `projectGscPropertyId`/`syncJobId` not-null and title-prefix predicates.
+ * Kept here (not in the service) because it is part of the WHERE clause,
+ * copied verbatim from `listProjectSyncEvents` in
+ * server/utils/project-gsc-sync.ts.
+ */
+const GSC_SYNC_EVENT_TYPES = [
+  "gsc-backfill-complete",
+  "gsc-incremental-complete",
+] as const;
 
 /**
  * A project's sync events newest-id-first, optionally starting strictly
@@ -35,4 +48,40 @@ export async function listByProjectPaged(
     .where(where)
     .orderBy(desc(syncEvents.id))
     .limit(options.limit);
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): a project's GSC-scoped
+ * sync events (backfill/incremental progress + completion), newest-id-first,
+ * optionally starting strictly older than `cursor`. Moved verbatim (query
+ * shape, including the `limit` the caller passes) from `listProjectSyncEvents`
+ * in server/utils/project-gsc-sync.ts — the caller decides how many rows to
+ * over-fetch to compute a next-page cursor, same as `listByProjectPaged`
+ * above.
+ */
+export async function listGscScopedByProjectPaged(
+  projectId: number,
+  options: { cursor?: number | null; limit: number },
+): Promise<SyncEventRow[]> {
+  const whereParts = [
+    eq(syncEvents.projectId, projectId),
+    or(
+      isNotNull(syncEvents.projectGscPropertyId),
+      isNotNull(syncEvents.syncJobId),
+      inArray(syncEvents.type, [...GSC_SYNC_EVENT_TYPES]),
+      like(syncEvents.title, "gsc-%"),
+      like(syncEvents.title, "Backfill %"),
+    )!,
+  ];
+  if (options.cursor) {
+    whereParts.push(lt(syncEvents.id, options.cursor));
+  }
+
+  return db
+    .select()
+    .from(syncEvents)
+    .where(and(...whereParts))
+    .orderBy(desc(syncEvents.id))
+    .limit(options.limit)
+    .execute();
 }

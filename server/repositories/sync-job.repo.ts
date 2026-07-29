@@ -85,6 +85,62 @@ export type LatestKindStatusRow = {
  * server/workers/processors/gsc-backfill.ts — that function's own
  * first-seen-per-kind reduction stays in the service layer, not here.
  */
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): bulk-inserts sync job rows
+ * — moved verbatim from `queueProjectGscBackfillForProject`'s
+ * `db.insert(syncJobs).values([...]).execute()` calls (both the single
+ * incremental-job insert and the seven-level backfill insert).
+ */
+export async function insertJobs(
+  values: (typeof syncJobs.$inferInsert)[],
+): Promise<void> {
+  if (values.length === 0) return;
+  await db.insert(syncJobs).values(values).execute();
+}
+
+export type SyncJobRow = typeof syncJobs.$inferSelect;
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): every sync job row for a
+ * property, newest-id first — moved verbatim from `getLatestBackfillJobs`'s
+ * `db.select().from(syncJobs).where(eq(projectGscPropertyId)).orderBy(desc(id))`.
+ */
+export async function allByPropertyIdDesc(
+  projectGscPropertyId: number,
+): Promise<SyncJobRow[]> {
+  return db
+    .select()
+    .from(syncJobs)
+    .where(eq(syncJobs.projectGscPropertyId, projectGscPropertyId))
+    .orderBy(desc(syncJobs.id))
+    .execute();
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): the newest sync job row
+ * for a property+kind — moved verbatim from `getLatestProjectSyncJob`'s
+ * `db.select().from(syncJobs).where(and(eq(propertyId), eq(kind))).orderBy(desc(id)).limit(1)`.
+ */
+export async function latestByPropertyAndKind(
+  projectGscPropertyId: number,
+  kind: string,
+): Promise<SyncJobRow | null> {
+  const rows = await db
+    .select()
+    .from(syncJobs)
+    .where(
+      and(
+        eq(syncJobs.projectGscPropertyId, projectGscPropertyId),
+        eq(syncJobs.kind, kind),
+      ),
+    )
+    .orderBy(desc(syncJobs.id))
+    .limit(1)
+    .execute();
+
+  return rows[0] ?? null;
+}
+
 export async function latestRowsByPropertyAndKinds(
   projectGscPropertyId: number,
   kinds: string[],

@@ -54,10 +54,17 @@ function updateChain() {
   return chain;
 }
 
+// Thenable so a caller that awaits directly off `.where(...)` (e.g.
+// tracked-keyword.repo.ts's `listProjectIdsBySerpKeywordId`) gets `result`,
+// while a caller that chains `.limit(1)` after `.where(...)` (e.g.
+// serp-keyword.repo.ts's `findByUnit`) also resolves to `result` — matches
+// real Drizzle query builders, which are both awaitable and chainable.
 function selectChain(result: unknown[]) {
   const chain: Record<string, unknown> = {};
   chain.from = vi.fn(() => chain);
-  chain.where = vi.fn(() => Promise.resolve(result));
+  chain.where = vi.fn(() => chain);
+  chain.limit = vi.fn(() => Promise.resolve(result));
+  chain.then = (resolve: (value: unknown[]) => unknown) => resolve(result);
   return chain;
 }
 
@@ -96,7 +103,7 @@ describe("importSerpResult", () => {
   });
 
   it("upserts serp_rankings, updates last_measured_at, and marks the serp_task_log row retrieved", async () => {
-    const { importSerpResult } = await import("../serp-import");
+    const { importSerpResult } = await import("../import");
 
     const result = await importSerpResult(buildSerpPayload(), "{}");
 
@@ -114,7 +121,7 @@ describe("importSerpResult", () => {
       .mockReturnValueOnce(selectChain([{ id: 77 }]))
       .mockReturnValue(selectChain([]));
 
-    const { importSerpResult } = await import("../serp-import");
+    const { importSerpResult } = await import("../import");
 
     const payload = {
       tasks: [
@@ -153,7 +160,7 @@ describe("importSerpResult", () => {
   it("returns unresolved-tag when the tag is bad AND no matching unit exists", async () => {
     mocks.db.select.mockReturnValue(selectChain([])); // unit lookup finds nothing
 
-    const { importSerpResult } = await import("../serp-import");
+    const { importSerpResult } = await import("../import");
 
     const payload = {
       tasks: [
@@ -182,7 +189,7 @@ describe("importSerpResult", () => {
     const chain = insertChain();
     mocks.db.insert.mockReturnValue(chain);
 
-    const { importSerpResult } = await import("../serp-import");
+    const { importSerpResult } = await import("../import");
 
     const payload = {
       tasks: [
@@ -215,7 +222,7 @@ describe("importSerpResult", () => {
   });
 
   it("rejects a not-ready payload (status_code != 20000) without writing anything", async () => {
-    const { importSerpResult } = await import("../serp-import");
+    const { importSerpResult } = await import("../import");
 
     const result = await importSerpResult(
       {
@@ -242,7 +249,7 @@ describe("importSerpResult", () => {
   });
 
   it("returns unresolved-tag and does not write anything for an unparseable tag", async () => {
-    const { importSerpResult } = await import("../serp-import");
+    const { importSerpResult } = await import("../import");
 
     const result = await importSerpResult(
       buildSerpPayload({ tag: "run-abc:not-a-number" }),
@@ -262,7 +269,7 @@ describe("importVolumeResult", () => {
   });
 
   it("upserts keyword_search_volume rows and reports counts", async () => {
-    const { importVolumeResult } = await import("../serp-import");
+    const { importVolumeResult } = await import("../import");
 
     const payload = {
       tasks: [
@@ -302,7 +309,7 @@ describe("recoverSerpTasksByProviderId", () => {
       buildSerpPayload({ tag: "run-abc:43" }),
     );
 
-    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const { recoverSerpTasksByProviderId } = await import("../import");
     const results = await recoverSerpTasksByProviderId(["task-1", "task-2"]);
 
     expect(mocks_fetchSerpTaskResult).toHaveBeenCalledWith("task-1");
@@ -319,7 +326,7 @@ describe("recoverSerpTasksByProviderId", () => {
       buildSerpPayload({ tag: "run-abc:42" }),
     );
 
-    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const { recoverSerpTasksByProviderId } = await import("../import");
     const results = await recoverSerpTasksByProviderId(["bad-id", "good-id"]);
 
     expect(results).toEqual([
@@ -333,7 +340,7 @@ describe("recoverSerpTasksByProviderId", () => {
       buildSerpPayload({ tag: "run-abc:not-a-number" }),
     );
 
-    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const { recoverSerpTasksByProviderId } = await import("../import");
     const results = await recoverSerpTasksByProviderId(["task-1"]);
 
     expect(results).toEqual([
@@ -346,7 +353,7 @@ describe("recoverSerpTasksByProviderId", () => {
       buildSerpPayload({ tag: "run-abc:1" }),
     );
 
-    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const { recoverSerpTasksByProviderId } = await import("../import");
     const ids = Array.from({ length: 60 }, (_, i) => `task-${i}`);
     const results = await recoverSerpTasksByProviderId(ids);
 
@@ -366,7 +373,7 @@ describe("recoverSerpTasksByProviderId", () => {
       ],
     });
 
-    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const { recoverSerpTasksByProviderId } = await import("../import");
     const results = await recoverSerpTasksByProviderId(["x"]);
 
     expect(results).toEqual([
@@ -385,7 +392,7 @@ describe("recoverSerpTasksByProviderId", () => {
       buildSerpPayload({ tag: "run-abc:42" }),
     );
 
-    const { recoverSerpTasksByProviderId } = await import("../serp-import");
+    const { recoverSerpTasksByProviderId } = await import("../import");
     const results = await recoverSerpTasksByProviderId([
       "task-1",
       "task-1",

@@ -165,11 +165,17 @@ export function wrapTool<I>(
       };
     } catch (error) {
       // The real detail (whatever it is) always goes to the audit log —
-      // that's server-side only. What goes back to the MCP client is
-      // narrowed below: a `ServiceError` is translated to a client-safe
-      // message via the shared boundary (never its own `.message`); any
-      // other error shape (auth/oauth errors, unexpected bugs) keeps this
-      // tool wrapper's pre-existing behavior.
+      // that's server-side only, and operators need the actual message to
+      // debug. `rawMessage` below is written ONLY to that audit row.
+      //
+      // What goes back to the MCP client is narrowed separately: a
+      // `ServiceError` is translated to a client-safe message via the shared
+      // boundary (never its own `.message`). Anything else — a raw driver
+      // error (e.g. a Postgres unique-violation naming an internal table), an
+      // unexpected bug, anything not recognized as a `ServiceError` — must
+      // NEVER fall back to `rawMessage` for the client-facing response; it
+      // gets a fixed generic message instead. Only the audit trail keeps the
+      // detail.
       const rawMessage = error instanceof Error ? error.message : String(error);
       await deps.audit.insert({
         sessionId: ctx.sessionId,
@@ -182,7 +188,10 @@ export function wrapTool<I>(
         errorMessage: rawMessage,
       });
       const safe = toSafeMcpServiceError(error);
-      return { content: text(safe ? safe.message : rawMessage), isError: true };
+      const clientMessage = safe
+        ? safe.message
+        : "An unexpected error occurred.";
+      return { content: text(clientMessage), isError: true };
     }
   };
 }

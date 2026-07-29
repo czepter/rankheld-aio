@@ -18,8 +18,8 @@ import {
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
-import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
-import { updateLatestProjectSyncJobStatus } from "#server/utils/project-gsc-sync";
+import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
+import { updateLatestProjectSyncJobStatus } from "#server/services/gsc/sync-overview";
 import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");

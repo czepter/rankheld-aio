@@ -1,20 +1,39 @@
+import { and, eq, inArray } from "drizzle-orm";
+
 import { db } from "#server/db";
 import {
   gscConnections,
   projectGscProperties,
   projects,
 } from "#server/db/schema.postgres";
-import { and, eq, inArray } from "drizzle-orm";
 
-type ProjectDeleteTransaction = Pick<typeof db, "delete" | "select">;
+/**
+ * Relocated from server/utils/project-delete.ts. The whole cascade — resolve
+ * the owned project, collect its linked GSC connections, delete the project,
+ * then delete any of those connections that are now orphaned (no remaining
+ * `projectGscProperties` row references them) — stays a single repository
+ * function rather than being split across repo + service: it is one
+ * transactional unit (`database.transaction(...)`), and splitting the id
+ * lookup out of the transaction would drop the consistency guarantee between
+ * "the project still exists" and "the delete succeeds". Explicit ordered
+ * deletes, not FK cascades: `projects` has no `ON DELETE CASCADE` to
+ * `projectGscProperties`/`gscConnections` (a GSC connection can be shared by
+ * more than one project, so cascading would risk deleting a connection a
+ * sibling project still needs — hence the orphan check).
+ *
+ * The `database` parameter (defaulting to the real `db`) is a transaction
+ * injection seam kept from the original for unit-testability without a live
+ * Postgres connection — see server/repositories/__tests__/project-delete.repo.test.ts.
+ */
+export type ProjectDeleteTransaction = Pick<typeof db, "delete" | "select">;
 
-type ProjectDeleteDatabase = {
+export type ProjectDeleteDatabase = {
   transaction<T>(
     callback: (transaction: ProjectDeleteTransaction) => Promise<T>,
   ): Promise<T>;
 };
 
-type DeleteProjectForUserArgs = {
+export type DeleteProjectForUserArgs = {
   projectCuid: string;
   userId: string;
 };

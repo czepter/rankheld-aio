@@ -646,7 +646,6 @@ export async function processPageStatusCheck(job: {
     let metaRobots: string | null;
     let title: string | null;
     let robotsBlocked: boolean | null;
-    let redirectChain: string[];
     let errorMessage: string | null;
 
     // Always collect website-facing signals without Browserless first.
@@ -657,7 +656,7 @@ export async function processPageStatusCheck(job: {
     metaRobots = directResult.metaRobots;
     title = directResult.title;
     robotsBlocked = directResult.robotsBlocked;
-    redirectChain = directResult.redirectChain;
+    const redirectChain = directResult.redirectChain;
     errorMessage = directResult.errorMessage;
 
     if (renderingMode === "dynamic") {

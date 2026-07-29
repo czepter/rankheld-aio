@@ -185,23 +185,25 @@ const UNASSIGNED_KEYWORD_DAILY_INSERT_CHUNK_SIZE = 5_000;
  * Delete `unassigned_keyword_daily` rows for a project, scoped to the given
  * property ids and an optional date range — moved verbatim from
  * `deleteExistingRows`'s `unassignedKeywordDaily` half in
- * unassigned-keyword-derive.ts. `startDate`/`endDate` stay optional here
- * (unlike this file's other methods) because that processor's caller
- * resolves its own default lower bound before calling in; this mirrors the
- * exact bound shape the processor had, including "no endDate == unbounded
- * upper".
+ * unassigned-keyword-derive.ts. `startDate` is mandatory: its only caller
+ * (`deriveUnassignedKeywords`) always resolves a default lower bound
+ * (`defaultStartDate()`, 90 days) before calling in when none is supplied,
+ * so an optional `startDate` here was dead flexibility a future caller
+ * could accidentally regress into an unbounded delete across every
+ * hypertable chunk. `endDate` stays optional -- "no endDate == unbounded
+ * upper" is a real, exercised shape (see that processor), not dead code.
  */
 export async function deleteInRange(
   projectId: number,
   propertyIds: number[],
-  startDate?: string,
+  startDate: string,
   endDate?: string,
 ): Promise<void> {
   const predicates = [
     eq(unassignedKeywordDaily.projectId, projectId),
     inArray(unassignedKeywordDaily.projectGscPropertyId, propertyIds),
+    gte(unassignedKeywordDaily.date, startDate),
   ];
-  if (startDate) predicates.push(gte(unassignedKeywordDaily.date, startDate));
   if (endDate) predicates.push(lte(unassignedKeywordDaily.date, endDate));
 
   await db

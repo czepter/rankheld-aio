@@ -51,6 +51,24 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Runs BEFORE the tests, and deliberately without --fix.
+      #
+      # `pnpm lint` is `eslint . --fix && prettier --write`, which mutates the
+      # working tree and exits 0 after "fixing" — useless as a gate. This runs
+      # the check only.
+      #
+      # This step is what makes the layering rule real. no-restricted-imports
+      # runs at `error` across server/api, server/utils/mcp and server/workers
+      # with no ignore list, and until now it was enforced nowhere in CI: a new
+      # adapter importing #server/db directly would pass every check and merge.
+      # The five-sub-project programme that produced that rule was, on paper,
+      # unenforced on every pull request.
+      #
+      # NODE_OPTIONS raises the heap because eslint OOMs on this repo at the
+      # default when linting the whole tree at once.
+      - name: Lint
+        run: NODE_OPTIONS=--max-old-space-size=8192 npx eslint .
+
       - name: Typecheck
         run: npx tsc --noEmit
 

@@ -170,20 +170,23 @@ const UNASSIGNED_KEYWORD_PAGE_DAILY_INSERT_CHUNK_SIZE = 5_000;
  * Delete `unassigned_keyword_page_daily` rows for a project, scoped to the
  * given property ids and an optional date range — moved verbatim from
  * `deleteExistingRows`'s `unassignedKeywordPageDaily` half in
- * unassigned-keyword-derive.ts. Optional bounds for the same reason as
- * `unassigned-keyword-daily.repo.ts#deleteInRange`.
+ * unassigned-keyword-derive.ts. `startDate` is mandatory for the same
+ * reason as `unassigned-keyword-daily.repo.ts#deleteInRange`: its only
+ * caller always resolves a default before calling in, so making it
+ * optional here was dead flexibility a future caller could regress into an
+ * unbounded delete. `endDate` stays optional.
  */
 export async function deleteInRange(
   projectId: number,
   propertyIds: number[],
-  startDate?: string,
+  startDate: string,
   endDate?: string,
 ): Promise<void> {
   const predicates = [
     eq(unassignedKeywordPageDaily.projectId, projectId),
     inArray(unassignedKeywordPageDaily.projectGscPropertyId, propertyIds),
+    gte(unassignedKeywordPageDaily.date, startDate),
   ];
-  if (startDate) predicates.push(gte(unassignedKeywordPageDaily.date, startDate));
   if (endDate) predicates.push(lte(unassignedKeywordPageDaily.date, endDate));
 
   await db

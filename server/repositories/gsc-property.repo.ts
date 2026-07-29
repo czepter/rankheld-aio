@@ -256,3 +256,70 @@ export async function updateProperty(
     .returning();
   return rows[0];
 }
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): every GSC property row for
+ * a project, full columns. Moved verbatim (query shape) from the
+ * `db.select().from(projectGscProperties).where(eq(projectId))` calls in
+ * `queueProjectGscBackfillForProject` and `assertProjectHasNoGscAccount`.
+ */
+export async function findAllByProjectId(
+  projectId: number,
+): Promise<ProjectGscPropertyRow[]> {
+  return db
+    .select()
+    .from(projectGscProperties)
+    .where(eq(projectGscProperties.projectId, projectId))
+    .execute();
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): moved verbatim from
+ * `queueProjectGscBackfillForProject`'s
+ * `db.update(projectGscProperties).set({ lastSyncStatus: "queued" }).where(eq(projectId))`.
+ */
+export async function updateLastSyncStatusByProjectId(
+  projectId: number,
+  lastSyncStatus: string,
+): Promise<void> {
+  await db
+    .update(projectGscProperties)
+    .set({ lastSyncStatus })
+    .where(eq(projectGscProperties.projectId, projectId))
+    .execute();
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): deletes every GSC property
+ * for a project, returning the deleted rows. Moved verbatim from
+ * `disconnectProjectGscAccount`'s
+ * `db.delete(projectGscProperties).where(eq(projectId)).returning()`.
+ */
+export async function deleteByProjectIdReturning(
+  projectId: number,
+): Promise<ProjectGscPropertyRow[]> {
+  return db
+    .delete(projectGscProperties)
+    .where(eq(projectGscProperties.projectId, projectId))
+    .returning()
+    .execute();
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): every property row still
+ * referencing one of the given OAuth connection ids — moved verbatim from
+ * `disconnectProjectGscAccount`'s
+ * `db.select().from(projectGscProperties).where(inArray(gscConnectionId, connectionIds))`,
+ * used there to find connections that became orphaned after a property
+ * delete.
+ */
+export async function findByConnectionIds(
+  connectionIds: number[],
+): Promise<ProjectGscPropertyRow[]> {
+  if (connectionIds.length === 0) return [];
+  return db
+    .select()
+    .from(projectGscProperties)
+    .where(inArray(projectGscProperties.gscConnectionId, connectionIds))
+    .execute();
+}

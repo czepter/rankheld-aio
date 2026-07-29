@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import { keywordSearchVolume } from "#server/db/schema.postgres";

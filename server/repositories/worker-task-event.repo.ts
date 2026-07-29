@@ -35,7 +35,11 @@ export async function listPaged(
     .select()
     .from(workerTaskEvents)
     .where(whereClause)
-    .orderBy(desc(workerTaskEvents.createdAt))
+    // `id desc` breaks ties on equal `createdAt` timestamps -- without a
+    // deterministic tiebreaker, offset pagination over rows sharing the same
+    // timestamp can return the same row twice across pages or skip one,
+    // since Postgres makes no ordering guarantee among equal sort keys.
+    .orderBy(desc(workerTaskEvents.createdAt), desc(workerTaskEvents.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
 }

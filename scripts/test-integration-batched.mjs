@@ -34,8 +34,7 @@
 import "dotenv/config";
 
 import { spawnSync } from "node:child_process";
-import { globSync } from "node:fs";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { globSync, mkdtempSync, readFileSync, rmSync  } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

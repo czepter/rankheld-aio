@@ -1,14 +1,28 @@
-import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
+import {
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
+import { z } from "zod";
 
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { updateSerpDefaults } from "#server/services/projects/serp-defaults";
 import { auth } from "#server/utils/auth";
 
-type SerpDefaultsPatchBody = {
-  locationCode?: number | null;
-  languageCode?: string | null;
-};
+// A wrong-typed `locationCode` (e.g. the string "2840") used to silently
+// normalize to `null` and overwrite a project's valid existing defaults with
+// no error to the caller. Validate explicitly instead, matching the
+// admin/users/[id].patch.ts pattern: safeParse, 400 on failure. `languageCode:
+// ""` is still accepted here (the service layer normalizes it to `null`,
+// same as before) — only genuinely wrong-typed input is rejected.
+const bodySchema = z
+  .object({
+    locationCode: z.number().int().nullable().optional(),
+    languageCode: z.string().nullable().optional(),
+  })
+  .strict();
 
 export default defineEventHandler(async (event): Promise<{
   defaultSerpLocationCode: number | null;
@@ -20,13 +34,21 @@ export default defineEventHandler(async (event): Promise<{
   const { cuid } = getRouterParams(event);
 
   try {
+    // Preserve the existing order: auth -> ownership -> body validation.
     const project = await requireOwnedProject(session.user.id, cuid as string);
 
-    const body = (await readBody(event)) as SerpDefaultsPatchBody | null;
+    const body = await readValidatedBody(event, bodySchema.safeParse);
+    if (!body.success) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: "Invalid body",
+        data: body.error.flatten(),
+      });
+    }
 
     return await updateSerpDefaults(project.id, {
-      locationCode: body?.locationCode,
-      languageCode: body?.languageCode,
+      locationCode: body.data.locationCode,
+      languageCode: body.data.languageCode,
     });
   } catch (error) {
     if (error instanceof ServiceError) {

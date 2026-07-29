@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -7,6 +7,7 @@ import {
   gscDailyCountry,
   projectGscProperties,
 } from "#server/db/schema.postgres";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import { toOptionalInt } from "#server/repositories/cwv-run.repo";
 
 /**
@@ -78,27 +79,45 @@ export type ProjectMetricsTotalsRow = {
 };
 
 /**
- * Earliest `gsc_daily.date` synced for a project, joined via
- * `project_gsc_properties.projectId` (not a specific property id list, unlike
- * this file's other helpers) — `null` when the project has no synced rows at
- * all. Moved from an inline query in
- * server/api/projects/[cuid]/annotations.get.ts (sub-project 3, Task 4);
- * that endpoint's `dataStartDate` field is unrelated to the annotation
- * date-range filter and is computed independent of it, same as before.
+ * Earliest `gsc_daily.date` synced for a project — `null` when the project
+ * has no synced rows at all (or no GSC properties). Moved from an inline
+ * query in server/api/projects/[cuid]/annotations.get.ts (sub-project 3,
+ * Task 4); that endpoint's `dataStartDate` field is unrelated to the
+ * annotation date-range filter and is computed independent of it, same as
+ * before.
+ *
+ * Deliberately NOT given a `subtractDaysIso`-style lower bound like this
+ * file's other hypertable reads: the entire point of this function is to
+ * find the earliest date, so a floor would just change what "earliest"
+ * means rather than bound a scan — the 90-day convention used elsewhere in
+ * this codebase does not apply here.
+ *
+ * Instead this is resolved as two queries rather than the original single
+ * `MIN(gsc_daily.date)` joined through `project_gsc_properties`: that JOIN
+ * blocks Postgres's index-only-scan MIN optimization on
+ * `gsc_daily_unique(project_gsc_property_id, date)` (the planner can't push
+ * the join condition into an index-only scan the way it can a plain
+ * `WHERE ... IN (...)`), forcing a full Append-scan of every chunk instead.
+ * Resolving the project's property ids first, then doing
+ * `ORDER BY date ASC LIMIT 1` restricted to those ids, lets the planner use
+ * that index directly — same answer, no full-hypertable scan.
  */
 export async function coverageStartDate(
   projectId: number,
 ): Promise<string | null> {
-  const [row] = await db
-    .select({ dataStartDate: sql<string | null>`MIN(${gscDaily.date})` })
-    .from(gscDaily)
-    .innerJoin(
-      projectGscProperties,
-      eq(gscDaily.projectGscPropertyId, projectGscProperties.id),
-    )
-    .where(eq(projectGscProperties.projectId, projectId));
+  const propertyIds = await gscPropertyRepo.idsByProjectAndOptionalPropertyId(
+    projectId,
+  );
+  if (propertyIds.length === 0) return null;
 
-  return row?.dataStartDate ?? null;
+  const [row] = await db
+    .select({ date: gscDaily.date })
+    .from(gscDaily)
+    .where(inArray(gscDaily.projectGscPropertyId, propertyIds))
+    .orderBy(asc(gscDaily.date))
+    .limit(1);
+
+  return row?.date ?? null;
 }
 
 /**
@@ -679,4 +698,24 @@ export async function sumCountryByPropertyAndDate(
       gscDailyCountry.country,
     )
     .execute()) as PropertyDateCountryTotalsRow[];
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): whether any `gsc_daily` row
+ * exists for a property — used to decide backfill vs incremental sync on
+ * first connect. Moved verbatim from `hasExistingGscData` in
+ * server/utils/project-gsc-sync.ts (a `select 1 ... limit 1` existence
+ * check, not a count).
+ */
+export async function existsForProperty(
+  projectGscPropertyId: number,
+): Promise<boolean> {
+  const rows = await db
+    .select({ value: sql<number>`1` })
+    .from(gscDaily)
+    .where(eq(gscDaily.projectGscPropertyId, projectGscPropertyId))
+    .limit(1)
+    .execute();
+
+  return rows.length > 0;
 }

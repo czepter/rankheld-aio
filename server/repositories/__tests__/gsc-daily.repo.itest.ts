@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import * as repo from "#server/repositories/gsc-daily.repo";
 import {
@@ -283,6 +283,82 @@ describeIntegration("gsc-daily.repo (Task 3 additions)", () => {
         "all",
       );
       expect(rows).toEqual([]);
+    });
+  });
+
+  // coverageStartDate was rewritten from a MIN(date) joined through
+  // project_gsc_properties into a two-step "resolve property ids, then
+  // ORDER BY date ASC LIMIT 1" to let the planner use the
+  // gsc_daily_unique(project_gsc_property_id, date) index directly. This
+  // deliberately has NO subtractDaysIso-style lower bound -- the whole
+  // point is to find the earliest date, so these tests prove the rewrite
+  // still returns the true earliest date (even one far outside the 90-day
+  // convention used elsewhere), not a bounded one.
+  describe("coverageStartDate", () => {
+    it("returns the earliest date, even far in the past", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        const property = await makeGscProperty({
+          projectId: project.id,
+          userId: user.id,
+        });
+
+        await makeDaily({ propertyId: property.id, date: "2026-07-10" });
+        // Far older than the 90-day convention used elsewhere -- proves this
+        // function is genuinely unbounded, not silently capped.
+        await makeDaily({ propertyId: property.id, date: "2024-01-15" });
+
+        const result = await repo.coverageStartDate(project.id);
+
+        expect(result).toBe("2024-01-15");
+      });
+    });
+
+    it("returns null when the project has a GSC property but no gsc_daily rows", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        await makeGscProperty({ projectId: project.id, userId: user.id });
+
+        const result = await repo.coverageStartDate(project.id);
+
+        expect(result).toBeNull();
+      });
+    });
+
+    it("returns null when the project has no GSC properties at all", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+
+        const result = await repo.coverageStartDate(project.id);
+
+        expect(result).toBeNull();
+      });
+    });
+
+    it("excludes another project's rows", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
+        const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
+        const propertyA = await makeGscProperty({
+          projectId: projectA.id,
+          userId: user.id,
+        });
+        const propertyB = await makeGscProperty({
+          projectId: projectB.id,
+          userId: user.id,
+        });
+
+        await makeDaily({ propertyId: propertyA.id, date: "2026-07-10" });
+        await makeDaily({ propertyId: propertyB.id, date: "2020-01-01" });
+
+        const result = await repo.coverageStartDate(projectA.id);
+
+        expect(result).toBe("2026-07-10");
+      });
     });
   });
 });

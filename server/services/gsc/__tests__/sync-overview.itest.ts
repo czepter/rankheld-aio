@@ -26,7 +26,7 @@ import {
   listProjectSyncEvents,
   queueProjectGscBackfillForProject,
   updateLatestProjectSyncJobStatus,
-} from "#server/utils/project-gsc-sync";
+} from "#server/services/gsc/sync-overview";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { makeProject, makeUser } from "#server/test/factories";
 

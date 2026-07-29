@@ -1,10 +1,35 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
   sitemapFetchEvents,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
+import { subtractDaysIso } from "#server/utils/date-window";
+
+/**
+ * Lower bound for both methods below. `sitemap_fetch_events` and
+ * `sitemap_url_membership_events` are hypertables chunked on `captured_at`
+ * in 7-day partitions (see server/db/migrations/postgres/0007_sitemap_events.sql);
+ * with no predicate, GET /projects/[cuid]/sitemaps's report service
+ * (server/services/sitemaps/report.ts) Append-scanned every 7-day chunk a
+ * project has ever accumulated just to reduce to the single latest fetch
+ * per sitemap / latest membership state per (sitemap, url) in JS -- the
+ * same out-of-memory shape documented elsewhere in this codebase. 90 days
+ * matches the bound already used elsewhere in this codebase; sitemap
+ * fetches run on a much shorter cadence than that; a sitemap not
+ * re-crawled in 90 days is stale enough that dropping it from the report
+ * is the correct behavior, not a regression.
+ */
+const SITEMAP_EVENT_LOOKBACK_DAYS = 90;
+
+function sitemapEventLowerBound(): Date {
+  const isoDate = subtractDaysIso(
+    new Date().toISOString().slice(0, 10),
+    SITEMAP_EVENT_LOOKBACK_DAYS,
+  );
+  return new Date(`${isoDate}T00:00:00.000Z`);
+}
 
 /**
  * New repository (sub-project 5, workers-onto-service-layer): backs
@@ -29,7 +54,12 @@ export async function findFetchEventsByProjectId(
   return db
     .select()
     .from(sitemapFetchEvents)
-    .where(eq(sitemapFetchEvents.projectId, projectId))
+    .where(
+      and(
+        eq(sitemapFetchEvents.projectId, projectId),
+        gte(sitemapFetchEvents.capturedAt, sitemapEventLowerBound()),
+      ),
+    )
     .orderBy(desc(sitemapFetchEvents.capturedAt))
     .execute();
 }
@@ -59,6 +89,7 @@ export async function findMembershipEventsByProjectAndSitemapIds(
       and(
         eq(sitemapUrlMembershipEvents.projectId, projectId),
         inArray(sitemapUrlMembershipEvents.sitemapId, sitemapIds),
+        gte(sitemapUrlMembershipEvents.capturedAt, sitemapEventLowerBound()),
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))

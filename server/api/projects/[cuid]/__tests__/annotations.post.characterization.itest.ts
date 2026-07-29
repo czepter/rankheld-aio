@@ -125,7 +125,7 @@ describeIntegration(
     it("normalizes keywords/pages before persisting: splits on comma/newline, trims, dedupes", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "annpost-norm-owner" });
-        const project = await makeProject({
+        await makeProject({
           userId: owner.id,
           cuid: "annpost-norm-project",
         });

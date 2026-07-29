@@ -3,17 +3,12 @@ import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
-  cwvRuns,
   gscDaily,
-  gscDailyPage,
-  gscDailyQuery,
-  pages,
   pageSnapshots,
   projectSnapshots,
   querySnapshots,
   queryVolatilities,
   syncEvents,
-  unassignedKeywordDaily,
 } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import {

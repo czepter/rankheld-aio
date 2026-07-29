@@ -1,10 +1,11 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import * as repo from "#server/repositories/gsc-daily-page.repo";
 import {
   makeDailyPage,
   makeDailyPageCountry,
   makeGscProperty,
+  makePage,
   makeProject,
   makeUser,
 } from "#server/test/factories";
@@ -316,6 +317,107 @@ describeIntegration("gsc-daily-page.repo", () => {
       );
 
       expect(Number(row?.top10)).toBe(1);
+    });
+  });
+
+  describe("distinctPageUrlsByPropertyId 90-day lower bound", () => {
+    function daysAgoIso(days: number): string {
+      const date = new Date();
+      date.setUTCDate(date.getUTCDate() - days);
+      return date.toISOString().slice(0, 10);
+    }
+
+    it("excludes a row just outside the 90-day window and includes one just inside, at both edges", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        const property = await makeGscProperty({
+          projectId: project.id,
+          userId: user.id,
+        });
+
+        // Just inside: exactly on the 90-day boundary (>= is inclusive).
+        await makeDailyPage({
+          propertyId: property.id,
+          date: daysAgoIso(90),
+          pageUrl: "https://example.com/just-inside",
+        });
+        // Just outside: one day older than the boundary.
+        await makeDailyPage({
+          propertyId: property.id,
+          date: daysAgoIso(91),
+          pageUrl: "https://example.com/just-outside",
+        });
+
+        const urls = await repo.distinctPageUrlsByPropertyId(property.id);
+
+        expect(urls).toEqual(["https://example.com/just-inside"]);
+      });
+    });
+  });
+
+  describe("linkPageIdBatch / linkPageIdCountryBatch", () => {
+    it("links each url to its own pageId in a single batched UPDATE, same as the per-url loop would", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        const property = await makeGscProperty({
+          projectId: project.id,
+          userId: user.id,
+        });
+
+        await makeDailyPage({
+          propertyId: property.id,
+          date: "2026-07-10",
+          pageUrl: "https://example.com/a",
+        });
+        await makeDailyPage({
+          propertyId: property.id,
+          date: "2026-07-10",
+          pageUrl: "https://example.com/b",
+        });
+        await makeDailyPageCountry({
+          propertyId: property.id,
+          date: "2026-07-10",
+          pageUrl: "https://example.com/a",
+          country: "deu",
+        });
+
+        const pageA = await makePage({ projectId: project.id, url: "https://example.com/a" });
+        const pageB = await makePage({ projectId: project.id, url: "https://example.com/b" });
+        const urlToPageId = new Map([
+          ["https://example.com/a", pageA.id],
+          ["https://example.com/b", pageB.id],
+        ]);
+
+        await repo.linkPageIdBatch(property.id, urlToPageId);
+        await repo.linkPageIdCountryBatch(property.id, urlToPageId);
+
+        const rows = await repo.aggregatedPagesByDateRange(
+          [property.id],
+          "2026-07-01",
+          "2026-07-15",
+          "all",
+          "2026-07-08",
+          "2026-07-01",
+        );
+        const pageIdByUrl = Object.fromEntries(
+          rows.map((r) => [r.pageUrl, Number(r.pageId)]),
+        );
+        expect(pageIdByUrl["https://example.com/a"]).toBe(pageA.id);
+        expect(pageIdByUrl["https://example.com/b"]).toBe(pageB.id);
+      });
+    });
+
+    it("no-ops without querying when the map is empty", async () => {
+      await withCleanDb(async () => {
+        await expect(
+          repo.linkPageIdBatch(1, new Map()),
+        ).resolves.toBeUndefined();
+        await expect(
+          repo.linkPageIdCountryBatch(1, new Map()),
+        ).resolves.toBeUndefined();
+      });
     });
   });
 });

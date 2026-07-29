@@ -7,10 +7,10 @@ import {
   aggregateProjectPages,
   canonicalProjectPageIdentities,
   filterProjectPagesByHttpStatus,
-  normalizeProjectPageHttpStatusFilter,
   resolveCanonicalProjectPageIdentity,
   summarizeProjectPages,
   type ProjectPageIdentity,
+  type normalizeProjectPageHttpStatusFilter,
 } from "#server/utils/project-pages";
 
 type DailyPageRow = {

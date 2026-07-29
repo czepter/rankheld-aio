@@ -8,7 +8,7 @@ import {
   enqueueGscBackfill,
   GSC_BACKFILL_LEVELS,
 } from "#server/utils/gsc-sync";
-import { assertProjectHasNoGscAccount } from "#server/utils/project-gsc-sync";
+import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
 
 export type ConnectGscPropertyInput = {
   gscConnectionId: number;

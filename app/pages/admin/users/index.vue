@@ -22,7 +22,7 @@ const page = ref(1);
 const pageSize = 20;
 const localePath = useLocalePath();
 
-const { data, pending } = await useFetch<{
+const { data } = await useFetch<{
   rows: AdminUser[];
   total: number;
 }>("/api/admin/users", {

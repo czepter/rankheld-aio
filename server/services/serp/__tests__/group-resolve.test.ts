@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveTrackedKeywordGroup } from "../tracked-keyword-group-resolve";
+import { resolveTrackedKeywordGroup } from "../group-resolve";
 
 const brandGroup = {
   id: 1,

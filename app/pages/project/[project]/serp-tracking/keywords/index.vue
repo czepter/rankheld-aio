@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
-
-type DataRow = Record<string, TableCellValue>;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
 
@@ -36,7 +33,7 @@ const { data: pageOptions } = await useAsyncData(
   { default: () => ({ pages: [] }) },
 );
 
-const { data: groupsData, refresh: refreshGroups } = await useAsyncData(
+const { data: groupsData } = await useAsyncData(
   `tracked-keyword-groups-options:${projectId}`,
   () =>
     $fetch<{ groups: { id: string; name: string }[] }>(

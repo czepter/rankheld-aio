@@ -1,13 +1,7 @@
-import { and, eq } from "drizzle-orm";
-
-import { db } from "#server/db";
-import {
-  keywordSearchVolume,
-  serpKeywords,
-  serpRankings,
-  serpTaskLog,
-  trackedKeywords,
-} from "#server/db/schema.postgres";
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import {
   DataForSeoSerpProvider,
   getTaskStatus,
@@ -19,6 +13,19 @@ import {
   publishProjectEvent,
 } from "#server/utils/events";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+
+/**
+ * Split out of server/utils/serp-import.ts (server/utils db-import cleanup).
+ * Queries moved verbatim into serp-ranking.repo.ts / serp-keyword.repo.ts /
+ * serp-task-log.repo.ts / tracked-keyword.repo.ts — see each function's doc
+ * comment for its origin. This file keeps the original logic and every
+ * deliberately-preserved behaviour:
+ *
+ * - The DataForSEO status guard in `importSerpResult` is exact: `20000`
+ *   imports, anything else returns `{ ok: false, reason: "not-ready" }` and
+ *   writes nothing.
+ * - `importVolumeResult` has NO status guard — do not add one.
+ */
 
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
@@ -46,17 +53,12 @@ async function resolveSerpKeywordId(
   const unit = parsed.unitKey;
   if (!unit) return null;
 
-  const [row] = await db
-    .select({ id: serpKeywords.id })
-    .from(serpKeywords)
-    .where(
-      and(
-        eq(serpKeywords.normalizedKeyword, unit.normalizedKeyword),
-        eq(serpKeywords.locationCode, unit.locationCode),
-        eq(serpKeywords.languageCode, unit.languageCode),
-        eq(serpKeywords.device, unit.device),
-      ),
-    );
+  const row = await serpKeywordRepo.findByUnit(
+    unit.normalizedKeyword,
+    unit.locationCode,
+    unit.languageCode,
+    unit.device,
+  );
 
   return row?.id ?? null;
 }
@@ -114,39 +116,20 @@ export async function importSerpResult(
   const rawStorageKey = `${serpKeywordId}/${date}/${safeTaskId}.json`;
   await useStorage("serpRaw").setItem(rawStorageKey, rawText);
 
-  await db
-    .insert(serpRankings)
-    .values({
-      serpKeywordId,
-      date,
-      items: parsed.items,
-      features: parsed.features,
-      resultCount: parsed.resultCount,
-      providerTaskId: parsed.providerTaskId,
-      rawStorageKey,
-    })
-    .onConflictDoUpdate({
-      target: [serpRankings.serpKeywordId, serpRankings.date],
-      set: {
-        items: parsed.items,
-        features: parsed.features,
-        resultCount: parsed.resultCount,
-        providerTaskId: parsed.providerTaskId,
-        rawStorageKey,
-        fetchedAt: new Date(),
-      },
-    });
+  await serpRankingRepo.upsertRanking({
+    serpKeywordId,
+    date,
+    items: parsed.items,
+    features: parsed.features,
+    resultCount: parsed.resultCount,
+    providerTaskId: parsed.providerTaskId,
+    rawStorageKey,
+  });
 
-  await db
-    .update(serpKeywords)
-    .set({ lastMeasuredAt: new Date() })
-    .where(eq(serpKeywords.id, serpKeywordId));
+  await serpKeywordRepo.updateLastMeasuredAt(serpKeywordId, new Date());
 
   if (parsed.providerTaskId) {
-    await db
-      .update(serpTaskLog)
-      .set({ retrievedAt: new Date() })
-      .where(eq(serpTaskLog.providerTaskId, parsed.providerTaskId));
+    await serpTaskLogRepo.markRetrieved(parsed.providerTaskId);
   }
 
   await recordWorkerTaskEvent({
@@ -162,10 +145,8 @@ export async function importSerpResult(
     },
   });
 
-  const trackingProjects = await db
-    .select({ projectId: trackedKeywords.projectId })
-    .from(trackedKeywords)
-    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+  const trackingProjects =
+    await trackedKeywordRepo.listProjectIdsBySerpKeywordId(serpKeywordId);
 
   await Promise.all(
     trackingProjects.map((row) =>
@@ -192,32 +173,16 @@ export async function importVolumeResult(
       );
       continue;
     }
-    await db
-      .insert(keywordSearchVolume)
-      .values({
-        normalizedKeyword: row.keyword,
-        locationCode: row.locationCode,
-        languageCode: row.languageCode,
-        searchVolume: row.searchVolume,
-        cpc: row.cpc,
-        competitionIndex: row.competitionIndex,
-        monthlySearches: row.monthlySearches,
-        fetchedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: [
-          keywordSearchVolume.normalizedKeyword,
-          keywordSearchVolume.locationCode,
-          keywordSearchVolume.languageCode,
-        ],
-        set: {
-          searchVolume: row.searchVolume,
-          cpc: row.cpc,
-          competitionIndex: row.competitionIndex,
-          monthlySearches: row.monthlySearches,
-          fetchedAt: new Date(),
-        },
-      });
+    await serpKeywordRepo.upsertSearchVolume({
+      normalizedKeyword: row.keyword,
+      locationCode: row.locationCode,
+      languageCode: row.languageCode,
+      searchVolume: row.searchVolume,
+      cpc: row.cpc,
+      competitionIndex: row.competitionIndex,
+      monthlySearches: row.monthlySearches,
+      fetchedAt: new Date(),
+    });
     upserted += 1;
   }
 

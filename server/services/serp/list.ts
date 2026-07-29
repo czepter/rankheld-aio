@@ -33,7 +33,10 @@ export async function listTrackedKeywordDtos(
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
 
   // Latest measured days per unit (fetch a small window, reduce in JS).
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(serpKeywordIds);
+  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
+    serpKeywordIds,
+    serpRankingRepo.recentRankingsLowerBound(),
+  );
 
   const latestByKeyword = new Map<
     number,
