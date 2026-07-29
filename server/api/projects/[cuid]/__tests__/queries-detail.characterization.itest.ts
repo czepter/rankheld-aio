@@ -200,13 +200,10 @@ describeIntegration(
           });
 
           await mockSession(owner.id);
-          const result = await callEndpoint<Record<string, unknown>>(
-            handler,
-            {
-              params: { cuid: project.cuid, query: "alpha keyword" },
-              query: { startDate: START_DATE, endDate: END_DATE },
-            },
-          );
+          const result = await callEndpoint<Record<string, unknown>>(handler, {
+            params: { cuid: project.cuid, query: "alpha keyword" },
+            query: { startDate: START_DATE, endDate: END_DATE },
+          });
 
           expect(result).toMatchSnapshot();
         });
@@ -215,12 +212,18 @@ describeIntegration(
       }
     });
 
-    it("does not scope ranking pages by the country filter (current behavior)", async () => {
-      // Documented, not fixed: the country filter narrows the trend metrics
-      // (gsc_daily_query_country) but the ranking-page query
-      // (gsc_daily_query_page) has no country predicate at all, so a page's
-      // clicks from every country leak into `pages` even when a specific
-      // country is requested.
+    // RE-RECORDED (spec 6.3 finding 3). The ranking pages still are not
+    // country-scoped, and cannot be: `gsc_daily_query_page` has no country
+    // column and GSC's query x page x country cross-section is never synced,
+    // so there is nothing to filter on. Syncing that dimension is a separate,
+    // costed decision.
+    //
+    // What changed is that the response now SAYS so, via
+    // `pageAttributionCountryScope: "all"` next to the country actually
+    // requested — so the screen can label the table instead of showing
+    // country-filtered trend metrics beside all-country page attribution and
+    // presenting the two as one view. That was the user-visible harm.
+    it("reports its ranking pages as all-country when a country filter is set", async () => {
       vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
 
       try {
@@ -279,17 +282,14 @@ describeIntegration(
           });
 
           await mockSession(owner.id);
-          const result = await callEndpoint<Record<string, unknown>>(
-            handler,
-            {
-              params: { cuid: project.cuid, query: "alpha keyword" },
-              query: {
-                startDate: START_DATE,
-                endDate: END_DATE,
-                country: "deu",
-              },
+          const result = await callEndpoint<Record<string, unknown>>(handler, {
+            params: { cuid: project.cuid, query: "alpha keyword" },
+            query: {
+              startDate: START_DATE,
+              endDate: END_DATE,
+              country: "deu",
             },
-          );
+          });
 
           expect(result).toMatchSnapshot();
         });
@@ -346,16 +346,13 @@ describeIntegration(
           });
 
           await mockSession(owner.id);
-          const result = await callEndpoint<Record<string, unknown>>(
-            handler,
-            {
-              params: {
-                cuid: project.cuid,
-                query: "Nicht zugeordnet",
-              },
-              query: { startDate: START_DATE, endDate: END_DATE },
+          const result = await callEndpoint<Record<string, unknown>>(handler, {
+            params: {
+              cuid: project.cuid,
+              query: "Nicht zugeordnet",
             },
-          );
+            query: { startDate: START_DATE, endDate: END_DATE },
+          });
 
           expect(result).toMatchSnapshot();
         });

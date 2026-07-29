@@ -43,6 +43,13 @@ describeIntegration("GET /api/projects characterization", () => {
     handler = (await import("#server/api/projects/index.get")).default;
   });
 
+  // RE-RECORDED (spec 6.3 finding 1). The snapshot used to freeze
+  // `clicks: "100"` / `impressions: "2400"` as STRINGS for a project with
+  // gsc_daily rows, and numeric `0` for one without — the same field with two
+  // types, decided by whether any rows existed, because postgres-js maps a
+  // bigint SUM to a string. Frontend arithmetic on that concatenates instead
+  // of adding. `sumMetricsByPropertyIds` now normalizes with `.mapWith(Number)`
+  // and the snapshot records numbers on both branches.
   it("matches the committed response contract", async () => {
     // The endpoint computes its own 30-day metrics window from a bare
     // `new Date()` call (not the pinned FIXED_NOW clock, and not injectable).

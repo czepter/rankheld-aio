@@ -45,9 +45,22 @@ function decodeRouteParam(value: string) {
  * server/api/projects/[cuid]/queries/[query].get.ts with database calls
  * routed through repositories; the aggregation logic itself is unchanged —
  * including its known bugs, which the endpoint's characterization snapshot
- * deliberately freezes: the ranking-page attribution query has no country
- * predicate, and the unassigned-keyword branch's `trend[].clicks` comes back
- * as a string.
+ * deliberately freezes: the unassigned-keyword branch's `trend[].clicks`
+ * comes back as a string.
+ *
+ * The ranking-page attribution is NOT country-filtered, and cannot be:
+ * `gsc_daily_query_page` has no `country` column and there is no
+ * country-scoped variant of it — GSC's query x page x country cross-section
+ * is never synced (`gsc_daily_query_country` is query x country with no page,
+ * `gsc_daily_page_country` is page x country with no query). Adding a
+ * predicate is therefore not possible; the missing dimension would have to be
+ * synced first, which is a separate, costed decision.
+ *
+ * What was fixable is the lie. The response now reports
+ * `pageAttributionCountryScope: "all"` alongside the requested country, so a
+ * screen showing a country-filtered trend next to all-country page
+ * attribution can say so instead of presenting the two as one view
+ * (spec 6.3 finding 3).
  *
  * Imports the pure `computeKeywordTargetStatus` helper from
  * server/services/performance/target-pages.ts (sub-project 3, Task 6).
@@ -112,12 +125,13 @@ export async function getProjectQueryDetail(
       filters.country === "all"
         ? UNASSIGNED_KEYWORD_COUNTRY_ALL
         : filters.country;
-    const trendRows = (await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
-      propertyIds,
-      filters.startDate,
-      filters.endDate,
-      country,
-    )) as unknown as DailyProjectQueryTrendRow[];
+    const trendRows =
+      (await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
+        propertyIds,
+        filters.startDate,
+        filters.endDate,
+        country,
+      )) as unknown as DailyProjectQueryTrendRow[];
     const pageRows =
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.aggregatedByDateRange(
@@ -130,10 +144,7 @@ export async function getProjectQueryDetail(
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.historicalByDateRange(
             propertyIds,
-            subtractDaysIso(
-              filters.startDate,
-              HISTORICAL_PAGE_LOOKBACK_DAYS,
-            ),
+            subtractDaysIso(filters.startDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
             filters.startDate,
           )) as unknown as HistoricalProjectQueryPageRow[])
         : [];
@@ -248,6 +259,11 @@ export async function getProjectQueryDetail(
       : null,
     query: queryText,
     targetStatus: computeKeywordTargetStatus(targetPageDto, detail.pages),
+    // Always "all" — see this function's doc comment. Paired with the
+    // requested country so a caller can tell whether the two halves of the
+    // response actually cover the same data.
+    pageAttributionCountryScope: "all" as const,
+    requestedCountry: filters.country,
     ...detail,
   };
 }

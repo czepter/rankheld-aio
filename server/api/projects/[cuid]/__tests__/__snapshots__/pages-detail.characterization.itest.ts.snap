@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`GET /api/projects/:cuid/pages/:slug characterization > does not scope query attribution by the country filter (current behavior) 1`] = `
+exports[`GET /api/projects/:cuid/pages/:slug characterization > reports its query attribution as all-country when a country filter is set 1`] = `
 {
   "coverage": {
     "queryCount": 1,
@@ -47,6 +47,8 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > does not scope q
       "targetPage": null,
     },
   ],
+  "queryAttributionCountryScope": "all",
+  "requestedCountry": "deu",
   "topQuery": {
     "change": 0,
     "clicks": 506,
@@ -158,6 +160,8 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > matches the comm
       "targetPage": null,
     },
   ],
+  "queryAttributionCountryScope": "all",
+  "requestedCountry": "all",
   "topQuery": {
     "change": 4,
     "clicks": 22,
