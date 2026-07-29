@@ -170,11 +170,11 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > matches the c
   "targetStatus": "unset",
   "trend": [
     {
-      "clicks": "8",
+      "clicks": 8,
       "date": "2026-07-02",
     },
     {
-      "clicks": "4",
+      "clicks": 4,
       "date": "2026-07-09",
     },
   ],

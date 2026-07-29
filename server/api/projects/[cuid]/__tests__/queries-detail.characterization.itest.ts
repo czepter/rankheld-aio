@@ -298,6 +298,16 @@ describeIntegration(
       }
     });
 
+    // RE-RECORDED (spec 6.3 finding 4). The snapshot used to freeze
+    // `trend: [{clicks: "8"}, {clicks: "4"}]` — STRINGS, in a field the
+    // response type declares as `number`. `clicks` is an `integer` column, but
+    // `SUM()` over an integer returns `bigint` and postgres-js maps a bigint to
+    // a string, and `dailyClicksTrendByDateRange`'s rows went into the trend
+    // buckets uncoerced. The same window with no rows would have produced a
+    // numeric `0`. The repository normalizes with `.mapWith(Number)` now (the
+    // same fix as finding 1 in gsc-daily.repo.ts), so the snapshot records
+    // numbers. Only this branch was affected: the assigned-keyword trend comes
+    // from gsc-daily-query.repo.ts, whose callers coerce.
     it("matches the committed response contract for the synthetic unassigned keyword", async () => {
       vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
 

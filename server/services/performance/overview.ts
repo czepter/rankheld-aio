@@ -15,7 +15,6 @@ import {
   normalizeDailyAggregateRows,
   toNullableNumber,
   toNumber,
-  type AggregatedUnassignedKeywordRow,
   type TopPage,
   type TopQuery,
 } from "#server/services/performance/overview-helpers";
@@ -206,12 +205,17 @@ export async function getProjectOverview(
     filters.country === "all"
       ? UNASSIGNED_KEYWORD_COUNTRY_ALL
       : filters.country;
-  const unassignedRow = (await unassignedKeywordDailyRepo.sumByDateRange(
+  // No cast: the repository's row type is `{clicks: number; impressions:
+  // number}` since spec 6.3 finding 4. It used to be cast to
+  // `AggregatedUnassignedKeywordRow`, whose fields were `unknown` — which is
+  // what made the `toNumber` calls below load-bearing rather than defensive.
+  // They stay only because the row itself can be `undefined`.
+  const unassignedRow = await unassignedKeywordDailyRepo.sumByDateRange(
     propertyIds,
     since,
     endDate,
     unassignedCountry,
-  )) as AggregatedUnassignedKeywordRow | undefined;
+  );
   const unassignedClicks = toNumber(unassignedRow?.clicks);
   const unassignedImpressions = toNumber(unassignedRow?.impressions);
 

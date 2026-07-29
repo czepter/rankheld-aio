@@ -102,20 +102,21 @@ export async function getProjectDailyDetails(
     filters.country === "all"
       ? UNASSIGNED_KEYWORD_COUNTRY_ALL
       : filters.country;
-  const unassignedRows =
-    (await unassignedKeywordDailyRepo.dailyMetricsTrendByDateRange(
+  // No casts: the repository's row type is concrete since spec 6.3 finding 4.
+  const unassignedRows: ProjectDailyPerformanceUnassignedInputRow[] =
+    await unassignedKeywordDailyRepo.dailyMetricsTrendByDateRange(
       propertyIds,
       selectedDate,
       selectedDate,
       unassignedCountry,
-    )) as unknown as ProjectDailyPerformanceUnassignedInputRow[];
-  const baselineUnassignedRows =
-    (await unassignedKeywordDailyRepo.dailyMetricsTrendByDateRange(
+    );
+  const baselineUnassignedRows: ProjectDailyPerformanceUnassignedInputRow[] =
+    await unassignedKeywordDailyRepo.dailyMetricsTrendByDateRange(
       propertyIds,
       baselineStartDate,
       baselineEndDate,
       unassignedCountry,
-    )) as unknown as ProjectDailyPerformanceUnassignedInputRow[];
+    );
 
   return aggregateProjectDailyPerformanceDetails({
     baselineDailyRows,
