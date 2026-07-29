@@ -4,9 +4,12 @@
 // service layer; this snapshot is the gate that move must reproduce
 // byte-for-byte.
 //
-// Transactional shape: NOT wrapped in db.transaction(). Loose sequence:
-// INSERT keywordGroups, then INSERT keywordGroupRules .onConflictDoNothing().
-// A crash between them leaves a group row with zero rules.
+// Transactional shape: RE-RECORDED (spec 6.3 finding 7). It was a loose
+// sequence -- INSERT keywordGroups, then INSERT keywordGroupRules
+// .onConflictDoNothing(), with a crash between them leaving a group row with
+// zero rules. Both statements are one db.transaction() now
+// (keyword-group.repo.ts#insertGroupWithRules). Nothing this file asserts
+// changes: the happy path writes the same rows and returns the same body.
 
 import { and, eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";

@@ -15,11 +15,13 @@ import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
  * server/repositories/tracked-keyword-group.repo.ts. Mirrors the shape of
  * server/services/groups/keyword-group-writes.ts (Task 4).
  *
- * Both writes stay NOT transactional, matching the frozen characterization:
- * create is INSERT group, then INSERT rules (a crash between the two leaves a
- * group with zero rules); update is UPDATE name, DELETE all rules, INSERT the
- * new rule set (a crash after the DELETE but before the INSERT leaves the
- * group with zero rules). Do not wrap either in a transaction.
+ * RE-RECORDED (spec 6.3 finding 7) — same change as
+ * server/services/groups/keyword-group-writes.ts, whose docstring carries the
+ * reasoning. Both writes used to be a loose sequence; the update path's
+ * DELETE-then-INSERT could strip an existing, working group of every rule.
+ * Both pairs are one transaction now, opened in
+ * tracked-keyword-group.repo.ts because services may not import
+ * `#server/db`. Nothing observable changes on the happy path.
  *
  * FIXED (spec 6.3 finding 5). The duplicate-name check here was dead: a
  * unique-constraint violation arrives as a `DrizzleQueryError` whose own
@@ -78,25 +80,20 @@ export async function createTrackedKeywordGroup(
 
   let inserted: { id: number; cuid: string; name: string };
   try {
-    inserted = await trackedKeywordGroupRepo.insert({
-      projectId: project.id,
-      name: input.name,
-    });
+    inserted = await trackedKeywordGroupRepo.insertGroupWithRules(
+      { projectId: project.id, name: input.name },
+      rules.map((rule) => ({
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await trackedKeywordGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: inserted.id,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-    })),
-  );
 
   return { id: inserted.cuid, name: inserted.name };
 }
@@ -119,23 +116,21 @@ export async function updateTrackedKeywordGroup(
   const rules = requireNonEmptyRules(input);
 
   try {
-    await trackedKeywordGroupRepo.updateName(group.id, input.name);
+    await trackedKeywordGroupRepo.renameGroupAndReplaceRules(
+      group.id,
+      input.name,
+      rules.map((rule) => ({
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await trackedKeywordGroupRepo.deleteRulesByGroupId(group.id);
-  await trackedKeywordGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: group.id,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-    })),
-  );
 
   return { ok: true };
 }

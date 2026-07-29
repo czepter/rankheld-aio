@@ -24,11 +24,13 @@ import type {
  * with database calls routed through
  * server/repositories/page-group.repo.ts.
  *
- * Both writes stay NOT transactional, matching the frozen characterization:
- * create is INSERT group, then INSERT rules (a crash between the two leaves a
- * group with zero rules); update is UPDATE name, DELETE all rules, INSERT the
- * new rule set (a crash after the DELETE but before the INSERT leaves the
- * group with zero rules). Do not wrap either in a transaction.
+ * RE-RECORDED (spec 6.3 finding 7) — same change as
+ * server/services/groups/keyword-group-writes.ts, whose docstring carries the
+ * reasoning. Both writes used to be a loose sequence; the update path's
+ * DELETE-then-INSERT could strip an existing, working group of every rule.
+ * Both pairs are one transaction now, opened in page-group.repo.ts because
+ * services may not import `#server/db`. Nothing observable changes on the
+ * happy path.
  *
  * FIXED (spec 6.3 finding 5) — same finding as
  * server/services/groups/keyword-group-writes.ts: a unique-constraint
@@ -99,28 +101,22 @@ export async function createPageGroup(
 
   let inserted: { id: number; cuid: string };
   try {
-    inserted = await pageGroupRepo.insertGroup({
-      projectId: project.id,
-      name: input.name,
-      updatedAt: now,
-    });
+    inserted = await pageGroupRepo.insertGroupWithRules(
+      { projectId: project.id, name: input.name, updatedAt: now },
+      rules.map((rule) => ({
+        field: rule.field,
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+        updatedAt: now,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await pageGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: inserted.id,
-      field: rule.field,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-      updatedAt: now,
-    })),
-  );
 
   return loadDetailForGroup(project.id, inserted.cuid, filters, now);
 }
@@ -145,25 +141,24 @@ export async function updatePageGroup(
   }
 
   try {
-    await pageGroupRepo.updateGroupName(existing.id, input.name, now);
+    await pageGroupRepo.renameGroupAndReplaceRules(
+      existing.id,
+      input.name,
+      now,
+      rules.map((rule) => ({
+        field: rule.field,
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+        updatedAt: now,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await pageGroupRepo.deleteRulesByGroupId(existing.id);
-  await pageGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: existing.id,
-      field: rule.field,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-      updatedAt: now,
-    })),
-  );
 
   return loadDetailForGroup(project.id, groupCuid, filters, now);
 }

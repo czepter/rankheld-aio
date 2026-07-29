@@ -48,41 +48,84 @@ export async function listRulesByGroupIds(
     .where(inArray(trackedKeywordGroupRules.groupId, groupIds));
 }
 
-/** Inserts one group. Throws the raw `DrizzleQueryError` on a duplicate `(projectId, name)` — see the frozen 409-dead-code finding from Task 2. */
-export async function insert(
-  values: NewTrackedKeywordGroupRow,
-): Promise<{ id: number; cuid: string; name: string }> {
-  const rows = await db
-    .insert(trackedKeywordGroups)
-    .values(values)
-    .returning({
-      id: trackedKeywordGroups.id,
-      cuid: trackedKeywordGroups.cuid,
-      name: trackedKeywordGroups.name,
-    });
-
-  return rows[0]!;
-}
-
-/** Renames a group by id. Same duplicate-name behavior as `insert`. */
-export async function updateName(id: number, name: string): Promise<void> {
-  await db.update(trackedKeywordGroups).set({ name }).where(eq(trackedKeywordGroups.id, id));
-}
-
 /** Deletes a group by id. `tracked_keyword_group_rules` cascade via FK; linked `tracked_keywords.groupId` set-null via FK. */
 export async function deleteById(id: number): Promise<void> {
   await db.delete(trackedKeywordGroups).where(eq(trackedKeywordGroups.id, id));
 }
 
-/** Wholesale rule replace step 1: deletes every rule for a group. */
-export async function deleteRulesByGroupId(groupId: number): Promise<void> {
-  await db.delete(trackedKeywordGroupRules).where(eq(trackedKeywordGroupRules.groupId, groupId));
-}
+// ---- transactional group+rule writes ------------------------------------
 
-/** Wholesale rule replace step 2 (and initial group creation): inserts rules, ignoring duplicate `(groupId, mode, normalizedTerm)` rows. No-ops on an empty `rules` array without querying. */
-export async function insertRulesIgnoringDuplicates(
-  rules: NewTrackedKeywordGroupRuleRow[],
+/**
+ * FIXED (spec 6.3 finding 7) — same finding and same shape as
+ * server/repositories/keyword-group.repo.ts, whose docstring carries the full
+ * reasoning. Short version: the update path is UPDATE name, DELETE every rule,
+ * INSERT the new set, and a failure between the DELETE and the INSERT strips
+ * an existing, working group of its rules. Both pairs are one transaction now,
+ * and the granular statements are no longer exported.
+ */
+export type GroupWriteTransaction = Pick<typeof db, "insert" | "update" | "delete">;
+
+export type GroupWriteDatabase = {
+  transaction<T>(callback: (tx: GroupWriteTransaction) => Promise<T>): Promise<T>;
+};
+
+/** Rule payload without `groupId` — the caller cannot know it before the group row exists. */
+export type TrackedKeywordGroupRuleValues = Omit<NewTrackedKeywordGroupRuleRow, "groupId">;
+
+async function insertRules(
+  tx: GroupWriteTransaction,
+  groupId: number,
+  rules: ReadonlyArray<TrackedKeywordGroupRuleValues>,
 ): Promise<void> {
   if (rules.length === 0) return;
-  await db.insert(trackedKeywordGroupRules).values(rules).onConflictDoNothing();
+  await tx
+    .insert(trackedKeywordGroupRules)
+    .values(rules.map((rule) => ({ ...rule, groupId })))
+    .onConflictDoNothing()
+    .execute();
+}
+
+/** Inserts the group and its rules atomically. Throws the raw `DrizzleQueryError` on a duplicate `(projectId, name)`; `isUniqueViolation` (#server/services/errors) is what reads it. */
+export async function insertGroupWithRules(
+  values: NewTrackedKeywordGroupRow,
+  rules: ReadonlyArray<TrackedKeywordGroupRuleValues>,
+  database: GroupWriteDatabase = db as GroupWriteDatabase,
+): Promise<{ id: number; cuid: string; name: string }> {
+  return database.transaction(async (tx) => {
+    const rows = await tx
+      .insert(trackedKeywordGroups)
+      .values(values)
+      .returning({
+        id: trackedKeywordGroups.id,
+        cuid: trackedKeywordGroups.cuid,
+        name: trackedKeywordGroups.name,
+      })
+      .execute();
+    const group = rows[0]!;
+
+    await insertRules(tx, group.id, rules);
+
+    return group;
+  });
+}
+
+/** Renames the group and replaces its rule set wholesale, atomically. A duplicate-name clash rolls the rule replacement back with it. */
+export async function renameGroupAndReplaceRules(
+  id: number,
+  name: string,
+  rules: ReadonlyArray<TrackedKeywordGroupRuleValues>,
+  database: GroupWriteDatabase = db as GroupWriteDatabase,
+): Promise<void> {
+  await database.transaction(async (tx) => {
+    await tx
+      .update(trackedKeywordGroups)
+      .set({ name })
+      .where(eq(trackedKeywordGroups.id, id))
+      .execute();
+    await tx
+      .delete(trackedKeywordGroupRules)
+      .where(eq(trackedKeywordGroupRules.groupId, id))
+      .execute();
+    await insertRules(tx, id, rules);
+  });
 }
