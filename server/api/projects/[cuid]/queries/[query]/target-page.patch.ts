@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 
@@ -47,13 +47,6 @@ export default defineEventHandler(async (event) => {
       },
     };
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

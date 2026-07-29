@@ -1,9 +1,9 @@
 import { defineEventHandler, getRouterParams } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTrackedKeywordDetail } from "#server/services/serp/detail";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 
@@ -15,7 +15,10 @@ export default defineEventHandler(
     const { cuid, id } = getRouterParams(event);
 
     try {
-      const project = await requireOwnedProject(session.user.id, cuid as string);
+      const project = await requireOwnedProject(
+        session.user.id,
+        cuid as string,
+      );
 
       const detail = await getTrackedKeywordDetail(
         project.id,
@@ -26,14 +29,7 @@ export default defineEventHandler(
 
       return detail;
     } catch (error) {
-      if (error instanceof ServiceError) {
-        throw createError(
-          error.statusCode < 500
-            ? { statusCode: error.statusCode, statusMessage: error.message }
-            : { statusCode: error.statusCode },
-        );
-      }
-      throw error;
+      handleServiceError(error);
     }
   },
 );

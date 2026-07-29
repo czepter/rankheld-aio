@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { getSitemapsReport } from "#server/services/sitemaps/report";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -16,13 +16,6 @@ export default defineEventHandler(async (event) => {
   try {
     return await getSitemapsReport(session.user.id, cuid as string);
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

@@ -1,7 +1,7 @@
 import { defineEventHandler, getRouterParams, readBody } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { connectGscProperty } from "#server/services/gsc/connect";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -19,14 +19,13 @@ export default defineEventHandler(async (event) => {
     propertyType,
     backfillMonths,
     reconnect,
-  } =
-    body as {
-      gscConnectionId: number;
-      propertyUrl: string;
-      propertyType: string;
-      backfillMonths: number;
-      reconnect?: boolean;
-    };
+  } = body as {
+    gscConnectionId: number;
+    propertyUrl: string;
+    propertyType: string;
+    backfillMonths: number;
+    reconnect?: boolean;
+  };
 
   try {
     return await connectGscProperty(session.user!.id, cuid, {
@@ -37,9 +36,6 @@ export default defineEventHandler(async (event) => {
       reconnect,
     });
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError({ statusCode: error.statusCode, message: error.message });
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

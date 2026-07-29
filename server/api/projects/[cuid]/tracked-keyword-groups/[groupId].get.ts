@@ -1,5 +1,5 @@
-import { ServiceError } from "#server/services/errors";
 import { getTrackedKeywordGroupDetail } from "#server/services/serp/group-detail";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -14,13 +14,6 @@ export default defineEventHandler(async (event) => {
   try {
     return await getTrackedKeywordGroupDetail(session.user.id, cuid, groupId);
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

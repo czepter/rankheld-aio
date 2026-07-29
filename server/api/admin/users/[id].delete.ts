@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, getRouterParam } from "h3";
 
 import { deleteUser } from "#server/services/admin/users";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { requireAdmin } from "#server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {
@@ -14,9 +14,6 @@ export default defineEventHandler(async (event) => {
   try {
     return await deleteUser(id, adminSession.user.id);
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError({ statusCode: error.statusCode, statusMessage: error.message });
-    }
-    throw error;
+    handleServiceError(error);
   }
 });
