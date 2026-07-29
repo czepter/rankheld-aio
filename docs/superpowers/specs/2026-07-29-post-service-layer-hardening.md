@@ -10,6 +10,49 @@ the review or by the characterization work that preceded it. Four agents hit an
 account session limit mid-task, which is why some of this is specified rather
 than done.
 
+---
+
+## Status — 2026-07-29, after implementation
+
+Read this before working from the sections below; parts of them are now stale.
+
+**Three items were already fixed by `5c62750` and this spec did not know it.**
+Its "STILL OPEN" list was written from the review's notes rather than from the
+diff, and the diff had gone further. Verified against the code, not the commit
+message:
+
+| Item                                          | Actual state                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **1.1** DNS rebinding / unvalidated redirects | Already done. `fetchWithRedirectValidation` exists and _is_ the fetch at both `rendering-detect.ts` and `page-discovery.ts`, with per-hop re-validation and `redirect: "manual"`. `url-validator.test.ts` covers it, including "does not follow a redirect from a validated public URL to a private/metadata IP", with no real DNS lookup. |
+| **2.1 #2–#6** unbounded reads                 | Already bounded. `listBySerpKeywordIds`, both `sitemap-event.repo` reads, `distinctPageUrlsByPropertyId` and `cwv-run.repo` all carry the 90-day convention; `coverageStartDate` was rewritten to `ORDER BY date ASC LIMIT 1` against the existing index exactly as **#5** specified.                                                      |
+| **2.1 #7** `deleteInRange`                    | `startDate` is already required in both repositories. The optional parameter is `endDate`.                                                                                                                                                                                                                                                 |
+| **2.2** missing `projects.user_id` index      | Already shipped as migration `0033_projects_user_id_idx`, declared in `schema.postgres.ts` too.                                                                                                                                                                                                                                            |
+
+**2.1 #1** is half done: the per-URL N+1 is gone (`linkPageIdBatch` fans a
+`CASE` out in one statement per table), but those UPDATEs still carry no date
+predicate. Adding one is a correctness decision, not a reflex — a bound would
+leave older rows with a null `pageId` permanently — so it is left open
+deliberately.
+
+**Implemented in this pass:** 1.2, 1.3, 2.3, 3.1, 3.2, the cwv-scheduled part
+of 3.3, 4.1, 4.2, 4.3, 4.4, 4.5, 5.2, 5.3, and five of the eight modules in
+5.1 (backlog 8 → 3).
+
+**Still open:** 1.4 (ticket), the date bound in 2.1 #1, the other eight
+instances of 3.3, the remaining three modules of 5.1
+(`dataforseo-admin.ts`, `events.ts`, `worker-task-schedules.ts`), 6.1
+(developer action on shared infrastructure outside this repo), and all of 6.3.
+
+**Integration tests were not run.** The implementation container has Postgres
+16 but no TimescaleDB, and the migrations cannot run without it — `ALTER TABLE
+... SET (timescaledb.compress...)` needs the real extension's reloptions, which
+no shim can provide. Unit tests (925, 0 skipped), `tsc --noEmit` and `eslint`
+all pass. Where a change could be checked another way it was: the new
+`worker_task_events` index and its query plan were verified with EXPLAIN
+against a real Postgres 16, and the rate-limiter and metrics suites were run
+for real against Redis. Every integration assertion touched by this work is
+flagged as unverified in its commit message.
+
 ## How to use this
 
 Work top-down. Section 1 is exploitable today. Section 2 is a live
@@ -17,7 +60,7 @@ out-of-memory risk on a database that has already hit it. Sections 3–6 are
 correctness and maintainability, in descending order of consequence.
 
 The programme's process rules still apply, and the most important one bears
-repeating here because most of this work is *changing behaviour on purpose*:
+repeating here because most of this work is _changing behaviour on purpose_:
 
 > **Characterize before you move.** Where a fix changes what a query returns or
 > what a response contains, that is a sanctioned re-record — update the pinned
@@ -64,7 +107,7 @@ per-hop pattern correctly — copy it rather than inventing a second one.
 **Test.** A public URL that redirects to a private one must not be followed; a
 private or metadata target must be rejected. No test may make a real DNS lookup.
 
-> Note `server/utils/sitemap-detection.ts` had *no* SSRF guard at all and was
+> Note `server/utils/sitemap-detection.ts` had _no_ SSRF guard at all and was
 > fixed in `5c62750`. Its default fetcher now routes through
 > `validateAndFetchUrl` — which makes it currently the **only** production
 > caller of that function.
@@ -117,18 +160,18 @@ reusing `subtractDaysIso`.
 
 ### 2.1 Unbounded reads, in priority order
 
-| # | Location | Why it matters |
-|---|---|---|
-| 1 | `page-discovery.ts:415-421` + `gsc-daily-page.repo.ts:97-129`, `gsc-daily-query.repo.ts:101-116` | **An N+1 firing unbounded UPDATEs.** `for (const url of urlsToProcess)` runs three unbounded `UPDATE ... WHERE propertyId = ? AND pageUrl = ?` per URL. Cost scales with URLs × every chunk, every discovery run. |
-| 2 | `serp-ranking.repo.ts:64-73` `listBySerpKeywordIds` | No bound, no LIMIT — every measured day ever, per unit. **Contradicts its own file header claiming every method stays bounded.** Callers (`serp/competitors.ts:38`, `serp/list.ts:36`) need only the last day or two. |
-| 3 | `sitemap-event.repo.ts:26-35`, `:49-66` | Two unbounded reads on 7-day-chunked hypertables, on the hot `GET /projects/[cuid]/sitemaps` request path. |
-| 4 | `gsc-daily-page.repo.ts:76-87` `distinctPageUrlsByPropertyId` | Unbounded `selectDistinct`, per property, every discovery run. |
-| 5 | `gsc-daily.repo.ts:89-102` `coverageStartDate` | `MIN(date)` with no predicate, joined through `project_gsc_properties`, which blocks the index-only MIN optimisation. |
-| 6 | `cwv-run.repo.ts:31-40` | No bound, no LIMIT, `ORDER BY capturedAt DESC`. Check what `GET /cwv` actually needs. |
-| 7 | `unassigned-keyword-{daily,page-daily}.repo.ts` `deleteInRange` | `startDate` optional by signature. Not currently exploitable — the sole caller always resolves a default — but fragile. Make it required. |
+| #   | Location                                                                                         | Why it matters                                                                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `page-discovery.ts:415-421` + `gsc-daily-page.repo.ts:97-129`, `gsc-daily-query.repo.ts:101-116` | **An N+1 firing unbounded UPDATEs.** `for (const url of urlsToProcess)` runs three unbounded `UPDATE ... WHERE propertyId = ? AND pageUrl = ?` per URL. Cost scales with URLs × every chunk, every discovery run.     |
+| 2   | `serp-ranking.repo.ts:64-73` `listBySerpKeywordIds`                                              | No bound, no LIMIT — every measured day ever, per unit. **Contradicts its own file header claiming every method stays bounded.** Callers (`serp/competitors.ts:38`, `serp/list.ts:36`) need only the last day or two. |
+| 3   | `sitemap-event.repo.ts:26-35`, `:49-66`                                                          | Two unbounded reads on 7-day-chunked hypertables, on the hot `GET /projects/[cuid]/sitemaps` request path.                                                                                                            |
+| 4   | `gsc-daily-page.repo.ts:76-87` `distinctPageUrlsByPropertyId`                                    | Unbounded `selectDistinct`, per property, every discovery run.                                                                                                                                                        |
+| 5   | `gsc-daily.repo.ts:89-102` `coverageStartDate`                                                   | `MIN(date)` with no predicate, joined through `project_gsc_properties`, which blocks the index-only MIN optimisation.                                                                                                 |
+| 6   | `cwv-run.repo.ts:31-40`                                                                          | No bound, no LIMIT, `ORDER BY capturedAt DESC`. Check what `GET /cwv` actually needs.                                                                                                                                 |
+| 7   | `unassigned-keyword-{daily,page-daily}.repo.ts` `deleteInRange`                                  | `startDate` optional by signature. Not currently exploitable — the sole caller always resolves a default — but fragile. Make it required.                                                                             |
 
 **#5 deserves thought rather than a reflex.** `coverageStartDate` exists to find
-the *earliest* data; a 90-day floor would make it confidently wrong. Rewrite as
+the _earliest_ data; a 90-day floor would make it confidently wrong. Rewrite as
 `ORDER BY date ASC LIMIT 1` against the existing
 `gsc_daily_unique(project_gsc_property_id, date)` index — bounded by the index
 rather than by a window.
@@ -194,7 +237,7 @@ gap in its own characterization header.
 
 Nine instances across nine unrelated files share one shape: **an outcome the
 code's two-bucket accounting has nowhere to put.** The code models "worked" and
-"threw"; anything else vanishes, and it is invisible in monitoring *because* the
+"threw"; anything else vanishes, and it is invisible in monitoring _because_ the
 totals stay internally consistent.
 
 - a not-ready SERP result counted as neither success nor failure
@@ -225,12 +268,12 @@ The sixth, seventh, eighth and ninth instances of a shape already found three
 times. Each asserts a string that is present for a reason other than the one the
 test names.
 
-| Location | Why it cannot fail |
-|---|---|
-| `tracked-keyword-patch.test.ts:45-47` | `toContain("fetchFrequency")` matches the `readBody<{...}>` type annotation, not the forwarding call. Delete the forwarding line and it still passes. |
-| `tracked-keyword-groups-crud.test.ts:65-68` | `toContain("groupId")` — same file, same shape, matches the type declaration. |
+| Location                                    | Why it cannot fail                                                                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracked-keyword-patch.test.ts:45-47`       | `toContain("fetchFrequency")` matches the `readBody<{...}>` type annotation, not the forwarding call. Delete the forwarding line and it still passes.                     |
+| `tracked-keyword-groups-crud.test.ts:65-68` | `toContain("groupId")` — same file, same shape, matches the type declaration.                                                                                             |
 | `tracked-keyword-groups-crud.test.ts:29-35` | `toContain("normalizeKeywordGroupRules")` file-wide against `group-writes.ts` proves only that the import exists (line 3), not that `createTrackedKeywordGroup` calls it. |
-| `pages-options.test.ts:48-52` | Four unscoped file-wide checks; `orderBy` appears at 6 unrelated sites and `pages.cuid` also in a stale doc comment. |
+| `pages-options.test.ts:48-52`               | Four unscoped file-wide checks; `orderBy` appears at 6 unrelated sites and `pages.cuid` also in a stale doc comment.                                                      |
 
 **Fix.** Use the `extractFnBody` helper already used correctly in
 `competitors-endpoints.test.ts` and `serp-enqueue.test.ts` to scope each
@@ -364,15 +407,15 @@ papered over.
 Each is pinned in a characterization snapshot, so none can drift silently.
 Fixing any is a separate decision requiring a sanctioned re-record.
 
-| # | Finding | Impact |
-|---|---|---|
-| 1 | `clicks`/`impressions` return as strings from `SUM()` while the empty case yields numeric `0` | Frontend arithmetic concatenates instead of adding |
-| 2 | `overview.get.ts` and `pages.get.ts` silently drop GSC rows whose URL has no matching `pages` row | Dashboard under-reports traffic with no signal |
-| 3 | `queries/[query].get.ts` and `pages/[slug].get.ts` apply no country predicate to the attribution join | **Two halves of one screen describing different data** |
-| 4 | The unassigned-keyword branch returns `trend[].clicks` as a string | Type inconsistency within one response |
-| 5 | The 409-on-duplicate catch is dead code on four endpoints | A duplicate name returns an uncaught 500 |
-| 6 | `page-groups/[groupId].get` returns `200 { group: null }`; `groups/[groupId].get` throws 404 | Sibling endpoints, two contracts |
-| 7 | Group and page-group writes are non-transactional loose sequences | A mid-sequence failure leaves a group with no rules |
+| #   | Finding                                                                                               | Impact                                                 |
+| --- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1   | `clicks`/`impressions` return as strings from `SUM()` while the empty case yields numeric `0`         | Frontend arithmetic concatenates instead of adding     |
+| 2   | `overview.get.ts` and `pages.get.ts` silently drop GSC rows whose URL has no matching `pages` row     | Dashboard under-reports traffic with no signal         |
+| 3   | `queries/[query].get.ts` and `pages/[slug].get.ts` apply no country predicate to the attribution join | **Two halves of one screen describing different data** |
+| 4   | The unassigned-keyword branch returns `trend[].clicks` as a string                                    | Type inconsistency within one response                 |
+| 5   | The 409-on-duplicate catch is dead code on four endpoints                                             | A duplicate name returns an uncaught 500               |
+| 6   | `page-groups/[groupId].get` returns `200 { group: null }`; `groups/[groupId].get` throws 404          | Sibling endpoints, two contracts                       |
+| 7   | Group and page-group writes are non-transactional loose sequences                                     | A mid-sequence failure leaves a group with no rules    |
 
 **Finding 3 remains the one worth fixing first** — it shows a user two
 contradictory numbers on the same screen.
@@ -402,7 +445,7 @@ than a generic checklist. That framing is why they found what they did: the
 security review knew about the branded `asSystem` bypass and the internal-id
 trust boundary; the data review knew about the `53200` incidents and the three
 cursor defects; the test review knew the four inert guards and was required to
-*prove* any tautological assertion by quoting the line that makes it always
+_prove_ any tautological assertion by quoting the line that makes it always
 true.
 
 The single most valuable finding was not a bug: **lint ran nowhere in CI**, so
