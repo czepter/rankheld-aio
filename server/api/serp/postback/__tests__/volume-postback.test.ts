@@ -87,7 +87,14 @@ describe("POST /api/serp/postback/[secret] volume", () => {
       rawBody: Buffer.from(JSON.stringify(buildVolumePayload())),
     } as never);
 
-    expect(result).toEqual({ ok: true, kind: "volume", rows: 1, upserted: 1 });
+    // RE-RECORDED (spec 3.3): the response gained `skipped`.
+    expect(result).toEqual({
+      ok: true,
+      kind: "volume",
+      rows: 1,
+      upserted: 1,
+      skipped: 0,
+    });
 
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(insertValuesMock).toHaveBeenCalledWith(
@@ -115,7 +122,7 @@ describe("POST /api/serp/postback/[secret] volume", () => {
       eventType: "completed",
       taskName: "search-volume-fetch",
       status: "success",
-      summary: { rows: 1, upserted: 1 },
+      summary: { rows: 1, upserted: 1, skipped: 0 },
     });
   });
 
@@ -153,14 +160,25 @@ describe("POST /api/serp/postback/[secret] volume", () => {
     expect(insertMock).not.toHaveBeenCalled();
 
     expect(recordWorkerTaskEventMock).toHaveBeenCalledTimes(1);
+    // RE-RECORDED (spec 3.3), and this is the finding itself: a payload whose
+    // every row was unusable used to record `status: "success"`. Nothing was
+    // written, nothing was wrong as far as any dashboard could tell, and the
+    // rows were dropped with a console.warn. It is a failure now, and the
+    // count of dropped rows is on the event.
     expect(recordWorkerTaskEventMock).toHaveBeenCalledWith({
       source: "api",
       eventType: "completed",
       taskName: "search-volume-fetch",
-      status: "success",
-      summary: { rows: 1, upserted: 0 },
+      status: "failure",
+      summary: { rows: 1, upserted: 0, skipped: 1 },
     });
 
-    expect(result).toEqual({ ok: true, kind: "volume", rows: 1, upserted: 0 });
+    expect(result).toEqual({
+      ok: true,
+      kind: "volume",
+      rows: 1,
+      upserted: 0,
+      skipped: 1,
+    });
   });
 });
