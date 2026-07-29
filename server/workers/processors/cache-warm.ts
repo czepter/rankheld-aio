@@ -5,7 +5,7 @@ import {
 } from "#server/services/cache/warm-payload";
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { asSystem } from "#server/services/context";
-import { publishProjectEvent } from "#server/utils/events";
+import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
 import { Redis } from "ioredis";
 

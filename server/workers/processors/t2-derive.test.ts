@@ -209,7 +209,7 @@ vi.mock("#server/db", () => ({
 
 vi.mock("#server/db/schema.postgres", () => mocks.schema);
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 

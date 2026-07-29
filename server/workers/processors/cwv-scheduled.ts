@@ -6,7 +6,7 @@ import {
   touchProjectUpdatedAt,
 } from "#server/services/cwv/scheduled";
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
-import { publishProjectEvent } from "#server/utils/events";
+import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {

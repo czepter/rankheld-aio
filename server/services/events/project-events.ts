@@ -1,7 +1,8 @@
 import { Redis } from "ioredis";
+
+import * as syncEventRepo from "#server/repositories/sync-event.repo";
+
 import type { ProjectEvent } from "#shared/types/events";
-import { db } from "#server/db";
-import { syncEvents } from "#server/db/schema.postgres";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
@@ -70,21 +71,17 @@ export async function recordProjectSyncEvent(
   options: Omit<PublishProjectEventOptions, "persist"> = {},
 ) {
   const log = mapProjectEventToLog(event);
-  const rows = await db
-    .insert(syncEvents)
-    .values({
-      projectId,
-      projectGscPropertyId: options.projectGscPropertyId,
-      syncJobId: options.syncJobId,
-      type: event.type,
-      title: log.title,
-      detail: log.detail,
-      metadata: event.metadata,
-      createdAt: new Date(event.timestamp),
-    })
-    .returning();
 
-  return rows[0];
+  return syncEventRepo.insertEvent({
+    projectId,
+    projectGscPropertyId: options.projectGscPropertyId,
+    syncJobId: options.syncJobId,
+    type: event.type,
+    title: log.title,
+    detail: log.detail,
+    metadata: event.metadata,
+    createdAt: new Date(event.timestamp),
+  });
 }
 
 /**

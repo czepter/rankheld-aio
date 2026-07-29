@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { workerTaskEvents } from "#server/db/schema.postgres";
@@ -20,6 +20,72 @@ export async function insertEvent(
   values: WorkerTaskEventInsert,
 ): Promise<void> {
   await db.insert(workerTaskEvents).values(values).execute();
+}
+
+/**
+ * The most recent `limit` events, projected to the columns the schedule
+ * "last run" derivation reads. Split out of
+ * server/utils/worker-task-schedules.ts (spec 5.1) — that module's only
+ * database call, in 654 lines that are otherwise cron definitions and
+ * scheduling arithmetic.
+ *
+ * The 500-row cap is the bound, not a page: the caller
+ * (`listWorkerTaskSchedulesWithLastRuns`) scans this newest-first for the
+ * latest event per schedule and never paginates. It is deliberately a
+ * `limit` rather than a date window, because a schedule that has not run in
+ * months must still show its last run rather than "never".
+ */
+export async function listRecentForScheduleLastRuns(limit = 500) {
+  return db
+    .select({
+      createdAt: workerTaskEvents.createdAt,
+      taskName: workerTaskEvents.taskName,
+      queueName: workerTaskEvents.queueName,
+      eventType: workerTaskEvents.eventType,
+      status: workerTaskEvents.status,
+      cronExpression: workerTaskEvents.cronExpression,
+      triggeredBy: workerTaskEvents.triggeredBy,
+      jobId: workerTaskEvents.jobId,
+      projectId: workerTaskEvents.projectId,
+      projectGscPropertyId: workerTaskEvents.projectGscPropertyId,
+      pageId: workerTaskEvents.pageId,
+      durationMs: workerTaskEvents.durationMs,
+      summary: workerTaskEvents.summary,
+      errorMessage: workerTaskEvents.errorMessage,
+    })
+    .from(workerTaskEvents)
+    .orderBy(desc(workerTaskEvents.createdAt), desc(workerTaskEvents.id))
+    .limit(limit);
+}
+
+/**
+ * `summary` payloads for every `serp-fetch` event since `since`, for the
+ * DataForSEO admin cost views. Split out of server/utils/dataforseo-admin.ts
+ * (spec 5.1).
+ *
+ * `since` is mandatory. The `listDataForSeoKeywords` version of this read had
+ * NO date predicate at all — a full scan of a table that grows with every job
+ * the worker layer runs, on a page an admin can refresh at will. That is the
+ * same shape as the unbounded hypertable reads the hardening spec is about;
+ * it was simply not on its list because this module was outside the layering
+ * rule's scope.
+ */
+export async function listSerpFetchSummariesSince(
+  since: Date,
+): Promise<Array<{ createdAt: Date; summary: unknown }>> {
+  return db
+    .select({
+      createdAt: workerTaskEvents.createdAt,
+      summary: workerTaskEvents.summary,
+    })
+    .from(workerTaskEvents)
+    .where(
+      and(
+        eq(workerTaskEvents.taskName, "serp-fetch"),
+        gte(workerTaskEvents.createdAt, since),
+      ),
+    )
+    .orderBy(desc(workerTaskEvents.createdAt), desc(workerTaskEvents.id));
 }
 
 export type WorkerTaskEventFilters = {

@@ -2,7 +2,7 @@ import * as userRepo from "#server/repositories/user.repo";
 import {
   getDataForSeoSpendSummary,
   type DataForSeoSpendSummary,
-} from "#server/utils/dataforseo-admin";
+} from "#server/services/admin/dataforseo";
 
 /**
  * Split out of server/utils/admin-stats.ts (spec 5.1), which held raw Drizzle

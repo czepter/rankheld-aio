@@ -20,7 +20,7 @@ vi.mock("#server/db", () => ({ db: mocks.db }));
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
   createSerpMeasurementCompleteEvent: mocks.createSerpMeasurementCompleteEvent,
 }));

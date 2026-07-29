@@ -51,11 +51,11 @@ import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
  *    This covers BOTH `redis` instances that get constructed in this
  *    module graph: the processor's own lock client
  *    (`gsc-incremental-lock:<propertyId>`) and
- *    `#server/utils/events`'s publish client — both call `new Redis()`
+ *    `#server/services/events/project-events`'s publish client — both call `new Redis()`
  *    from "ioredis", and the mock constructor returns the same
  *    function references every time, so `redisMocks.set`/`.del` proves
  *    lock behaviour and `redisMocks.publish` proves the pub/sub side of
- *    `publishProjectEvent`. `#server/utils/events` itself is NOT
+ *    `publishProjectEvent`. `#server/services/events/project-events` itself is NOT
  *    mocked — `recordProjectSyncEvent`'s write to `sync_events` runs
  *    for real against the test database, which is what lets this test
  *    assert on persisted rows rather than a mock's call args.
@@ -93,8 +93,12 @@ const redisMocks = vi.hoisted(() => ({
 }));
 
 const gscQueryMock = vi.hoisted(() => vi.fn());
-const notifyGscAuthExpiredMock = vi.hoisted(() => vi.fn(async () => ({ status: "sent" })));
-const unassignedKeywordDeriveAddMock = vi.hoisted(() => vi.fn(async () => ({ id: "job-1" })));
+const notifyGscAuthExpiredMock = vi.hoisted(() =>
+  vi.fn(async () => ({ status: "sent" })),
+);
+const unassignedKeywordDeriveAddMock = vi.hoisted(() =>
+  vi.fn(async () => ({ id: "job-1" })),
+);
 
 vi.mock("ioredis", () => ({
   Redis: vi.fn(() => redisMocks),
@@ -148,9 +152,19 @@ function rowsForLevel(level: string) {
   const date = "2026-07-12";
   switch (level) {
     case "daily":
-      return [{ keys: [date], clicks: 10, impressions: 100, ctr: 0.1, position: 5.5 }];
+      return [
+        { keys: [date], clicks: 10, impressions: 100, ctr: 0.1, position: 5.5 },
+      ];
     case "daily_query":
-      return [{ keys: [date, "rankheld"], clicks: 3, impressions: 40, ctr: 0.075, position: 8.2 }];
+      return [
+        {
+          keys: [date, "rankheld"],
+          clicks: 3,
+          impressions: 40,
+          ctr: 0.075,
+          position: 8.2,
+        },
+      ];
     case "daily_page":
       return [
         {
@@ -172,7 +186,15 @@ function rowsForLevel(level: string) {
         },
       ];
     case "daily_country":
-      return [{ keys: [date, "deu"], clicks: 5, impressions: 60, ctr: 0.083, position: 7.3 }];
+      return [
+        {
+          keys: [date, "deu"],
+          clicks: 5,
+          impressions: 60,
+          ctr: 0.083,
+          position: 7.3,
+        },
+      ];
     case "daily_query_country":
       return [
         {
@@ -291,7 +313,10 @@ describeIntegration("processGscIncremental", () => {
       ]),
     );
 
-    const daily = await db.select().from(gscDaily).where(eq(gscDaily.projectGscPropertyId, propertyId));
+    const daily = await db
+      .select()
+      .from(gscDaily)
+      .where(eq(gscDaily.projectGscPropertyId, propertyId));
     expect(daily).toEqual([
       expect.objectContaining({
         date: "2026-07-12",
@@ -307,7 +332,11 @@ describeIntegration("processGscIncremental", () => {
       .from(gscDailyQuery)
       .where(eq(gscDailyQuery.projectGscPropertyId, propertyId));
     expect(dailyQuery).toEqual([
-      expect.objectContaining({ date: "2026-07-12", query: "rankheld", clicks: 3 }),
+      expect.objectContaining({
+        date: "2026-07-12",
+        query: "rankheld",
+        clicks: 3,
+      }),
     ]);
 
     const dailyPage = await db
@@ -334,7 +363,11 @@ describeIntegration("processGscIncremental", () => {
       .from(gscDailyCountry)
       .where(eq(gscDailyCountry.projectGscPropertyId, propertyId));
     expect(dailyCountry).toEqual([
-      expect.objectContaining({ date: "2026-07-12", country: "deu", clicks: 5 }),
+      expect.objectContaining({
+        date: "2026-07-12",
+        country: "deu",
+        clicks: 5,
+      }),
     ]);
 
     const dailyQueryCountry = await db
@@ -400,8 +433,13 @@ describeIntegration("processGscIncremental", () => {
     expect(propertyRow[0]!.lastSyncAt).not.toBeNull();
 
     // Completion event persisted to sync_events.
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
-    const completeEvent = events.find((e) => e.type === "gsc-incremental-complete");
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
+    const completeEvent = events.find(
+      (e) => e.type === "gsc-incremental-complete",
+    );
     expect(completeEvent).toBeDefined();
     expect(completeEvent!.metadata).toEqual(
       expect.objectContaining({ rows_written: 7, property_id: propertyId }),
@@ -434,30 +472,82 @@ describeIntegration("processGscIncremental", () => {
       "EX",
       900,
     );
-    expect(redisMocks.del).toHaveBeenCalledWith(`gsc-incremental-lock:${propertyId}`);
+    expect(redisMocks.del).toHaveBeenCalledWith(
+      `gsc-incremental-lock:${propertyId}`,
+    );
   });
 
   it("upserts gsc_daily on re-run instead of inserting a duplicate row (dedup path)", async () => {
-    gscQueryMock.mockImplementation(async (_url: string, level: string, _s: string, _e: string, startRow: number) => {
-      if (startRow > 0) return [];
-      if (level !== "daily") return [];
-      return [{ keys: ["2026-07-12"], clicks: 10, impressions: 100, ctr: 0.1, position: 5.5 }];
-    });
+    gscQueryMock.mockImplementation(
+      async (
+        _url: string,
+        level: string,
+        _s: string,
+        _e: string,
+        startRow: number,
+      ) => {
+        if (startRow > 0) return [];
+        if (level !== "daily") return [];
+        return [
+          {
+            keys: ["2026-07-12"],
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 5.5,
+          },
+        ];
+      },
+    );
 
-    await processGscIncremental(makeJob({ projectGscPropertyId: propertyId, projectId }, "job-1") as never);
+    await processGscIncremental(
+      makeJob(
+        { projectGscPropertyId: propertyId, projectId },
+        "job-1",
+      ) as never,
+    );
 
     // Second run reports different metrics for the SAME date.
-    gscQueryMock.mockImplementation(async (_url: string, level: string, _s: string, _e: string, startRow: number) => {
-      if (startRow > 0) return [];
-      if (level !== "daily") return [];
-      return [{ keys: ["2026-07-12"], clicks: 25, impressions: 250, ctr: 0.1, position: 3.1 }];
-    });
-    await processGscIncremental(makeJob({ projectGscPropertyId: propertyId, projectId }, "job-2") as never);
+    gscQueryMock.mockImplementation(
+      async (
+        _url: string,
+        level: string,
+        _s: string,
+        _e: string,
+        startRow: number,
+      ) => {
+        if (startRow > 0) return [];
+        if (level !== "daily") return [];
+        return [
+          {
+            keys: ["2026-07-12"],
+            clicks: 25,
+            impressions: 250,
+            ctr: 0.1,
+            position: 3.1,
+          },
+        ];
+      },
+    );
+    await processGscIncremental(
+      makeJob(
+        { projectGscPropertyId: propertyId, projectId },
+        "job-2",
+      ) as never,
+    );
 
-    const rows = await db.select().from(gscDaily).where(eq(gscDaily.projectGscPropertyId, propertyId));
+    const rows = await db
+      .select()
+      .from(gscDaily)
+      .where(eq(gscDaily.projectGscPropertyId, propertyId));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toEqual(
-      expect.objectContaining({ date: "2026-07-12", clicks: 25, impressions: 250, position: 3.1 }),
+      expect.objectContaining({
+        date: "2026-07-12",
+        clicks: 25,
+        impressions: 250,
+        position: 3.1,
+      }),
     );
   });
 
@@ -483,11 +573,11 @@ describeIntegration("processGscIncremental", () => {
       .where(eq(syncJobs.projectGscPropertyId, propertyId));
     // Status update never ran — the seeded row is still "queued".
     expect(jobRows[0]!.status).toBe("queued");
-
   });
 
   it("on a RATE_LIMIT GscClientError: persists a failed job + error event, then rethrows a wrapped Error so BullMQ retries with backoff", async () => {
-    const { GscClientError: RealGscClientError } = await import("../../lib/gsc-client");
+    const { GscClientError: RealGscClientError } =
+      await import("../../lib/gsc-client");
     gscQueryMock.mockRejectedValueOnce(
       new RealGscClientError("quota exhausted", "RATE_LIMIT"),
     );
@@ -502,23 +592,38 @@ describeIntegration("processGscIncremental", () => {
       .from(syncJobs)
       .where(eq(syncJobs.projectGscPropertyId, propertyId));
     expect(jobRows[0]).toEqual(
-      expect.objectContaining({ status: "failed", errorMessage: "quota exhausted" }),
+      expect.objectContaining({
+        status: "failed",
+        errorMessage: "quota exhausted",
+      }),
     );
 
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     const errorEvent = events.find((e) => e.type === "error");
-    expect(errorEvent!.detail).toContain("GSC rate limit exceeded: quota exhausted. Sync paused.");
+    expect(errorEvent!.detail).toContain(
+      "GSC rate limit exceeded: quota exhausted. Sync paused.",
+    );
 
-    expect(redisMocks.del).toHaveBeenCalledWith(`gsc-incremental-lock:${propertyId}`);
+    expect(redisMocks.del).toHaveBeenCalledWith(
+      `gsc-incremental-lock:${propertyId}`,
+    );
   });
 
   it("on an AUTH_ERROR GscClientError (reauthorization required): notifies once, persists a failed job + error event, and throws UnrecoverableError so BullMQ dead-letters instead of retrying", async () => {
     gscQueryMock.mockRejectedValueOnce(
-      new GscClientError("Google authorization expired or was revoked. Reconnect Google Search Console.", "AUTH_ERROR"),
+      new GscClientError(
+        "Google authorization expired or was revoked. Reconnect Google Search Console.",
+        "AUTH_ERROR",
+      ),
     );
     const job = makeJob({ projectGscPropertyId: propertyId, projectId });
 
-    await expect(processGscIncremental(job as never)).rejects.toBeInstanceOf(UnrecoverableError);
+    await expect(processGscIncremental(job as never)).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
 
     expect(notifyGscAuthExpiredMock).toHaveBeenCalledWith({
       projectId,
@@ -537,7 +642,9 @@ describeIntegration("processGscIncremental", () => {
   });
 
   it("on a non-auth, non-rate-limit GscClientError: rethrows the ORIGINAL error unwrapped (BullMQ retries) and persists the classified message", async () => {
-    gscQueryMock.mockRejectedValueOnce(new GscClientError("Property not found", "PROPERTY_NOT_FOUND"));
+    gscQueryMock.mockRejectedValueOnce(
+      new GscClientError("Property not found", "PROPERTY_NOT_FOUND"),
+    );
     const job = makeJob({ projectGscPropertyId: propertyId, projectId });
 
     await expect(processGscIncremental(job as never)).rejects.toMatchObject({
@@ -545,9 +652,14 @@ describeIntegration("processGscIncremental", () => {
       message: "Property not found",
     });
 
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     const errorEvent = events.find((e) => e.type === "error");
-    expect(errorEvent!.detail).toBe("GSC error (PROPERTY_NOT_FOUND): Property not found");
+    expect(errorEvent!.detail).toBe(
+      "GSC error (PROPERTY_NOT_FOUND): Property not found",
+    );
   });
 
   it("when the property row does not exist: rethrows the plain Error (retries) and never calls the GSC client", async () => {
@@ -574,7 +686,10 @@ describeIntegration("processGscIncremental", () => {
       propertyUrl: "sc-domain:no-connection.example.com",
       // no userId -> factory creates the property without a gsc_connections row
     });
-    const job = makeJob({ projectGscPropertyId: disconnectedProperty.id, projectId: otherProject.id });
+    const job = makeJob({
+      projectGscPropertyId: disconnectedProperty.id,
+      projectId: otherProject.id,
+    });
 
     await expect(processGscIncremental(job as never)).rejects.toThrow(
       `No GSC connection for property ${disconnectedProperty.id}`,

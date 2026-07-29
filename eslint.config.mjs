@@ -30,9 +30,14 @@ export default withNuxt(
     // every name it can be reached by. That is what the `patterns` entry is
     // for, and why this rule reported 31 violations when 83 existed until the
     // aliases were covered.
+    // server/utils/** joined this block on 2026-07-29, when the last of the
+    // fifteen modules that held raw Drizzle there was migrated. It had its own
+    // block at `warn` while that backlog burned down: 15 -> 8 -> 4 -> 3 -> 0.
+    // At zero the separate block was pure ceremony, and a rule that only warns
+    // is enforced by whoever happens to read the log.
     files: [
       "server/api/**/*.ts",
-      "server/utils/mcp/**/*.ts",
+      "server/utils/**/*.ts",
       "server/workers/**/*.ts",
     ],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
@@ -92,84 +97,6 @@ export default withNuxt(
               ],
               message:
                 "Adapters must not query the database directly. Call a service in #server/services instead.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    // server/utils/** (excluding the mcp subtree, which the adapter block
-    // above already covers at `error`).
-    //
-    // This is the blind spot the sub-project 5 flip did not close. The adapter
-    // rule fires on server/api, server/utils/mcp and server/workers, so a
-    // module sitting at server/utils/*.ts could hold raw Drizzle and be
-    // imported straight from an adapter without the rule ever seeing it —
-    // `import { getProjectSyncStatus } from "#server/utils/project-gsc-sync"`
-    // reads exactly like a service import at the call site.
-    //
-    // Fifteen modules were in that state when this block was written. Three
-    // remain (5 warnings between them), and that count is the point of
-    // keeping this at `warn`: it is a visible, countable backlog, not an
-    // exemption.
-    //
-    //   15 (32cae72) -> 8 (5c62750) -> 3 (spec 5.1, in progress)
-    //
-    // Still here: dataforseo-admin.ts, events.ts, worker-task-schedules.ts.
-    // events.ts is infrastructure with many callers and is deliberately last.
-    //
-    // Migrated since: project-gsc-sync.ts, serp-import.ts, page-groups.ts,
-    // admin-stats.ts, user-properties.ts, worker-task-audit.ts,
-    // dataforseo-locations-sync.ts, and auth.ts (whose irreducible Drizzle
-    // handle now comes from server/repositories/auth-adapter.repo.ts, where a
-    // database handle belongs, rather than being exempted).
-    //
-    // When the count reaches zero, merge this block into the adapter block
-    // above at `error` and delete it.
-    files: ["server/utils/**/*.ts"],
-    ignores: [
-      "server/utils/mcp/**",
-      "**/__tests__/**",
-      "**/*.test.ts",
-      "**/*.itest.ts",
-    ],
-    rules: {
-      "no-restricted-imports": [
-        "warn",
-        {
-          paths: [
-            {
-              name: "#server/db",
-              message:
-                "server/utils is not a data-access layer. Move the query into a repository under #server/repositories and the logic into a service under #server/services.",
-            },
-            {
-              name: "#server/db/schema.postgres",
-              message:
-                "server/utils must not import table objects. Move the query into a repository under #server/repositories.",
-            },
-            {
-              name: "~~/server/db",
-              message:
-                "server/utils is not a data-access layer. Move the query into a repository under #server/repositories.",
-            },
-            {
-              name: "~~/server/db/schema.postgres",
-              message:
-                "server/utils must not import table objects. Move the query into a repository under #server/repositories.",
-            },
-          ],
-          patterns: [
-            {
-              group: [
-                "../db",
-                "../../db",
-                "../db/schema.postgres",
-                "../../db/schema.postgres",
-              ],
-              message:
-                "server/utils is not a data-access layer. Move the query into a repository under #server/repositories.",
             },
           ],
         },

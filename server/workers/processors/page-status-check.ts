@@ -10,7 +10,7 @@ import {
   publishProjectEvent,
   createPageStatusCheckProgressEvent,
   createPageStatusCheckCompleteEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import {
   createBrowserlessContentPayload,
   createBrowserlessPerformancePayload,

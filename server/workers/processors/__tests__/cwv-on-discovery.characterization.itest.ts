@@ -44,10 +44,10 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  *
  * 3. "ioredis" — module-wide shared mock (`redisMocks`), same rationale as
  *    every other characterization suite in this directory:
- *    `#server/utils/events` (`publishProjectEvent`, real, NOT mocked)
+ *    `#server/services/events/project-events` (`publishProjectEvent`, real, NOT mocked)
  *    constructs its own `new Redis()` at module load, and the mock
  *    constructor always returns this same object, so `redisMocks.publish`
- *    proves the pub/sub side. `#server/utils/events` itself is deliberately
+ *    proves the pub/sub side. `#server/services/events/project-events` itself is deliberately
  *    NOT mocked — its write to `sync_events` runs for real against the test
  *    database, which is what lets these tests assert on persisted rows
  *    instead of a mock's call args.

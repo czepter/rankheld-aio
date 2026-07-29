@@ -58,11 +58,11 @@ import {
  *    the SSRF-rejection branch on the sitemap boundary without touching DNS.
  *
  * 3. "ioredis" — module-wide shared mock (`redisMocks`), identical rationale
- *    to the sibling processor suites: `#server/utils/events`
+ *    to the sibling processor suites: `#server/services/events/project-events`
  *    (`publishProjectEvent`, real, NOT mocked) constructs its own
  *    `new Redis()` at module load; the mock constructor always returns this
  *    same object, so `redisMocks.publish` proves the pub/sub side.
- *    `#server/utils/events` is deliberately NOT mocked — its write to
+ *    `#server/services/events/project-events` is deliberately NOT mocked — its write to
  *    `sync_events` runs for real against the test database, which is what
  *    lets these tests assert on persisted rows instead of a mock's call
  *    args.

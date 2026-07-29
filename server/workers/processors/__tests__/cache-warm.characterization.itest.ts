@@ -34,13 +34,13 @@ import { makeProject, makeUser } from "#server/test/factories";
  *    processor touches directly (`const redis = new Redis(...)`, constructed
  *    at module load, NOT lazily — the mock must be in place before the
  *    module is imported, which `vi.mock` hoisting guarantees). The mock
- *    constructor always returns the same object, so `#server/utils/events`
+ *    constructor always returns the same object, so `#server/services/events/project-events`
  *    (`publishProjectEvent`, imported by cache-warm.ts and NOT mocked)
  *    resolves its own `new Redis()` against this identical object too —
  *    `redisMocks.publish` proves the pub/sub side of every progress event.
  *
  * Nothing else is mocked: `db`, `#server/db/schema.postgres`, and
- * `#server/utils/events` (whose `recordProjectSyncEvent` writes real
+ * `#server/services/events/project-events` (whose `recordProjectSyncEvent` writes real
  * `sync_events` rows) all run for real against the seeded test database,
  * which is what lets these tests assert on persisted rows and exact Redis
  * client-call args instead of a mock's internal state.

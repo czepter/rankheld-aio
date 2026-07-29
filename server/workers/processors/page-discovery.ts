@@ -18,7 +18,7 @@ import { getDomain } from "tldts";
 import {
   publishProjectEvent,
   createPageDiscoveryEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 
 /**
  * Extract registrable domain from URL using Public Suffix List
