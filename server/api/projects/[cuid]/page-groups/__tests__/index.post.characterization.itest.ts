@@ -216,12 +216,11 @@ describeIntegration(
       });
     });
 
-    // Carried product finding (not fixed here): same dead-catch defect as
-    // groups/index.post — isUniqueViolation's `error.code`/`error.message`
-    // checks both miss the wrapped DrizzleQueryError (real 23505 is on
-    // `error.cause.code`), so a duplicate name throws the raw insert error
-    // uncaught instead of a 409.
-    it("on a duplicate group name, throws the raw (unhandled) insert error instead of a 409", async () => {
+    // Re-recorded with groups/index.post: the old isUniqueViolation's
+    // `error.code`/`error.message` checks both missed the wrapped
+    // DrizzleQueryError (the real 23505 is on `error.cause.code`). The shared
+    // one walks the cause chain, so a duplicate name answers 409.
+    it("answers 409 on a duplicate group name, and persists nothing for the second attempt", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "pgpost-dupe-owner" });
         const project = await makeProject({
@@ -253,10 +252,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const rows = await db
           .select()

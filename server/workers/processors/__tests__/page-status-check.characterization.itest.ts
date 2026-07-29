@@ -674,15 +674,17 @@ describeIntegration("processPageStatusCheck", () => {
         .select()
         .from(pageStateEvents)
         .where(eq(pageStateEvents.pageId, pageMax.id));
-      // fetchUrlWithRedirectTracking's internal result DOES set
-      // errorMessage: "Too many redirects" here, but the insert's
-      // `errorMessage: statusCode === null ? errorMessage : null` (same rule
-      // pinned on the "static 200 OK" happy-path test above) forces it back
-      // to null whenever a statusCode was captured at all — and the pinned
-      // `checkedUrlStatusCode ??=` bug means the FIRST response's 302 always
-      // counts as "a statusCode was captured", even on the max-redirects path.
+      // Re-recorded: the insert used to apply
+      // `errorMessage: statusCode === null ? errorMessage : null`, which threw
+      // away "Too many redirects" whenever any statusCode had been captured —
+      // and on this path the FIRST response's 302 always counts as captured,
+      // so the reason a page stopped resolving was never written down. The
+      // status code and the error are both recorded now.
       expect(maxRows[0]).toEqual(
-        expect.objectContaining({ statusCode: 302, errorMessage: null }),
+        expect.objectContaining({
+          statusCode: 302,
+          errorMessage: "Too many redirects",
+        }),
       );
     });
   });

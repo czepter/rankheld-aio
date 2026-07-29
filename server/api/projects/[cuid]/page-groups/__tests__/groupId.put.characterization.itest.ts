@@ -229,11 +229,11 @@ describeIntegration(
       });
     });
 
-    // Same dead-catch finding as page-groups/index.post: isUniqueViolation
-    // misses both the wrapped error's `.code` (undefined) and its `.message`
-    // ("Failed query: update ..." — no "unique" text), so renaming into a
-    // taken name throws the raw update error uncaught instead of a 409.
-    it("on a duplicate name, throws the raw (unhandled) update error instead of a 409, leaving the rename unapplied", async () => {
+    // Re-recorded with page-groups/index.post: the old isUniqueViolation
+    // missed both the wrapped error's `.code` (undefined) and its `.message`
+    // ("Failed query: update ..." — no "unique" text). Renaming into a taken
+    // name now answers 409, and still leaves the rename unapplied.
+    it("answers 409 on a duplicate name, leaving the rename unapplied", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "pgput-dupe-owner" });
         const project = await makeProject({
@@ -276,10 +276,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const persisted = await loadPersistedGroup(
           project.id,

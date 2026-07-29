@@ -189,16 +189,16 @@ describeIntegration(
       });
     });
 
-    // Carried product finding (not fixed here): `isUniqueViolation` checks
-    // `error.code === "23505"` OR a `/unique/i` match against `error.message`,
-    // meant to catch a duplicate group name and turn it into a 409. Under
-    // this drizzle-orm version the insert failure is wrapped in a
-    // DrizzleQueryError whose own `.message` is "Failed query: insert into
-    // ..." (no "unique" text) and whose own `.code` is undefined — the real
-    // 23505 lives on `error.cause.code`. Both branches of isUniqueViolation
-    // miss, so a duplicate name throws the raw insert error uncaught instead
-    // of a 409. Same defect family as tracked-keyword-groups and competitors.
-    it("on a duplicate group name, throws the raw (unhandled) insert error instead of a 409", async () => {
+    // Re-recorded: this used to assert the dead-catch behaviour (a raw,
+    // uncaught insert error). The old `isUniqueViolation` tested
+    // `error.code === "23505"` and a `/unique/i` match on `error.message`,
+    // and drizzle satisfies neither — it throws a DrizzleQueryError whose own
+    // `.code` is undefined and whose own `.message` is "Failed query: insert
+    // into ...", carrying the real 23505 on `.cause`. The single
+    // `isUniqueViolation` in #server/services/errors now walks the cause
+    // chain, so the 409 this endpoint always meant to return actually
+    // returns.
+    it("answers 409 on a duplicate group name, and persists nothing for the second attempt", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "gpost-dupe-owner" });
         const project = await makeProject({
@@ -224,10 +224,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const rows = await db
           .select()

@@ -118,4 +118,3 @@ exports[`GET /api/projects/:cuid/page-groups/:groupId characterization > matches
   ],
 }
 `;
-

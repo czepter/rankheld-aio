@@ -517,12 +517,19 @@ describeIntegration("processCwvScheduled", () => {
       );
       expect(brokenEntry.cwvRunId).toBeUndefined();
 
+      // Re-recorded: the failed page used to exist only in the in-memory
+      // result array, so a project whose every page failed wrote no cwv_runs
+      // row at all and looked identical to one nobody had measured. It now
+      // gets a row with null metrics, filtered out of the CWV report.
       const runs = await db
         .select()
         .from(cwvRuns)
         .where(eq(cwvRuns.projectId, projectId));
-      expect(runs).toHaveLength(1); // only the "ok" page has a row
-      expect(runs[0]!.pageId).toBe(ok.id);
+      expect(runs).toHaveLength(2);
+      const okRun = runs.find((r) => r.pageId === ok.id)!;
+      const brokenRun = runs.find((r) => r.pageId === broken.id)!;
+      expect(okRun).toBeDefined();
+      expect(brokenRun.errorMessage).toBe("blocked");
 
       const syncRows = await db
         .select()
