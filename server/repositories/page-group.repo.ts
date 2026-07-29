@@ -44,38 +44,81 @@ export async function listRulesByGroupId(groupId: number): Promise<PageGroupRule
   return db.select().from(pageGroupRules).where(eq(pageGroupRules.groupId, groupId));
 }
 
-/** Inserts one group. Throws the raw `DrizzleQueryError` on a duplicate `(projectId, name)` — see the frozen 409-dead-code finding from Task 2. */
-export async function insertGroup(
-  values: NewPageGroupRow,
-): Promise<{ id: number; cuid: string }> {
-  const rows = await db
-    .insert(pageGroups)
-    .values(values)
-    .returning({ id: pageGroups.id, cuid: pageGroups.cuid });
-
-  return rows[0]!;
-}
-
-export async function updateGroupName(id: number, name: string, updatedAt: Date): Promise<void> {
-  await db.update(pageGroups).set({ name, updatedAt }).where(eq(pageGroups.id, id));
-}
-
 export async function deleteGroupByIdAndProject(id: number, projectId: number): Promise<void> {
   await db
     .delete(pageGroups)
     .where(and(eq(pageGroups.id, id), eq(pageGroups.projectId, projectId)));
 }
 
-export async function deleteRulesByGroupId(groupId: number): Promise<void> {
-  await db.delete(pageGroupRules).where(eq(pageGroupRules.groupId, groupId));
-}
+// ---- transactional group+rule writes ------------------------------------
 
-/** Inserts rules, ignoring duplicate `(groupId, field, mode, normalizedTerm)` rows. No-ops on an empty `rules` array without querying. */
-export async function insertRulesIgnoringDuplicates(
-  rules: NewPageGroupRuleRow[],
+/**
+ * FIXED (spec 6.3 finding 7) — same finding and same shape as
+ * server/repositories/keyword-group.repo.ts, whose docstring carries the full
+ * reasoning. Short version: the update path is UPDATE name, DELETE every rule,
+ * INSERT the new set, and a failure between the DELETE and the INSERT strips
+ * an existing, working group of its rules. Both pairs are one transaction now,
+ * and the granular statements are no longer exported.
+ */
+export type GroupWriteTransaction = Pick<typeof db, "insert" | "update" | "delete">;
+
+export type GroupWriteDatabase = {
+  transaction<T>(callback: (tx: GroupWriteTransaction) => Promise<T>): Promise<T>;
+};
+
+/** Rule payload without `groupId` — the caller cannot know it before the group row exists. */
+export type PageGroupRuleValues = Omit<NewPageGroupRuleRow, "groupId">;
+
+async function insertRules(
+  tx: GroupWriteTransaction,
+  groupId: number,
+  rules: ReadonlyArray<PageGroupRuleValues>,
 ): Promise<void> {
   if (rules.length === 0) return;
-  await db.insert(pageGroupRules).values(rules).onConflictDoNothing();
+  await tx
+    .insert(pageGroupRules)
+    .values(rules.map((rule) => ({ ...rule, groupId })))
+    .onConflictDoNothing()
+    .execute();
+}
+
+/** Inserts the group and its rules atomically. Throws the raw `DrizzleQueryError` on a duplicate `(projectId, name)`; `isUniqueViolation` (#server/services/errors) is what reads it. */
+export async function insertGroupWithRules(
+  values: NewPageGroupRow,
+  rules: ReadonlyArray<PageGroupRuleValues>,
+  database: GroupWriteDatabase = db as GroupWriteDatabase,
+): Promise<{ id: number; cuid: string }> {
+  return database.transaction(async (tx) => {
+    const rows = await tx
+      .insert(pageGroups)
+      .values(values)
+      .returning({ id: pageGroups.id, cuid: pageGroups.cuid })
+      .execute();
+    const group = rows[0]!;
+
+    await insertRules(tx, group.id, rules);
+
+    return group;
+  });
+}
+
+/** Renames the group and replaces its rule set wholesale, atomically. A duplicate-name clash rolls the rule replacement back with it. */
+export async function renameGroupAndReplaceRules(
+  id: number,
+  name: string,
+  updatedAt: Date,
+  rules: ReadonlyArray<PageGroupRuleValues>,
+  database: GroupWriteDatabase = db as GroupWriteDatabase,
+): Promise<void> {
+  await database.transaction(async (tx) => {
+    await tx
+      .update(pageGroups)
+      .set({ name, updatedAt })
+      .where(eq(pageGroups.id, id))
+      .execute();
+    await tx.delete(pageGroupRules).where(eq(pageGroupRules.groupId, id)).execute();
+    await insertRules(tx, id, rules);
+  });
 }
 
 // ---- GSC group-matching aggregations ------------------------------------

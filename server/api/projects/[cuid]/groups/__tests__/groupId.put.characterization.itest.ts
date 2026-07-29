@@ -4,10 +4,13 @@
 // service layer; this snapshot is the gate that move must reproduce
 // byte-for-byte.
 //
-// Transactional shape: NOT wrapped in db.transaction(). Loose sequence:
-// UPDATE name, DELETE all existing rules, INSERT the new rule set
-// .onConflictDoNothing(). A crash after the DELETE but before the INSERT
-// leaves the group with zero rules.
+// Transactional shape: RE-RECORDED (spec 6.3 finding 7). It was a loose
+// sequence -- UPDATE name, DELETE all existing rules, INSERT the new rule set
+// .onConflictDoNothing() -- where a crash after the DELETE stripped an
+// EXISTING, working group of every rule. That is data loss on a routine edit,
+// and freezing it was the wrong call. All three statements are one
+// db.transaction() now (keyword-group.repo.ts#renameGroupAndReplaceRules).
+// Nothing this file asserts changes: same rows, same body on the happy path.
 
 import { and, eq } from "drizzle-orm";
 import type { EventHandler } from "h3";
