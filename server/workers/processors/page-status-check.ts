@@ -4,6 +4,7 @@ import {
   resolveRenderingModeForPage,
   updatePageAfterStatusCheck,
 } from "#server/services/pages/status-check";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   publishProjectEvent,
@@ -619,7 +620,9 @@ export async function processPageStatusCheck(job: {
     const page = await loadPageForStatusCheck(pageId);
 
     if (!page) {
-      throw new Error(`Page ${pageId} not found`);
+      // Dead-letter: a deleted page never comes back, so the three retries
+      // this job used to burn were guaranteed to fail identically.
+      throw missingRow(`Page ${pageId} not found`);
     }
 
     effectiveProjectId = projectId ?? page.projectId;
@@ -775,7 +778,9 @@ export async function processPageStatusCheck(job: {
       );
     }
 
-    // Re-throw for retry logic
-    throw error;
+    // Rethrow, but let `toJobError` decide whether BullMQ should retry: a
+    // missing page or a permanently invalid URL can never succeed on a
+    // second attempt.
+    throw toJobError(error);
   }
 }

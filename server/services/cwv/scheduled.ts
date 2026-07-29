@@ -35,10 +35,31 @@ export async function sampleProjectPages(
   return pageRepo.sampleByProjectOrderedByLastSeen(projectId, SAMPLE_SIZE);
 }
 
-export type { CwvRunInsert, CwvRunRow } from "#server/repositories/cwv-run.repo";
+export type {
+  CwvRunInsert,
+  CwvRunRow,
+} from "#server/repositories/cwv-run.repo";
 
 export async function insertCwvRun(values: cwvRunRepo.CwvRunInsert) {
   return cwvRunRepo.insertRun(values);
+}
+
+/**
+ * Records that one sampled page's CWV run failed — see
+ * `insertFailedCwvRun` in server/services/cwv/on-discovery.ts for the full
+ * rationale. Same shape, same null metrics, same exclusion from the report.
+ */
+export async function insertFailedCwvRun(input: {
+  pageId: number;
+  projectId: number;
+  errorMessage: string;
+}) {
+  return cwvRunRepo.insertRun({
+    pageId: input.pageId,
+    projectId: input.projectId,
+    device: "mobile",
+    errorMessage: input.errorMessage.slice(0, 1000),
+  });
 }
 
 export async function touchProjectUpdatedAt(projectId: number): Promise<void> {

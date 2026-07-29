@@ -1,6 +1,7 @@
 import { runT2Derive } from "#server/services/performance/t2-derive";
 import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/utils/events";
+import { toJobError } from "../lib/job-failures";
 import { queues } from "../queues";
 
 interface T2DeriveJob {
@@ -107,6 +108,6 @@ export async function processT2Derive(job: T2DeriveJob) {
       error,
     );
 
-    throw error;
+    throw toJobError(error);
   }
 }

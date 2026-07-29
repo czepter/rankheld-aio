@@ -1,7 +1,17 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { UnrecoverableError } from "bullmq";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
+import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import { cwvRuns, syncEvents } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { makePage, makeProject, makeUser } from "#server/test/factories";
@@ -80,9 +90,8 @@ vi.mock("../../lib/url-validator", () => ({
 }));
 
 const { processCwvOnDiscovery } = await import("../cwv-on-discovery");
-const { UrlValidationError: MockUrlValidationError } = await import(
-  "../../lib/url-validator"
-);
+const { UrlValidationError: MockUrlValidationError } =
+  await import("../../lib/url-validator");
 
 function browserlessResponse(body: unknown, status = 200) {
   return {
@@ -139,8 +148,14 @@ describeIntegration("processCwvOnDiscovery", () => {
     process.env.BROWSERLESS_TOKEN = "test-token";
     delete process.env.BROWSERLESS_API_KEY;
 
-    const user = await makeUser({ id: testUserId, email: "cwv-on-discovery@example.com" });
-    const project = await makeProject({ userId: user.id, cuid: "test-cwv-on-discovery-project" });
+    const user = await makeUser({
+      id: testUserId,
+      email: "cwv-on-discovery@example.com",
+    });
+    const project = await makeProject({
+      userId: user.id,
+      cuid: "test-cwv-on-discovery-project",
+    });
     projectId = project.id;
   });
 
@@ -158,7 +173,10 @@ describeIntegration("processCwvOnDiscovery", () => {
   // -------------------------------------------------------------------
 
   it("happy path: writes one cwv_runs row, publishes+persists a cwv-run event, and returns status/metrics/scores", async () => {
-    const page = await makePage({ projectId, url: "https://example.com/discovered" });
+    const page = await makePage({
+      projectId,
+      url: "https://example.com/discovered",
+    });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -182,7 +200,10 @@ describeIntegration("processCwvOnDiscovery", () => {
       }),
     );
 
-    const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+    const rows = await db
+      .select()
+      .from(cwvRuns)
+      .where(eq(cwvRuns.pageId, page.id));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toEqual(
       expect.objectContaining({
@@ -203,14 +224,22 @@ describeIntegration("processCwvOnDiscovery", () => {
     // ttfb/si and pwaScore are extracted but never stored on cwv_runs at all
     // (no ttfb/si/pwa_score columns are written by the insert).
 
-    const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const syncRows = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     expect(syncRows).toHaveLength(1);
     expect(syncRows[0]).toEqual(
       expect.objectContaining({
         type: "cwv-run",
         metadata: expect.objectContaining({
           page_url: "https://example.com/discovered",
-          metrics: expect.objectContaining({ lcp: 1200, fid: 12, cls: 0.02, inp: 80 }),
+          metrics: expect.objectContaining({
+            lcp: 1200,
+            fid: 12,
+            cls: 0.02,
+            inp: 80,
+          }),
         }),
       }),
     );
@@ -226,18 +255,26 @@ describeIntegration("processCwvOnDiscovery", () => {
 
   describe("metric of exactly 0 vs a genuinely absent metric", () => {
     it("RE-RECORDED: a genuine LCP/CLS measurement of exactly 0 is stored as 0, distinguishable from a metric that was never in the response at all", async () => {
-      const pageZero = await makePage({ projectId, url: "https://example.com/zero-metrics" });
+      const pageZero = await makePage({
+        projectId,
+        url: "https://example.com/zero-metrics",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () =>
           browserlessResponse(
-            fullMetricsBody({ metrics: { lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 } }),
+            fullMetricsBody({
+              metrics: { lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 },
+            }),
           ),
         ),
       );
 
       const result = await processCwvOnDiscovery({
-        data: { pageId: pageZero.id, pageUrl: "https://example.com/zero-metrics" },
+        data: {
+          pageId: pageZero.id,
+          pageUrl: "https://example.com/zero-metrics",
+        },
       });
       // RE-RECORDED 2026-07-28: `?? null` replaced `|| null`, so a genuine
       // measurement of 0 survives instead of being discarded as falsy.
@@ -245,29 +282,52 @@ describeIntegration("processCwvOnDiscovery", () => {
         expect.objectContaining({ lcp: 0, fid: 0, cls: 0, inp: 0 }),
       );
 
-      const rowsZero = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageZero.id));
+      const rowsZero = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, pageZero.id));
       expect(rowsZero[0]).toEqual(
         expect.objectContaining({ lcp: 0, fid: 0, cls: 0, inp: 0, fcp: 0 }),
       );
 
-      const pageAbsent = await makePage({ projectId, url: "https://example.com/absent-metrics" });
+      const pageAbsent = await makePage({
+        projectId,
+        url: "https://example.com/absent-metrics",
+      });
       vi.stubGlobal(
         "fetch",
-        vi.fn(async () => browserlessResponse(fullMetricsBody({ metrics: {} }))),
+        vi.fn(async () =>
+          browserlessResponse(fullMetricsBody({ metrics: {} })),
+        ),
       );
       await processCwvOnDiscovery({
-        data: { pageId: pageAbsent.id, pageUrl: "https://example.com/absent-metrics" },
+        data: {
+          pageId: pageAbsent.id,
+          pageUrl: "https://example.com/absent-metrics",
+        },
       });
-      const rowsAbsent = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, pageAbsent.id));
+      const rowsAbsent = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, pageAbsent.id));
       // The point of the re-record: an ABSENT metric is still null, and is now
       // distinguishable from the genuine 0 stored above.
       expect(rowsAbsent[0]).toEqual(
-        expect.objectContaining({ lcp: null, fid: null, cls: null, inp: null, fcp: null }),
+        expect.objectContaining({
+          lcp: null,
+          fid: null,
+          cls: null,
+          inp: null,
+          fcp: null,
+        }),
       );
     });
 
     it("RE-RECORDED: a lighthouse performanceScore of exactly 0 is stored as 0, not collapsed to NULL", async () => {
-      const page = await makePage({ projectId, url: "https://example.com/zero-score" });
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/zero-score",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () =>
@@ -281,7 +341,10 @@ describeIntegration("processCwvOnDiscovery", () => {
         data: { pageId: page.id, pageUrl: "https://example.com/zero-score" },
       });
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
       expect(rows[0]!.performanceScore).toBe(0);
     });
   });
@@ -291,16 +354,26 @@ describeIntegration("processCwvOnDiscovery", () => {
   // -------------------------------------------------------------------
 
   it("idempotency: running the same page/job twice appends TWO cwv_runs rows, never upserting", async () => {
-    const page = await makePage({ projectId, url: "https://example.com/repeat" });
+    const page = await makePage({
+      projectId,
+      url: "https://example.com/repeat",
+    });
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => browserlessResponse(fullMetricsBody())),
     );
 
-    await processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/repeat" } });
-    await processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/repeat" } });
+    await processCwvOnDiscovery({
+      data: { pageId: page.id, pageUrl: "https://example.com/repeat" },
+    });
+    await processCwvOnDiscovery({
+      data: { pageId: page.id, pageUrl: "https://example.com/repeat" },
+    });
 
-    const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+    const rows = await db
+      .select()
+      .from(cwvRuns)
+      .where(eq(cwvRuns.pageId, page.id));
     expect(rows).toHaveLength(2);
   });
 
@@ -310,22 +383,35 @@ describeIntegration("processCwvOnDiscovery", () => {
 
   describe("clock", () => {
     it("cwv_runs.capturedAt is stamped by Postgres's real now(), NOT the faked JS clock; sync_events.createdAt DOES follow the faked clock", async () => {
-      const page = await makePage({ projectId, url: "https://example.com/clock" });
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/clock",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => browserlessResponse(fullMetricsBody())),
       );
 
       const realNowMs = performance.timeOrigin + performance.now();
-      await processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/clock" } });
+      await processCwvOnDiscovery({
+        data: { pageId: page.id, pageUrl: "https://example.com/clock" },
+      });
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
       const capturedAt = rows[0]!.capturedAt as unknown as Date;
       expect(capturedAt.getTime()).not.toBe(FIXED_NOW.getTime());
       expect(Math.abs(capturedAt.getTime() - realNowMs)).toBeLessThan(60_000);
 
-      const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
-      expect((syncRows[0]!.createdAt as unknown as Date).getTime()).toBe(FIXED_NOW.getTime());
+      const syncRows = await db
+        .select()
+        .from(syncEvents)
+        .where(eq(syncEvents.projectId, projectId));
+      expect((syncRows[0]!.createdAt as unknown as Date).getTime()).toBe(
+        FIXED_NOW.getTime(),
+      );
     });
   });
 
@@ -334,32 +420,69 @@ describeIntegration("processCwvOnDiscovery", () => {
   // -------------------------------------------------------------------
 
   describe("job state on failure", () => {
-    it("(pinned as-is) page not found: plain Error rethrown, no cwv_runs row, no sync_events row — every failure retries, no error classification exists", async () => {
+    // RE-RECORDED (spec 3.1). page-discovery enqueues one CWV job per
+    // discovered page, so a page deleted in between is routine -- and it can
+    // never be found by trying again. `missingRow`
+    // (server/workers/lib/job-failures.ts) dead-letters it now; the message is
+    // unchanged and `UnrecoverableError extends Error`.
+    //
+    // Still no rows, and that part is NOT incidental: this is the one failure
+    // path where the projectId was never resolved, so there is nothing to
+    // hang a failure row on. The failure-row work of spec 3.2 covers every
+    // path where the page (and therefore its project) did resolve.
+    it("page not found: throws UnrecoverableError, and writes nothing — the projectId a failure row needs was never resolved", async () => {
       const nonExistentPageId = 987_654_331;
       await expect(
-        processCwvOnDiscovery({ data: { pageId: nonExistentPageId, pageUrl: "https://example.com/gone" } }),
+        processCwvOnDiscovery({
+          data: {
+            pageId: nonExistentPageId,
+            pageUrl: "https://example.com/gone",
+          },
+        }),
       ).rejects.toThrow(`Page ${nonExistentPageId} not found`);
 
       try {
         await processCwvOnDiscovery({
-          data: { pageId: nonExistentPageId, pageUrl: "https://example.com/gone" },
+          data: {
+            pageId: nonExistentPageId,
+            pageUrl: "https://example.com/gone",
+          },
         });
         expect.unreachable();
       } catch (err) {
         expect(err).toBeInstanceOf(Error);
-        expect((err as Error).constructor.name).toBe("Error"); // no UnrecoverableError import in this processor
+        expect(err).toBeInstanceOf(UnrecoverableError);
       }
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, nonExistentPageId));
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, nonExistentPageId));
       expect(rows).toHaveLength(0);
-      const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+      const syncRows = await db
+        .select()
+        .from(syncEvents)
+        .where(eq(syncEvents.projectId, projectId));
       expect(syncRows).toHaveLength(0);
     });
 
-    it("SSRF URL validation rejection: plain Error rethrown (instanceof the SAME UrlValidationError class), no fetch attempted, no row written", async () => {
-      const page = await makePage({ projectId, url: "http://169.254.169.254/latest/meta-data" });
+    // RE-RECORDED (spec 3.1 + 3.2). Two changes, both deliberate. A
+    // PRIVATE_IP_DETECTED validation failure describes the URL itself, not
+    // the network, so it can never come good and now dead-letters
+    // (`toJobError`); and the run is recorded as a FAILED cwv_runs row
+    // instead of vanishing, so a page whose measurements always fail stops
+    // being indistinguishable from one nobody has ever measured. The row
+    // carries error_message and no metrics, and the report filters it out.
+    it("SSRF URL validation rejection: dead-letters, attempts no fetch, and records a failed run rather than nothing", async () => {
+      const page = await makePage({
+        projectId,
+        url: "http://169.254.169.254/latest/meta-data",
+      });
       validateUrlMock.mockRejectedValueOnce(
-        new MockUrlValidationError("Resolved IP is in a private or reserved range", "PRIVATE_IP_DETECTED"),
+        new MockUrlValidationError(
+          "Resolved IP is in a private or reserved range",
+          "PRIVATE_IP_DETECTED",
+        ),
       );
       const fetchSpy = vi.fn(async () => {
         throw new Error("fetch must not be called");
@@ -368,35 +491,66 @@ describeIntegration("processCwvOnDiscovery", () => {
 
       await expect(
         processCwvOnDiscovery({
-          data: { pageId: page.id, pageUrl: "http://169.254.169.254/latest/meta-data" },
+          data: {
+            pageId: page.id,
+            pageUrl: "http://169.254.169.254/latest/meta-data",
+          },
         }),
       ).rejects.toThrow("Resolved IP is in a private or reserved range");
       expect(fetchSpy).not.toHaveBeenCalled();
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
-      expect(rows).toHaveLength(0);
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.errorMessage).toContain(
+        "Resolved IP is in a private or reserved range",
+      );
+      expect(rows[0]!.lcp).toBeNull();
+      expect(rows[0]!.performanceScore).toBeNull();
     });
 
-    it("Browserless not configured: plain Error rethrown with the missing-config message, no fetch attempted, no row written", async () => {
+    // RE-RECORDED (spec 3.2): the failure is recorded rather than dropped.
+    // The error class is deliberately unchanged -- a missing BROWSERLESS_TOKEN
+    // is a deployment condition, not a statement about this job's input, so
+    // it stays retryable.
+    it("Browserless not configured: plain Error rethrown with the missing-config message, no fetch attempted, failure recorded", async () => {
       delete process.env.BROWSERLESS_TOKEN;
       delete process.env.BROWSERLESS_API_KEY;
-      const page = await makePage({ projectId, url: "https://example.com/no-config" });
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/no-config",
+      });
       const fetchSpy = vi.fn(async () => {
         throw new Error("fetch must not be called");
       });
       vi.stubGlobal("fetch", fetchSpy);
 
       await expect(
-        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/no-config" } }),
-      ).rejects.toThrow("BROWSERLESS_TOKEN or BROWSERLESS_API_KEY not configured");
+        processCwvOnDiscovery({
+          data: { pageId: page.id, pageUrl: "https://example.com/no-config" },
+        }),
+      ).rejects.toThrow(
+        "BROWSERLESS_TOKEN or BROWSERLESS_API_KEY not configured",
+      );
       expect(fetchSpy).not.toHaveBeenCalled();
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
-      expect(rows).toHaveLength(0);
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.errorMessage).toContain("not configured");
     });
 
-    it("Browserless timeout (AbortError): rethrown as a plain Error with message 'Browserless request timeout (30s)', console.warn'd but NOT reclassified — still a plain throw, still retries", async () => {
-      const page = await makePage({ projectId, url: "https://example.com/timeout" });
+    // RE-RECORDED (spec 3.2): failure recorded. Still a plain throw and still
+    // retried -- a timeout is exactly the kind of failure a retry can win.
+    it("Browserless timeout (AbortError): still a plain retryable throw, now with a failure row", async () => {
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/timeout",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => {
@@ -407,30 +561,58 @@ describeIntegration("processCwvOnDiscovery", () => {
       );
 
       await expect(
-        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/timeout" } }),
+        processCwvOnDiscovery({
+          data: { pageId: page.id, pageUrl: "https://example.com/timeout" },
+        }),
       ).rejects.toThrow("Browserless request timeout (30s)");
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
-      expect(rows).toHaveLength(0);
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.errorMessage).toContain("Browserless request timeout");
+      expect(rows[0]!.lcp).toBeNull();
     });
 
-    it("Browserless non-ok HTTP response: rethrown as a plain Error carrying the status/statusText, no row written", async () => {
-      const page = await makePage({ projectId, url: "https://example.com/browserless-error" });
+    // RE-RECORDED (spec 3.2): failure recorded, class unchanged (retryable).
+    it("Browserless non-ok HTTP response: rethrown as a plain Error carrying the status/statusText, failure row written", async () => {
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/browserless-error",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => browserlessResponse({ error: "boom" }, 503)),
       );
 
       await expect(
-        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/browserless-error" } }),
+        processCwvOnDiscovery({
+          data: {
+            pageId: page.id,
+            pageUrl: "https://example.com/browserless-error",
+          },
+        }),
       ).rejects.toThrow("Browserless error: 503 Error");
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
-      expect(rows).toHaveLength(0);
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.errorMessage).toContain("Browserless error: 503");
     });
 
-    it("(pinned as-is/accounting gap) a failed CWV run for a page leaves NO audit trail anywhere: no cwv_runs row, no sync_events row, no error event published — only the rethrown promise rejection", async () => {
-      const page = await makePage({ projectId, url: "https://example.com/silent-failure" });
+    // RE-RECORDED (spec 3.2) -- this is the finding itself. The old title
+    // named it an accounting gap and then pinned it, which is how it survived:
+    // a failed run wrote no row, no event and no counter, so "never measured"
+    // and "every measurement failed" were the same state in the database and
+    // no dashboard could tell them apart.
+    it("a failed CWV run now leaves an audit trail: a failure row, a sync_events row and a published error event", async () => {
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/silent-failure",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => {
@@ -439,14 +621,65 @@ describeIntegration("processCwvOnDiscovery", () => {
       );
 
       await expect(
-        processCwvOnDiscovery({ data: { pageId: page.id, pageUrl: "https://example.com/silent-failure" } }),
+        processCwvOnDiscovery({
+          data: {
+            pageId: page.id,
+            pageUrl: "https://example.com/silent-failure",
+          },
+        }),
       ).rejects.toThrow("connect ECONNREFUSED");
 
-      const rows = await db.select().from(cwvRuns).where(eq(cwvRuns.pageId, page.id));
-      expect(rows).toHaveLength(0);
-      const syncRows = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
-      expect(syncRows).toHaveLength(0);
-      expect(redisMocks.publish).not.toHaveBeenCalled();
+      const rows = await db
+        .select()
+        .from(cwvRuns)
+        .where(eq(cwvRuns.pageId, page.id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.errorMessage).toContain("connect ECONNREFUSED");
+      // Null metrics, not zeroes: a stored 0 reads as a perfect Core Web
+      // Vital, and `getCwvReport` maps `row.lcp ?? 0`.
+      expect(rows[0]!.lcp).toBeNull();
+      expect(rows[0]!.inp).toBeNull();
+      expect(rows[0]!.cls).toBeNull();
+
+      const syncRows = await db
+        .select()
+        .from(syncEvents)
+        .where(eq(syncEvents.projectId, projectId));
+      expect(syncRows).toHaveLength(1);
+      expect(syncRows[0]!.type).toBe("error");
+      expect(redisMocks.publish).toHaveBeenCalled();
+    });
+
+    // The failure row must not reach the CWV report: its metrics are null,
+    // `getCwvReport` reads `row.lcp ?? 0`, and 0 scores "good" on every
+    // vital -- so an unfiltered failure row would render a page nobody could
+    // measure as a perfect one. The repository filters `error_message IS NOT
+    // NULL`, and this is the assertion that would catch that filter being
+    // dropped.
+    it("the failure row is invisible to the CWV report", async () => {
+      const page = await makePage({
+        projectId,
+        url: "https://example.com/report-hidden",
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new Error("connect ECONNREFUSED");
+        }),
+      );
+
+      await expect(
+        processCwvOnDiscovery({
+          data: {
+            pageId: page.id,
+            pageUrl: "https://example.com/report-hidden",
+          },
+        }),
+      ).rejects.toThrow("connect ECONNREFUSED");
+
+      const reportRows =
+        await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(projectId);
+      expect(reportRows.map((row) => row.pageId)).not.toContain(page.id);
     });
   });
 });

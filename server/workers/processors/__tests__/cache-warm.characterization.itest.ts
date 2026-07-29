@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { UnrecoverableError } from "bullmq";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -94,7 +103,11 @@ const { processCacheWarm } = await import("../cache-warm");
 
 async function seedProjectSnapshot(
   projectId: number,
-  overrides: { validForDate?: string; calculatedAt?: Date; metrics?: unknown } = {},
+  overrides: {
+    validForDate?: string;
+    calculatedAt?: Date;
+    metrics?: unknown;
+  } = {},
 ) {
   await db.insert(projectSnapshots).values({
     projectId,
@@ -194,7 +207,11 @@ describeIntegration("processCacheWarm characterization", () => {
       expect.objectContaining({ projectId: project.id, validForDate: TODAY }),
     ]);
     expect(JSON.parse(msetArgs[3] as string)).toEqual([
-      expect.objectContaining({ projectId: project.id, query: "rankheld", clicks: 42 }),
+      expect.objectContaining({
+        projectId: project.id,
+        query: "rankheld",
+        clicks: 42,
+      }),
     ]);
     expect(JSON.parse(msetArgs[5] as string)).toEqual([
       expect.objectContaining({ projectId: project.id, clicks: 17 }),
@@ -232,7 +249,9 @@ describeIntegration("processCacheWarm characterization", () => {
 
     const rows = await syncEventRowsFor(project.id);
     for (const row of rows) {
-      expect((row.createdAt as unknown as Date).getTime()).toBe(FIXED_NOW.getTime());
+      expect((row.createdAt as unknown as Date).getTime()).toBe(
+        FIXED_NOW.getTime(),
+      );
     }
   });
 
@@ -245,7 +264,9 @@ describeIntegration("processCacheWarm characterization", () => {
       await seedProjectSnapshot(project.id);
       // query/page snapshots deliberately NOT seeded for today.
 
-      const result = await processCacheWarm({ data: { projectId: project.id } });
+      const result = await processCacheWarm({
+        data: { projectId: project.id },
+      });
 
       expect(result).toEqual({
         status: "success",
@@ -255,7 +276,9 @@ describeIntegration("processCacheWarm characterization", () => {
       });
       expect(redisMocks.mset).toHaveBeenCalledTimes(1);
       expect(redisMocks.mset.mock.calls[0]).toHaveLength(2);
-      expect(redisMocks.mset.mock.calls[0]![0]).toBe(`projects:${project.id}:snapshots`);
+      expect(redisMocks.mset.mock.calls[0]![0]).toBe(
+        `projects:${project.id}:snapshots`,
+      );
       expect(redisMocks.expire).toHaveBeenCalledTimes(1);
       // Still 3 progress events fire regardless of how much data was found.
       expect(redisMocks.publish).toHaveBeenCalledTimes(3);
@@ -264,7 +287,9 @@ describeIntegration("processCacheWarm characterization", () => {
     it("no snapshots at all: MSET and EXPIRE are never called (the empty-cacheKeys guard skips the whole redis-write step), cacheEntriesCount:0, status still 'success'", async () => {
       const project = await seedProject();
 
-      const result = await processCacheWarm({ data: { projectId: project.id } });
+      const result = await processCacheWarm({
+        data: { projectId: project.id },
+      });
 
       expect(result).toEqual({
         status: "success",
@@ -285,7 +310,9 @@ describeIntegration("processCacheWarm characterization", () => {
       await seedProjectSnapshot(project.id);
       await seedQuerySnapshot(project.id, { validForDate: "2026-07-14" }); // yesterday
 
-      const result = await processCacheWarm({ data: { projectId: project.id } });
+      const result = await processCacheWarm({
+        data: { projectId: project.id },
+      });
 
       expect(result.cacheEntriesCount).toBe(1); // only the snapshots key
       expect(redisMocks.mset.mock.calls[0]).toHaveLength(2);
@@ -295,7 +322,13 @@ describeIntegration("processCacheWarm characterization", () => {
   // -----------------------------------------------------------------------
   // Project not found
   // -----------------------------------------------------------------------
-  it("project not found: plain Error thrown, no redis calls, no sync_events rows — job state has no error classification (not an UnrecoverableError)", async () => {
+  // RE-RECORDED (spec 3.1). A deleted project never comes back, so the three
+  // retries this pinned were guaranteed to fail identically. It now
+  // dead-letters via `missingRow` (server/workers/lib/job-failures.ts); the
+  // message is unchanged and `UnrecoverableError extends Error`, so only the
+  // retry behaviour moved. Everything else this test asserts -- no redis
+  // calls, no sync_events rows -- is unchanged and still the point.
+  it("project not found: UnrecoverableError thrown, no redis calls, no sync_events rows", async () => {
     const nonExistentProjectId = 987_654_321;
 
     await expect(
@@ -307,7 +340,7 @@ describeIntegration("processCacheWarm characterization", () => {
       expect.unreachable();
     } catch (err) {
       expect(err).toBeInstanceOf(Error);
-      expect((err as Error).constructor.name).toBe("Error"); // plain Error, no UnrecoverableError import in this file
+      expect(err).toBeInstanceOf(UnrecoverableError);
     }
 
     expect(redisMocks.mset).not.toHaveBeenCalled();
@@ -326,7 +359,9 @@ describeIntegration("processCacheWarm characterization", () => {
       await seedProjectSnapshot(project.id);
       await seedQuerySnapshot(project.id);
       await seedPageSnapshot(project.id);
-      redisMocks.mset.mockRejectedValueOnce(new Error("redis connection reset"));
+      redisMocks.mset.mockRejectedValueOnce(
+        new Error("redis connection reset"),
+      );
 
       await expect(
         processCacheWarm({ data: { projectId: project.id } }),
@@ -336,7 +371,10 @@ describeIntegration("processCacheWarm characterization", () => {
       expect(redisMocks.expire).not.toHaveBeenCalled(); // never reached
       expect(redisMocks.publish).toHaveBeenCalledTimes(2); // 30% and 65% only
       const rows = await syncEventRowsFor(project.id);
-      expect(rows.map((r) => r.title)).toEqual(["cache-warm-snapshots", "cache-warm-queries"]);
+      expect(rows.map((r) => r.title)).toEqual([
+        "cache-warm-snapshots",
+        "cache-warm-queries",
+      ]);
     });
 
     it("(pinned as-is) EXPIRE rejecting on the SECOND key: MSET has ALREADY written all three key/value pairs to redis before the throw — the cache is left populated but only the first key got a TTL; the third (unreached) key never gets one either", async () => {
@@ -344,7 +382,9 @@ describeIntegration("processCacheWarm characterization", () => {
       await seedProjectSnapshot(project.id);
       await seedQuerySnapshot(project.id);
       await seedPageSnapshot(project.id);
-      redisMocks.expire.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("redis timeout"));
+      redisMocks.expire
+        .mockResolvedValueOnce(1)
+        .mockRejectedValueOnce(new Error("redis timeout"));
 
       await expect(
         processCacheWarm({ data: { projectId: project.id } }),
@@ -379,7 +419,10 @@ describeIntegration("processCacheWarm characterization", () => {
       // up with nothing written at all — the single batched MSET call is
       // all-or-nothing from redis's point of view.
       const rows = await syncEventRowsFor(project.id);
-      expect(rows.map((r) => r.title)).toEqual(["cache-warm-snapshots", "cache-warm-queries"]);
+      expect(rows.map((r) => r.title)).toEqual([
+        "cache-warm-snapshots",
+        "cache-warm-queries",
+      ]);
     });
   });
 
@@ -396,7 +439,9 @@ describeIntegration("processCacheWarm characterization", () => {
     await processCacheWarm({ data: { projectId: project.id } });
 
     expect(redisMocks.mset).toHaveBeenCalledTimes(2);
-    expect(redisMocks.mset.mock.calls[0]).toEqual(redisMocks.mset.mock.calls[1]);
+    expect(redisMocks.mset.mock.calls[0]).toEqual(
+      redisMocks.mset.mock.calls[1],
+    );
 
     const rows = await syncEventRowsFor(project.id);
     expect(rows).toHaveLength(6);
@@ -421,8 +466,13 @@ describeIntegration("processCacheWarm characterization", () => {
     const result = await processCacheWarm({ data: { projectId: project.id } });
 
     expect(result.cacheEntriesCount).toBe(1);
-    const cachedSnapshots = JSON.parse(redisMocks.mset.mock.calls[0]![1] as string);
+    const cachedSnapshots = JSON.parse(
+      redisMocks.mset.mock.calls[0]![1] as string,
+    );
     expect(cachedSnapshots).toHaveLength(1);
-    expect(cachedSnapshots[0].metrics).toEqual({ clicks: 999, impressions: 9999 });
+    expect(cachedSnapshots[0].metrics).toEqual({
+      clicks: 999,
+      impressions: 9999,
+    });
   });
 });

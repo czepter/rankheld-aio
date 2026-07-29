@@ -5,6 +5,7 @@ import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as snapshotRepo from "#server/repositories/snapshot.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
+import { ServiceError } from "#server/services/errors";
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import {
   UNASSIGNED_KEYWORD_COUNTRY_ALL,
@@ -360,10 +361,14 @@ export type T2DeriveResult = {
  * summary shape `processT2Derive` used to return directly; the processor
  * layers its progress events and the cache-warm enqueue around this call.
  *
- * Throws `Error("Project ${projectId} not found")` when the project does
- * not exist — that exact message is pinned by the processor's
- * characterization test, so it is reproduced here rather than routed through
- * `ServiceError`.
+ * Throws `ServiceError(404, "Project ${projectId} not found")` when the
+ * project does not exist. The message is verbatim what this threw as a plain
+ * `Error` before, because the processor's characterization test pins the
+ * text; the class changed so the worker adapter can tell "this job names a
+ * row that is gone" from "something broke" and dead-letter the first without
+ * retrying it three times. `ServiceError` is the layer-correct way to say
+ * that — services cannot import bullmq, exactly as they cannot import h3.
+ * See server/workers/lib/job-failures.ts for the translation.
  */
 export async function runT2Derive(
   system: SystemContext,
@@ -373,7 +378,7 @@ export async function runT2Derive(
   const project = await findProjectByIdAsSystem(system, projectId);
 
   if (!project) {
-    throw new Error(`Project ${projectId} not found`);
+    throw new ServiceError(404, `Project ${projectId} not found`);
   }
 
   const beforeDate = new Date(now);

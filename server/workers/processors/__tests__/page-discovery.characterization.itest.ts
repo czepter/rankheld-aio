@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { UnrecoverableError } from "bullmq";
 import { eq, and } from "drizzle-orm";
 
@@ -90,8 +98,12 @@ const validateUrlMock = vi.hoisted(() =>
   vi.fn(async (_url: string) => ({ valid: true, pinnedIp: "203.0.113.10" })),
 );
 
-const pageStatusCheckAddMock = vi.hoisted(() => vi.fn(async () => ({ id: "job" })));
-const cwvOnDiscoveryAddMock = vi.hoisted(() => vi.fn(async () => ({ id: "job" })));
+const pageStatusCheckAddMock = vi.hoisted(() =>
+  vi.fn(async () => ({ id: "job" })),
+);
+const cwvOnDiscoveryAddMock = vi.hoisted(() =>
+  vi.fn(async () => ({ id: "job" })),
+);
 
 vi.mock("ioredis", () => ({
   Redis: vi.fn(() => redisMocks),
@@ -114,10 +126,12 @@ vi.mock("../../lib/url-validator", () => ({
   // then delegate to the per-test-stubbed global `fetch` — redirect-chain
   // behavior itself is covered by a dedicated unit suite for
   // `server/workers/lib/url-validator.ts`, not re-modeled here.
-  fetchWithRedirectValidation: vi.fn(async (url: string, init?: RequestInit) => {
-    await validateUrlMock(url);
-    return fetch(url, init);
-  }),
+  fetchWithRedirectValidation: vi.fn(
+    async (url: string, init?: RequestInit) => {
+      await validateUrlMock(url);
+      return fetch(url, init);
+    },
+  ),
 }));
 
 vi.mock("../../queues", () => ({
@@ -128,9 +142,8 @@ vi.mock("../../queues", () => ({
 }));
 
 const { processPageDiscovery } = await import("../page-discovery");
-const { UrlValidationError: MockUrlValidationError } = await import(
-  "../../lib/url-validator"
-);
+const { UrlValidationError: MockUrlValidationError } =
+  await import("../../lib/url-validator");
 
 function xmlResponse(xml: string, status = 200) {
   return new Response(xml, {
@@ -200,10 +213,12 @@ describeIntegration("processPageDiscovery", () => {
     await truncateAll();
   });
 
-  function job(overrides: {
-    projectGscPropertyId?: number;
-    discoverySources?: string[];
-  } = {}) {
+  function job(
+    overrides: {
+      projectGscPropertyId?: number;
+      discoverySources?: string[];
+    } = {},
+  ) {
     return {
       data: { projectGscPropertyId: propertyId, ...overrides },
     };
@@ -217,8 +232,16 @@ describeIntegration("processPageDiscovery", () => {
   it("gsc+sitemap happy path: writes pages (new + updated), links pageId back into gsc_daily_page/query_page/page_country, emits status-check+cwv jobs per page, persists+publishes a discovery event, and returns the exact counts", async () => {
     // GSC source: "pricing" (also present in sitemap -> cross-source dedup)
     // and "from-gsc" (pre-existing page -> update path, not insert).
-    await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/pricing" });
-    await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/from-gsc" });
+    await makeDailyPage({
+      propertyId,
+      date: "2026-07-10",
+      pageUrl: "https://example.com/pricing",
+    });
+    await makeDailyPage({
+      propertyId,
+      date: "2026-07-10",
+      pageUrl: "https://example.com/from-gsc",
+    });
     await makeDailyQueryPage({
       propertyId,
       date: "2026-07-10",
@@ -245,7 +268,10 @@ describeIntegration("processPageDiscovery", () => {
         const url = input.toString();
         if (url === "https://example.com/sitemap.xml") {
           return xmlResponse(
-            urlset(["https://example.com/pricing", "https://example.com/from-sitemap"]),
+            urlset([
+              "https://example.com/pricing",
+              "https://example.com/from-sitemap",
+            ]),
           );
         }
         if (url === "https://example.com/sitemap_index.xml") return notFound();
@@ -264,7 +290,10 @@ describeIntegration("processPageDiscovery", () => {
       sourcesProcessed: ["gsc", "sitemap"],
     });
 
-    const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
+    const allPages = await db
+      .select()
+      .from(pages)
+      .where(eq(pages.projectId, projectId));
     expect(allPages).toHaveLength(3); // NOT 4 -- the cross-source duplicate collapsed to one row
     const byUrl = Object.fromEntries(allPages.map((p) => [p.url, p]));
 
@@ -289,7 +318,10 @@ describeIntegration("processPageDiscovery", () => {
       .select()
       .from(gscDailyPage)
       .where(
-        and(eq(gscDailyPage.projectGscPropertyId, propertyId), eq(gscDailyPage.pageUrl, "https://example.com/pricing")),
+        and(
+          eq(gscDailyPage.projectGscPropertyId, propertyId),
+          eq(gscDailyPage.pageUrl, "https://example.com/pricing"),
+        ),
       );
     expect(gscDailyPageRow!.pageId).toBe(pricingPage.id);
     const [gscDailyQueryPageRow] = await db
@@ -319,15 +351,26 @@ describeIntegration("processPageDiscovery", () => {
     expect(pageStatusCheckAddMock).toHaveBeenCalledWith(
       `page-status-check-${pricingPage.id}`,
       { pageId: pricingPage.id },
-      { attempts: 3, backoff: { type: "exponential", delay: 2000 }, removeOnComplete: true },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        removeOnComplete: true,
+      },
     );
     expect(cwvOnDiscoveryAddMock).toHaveBeenCalledWith(
       `cwv-on-discovery-${pricingPage.id}`,
       { pageId: pricingPage.id, pageUrl: "https://example.com/pricing" },
-      { attempts: 3, backoff: { type: "exponential", delay: 2000 }, removeOnComplete: true },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        removeOnComplete: true,
+      },
     );
 
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     expect(events).toHaveLength(1);
     expect(events[0]).toEqual(
       expect.objectContaining({
@@ -352,7 +395,10 @@ describeIntegration("processPageDiscovery", () => {
       rootUrl: "https://nocwv-corp.com",
     });
     // cwvEnabled has no dedicated factory field; set it directly.
-    await db.update(projects).set({ cwvEnabled: false }).where(eq(projects.id, noCwvProject.id));
+    await db
+      .update(projects)
+      .set({ cwvEnabled: false })
+      .where(eq(projects.id, noCwvProject.id));
     const noCwvProperty = await makeGscProperty({
       projectId: noCwvProject.id,
       propertyUrl: "sc-domain:nocwv-corp.com",
@@ -362,7 +408,10 @@ describeIntegration("processPageDiscovery", () => {
       date: "2026-07-10",
       pageUrl: "https://nocwv-corp.com/a",
     });
-    vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => notFound()),
+    );
 
     await processPageDiscovery(job({ projectGscPropertyId: noCwvProperty.id }));
 
@@ -391,18 +440,30 @@ describeIntegration("processPageDiscovery", () => {
       for (const url of variants) {
         await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: url });
       }
-      vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => notFound()),
+      );
 
-      const result = await processPageDiscovery(job({ discoverySources: ["gsc"] }));
+      const result = await processPageDiscovery(
+        job({ discoverySources: ["gsc"] }),
+      );
 
       expect(result.newPagesCreated).toBe(variants.length);
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
       expect(allPages).toHaveLength(variants.length);
       expect(new Set(allPages.map((p) => p.url))).toEqual(new Set(variants));
     });
 
     it("the SAME string discovered from both gsc and sitemap collapses to exactly one page (Set-based dedup)", async () => {
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/dup" });
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/dup",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async (input: RequestInfo | URL) => {
@@ -410,7 +471,8 @@ describeIntegration("processPageDiscovery", () => {
           if (url === "https://example.com/sitemap.xml") {
             return xmlResponse(urlset(["https://example.com/dup"]));
           }
-          if (url === "https://example.com/sitemap_index.xml") return notFound();
+          if (url === "https://example.com/sitemap_index.xml")
+            return notFound();
           throw new Error(`Unexpected fetch: ${url}`);
         }),
       );
@@ -422,7 +484,12 @@ describeIntegration("processPageDiscovery", () => {
       const rows = await db
         .select()
         .from(pages)
-        .where(and(eq(pages.projectId, projectId), eq(pages.url, "https://example.com/dup")));
+        .where(
+          and(
+            eq(pages.projectId, projectId),
+            eq(pages.url, "https://example.com/dup"),
+          ),
+        );
       expect(rows).toHaveLength(1);
     });
   });
@@ -435,22 +502,37 @@ describeIntegration("processPageDiscovery", () => {
 
   describe("per-source behaviour", () => {
     it("discoverySources:['gsc'] only: sitemap is never fetched and no sitemap-only URL is created", async () => {
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/gsc-only" });
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/gsc-only",
+      });
       const fetchSpy = vi.fn(async () => {
         throw new Error("fetch must not be called");
       });
       vi.stubGlobal("fetch", fetchSpy);
 
-      const result = await processPageDiscovery(job({ discoverySources: ["gsc"] }));
+      const result = await processPageDiscovery(
+        job({ discoverySources: ["gsc"] }),
+      );
 
       expect(result.sourcesProcessed).toEqual(["gsc"]);
       expect(fetchSpy).not.toHaveBeenCalled();
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/gsc-only"]);
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/gsc-only",
+      ]);
     });
 
     it("discoverySources:['sitemap'] only: gsc_daily_page rows are never read, even though matching rows exist", async () => {
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/gsc-ignored" });
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/gsc-ignored",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async (input: RequestInfo | URL) => {
@@ -458,20 +540,32 @@ describeIntegration("processPageDiscovery", () => {
           if (url === "https://example.com/sitemap.xml") {
             return xmlResponse(urlset(["https://example.com/only-page"]));
           }
-          if (url === "https://example.com/sitemap_index.xml") return notFound();
+          if (url === "https://example.com/sitemap_index.xml")
+            return notFound();
           throw new Error(`Unexpected fetch: ${url}`);
         }),
       );
 
-      const result = await processPageDiscovery(job({ discoverySources: ["sitemap"] }));
+      const result = await processPageDiscovery(
+        job({ discoverySources: ["sitemap"] }),
+      );
 
       expect(result.sourcesProcessed).toEqual(["sitemap"]);
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/only-page"]);
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/only-page",
+      ]);
     });
 
     it("gsc source with a URL fetch/network error on the sitemap side does not stop the gsc side: both sources still contribute, job still succeeds", async () => {
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/gsc-survives" });
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/gsc-survives",
+      });
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => {
@@ -484,14 +578,26 @@ describeIntegration("processPageDiscovery", () => {
       expect(result.success).toBe(true);
       expect(result.sourcesProcessed).toEqual(["gsc", "sitemap"]);
       expect(result.urlsDiscovered).toBe(1); // only the gsc URL; sitemap contributed 0, silently
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/gsc-survives"]);
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/gsc-survives",
+      ]);
     });
 
     it("sitemap URL fails SSRF validation: sitemap contributes 0 urls, no throw, gsc side unaffected", async () => {
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/gsc-ok" });
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/gsc-ok",
+      });
       validateUrlMock.mockRejectedValue(
-        new MockUrlValidationError("Resolved IP 10.0.0.5 is in a private or reserved range", "PRIVATE_IP_DETECTED"),
+        new MockUrlValidationError(
+          "Resolved IP 10.0.0.5 is in a private or reserved range",
+          "PRIVATE_IP_DETECTED",
+        ),
       );
       const fetchSpy = vi.fn(async () => {
         throw new Error("fetch must not be called once validateUrl rejects");
@@ -506,9 +612,20 @@ describeIntegration("processPageDiscovery", () => {
     });
 
     it("(pinned as-is) BUG: a gsc URL rejected for registrable-domain mismatch is silently dropped -- not counted in urlsDiscovered, not visible in newPagesCreated/existingPagesUpdated, not present in sourcesProcessed as a distinct signal, and no page/event/row records the rejection anywhere", async () => {
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/allowed" });
-      await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://totally-different.example/rejected" });
-      vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://example.com/allowed",
+      });
+      await makeDailyPage({
+        propertyId,
+        date: "2026-07-10",
+        pageUrl: "https://totally-different.example/rejected",
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => notFound()),
+      );
 
       const result = await processPageDiscovery(job());
 
@@ -524,10 +641,18 @@ describeIntegration("processPageDiscovery", () => {
           sourcesProcessed: ["gsc", "sitemap"],
         }),
       );
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/allowed"]);
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/allowed",
+      ]);
 
-      const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+      const events = await db
+        .select()
+        .from(syncEvents)
+        .where(eq(syncEvents.projectId, projectId));
       expect(events[0]!.metadata).toEqual(
         expect.objectContaining({ count_discovered: 1, count_new: 1 }),
       );
@@ -542,10 +667,14 @@ describeIntegration("processPageDiscovery", () => {
           const url = input.toString();
           if (url === "https://example.com/sitemap.xml") {
             return xmlResponse(
-              urlset(["https://example.com/allowed-sitemap", "https://other-domain.example/rejected"]),
+              urlset([
+                "https://example.com/allowed-sitemap",
+                "https://other-domain.example/rejected",
+              ]),
             );
           }
-          if (url === "https://example.com/sitemap_index.xml") return notFound();
+          if (url === "https://example.com/sitemap_index.xml")
+            return notFound();
           throw new Error(`Unexpected fetch: ${url}`);
         }),
       );
@@ -553,20 +682,31 @@ describeIntegration("processPageDiscovery", () => {
       const result = await processPageDiscovery(job());
 
       expect(result.urlsDiscovered).toBe(1);
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/allowed-sitemap"]);
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/allowed-sitemap",
+      ]);
     });
   });
 
   // -------------------------------------------------------------------
-  // Job state: throw vs UnrecoverableError. This processor never imports
-  // bullmq's UnrecoverableError -- every failure is a plain throw, so BullMQ
-  // always retries, never dead-letters.
+  // Job state: throw vs UnrecoverableError. RE-RECORDED (spec 3.1): both
+  // branches below named a row or a stored value that can never become valid
+  // by waiting, and both were retried three times regardless. They now
+  // dead-letter via `missingRow` (server/workers/lib/job-failures.ts).
+  // Messages are unchanged and `UnrecoverableError extends Error`, so only
+  // the retry behaviour moved; every side-effect assertion is untouched.
   // -------------------------------------------------------------------
 
   describe("job state on failure", () => {
-    it("property not found: rethrows a plain Error (retries), never an UnrecoverableError", async () => {
-      vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+    it("property not found: throws UnrecoverableError so BullMQ dead-letters instead of retrying", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => notFound()),
+      );
       await expect(
         processPageDiscovery(job({ projectGscPropertyId: 999_999 })),
       ).rejects.toThrow("Property 999999 not found");
@@ -576,12 +716,11 @@ describeIntegration("processPageDiscovery", () => {
         expect.unreachable();
       } catch (err) {
         expect(err).toBeInstanceOf(Error);
-        expect(err).not.toBeInstanceOf(UnrecoverableError);
-        expect((err as Error).constructor.name).toBe("Error");
+        expect(err).toBeInstanceOf(UnrecoverableError);
       }
     });
 
-    it("propertyUrl that fails registrable-domain extraction entirely: rethrows a plain Error (retries), no page/event side effects", async () => {
+    it("propertyUrl that fails registrable-domain extraction entirely: throws UnrecoverableError, no page/event side effects", async () => {
       const badProject = await makeProject({
         userId: testUserId,
         cuid: "test-page-discovery-bad-domain",
@@ -591,13 +730,21 @@ describeIntegration("processPageDiscovery", () => {
         propertyUrl: "http://", // new URL("http://") throws -> extractRegistrableDomain returns null
         propertyType: "url",
       });
-      vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => notFound()),
+      );
 
       await expect(
         processPageDiscovery(job({ projectGscPropertyId: badProperty.id })),
-      ).rejects.toThrow("Invalid property URL: cannot extract registrable domain from http://");
+      ).rejects.toThrow(
+        "Invalid property URL: cannot extract registrable domain from http://",
+      );
 
-      const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, badProject.id));
+      const events = await db
+        .select()
+        .from(syncEvents)
+        .where(eq(syncEvents.projectId, badProject.id));
       expect(events).toHaveLength(0);
     });
   });
@@ -609,8 +756,15 @@ describeIntegration("processPageDiscovery", () => {
   // -------------------------------------------------------------------
 
   it("running the same job twice: page rows are NOT duplicated (second run is all updates), but status-check/cwv jobs ARE enqueued again", async () => {
-    await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: "https://example.com/idem" });
-    vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+    await makeDailyPage({
+      propertyId,
+      date: "2026-07-10",
+      pageUrl: "https://example.com/idem",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => notFound()),
+    );
 
     const first = await processPageDiscovery(job());
     expect(first).toEqual(
@@ -625,7 +779,12 @@ describeIntegration("processPageDiscovery", () => {
     const allPages = await db
       .select()
       .from(pages)
-      .where(and(eq(pages.projectId, projectId), eq(pages.url, "https://example.com/idem")));
+      .where(
+        and(
+          eq(pages.projectId, projectId),
+          eq(pages.url, "https://example.com/idem"),
+        ),
+      );
     expect(allPages).toHaveLength(1); // no duplicate row
 
     expect(pageStatusCheckAddMock).toHaveBeenCalledTimes(2); // once per run, no dedup guard
@@ -640,16 +799,27 @@ describeIntegration("processPageDiscovery", () => {
 
   describe("limits and chunking", () => {
     it("no per-run cap: 15 distinct gsc URLs all become 15 pages in a single run", async () => {
-      const urls = Array.from({ length: 15 }, (_, i) => `https://example.com/bulk-${i}`);
+      const urls = Array.from(
+        { length: 15 },
+        (_, i) => `https://example.com/bulk-${i}`,
+      );
       for (const url of urls) {
         await makeDailyPage({ propertyId, date: "2026-07-10", pageUrl: url });
       }
-      vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => notFound()),
+      );
 
-      const result = await processPageDiscovery(job({ discoverySources: ["gsc"] }));
+      const result = await processPageDiscovery(
+        job({ discoverySources: ["gsc"] }),
+      );
 
       expect(result.newPagesCreated).toBe(15);
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
       expect(allPages).toHaveLength(15);
     });
 
@@ -659,21 +829,31 @@ describeIntegration("processPageDiscovery", () => {
         vi.fn(async (input: RequestInfo | URL) => {
           const url = input.toString();
           if (url === "https://example.com/sitemap.xml") {
-            return xmlResponse(sitemapIndex(["https://example.com/level1.xml"]));
+            return xmlResponse(
+              sitemapIndex(["https://example.com/level1.xml"]),
+            );
           }
           if (url === "https://example.com/level1.xml") {
             return xmlResponse(urlset(["https://example.com/leaf-page"]));
           }
-          if (url === "https://example.com/sitemap_index.xml") return notFound();
+          if (url === "https://example.com/sitemap_index.xml")
+            return notFound();
           throw new Error(`Unexpected fetch: ${url}`);
         }),
       );
 
-      const result = await processPageDiscovery(job({ discoverySources: ["sitemap"] }));
+      const result = await processPageDiscovery(
+        job({ discoverySources: ["sitemap"] }),
+      );
 
       expect(result.urlsDiscovered).toBe(1);
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/leaf-page"]);
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/leaf-page",
+      ]);
     });
 
     it("(pinned as-is) BUG: sitemap recursion edge (cap hit before the leaf): a 3-level-deep sitemap index chain hits the hardcoded maxDepth=3 cutoff BEFORE reaching the leaf urlset, and the still-unresolved sitemap-index URL is inserted into `pages` verbatim, as if it were content", async () => {
@@ -682,27 +862,43 @@ describeIntegration("processPageDiscovery", () => {
         vi.fn(async (input: RequestInfo | URL) => {
           const url = input.toString();
           if (url === "https://example.com/sitemap.xml") {
-            return xmlResponse(sitemapIndex(["https://example.com/level1.xml"]));
+            return xmlResponse(
+              sitemapIndex(["https://example.com/level1.xml"]),
+            );
           }
           if (url === "https://example.com/level1.xml") {
-            return xmlResponse(sitemapIndex(["https://example.com/level2.xml"]));
+            return xmlResponse(
+              sitemapIndex(["https://example.com/level2.xml"]),
+            );
           }
           if (url === "https://example.com/level2.xml") {
             // Depth cap (currentDepth=2, maxDepth-1=2) stops recursion HERE --
             // level3.xml is returned as a "page" URL, never fetched.
-            return xmlResponse(sitemapIndex(["https://example.com/level3.xml"]));
+            return xmlResponse(
+              sitemapIndex(["https://example.com/level3.xml"]),
+            );
           }
-          if (url === "https://example.com/sitemap_index.xml") return notFound();
-          throw new Error(`Unexpected fetch (level3 must never be fetched): ${url}`);
+          if (url === "https://example.com/sitemap_index.xml")
+            return notFound();
+          throw new Error(
+            `Unexpected fetch (level3 must never be fetched): ${url}`,
+          );
         }),
       );
 
-      const result = await processPageDiscovery(job({ discoverySources: ["sitemap"] }));
+      const result = await processPageDiscovery(
+        job({ discoverySources: ["sitemap"] }),
+      );
 
       expect(result.urlsDiscovered).toBe(1);
-      const allPages = await db.select().from(pages).where(eq(pages.projectId, projectId));
+      const allPages = await db
+        .select()
+        .from(pages)
+        .where(eq(pages.projectId, projectId));
       // The sitemap-index URL itself, unresolved, becomes a "discovered page".
-      expect(allPages.map((p) => p.url)).toEqual(["https://example.com/level3.xml"]);
+      expect(allPages.map((p) => p.url)).toEqual([
+        "https://example.com/level3.xml",
+      ]);
     });
   });
 
@@ -712,7 +908,10 @@ describeIntegration("processPageDiscovery", () => {
   // -------------------------------------------------------------------
 
   it("zero URLs discovered from either source: still returns success, still emits a discovery event with all-zero counts, enqueues nothing downstream", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => notFound()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => notFound()),
+    );
 
     const result = await processPageDiscovery(job());
 
@@ -727,11 +926,18 @@ describeIntegration("processPageDiscovery", () => {
     expect(pageStatusCheckAddMock).not.toHaveBeenCalled();
     expect(cwvOnDiscoveryAddMock).not.toHaveBeenCalled();
 
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     expect(events[0]).toEqual(
       expect.objectContaining({
         type: "page-discovery",
-        metadata: expect.objectContaining({ count_discovered: 0, count_new: 0, count_updated: 0 }),
+        metadata: expect.objectContaining({
+          count_discovered: 0,
+          count_new: 0,
+          count_updated: 0,
+        }),
       }),
     );
   });

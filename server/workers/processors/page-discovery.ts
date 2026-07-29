@@ -8,6 +8,7 @@ import {
 } from "#server/services/pages/discovery";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
+import { missingRow, toJobError } from "../lib/job-failures";
 import {
   validateUrl,
   UrlValidationError,
@@ -257,7 +258,8 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     const property = await loadPropertyForDiscovery(projectGscPropertyId);
 
     if (!property) {
-      throw new Error(`Property ${projectGscPropertyId} not found`);
+      // Dead-letter: a deleted GSC property never comes back.
+      throw missingRow(`Property ${projectGscPropertyId} not found`);
     }
 
     const projectId = property.projectId;
@@ -270,7 +272,9 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     // Reject property if domain extraction fails
     if (!allowedRegistrableDomain) {
-      throw new Error(
+      // Dead-letter: the stored property URL is malformed. Only an edit to
+      // the property fixes that, and an edit re-enqueues discovery anyway.
+      throw missingRow(
         `Invalid property URL: cannot extract registrable domain from ${property.propertyUrl}`,
       );
     }
@@ -509,6 +513,6 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       `[pageDiscovery] Error processing property ${projectGscPropertyId}:`,
       error,
     );
-    throw error;
+    throw toJobError(error);
   }
 }

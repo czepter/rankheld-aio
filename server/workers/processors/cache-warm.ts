@@ -6,6 +6,7 @@ import {
 } from "#server/services/cache/warm-payload";
 import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/utils/events";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { Redis } from "ioredis";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
@@ -37,7 +38,8 @@ export async function processCacheWarm(job: CacheWarmJob) {
     );
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Prepare cache keys and values
@@ -142,6 +144,6 @@ export async function processCacheWarm(job: CacheWarmJob) {
       error,
     );
 
-    throw error;
+    throw toJobError(error);
   }
 }

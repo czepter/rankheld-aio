@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => {
   const selectChain = {
     from: vi.fn(() => selectChain),
     where: vi.fn(() => selectChain),
-    limit: vi.fn(async () => [{ id: 42, url: "https://example.com/", projectId: 17 }]),
+    limit: vi.fn(async () => [
+      { id: 42, url: "https://example.com/", projectId: 17 },
+    ]),
   };
   const select = vi.fn(() => selectChain);
 
@@ -61,6 +63,14 @@ vi.mock("#server/db/schema.postgres", () => ({
 }));
 
 vi.mock("#server/utils/events", () => ({
+  // `createErrorEvent` is a real export this processor now uses on its
+  // failure path; a mock missing it makes the call throw inside the
+  // best-effort try/catch and the event silently not happen.
+  createErrorEvent: (message: string) => ({
+    type: "error",
+    timestamp: "2026-07-29T00:00:00.000Z",
+    metadata: { message },
+  }),
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 
@@ -147,7 +157,18 @@ describe("processCwvOnDiscovery", () => {
     ).not.toHaveProperty("rejectRequestPattern");
   });
 
-  it("rejects invalid CWV URLs without storing an empty run", async () => {
+  // RE-RECORDED (spec 3.2). This used to assert that a rejected URL wrote
+  // NOTHING — no row, no event — and that was the defect, not the contract: a
+  // page whose every CWV run has failed looked exactly like a page that had
+  // never been measured, so no dashboard could show the difference and the
+  // failures stayed invisible.
+  //
+  // What must still hold, and is what this test now pins: no *measurement* is
+  // stored. The row written carries `errorMessage` and no metrics at all, so
+  // it cannot be mistaken for a reading of zero — and the report query filters
+  // `error_message IS NOT NULL` out, so it never reaches the dashboard as a
+  // page scoring "good" on every vital.
+  it("records a failed run for an invalid CWV URL, with no metrics on it", async () => {
     mocks.validateUrl.mockRejectedValueOnce(
       new mocks.UrlValidationError("blocked"),
     );
@@ -162,8 +183,22 @@ describe("processCwvOnDiscovery", () => {
       }),
     ).rejects.toThrow("blocked");
 
-    expect(mocks.insert).not.toHaveBeenCalled();
-    expect(mocks.publishProjectEvent).not.toHaveBeenCalled();
+    expect(mocks.values).toHaveBeenCalledTimes(1);
+    const written = mocks.values.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(written).toMatchObject({
+      pageId: 42,
+      projectId: 17,
+      errorMessage: "blocked",
+    });
+    // Not "lcp: 0" — absent. A stored zero would render as a perfect score.
+    for (const metric of ["lcp", "fid", "inp", "cls", "fcp"]) {
+      expect(written).not.toHaveProperty(metric);
+    }
+
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      17,
+      expect.objectContaining({ type: "error" }),
+    );
   });
 
   it.skip("should fetch Browserless performance metrics and store CWV run", async () => {
