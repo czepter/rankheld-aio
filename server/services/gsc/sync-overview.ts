@@ -439,6 +439,19 @@ export async function getProjectGscSyncOverview(args: {
           backfillMonths: property.backfillMonths,
           lastSyncStatus: property.lastSyncStatus ?? "not-started",
           googleAccountEmail: connection?.googleAccountEmail ?? null,
+          /**
+           * When Google last refused this connection's refresh token, i.e.
+           * when the user has to reconnect. Null means healthy.
+           *
+           * Deliberately NOT `connection.expiresAt`: that is the access
+           * token's expiry, about an hour out at all times and refreshed
+           * automatically, so surfacing it would show a permanently-expiring
+           * credential. This is the condition that actually needs the user
+           * (spec 1.4).
+           */
+          reauthRequiredAt: connection?.reauthRequiredAt
+            ? connection.reauthRequiredAt.toISOString()
+            : null,
         }
       : null,
     quota:
