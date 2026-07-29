@@ -1,4 +1,4 @@
-import { syncDataForSeoLocationsAndLanguages } from "#server/utils/dataforseo-locations-sync";
+import { syncDataForSeoLocationsAndLanguages } from "#server/services/dataforseo/locations-sync";
 
 interface DataForSeoLocationsSyncJob {
   data: {
