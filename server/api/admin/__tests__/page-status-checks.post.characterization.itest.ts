@@ -3,7 +3,7 @@
 // endpoint's queries onto the service layer; this snapshot is the gate that
 // move must reproduce byte-for-byte.
 //
-// #server/workers/queues and #server/utils/worker-task-audit are mocked to
+// #server/workers/queues and #server/services/observability/worker-task-audit are mocked to
 // avoid a real BullMQ/Redis enqueue and audit write as a side effect of
 // running this suite — only the enqueued page count is asserted.
 
@@ -25,7 +25,7 @@ vi.mock("#server/workers/queues", () => ({
 }));
 
 const recordWorkerTaskEvent = vi.fn().mockResolvedValue(undefined);
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent,
 }));
 
@@ -49,9 +49,8 @@ describeIntegration(
     let handler: typeof import("#server/api/admin/page-status-checks.post").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/admin/page-status-checks.post")
-      ).default;
+      handler = (await import("#server/api/admin/page-status-checks.post"))
+        .default;
     });
 
     beforeEach(() => {
@@ -64,9 +63,18 @@ describeIntegration(
         const owner = await makeUser({ id: "psc-owner" });
         const projectA = await makeProject({ userId: owner.id, cuid: "psc-a" });
         const projectB = await makeProject({ userId: owner.id, cuid: "psc-b" });
-        await makePage({ projectId: projectA.id, url: "https://a.example.com/1" });
-        await makePage({ projectId: projectA.id, url: "https://a.example.com/2" });
-        await makePage({ projectId: projectB.id, url: "https://b.example.com/1" });
+        await makePage({
+          projectId: projectA.id,
+          url: "https://a.example.com/1",
+        });
+        await makePage({
+          projectId: projectA.id,
+          url: "https://a.example.com/2",
+        });
+        await makePage({
+          projectId: projectB.id,
+          url: "https://b.example.com/1",
+        });
 
         await mockAdminSession(true);
         const result = await callEndpoint<{
@@ -82,11 +90,23 @@ describeIntegration(
     it("with a projectCuid, scopes to only that project's pages", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "psc-owner-2" });
-        const projectA = await makeProject({ userId: owner.id, cuid: "psc-a2" });
-        const projectB = await makeProject({ userId: owner.id, cuid: "psc-b2" });
-        await makePage({ projectId: projectA.id, url: "https://a2.example.com/1" });
+        const projectA = await makeProject({
+          userId: owner.id,
+          cuid: "psc-a2",
+        });
+        const projectB = await makeProject({
+          userId: owner.id,
+          cuid: "psc-b2",
+        });
+        await makePage({
+          projectId: projectA.id,
+          url: "https://a2.example.com/1",
+        });
         // Different project — must be excluded, proving the cuid scoping runs.
-        await makePage({ projectId: projectB.id, url: "https://b2.example.com/1" });
+        await makePage({
+          projectId: projectB.id,
+          url: "https://b2.example.com/1",
+        });
 
         await mockAdminSession(true);
         const result = await callEndpoint<{

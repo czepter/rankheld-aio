@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
 vi.mock("#server/utils/events", () => ({

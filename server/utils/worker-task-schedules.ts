@@ -8,7 +8,7 @@ type QueueAddOnly = {
 };
 
 type RecordWorkerTaskEvent =
-  typeof import("~~/server/utils/worker-task-audit").recordWorkerTaskEvent;
+  typeof import("#server/services/observability/worker-task-audit").recordWorkerTaskEvent;
 
 type WorkerQueues = {
   gscFreshnessProbe: QueueAddOnly;
@@ -439,7 +439,7 @@ async function getDefaultQueues() {
 
 async function getDefaultRecordAuditEvent() {
   const { recordWorkerTaskEvent } =
-    await import("~~/server/utils/worker-task-audit");
+    await import("#server/services/observability/worker-task-audit");
   return recordWorkerTaskEvent;
 }
 

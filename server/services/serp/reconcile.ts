@@ -1,6 +1,9 @@
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
-import { importSerpResult, importVolumeResult } from "#server/services/serp/import";
-import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+import {
+  importSerpResult,
+  importVolumeResult,
+} from "#server/services/serp/import";
+import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -18,7 +21,10 @@ async function logFailure(
   providerTaskId: string,
   error: unknown,
 ): Promise<void> {
-  console.error(`[serp-reconcile] ${taskName} failed for ${providerTaskId}:`, error);
+  console.error(
+    `[serp-reconcile] ${taskName} failed for ${providerTaskId}:`,
+    error,
+  );
   await recordWorkerTaskEvent({
     source: "queue",
     eventType: "failed",

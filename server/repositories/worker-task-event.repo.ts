@@ -4,6 +4,23 @@ import { db } from "#server/db";
 import { workerTaskEvents } from "#server/db/schema.postgres";
 
 export type WorkerTaskEventRow = typeof workerTaskEvents.$inferSelect;
+export type WorkerTaskEventInsert = typeof workerTaskEvents.$inferInsert;
+
+/**
+ * Append one audit row. Split out of server/utils/worker-task-audit.ts
+ * (spec 5.1), which held its own `db.insert(...)` behind a util-shaped name.
+ *
+ * The caller (server/services/observability/worker-task-audit.ts) swallows
+ * failures deliberately: an audit write must never take down the job it is
+ * describing. That decision stays there, in the service — this function
+ * throws like every other repository function, so the choice to ignore the
+ * error is visible at the place that makes it rather than buried in the SQL.
+ */
+export async function insertEvent(
+  values: WorkerTaskEventInsert,
+): Promise<void> {
+  await db.insert(workerTaskEvents).values(values).execute();
+}
 
 export type WorkerTaskEventFilters = {
   taskName?: string | null;

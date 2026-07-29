@@ -109,15 +109,25 @@ export default withNuxt(
     // `import { getProjectSyncStatus } from "#server/utils/project-gsc-sync"`
     // reads exactly like a service import at the call site.
     //
-    // Fifteen modules are in that state today, two of them large
-    // (project-gsc-sync.ts at 624 lines, serp-import.ts at 292), and four
-    // adapters plus one MCP tool reach the database through them. So "zero
-    // violations" after the flip was true of the rule's scope, not of the
-    // architecture.
+    // Fifteen modules were in that state when this block was written. Four
+    // remain (7 warnings between them), and that count is the point of
+    // keeping this at `warn`: it is a visible, countable backlog, not an
+    // exemption.
     //
-    // `warn` until those fifteen are migrated, then this block merges into the
-    // adapter block above. Nothing here is an exemption — it is a visible,
-    // countable backlog.
+    //   15 (32cae72) -> 8 (5c62750) -> 4 (spec 5.1, in progress)
+    //
+    // Still here: dataforseo-admin.ts, dataforseo-locations-sync.ts,
+    // events.ts, worker-task-schedules.ts. events.ts is infrastructure with
+    // many callers and is deliberately last.
+    //
+    // Migrated since: project-gsc-sync.ts, serp-import.ts, page-groups.ts,
+    // admin-stats.ts, user-properties.ts, worker-task-audit.ts, and auth.ts
+    // (whose irreducible Drizzle handle now comes from
+    // server/repositories/auth-adapter.repo.ts, where a database handle
+    // belongs, rather than being exempted).
+    //
+    // When the count reaches zero, merge this block into the adapter block
+    // above at `error` and delete it.
     files: ["server/utils/**/*.ts"],
     ignores: [
       "server/utils/mcp/**",

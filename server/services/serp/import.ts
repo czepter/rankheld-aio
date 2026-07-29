@@ -12,7 +12,7 @@ import {
   createSerpMeasurementCompleteEvent,
   publishProjectEvent,
 } from "#server/utils/events";
-import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 
 /**
  * Split out of server/utils/serp-import.ts (server/utils db-import cleanup).

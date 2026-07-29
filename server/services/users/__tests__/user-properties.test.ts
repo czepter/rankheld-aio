@@ -4,7 +4,7 @@ import {
   defaultUserPropertyValue,
   normalizeUserPropertyValue,
   parseUserPropertyKey,
-} from "../user-properties";
+} from "#server/services/users/properties";
 import {
   PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,

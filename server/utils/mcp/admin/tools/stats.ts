@@ -3,7 +3,7 @@ import {
   getAdminStats,
   getDataForSeoStatus,
   listAdminUsers,
-} from "#server/utils/admin-stats";
+} from "#server/services/admin/stats";
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 
 /** "christian@gmail.com" -> "c***@gmail.com". Non-email input -> "***". */

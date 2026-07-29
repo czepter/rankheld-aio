@@ -25,7 +25,7 @@ vi.mock("#server/services/serp/import", () => ({
   importSerpResult: mocks.importSerpResult,
   importVolumeResult: mocks.importVolumeResult,
 }));
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
 vi.mock("../../lib/serp/dataforseo", () => ({
@@ -154,10 +154,10 @@ describe("processSerpReconcile", () => {
     expect(lt).toHaveBeenCalled();
     expect(gt).toHaveBeenCalled();
 
-    const [ltColumn, ltCutoff] = (lt as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [unknown, Date];
-    const [gtColumn, gtCutoff] = (gt as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [unknown, Date];
+    const [ltColumn, ltCutoff] = (lt as unknown as ReturnType<typeof vi.fn>)
+      .mock.calls[0] as [unknown, Date];
+    const [gtColumn, gtCutoff] = (gt as unknown as ReturnType<typeof vi.fn>)
+      .mock.calls[0] as [unknown, Date];
 
     // Both bounds apply to enqueuedAt.
     expect(ltColumn).toBe(serpTaskLog.enqueuedAt);
@@ -181,11 +181,15 @@ describe("processSerpReconcile", () => {
     // `new Date()`. Under load it ticked and the test failed at 1799999 vs
     // 1800000 — a one-millisecond flake, not a unit error.
     expect(before - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs);
-    expect(before - ltCutoff.getTime()).toBeGreaterThanOrEqual(staleMs - slackMs);
+    expect(before - ltCutoff.getTime()).toBeGreaterThanOrEqual(
+      staleMs - slackMs,
+    );
     expect(after - ltCutoff.getTime()).toBeGreaterThanOrEqual(staleMs);
     expect(after - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs + slackMs);
     expect(before - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs);
-    expect(before - gtCutoff.getTime()).toBeGreaterThanOrEqual(giveUpMs - slackMs);
+    expect(before - gtCutoff.getTime()).toBeGreaterThanOrEqual(
+      giveUpMs - slackMs,
+    );
     expect(after - gtCutoff.getTime()).toBeGreaterThanOrEqual(giveUpMs);
     expect(after - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs + slackMs);
 
