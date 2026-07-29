@@ -8,7 +8,7 @@ import {
   buildPageGroupDetail,
   findMatchingPageGroupPages,
 } from "#server/services/groups/page-group-presentation";
-import { ServiceError } from "#server/services/errors";
+import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { normalizePageGroupRules } from "#server/utils/page-group-rule-input";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -30,23 +30,18 @@ import type {
  * new rule set (a crash after the DELETE but before the INSERT leaves the
  * group with zero rules). Do not wrap either in a transaction.
  *
- * `isUniqueViolation` below is preserved as dead code on purpose — same
- * finding as server/services/groups/keyword-group-writes.ts: a
- * unique-constraint violation on insert/update arrives as a
- * `DrizzleQueryError` whose own `.code`/`.message` never match, so the raw
- * error propagates uncaught instead of a 409. Frozen by the characterization
- * tests — do not fix it here.
+ * FIXED (spec 6.3 finding 5) — same finding as
+ * server/services/groups/keyword-group-writes.ts: a unique-constraint
+ * violation arrives as a `DrizzleQueryError` whose own `.code`/`.message`
+ * never match, so the duplicate-name check was dead and a duplicate answered
+ * with an uncaught 500. Now uses `isUniqueViolation` from
+ * #server/services/errors, which walks the cause chain.
  */
 
 export type PageGroupWriteInput = {
   name: string;
   rules: ReadonlyArray<PageGroupRuleInput>;
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === "23505" || /unique/i.test(String((error as Error)?.message));
-}
 
 async function loadDetailForGroup(
   projectId: number,

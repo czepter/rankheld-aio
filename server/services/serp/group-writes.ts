@@ -1,5 +1,5 @@
 import * as trackedKeywordGroupRepo from "#server/repositories/tracked-keyword-group.repo";
-import { ServiceError } from "#server/services/errors";
+import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import {
   normalizeKeywordGroupRules,
@@ -21,24 +21,20 @@ import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
  * new rule set (a crash after the DELETE but before the INSERT leaves the
  * group with zero rules). Do not wrap either in a transaction.
  *
- * `isUniqueViolation` below is preserved as dead code on purpose, matching
- * the original tracked-keyword-groups route handlers (code-only check):
- * under this drizzle-orm version a unique-constraint violation on
- * insert/update arrives as a `DrizzleQueryError` whose own `.code` is
- * undefined (the real `23505` is on `error.cause.code`), so the check misses
- * and the raw error propagates uncaught instead of a 409. This is frozen by
- * the characterization tests — do not fix it here.
+ * FIXED (spec 6.3 finding 5). The duplicate-name check here was dead: a
+ * unique-constraint violation arrives as a `DrizzleQueryError` whose own
+ * `.code` is undefined — the real `23505` is on `error.cause.code` — so the
+ * local `code === "23505"` test never matched and a duplicate group name
+ * answered with an uncaught 500 instead of the 409 this code plainly
+ * intends. It now uses `isUniqueViolation` from #server/services/errors,
+ * which walks the cause chain. The error shape was confirmed against a real
+ * Postgres 16 rather than inferred.
  */
 
 export type TrackedKeywordGroupWriteInput = {
   name: string;
   rules: ReadonlyArray<KeywordGroupRuleInput>;
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === "23505";
-}
 
 function requireNonEmptyRules(
   input: TrackedKeywordGroupWriteInput,
@@ -63,7 +59,10 @@ export async function resolveTrackedKeywordGroup(
   groupCuid: string,
 ): Promise<trackedKeywordGroupRepo.TrackedKeywordGroupRow> {
   const project = await requireOwnedProject(userId, projectCuid);
-  const group = await trackedKeywordGroupRepo.findByProjectAndCuid(project.id, groupCuid);
+  const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
+    project.id,
+    groupCuid,
+  );
   if (!group) throw new ServiceError(404, "Tracked keyword group not found");
   return group;
 }

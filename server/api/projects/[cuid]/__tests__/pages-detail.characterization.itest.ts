@@ -47,9 +47,8 @@ describeIntegration(
     let handler: typeof import("#server/api/projects/[cuid]/pages/[slug].get").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/projects/[cuid]/pages/[slug].get")
-      ).default;
+      handler = (await import("#server/api/projects/[cuid]/pages/[slug].get"))
+        .default;
     });
 
     it("matches the committed response contract", async () => {
@@ -235,11 +234,13 @@ describeIntegration(
       }
     });
 
-    it("does not scope query attribution by the country filter (current behavior)", async () => {
-      // Documented, not fixed: the query-attribution query
-      // (gsc_daily_query_page) has no country predicate, so a requested
-      // country filter narrows the page's own trend metrics but not which
-      // queries/clicks show up in `queries`.
+    // RE-RECORDED (spec 6.3 finding 3) — same finding as
+    // queries-detail.characterization.itest.ts. The attribution still is not
+    // country-scoped and cannot be (no country column exists on
+    // `gsc_daily_query_page`), but the response now declares that with
+    // `queryAttributionCountryScope: "all"` beside the requested country, so
+    // the screen stops presenting filtered and unfiltered halves as one view.
+    it("reports its query attribution as all-country when a country filter is set", async () => {
       vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
 
       try {
@@ -300,17 +301,14 @@ describeIntegration(
           });
 
           await mockSession(owner.id);
-          const result = await callEndpoint<Record<string, unknown>>(
-            handler,
-            {
-              params: { cuid: project.cuid, slug: page.cuid },
-              query: {
-                startDate: START_DATE,
-                endDate: END_DATE,
-                country: "deu",
-              },
+          const result = await callEndpoint<Record<string, unknown>>(handler, {
+            params: { cuid: project.cuid, slug: page.cuid },
+            query: {
+              startDate: START_DATE,
+              endDate: END_DATE,
+              country: "deu",
             },
-          );
+          });
 
           expect(result).toMatchSnapshot();
         });

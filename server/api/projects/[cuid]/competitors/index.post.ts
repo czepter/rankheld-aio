@@ -6,6 +6,7 @@ import {
 } from "h3";
 import { z } from "zod";
 
+import { isUniqueViolation } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { addCompetitor } from "#server/services/serp/competitors";
 import { handleServiceError } from "#server/utils/service-error-http";
@@ -42,8 +43,11 @@ export default defineEventHandler(async (event) => {
       );
       return { competitor };
     } catch (error) {
-      const code = (error as { code?: string } | null)?.code;
-      if (code === "23505")
+      // Same dead check as the three group-writes services had (spec 6.3
+      // finding 5): drizzle wraps the driver error, so the `23505` is on
+      // `error.cause.code` and a bare `error.code` test never matched. A
+      // duplicate domain answered with an uncaught 500.
+      if (isUniqueViolation(error))
         throw createError({
           statusCode: 409,
           statusMessage: "Domain wird bereits getrackt",

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`GET /api/projects/:cuid/queries/:query characterization > does not scope ranking pages by the country filter (current behavior) 1`] = `
+exports[`GET /api/projects/:cuid/queries/:query characterization > reports its ranking pages as all-country when a country filter is set 1`] = `
 {
   "bestPage": {
     "clicks": 506,
@@ -29,6 +29,7 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > does not scop
   "historicalPages": [],
   "keywordQuery": null,
   "lastDate": "2026-07-02",
+  "pageAttributionCountryScope": "all",
   "pages": [
     {
       "clicks": 506,
@@ -40,6 +41,7 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > does not scop
     },
   ],
   "query": "alpha keyword",
+  "requestedCountry": "deu",
   "targetStatus": "unset",
   "trend": [
     {
@@ -99,6 +101,7 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > matches the c
     },
   },
   "lastDate": "2026-07-09",
+  "pageAttributionCountryScope": "all",
   "pages": [
     {
       "clicks": 25,
@@ -110,6 +113,7 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > matches the c
     },
   ],
   "query": "alpha keyword",
+  "requestedCountry": "all",
   "targetStatus": "ok",
   "trend": [
     {
@@ -150,6 +154,7 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > matches the c
   "historicalPages": [],
   "keywordQuery": null,
   "lastDate": "2026-07-09",
+  "pageAttributionCountryScope": "all",
   "pages": [
     {
       "clicks": 8,
@@ -161,6 +166,7 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > matches the c
     },
   ],
   "query": "Nicht zugeordnet",
+  "requestedCountry": "all",
   "targetStatus": "unset",
   "trend": [
     {

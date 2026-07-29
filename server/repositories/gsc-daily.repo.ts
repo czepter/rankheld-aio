@@ -23,9 +23,7 @@ import { toOptionalInt } from "#server/repositories/cwv-run.repo";
 export type DailyUpsertRow = typeof gscDaily.$inferInsert;
 export type DailyCountryUpsertRow = typeof gscDailyCountry.$inferInsert;
 
-export async function upsertDailyRows(
-  rows: DailyUpsertRow[],
-): Promise<void> {
+export async function upsertDailyRows(rows: DailyUpsertRow[]): Promise<void> {
   if (rows.length === 0) return;
   await db
     .insert(gscDaily)
@@ -72,8 +70,8 @@ export type LatestFetchedRow = {
 
 export type ProjectMetricsTotalsRow = {
   projectId: number;
-  clicks: number | string;
-  impressions: number | string;
+  clicks: number;
+  impressions: number;
   positionTotal: number;
   positionCount: number;
 };
@@ -105,9 +103,8 @@ export type ProjectMetricsTotalsRow = {
 export async function coverageStartDate(
   projectId: number,
 ): Promise<string | null> {
-  const propertyIds = await gscPropertyRepo.idsByProjectAndOptionalPropertyId(
-    projectId,
-  );
+  const propertyIds =
+    await gscPropertyRepo.idsByProjectAndOptionalPropertyId(projectId);
   if (propertyIds.length === 0) return null;
 
   const [row] = await db
@@ -147,9 +144,7 @@ export async function latestFetchedAtByPropertyIds(
 
   return db
     .select({
-      projectId: sql<number>`${projectGscProperties.projectId}`.as(
-        "projectId",
-      ),
+      projectId: sql<number>`${projectGscProperties.projectId}`.as("projectId"),
       lastFetchedAt: sql<Date | null>`MAX(${gscDaily.fetchedAt})`
         .mapWith(gscDaily.fetchedAt)
         .as("lastFetchedAt"),
@@ -174,13 +169,19 @@ export async function latestFetchedAtByPropertyIds(
  * same hypertable-chunk-scan reason as `latestFetchedAtByPropertyIds`.
  *
  * `SUM(${gscDaily.clicks})` / `SUM(${gscDaily.impressions})` come back over
- * the wire as bigint, which postgres-js maps to a STRING (not a number) —
- * left un-normalized deliberately: `server/api/projects/index.get.ts`'s
- * committed characterization snapshot freezes `clicks`/`impressions` as
- * strings for a project with any `gsc_daily` rows, and as numeric `0` when a
- * project has none (the `COALESCE(..., 0)` case, or no rows at all). Do not
- * add `.mapWith`/`Number(...)` here — that would silently change the wire
- * contract.
+ * the wire as bigint, which postgres-js maps to a STRING, not a number. That
+ * used to be passed through unchanged, so GET /api/projects returned
+ * `clicks: "100"` for a project with data and `clicks: 0` for one without —
+ * the same field, two types, decided by whether any rows existed. Frontend
+ * arithmetic on it concatenated instead of adding, and the union type made
+ * that a silent runtime bug rather than a compile error.
+ *
+ * `.mapWith(Number)` normalizes both to numbers here, at the boundary where
+ * the driver's representation is the only thing that is wrong. It is safe
+ * for the magnitudes involved: a click count that exceeded
+ * `Number.MAX_SAFE_INTEGER` would be a far larger problem than its type.
+ * (Spec 6.3 finding 1 — a sanctioned re-record; the committed snapshot for
+ * that endpoint was updated with it.)
  */
 export async function sumMetricsByPropertyIds(
   propertyIds: number[],
@@ -190,11 +191,10 @@ export async function sumMetricsByPropertyIds(
 
   return db
     .select({
-      projectId: sql<number>`${projectGscProperties.projectId}`.as(
-        "projectId",
-      ),
-      clicks: sql<number | string>`COALESCE(SUM(${gscDaily.clicks}), 0)`,
-      impressions: sql<number | string>`COALESCE(SUM(${gscDaily.impressions}), 0)`,
+      projectId: sql<number>`${projectGscProperties.projectId}`.as("projectId"),
+      clicks: sql<number>`COALESCE(SUM(${gscDaily.clicks}), 0)`.mapWith(Number),
+      impressions:
+        sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`.mapWith(Number),
       positionTotal: sql<number>`COALESCE(SUM(${gscDaily.position}), 0)`,
       positionCount: sql<number>`COUNT(*)`,
     })
@@ -521,9 +521,7 @@ export async function projectWindowAggregate(
         Number,
       ),
       totalImpressions:
-        sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`.mapWith(
-          Number,
-        ),
+        sql<number>`COALESCE(SUM(${gscDaily.impressions}), 0)`.mapWith(Number),
       avgCtr: sql<number>`COALESCE(AVG(${gscDaily.ctr}), 0)`.mapWith(Number),
       avgPosition: sql<number>`COALESCE(AVG(${gscDaily.position}), 0)`.mapWith(
         Number,
