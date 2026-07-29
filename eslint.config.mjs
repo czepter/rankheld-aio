@@ -109,22 +109,21 @@ export default withNuxt(
     // `import { getProjectSyncStatus } from "#server/utils/project-gsc-sync"`
     // reads exactly like a service import at the call site.
     //
-    // Fifteen modules were in that state when this block was written. Four
-    // remain (7 warnings between them), and that count is the point of
+    // Fifteen modules were in that state when this block was written. Three
+    // remain (5 warnings between them), and that count is the point of
     // keeping this at `warn`: it is a visible, countable backlog, not an
     // exemption.
     //
-    //   15 (32cae72) -> 8 (5c62750) -> 4 (spec 5.1, in progress)
+    //   15 (32cae72) -> 8 (5c62750) -> 3 (spec 5.1, in progress)
     //
-    // Still here: dataforseo-admin.ts, dataforseo-locations-sync.ts,
-    // events.ts, worker-task-schedules.ts. events.ts is infrastructure with
-    // many callers and is deliberately last.
+    // Still here: dataforseo-admin.ts, events.ts, worker-task-schedules.ts.
+    // events.ts is infrastructure with many callers and is deliberately last.
     //
     // Migrated since: project-gsc-sync.ts, serp-import.ts, page-groups.ts,
-    // admin-stats.ts, user-properties.ts, worker-task-audit.ts, and auth.ts
-    // (whose irreducible Drizzle handle now comes from
-    // server/repositories/auth-adapter.repo.ts, where a database handle
-    // belongs, rather than being exempted).
+    // admin-stats.ts, user-properties.ts, worker-task-audit.ts,
+    // dataforseo-locations-sync.ts, and auth.ts (whose irreducible Drizzle
+    // handle now comes from server/repositories/auth-adapter.repo.ts, where a
+    // database handle belongs, rather than being exempted).
     //
     // When the count reaches zero, merge this block into the adapter block
     // above at `error` and delete it.
