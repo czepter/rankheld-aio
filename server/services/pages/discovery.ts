@@ -28,17 +28,18 @@ export async function loadPropertyForDiscovery(
 export async function extractUrlsFromGscDailyPage(
   projectGscPropertyId: number,
 ): Promise<string[]> {
-  try {
-    return await gscDailyPageRepo.distinctPageUrlsByPropertyId(
-      projectGscPropertyId,
-    );
-  } catch (error) {
-    console.error(
-      `[pageDiscovery] Error extracting URLs from GSC daily page:`,
-      error,
-    );
-    return [];
-  }
+  // The `catch { console.error(...); return []; }` that used to be here made
+  // a transient database error indistinguishable from a genuine "this
+  // property has no GSC pages yet": both produced `[]`, the run reported
+  // success, and nothing downstream could tell the difference. That is
+  // exactly how the rendering-detect outage stayed invisible for as long as
+  // it did -- a query that threw on every single call read as an empty
+  // result for months.
+  //
+  // A database error here is transient, so letting it propagate is what puts
+  // the job back on the queue with backoff instead of writing a confidently
+  // wrong "0 URLs discovered".
+  return gscDailyPageRepo.distinctPageUrlsByPropertyId(projectGscPropertyId);
 }
 
 export async function findPageByUrl(

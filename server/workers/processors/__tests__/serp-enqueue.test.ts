@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { extractFnBody } from "#server/test/source-scope";
 
 const mocks = vi.hoisted(() => ({
   db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() },
@@ -34,15 +35,6 @@ beforeEach(() => {
   // per-test .mockReturnValueOnce covers the first (keyword) select.
   mocks.db.select.mockReturnValue(selectChain([]));
 });
-
-// Slices a named function's body out of `src` so an assertion pins the call
-// site rather than a mere declaration elsewhere in the file.
-function extractFnBody(src: string, exportSignature: string) {
-  const start = src.indexOf(exportSignature);
-  expect(start).toBeGreaterThan(-1);
-  const end = src.indexOf("\n}", start);
-  return src.slice(start, end);
-}
 
 describe("processSerpEnqueue daily-cron active guard (regression)", () => {
   it("filters the daily-cron branch to active serp_keywords only", () => {

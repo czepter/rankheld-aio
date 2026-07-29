@@ -58,25 +58,49 @@ describe("RateLimiter", () => {
     expect(result2.allowed).toBe(false);
   });
 
-  it("should refill tokens over time", async () => {
-    const window = 2; // 2 second window for testing
+  // This used to sleep for a real 1500ms and then assert an exact token-bucket
+  // refill, which made the suite 1.5s slower and made the assertion a race:
+  // the elapsed time it actually measured was wall-clock, so under load the
+  // refill could overshoot or the surrounding await could drift.
+  //
+  // The Lua script always took `now` as an argument and derived the refill
+  // from it; only the caller could not supply one. It can now, so the clock is
+  // an input rather than something to wait for — the same fix, and the same
+  // reasoning, as the `now` clock threaded through
+  // server/services/serp/detail.ts.
+  it("refills tokens as the clock advances", async () => {
+    const window = 2; // 2-second window
     const rate = 10;
+    const t0 = 1_800_000_000; // fixed, arbitrary unix second
 
-    // Consume all tokens
+    // Consume the whole bucket at t0.
     for (let i = 0; i < 10; i++) {
-      await rateLimiter.checkRateLimit("user4", 1, rate, window);
+      await rateLimiter.checkRateLimit("user4", 1, rate, window, t0);
     }
 
-    // Should be rate limited
-    let result = await rateLimiter.checkRateLimit("user4", 1, rate, window);
+    // Still at t0: empty, so refused.
+    let result = await rateLimiter.checkRateLimit("user4", 1, rate, window, t0);
     expect(result.allowed).toBe(false);
 
-    // Wait for partial refill
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    // Should allow some requests now (50% refill)
-    result = await rateLimiter.checkRateLimit("user4", 1, rate, window);
+    // One second into a two-second window is half a bucket back.
+    result = await rateLimiter.checkRateLimit("user4", 1, rate, window, t0 + 1);
     expect(result.allowed).toBe(true);
+
+    // And the boundary is real: asking for more than the half that refilled
+    // is still refused. Without this, a script that refilled the bucket
+    // completely on any elapsed time at all would pass the assertion above.
+    const fresh = "user4-boundary";
+    for (let i = 0; i < 10; i++) {
+      await rateLimiter.checkRateLimit(fresh, 1, rate, window, t0);
+    }
+    const overdraft = await rateLimiter.checkRateLimit(
+      fresh,
+      6,
+      rate,
+      window,
+      t0 + 1,
+    );
+    expect(overdraft.allowed).toBe(false);
   });
 
   it("should return current status without modifying state", async () => {

@@ -153,7 +153,12 @@ export default withNuxt(
           ],
           patterns: [
             {
-              group: ["../db", "../../db", "../db/schema.postgres", "../../db/schema.postgres"],
+              group: [
+                "../db",
+                "../../db",
+                "../db/schema.postgres",
+                "../../db/schema.postgres",
+              ],
               message:
                 "server/utils is not a data-access layer. Move the query into a repository under #server/repositories.",
             },
@@ -163,11 +168,24 @@ export default withNuxt(
     },
   },
   {
+    // Services must not reach the database directly. `error`, not `warn`.
+    //
+    // This sat at `warn` with no comment explaining why it had not been
+    // escalated alongside the adapter rule above, which went through a
+    // deliberate, documented `warn` -> `error` progression. Given that, the
+    // `warn` read as an oversight rather than a decision, and the count of
+    // violations in server/services is zero -- so `error` costs nothing today
+    // and is the only thing that stops the first one from merging. A rule
+    // that only warns is enforced by whoever happens to read the log.
+    //
+    // The sibling server/utils block above stays at `warn` on purpose: it has
+    // a real, countable backlog of eight modules (5.1), and flipping it would
+    // break the build rather than prevent a regression.
     files: ["server/services/**/*.ts"],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
       "no-restricted-imports": [
-        "warn",
+        "error",
         {
           paths: [
             {
