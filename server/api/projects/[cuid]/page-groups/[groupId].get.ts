@@ -1,12 +1,14 @@
 import {
-  buildPageGroupDetail,
   fetchCanonicalPageGroupMetricRows,
   fetchPageGroupTrendRows,
-  findMatchingPageGroupPages,
   loadPageGroupByCuid,
+} from "#server/services/groups/page-group-metrics";
+import {
+  buildPageGroupDetail,
+  findMatchingPageGroupPages,
   toPageGroupPageRows,
-} from "#server/utils/page-groups";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
+} from "#server/services/groups/page-group-presentation";
+import { resolveOwnedProject } from "#server/services/projects/ownership";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,

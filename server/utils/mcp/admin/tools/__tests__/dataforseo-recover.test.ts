@@ -1,7 +1,7 @@
 /* eslint-disable import/first -- Vitest hoisted mocks must be declared before importing the module under test. */
 import { describe, expect, it, vi } from "vitest";
 
-// `#server/utils/serp-import` is imported at module top level by
+// `#server/services/serp/import` is imported at module top level by
 // `../dataforseo-recover` (unlike queues.ts, which lazy-imports its
 // dependency), so the mock factory runs during that eager import. Plain
 // `const recoverMock = vi.fn(...)` would still be in its temporal dead zone
@@ -12,7 +12,7 @@ const { recoverMock } = vi.hoisted(() => ({
     { taskId: "task-1", ok: true, serpKeywordId: 42 },
   ]),
 }));
-vi.mock("#server/utils/serp-import", () => ({
+vi.mock("#server/services/serp/import", () => ({
   recoverSerpTasksByProviderId: recoverMock,
 }));
 

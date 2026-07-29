@@ -2,8 +2,57 @@ import { and, desc, eq, gte, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
+import { subtractDaysIso } from "#server/utils/date-window";
 
 export type SerpRankingRow = typeof serpRankings.$inferSelect;
+
+export type UpsertRankingInput = {
+  serpKeywordId: number;
+  date: string;
+  items: unknown;
+  features: string[];
+  resultCount: number;
+  providerTaskId: string | null;
+  rawStorageKey: string;
+};
+
+/**
+ * ADDITIVE (server/utils/serp-import split): upsert a `serp_rankings` row,
+ * keyed on the `(serpKeywordId, date)` unique index. Moved verbatim from
+ * `importSerpResult` in server/utils/serp-import.ts — same conflict target,
+ * same `set` clause (including `fetchedAt: new Date()` only on update, not
+ * on the initial insert's column list).
+ */
+export async function upsertRanking(row: UpsertRankingInput): Promise<void> {
+  await db
+    .insert(serpRankings)
+    .values(row)
+    .onConflictDoUpdate({
+      target: [serpRankings.serpKeywordId, serpRankings.date],
+      set: {
+        items: row.items,
+        features: row.features,
+        resultCount: row.resultCount,
+        providerTaskId: row.providerTaskId,
+        rawStorageKey: row.rawStorageKey,
+        fetchedAt: new Date(),
+      },
+    });
+}
+
+/**
+ * Default lookback for `listBySerpKeywordIds` callers that only need the
+ * latest one or two measured days -- see that function's doc comment for
+ * why 90 days is a safe margin over the slowest ("low") fetch cadence.
+ */
+export const RECENT_RANKINGS_LOOKBACK_DAYS = 90;
+
+export function recentRankingsLowerBound(): string {
+  return subtractDaysIso(
+    new Date().toISOString().slice(0, 10),
+    RECENT_RANKINGS_LOOKBACK_DAYS,
+  );
+}
 
 /**
  * `serp_rankings` is a technical-unit-keyed T1 table (one row per
@@ -55,20 +104,40 @@ export async function listBySerpKeywordIdSinceDate(
 }
 
 /**
- * Every measured day for a fixed set of technical units, newest first.
- * Consumed by `listTrackedKeywordDtos` (reduced in JS to the latest two days
- * per unit) and by `latestSerpItemsByKeyword` in
- * server/utils/tracked-competitors.ts (reduced to the single latest day per
- * unit). Returns `[]` without querying when `serpKeywordIds` is empty.
+ * Every measured day on/after `sinceDate` for a fixed set of technical
+ * units, newest first. Consumed by `listTrackedKeywordDtos` (reduced in JS
+ * to the latest two days per unit) and by `latestSerpItemsByKeyword` in
+ * server/services/serp/competitors.ts (reduced to the single latest day per
+ * unit) -- both callers only ever need the most recent measurement or two,
+ * and reduce to that in JS.
+ *
+ * `sinceDate` is a mandatory lower bound, not optional: this file's header
+ * claims every method here stays bounded, and until this one had a bound it
+ * Append-scanned every chunk `serp_rankings` has ever had for these
+ * technical units just to return the newest one or two rows -- the same
+ * out-of-memory shape documented elsewhere in this codebase. Callers pass a
+ * bound produced by `subtractDaysIso`; the slowest SERP fetch cadence
+ * ("low") is 30 days (see shared/utils/serp-fetch-frequency.ts), so a
+ * 90-day caller-side window comfortably contains at least one, usually two,
+ * measured days for any active tracked keyword. A technical unit with no
+ * measurement in 90 days is stale regardless -- its keywords are treated as
+ * having no ranking data, same as an empty result today. Returns `[]`
+ * without querying when `serpKeywordIds` is empty.
  */
 export async function listBySerpKeywordIds(
   serpKeywordIds: number[],
+  sinceDate: string,
 ): Promise<SerpRankingRow[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
     .select()
     .from(serpRankings)
-    .where(inArray(serpRankings.serpKeywordId, serpKeywordIds))
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, sinceDate),
+      ),
+    )
     .orderBy(desc(serpRankings.date));
 }
 

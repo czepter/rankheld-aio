@@ -232,6 +232,13 @@
       "when": 1787400001000,
       "tag": "0032_serp_task_log_abandoned",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1788000000000,
+      "tag": "0033_projects_user_id_idx",
+      "breakpoints": true
     }
   ]
 }

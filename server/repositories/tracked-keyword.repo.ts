@@ -176,6 +176,22 @@ export type TrackedKeywordWithProjectRow = {
   active: boolean;
 };
 
+/**
+ * ADDITIVE (server/utils/serp-import split): every project id tracking a
+ * technical unit, unfiltered by `active` — moved verbatim from
+ * `importSerpResult`'s project fan-out select in server/utils/serp-import.ts
+ * (`db.select({ projectId }).from(trackedKeywords).where(eq(serpKeywordId))`,
+ * no `active` predicate, unlike `listActiveSerpKeywordIdsByProject` above).
+ */
+export async function listProjectIdsBySerpKeywordId(
+  serpKeywordId: number,
+): Promise<{ projectId: number }[]> {
+  return db
+    .select({ projectId: trackedKeywords.projectId })
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+}
+
 export async function listWithProjectBySerpKeywordId(
   serpKeywordId: number,
 ): Promise<TrackedKeywordWithProjectRow[]> {

@@ -1,5 +1,5 @@
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
-import { importSerpResult, importVolumeResult } from "#server/utils/serp-import";
+import { importSerpResult, importVolumeResult } from "#server/services/serp/import";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 

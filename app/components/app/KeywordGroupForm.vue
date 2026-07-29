@@ -10,7 +10,6 @@ import {
   type KeywordGroupRuleMode,
   type KeywordGroupRuleTreeNode,
   KEYWORD_GROUP_RULE_TREE_OPERATORS,
-  KEYWORD_GROUP_RULE_MODES,
   filterQueriesByRuleNodes,
 } from "~~/shared/utils/keyword-group-match";
 import type {
@@ -46,13 +45,6 @@ const emit = defineEmits<{
   submit: [payload: { name: string; rules: KeywordGroupRuleInput[] }];
   cancel: [];
 }>();
-
-const MODE_LABELS: Record<KeywordGroupRuleMode, string> = {
-  contains: "enthält",
-  starts_with: "beginnt mit",
-  ends_with: "endet mit",
-  exact: "exakt",
-};
 
 const name = ref("");
 const idSeed = ref(0);

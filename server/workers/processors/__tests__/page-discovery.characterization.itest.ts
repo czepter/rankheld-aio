@@ -107,6 +107,17 @@ vi.mock("../../lib/url-validator", () => ({
     }
   },
   validateUrl: validateUrlMock,
+  // The processor's sitemap fetch now goes through
+  // `fetchWithRedirectValidation` (security fix: per-hop SSRF re-validation
+  // on redirects) instead of a bare `fetch`. Mirror the same split this
+  // suite already uses for `validateUrl`: run the (mockable) validation step,
+  // then delegate to the per-test-stubbed global `fetch` — redirect-chain
+  // behavior itself is covered by a dedicated unit suite for
+  // `server/workers/lib/url-validator.ts`, not re-modeled here.
+  fetchWithRedirectValidation: vi.fn(async (url: string, init?: RequestInit) => {
+    await validateUrlMock(url);
+    return fetch(url, init);
+  }),
 }));
 
 vi.mock("../../queues", () => ({

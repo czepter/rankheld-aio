@@ -1,6 +1,6 @@
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { createOAuthState, getOAuthClient } from "#server/utils/gsc-oauth";
-import { assertProjectHasNoGscAccount } from "#server/utils/project-gsc-sync";
+import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
 
 /**
  * Moved from server/api/gsc/oauth-start.get.ts (sub-project 5,

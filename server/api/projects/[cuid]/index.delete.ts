@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 import { auth } from "#server/utils/auth";
-import { deleteProjectForUser } from "#server/utils/project-delete";
+import { deleteProjectForUser } from "#server/services/projects/delete";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });

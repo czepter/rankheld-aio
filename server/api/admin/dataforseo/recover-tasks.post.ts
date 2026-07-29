@@ -1,5 +1,5 @@
 import { requireAdmin } from "~~/server/utils/require-admin";
-import { recoverSerpTasksByProviderId } from "~~/server/utils/serp-import";
+import { recoverSerpTasksByProviderId } from "~~/server/services/serp/import";
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);

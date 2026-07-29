@@ -110,15 +110,55 @@ describe("wrapTool", () => {
     );
   });
 
-  it("maps a thrown error to isError without a stack trace", async () => {
+  // RE-RECORDED (security fix): this used to assert `res.content[0].text ===
+  // "boom"` — the tool wrapper's fallback branch returned a non-ServiceError's
+  // raw `.message` straight to the MCP client. That is exactly the leak this
+  // boundary exists to close (a raw Postgres unique-violation naming an
+  // internal table, an unexpected bug's message, etc., all reached the
+  // client verbatim). The sanctioned behavior change: any error that is not
+  // a `ServiceError` now gets a fixed generic client-facing message, while
+  // the original detail still lands in the audit log for operators.
+  it("maps a non-ServiceError thrown error to a generic client message, never the raw text", async () => {
     const wrapped = wrapTool(
       { ...readDef, run: async () => { throw new Error("boom"); } },
       { audit },
     );
     const res = await wrapped({}, ctx());
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toBe("boom");
+    expect(res.content[0].text).toBe("An unexpected error occurred.");
+    expect(res.content[0].text).not.toBe("boom");
+    expect(res.content[0].text).not.toContain("boom");
     expect(res.content[0].text).not.toContain("at ");
+    // The real detail still lands in the audit log — server-side only.
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ errorMessage: "boom" }),
+    );
+  });
+
+  it("never leaks a raw driver error's message (e.g. a Postgres unique-violation naming an internal table) to the client", async () => {
+    const internalDetail =
+      'duplicate key value violates unique constraint "annotation_keyword_links_pkey"';
+    const wrapped = wrapTool(
+      {
+        ...readDef,
+        run: async () => {
+          const dbError = new Error(internalDetail);
+          (dbError as Error & { code?: string }).code = "23505";
+          throw dbError;
+        },
+      },
+      { audit },
+    );
+    const res = await wrapped({}, ctx());
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toBe("An unexpected error occurred.");
+    expect(res.content[0].text).not.toContain("annotation_keyword_links");
+    expect(res.content[0].text).not.toContain(internalDetail);
+    // Audit trail keeps the real detail for operators.
+    expect(audit.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ errorMessage: internalDetail }),
+    );
   });
 
   it("does not leak a non-404 ServiceError's internal message to the client", async () => {

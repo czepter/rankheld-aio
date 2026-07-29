@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import {
   COMMON_SITEMAP_PATHS,
   detectInitialSitemapUrl,
@@ -6,6 +7,16 @@ import {
   inspectSitemapUrl,
   parseRobotsSitemapUrls,
 } from "#server/utils/sitemap-detection";
+
+// Every test above provides its own `fetcher`, so this mock is never
+// consulted by them. It exists only for the "default fetcher" describe block
+// below, which proves the module's built-in fetcher (used whenever a caller
+// doesn't inject one — i.e. every real, non-test call) is routed through the
+// SSRF validator rather than a raw `fetch`.
+const validateAndFetchUrlMock = vi.hoisted(() => vi.fn());
+vi.mock("#server/workers/lib/url-validator", () => ({
+  validateAndFetchUrl: validateAndFetchUrlMock,
+}));
 
 describe("parseRobotsSitemapUrls", () => {
   it("extracts sitemap URLs from robots.txt case-insensitively", () => {
@@ -208,5 +219,51 @@ describe("inspectSitemapUrl", () => {
       "https://internal.example.test/sitemap.xml",
       expect.any(Object),
     );
+  });
+});
+
+describe("default fetcher — SSRF protection (no custom fetcher supplied)", () => {
+  beforeEach(() => {
+    validateAndFetchUrlMock.mockReset();
+  });
+
+  it("detectSitemapUrls: routes every probe through the SSRF validator for a metadata-IP rootUrl, never a raw fetch", async () => {
+    validateAndFetchUrlMock.mockRejectedValue(
+      new Error("SSRF: private/reserved IP rejected"),
+    );
+
+    const result = await detectSitemapUrls("http://169.254.169.254/");
+
+    expect(validateAndFetchUrlMock).toHaveBeenCalled();
+    for (const call of validateAndFetchUrlMock.mock.calls) {
+      expect(call[0]).toMatch(/^http:\/\/169\.254\.169\.254/);
+    }
+    // Every candidate was rejected by the validator, so detection falls back
+    // to the (also unreachable) default sitemap.xml URL rather than ever
+    // having issued a raw request to the metadata endpoint.
+    expect(result).toEqual([
+      { url: "http://169.254.169.254/sitemap.xml", sources: ["sitemap.xml"] },
+    ]);
+  });
+
+  it("detectInitialSitemapUrl: falls back to the default URL without bypassing validation for a loopback rootUrl (e.g. the app's own Redis host)", async () => {
+    validateAndFetchUrlMock.mockRejectedValue(
+      new Error("SSRF: private/reserved IP rejected"),
+    );
+
+    await expect(detectInitialSitemapUrl("http://127.0.0.1/")).resolves.toBe(
+      "http://127.0.0.1/sitemap.xml",
+    );
+    expect(validateAndFetchUrlMock).toHaveBeenCalled();
+  });
+
+  it("inspectSitemapUrl: an SSRF-rejected sitemap URL yields an empty inspection instead of throwing", async () => {
+    validateAndFetchUrlMock.mockRejectedValue(
+      new Error("SSRF: private/reserved IP rejected"),
+    );
+
+    await expect(
+      inspectSitemapUrl("http://169.254.169.254/sitemap.xml"),
+    ).resolves.toEqual({ isIndex: false, urlCount: 0, discoveredSitemaps: [] });
   });
 });

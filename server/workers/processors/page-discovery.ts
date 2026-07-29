@@ -2,13 +2,17 @@ import {
   createPage,
   extractUrlsFromGscDailyPage,
   findPageByUrl,
-  linkDiscoveredPageToGscRows,
+  linkDiscoveredPagesToGscRows,
   loadPropertyForDiscovery,
   touchPageLastSeen,
 } from "#server/services/pages/discovery";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import {
+  validateUrl,
+  UrlValidationError,
+  fetchWithRedirectValidation,
+} from "../lib/url-validator";
 import { getDomain } from "tldts";
 import {
   publishProjectEvent,
@@ -92,7 +96,11 @@ async function fetchUrl(
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url, {
+    // Validated + pinned-IP-verified at every redirect hop — a validated
+    // public sitemap URL that 302s to a private/metadata IP is rejected
+    // instead of silently followed (this is a user-controlled URL: the
+    // sitemap location is derived from the project's own rootUrl/property).
+    const response = await fetchWithRedirectValidation(url, {
       signal: controller.signal,
       headers: {
         "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
@@ -411,14 +419,19 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       `[pageDiscovery] Created ${newPagesCreated} new pages, updated ${existingPagesUpdated} existing`,
     );
 
-    // Link discovered pages back into GSC page-level tables for downstream analysis.
+    // Link discovered pages back into GSC page-level tables for downstream
+    // analysis. Resolve every url -> pageId first, then link in one batched
+    // UPDATE per table (see linkDiscoveredPagesToGscRows) instead of one
+    // per URL -- same result, far fewer hypertable Append-scans.
+    const urlToPageId = new Map<string, number>();
     for (const url of urlsToProcess) {
       const page = await findPageByUrl(projectId, url);
 
       if (!page) continue;
 
-      await linkDiscoveredPageToGscRows(projectGscPropertyId, url, page.id);
+      urlToPageId.set(url, page.id);
     }
+    await linkDiscoveredPagesToGscRows(projectGscPropertyId, urlToPageId);
 
     // Emit page:status-check job for each discovered page
     console.log(

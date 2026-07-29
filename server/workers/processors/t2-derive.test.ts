@@ -184,6 +184,11 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("#server/db", () => ({
   db: mocks.db,
+  // #server/db re-exports `schema` alongside `db`, and a repository reached
+  // through this processor now imports it from there rather than from
+  // schema.postgres directly. A mock that omits an export the module really
+  // has fails at resolution time, not with a useful assertion.
+  schema: mocks.schema,
 }));
 
 vi.mock("#server/db/schema.postgres", () => mocks.schema);

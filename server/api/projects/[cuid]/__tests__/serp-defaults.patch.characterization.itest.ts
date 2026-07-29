@@ -3,9 +3,13 @@
 // Sub-project 5 moves this endpoint's queries onto the service layer; this
 // snapshot is the gate that move must reproduce byte-for-byte.
 //
-// The handler never throws 400 for a malformed body — an invalid
-// `locationCode`/`languageCode` simply normalizes to `null` and is written
-// as such. That is pinned as-is below, not "fixed".
+// RE-RECORDED (security fix, HIGH finding #4): the handler used to never
+// throw 400 for a malformed body — a wrong-typed `locationCode` (e.g. the
+// string "not-a-number") silently normalized to `null` and overwrote the
+// project's valid existing SERP defaults with no error to the caller. That
+// was pinned as-is, "bugs included". It is now rejected with 400 via a Zod
+// schema (see the handler), following the admin/users/[id].patch.ts pattern.
+// The auth -> ownership -> validation ordering is unchanged.
 
 import { beforeAll, expect, it, vi } from "vitest";
 
@@ -60,7 +64,11 @@ describeIntegration(
       });
     });
 
-    it("normalizes an invalid body to null instead of rejecting it", async () => {
+    // RE-RECORDED (security fix): previously asserted the body silently
+    // normalized to null and the write succeeded. A wrong-typed
+    // `locationCode` now rejects with 400 instead of overwriting the
+    // project's defaults with null. See the header comment above.
+    it("rejects a wrong-typed locationCode with 400 instead of silently nulling existing defaults", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "serp-defaults-patch-invalid" });
         const project = await makeProject({
@@ -69,18 +77,42 @@ describeIntegration(
         });
 
         await mockSession(owner.id);
-        const result = await callEndpoint<{
+
+        // Seed valid existing defaults first, proving they survive the
+        // rejected request rather than being silently overwritten with null.
+        await callEndpoint<{
           defaultSerpLocationCode: number | null;
           defaultSerpLanguageCode: string | null;
         }>(handler, {
           method: "PATCH",
           params: { cuid: project.cuid },
-          body: { locationCode: "not-a-number", languageCode: "" },
+          body: { locationCode: 2840, languageCode: "en" },
         });
 
-        expect(result).toEqual({
-          defaultSerpLocationCode: null,
-          defaultSerpLanguageCode: null,
+        await expect(
+          callEndpoint(handler, {
+            method: "PATCH",
+            params: { cuid: project.cuid },
+            body: { locationCode: "not-a-number", languageCode: "" },
+          }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+
+        await mockSession(owner.id);
+        const afterRejectedWrite = await callEndpoint<{
+          defaultSerpLocationCode: number | null;
+          defaultSerpLanguageCode: string | null;
+        }>(
+          (await import("#server/api/projects/[cuid]/serp-defaults.get"))
+            .default,
+          {
+            method: "GET",
+            params: { cuid: project.cuid },
+          },
+        );
+
+        expect(afterRejectedWrite).toEqual({
+          defaultSerpLocationCode: 2840,
+          defaultSerpLanguageCode: "en",
         });
       });
     });

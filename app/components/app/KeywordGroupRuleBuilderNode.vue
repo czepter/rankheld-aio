@@ -5,7 +5,6 @@ import type { KeywordGroupRuleMode } from "~~/shared/utils/keyword-group-match";
 import { Input } from "~/components/ui/input";
 import type {
   DraftKeywordGroupRuleActions,
-  DraftKeywordGroupRuleGroup,
   DraftKeywordGroupRuleNode,
   DraftKeywordGroupRuleLeaf,
 } from "./KeywordGroupRuleBuilderNode.types";

@@ -1,7 +1,11 @@
-import { and, eq, gte, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { keywordQueries } from "#server/db/schema.postgres";
+import {
+  gscDailyQuery,
+  gscDailyQueryPage,
+  keywordQueries,
+} from "#server/db/schema.postgres";
 import {
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
@@ -136,6 +140,124 @@ export async function upsertUnassignedIdentity(
         `,
         targetPageId: null,
         targetPageUrl: null,
+        updatedAt: sql`now()`,
+      },
+    })
+    .execute();
+}
+
+// ---- GSC keyword-query refresh (relocated from server/utils/project-keyword-queries.ts) ----
+
+export type AggregatedKeywordQueryRow = {
+  query: string;
+  firstSeenDate: string;
+  lastSeenDate: string;
+};
+
+export type AggregatedKeywordQueryPageRow = AggregatedKeywordQueryRow & {
+  pageId: number | null;
+  pageUrl: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+};
+
+/**
+ * Per-query first/last-seen dates across `gsc_daily_query` for the given
+ * properties. Consumed by the keyword-queries refresh service
+ * (server/services/gsc/keyword-queries-refresh.ts).
+ */
+export async function aggregateQueryDatesByProperties(
+  propertyIds: number[],
+): Promise<AggregatedKeywordQueryRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  return (await db
+    .select({
+      query: sql<string>`${gscDailyQuery.query}`,
+      firstSeenDate: sql<string>`MIN(${gscDailyQuery.date})`,
+      lastSeenDate: sql<string>`MAX(${gscDailyQuery.date})`,
+    })
+    .from(gscDailyQuery)
+    .where(inArray(gscDailyQuery.projectGscPropertyId, propertyIds))
+    .groupBy(sql`${gscDailyQuery.query}`)
+    .execute()) as AggregatedKeywordQueryRow[];
+}
+
+/**
+ * Per-(query, pageUrl) first/last-seen dates and summed metrics across
+ * `gsc_daily_query_page` for the given properties — the candidate rows the
+ * refresh derives each query's strongest target page from. Consumed by the
+ * keyword-queries refresh service.
+ */
+export async function aggregateQueryPageDatesByProperties(
+  propertyIds: number[],
+): Promise<AggregatedKeywordQueryPageRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  return (await db
+    .select({
+      query: sql<string>`${gscDailyQueryPage.query}`,
+      firstSeenDate: sql<string>`MIN(${gscDailyQueryPage.date})`,
+      lastSeenDate: sql<string>`MAX(${gscDailyQueryPage.date})`,
+      pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+      pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
+      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
+      position: sql<number>`
+        SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 /
+        NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)
+      `,
+    })
+    .from(gscDailyQueryPage)
+    .where(inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds))
+    .groupBy(sql`${gscDailyQueryPage.query}`, sql`${gscDailyQueryPage.pageUrl}`)
+    .execute()) as AggregatedKeywordQueryPageRow[];
+}
+
+export type KeywordQueryUpsertRow = {
+  query: string;
+  normalizedQuery: string;
+  firstSeenDate: string;
+  lastSeenDate: string;
+};
+
+/**
+ * Upserts a chunk of `keyword_queries` rows keyed on `(projectId,
+ * normalizedQuery)`. Deliberately does not touch `targetPageId` /
+ * `targetPageUrl` on either insert or the conflict update — those columns
+ * are user-owned via the keyword-target-pages feature, and this GSC refresh
+ * path must never derive or overwrite a user's target-page assignment (see
+ * server/repositories/__tests__/keyword-query.repo.test.ts, relocated from
+ * server/utils/__tests__/project-keyword-queries.test.ts's
+ * "refreshProjectKeywordQueriesFromGsc source contract" case).
+ */
+export async function upsertKeywordQueriesChunk(
+  projectId: number,
+  rows: KeywordQueryUpsertRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+
+  await db
+    .insert(keywordQueries)
+    .values(
+      rows.map((row) => ({
+        projectId,
+        query: row.query,
+        normalizedQuery: row.normalizedQuery,
+        firstSeenDate: row.firstSeenDate,
+        lastSeenDate: row.lastSeenDate,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [
+        keywordQueries.projectId,
+        keywordQueries.normalizedQuery,
+      ] as never,
+      set: {
+        query: sql.raw(`EXCLUDED.query`),
+        firstSeenDate: sql.raw(`EXCLUDED.first_seen_date`),
+        lastSeenDate: sql.raw(`EXCLUDED.last_seen_date`),
         updatedAt: sql`now()`,
       },
     })

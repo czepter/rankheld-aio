@@ -154,23 +154,35 @@ export const workerTaskEvents = pgTable(
 );
 
 // Projects
-export const projects = pgTable("projects", {
-  ...idColumns("projects"),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id),
-  name: text("name").notNull(),
-  rootUrl: text("root_url").notNull(),
-  cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
-  cwvEnabled: boolean("cwv_enabled").notNull().default(true),
-  renderingMode: text("rendering_mode").notNull().default("auto"),
-  renderingDetectedAt: timestamp("rendering_detected_at"),
-  // Optional per-project defaults for new tracked keywords; null falls back to
-  // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
-  defaultSerpLocationCode: integer("default_serp_location_code"),
-  defaultSerpLanguageCode: text("default_serp_language_code"),
-  ...timestamps,
-});
+export const projects = pgTable(
+  "projects",
+  {
+    ...idColumns("projects"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    name: text("name").notNull(),
+    rootUrl: text("root_url").notNull(),
+    cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
+    cwvEnabled: boolean("cwv_enabled").notNull().default(true),
+    renderingMode: text("rendering_mode").notNull().default("auto"),
+    renderingDetectedAt: timestamp("rendering_detected_at"),
+    // Optional per-project defaults for new tracked keywords; null falls back to
+    // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
+    defaultSerpLocationCode: integer("default_serp_location_code"),
+    defaultSerpLanguageCode: text("default_serp_language_code"),
+    ...timestamps,
+  },
+  (table) => ({
+    // Only the FK constraint existed before -- no index -- so
+    // project.repo.ts#listByUser and #listByUserAfterId (both filtered on
+    // userId, the latter also ordered by id) full-scanned `projects` on
+    // every call. `(user_id, id)` covers the equality filter and, for
+    // listByUserAfterId, lets the planner satisfy `WHERE user_id = ? AND id
+    // > ?  ORDER BY id` directly from the index.
+    userIdIdx: index("projects_user_id_idx").on(table.userId, table.id),
+  }),
+);
 
 export const performanceAnnotations = pgTable(
   "performance_annotations",

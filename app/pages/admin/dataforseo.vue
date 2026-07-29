@@ -122,7 +122,7 @@ const { data: trackedKeywords, refresh: refreshTracked } = await useAsyncData(
   },
   { watch: [selectedUnitId] },
 );
-const { data: tasksData, refresh: refreshTasks } = await useAsyncData(
+const { data: tasksData } = await useAsyncData(
   "admin-dataforseo-tasks",
   async () => {
     if (!selectedUnitId.value) return { rows: [] as TaskRow[] };

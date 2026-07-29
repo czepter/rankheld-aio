@@ -37,6 +37,11 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
 
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listBySerpKeywordIds: vi.fn(async () => mocks.dbResults.rankings),
+  // Added when listBySerpKeywordIds gained a date floor: the repository now
+  // exports the bound so callers pass it explicitly rather than each computing
+  // its own. A fixed value keeps this unit test deterministic — the bound's
+  // correctness is covered by the repository's own integration test.
+  recentRankingsLowerBound: vi.fn(() => "2020-01-01"),
 }));
 
 const { summarizeCompetitor, resolveCompetitorRanking, suggestCompetitorDomains } =

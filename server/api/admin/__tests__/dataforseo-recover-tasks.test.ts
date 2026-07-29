@@ -9,7 +9,7 @@ vi.mock("~~/server/utils/require-admin", () => ({
   requireAdmin: requireAdminMock,
 }));
 
-vi.mock("~~/server/utils/serp-import", () => ({
+vi.mock("~~/server/services/serp/import", () => ({
   recoverSerpTasksByProviderId: recoverMock,
 }));
 

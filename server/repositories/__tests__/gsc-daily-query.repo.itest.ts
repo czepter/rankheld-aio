@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import * as repo from "#server/repositories/gsc-daily-query.repo";
 import {
@@ -6,6 +6,7 @@ import {
   makeDailyQueryCountry,
   makeDailyQueryPage,
   makeGscProperty,
+  makePage,
   makeProject,
   makeUser,
 } from "#server/test/factories";
@@ -405,6 +406,63 @@ describeIntegration("gsc-daily-query.repo", () => {
       expect(rows).toHaveLength(1);
       expect(Number(rows[0]!.recentWeightedPositionTotal)).toBe(20);
       expect(Number(rows[0]!.recentWeightTotal)).toBe(10);
+    });
+  });
+
+  describe("linkPageIdBatch", () => {
+    it("links each url to its own pageId in a single batched UPDATE", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser();
+        const project = await makeProject({ userId: user.id });
+        const property = await makeGscProperty({
+          projectId: project.id,
+          userId: user.id,
+        });
+
+        await makeDailyQueryPage({
+          propertyId: property.id,
+          date: "2026-07-10",
+          query: "shoes",
+          pageUrl: "https://example.com/a",
+        });
+        await makeDailyQueryPage({
+          propertyId: property.id,
+          date: "2026-07-10",
+          query: "boots",
+          pageUrl: "https://example.com/b",
+        });
+
+        const pageA = await makePage({ projectId: project.id, url: "https://example.com/a" });
+        const pageB = await makePage({ projectId: project.id, url: "https://example.com/b" });
+
+        await repo.linkPageIdBatch(
+          property.id,
+          new Map([
+            ["https://example.com/a", pageA.id],
+            ["https://example.com/b", pageB.id],
+          ]),
+        );
+
+        const rows = await repo.aggregatedQueryPagesByQueries(
+          [property.id],
+          "2026-07-01",
+          "2026-07-15",
+          ["shoes", "boots"],
+        );
+        const pageIdByQuery = Object.fromEntries(
+          rows.map((r) => [r.query, Number(r.pageId)]),
+        );
+        expect(pageIdByQuery["shoes"]).toBe(pageA.id);
+        expect(pageIdByQuery["boots"]).toBe(pageB.id);
+      });
+    });
+
+    it("no-ops without querying when the map is empty", async () => {
+      await withCleanDb(async () => {
+        await expect(
+          repo.linkPageIdBatch(1, new Map()),
+        ).resolves.toBeUndefined();
+      });
     });
   });
 });

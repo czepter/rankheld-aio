@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -177,6 +177,7 @@ describeIntegration("processSerpEnqueue", () => {
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
     expect(batch[0].keyword).toBe("just inside");
+    void justInside;
     void justOutside;
   });
 

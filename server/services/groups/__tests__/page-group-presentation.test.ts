@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+// Moved from server/utils/__tests__/page-groups.test.ts when
+// server/utils/page-groups.ts was split into the services layer. These are the
+// same pure functions, relocated verbatim; the assertions are unchanged.
 import {
   buildPageGroupDetail,
   toPageGroupRuleDtos,
   toPageGroupRuleNodeDtos,
-  type PageGroupRecord,
-} from "../page-groups";
+} from "../page-group-presentation";
+import type { PageGroupRecord } from "../page-group-metrics";
 
 const group: PageGroupRecord = {
   id: 1,

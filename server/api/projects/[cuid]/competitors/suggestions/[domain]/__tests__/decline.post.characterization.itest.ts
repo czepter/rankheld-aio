@@ -9,7 +9,7 @@
 // to wrap, and idempotent by construction (unlike competitors/index.post and
 // tracked-keyword-groups, which throw on a duplicate).
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";

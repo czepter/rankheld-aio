@@ -57,13 +57,13 @@ function createDatabase(options: {
   return { database, deleteTables, log, tx };
 }
 
-describe("deleteProjectForUser", () => {
+describe("deleteProjectForUser (project-delete.repo)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("deletes an owned project and removes orphaned GSC connections", async () => {
-    const { deleteProjectForUser } = await import("../project-delete");
+    const { deleteProjectForUser } = await import("../project-delete.repo");
     const { database, deleteTables, log } = createDatabase({
       selectResults: [
         [{ id: 42 }],
@@ -91,7 +91,7 @@ describe("deleteProjectForUser", () => {
   });
 
   it("retains collected GSC connections that are still referenced", async () => {
-    const { deleteProjectForUser } = await import("../project-delete");
+    const { deleteProjectForUser } = await import("../project-delete.repo");
     const { database, deleteTables } = createDatabase({
       selectResults: [
         [{ id: 42 }],
@@ -114,7 +114,7 @@ describe("deleteProjectForUser", () => {
   });
 
   it("returns a 404-shaped error when no owned project matches", async () => {
-    const { deleteProjectForUser } = await import("../project-delete");
+    const { deleteProjectForUser } = await import("../project-delete.repo");
     const { database, tx } = createDatabase({
       selectResults: [[]],
     });

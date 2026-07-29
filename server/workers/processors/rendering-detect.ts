@@ -4,7 +4,11 @@ import {
   sampleProjectUrls as sampleProjectUrlsService,
 } from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import {
+  validateUrl,
+  UrlValidationError,
+  fetchWithRedirectValidation,
+} from "../lib/url-validator";
 import {
   publishProjectEvent,
   createRenderingDetectProgressEvent,
@@ -93,7 +97,15 @@ async function fetchUrl(
       );
     }
 
-    const response = await fetch(fetchUrl, requestInit);
+    // Browserless requests go to our own configured Browserless endpoint
+    // (not user-controlled), so a plain `fetch` is fine there. The direct
+    // crawl fetches the project's own URL, so it goes through
+    // `fetchWithRedirectValidation`: SSRF-checked and pinned-IP-verified at
+    // every hop, so a validated public URL that redirects to a private/
+    // metadata IP is rejected instead of silently followed.
+    const response = shouldUseBrowserless
+      ? await fetch(fetchUrl, requestInit)
+      : await fetchWithRedirectValidation(fetchUrl, requestInit);
 
     const executionTime = performance.now() - startTime;
 

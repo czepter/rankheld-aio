@@ -25,7 +25,7 @@ import {
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
-import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
+import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 const GSC_LEVELS = new Set<GscLevel>([

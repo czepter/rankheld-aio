@@ -9,7 +9,7 @@
 // statement (the group's rules and any tracked_keywords.group_id reference
 // are cleared by the schema's own FK cascade/set-null, not application code).
 
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";

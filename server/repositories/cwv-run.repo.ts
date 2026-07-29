@@ -2,6 +2,7 @@ import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { cwvRuns } from "#server/db/schema.postgres";
+import { subtractDaysIso } from "#server/utils/date-window";
 
 /**
  * New repository (sub-project 5, workers-onto-service-layer): backs
@@ -22,11 +23,33 @@ export async function insertRun(values: CwvRunInsert): Promise<CwvRunRow[]> {
 }
 
 /**
+ * How far back `listByProjectIdOrderedByCapturedAtDesc` looks. The only
+ * caller (server/services/cwv/report.ts's `getCwvReport`) reduces this to
+ * the single latest run per `pageId` in JS, so it never needed the full
+ * history — just enough of it to be sure every page's most recent run is
+ * present. CWV runs land monthly on cron (`scheduleMonthlyCloudCwv`) or
+ * once on page discovery, so 90 days is a 3x margin over the slowest
+ * regular cadence, matching the convention used elsewhere in this codebase.
+ * A page with no CWV run in 90 days simply drops out of the report, which
+ * is the correct signal (no recent data) rather than a bug.
+ */
+const RECENT_RUNS_LOOKBACK_DAYS = 90;
+
+function recentRunsLowerBound(): Date {
+  const isoDate = subtractDaysIso(
+    new Date().toISOString().slice(0, 10),
+    RECENT_RUNS_LOOKBACK_DAYS,
+  );
+  return new Date(`${isoDate}T00:00:00.000Z`);
+}
+
+/**
  * ADDITIVE (sub-project 5, workers-onto-service-layer): every `cwv_runs` row
- * for a project, newest `capturedAt` first. Moved verbatim from the
- * identical `db.select().from(cwvRuns).where(eq(cwvRuns.projectId,
+ * for a project captured in the last 90 days, newest `capturedAt` first —
+ * see `recentRunsLowerBound` above for why. Moved from the identical
+ * `db.select().from(cwvRuns).where(eq(cwvRuns.projectId,
  * projectId)).orderBy(desc(cwvRuns.capturedAt))` call in
- * server/api/projects/[cuid]/cwv.get.ts.
+ * server/api/projects/[cuid]/cwv.get.ts, which had no date bound at all.
  */
 export async function listByProjectIdOrderedByCapturedAtDesc(
   projectId: number,
@@ -34,7 +57,12 @@ export async function listByProjectIdOrderedByCapturedAtDesc(
   return db
     .select()
     .from(cwvRuns)
-    .where(eq(cwvRuns.projectId, projectId))
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        gte(cwvRuns.capturedAt, recentRunsLowerBound()),
+      ),
+    )
     .orderBy(desc(cwvRuns.capturedAt))
     .execute();
 }

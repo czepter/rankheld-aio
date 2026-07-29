@@ -106,10 +106,12 @@ export async function resendVerification(
       },
     });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unknown email delivery error";
+    // Log the raw SMTP error server-side only. Forwarding `error.message`
+    // to the client would disclose mail-relay hostnames/config — the rest
+    // of the codebase already suppresses `error.message` for statusCode >=
+    // 500, so this ServiceError carries a fixed, client-safe message instead.
     console.error("[resend-verification] SMTP delivery failed:", error);
-    throw new ServiceError(502, message);
+    throw new ServiceError(502, "Email delivery failed");
   }
 
   console.info(

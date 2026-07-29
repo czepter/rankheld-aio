@@ -116,6 +116,34 @@ export async function linkPageId(
 }
 
 /**
+ * Batched form of `linkPageId`: one UPDATE for an entire page-discovery run
+ * instead of one per URL — see the identical rationale on
+ * `linkPageIdBatch` in gsc-daily-page.repo.ts, which this mirrors.
+ */
+export async function linkPageIdBatch(
+  projectGscPropertyId: number,
+  urlToPageId: ReadonlyMap<string, number>,
+): Promise<void> {
+  if (urlToPageId.size === 0) return;
+  const entries = [...urlToPageId.entries()];
+  const urls = entries.map(([url]) => url);
+  const cases = entries.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
+
+  await db
+    .update(gscDailyQueryPage)
+    .set({
+      pageId: sql`(CASE ${gscDailyQueryPage.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
+    })
+    .where(
+      and(
+        eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
+        inArray(gscDailyQueryPage.pageUrl, urls),
+      ),
+    )
+    .execute();
+}
+
+/**
  * Every method here is bounded by a mandatory `startDate`/`endDate` SQL
  * range. `gsc_daily_query`, `gsc_daily_query_country` and
  * `gsc_daily_query_page` are TimescaleDB hypertables chunked by `date`;

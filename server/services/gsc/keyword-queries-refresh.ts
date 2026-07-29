@@ -1,12 +1,25 @@
-import { db } from "#server/db";
-import {
-  gscDailyQuery,
-  gscDailyQueryPage,
-  keywordQueries,
-  projectGscProperties,
-} from "#server/db/schema.postgres";
-import { eq, inArray, sql } from "drizzle-orm";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+
+/**
+ * GSC-driven keyword-query refresh, relocated from
+ * server/utils/project-keyword-queries.ts. Two BullMQ processors
+ * (server/workers/processors/gsc-backfill.ts,
+ * server/workers/processors/gsc-incremental.ts) call
+ * `refreshProjectKeywordQueriesForProject` after a sync; persistence is
+ * routed through server/repositories/keyword-query.repo.ts.
+ *
+ * `buildProjectKeywordQueryMetadata` is moved verbatim (pure, no DB access).
+ *
+ * IMPORTANT contract, unchanged: this refresh derives `targetPageId`/
+ * `targetPageUrl` per query (the strongest ranking page by
+ * clicks/impressions/position) purely to compute `ProjectKeywordQueryMetadata`
+ * for callers that want it, but `keywordQueryRepo.upsertKeywordQueriesChunk`
+ * deliberately never writes those two columns — they are user-owned via the
+ * keyword-target-pages feature. See that repo function's doc comment and
+ * server/repositories/__tests__/keyword-query.repo.test.ts.
+ */
 
 export type ProjectKeywordQuerySourceRow = {
   query: string;
@@ -44,7 +57,7 @@ type AggregatedKeywordQueryPageRow = AggregatedKeywordQueryRow & {
   position: number;
 };
 
-export type ProjectKeywordQueryRecord = typeof keywordQueries.$inferSelect;
+export type ProjectKeywordQueryRecord = keywordQueryRepo.KeywordQueryRow;
 
 type KeywordBucket = {
   query: string;
@@ -171,41 +184,37 @@ function averagePosition(page: TargetPageBucket) {
     : Number.POSITIVE_INFINITY;
 }
 
+function expandAggregatedSourceRows(rows: AggregatedKeywordQueryRow[]) {
+  return rows.flatMap((row) =>
+    row.firstSeenDate === row.lastSeenDate
+      ? [{ query: row.query, date: row.firstSeenDate }]
+      : [
+          { query: row.query, date: row.firstSeenDate },
+          { query: row.query, date: row.lastSeenDate },
+        ],
+  );
+}
+
+function chunk<T>(values: T[], size: number) {
+  const chunks: T[][] = [];
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size));
+  }
+  return chunks;
+}
+
 export async function refreshProjectKeywordQueriesFromGsc(args: {
   projectId: number;
   propertyIds: number[];
 }): Promise<ProjectKeywordQueryRecord[]> {
   if (args.propertyIds.length === 0) return [];
 
-  const queryRows = (await db
-    .select({
-      query: sql<string>`${gscDailyQuery.query}`,
-      firstSeenDate: sql<string>`MIN(${gscDailyQuery.date})`,
-      lastSeenDate: sql<string>`MAX(${gscDailyQuery.date})`,
-    })
-    .from(gscDailyQuery)
-    .where(inArray(gscDailyQuery.projectGscPropertyId, args.propertyIds))
-    .groupBy(sql`${gscDailyQuery.query}`)
-    .execute()) as AggregatedKeywordQueryRow[];
-
-  const queryPageRows = (await db
-    .select({
-      query: sql<string>`${gscDailyQueryPage.query}`,
-      firstSeenDate: sql<string>`MIN(${gscDailyQueryPage.date})`,
-      lastSeenDate: sql<string>`MAX(${gscDailyQueryPage.date})`,
-      pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
-      pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
-      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
-      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-      position: sql<number>`
-        SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 /
-        NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)
-      `,
-    })
-    .from(gscDailyQueryPage)
-    .where(inArray(gscDailyQueryPage.projectGscPropertyId, args.propertyIds))
-    .groupBy(sql`${gscDailyQueryPage.query}`, sql`${gscDailyQueryPage.pageUrl}`)
-    .execute()) as AggregatedKeywordQueryPageRow[];
+  const queryRows: AggregatedKeywordQueryRow[] =
+    await keywordQueryRepo.aggregateQueryDatesByProperties(args.propertyIds);
+  const queryPageRows: AggregatedKeywordQueryPageRow[] =
+    await keywordQueryRepo.aggregateQueryPageDatesByProperties(
+      args.propertyIds,
+    );
 
   const sourceRows = [
     ...expandAggregatedSourceRows(queryRows),
@@ -226,81 +235,29 @@ export async function refreshProjectKeywordQueriesFromGsc(args: {
   });
 
   for (const metadataChunk of chunk(metadata, 500)) {
-    await db
-      .insert(keywordQueries)
-      .values(
-        metadataChunk.map((row: ProjectKeywordQueryMetadata) => ({
-          projectId: args.projectId,
-          query: row.query,
-          normalizedQuery: row.normalizedQuery,
-          firstSeenDate: row.firstSeenDate,
-          lastSeenDate: row.lastSeenDate,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [
-          keywordQueries.projectId,
-          keywordQueries.normalizedQuery,
-        ] as never,
-        set: {
-          query: sql.raw(`EXCLUDED.query`),
-          firstSeenDate: sql.raw(`EXCLUDED.first_seen_date`),
-          lastSeenDate: sql.raw(`EXCLUDED.last_seen_date`),
-          updatedAt: sql`now()`,
-        },
-      })
-      .execute();
+    await keywordQueryRepo.upsertKeywordQueriesChunk(
+      args.projectId,
+      metadataChunk,
+    );
   }
 
-  return db
-    .select()
-    .from(keywordQueries)
-    .where(eq(keywordQueries.projectId, args.projectId))
-    .execute();
+  return keywordQueryRepo.listByProjectId(args.projectId);
 }
 
 export async function refreshProjectKeywordQueriesForProject(
   projectId: number,
-) {
-  const propertyRows = await db
-    .select({ id: sql<number>`${projectGscProperties.id}` })
-    .from(projectGscProperties)
-    .where(eq(projectGscProperties.projectId, projectId))
-    .execute();
+): Promise<ProjectKeywordQueryRecord[]> {
+  const properties = await gscPropertyRepo.findAllByProjectId(projectId);
 
   return refreshProjectKeywordQueriesFromGsc({
     projectId,
-    propertyIds: propertyRows.map((row) => row.id),
+    propertyIds: properties.map((property) => property.id),
   });
 }
 
 export async function getProjectKeywordQueriesByNormalizedQuery(args: {
   projectId: number;
-}) {
-  const rows = await db
-    .select()
-    .from(keywordQueries)
-    .where(eq(keywordQueries.projectId, args.projectId))
-    .execute();
-
+}): Promise<Map<string, ProjectKeywordQueryRecord>> {
+  const rows = await keywordQueryRepo.listByProjectId(args.projectId);
   return new Map(rows.map((row) => [row.normalizedQuery, row]));
-}
-
-function expandAggregatedSourceRows(rows: AggregatedKeywordQueryRow[]) {
-  return rows.flatMap((row) =>
-    row.firstSeenDate === row.lastSeenDate
-      ? [{ query: row.query, date: row.firstSeenDate }]
-      : [
-          { query: row.query, date: row.firstSeenDate },
-          { query: row.query, date: row.lastSeenDate },
-        ],
-  );
-}
-
-function chunk<T>(values: T[], size: number) {
-  const chunks: T[][] = [];
-  for (let index = 0; index < values.length; index += size) {
-    chunks.push(values.slice(index, index + size));
-  }
-  return chunks;
 }

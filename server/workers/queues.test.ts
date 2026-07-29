@@ -30,7 +30,7 @@ vi.mock("bullmq", () => ({
 }));
 
 vi.mock("ioredis", () => ({
-  Redis: class {},
+  Redis: function Redis() {},
 }));
 
 vi.mock("#server/utils/metrics", () => ({
