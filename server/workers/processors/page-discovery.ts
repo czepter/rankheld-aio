@@ -266,6 +266,11 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     const cwvEnabled = property.project?.cwvEnabled ?? true;
     const allDiscoveredUrls: Set<string> = new Set();
     const sourcesProcessed: string[] = [];
+    // URLs found but not kept, because their registrable domain did not match
+    // the property's. They used to leave only a console.warn, so a property
+    // configured against the wrong domain discovered nothing and reported
+    // `urlsDiscovered: 0` — identical to a site with no pages.
+    let urlsRejected = 0;
     const allowedRegistrableDomain = extractRegistrableDomain(
       property.propertyUrl,
     );
@@ -297,15 +302,18 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             console.warn(
               `[pageDiscovery] Rejecting GSC URL: invalid domain extraction`,
             );
+            urlsRejected++;
             continue;
           }
           if (urlDomain === allowedRegistrableDomain) {
             allDiscoveredUrls.add(url);
           } else {
             console.warn(`[pageDiscovery] Rejecting GSC URL: domain mismatch`);
+            urlsRejected++;
           }
         } catch (error) {
           console.error(`[pageDiscovery] Error validating GSC URL:`, error);
+          urlsRejected++;
         }
       }
       sourcesProcessed.push("gsc");
@@ -350,6 +358,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
                 console.warn(
                   `[pageDiscovery] Rejecting discovered URL: invalid domain extraction`,
                 );
+                urlsRejected++;
                 continue;
               }
               if (urlDomain === allowedRegistrableDomain) {
@@ -358,12 +367,14 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
                 console.warn(
                   `[pageDiscovery] Rejecting discovered URL: domain mismatch`,
                 );
+                urlsRejected++;
               }
             } catch (error) {
               console.error(
                 `[pageDiscovery] Error validating discovered URL:`,
                 error,
               );
+              urlsRejected++;
             }
           }
         } catch (error) {
@@ -504,6 +515,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       success: true,
       projectGscPropertyId,
       urlsDiscovered: urlsToProcess.length,
+      urlsRejected,
       newPagesCreated,
       existingPagesUpdated,
       sourcesProcessed,

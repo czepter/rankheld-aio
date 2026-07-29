@@ -160,17 +160,49 @@ export async function importSerpResult(
   return { ok: true, serpKeywordId };
 }
 
-/** Import a search-volume task result — shared by postback and reconcile. */
-export async function importVolumeResult(
-  payload: unknown,
-): Promise<{ rows: number; upserted: number }> {
+/**
+ * Import a search-volume task result — shared by postback and reconcile.
+ *
+ * Carries the same `status_code` guard `importSerpResult` has, and for the
+ * same reason: task_get / tasks_ready / postback all return HTTP 200 with a
+ * real task object even for an in-queue or errored task. Without it this
+ * parsed whatever arrived, found no rows in an errored payload, and reported
+ * `{ rows: 0, upserted: 0 }` with `status: "success"` — identical to a
+ * keyword DataForSEO genuinely has no volume data for.
+ */
+export async function importVolumeResult(payload: unknown): Promise<{
+  rows: number;
+  upserted: number;
+  skipped: number;
+  notReady?: { statusCode: number; statusMessage: string };
+}> {
+  const { statusCode, statusMessage } = getTaskStatus(payload);
+  if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
+    await recordWorkerTaskEvent({
+      source: "api",
+      eventType: "failed",
+      taskName: "search-volume-fetch",
+      status: "failure",
+      errorMessage: `DataForSEO status ${statusCode}: ${statusMessage}`,
+      summary: { statusCode, statusMessage },
+    });
+    return {
+      rows: 0,
+      upserted: 0,
+      skipped: 0,
+      notReady: { statusCode, statusMessage },
+    };
+  }
+
   const rows = parseVolumePayload(payload);
   let upserted = 0;
+  let skipped = 0;
   for (const row of rows) {
     if (row.locationCode === null || row.languageCode === null) {
       console.warn(
         `[serp] Volume row skipped — missing location/language for keyword "${row.keyword}"`,
       );
+      skipped += 1;
       continue;
     }
     await serpKeywordRepo.upsertSearchVolume({
@@ -190,11 +222,12 @@ export async function importVolumeResult(
     source: "api",
     eventType: "completed",
     taskName: "search-volume-fetch",
-    status: "success",
-    summary: { rows: rows.length, upserted },
+    // A payload whose every row was unusable is not a successful import.
+    status: skipped > 0 && upserted === 0 ? "failure" : "success",
+    summary: { rows: rows.length, upserted, skipped },
   });
 
-  return { rows: rows.length, upserted };
+  return { rows: rows.length, upserted, skipped };
 }
 
 const RECOVER_TASKS_CAP = 50;
@@ -208,19 +241,28 @@ const RECOVER_TASKS_CAP = 50;
  * not stop the rest. importSerpResult itself rejects not-ready/errored
  * tasks (status_code != 20000), so no separate guard is needed here.
  */
+export type RecoveredSerpTask = {
+  taskId: string;
+  ok: boolean;
+  /**
+   * The third outcome. "Not ready" is not a failure — the task exists and
+   * DataForSEO will have it shortly — but it is not a recovery either, and it
+   * used to be reported as a bare `ok: false` with an error string, so a
+   * caller counting failures counted tasks that were merely still in flight
+   * and a caller counting successes missed them. Neither number meant
+   * anything.
+   */
+  notReady?: boolean;
+  serpKeywordId?: number;
+  error?: string;
+};
+
 export async function recoverSerpTasksByProviderId(
   taskIds: string[],
-): Promise<
-  { taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]
-> {
+): Promise<RecoveredSerpTask[]> {
   const capped = [...new Set(taskIds)].slice(0, RECOVER_TASKS_CAP);
   const provider = new DataForSeoSerpProvider();
-  const results: {
-    taskId: string;
-    ok: boolean;
-    serpKeywordId?: number;
-    error?: string;
-  }[] = [];
+  const results: RecoveredSerpTask[] = [];
 
   for (const taskId of capped) {
     try {
@@ -236,6 +278,7 @@ export async function recoverSerpTasksByProviderId(
         results.push({
           taskId,
           ok: false,
+          notReady: true,
           error:
             result.statusMessage ||
             `task not ready (status_code ${result.statusCode})`,

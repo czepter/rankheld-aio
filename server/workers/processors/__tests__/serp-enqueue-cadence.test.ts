@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  db: { select: vi.fn(), update: vi.fn() },
+  // `insert` is needed now that the provider mock returns a task id: the
+  // serp_task_log write is on the path a successful enqueue actually takes,
+  // and this suite never reached it while the provider returned nothing.
+  db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() },
   enqueue: vi.fn(),
 }));
 
@@ -19,6 +22,13 @@ function selectChain(result: unknown[]) {
   return chain;
 }
 
+function insertChain() {
+  const chain: Record<string, unknown> = {};
+  chain.values = vi.fn(() => chain);
+  chain.onConflictDoNothing = vi.fn(() => Promise.resolve(undefined));
+  return chain;
+}
+
 function updateChain() {
   const chain: Record<string, unknown> = {};
   chain.set = vi.fn(() => chain);
@@ -28,9 +38,15 @@ function updateChain() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.enqueue.mockResolvedValue([]);
+  // RE-RECORDED (spec 3.3). This used to resolve to `[]` — no provider task
+  // ids at all — and the cadence test still asserted `enqueued: 1`, because
+  // `enqueued` counted the batch regardless of what came back. That is the
+  // defect this phase fixes, so the mock now returns what a working provider
+  // returns and the assertion means what it says.
+  mocks.enqueue.mockResolvedValue([{ providerTaskId: "task-1" }]);
   // Default for the in-flight-dedup open-tasks query (second db.select).
   mocks.db.select.mockReturnValue(selectChain([]));
+  mocks.db.insert.mockReturnValue(insertChain());
 });
 
 describe("processSerpEnqueue cadence filter (daily-cron branch)", () => {
@@ -66,6 +82,7 @@ describe("processSerpEnqueue cadence filter (daily-cron branch)", () => {
     const result = await processSerpEnqueue({ data: {} });
 
     expect(result.enqueued).toBe(1);
+    expect(result.droppedNoTaskId).toBe(0);
     expect(mocks.enqueue).toHaveBeenCalledTimes(1);
     const [batch] = mocks.enqueue.mock.calls[0]!;
     expect(batch).toHaveLength(1);

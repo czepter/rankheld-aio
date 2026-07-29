@@ -729,6 +729,13 @@ export async function processPageStatusCheck(job: {
     );
 
     // Append page_state_events entry with event_type='status_changed'
+    //
+    // `errorMessage` is persisted whether or not a status code came back.
+    // It used to be `statusCode === null ? errorMessage : null`, which threw
+    // away every message produced by a run that still had a status code —
+    // "Too many redirects" above all, since that path deliberately returns
+    // the FIRST hop's code alongside the message. A page stuck in a redirect
+    // loop therefore recorded a clean 301 and no reason, and looked healthy.
     await recordPageStatusEvent({
       pageId,
       projectId: effectiveProjectId,
@@ -738,7 +745,7 @@ export async function processPageStatusCheck(job: {
       canonicalUrl,
       metaRobots,
       robotsBlocked,
-      errorMessage: statusCode === null ? errorMessage : null,
+      errorMessage,
     });
 
     console.log(
