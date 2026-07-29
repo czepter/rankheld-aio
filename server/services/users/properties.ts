@@ -1,6 +1,4 @@
-import { and, eq } from "drizzle-orm";
-
-import { db, schema } from "~~/server/db";
+import * as userPropertyRepo from "#server/repositories/user-property.repo";
 import {
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
   normalizePerformanceChartScale,
@@ -11,6 +9,15 @@ import {
   PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 } from "~~/shared/utils/project-performance-chart";
+
+/**
+ * Split out of server/utils/user-properties.ts (spec 5.1), which held raw
+ * Drizzle behind a name that read exactly like a service import at every call
+ * site — the blind spot the layering rule was extended to cover. The two
+ * queries moved to server/repositories/user-property.repo.ts; the key
+ * allow-list, per-key defaults and value normalization below are unchanged,
+ * because none of that is persistence.
+ */
 
 const allowedUserPropertyKeys = new Set([
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
@@ -82,22 +89,17 @@ export async function getUserPropertyValue({
   key: UserPropertyKey;
   userId: string;
 }) {
-  const rows = await db
-    .select({ value: schema.userProperties.value })
-    .from(schema.userProperties)
-    .where(
-      and(
-        eq(schema.userProperties.userId, userId),
-        eq(schema.userProperties.key, key),
-      ),
-    )
-    .limit(1);
+  const row = await userPropertyRepo.findByUserAndKey(userId, key);
 
-  if (rows.length === 0) {
+  // Absence of a row, not falsiness of the value: a stored `false` (the
+  // trend-line toggle) and a stored `null` (the chart scale) are both real
+  // settings, and falling back to the default for either would silently undo
+  // what the user chose.
+  if (!row) {
     return defaultUserPropertyValue(key);
   }
 
-  return normalizeUserPropertyValue(key, rows[0]!.value);
+  return normalizeUserPropertyValue(key, row.value);
 }
 
 export async function setUserPropertyValue({
@@ -111,21 +113,7 @@ export async function setUserPropertyValue({
 }) {
   const normalizedValue = normalizeUserPropertyValue(key, value);
 
-  await db
-    .insert(schema.userProperties)
-    .values({
-      userId,
-      key,
-      value: normalizedValue,
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: [schema.userProperties.userId, schema.userProperties.key],
-      set: {
-        value: normalizedValue,
-        updatedAt: new Date(),
-      },
-    });
+  await userPropertyRepo.upsert(userId, key, normalizedValue);
 
   return normalizedValue;
 }

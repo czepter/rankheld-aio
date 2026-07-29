@@ -40,7 +40,7 @@ vi.mock("#server/utils/metrics", () => ({
   logWorkerEvent: vi.fn(),
 }));
 
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 

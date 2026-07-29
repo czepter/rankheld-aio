@@ -5,7 +5,7 @@ import {
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
-import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -80,9 +80,7 @@ export async function scheduleDailySerpTracking() {
  * successfully postbacked. Every 30 minutes.
  */
 export async function scheduleSerpReconcile() {
-  console.log(
-    "[Cron] Setting up SERP reconcile schedule (every 30 minutes)",
-  );
+  console.log("[Cron] Setting up SERP reconcile schedule (every 30 minutes)");
 
   const cron = new Cron(SERP_RECONCILE_CRON, async () => {
     console.log("[Cron] SERP reconcile trigger fired");
@@ -139,7 +137,9 @@ export async function scheduleSerpReconcile() {
  * month-guard bounds cost).
  */
 export async function scheduleDailySearchVolume() {
-  console.log("[Cron] Setting up daily search volume schedule (6 AM UTC daily)");
+  console.log(
+    "[Cron] Setting up daily search volume schedule (6 AM UTC daily)",
+  );
 
   const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, async () => {
     console.log("[Cron] Daily search volume trigger fired");

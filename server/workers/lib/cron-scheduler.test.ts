@@ -46,7 +46,7 @@ vi.mock("../queues", () => ({
   },
 }));
 
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 

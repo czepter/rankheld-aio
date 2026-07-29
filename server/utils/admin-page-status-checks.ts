@@ -1,6 +1,6 @@
 import type { Queue } from "bullmq";
 import { queues } from "#server/workers/queues";
-import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 
 export type AdminPageStatusCheckPage = {
   id: number;

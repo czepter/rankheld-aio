@@ -7,11 +7,11 @@
 // to the "admin" role via a database hook.
 
 import { betterAuth } from "better-auth";
-import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { testUtils } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
 
-import { db, schema } from "../db";
+import { authDatabaseAdapter } from "#server/repositories/auth-adapter.repo";
+import * as userRepo from "#server/repositories/user.repo";
+
 import { sendEmail } from "../emails/send";
 import { buildTrustedOrigins } from "./auth-origins";
 
@@ -42,15 +42,11 @@ export const auth = betterAuth({
   trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
   plugins: isDev ? [testUtils()] : [],
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    schema: {
-      user: schema.user,
-      session: schema.session,
-      account: schema.account,
-      verification: schema.verification,
-    },
-  }),
+  // Better Auth owns its four tables end to end, so it genuinely needs a
+  // Drizzle client. That client is handed over from the repository layer,
+  // where a database handle belongs — see
+  // server/repositories/auth-adapter.repo.ts.
+  database: authDatabaseAdapter(),
 
   emailAndPassword: {
     enabled: true,
@@ -142,34 +138,23 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        after: async (user: { id: string }) => {
+        after: async (createdUser: { id: string }) => {
           // First-user-becomes-admin promotion.
           //
-          // The race window between SELECT COUNT and UPDATE is tiny and only
+          // The race window between the count and the update is tiny and only
           // matters at first deploy. Deploy privately, register the admin,
           // then expose the app.
-          const rows = await db
-            .select({ id: schema.user.id })
-            .from(schema.user);
-          if (rows.length === 1) {
-            await db
-              .update(schema.user)
-              .set({ role: "admin" })
-              .where(eq(schema.user.id, user.id));
+          if ((await userRepo.countAll()) === 1) {
+            await userRepo.promoteToAdmin(createdUser.id);
           }
         },
       },
     },
     session: {
       create: {
-        before: async (session: { userId: string }) => {
+        before: async (newSession: { userId: string }) => {
           // Soft-ban gate: refuse new sessions for banned users.
-          const rows = await db
-            .select({ bannedAt: schema.user.bannedAt })
-            .from(schema.user)
-            .where(eq(schema.user.id, session.userId))
-            .limit(1);
-          if (rows[0]?.bannedAt) {
+          if (await userRepo.findBannedAtById(newSession.userId)) {
             throw new Error("User is banned");
           }
         },

@@ -29,7 +29,7 @@ const createSerpMeasurementCompleteEventMock = vi.fn((serpKeywordId, date) => ({
 vi.mock("#server/db", () => ({ db: dbMock }));
 vi.mock("~~/server/db", () => ({ db: dbMock }));
 
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 
@@ -160,7 +160,9 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
   // real postback in production before this test existed).
   it("parses a real DataForSEO body delivered as a plain Uint8Array (h3 v2 shape)", async () => {
     const handler = (await import("../[secret].post")).default;
-    const bytes = new TextEncoder().encode(JSON.stringify(buildPayload({ cost: 0.006 })));
+    const bytes = new TextEncoder().encode(
+      JSON.stringify(buildPayload({ cost: 0.006 })),
+    );
 
     const result = await handler({
       params: { secret: "test-secret" },

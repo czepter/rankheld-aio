@@ -29,7 +29,7 @@ const createSerpMeasurementCompleteEventMock = vi.fn((serpKeywordId, date) => ({
 vi.mock("#server/db", () => ({ db: dbMock }));
 vi.mock("~~/server/db", () => ({ db: dbMock }));
 
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 
