@@ -85,6 +85,11 @@ export async function getProjectQueryDetail(
       keywordQuery: null,
       query: decodeRouteParam(keywordQueryId),
       targetStatus: "unset",
+      // Also non-optional on the client, so this branch has to carry them
+      // too — there are no pages to scope, but an absent field is a contract
+      // violation rather than an empty one.
+      pageAttributionCountryScope: "all" as const,
+      requestedCountry: filters.country,
       ...aggregateProjectQueryDetail([], [], []),
     };
   }
@@ -180,6 +185,17 @@ export async function getProjectQueryDetail(
         : null,
       query: UNASSIGNED_KEYWORD_QUERY,
       targetStatus: "unset",
+      // Same two fields the main branch returns, and for the same reason.
+      // They are declared non-optional by the client's QueryDetailData, and
+      // `pageAttributionIgnoresCountry` — the banner telling the user the
+      // ranked-pages table does not honour their country filter — is computed
+      // from both. Omitting them here left that banner permanently off on the
+      // unassigned-keyword page, which is the one place it matters most: this
+      // branch fetches no page rows AT ALL unless the country is "all" (see
+      // `pageRows` above), so a country-filtered view shows an empty
+      // ranked-pages table with nothing saying why.
+      pageAttributionCountryScope: "all" as const,
+      requestedCountry: filters.country,
       ...aggregateProjectQueryDetail(
         trendRows,
         pageRows,
