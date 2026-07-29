@@ -1,7 +1,7 @@
 import { createError, getQuery, sendRedirect } from "h3";
 
 import { startGscOauth } from "#server/services/gsc/oauth-start";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -25,9 +25,6 @@ export default defineEventHandler(async (event) => {
     });
     return sendRedirect(event, url);
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError({ statusCode: error.statusCode, message: error.message });
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

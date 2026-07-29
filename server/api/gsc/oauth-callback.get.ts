@@ -1,7 +1,7 @@
 import { getQuery, sendRedirect } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { completeGscOauth } from "#server/services/gsc/oauth-callback";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 function appRedirect(path: string) {
@@ -54,9 +54,6 @@ export default defineEventHandler(async (event) => {
       ),
     );
   } catch (error_) {
-    if (error_ instanceof ServiceError) {
-      throw createError({ statusCode: error_.statusCode, message: error_.message });
-    }
-    throw error_;
+    handleServiceError(error_);
   }
 });

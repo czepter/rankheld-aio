@@ -1,5 +1,5 @@
 import { getKeywordGroupDetail } from "#server/services/groups/keyword-group-detail";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupDetailResponse } from "~~/shared/types/keyword-groups";
@@ -23,14 +23,7 @@ export default defineEventHandler(
         filters,
       );
     } catch (error) {
-      if (error instanceof ServiceError) {
-        throw createError(
-          error.statusCode < 500
-            ? { statusCode: error.statusCode, statusMessage: error.message }
-            : { statusCode: error.statusCode },
-        );
-      }
-      throw error;
+      handleServiceError(error);
     }
   },
 );

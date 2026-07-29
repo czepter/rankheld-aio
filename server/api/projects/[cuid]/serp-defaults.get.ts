@@ -1,28 +1,25 @@
 import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { getSerpDefaults } from "#server/services/projects/serp-defaults";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
-export default defineEventHandler(async (event): Promise<{
-  defaultSerpLocationCode: number | null;
-  defaultSerpLanguageCode: string | null;
-}> => {
-  const session = await auth.api.getSession({ headers: event.headers });
-  if (!session?.user?.id) throw createError({ statusCode: 401 });
+export default defineEventHandler(
+  async (
+    event,
+  ): Promise<{
+    defaultSerpLocationCode: number | null;
+    defaultSerpLanguageCode: string | null;
+  }> => {
+    const session = await auth.api.getSession({ headers: event.headers });
+    if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-  const { cuid } = getRouterParams(event);
+    const { cuid } = getRouterParams(event);
 
-  try {
-    return await getSerpDefaults(session.user.id, cuid as string);
-  } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
+    try {
+      return await getSerpDefaults(session.user.id, cuid as string);
+    } catch (error) {
+      handleServiceError(error);
     }
-    throw error;
-  }
-});
+  },
+);

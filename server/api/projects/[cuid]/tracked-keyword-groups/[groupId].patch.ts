@@ -1,18 +1,10 @@
-import { ServiceError } from "#server/services/errors";
-import { resolveTrackedKeywordGroup, updateTrackedKeywordGroup } from "#server/services/serp/group-writes";
+import {
+  resolveTrackedKeywordGroup,
+  updateTrackedKeywordGroup,
+} from "#server/services/serp/group-writes";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { keywordGroupBodySchema } from "#server/utils/keyword-group-rule-input";
-
-function throwAsHttpError(error: unknown): never {
-  if (error instanceof ServiceError) {
-    throw createError(
-      error.statusCode < 500
-        ? { statusCode: error.statusCode, statusMessage: error.message }
-        : { statusCode: error.statusCode },
-    );
-  }
-  throw error;
-}
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
@@ -29,12 +21,16 @@ export default defineEventHandler(async (event) => {
   try {
     await resolveTrackedKeywordGroup(session.user.id, cuid, groupId);
   } catch (error) {
-    throwAsHttpError(error);
+    handleServiceError(error);
   }
 
   const body = await readValidatedBody(event, keywordGroupBodySchema.safeParse);
   if (!body.success) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Invalid body",
+      data: body.error.flatten(),
+    });
   }
 
   try {
@@ -43,6 +39,6 @@ export default defineEventHandler(async (event) => {
       rules: body.data.rules,
     });
   } catch (error) {
-    throwAsHttpError(error);
+    handleServiceError(error);
   }
 });
