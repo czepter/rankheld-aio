@@ -1,9 +1,5 @@
 import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRepo from "#server/repositories/project.repo";
-import { asSystem } from "#server/services/context";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
-
-import type { ProjectRow } from "#server/repositories/project.repo";
 
 /**
  * Thin service wrappers for
@@ -11,12 +7,6 @@ import type { ProjectRow } from "#server/repositories/project.repo";
  * own fetch/analysis/scoring logic; only the database-touching steps route
  * through here.
  */
-
-export async function loadProjectForRenderingDetect(
-  projectId: number,
-): Promise<ProjectRow | null> {
-  return findProjectByIdAsSystem(asSystem("rendering-detect"), projectId);
-}
 
 /**
  * Random sample of a project's distinct page URLs.

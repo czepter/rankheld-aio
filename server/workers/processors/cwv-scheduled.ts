@@ -1,11 +1,11 @@
 import { asSystem } from "#server/services/context";
 import {
-  findProjectForCwvScheduled,
   insertCwvRun,
   insertFailedCwvRun,
   sampleProjectPages,
   touchProjectUpdatedAt,
 } from "#server/services/cwv/scheduled";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { publishProjectEvent } from "#server/utils/events";
 import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
@@ -164,7 +164,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
   try {
     // Load project. Workers act with no user, so the ownership check is
     // bypassed explicitly and greppably via asSystem rather than implicitly.
-    const project = await findProjectForCwvScheduled(
+    const project = await findProjectByIdAsSystem(
       asSystem("cwv-scheduled"),
       projectId,
     );

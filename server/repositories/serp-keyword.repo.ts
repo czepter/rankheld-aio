@@ -60,10 +60,23 @@ export async function findByUnit(
   return rows[0];
 }
 
-/** A single technical unit by id. Consumed by `getTrackedKeywordDetail`/`getTrackedKeywordHistory`. */
-export async function findById(id: number): Promise<SerpKeywordRow | undefined> {
-  const rows = await db.select().from(serpKeywords).where(eq(serpKeywords.id, id)).limit(1);
-  return rows[0];
+/**
+ * A single technical unit by id. Consumed by
+ * `getTrackedKeywordDetail`/`getTrackedKeywordHistory`.
+ *
+ * Returns `null`, not `undefined`, for not-found — matching
+ * gsc-connection.repo.ts and page.repo.ts, which is the majority idiom.
+ * Two `findById`s with the same name and two different absence sentinels
+ * meant the next repository author had to open each file to know which to
+ * expect, and `?? null` at the boundary is cheaper than that.
+ */
+export async function findById(id: number): Promise<SerpKeywordRow | null> {
+  const rows = await db
+    .select()
+    .from(serpKeywords)
+    .where(eq(serpKeywords.id, id))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 /** Technical units for a fixed id set. Consumed by `listTrackedKeywordDtos`. Returns `[]` without querying when `ids` is empty. */
@@ -83,7 +96,10 @@ export async function updateFetchFrequency(
   id: number,
   fetchFrequency: string,
 ): Promise<void> {
-  await db.update(serpKeywords).set({ fetchFrequency }).where(eq(serpKeywords.id, id));
+  await db
+    .update(serpKeywords)
+    .set({ fetchFrequency })
+    .where(eq(serpKeywords.id, id));
 }
 
 /** Search-volume row for a single `(normalizedKeyword, locationCode, languageCode)` unit. Consumed by `getTrackedKeywordDetail`. */
@@ -147,7 +163,10 @@ export async function selectPendingVolumeUnits(
     .leftJoin(
       keywordSearchVolume,
       and(
-        eq(keywordSearchVolume.normalizedKeyword, serpKeywords.normalizedKeyword),
+        eq(
+          keywordSearchVolume.normalizedKeyword,
+          serpKeywords.normalizedKeyword,
+        ),
         eq(keywordSearchVolume.locationCode, serpKeywords.locationCode),
         eq(keywordSearchVolume.languageCode, serpKeywords.languageCode),
         sql`${keywordSearchVolume.fetchedAt} >= ${monthStart}`,
