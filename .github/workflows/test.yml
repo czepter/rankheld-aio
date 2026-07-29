@@ -31,10 +31,29 @@ jobs:
           --health-timeout 5s
           --health-retries 20
 
+      # server/utils/__tests__/rate-limiter.itest.ts opens a real ioredis
+      # connection (host localhost, port 6379, db 15) — it's the one itest
+      # file that doesn't mock ioredis, since it's testing the Lua rate-limit
+      # script itself. Every other redis-touching module (queues.ts,
+      # cache-warm, gsc-* processors, etc.) is exercised only through
+      # `vi.mock("ioredis", ...)` in its itest file, so it never needs a live
+      # connection. Port must be 6379 on the host: the test hardcodes it and
+      # doesn't read REDIS_URL.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
     env:
       CI: "true"
       TEST_DATABASE_URL: postgres://app:app@127.0.0.1:5433/app_test
       DATABASE_URL: postgres://app:app@127.0.0.1:5433/app_ci_placeholder
+      REDIS_URL: redis://127.0.0.1:6379
 
     steps:
       - uses: actions/checkout@v6
