@@ -125,13 +125,18 @@ export async function getProjectQueryDetail(
       filters.country === "all"
         ? UNASSIGNED_KEYWORD_COUNTRY_ALL
         : filters.country;
-    const trendRows =
-      (await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
+    // No cast: `UnassignedKeywordDailyClicksTrendRow` is `{date: string;
+    // clicks: number}` since spec 6.3 finding 4, so this assignment is
+    // type-checked. It used to be `as unknown as`, which is how a `clicks`
+    // that postgres-js handed back as the STRING "8" reached `trend[]` typed
+    // as a number.
+    const trendRows: DailyProjectQueryTrendRow[] =
+      await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
         propertyIds,
         filters.startDate,
         filters.endDate,
         country,
-      )) as unknown as DailyProjectQueryTrendRow[];
+      );
     const pageRows =
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.aggregatedByDateRange(
@@ -148,13 +153,13 @@ export async function getProjectQueryDetail(
             filters.startDate,
           )) as unknown as HistoricalProjectQueryPageRow[])
         : [];
-    const comparisonTrendRows =
-      (await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
+    const comparisonTrendRows: DailyProjectQueryTrendRow[] =
+      await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
         propertyIds,
         comparisonFilters.startDate,
         comparisonFilters.endDate,
         country,
-      )) as unknown as DailyProjectQueryTrendRow[];
+      );
     const comparisonPageRows =
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.aggregatedByDateRange(
