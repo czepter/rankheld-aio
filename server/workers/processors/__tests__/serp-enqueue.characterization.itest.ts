@@ -75,7 +75,7 @@ describeIntegration("processSerpEnqueue", () => {
 
   it("returns {enqueued:0, skippedInFlight:0} without calling the provider when nothing matches", async () => {
     const result = await processSerpEnqueue({ data: {} });
-    expect(result).toEqual({ enqueued: 0, skippedInFlight: 0 });
+    expect(result).toEqual({ enqueued: 0, skippedInFlight: 0, droppedNoTaskId: 0 });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 
@@ -90,7 +90,7 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: { serpKeywordIds: [unit.id] } });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0 });
+    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
     expect(enqueueMock).toHaveBeenCalledTimes(1);
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toEqual([
@@ -140,7 +140,7 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0 });
+    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
     expect(batch[0].keyword).toBe("due keyword");
@@ -203,7 +203,7 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 1 });
+    expect(result).toEqual({ enqueued: 1, skippedInFlight: 1, droppedNoTaskId: 0 });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
     expect(batch[0].keyword).toBe("free");
@@ -229,7 +229,7 @@ describeIntegration("processSerpEnqueue", () => {
     enqueueMock.mockResolvedValueOnce([{ providerTaskId: "task-new" }]);
 
     const result = await processSerpEnqueue({ data: {} });
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0 });
+    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
   });
 
   it("an ABANDONED task_log row does not count as in-flight — the unit is eligible again", async () => {
@@ -248,7 +248,7 @@ describeIntegration("processSerpEnqueue", () => {
     enqueueMock.mockResolvedValueOnce([{ providerTaskId: "task-new" }]);
 
     const result = await processSerpEnqueue({ data: {} });
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0 });
+    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
   });
 
   it("returns {enqueued:0, skippedInFlight:N} without calling the provider when EVERY matched unit is in flight", async () => {
@@ -266,7 +266,7 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 0, skippedInFlight: 1 });
+    expect(result).toEqual({ enqueued: 0, skippedInFlight: 1, droppedNoTaskId: 0 });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 
@@ -295,7 +295,15 @@ describeIntegration("processSerpEnqueue", () => {
     void units;
   });
 
-  it("a row where the provider returned a NULL providerTaskId is NOT logged in serp_task_log, but (pinned as-is) lastEnqueuedAt is stamped anyway — the unit looks 'recently enqueued' with no open task_log row tracking it, so it will not be picked up again until the next staleness window and cannot be recovered by the reconcile sweep", async () => {
+  // Re-recorded. This used to pin the silent-loss behaviour: a unit the
+  // provider accepted but returned no task id for was counted as enqueued and
+  // stamped with lastEnqueuedAt, which left it invisible to the reconcile
+  // sweep (no serp_task_log row to find) and ineligible for re-enqueue until
+  // its next staleness window — the keyword just stopped being measured while
+  // every counter still added up. It is now reported separately as
+  // droppedNoTaskId and deliberately left un-stamped so the next run retries
+  // it.
+  it("a row where the provider returned a NULL providerTaskId is NOT logged in serp_task_log, is reported as droppedNoTaskId, and is left un-stamped so it is retried", async () => {
     const unit = await makeSerpKeyword({
       keyword: "lost task",
       normalizedKeyword: "lost task",
@@ -306,14 +314,20 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0 });
+    expect(result).toEqual({
+      enqueued: 0,
+      skippedInFlight: 0,
+      droppedNoTaskId: 1,
+    });
     const logRows = await db
       .select()
       .from(serpTaskLog)
       .where(eq(serpTaskLog.serpKeywordId, unit.id));
     expect(logRows).toHaveLength(0);
     const [row] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, unit.id));
-    expect(row!.lastEnqueuedAt).toEqual(FIXED_NOW); // stamped despite no log row
+    // Un-stamped: lastEnqueuedAt is the cadence gate, so leaving it null is
+    // what makes the next run pick this unit up again.
+    expect(row!.lastEnqueuedAt).toBeNull();
   });
 
   it("(pinned as-is) a duplicate providerTaskId within the same run is silently dropped by onConflictDoNothing rather than throwing", async () => {
@@ -338,7 +352,7 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: { serpKeywordIds: [a.id, b.id] } });
 
-    expect(result).toEqual({ enqueued: 2, skippedInFlight: 0 });
+    expect(result).toEqual({ enqueued: 2, skippedInFlight: 0, droppedNoTaskId: 0 });
     const rows = await db.select().from(serpTaskLog).where(eq(serpTaskLog.providerTaskId, "same-id"));
     // Only ONE of the two rows survives; the second insert conflicts on the
     // provider_task_id unique index and onConflictDoNothing swallows it.

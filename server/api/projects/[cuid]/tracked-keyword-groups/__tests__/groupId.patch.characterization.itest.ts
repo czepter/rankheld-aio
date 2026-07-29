@@ -175,11 +175,11 @@ describeIntegration(
       });
     });
 
-    // Same dead-catch finding as index.post: `error.code` is undefined on the
-    // wrapped DrizzleQueryError (the real 23505 is on `error.cause.code`), so
-    // renaming into a taken name throws the raw update error uncaught
-    // instead of a 409.
-    it("on a duplicate name, throws the raw (unhandled) update error instead of a 409, leaving the rename unapplied", async () => {
+    // Re-recorded with index.post: `error.code` is undefined on the wrapped
+    // DrizzleQueryError (the real 23505 is on `error.cause.code`), which is
+    // why the old check never fired. Renaming into a taken name now answers
+    // 409, and still leaves the rename unapplied.
+    it("answers 409 on a duplicate name, leaving the rename unapplied", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "tkgpatch-dupe-owner" });
         const project = await makeProject({
@@ -210,10 +210,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const persisted = await loadPersistedGroup(project.id, group.cuid);
         expect(persisted!.row.name).toBe("Original");

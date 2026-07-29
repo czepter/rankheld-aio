@@ -156,14 +156,13 @@ describeIntegration(
       });
     });
 
-    // Carried product finding (not fixed here): the endpoint's own catch
-    // block checks `(error as {code?}).code === "23505"` to turn a duplicate
-    // name into a 409. Under this drizzle-orm version, insert failures are
-    // wrapped in a DrizzleQueryError whose OWN `.code` is undefined — the
-    // Postgres `23505` lives on `error.cause.code` instead. So this branch is
-    // dead: a duplicate name throws the raw DrizzleQueryError uncaught
-    // (statusCode undefined) rather than a 409. Freezing that here.
-    it("on a duplicate group name, throws the raw (unhandled) insert error instead of a 409 — the 23505 catch never matches", async () => {
+    // Re-recorded: the endpoint's own catch used to check
+    // `(error as {code?}).code === "23505"`, which never matched — drizzle
+    // wraps insert failures in a DrizzleQueryError whose OWN `.code` is
+    // undefined, carrying the Postgres 23505 on `error.cause.code`. That
+    // check is gone in favour of the shared `isUniqueViolation`, which walks
+    // the cause chain, so a duplicate name answers 409.
+    it("answers 409 on a duplicate group name", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "tkgpost-dupe-owner" });
         const project = await makeProject({
@@ -190,10 +189,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const persisted = await loadPersistedGroup(project.id, existing.cuid);
         expect(persisted!.rules).toHaveLength(0);

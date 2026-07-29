@@ -390,8 +390,13 @@ describeIntegration("gsc-daily-page.repo", () => {
           ["https://example.com/b", pageB.id],
         ]);
 
-        await repo.linkPageIdBatch(property.id, urlToPageId);
-        await repo.linkPageIdCountryBatch(property.id, urlToPageId);
+        // Both take an explicit date window now (see LinkWindow): the
+        // backfill walks the property's history in windows rather than
+        // scanning every chunk in one unbounded statement. This one covers
+        // the 2026-07-10 fixture rows.
+        const window = { startDate: "2026-07-01", endDate: "2026-07-31" };
+        await repo.linkPageIdBatch(property.id, urlToPageId, window);
+        await repo.linkPageIdCountryBatch(property.id, urlToPageId, window);
 
         const rows = await repo.aggregatedPagesByDateRange(
           [property.id],

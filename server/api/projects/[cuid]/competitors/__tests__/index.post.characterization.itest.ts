@@ -140,14 +140,13 @@ describeIntegration(
       });
     });
 
-    // Carried product finding (not fixed here): the endpoint's catch checks
-    // `(error as {code?}).code === "23505"` to turn a duplicate domain into a
-    // 409. Under this drizzle-orm version, insert failures are wrapped in a
-    // DrizzleQueryError whose OWN `.code` is undefined — the real Postgres
-    // `23505` lives on `error.cause.code`. So this branch is dead: a
-    // duplicate domain throws the raw DrizzleQueryError uncaught instead of
-    // a 409. Same defect as tracked-keyword-groups' index.post/[groupId].patch.
-    it("on a duplicate domain, throws the raw (unhandled) insert error instead of a 409", async () => {
+    // Re-recorded: this used to assert the dead-catch behaviour. The old
+    // check was `(error as {code?}).code === "23505"`, but drizzle wraps
+    // insert failures in a DrizzleQueryError whose OWN `.code` is undefined
+    // and carries the real Postgres 23505 on `.cause`. The shared
+    // `isUniqueViolation` in #server/services/errors walks the cause chain,
+    // so a duplicate domain now gets the intended 409.
+    it("answers 409 on a duplicate domain, leaving the existing row alone", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "cpost-dupe-owner" });
         const project = await makeProject({
@@ -171,10 +170,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const rows = await db
           .select()

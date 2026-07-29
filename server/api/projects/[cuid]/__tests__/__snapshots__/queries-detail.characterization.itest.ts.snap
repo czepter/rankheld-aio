@@ -1,59 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`GET /api/projects/:cuid/queries/:query characterization > reports its ranking pages as all-country when a country filter is set 1`] = `
-{
-  "bestPage": {
-    "clicks": 506,
-    "ctr": 9.92,
-    "id": "test-page-detail-country",
-    "impressions": 5100,
-    "position": 1.03,
-    "url": "https://query-detail-country.example.com/page",
-  },
-  "coverage": {
-    "bestPosition": 1.03,
-    "bestPositionDelta": 0,
-    "pageCount": 1,
-    "pageCountDelta": 1,
-    "top10Count": 1,
-    "top10CountDelta": 1,
-    "top3Count": 1,
-    "top3CountDelta": 1,
-  },
-  "deltas": {
-    "clicks": null,
-    "ctr": 6,
-    "impressions": null,
-    "position": 0,
-  },
-  "historicalPages": [],
-  "keywordQuery": null,
-  "lastDate": "2026-07-02",
-  "pageAttributionCountryScope": "all",
-  "pages": [
-    {
-      "clicks": 506,
-      "ctr": 9.92,
-      "id": "test-page-detail-country",
-      "impressions": 5100,
-      "position": 1.03,
-      "url": "https://query-detail-country.example.com/page",
-    },
-  ],
-  "query": "alpha keyword",
-  "requestedCountry": "deu",
-  "targetStatus": "unset",
-  "trend": [
-    {
-      "clicks": 6,
-      "date": "2026-07-02",
-      "impressions": 100,
-      "position": 4,
-    },
-  ],
-}
-`;
-
 exports[`GET /api/projects/:cuid/queries/:query characterization > matches the committed response contract 1`] = `
 {
   "bestPage": {
@@ -176,6 +122,60 @@ exports[`GET /api/projects/:cuid/queries/:query characterization > matches the c
     {
       "clicks": 4,
       "date": "2026-07-09",
+    },
+  ],
+}
+`;
+
+exports[`GET /api/projects/:cuid/queries/:query characterization > reports its ranking pages as all-country when a country filter is set 1`] = `
+{
+  "bestPage": {
+    "clicks": 506,
+    "ctr": 9.92,
+    "id": "test-page-detail-country",
+    "impressions": 5100,
+    "position": 1.03,
+    "url": "https://query-detail-country.example.com/page",
+  },
+  "coverage": {
+    "bestPosition": 1.03,
+    "bestPositionDelta": 0,
+    "pageCount": 1,
+    "pageCountDelta": 1,
+    "top10Count": 1,
+    "top10CountDelta": 1,
+    "top3Count": 1,
+    "top3CountDelta": 1,
+  },
+  "deltas": {
+    "clicks": null,
+    "ctr": 6,
+    "impressions": null,
+    "position": 0,
+  },
+  "historicalPages": [],
+  "keywordQuery": null,
+  "lastDate": "2026-07-02",
+  "pageAttributionCountryScope": "all",
+  "pages": [
+    {
+      "clicks": 506,
+      "ctr": 9.92,
+      "id": "test-page-detail-country",
+      "impressions": 5100,
+      "position": 1.03,
+      "url": "https://query-detail-country.example.com/page",
+    },
+  ],
+  "query": "alpha keyword",
+  "requestedCountry": "deu",
+  "targetStatus": "unset",
+  "trend": [
+    {
+      "clicks": 6,
+      "date": "2026-07-02",
+      "impressions": 100,
+      "position": 4,
     },
   ],
 }

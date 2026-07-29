@@ -285,6 +285,7 @@ describeIntegration("processPageDiscovery", () => {
       success: true,
       projectGscPropertyId: propertyId,
       urlsDiscovered: 3, // pricing (deduped across sources), from-gsc, from-sitemap
+      urlsRejected: 0, // reported now instead of being dropped silently
       newPagesCreated: 2, // pricing, from-sitemap
       existingPagesUpdated: 1, // from-gsc
       sourcesProcessed: ["gsc", "sitemap"],
@@ -919,6 +920,7 @@ describeIntegration("processPageDiscovery", () => {
       success: true,
       projectGscPropertyId: propertyId,
       urlsDiscovered: 0,
+      urlsRejected: 0,
       newPagesCreated: 0,
       existingPagesUpdated: 0,
       sourcesProcessed: ["gsc", "sitemap"],

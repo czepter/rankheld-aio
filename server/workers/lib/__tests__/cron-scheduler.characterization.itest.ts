@@ -336,7 +336,7 @@ describeIntegration("cron-scheduler characterization", () => {
       expect(rows[1]).toEqual(
         expect.objectContaining({
           status: "success",
-          summary: { properties: 2, queued: 1, skipped: 1 },
+          summary: { properties: 2, queued: 1, skipped: 1, failed: 0 },
         }),
       );
 
@@ -351,7 +351,7 @@ describeIntegration("cron-scheduler characterization", () => {
       ]);
     });
 
-    it("(pinned as-is) BUG: a per-property enqueue failure is invisible in worker_task_events — not counted as queued, not counted as skipped, and no failure row is ever recorded; the other property still gets queued", async () => {
+    it("a per-property enqueue failure is counted in summary.failed, gets its own failure row, and flips the run to status failure; the other property still gets queued", async () => {
       const user = await makeUser({
         id: "test-user-cron-pd-err",
         email: "cron-pd-err@example.com",
@@ -383,20 +383,28 @@ describeIntegration("cron-scheduler characterization", () => {
       await expect(callback()).resolves.toBeUndefined();
 
       const rows = await auditRowsFor("daily-page-discovery");
-      // BUG pinned as-is: summary reports queued:1 out of 2 properties, the
-      // failed one is accounted for in NEITHER queued NOR skipped.
+      // Re-recorded: the failed property used to be accounted for in NEITHER
+      // queued NOR skipped, and the run still reported success — 1 of 2
+      // properties silently stopped being discovered. It now has its own
+      // counter, and a run with any failure is not a success.
       expect(rows[1]).toEqual(
         expect.objectContaining({
-          summary: { properties: 2, queued: 1, skipped: 0 },
+          status: "failure",
+          summary: { properties: 2, queued: 1, skipped: 0, failed: 1 },
         }),
       );
 
-      const queuedRows = await auditRowsFor("page-discovery");
-      expect(queuedRows).toHaveLength(1); // only the successful property
-
-      const allRows = await db.select().from(workerTaskEvents);
-      const failureRows = allRows.filter((r) => r.status === "failure");
-      expect(failureRows).toHaveLength(0); // the rejected add() left NO trace at all
+      // Two rows under the item task name now, not one: the queued row for
+      // the property that made it, and the failure row for the one that did
+      // not. That second row is the trace the rejected add() used to leave
+      // nowhere at all.
+      const itemRows = await auditRowsFor("page-discovery");
+      const queuedRows = itemRows.filter((r) => r.eventType === "queued");
+      const failedRows = itemRows.filter((r) => r.eventType === "failed");
+      expect(queuedRows).toHaveLength(1);
+      expect(failedRows).toHaveLength(1);
+      expect(failedRows[0]!.status).toBe("failure");
+      expect(failedRows[0]!.errorMessage).toContain("redis down");
 
       // .add() is CALLED for both properties either way (mock.calls records
       // the call even though one of them rejects) — what distinguishes the
@@ -452,7 +460,7 @@ describeIntegration("cron-scheduler characterization", () => {
       const rows = await auditRowsFor("gsc-freshness-probe");
       expect(rows.find((r) => r.eventType === "completed")).toEqual(
         expect.objectContaining({
-          summary: { properties: 1, queued: 1, skipped: 0 },
+          summary: { properties: 1, queued: 1, skipped: 0, failed: 0 },
         }),
       );
     });
@@ -525,7 +533,9 @@ describeIntegration("cron-scheduler characterization", () => {
 
       const topRows = await auditRowsFor(cfg.topTaskName);
       expect(topRows[1]).toEqual(
-        expect.objectContaining({ summary: { projects: 2, queued: 2 } }),
+        expect.objectContaining({
+          summary: { projects: 2, queued: 2, failed: 0 },
+        }),
       );
       const itemRows = await auditRowsFor(cfg.itemTaskName);
       expect(itemRows).toHaveLength(2);
@@ -540,7 +550,7 @@ describeIntegration("cron-scheduler characterization", () => {
   );
 
   it.each(PROJECT_FANOUT_SCHEDULES)(
-    "$fn: (pinned as-is) a per-project enqueue failure is invisible in worker_task_events — the completed summary silently undercounts (queued:1 of 2 projects) and no failure row exists for the lost project",
+    "$fn: a per-project enqueue failure is counted in summary.failed, gets its own failure row, and flips the run to status failure",
     async (cfg) => {
       const user = await makeUser({
         id: `test-user-${cfg.fn}-err`,
@@ -558,10 +568,19 @@ describeIntegration("cron-scheduler characterization", () => {
 
       const topRows = await auditRowsFor(cfg.topTaskName);
       expect(topRows[1]).toEqual(
-        expect.objectContaining({ summary: { projects: 2, queued: 1 } }),
+        expect.objectContaining({
+          status: "failure",
+          summary: { projects: 2, queued: 1, failed: 1 },
+        }),
       );
+      // Re-recorded: the lost project used to leave no trace — the summary
+      // undercounted (queued:1 of 2) and the run still said success.
       const allRows = await db.select().from(workerTaskEvents);
-      expect(allRows.filter((r) => r.status === "failure")).toHaveLength(0);
+      expect(
+        allRows.filter(
+          (r) => r.status === "failure" && r.eventType === "failed",
+        ),
+      ).toHaveLength(1);
     },
   );
 
