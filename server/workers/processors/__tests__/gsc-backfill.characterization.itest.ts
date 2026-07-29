@@ -38,7 +38,7 @@ import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
  *    in-flight lock/dedup mechanism, unlike incremental's
  *    `gsc-incremental-lock:<propertyId>`. That absence is itself part
  *    of what must move verbatim: nothing here should invent a lock.
- *    The mock is still needed because `#server/utils/events` (not
+ *    The mock is still needed because `#server/services/events/project-events` (not
  *    mocked — its DB write is real) constructs its own `new Redis()`.
  * 4. "../../queues" — `queues.unassignedKeywordDerive.add` and
  *    `queues.pageDiscovery.add` are `vi.fn()`s, for the same reason as
@@ -67,9 +67,15 @@ const redisMocks = vi.hoisted(() => ({
 }));
 
 const gscQueryMock = vi.hoisted(() => vi.fn());
-const notifyGscAuthExpiredMock = vi.hoisted(() => vi.fn(async () => ({ status: "sent" })));
-const unassignedKeywordDeriveAddMock = vi.hoisted(() => vi.fn(async () => ({ id: "job-1" })));
-const pageDiscoveryAddMock = vi.hoisted(() => vi.fn(async () => ({ id: "job-2" })));
+const notifyGscAuthExpiredMock = vi.hoisted(() =>
+  vi.fn(async () => ({ status: "sent" })),
+);
+const unassignedKeywordDeriveAddMock = vi.hoisted(() =>
+  vi.fn(async () => ({ id: "job-1" })),
+);
+const pageDiscoveryAddMock = vi.hoisted(() =>
+  vi.fn(async () => ({ id: "job-2" })),
+);
 
 vi.mock("ioredis", () => ({
   Redis: vi.fn(() => redisMocks),
@@ -110,7 +116,12 @@ type MockJob = {
 
 function makeJob(overrides: Partial<MockJob["data"]>): MockJob {
   return {
-    data: { projectGscPropertyId: 0, level: "daily", projectId: 0, ...overrides },
+    data: {
+      projectGscPropertyId: 0,
+      level: "daily",
+      projectId: 0,
+      ...overrides,
+    },
     updateProgress: vi.fn(async () => undefined),
   };
 }
@@ -171,11 +182,31 @@ describeIntegration("processGscBackfill", () => {
 
   it("level=daily: writes rows into gsc_daily for the pinned backfillMonths=3 window, completes the job, updates the property, does NOT refresh keyword queries and does NOT queue unassigned-keyword-derive or page-discovery, returns {success:true}", async () => {
     await seedQueuedJob("daily");
-    gscQueryMock.mockImplementation(async (_url: string, level: string, _s: string, _e: string, startRow: number) => {
-      if (startRow > 0 || level !== "daily") return [];
-      return [{ keys: ["2026-05-01"], clicks: 12, impressions: 120, ctr: 0.1, position: 4.2 }];
+    gscQueryMock.mockImplementation(
+      async (
+        _url: string,
+        level: string,
+        _s: string,
+        _e: string,
+        startRow: number,
+      ) => {
+        if (startRow > 0 || level !== "daily") return [];
+        return [
+          {
+            keys: ["2026-05-01"],
+            clicks: 12,
+            impressions: 120,
+            ctr: 0.1,
+            position: 4.2,
+          },
+        ];
+      },
+    );
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily",
+      projectId,
     });
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily", projectId });
 
     const result = await processGscBackfill(job as never);
     expect(result).toEqual({ success: true });
@@ -185,9 +216,17 @@ describeIntegration("processGscBackfill", () => {
     expect(call[2]).toBe(EXPECTED_START_DATE);
     expect(call[3]).toBe(EXPECTED_END_DATE);
 
-    const rows = await db.select().from(gscDaily).where(eq(gscDaily.projectGscPropertyId, propertyId));
+    const rows = await db
+      .select()
+      .from(gscDaily)
+      .where(eq(gscDaily.projectGscPropertyId, propertyId));
     expect(rows).toEqual([
-      expect.objectContaining({ date: "2026-05-01", clicks: 12, impressions: 120, position: 4.2 }),
+      expect.objectContaining({
+        date: "2026-05-01",
+        clicks: 12,
+        impressions: 120,
+        position: 4.2,
+      }),
     ]);
 
     const jobRows = await db
@@ -199,7 +238,11 @@ describeIntegration("processGscBackfill", () => {
       expect.objectContaining({
         kind: "gsc-backfill:daily",
         status: "completed",
-        payload: expect.objectContaining({ level: "daily", percentComplete: 100, totalRowsWritten: 1 }),
+        payload: expect.objectContaining({
+          level: "daily",
+          percentComplete: 100,
+          totalRowsWritten: 1,
+        }),
       }),
     );
 
@@ -207,15 +250,28 @@ describeIntegration("processGscBackfill", () => {
       .select()
       .from(projectGscProperties)
       .where(eq(projectGscProperties.id, propertyId));
-    expect(propertyRow[0]).toEqual(expect.objectContaining({ lastSyncStatus: "completed" }));
+    expect(propertyRow[0]).toEqual(
+      expect.objectContaining({ lastSyncStatus: "completed" }),
+    );
 
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
-    const completeEvent = events.find((e) => e.type === "gsc-backfill-complete");
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
+    const completeEvent = events.find(
+      (e) => e.type === "gsc-backfill-complete",
+    );
     expect(completeEvent!.metadata).toEqual(
-      expect.objectContaining({ level: "daily", total_rows_written: 1, page_count: 1 }),
+      expect.objectContaining({
+        level: "daily",
+        total_rows_written: 1,
+        page_count: 1,
+      }),
     );
     const startEvent = events.find(
-      (e) => e.type === "progress" && (e.metadata as Record<string, unknown>).percent_complete === 0,
+      (e) =>
+        e.type === "progress" &&
+        (e.metadata as Record<string, unknown>).percent_complete === 0,
     );
     expect(startEvent).toBeDefined();
 
@@ -232,7 +288,11 @@ describeIntegration("processGscBackfill", () => {
   it("level=daily_page: on completion, kicks off page-discovery with sources [gsc, sitemap]", async () => {
     await seedQueuedJob("daily_page");
     emptyThenEmpty();
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily_page", projectId });
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily_page",
+      projectId,
+    });
 
     await processGscBackfill(job as never);
 
@@ -243,17 +303,41 @@ describeIntegration("processGscBackfill", () => {
         discoverySources: ["gsc", "sitemap"],
         triggeredBy: "gsc-backfill",
       },
-      { attempts: 2, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true },
+      {
+        attempts: 2,
+        backoff: { type: "exponential", delay: 5000 },
+        removeOnComplete: true,
+      },
     );
   });
 
   it("level=daily_query: refreshes project keyword queries from the rows just written (daily itself does not)", async () => {
     await seedQueuedJob("daily_query");
-    gscQueryMock.mockImplementation(async (_url: string, level: string, _s: string, _e: string, startRow: number) => {
-      if (startRow > 0 || level !== "daily_query") return [];
-      return [{ keys: ["2026-05-01", "rankheld"], clicks: 3, impressions: 30, ctr: 0.1, position: 6.6 }];
+    gscQueryMock.mockImplementation(
+      async (
+        _url: string,
+        level: string,
+        _s: string,
+        _e: string,
+        startRow: number,
+      ) => {
+        if (startRow > 0 || level !== "daily_query") return [];
+        return [
+          {
+            keys: ["2026-05-01", "rankheld"],
+            clicks: 3,
+            impressions: 30,
+            ctr: 0.1,
+            position: 6.6,
+          },
+        ];
+      },
+    );
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily_query",
+      projectId,
     });
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily_query", projectId });
 
     await processGscBackfill(job as never);
 
@@ -262,12 +346,21 @@ describeIntegration("processGscBackfill", () => {
       .from(keywordQueries)
       .where(eq(keywordQueries.projectId, projectId));
     expect(keywordQueryRows).toEqual([
-      expect.objectContaining({ query: "rankheld", normalizedQuery: "rankheld" }),
+      expect.objectContaining({
+        query: "rankheld",
+        normalizedQuery: "rankheld",
+      }),
     ]);
   });
 
   it("queues unassigned-keyword-derive only once ALL THREE required level pairs (daily/daily_query, daily_country/daily_query_country, daily_page/daily_query_page) are completed", async () => {
-    for (const level of ["daily", "daily_query", "daily_country", "daily_query_country", "daily_page"]) {
+    for (const level of [
+      "daily",
+      "daily_query",
+      "daily_country",
+      "daily_query_country",
+      "daily_page",
+    ]) {
       await db.insert(syncJobs).values({
         cuid: `test-gsc-backfill-seeded-${level}`,
         projectId,
@@ -278,7 +371,11 @@ describeIntegration("processGscBackfill", () => {
     }
     await seedQueuedJob("daily_query_page");
     emptyThenEmpty();
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily_query_page", projectId });
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily_query_page",
+      projectId,
+    });
 
     await processGscBackfill(job as never);
 
@@ -291,7 +388,11 @@ describeIntegration("processGscBackfill", () => {
         endDate: EXPECTED_END_DATE,
         triggeredBy: "gsc-backfill",
       },
-      { attempts: 3, backoff: { type: "exponential", delay: 2000 }, removeOnComplete: true },
+      {
+        attempts: 3,
+        backoff: { type: "exponential", delay: 2000 },
+        removeOnComplete: true,
+      },
     );
   });
 
@@ -312,11 +413,23 @@ describeIntegration("processGscBackfill", () => {
       ctr: 1,
       position: 1,
     }));
-    gscQueryMock.mockImplementation(async (_url: string, level: string, _s: string, _e: string, startRow: number) => {
-      if (startRow > 0 || level !== "daily_page_country") return [];
-      return rows;
+    gscQueryMock.mockImplementation(
+      async (
+        _url: string,
+        level: string,
+        _s: string,
+        _e: string,
+        startRow: number,
+      ) => {
+        if (startRow > 0 || level !== "daily_page_country") return [];
+        return rows;
+      },
+    );
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily_page_country",
+      projectId,
     });
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily_page_country", projectId });
 
     const result = await processGscBackfill(job as never);
     expect(result).toEqual({ success: true });
@@ -338,31 +451,56 @@ describeIntegration("processGscBackfill", () => {
 
   it("on a RATE_LIMIT GscClientError: persists a failed job + error event, then rethrows a wrapped Error so BullMQ retries", async () => {
     await seedQueuedJob("daily");
-    gscQueryMock.mockRejectedValueOnce(new GscClientError("quota exhausted", "RATE_LIMIT"));
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily", projectId });
+    gscQueryMock.mockRejectedValueOnce(
+      new GscClientError("quota exhausted", "RATE_LIMIT"),
+    );
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily",
+      projectId,
+    });
 
-    await expect(processGscBackfill(job as never)).rejects.toThrow("RATE_LIMIT: quota exhausted");
+    await expect(processGscBackfill(job as never)).rejects.toThrow(
+      "RATE_LIMIT: quota exhausted",
+    );
 
     const jobRows = await db
       .select()
       .from(syncJobs)
       .where(eq(syncJobs.projectGscPropertyId, propertyId));
     expect(jobRows[0]).toEqual(
-      expect.objectContaining({ status: "failed", errorMessage: "quota exhausted" }),
+      expect.objectContaining({
+        status: "failed",
+        errorMessage: "quota exhausted",
+      }),
     );
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     const errorEvent = events.find((e) => e.type === "error");
-    expect(errorEvent!.detail).toContain("GSC rate limit exceeded: quota exhausted. Backfill paused.");
+    expect(errorEvent!.detail).toContain(
+      "GSC rate limit exceeded: quota exhausted. Backfill paused.",
+    );
   });
 
   it("on an AUTH_ERROR GscClientError: notifies once, persists a failed job + error event, and throws UnrecoverableError so BullMQ dead-letters instead of retrying", async () => {
     await seedQueuedJob("daily");
     gscQueryMock.mockRejectedValueOnce(
-      new GscClientError("Google authorization expired or was revoked. Reconnect Google Search Console.", "AUTH_ERROR"),
+      new GscClientError(
+        "Google authorization expired or was revoked. Reconnect Google Search Console.",
+        "AUTH_ERROR",
+      ),
     );
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily", projectId });
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily",
+      projectId,
+    });
 
-    await expect(processGscBackfill(job as never)).rejects.toBeInstanceOf(UnrecoverableError);
+    await expect(processGscBackfill(job as never)).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
 
     expect(notifyGscAuthExpiredMock).toHaveBeenCalledWith({
       projectId,
@@ -374,13 +512,21 @@ describeIntegration("processGscBackfill", () => {
       .from(syncJobs)
       .where(eq(syncJobs.projectGscPropertyId, propertyId));
     expect(jobRows[0]!.status).toBe("failed");
-    expect(jobRows[0]!.errorMessage).toContain("Backfill stopped until the connection is refreshed.");
+    expect(jobRows[0]!.errorMessage).toContain(
+      "Backfill stopped until the connection is refreshed.",
+    );
   });
 
   it("on a non-auth, non-rate-limit GscClientError: rethrows the ORIGINAL error unwrapped (BullMQ retries)", async () => {
     await seedQueuedJob("daily");
-    gscQueryMock.mockRejectedValueOnce(new GscClientError("Property not found", "PROPERTY_NOT_FOUND"));
-    const job = makeJob({ projectGscPropertyId: propertyId, level: "daily", projectId });
+    gscQueryMock.mockRejectedValueOnce(
+      new GscClientError("Property not found", "PROPERTY_NOT_FOUND"),
+    );
+    const job = makeJob({
+      projectGscPropertyId: propertyId,
+      level: "daily",
+      projectId,
+    });
 
     await expect(processGscBackfill(job as never)).rejects.toMatchObject({
       code: "PROPERTY_NOT_FOUND",

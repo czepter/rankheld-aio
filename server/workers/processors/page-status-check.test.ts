@@ -42,8 +42,11 @@ vi.mock("#server/services/pages/status-check", () => ({
   recordPageStatusEvent: mocks.recordPageStatusEvent,
 }));
 
-vi.mock("#server/utils/events", async (importActual) => {
-  const actual = await importActual<typeof import("#server/utils/events")>();
+vi.mock("#server/services/events/project-events", async (importActual) => {
+  const actual =
+    await importActual<
+      typeof import("#server/services/events/project-events")
+    >();
 
   return {
     ...actual,

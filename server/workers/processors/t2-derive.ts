@@ -1,6 +1,6 @@
 import { runT2Derive } from "#server/services/performance/t2-derive";
 import { asSystem } from "#server/services/context";
-import { publishProjectEvent } from "#server/utils/events";
+import { publishProjectEvent } from "#server/services/events/project-events";
 import { toJobError } from "../lib/job-failures";
 import { queues } from "../queues";
 

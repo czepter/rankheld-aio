@@ -79,10 +79,10 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * 2. "../../lib/url-validator" — same rationale: not currently reachable
  *    from this entry point, stubbed defensively so a real DNS lookup can
  *    never fire even if that changes.
- * 3. "ioredis" — module-wide shared mock. `#server/utils/events` (imported
+ * 3. "ioredis" — module-wide shared mock. `#server/services/events/project-events` (imported
  *    transitively by this processor for `publishProjectEvent`) constructs
  *    `new Redis()` at module load time; real ioredis would attempt a live
- *    connection. `#server/utils/events` itself is NOT mocked.
+ *    connection. `#server/services/events/project-events` itself is NOT mocked.
  *
  * Nothing else is mocked: `db` and `#server/db/schema` run for real.
  *

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projects, trackedKeywords } from "#server/db/schema.postgres";
@@ -19,7 +19,12 @@ export async function findByProjectAndCuid(
   const rows = await db
     .select()
     .from(trackedKeywords)
-    .where(and(eq(trackedKeywords.projectId, projectId), eq(trackedKeywords.cuid, cuid)))
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.cuid, cuid),
+      ),
+    )
     .limit(1);
 
   return rows[0];
@@ -32,8 +37,13 @@ export async function findByProjectAndCuid(
  * (server/utils/tracked-keyword-groups.ts, needs `groupId`/`normalizedKeyword`
  * for every row regardless of `active`).
  */
-export async function listByProject(projectId: number): Promise<TrackedKeywordRow[]> {
-  return db.select().from(trackedKeywords).where(eq(trackedKeywords.projectId, projectId));
+export async function listByProject(
+  projectId: number,
+): Promise<TrackedKeywordRow[]> {
+  return db
+    .select()
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.projectId, projectId));
 }
 
 /** Every tracked keyword for a project, newest first. Consumed by `listTrackedKeywordDtos`. */
@@ -58,7 +68,12 @@ export async function listActiveSerpKeywordIdsByProject(
   return db
     .select({ serpKeywordId: trackedKeywords.serpKeywordId })
     .from(trackedKeywords)
-    .where(and(eq(trackedKeywords.projectId, projectId), eq(trackedKeywords.active, true)));
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.active, true),
+      ),
+    );
 }
 
 /**
@@ -73,7 +88,10 @@ export async function listActiveFetchFrequenciesBySerpKeywordId(
     .select({ fetchFrequency: trackedKeywords.fetchFrequency })
     .from(trackedKeywords)
     .where(
-      and(eq(trackedKeywords.serpKeywordId, serpKeywordId), eq(trackedKeywords.active, true)),
+      and(
+        eq(trackedKeywords.serpKeywordId, serpKeywordId),
+        eq(trackedKeywords.active, true),
+      ),
     );
 }
 
@@ -111,7 +129,10 @@ export type TrackedKeywordPatch = Partial<{
  * to touch, matching `updateTrackedKeyword`'s validation-then-assemble
  * shape). No-ops without querying when `patch` is empty.
  */
-export async function update(id: number, patch: TrackedKeywordPatch): Promise<void> {
+export async function update(
+  id: number,
+  patch: TrackedKeywordPatch,
+): Promise<void> {
   if (Object.keys(patch).length === 0) return;
   await db.update(trackedKeywords).set(patch).where(eq(trackedKeywords.id, id));
 }
@@ -132,7 +153,10 @@ export async function updateFetchFrequencyByProjectAndCuids(
     .update(trackedKeywords)
     .set({ fetchFrequency })
     .where(
-      and(eq(trackedKeywords.projectId, projectId), inArray(trackedKeywords.cuid, [...cuids])),
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.cuid, [...cuids]),
+      ),
     )
     .returning({ serpKeywordId: trackedKeywords.serpKeywordId });
 }
@@ -156,7 +180,10 @@ export async function updateReturningIdAndSerpKeywordId(
     .update(trackedKeywords)
     .set(patch)
     .where(eq(trackedKeywords.id, id))
-    .returning({ id: trackedKeywords.id, serpKeywordId: trackedKeywords.serpKeywordId });
+    .returning({
+      id: trackedKeywords.id,
+      serpKeywordId: trackedKeywords.serpKeywordId,
+    });
 }
 
 /**
@@ -207,4 +234,22 @@ export async function listWithProjectBySerpKeywordId(
     .from(trackedKeywords)
     .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
     .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+}
+
+/**
+ * How many projects track each technical unit, keyed by `serpKeywordId`.
+ * Split out of server/utils/dataforseo-admin.ts (spec 5.1). Units nobody
+ * tracks are absent from the result rather than present with 0 — the caller
+ * defaults them, same as the original.
+ */
+export async function countBySerpKeywordId(): Promise<
+  Array<{ serpKeywordId: number; trackedByCount: number }>
+> {
+  return db
+    .select({
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      trackedByCount: count(trackedKeywords.id),
+    })
+    .from(trackedKeywords)
+    .groupBy(trackedKeywords.serpKeywordId);
 }

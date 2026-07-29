@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeDataForSeoSpend } from "../dataforseo-admin";
+import { summarizeDataForSeoSpend } from "#server/services/admin/dataforseo";
 
 describe("summarizeDataForSeoSpend", () => {
   it("sums today, month, and builds a daily trend from cost rows", () => {

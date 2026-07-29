@@ -1,7 +1,10 @@
 import { Cron } from "croner";
-import { desc } from "drizzle-orm";
 
-import { db, schema } from "~~/server/db";
+import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import {
+  listAllProjects,
+  listGscPropertiesWithConnection,
+} from "#server/services/scheduling/fanout";
 
 type QueueAddOnly = {
   add: (name: string, data: unknown, options: unknown) => Promise<unknown>;
@@ -135,28 +138,25 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-search-volume": ["serp-volume"],
 };
 
+/**
+ * The `db` dependency this used to accept — a hand-rolled
+ * `{ query: { projectGscProperties: { findMany }, projects: { findMany } } }`
+ * shape — is gone (spec 5.1). It was a second, private path to the same two
+ * fan-out reads server/services/scheduling/fanout.ts already owns and
+ * server/workers/lib/cron-scheduler.ts already uses, reimplementing part of
+ * Drizzle's query API in a type so a test could stub it. Two seams for one
+ * read is how they drift.
+ *
+ * The reads are now injectable as themselves, which is what the tests
+ * actually needed, and which cannot drift from the production call because
+ * it is the same function.
+ */
 type TriggerDependencies = {
-  db?: WorkerTaskScheduleDb;
+  listProperties?: typeof listGscPropertiesWithConnection;
+  listProjects?: typeof listAllProjects;
   queues?: WorkerQueues;
   recordAuditEvent?: RecordWorkerTaskEvent;
   now?: () => number;
-};
-
-type WorkerTaskScheduleDb = {
-  query: {
-    projectGscProperties: {
-      findMany: (args?: unknown) => Promise<
-        Array<{
-          id: number;
-          projectId: number;
-          gscConnection: unknown | null;
-        }>
-      >;
-    };
-    projects: {
-      findMany: () => Promise<Array<{ id: number }>>;
-    };
-  };
 };
 
 function nextRunIso(cronExpression: string, from: Date) {
@@ -394,26 +394,7 @@ export async function listWorkerTaskSchedulesWithLastRuns(
   from: Date = new Date(),
 ) {
   const schedules = listWorkerTaskSchedules(from);
-  const events = await db
-    .select({
-      createdAt: schema.workerTaskEvents.createdAt,
-      taskName: schema.workerTaskEvents.taskName,
-      queueName: schema.workerTaskEvents.queueName,
-      eventType: schema.workerTaskEvents.eventType,
-      status: schema.workerTaskEvents.status,
-      cronExpression: schema.workerTaskEvents.cronExpression,
-      triggeredBy: schema.workerTaskEvents.triggeredBy,
-      jobId: schema.workerTaskEvents.jobId,
-      projectId: schema.workerTaskEvents.projectId,
-      projectGscPropertyId: schema.workerTaskEvents.projectGscPropertyId,
-      pageId: schema.workerTaskEvents.pageId,
-      durationMs: schema.workerTaskEvents.durationMs,
-      summary: schema.workerTaskEvents.summary,
-      errorMessage: schema.workerTaskEvents.errorMessage,
-    })
-    .from(schema.workerTaskEvents)
-    .orderBy(desc(schema.workerTaskEvents.createdAt))
-    .limit(500);
+  const events = await workerTaskEventRepo.listRecentForScheduleLastRuns();
 
   return attachLastRunsToWorkerTaskSchedules(schedules, events);
 }
@@ -455,7 +436,9 @@ export async function triggerWorkerTaskSchedule(
     });
   }
 
-  const database = (dependencies.db ?? db) as WorkerTaskScheduleDb;
+  const listProperties =
+    dependencies.listProperties ?? listGscPropertiesWithConnection;
+  const listProjects = dependencies.listProjects ?? listAllProjects;
   const taskQueues = dependencies.queues ?? (await getDefaultQueues());
   const recordAuditEvent =
     dependencies.recordAuditEvent ?? (await getDefaultRecordAuditEvent());
@@ -476,9 +459,7 @@ export async function triggerWorkerTaskSchedule(
 
   try {
     if (schedule.id === "daily-page-discovery") {
-      const properties = await database.query.projectGscProperties.findMany({
-        with: { gscConnection: true },
-      });
+      const properties = await listProperties();
 
       for (const property of properties) {
         if (!property.gscConnection) {
@@ -510,9 +491,7 @@ export async function triggerWorkerTaskSchedule(
         });
       }
     } else if (schedule.id === "gsc-freshness-probe") {
-      const properties = await database.query.projectGscProperties.findMany({
-        with: { gscConnection: true },
-      });
+      const properties = await listProperties();
 
       for (const property of properties) {
         if (!property.gscConnection) {
@@ -586,7 +565,7 @@ export async function triggerWorkerTaskSchedule(
         status: "pending",
       });
     } else {
-      const projects = await database.query.projects.findMany();
+      const projects = await listProjects();
       const queueConfig =
         schedule.id === "weekly-rendering-detection"
           ? {

@@ -3,7 +3,10 @@ import {
   insertCwvRun,
   insertFailedCwvRun,
 } from "#server/services/cwv/on-discovery";
-import { createErrorEvent, publishProjectEvent } from "#server/utils/events";
+import {
+  createErrorEvent,
+  publishProjectEvent,
+} from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {

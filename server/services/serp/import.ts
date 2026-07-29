@@ -11,7 +11,7 @@ import {
 import {
   createSerpMeasurementCompleteEvent,
   publishProjectEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 
 /**

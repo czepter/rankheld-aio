@@ -9,8 +9,11 @@
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 
-import { authDatabaseAdapter } from "#server/repositories/auth-adapter.repo";
-import * as userRepo from "#server/repositories/user.repo";
+import {
+  assertUserNotBanned,
+  authDatabase,
+  promoteFirstUserToAdmin,
+} from "#server/services/auth/bootstrap";
 
 import { sendEmail } from "../emails/send";
 import { buildTrustedOrigins } from "./auth-origins";
@@ -46,7 +49,7 @@ export const auth = betterAuth({
   // Drizzle client. That client is handed over from the repository layer,
   // where a database handle belongs — see
   // server/repositories/auth-adapter.repo.ts.
-  database: authDatabaseAdapter(),
+  database: authDatabase(),
 
   emailAndPassword: {
     enabled: true,
@@ -139,24 +142,14 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (createdUser: { id: string }) => {
-          // First-user-becomes-admin promotion.
-          //
-          // The race window between the count and the update is tiny and only
-          // matters at first deploy. Deploy privately, register the admin,
-          // then expose the app.
-          if ((await userRepo.countAll()) === 1) {
-            await userRepo.promoteToAdmin(createdUser.id);
-          }
+          await promoteFirstUserToAdmin(createdUser.id);
         },
       },
     },
     session: {
       create: {
         before: async (newSession: { userId: string }) => {
-          // Soft-ban gate: refuse new sessions for banned users.
-          if (await userRepo.findBannedAtById(newSession.userId)) {
-            throw new Error("User is banned");
-          }
+          await assertUserNotBanned(newSession.userId);
         },
       },
     },

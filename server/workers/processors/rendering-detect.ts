@@ -15,7 +15,7 @@ import {
   publishProjectEvent,
   createRenderingDetectProgressEvent,
   createRenderingDetectCompleteEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import {
   createBrowserlessContentPayload,
   createBrowserlessRequest,

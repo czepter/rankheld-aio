@@ -20,7 +20,7 @@ type KeywordRow = {
   device: string;
   active: boolean;
   lastMeasuredAt: string | null;
-  costToDate: number;
+  costRecent: number;
   trackedByCount: number;
 };
 
@@ -243,7 +243,7 @@ async function toggleTracked(row: TrackedKeywordRow) {
             </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.device") }}</th>
             <th class="px-3 py-2">
-              {{ $t("admin.dataforseo.cols.costToDate") }}
+              {{ $t("admin.dataforseo.cols.costRecent") }}
             </th>
             <th class="px-3 py-2">
               {{ $t("admin.dataforseo.cols.lastMeasured") }}
@@ -266,7 +266,7 @@ async function toggleTracked(row: TrackedKeywordRow) {
               {{ row.locationCode }} · {{ row.languageCode }}
             </td>
             <td class="px-3 py-2">{{ row.device }}</td>
-            <td class="tnum px-3 py-2">${{ row.costToDate.toFixed(3) }}</td>
+            <td class="tnum px-3 py-2">${{ row.costRecent.toFixed(3) }}</td>
             <td class="px-3 py-2">{{ row.lastMeasuredAt ?? "—" }}</td>
             <td class="tnum px-3 py-2">{{ row.trackedByCount }}</td>
             <td class="px-3 py-2">

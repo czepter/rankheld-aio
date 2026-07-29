@@ -21,7 +21,7 @@ import {
   createProgressEvent,
   createGscBackfillCompleteEvent,
   createErrorEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";

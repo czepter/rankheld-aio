@@ -48,11 +48,11 @@ import { UNASSIGNED_KEYWORD_QUERY } from "~~/shared/utils/project-unassigned-key
  *
  * 1. "ioredis" — module-wide shared mock (`redisMocks`: `publish` is the
  *    only method this processor's dependency graph actually exercises).
- *    `#server/utils/events` (`publishProjectEvent`, real, NOT mocked)
+ *    `#server/services/events/project-events` (`publishProjectEvent`, real, NOT mocked)
  *    constructs its own `new Redis()` at module load, and the mock
  *    constructor always returns this same object, so `redisMocks.publish`
  *    proves the pub/sub side of every one of the processor's 5 progress
- *    events. `#server/utils/events` itself is deliberately NOT mocked — its
+ *    events. `#server/services/events/project-events` itself is deliberately NOT mocked — its
  *    write to `sync_events` runs for real against the test database, which
  *    is what lets these tests assert on persisted rows instead of a mock's
  *    call args.

@@ -33,7 +33,7 @@ vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: publishProjectEventMock,
   createSerpMeasurementCompleteEvent: createSerpMeasurementCompleteEventMock,
 }));

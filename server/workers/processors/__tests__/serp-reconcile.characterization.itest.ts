@@ -37,7 +37,7 @@ import {
  *    status_message, cost, data, result }] }`).
  *
  * 2. "ioredis" — module-wide shared mock (`redisMocks`), identical
- *    rationale to the gsc characterization tests: `#server/utils/events`
+ *    rationale to the gsc characterization tests: `#server/services/events/project-events`
  *    (publishProjectEvent, real, not mocked) and
  *    `#server/services/observability/worker-task-audit` (recordWorkerTaskEvent, real, not
  *    mocked) each construct their own `new Redis()` at module load; both

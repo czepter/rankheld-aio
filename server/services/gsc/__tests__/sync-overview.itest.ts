@@ -18,7 +18,7 @@ import {
   enqueueGscBackfill,
   enqueueGscIncremental,
 } from "#server/utils/gsc-sync";
-import { publishProjectEvent } from "#server/utils/events";
+import { publishProjectEvent } from "#server/services/events/project-events";
 import {
   assertProjectHasNoGscAccount,
   disconnectProjectGscAccount,
@@ -44,7 +44,7 @@ vi.mock("#server/utils/gsc-sync", () => ({
   ],
 }));
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   createProgressEvent: (
     task: string,
     percentComplete: number,

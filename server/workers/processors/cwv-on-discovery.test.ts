@@ -62,7 +62,7 @@ vi.mock("#server/db/schema.postgres", () => ({
   },
 }));
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   // `createErrorEvent` is a real export this processor now uses on its
   // failure path; a mock missing it makes the call throw inside the
   // best-effort try/catch and the event silently not happen.

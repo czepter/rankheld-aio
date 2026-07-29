@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // tools/__tests__/schedules.test.ts, tools/__tests__/stats.test.ts,
 // tools/__tests__/task-events.test.ts) so that importing the full
 // `ADMIN_MCP_TOOL_DEFS` registry doesn't require a live DATABASE_URL/redis.
-vi.mock("#server/utils/worker-task-schedules", () => ({
+vi.mock("#server/services/scheduling/worker-task-schedules", () => ({
   workerTaskScheduleDefinitions: [
     {
       id: "daily-serp-tracking",
@@ -14,15 +14,13 @@ vi.mock("#server/utils/worker-task-schedules", () => ({
       cronExpression: "0 4 * * *",
     },
   ],
-  listWorkerTaskSchedulesWithLastRuns: vi
-    .fn()
-    .mockResolvedValue([
-      {
-        id: "daily-serp-tracking",
-        label: "Daily SERP tracking",
-        lastRun: null,
-      },
-    ]),
+  listWorkerTaskSchedulesWithLastRuns: vi.fn().mockResolvedValue([
+    {
+      id: "daily-serp-tracking",
+      label: "Daily SERP tracking",
+      lastRun: null,
+    },
+  ]),
   triggerWorkerTaskSchedule: vi
     .fn()
     .mockResolvedValue({ queued: 5, skipped: 1 }),
@@ -70,7 +68,7 @@ import {
   ADMIN_MCP_TOOL_DEFS,
   ADMIN_MCP_INSTRUCTIONS,
 } from "#server/utils/mcp/admin/tool-defs";
-import { triggerWorkerTaskSchedule } from "#server/utils/worker-task-schedules";
+import { triggerWorkerTaskSchedule } from "#server/services/scheduling/worker-task-schedules";
 import type { ToolRunContext } from "../tool-wrapper";
 
 const FIXED_NOW = 1_800_000_000_000;

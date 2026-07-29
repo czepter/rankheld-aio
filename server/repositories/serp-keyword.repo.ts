@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
@@ -256,4 +256,34 @@ export async function upsertSearchVolume(
         fetchedAt: row.fetchedAt,
       },
     });
+}
+
+/**
+ * Every technical unit, newest-measured first. Split out of
+ * server/utils/dataforseo-admin.ts (spec 5.1). Unbounded by design: this
+ * backs the DataForSEO admin page, whose entire purpose is to show the full
+ * inventory of units being paid for, and `serp_keywords` is a
+ * one-row-per-unit table rather than a time series.
+ */
+export async function listAllOrderedByLastMeasured(): Promise<
+  SerpKeywordRow[]
+> {
+  return db
+    .select()
+    .from(serpKeywords)
+    .orderBy(desc(serpKeywords.lastMeasuredAt));
+}
+
+/**
+ * Sets a technical unit's `active` (pause/resume) flag. Returns whether a row
+ * matched — the caller turns that into a 404. Split out of
+ * server/utils/dataforseo-admin.ts.
+ */
+export async function setActive(id: number, active: boolean): Promise<boolean> {
+  const rows = await db
+    .update(serpKeywords)
+    .set({ active })
+    .where(eq(serpKeywords.id, id))
+    .returning({ id: serpKeywords.id });
+  return rows.length > 0;
 }
