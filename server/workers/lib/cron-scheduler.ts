@@ -6,6 +6,7 @@ import {
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import { componentLogger } from "#server/infra/logger";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -18,16 +19,34 @@ const MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON = "0 5 1 * *";
 const SERP_RECONCILE_CRON = "*/30 * * * *";
 
 /**
+ * One logger per schedule, bound to the task name and the cron expression.
+ *
+ * Every line this module emitted was prefixed `[Cron]` and named its task in
+ * prose ("Queued monthly CWV run for project 12"), which meant answering "did
+ * the CWV cron run last night, and how many did it queue" required reading and
+ * parsing English. As bindings, `taskName` and `cronExpression` are on every
+ * line of a run — including the per-item ones inside the fan-out loop — so one
+ * run is a filter rather than a search.
+ *
+ * The old "Setting up X schedule" / "X schedule activated" pair is now one
+ * line: they were logged three statements apart with nothing between them that
+ * could fail, so the first never carried information the second did not.
+ */
+const cronLog = componentLogger("cron");
+
+function scheduleLogger(taskName: string, cronExpression: string) {
+  return cronLog.child({ taskName, cronExpression });
+}
+
+/**
  * Schedule a daily SERP tracking pass. Enqueues one job that fans out to all
  * active technical keyword units (deduplicated) at 4 AM UTC.
  */
 export async function scheduleDailySerpTracking() {
-  console.log(
-    "[Cron] Setting up daily SERP tracking schedule (4 AM UTC daily)",
-  );
+  const log = scheduleLogger("daily-serp-tracking", DAILY_SERP_TRACKING_CRON);
 
   const cron = new Cron(DAILY_SERP_TRACKING_CRON, async () => {
-    console.log("[Cron] Daily SERP tracking trigger fired");
+    log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
       eventType: "scheduled",
@@ -50,7 +69,7 @@ export async function scheduleDailySerpTracking() {
         summary: { queued: 1 },
       });
     } catch (error) {
-      console.error("[Cron] Error in daily SERP tracking trigger:", error);
+      log.error({ err: error }, "cron trigger failed");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "failed",
@@ -63,7 +82,7 @@ export async function scheduleDailySerpTracking() {
     }
   });
 
-  console.log("[Cron] Daily SERP tracking schedule activated");
+  log.info("cron schedule activated");
   return cron;
 }
 
@@ -72,10 +91,10 @@ export async function scheduleDailySerpTracking() {
  * successfully postbacked. Every 30 minutes.
  */
 export async function scheduleSerpReconcile() {
-  console.log("[Cron] Setting up SERP reconcile schedule (every 30 minutes)");
+  const log = scheduleLogger("serp-reconcile", SERP_RECONCILE_CRON);
 
   const cron = new Cron(SERP_RECONCILE_CRON, async () => {
-    console.log("[Cron] SERP reconcile trigger fired");
+    log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
       eventType: "scheduled",
@@ -100,7 +119,7 @@ export async function scheduleSerpReconcile() {
         summary: { queued: 1 },
       });
     } catch (error) {
-      console.error("[Cron] Error in SERP reconcile trigger:", error);
+      log.error({ err: error }, "cron trigger failed");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "failed",
@@ -113,7 +132,7 @@ export async function scheduleSerpReconcile() {
     }
   });
 
-  console.log("[Cron] SERP reconcile schedule activated");
+  log.info("cron schedule activated");
   return cron;
 }
 
@@ -123,12 +142,10 @@ export async function scheduleSerpReconcile() {
  * month-guard bounds cost).
  */
 export async function scheduleDailySearchVolume() {
-  console.log(
-    "[Cron] Setting up daily search volume schedule (6 AM UTC daily)",
-  );
+  const log = scheduleLogger("daily-search-volume", DAILY_SEARCH_VOLUME_CRON);
 
   const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, async () => {
-    console.log("[Cron] Daily search volume trigger fired");
+    log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
       eventType: "scheduled",
@@ -151,7 +168,7 @@ export async function scheduleDailySearchVolume() {
         summary: { queued: 1 },
       });
     } catch (error) {
-      console.error("[Cron] Error in daily search volume trigger:", error);
+      log.error({ err: error }, "cron trigger failed");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "failed",
@@ -164,7 +181,7 @@ export async function scheduleDailySearchVolume() {
     }
   });
 
-  console.log("[Cron] Daily search volume schedule activated");
+  log.info("cron schedule activated");
   return cron;
 }
 
@@ -174,12 +191,13 @@ export async function scheduleDailySearchVolume() {
  * safety net alongside the admin-manual trigger.
  */
 export async function scheduleMonthlyDataForSeoLocationsSync() {
-  console.log(
-    "[Cron] Setting up monthly DataForSEO locations/languages sync (1st of month 5 AM UTC)",
+  const log = scheduleLogger(
+    "monthly-dataforseo-locations-sync",
+    MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
   );
 
   const cron = new Cron(MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON, async () => {
-    console.log("[Cron] Monthly DataForSEO locations/languages sync fired");
+    log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
       eventType: "scheduled",
@@ -204,10 +222,7 @@ export async function scheduleMonthlyDataForSeoLocationsSync() {
         summary: { queued: 1 },
       });
     } catch (error) {
-      console.error(
-        "[Cron] Error in monthly DataForSEO locations/languages sync trigger:",
-        error,
-      );
+      log.error({ err: error }, "cron trigger failed");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "failed",
@@ -220,7 +235,7 @@ export async function scheduleMonthlyDataForSeoLocationsSync() {
     }
   });
 
-  console.log("[Cron] Monthly DataForSEO locations/languages sync activated");
+  log.info("cron schedule activated");
   return cron;
 }
 
@@ -228,14 +243,12 @@ export async function scheduleMonthlyDataForSeoLocationsSync() {
  * Schedule a cron job to trigger page discovery for all properties daily at 2 AM UTC
  */
 export async function scheduleDailyPageDiscovery() {
-  try {
-    console.log(
-      "[Cron] Setting up daily page discovery schedule (2 AM UTC daily)",
-    );
+  const log = scheduleLogger("daily-page-discovery", DAILY_PAGE_DISCOVERY_CRON);
 
+  try {
     // Schedule for 2 AM UTC every day
     const cron = new Cron(DAILY_PAGE_DISCOVERY_CRON, async () => {
-      console.log("[Cron] Daily page discovery trigger fired");
+      log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "scheduled",
@@ -252,15 +265,14 @@ export async function scheduleDailyPageDiscovery() {
         let skipped = 0;
         let failed = 0;
 
-        console.log(
-          `[Cron] Triggering page discovery for ${properties.length} properties`,
-        );
+        log.info({ properties: properties.length }, "fanning out");
 
         // Queue a discovery job for each property
         for (const property of properties) {
           if (!property.gscConnection) {
-            console.log(
-              `[Cron] Skipping property ${property.id} - no GSC connection`,
+            log.debug(
+              { projectGscPropertyId: property.id },
+              "skipped property without a GSC connection",
             );
             skipped++;
             continue;
@@ -274,8 +286,9 @@ export async function scheduleDailyPageDiscovery() {
               triggeredBy: "daily-cron",
             });
 
-            console.log(
-              `[Cron] Queued page discovery for property ${property.id}`,
+            log.debug(
+              { projectGscPropertyId: property.id, jobId },
+              "queued fan-out job",
             );
             queued++;
             await recordWorkerTaskEvent({
@@ -290,9 +303,9 @@ export async function scheduleDailyPageDiscovery() {
               status: "pending",
             });
           } catch (error) {
-            console.error(
-              `[Cron] Failed to queue discovery for property ${property.id}:`,
-              error,
+            log.error(
+              { err: error, projectGscPropertyId: property.id },
+              "failed to queue fan-out job",
             );
             // A fan-out item that fails to enqueue used to leave only this
             // console line: it appeared in neither `queued` nor `skipped`,
@@ -326,7 +339,7 @@ export async function scheduleDailyPageDiscovery() {
           summary: { properties: properties.length, queued, skipped, failed },
         });
       } catch (error) {
-        console.error("[Cron] Error in daily page discovery trigger:", error);
+        log.error({ err: error }, "cron trigger failed");
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "failed",
@@ -339,10 +352,10 @@ export async function scheduleDailyPageDiscovery() {
       }
     });
 
-    console.log("[Cron] Daily page discovery schedule activated");
+    log.info("cron schedule activated");
     return cron;
   } catch (error) {
-    console.error("[Cron] Failed to schedule daily page discovery:", error);
+    log.error({ err: error }, "failed to register cron schedule");
     throw error;
   }
 }
@@ -351,13 +364,11 @@ export async function scheduleDailyPageDiscovery() {
  * Schedule a cron job to check GSC freshness for all connected properties every 3 hours
  */
 export async function scheduleGscFreshnessProbe() {
-  try {
-    console.log(
-      "[Cron] Setting up GSC freshness probe schedule (every 3 hours)",
-    );
+  const log = scheduleLogger("gsc-freshness-probe", GSC_FRESHNESS_PROBE_CRON);
 
+  try {
     const cron = new Cron(GSC_FRESHNESS_PROBE_CRON, async () => {
-      console.log("[Cron] GSC freshness probe trigger fired");
+      log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "scheduled",
@@ -373,14 +384,13 @@ export async function scheduleGscFreshnessProbe() {
         let skipped = 0;
         let failed = 0;
 
-        console.log(
-          `[Cron] Triggering GSC freshness probes for ${properties.length} properties`,
-        );
+        log.info({ properties: properties.length }, "fanning out");
 
         for (const property of properties) {
           if (!property.gscConnection) {
-            console.log(
-              `[Cron] Skipping property ${property.id} - no GSC connection`,
+            log.debug(
+              { projectGscPropertyId: property.id },
+              "skipped property without a GSC connection",
             );
             skipped++;
             continue;
@@ -405,8 +415,9 @@ export async function scheduleGscFreshnessProbe() {
               },
             );
 
-            console.log(
-              `[Cron] Queued GSC freshness probe for property ${property.id}`,
+            log.debug(
+              { projectGscPropertyId: property.id, jobId },
+              "queued fan-out job",
             );
             queued++;
             await recordWorkerTaskEvent({
@@ -422,9 +433,9 @@ export async function scheduleGscFreshnessProbe() {
               status: "pending",
             });
           } catch (error) {
-            console.error(
-              `[Cron] Failed to queue incremental GSC sync for property ${property.id}:`,
-              error,
+            log.error(
+              { err: error, projectGscPropertyId: property.id },
+              "failed to queue fan-out job",
             );
             // A fan-out item that fails to enqueue used to leave only this
             // console line: it appeared in neither `queued` nor `skipped`,
@@ -456,7 +467,7 @@ export async function scheduleGscFreshnessProbe() {
           summary: { properties: properties.length, queued, skipped, failed },
         });
       } catch (error) {
-        console.error("[Cron] Error in GSC freshness probe trigger:", error);
+        log.error({ err: error }, "cron trigger failed");
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "failed",
@@ -469,10 +480,10 @@ export async function scheduleGscFreshnessProbe() {
       }
     });
 
-    console.log("[Cron] GSC freshness probe schedule activated");
+    log.info("cron schedule activated");
     return cron;
   } catch (error) {
-    console.error("[Cron] Failed to schedule GSC freshness probe:", error);
+    log.error({ err: error }, "failed to register cron schedule");
     throw error;
   }
 }
@@ -481,14 +492,15 @@ export async function scheduleGscFreshnessProbe() {
  * Schedule a cron job to trigger rendering detection for all projects weekly on Sunday at 3 AM UTC
  */
 export async function scheduleWeeklyRenderingDetection() {
-  try {
-    console.log(
-      "[Cron] Setting up weekly rendering detection schedule (Sunday 3 AM UTC)",
-    );
+  const log = scheduleLogger(
+    "weekly-rendering-detection",
+    WEEKLY_RENDERING_DETECTION_CRON,
+  );
 
+  try {
     // Schedule for Sunday at 3 AM UTC
     const cron = new Cron(WEEKLY_RENDERING_DETECTION_CRON, async () => {
-      console.log("[Cron] Weekly rendering detection trigger fired");
+      log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "scheduled",
@@ -504,9 +516,7 @@ export async function scheduleWeeklyRenderingDetection() {
         let queued = 0;
         let failed = 0;
 
-        console.log(
-          `[Cron] Triggering rendering detection for ${allProjects.length} projects`,
-        );
+        log.info({ projects: allProjects.length }, "fanning out");
 
         // Queue a detection job for each project
         for (const project of allProjects) {
@@ -517,9 +527,7 @@ export async function scheduleWeeklyRenderingDetection() {
               triggeredBy: "weekly-cron",
             });
 
-            console.log(
-              `[Cron] Queued rendering detection for project ${project.id}`,
-            );
+            log.debug({ projectId: project.id, jobId }, "queued fan-out job");
             queued++;
             await recordWorkerTaskEvent({
               source: "cron",
@@ -533,9 +541,9 @@ export async function scheduleWeeklyRenderingDetection() {
               status: "pending",
             });
           } catch (error) {
-            console.error(
-              `[Cron] Failed to queue rendering detection for project ${project.id}:`,
-              error,
+            log.error(
+              { err: error, projectId: project.id },
+              "failed to queue fan-out job",
             );
             // A fan-out item that fails to enqueue used to leave only this
             // console line: it appeared in neither `queued` nor `skipped`,
@@ -566,10 +574,7 @@ export async function scheduleWeeklyRenderingDetection() {
           summary: { projects: allProjects.length, queued, failed },
         });
       } catch (error) {
-        console.error(
-          "[Cron] Error in weekly rendering detection trigger:",
-          error,
-        );
+        log.error({ err: error }, "cron trigger failed");
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "failed",
@@ -582,13 +587,10 @@ export async function scheduleWeeklyRenderingDetection() {
       }
     });
 
-    console.log("[Cron] Weekly rendering detection schedule activated");
+    log.info("cron schedule activated");
     return cron;
   } catch (error) {
-    console.error(
-      "[Cron] Failed to schedule weekly rendering detection:",
-      error,
-    );
+    log.error({ err: error }, "failed to register cron schedule");
     throw error;
   }
 }
@@ -597,14 +599,12 @@ export async function scheduleWeeklyRenderingDetection() {
  * Schedule a cron job to trigger CWV scheduled runs for all projects monthly on 1st at 3 AM UTC
  */
 export async function scheduleMonthlyCloudCwv() {
-  try {
-    console.log(
-      "[Cron] Setting up monthly Cloud CWV schedule (1st of month 3 AM UTC)",
-    );
+  const log = scheduleLogger("monthly-cloud-cwv", MONTHLY_CWV_CRON);
 
+  try {
     // Schedule for 1st of month at 3 AM UTC
     const cron = new Cron(MONTHLY_CWV_CRON, async () => {
-      console.log("[Cron] Monthly Cloud CWV trigger fired");
+      log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "scheduled",
@@ -620,9 +620,7 @@ export async function scheduleMonthlyCloudCwv() {
         let queued = 0;
         let failed = 0;
 
-        console.log(
-          `[Cron] Triggering monthly CWV runs for ${allProjects.length} projects`,
-        );
+        log.info({ projects: allProjects.length }, "fanning out");
 
         // Queue a scheduled CWV job for each project
         for (const project of allProjects) {
@@ -633,9 +631,7 @@ export async function scheduleMonthlyCloudCwv() {
               triggeredBy: "monthly-cron",
             });
 
-            console.log(
-              `[Cron] Queued monthly CWV run for project ${project.id}`,
-            );
+            log.debug({ projectId: project.id, jobId }, "queued fan-out job");
             queued++;
             await recordWorkerTaskEvent({
               source: "cron",
@@ -649,9 +645,9 @@ export async function scheduleMonthlyCloudCwv() {
               status: "pending",
             });
           } catch (error) {
-            console.error(
-              `[Cron] Failed to queue monthly CWV for project ${project.id}:`,
-              error,
+            log.error(
+              { err: error, projectId: project.id },
+              "failed to queue fan-out job",
             );
             // A fan-out item that fails to enqueue used to leave only this
             // console line: it appeared in neither `queued` nor `skipped`,
@@ -682,7 +678,7 @@ export async function scheduleMonthlyCloudCwv() {
           summary: { projects: allProjects.length, queued, failed },
         });
       } catch (error) {
-        console.error("[Cron] Error in monthly Cloud CWV trigger:", error);
+        log.error({ err: error }, "cron trigger failed");
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "failed",
@@ -695,10 +691,10 @@ export async function scheduleMonthlyCloudCwv() {
       }
     });
 
-    console.log("[Cron] Monthly Cloud CWV schedule activated");
+    log.info("cron schedule activated");
     return cron;
   } catch (error) {
-    console.error("[Cron] Failed to schedule monthly Cloud CWV:", error);
+    log.error({ err: error }, "failed to register cron schedule");
     throw error;
   }
 }
@@ -707,14 +703,15 @@ export async function scheduleMonthlyCloudCwv() {
  * Schedule a cron job to trigger T2 derivation for all projects monthly on 1st at end of month (11:59 PM UTC)
  */
 export async function scheduleMonthlyT2Derivation() {
-  try {
-    console.log(
-      "[Cron] Setting up monthly T2 derivation schedule (1st of month 12:00 AM UTC next month = end of prior month)",
-    );
+  const log = scheduleLogger(
+    "monthly-t2-derivation",
+    MONTHLY_T2_DERIVATION_CRON,
+  );
 
+  try {
     // Schedule for 1st of month at 00:00 UTC (which is the end of the prior month)
     const cron = new Cron(MONTHLY_T2_DERIVATION_CRON, async () => {
-      console.log("[Cron] Monthly T2 derivation trigger fired");
+      log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "scheduled",
@@ -730,9 +727,7 @@ export async function scheduleMonthlyT2Derivation() {
         let queued = 0;
         let failed = 0;
 
-        console.log(
-          `[Cron] Triggering T2 derivation for ${allProjects.length} projects`,
-        );
+        log.info({ projects: allProjects.length }, "fanning out");
 
         // Queue a T2 derivation job for each project
         for (const project of allProjects) {
@@ -743,9 +738,7 @@ export async function scheduleMonthlyT2Derivation() {
               triggeredBy: "monthly-cron",
             });
 
-            console.log(
-              `[Cron] Queued T2 derivation for project ${project.id}`,
-            );
+            log.debug({ projectId: project.id, jobId }, "queued fan-out job");
             queued++;
             await recordWorkerTaskEvent({
               source: "cron",
@@ -759,9 +752,9 @@ export async function scheduleMonthlyT2Derivation() {
               status: "pending",
             });
           } catch (error) {
-            console.error(
-              `[Cron] Failed to queue T2 derivation for project ${project.id}:`,
-              error,
+            log.error(
+              { err: error, projectId: project.id },
+              "failed to queue fan-out job",
             );
             failed++;
             await recordWorkerTaskEvent({
@@ -788,7 +781,7 @@ export async function scheduleMonthlyT2Derivation() {
           summary: { projects: allProjects.length, queued, failed },
         });
       } catch (error) {
-        console.error("[Cron] Error in monthly T2 derivation trigger:", error);
+        log.error({ err: error }, "cron trigger failed");
         await recordWorkerTaskEvent({
           source: "cron",
           eventType: "failed",
@@ -801,10 +794,10 @@ export async function scheduleMonthlyT2Derivation() {
       }
     });
 
-    console.log("[Cron] Monthly T2 derivation schedule activated");
+    log.info("cron schedule activated");
     return cron;
   } catch (error) {
-    console.error("[Cron] Failed to schedule monthly T2 derivation:", error);
+    log.error({ err: error }, "failed to register cron schedule");
     throw error;
   }
 }
@@ -815,8 +808,8 @@ export async function scheduleMonthlyT2Derivation() {
 export function stopCronJob(cron: CronSchedule) {
   try {
     cron.stop();
-    console.log("[Cron] Cron job stopped");
+    cronLog.debug("cron job stopped");
   } catch (error) {
-    console.error("[Cron] Error stopping cron job:", error);
+    cronLog.error({ err: error }, "failed to stop cron job");
   }
 }

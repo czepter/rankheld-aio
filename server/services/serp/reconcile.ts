@@ -5,6 +5,9 @@ import {
 } from "#server/services/serp/import";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpReconcile");
 
 const STALE_THRESHOLD_MS = 30 * 60 * 1000;
 // Upper bound on how long a stale row is retried. Without this, a row that
@@ -21,10 +24,7 @@ async function logFailure(
   providerTaskId: string,
   error: unknown,
 ): Promise<void> {
-  console.error(
-    `[serp-reconcile] ${taskName} failed for ${providerTaskId}:`,
-    error,
-  );
+  log.error({ err: error, taskName, providerTaskId }, "reconcile task failed");
   await recordWorkerTaskEvent({
     source: "queue",
     eventType: "failed",

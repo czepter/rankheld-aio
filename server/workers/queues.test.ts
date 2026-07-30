@@ -40,7 +40,6 @@ vi.mock("#server/utils/metrics", () => ({
   recordWorkerStart: vi.fn(async () => undefined),
   recordWorkerComplete: vi.fn(async () => undefined),
   recordWorkerFailure: vi.fn(async () => undefined),
-  logWorkerEvent: vi.fn(),
 }));
 
 vi.mock("#server/services/observability/worker-task-audit", () => ({

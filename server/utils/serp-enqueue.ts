@@ -1,4 +1,7 @@
 import { queues } from "#server/workers/queues";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpEnqueue");
 
 /**
  * Best-effort enqueue of a first SERP measurement for freshly-created technical
@@ -17,6 +20,6 @@ export async function enqueueSerpFirstMeasurement(
       triggeredBy,
     });
   } catch (error) {
-    console.error("[serp] Failed to enqueue first measurement:", error);
+    log.error({ err: error }, "failed to enqueue the first SERP measurement");
   }
 }

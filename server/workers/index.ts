@@ -2,6 +2,8 @@ import { pathToFileURL } from "node:url";
 import type { CronSchedule } from "croner";
 import type { Worker as BullWorker } from "bullmq";
 import { assertServerEnv } from "#server/infra/env";
+import { componentLogger } from "#server/infra/logger";
+import { flushErrorTracking, initErrorTracking } from "#server/infra/sentry";
 import {
   startWorkerHeartbeat,
   stopWorkerHeartbeat,
@@ -37,13 +39,15 @@ import {
 let cronJobs: CronSchedule[] = [];
 let queueWorkers: BullWorker[] = [];
 
+const log = componentLogger("workers");
+
 export async function startWorkers() {
   if (queueWorkers.length > 0) {
-    console.log("[Workers] Queue runners already registered");
+    log.warn("queue runners are already registered; startWorkers() is a no-op");
     return;
   }
 
-  console.log("[Workers] Starting BullMQ queue runners...");
+  log.info("starting BullMQ queue runners");
 
   // Create workers for each queue
   queueWorkers.push(createWorker("gsc-backfill", processGscBackfill, 1));
@@ -94,7 +98,7 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
 
-  console.log("[Workers] All queue processors registered");
+  log.info({ workers: queueWorkers.length }, "queue processors registered");
 
   // Set up cron schedules
   try {
@@ -117,9 +121,9 @@ export async function startWorkers() {
     cronJobs.push(dataforseoLocationsSyncCron);
     const serpReconcileCron = await scheduleSerpReconcile();
     cronJobs.push(serpReconcileCron);
-    console.log("[Workers] Cron schedules registered");
+    log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
-    console.error("[Workers] Failed to set up cron schedules:", error);
+    log.error({ err: error }, "failed to set up cron schedules");
   }
 }
 
@@ -129,7 +133,7 @@ export function stopCronJobs() {
     try {
       job.stop();
     } catch (error) {
-      console.error("[Workers] Error stopping cron job:", error);
+      log.error({ err: error }, "failed to stop a cron job");
     }
   }
   cronJobs = [];
@@ -146,7 +150,7 @@ export async function stopWorkers() {
       try {
         await worker.close();
       } catch (error) {
-        console.error("[Workers] Error closing worker:", error);
+        log.error({ err: error }, "failed to close a worker");
       }
     }),
   );
@@ -162,6 +166,11 @@ async function runWorkerProcess() {
     // side-effect free.
     assertServerEnv("worker");
 
+    // After env validation (it reads SENTRY_DSN), before anything that can
+    // fail. Resolves immediately to false when no DSN is set — see
+    // server/infra/sentry.ts.
+    await initErrorTracking("worker");
+
     await startWorkers();
 
     // Liveness publishing lives here, in the process entry point, and not in
@@ -170,18 +179,19 @@ async function runWorkerProcess() {
     // server/infra/redis.ts was written to remove.
     await startWorkerHeartbeat();
   } catch (error) {
-    console.error("[Workers] Failed to start worker process:", error);
+    log.error({ err: error }, "worker process failed to start");
     process.exitCode = 1;
     return;
   }
 
   const shutdown = async (signal: NodeJS.Signals) => {
-    console.log(`[Workers] Received ${signal}, shutting down...`);
+    log.info({ signal }, "shutting down");
     // Before draining: stop claiming to be alive as soon as we know we are
     // going away, so a rolling deploy does not report a worker that is in the
     // middle of shutting down as available.
     await stopWorkerHeartbeat();
     await stopWorkers();
+    await flushErrorTracking();
     process.exit(0);
   };
 

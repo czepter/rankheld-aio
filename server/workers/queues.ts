@@ -4,10 +4,11 @@ import {
   recordWorkerStart,
   recordWorkerComplete,
   recordWorkerFailure,
-  logWorkerEvent,
 } from "#server/utils/metrics";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { getBullConnection } from "#server/infra/redis";
+import { captureError } from "#server/infra/sentry";
+import { bindJobLogger } from "./lib/job-logger";
 
 /** BullMQ expresses retention ages in seconds. */
 const HOUR = 3_600;
@@ -322,7 +323,15 @@ function normalizeSummary(result: unknown) {
 }
 
 /**
- * Wrap processor with metrics recording
+ * Wrap processor with metrics recording, per-job correlation and error
+ * reporting.
+ *
+ * All three are bound here rather than in the sixteen processors, for the same
+ * reason `defaultJobOptions` lives here rather than at forty `.add()` call
+ * sites: one place that cannot be forgotten beats sixteen that can. In
+ * particular `bindJobLogger` runs before anything else in the try block, so
+ * every line a processor emits — including the ones from a processor that
+ * throws on its first statement — carries `queue`, `jobId` and `attempt`.
  */
 function createMetricsWrapper(
   queueName: string,
@@ -331,11 +340,12 @@ function createMetricsWrapper(
   return async (job: JobWithId) => {
     const startTime = Date.now();
     const auditContext = buildAuditContext(queueName, job);
+    const log = bindJobLogger(job, { queue: queueName });
 
     try {
       // Record job start
       await recordWorkerStart(queueName);
-      logWorkerEvent(queueName, "start", { jobId: job.id });
+      log.info("job started");
       await recordWorkerTaskEvent({
         ...auditContext,
         eventType: "started",
@@ -348,10 +358,7 @@ function createMetricsWrapper(
       // Record completion
       const durationMs = Date.now() - startTime;
       await recordWorkerComplete(queueName, durationMs);
-      logWorkerEvent(queueName, "complete", {
-        jobId: job.id,
-        durationMs,
-      });
+      log.info({ durationMs }, "job completed");
       await recordWorkerTaskEvent({
         ...auditContext,
         eventType: "completed",
@@ -365,10 +372,18 @@ function createMetricsWrapper(
       // Record failure
       const durationMs = Date.now() - startTime;
       await recordWorkerFailure(queueName);
-      logWorkerEvent(queueName, "failure", {
+      log.error({ err: error, durationMs }, "job failed");
+      // Reported on every attempt, not just the last: BullMQ's `attempts: 3`
+      // means a job that fails permanently produces three events, and the
+      // `attempt` tag is what distinguishes "flaky, retried, eventually fine"
+      // from "broken three times running". Grouping is Sentry's problem.
+      captureError(error, {
         jobId: job.id,
-        durationMs,
-        error: error instanceof Error ? error.message : String(error),
+        tags: {
+          queue: queueName,
+          attempt: (job.attemptsMade ?? 0) + 1,
+          projectId: auditContext.projectId ?? undefined,
+        },
       });
       await recordWorkerTaskEvent({
         ...auditContext,

@@ -1,5 +1,8 @@
 import { getRedis } from "#server/infra/redis";
 import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("workerTaskAudit");
 
 /**
  * Split out of server/utils/worker-task-audit.ts (spec 5.1): the insert moved
@@ -78,7 +81,7 @@ async function publishWorkerTaskEvent(
   try {
     await getRedis().publish(WORKER_TASK_EVENTS_CHANNEL, JSON.stringify(event));
   } catch (error) {
-    console.error("[WorkerTaskAudit] Failed to publish audit event:", error);
+    log.error({ err: error }, "failed to publish a worker task audit event");
   }
 }
 
@@ -97,7 +100,7 @@ export async function recordWorkerTaskEvent(event: WorkerTaskAuditEvent) {
     await publishWorkerTaskEvent(auditEvent);
     return true;
   } catch (error) {
-    console.error("[WorkerTaskAudit] Failed to persist audit event:", error);
+    log.error({ err: error }, "failed to persist a worker task audit event");
     return false;
   }
 }

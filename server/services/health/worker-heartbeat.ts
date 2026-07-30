@@ -3,6 +3,9 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { getRedis } from "#server/infra/redis";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("workerHeartbeat");
 
 /**
  * Worker liveness, from the worker side and from the reader side.
@@ -86,7 +89,11 @@ export async function writeWorkerHeartbeat(
 ): Promise<void> {
   const redis = getRedis();
   await redis.zadd(WORKER_HEARTBEAT_KEY, now, instanceId);
-  await redis.zremrangebyscore(WORKER_HEARTBEAT_KEY, "-inf", now - RETENTION_MS);
+  await redis.zremrangebyscore(
+    WORKER_HEARTBEAT_KEY,
+    "-inf",
+    now - RETENTION_MS,
+  );
   await touchHeartbeatFile(now);
 }
 
@@ -122,7 +129,7 @@ export async function startWorkerHeartbeat(): Promise<void> {
     try {
       await writeWorkerHeartbeat();
     } catch (error) {
-      console.error("[Workers] Heartbeat write failed:", error);
+      log.error({ err: error }, "worker heartbeat write failed");
     }
   };
 
@@ -141,7 +148,7 @@ export async function stopWorkerHeartbeat(): Promise<void> {
   try {
     await clearWorkerHeartbeat();
   } catch (error) {
-    console.error("[Workers] Heartbeat clear failed:", error);
+    log.error({ err: error }, "worker heartbeat clear failed");
   }
 }
 

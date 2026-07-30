@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import { workerTaskEvents } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
+import { captureLogs } from "#server/test/log-capture";
 import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 
 /**
@@ -588,30 +589,41 @@ describeIntegration("cron-scheduler characterization", () => {
   // the SAME; the only difference is whether it is logged first.
   // -----------------------------------------------------------------------
   it("scheduleDailySerpTracking (no outer try/catch): a Cron() setup failure propagates WITHOUT being logged", async () => {
-    const errSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const logs = captureLogs();
     cronState.throwOnce = true;
 
-    await expect(scheduler.scheduleDailySerpTracking()).rejects.toThrow(
-      "croner setup failed",
-    );
-    expect(errSpy).not.toHaveBeenCalled();
+    try {
+      await expect(scheduler.scheduleDailySerpTracking()).rejects.toThrow(
+        "croner setup failed",
+      );
+      expect(logs.at("error")).toHaveLength(0);
+    } finally {
+      logs.restore();
+    }
   });
 
-  it("scheduleDailyPageDiscovery (has an outer try/catch): a Cron() setup failure is console.error'd THEN rethrown unchanged", async () => {
-    const errSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("scheduleDailyPageDiscovery (has an outer try/catch): a Cron() setup failure is logged THEN rethrown unchanged", async () => {
+    const logs = captureLogs();
     cronState.throwOnce = true;
 
-    await expect(scheduler.scheduleDailyPageDiscovery()).rejects.toThrow(
-      "croner setup failed",
-    );
-    expect(errSpy).toHaveBeenCalledWith(
-      "[Cron] Failed to schedule daily page discovery:",
-      expect.any(Error),
-    );
+    try {
+      await expect(scheduler.scheduleDailyPageDiscovery()).rejects.toThrow(
+        "croner setup failed",
+      );
+      // The bracketed "[Cron]" prefix and the task name used to be prose in
+      // the message; they are bindings now, which is what makes one run's
+      // lines selectable.
+      expect(logs.at("error")).toMatchObject([
+        {
+          component: "cron",
+          taskName: "daily-page-discovery",
+          msg: "failed to register cron schedule",
+          err: { message: "croner setup failed" },
+        },
+      ]);
+    } finally {
+      logs.restore();
+    }
   });
 
   // -----------------------------------------------------------------------
@@ -619,27 +631,38 @@ describeIntegration("cron-scheduler characterization", () => {
   // -----------------------------------------------------------------------
   describe("stopCronJob", () => {
     it("calls cron.stop() and logs success", () => {
-      const logSpy = vi
-        .spyOn(console, "log")
-        .mockImplementation(() => undefined);
-      const stop = vi.fn();
-      scheduler.stopCronJob({ stop } as never);
-      expect(stop).toHaveBeenCalledTimes(1);
-      expect(logSpy).toHaveBeenCalledWith("[Cron] Cron job stopped");
+      const logs = captureLogs();
+      try {
+        const stop = vi.fn();
+        scheduler.stopCronJob({ stop } as never);
+        expect(stop).toHaveBeenCalledTimes(1);
+        // Demoted from log to debug: stopping a cron job during shutdown is a
+        // breadcrumb, not an event anyone acts on.
+        expect(logs.at("debug")).toMatchObject([
+          { component: "cron", msg: "cron job stopped" },
+        ]);
+      } finally {
+        logs.restore();
+      }
     });
 
     it("swallows a throwing cron.stop() — logs the error and does not rethrow", () => {
-      const errSpy = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
-      const stop = vi.fn(() => {
-        throw new Error("stop failed");
-      });
-      expect(() => scheduler.stopCronJob({ stop } as never)).not.toThrow();
-      expect(errSpy).toHaveBeenCalledWith(
-        "[Cron] Error stopping cron job:",
-        expect.any(Error),
-      );
+      const logs = captureLogs();
+      try {
+        const stop = vi.fn(() => {
+          throw new Error("stop failed");
+        });
+        expect(() => scheduler.stopCronJob({ stop } as never)).not.toThrow();
+        expect(logs.at("error")).toMatchObject([
+          {
+            component: "cron",
+            msg: "failed to stop cron job",
+            err: { message: "stop failed" },
+          },
+        ]);
+      } finally {
+        logs.restore();
+      }
     });
   });
 });

@@ -18,6 +18,7 @@ import {
 import { getRedis } from "#server/infra/redis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
+import { jobLogger } from "../lib/job-logger";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 import { updateLatestProjectSyncJobStatus } from "#server/services/gsc/sync-overview";
 import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
@@ -58,7 +59,7 @@ async function updateIncrementalJobStatus(
 
 export async function processGscIncremental(job: GscIncrementalJob) {
   const { projectGscPropertyId, projectId } = job.data;
-  console.log(`[gscIncremental] Processing property ${projectGscPropertyId}`);
+  const log = jobLogger(job).child({ projectGscPropertyId, projectId });
 
   const lockKey = `gsc-incremental-lock:${projectGscPropertyId}`;
   // Whether THIS invocation is the one holding the lock. The finally block
@@ -73,9 +74,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     const lockAcquired = await getRedis().set(lockKey, job.id, "NX", "EX", 900);
     holdsLock = Boolean(lockAcquired);
     if (!lockAcquired) {
-      console.log(
-        `[gscIncremental] Another sync in progress for property ${projectGscPropertyId}`,
-      );
+      log.info("another sync holds the lock; skipping");
       return { status: "skipped", reason: "lock_exists" };
     }
 
@@ -111,15 +110,16 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     const startDateStr = startDate.toISOString().split("T")[0];
     const endDateStr = endDate.toISOString().split("T")[0];
 
-    console.log(
-      `[gscIncremental] Fetching last 5 days (${startDateStr} to ${endDateStr}) for property ${projectGscPropertyId}`,
+    log.debug(
+      { startDate: startDateStr, endDate: endDateStr },
+      "fetching window",
     );
 
     let totalRowsWritten = 0;
 
     // Process each GSC level
     for (const level of GSC_LEVELS) {
-      console.log(`[gscIncremental] Processing level: ${level}`);
+      log.debug({ level }, "processing GSC level");
 
       let levelRowsWritten = 0;
       let startRow = 0;
@@ -165,13 +165,19 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       }
 
       totalRowsWritten += levelRowsWritten;
-      console.log(
-        `[gscIncremental] Completed level ${level}: ${levelRowsWritten} rows`,
+      log.debug(
+        { level, rowsWritten: levelRowsWritten },
+        "completed GSC level",
       );
     }
 
-    console.log(
-      `[gscIncremental] Completed property ${projectGscPropertyId}: ${totalRowsWritten} total rows`,
+    log.info(
+      {
+        rowsWritten: totalRowsWritten,
+        startDate: startDateStr,
+        endDate: endDateStr,
+      },
+      "incremental sync completed",
     );
     await refreshProjectKeywordQueriesForProject(projectId);
     const syncCompletedAt = new Date();
@@ -201,9 +207,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     );
 
     // Materialize unassigned keyword rows before T2 derivation.
-    console.log(
-      `[gscIncremental] Emitting unassigned-keyword-derive job for property ${projectGscPropertyId}`,
-    );
+    log.debug("emitting unassigned-keyword-derive job");
     await queues.unassignedKeywordDerive.add(
       `unassigned-keyword-derive-${projectGscPropertyId}`,
       {
@@ -221,10 +225,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
 
     // Handle rate limit errors specifically
     if (err instanceof GscClientError && err.code === "RATE_LIMIT") {
-      console.error(
-        `[gscIncremental] Rate limit exceeded for property ${projectGscPropertyId}:`,
-        err.message,
-      );
+      log.error({ err, code: err.code }, "GSC rate limit exceeded");
 
       // Publish rate limit error event
       const errorEvent = createErrorEvent(
@@ -244,11 +245,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
 
     // Handle other GSC client errors
     if (err instanceof GscClientError) {
-      console.error(
-        `[gscIncremental] GSC client error for property ${projectGscPropertyId}:`,
-        err.code,
-        err.message,
-      );
+      log.error({ err, code: err.code }, "GSC client error");
 
       if (isGscReauthorizationRequiredError(err)) {
         const message = `${err.message} Incremental sync stopped until the connection is refreshed.`;
@@ -283,10 +280,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       throw err;
     }
 
-    console.error(
-      `[gscIncremental] Error processing property ${projectGscPropertyId}:`,
-      error,
-    );
+    log.error({ err: error }, "incremental sync failed");
 
     const errorEvent = createErrorEvent(
       `Incremental sync failed: ${err?.message || "Unknown error"}`,
