@@ -1,4 +1,15 @@
-import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -87,7 +98,10 @@ export async function upsertDailyPageCountryRows(
 const DISTINCT_PAGE_URLS_LOOKBACK_DAYS = 90;
 
 function distinctPageUrlsLowerBound(): string {
-  return subtractDaysIso(new Date().toISOString().slice(0, 10), DISTINCT_PAGE_URLS_LOOKBACK_DAYS);
+  return subtractDaysIso(
+    new Date().toISOString().slice(0, 10),
+    DISTINCT_PAGE_URLS_LOOKBACK_DAYS,
+  );
 }
 
 export async function distinctPageUrlsByPropertyId(
@@ -151,6 +165,19 @@ export async function linkPageIdCountry(
 }
 
 /**
+ * An inclusive `[startDate, endDate]` slice of a property's history.
+ *
+ * The page-id backfill takes one of these rather than running unbounded. Its
+ * predicate has no `date` in it naturally — it links "every row that mentions
+ * this URL", which spans all of history — so without a window the planner
+ * builds an Append over every chunk the property has ever had and holds them
+ * all open at once. That is the `53200 out_of_memory` shape. The caller walks
+ * the full history in windows instead; see `linkDiscoveredPagesToGscRows` in
+ * server/services/pages/discovery.ts.
+ */
+export type LinkWindow = { startDate: string; endDate: string };
+
+/**
  * Batched form of `linkPageId`/`linkPageIdCountry`: one UPDATE per table for
  * an entire page-discovery run instead of one per URL. `urlToPageId` maps
  * every discovered URL to the `pages.id` it resolved to; the UPDATE's `SET`
@@ -165,6 +192,7 @@ export async function linkPageIdCountry(
 export async function linkPageIdBatch(
   projectGscPropertyId: number,
   urlToPageId: ReadonlyMap<string, number>,
+  window: LinkWindow,
 ): Promise<void> {
   if (urlToPageId.size === 0) return;
   const entries = [...urlToPageId.entries()];
@@ -180,6 +208,9 @@ export async function linkPageIdBatch(
       and(
         eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
         inArray(gscDailyPage.pageUrl, urls),
+        gte(gscDailyPage.date, window.startDate),
+        lte(gscDailyPage.date, window.endDate),
+        isNull(gscDailyPage.pageId),
       ),
     )
     .execute();
@@ -188,6 +219,7 @@ export async function linkPageIdBatch(
 export async function linkPageIdCountryBatch(
   projectGscPropertyId: number,
   urlToPageId: ReadonlyMap<string, number>,
+  window: LinkWindow,
 ): Promise<void> {
   if (urlToPageId.size === 0) return;
   const entries = [...urlToPageId.entries()];
@@ -203,9 +235,49 @@ export async function linkPageIdCountryBatch(
       and(
         eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
         inArray(gscDailyPageCountry.pageUrl, urls),
+        gte(gscDailyPageCountry.date, window.startDate),
+        lte(gscDailyPageCountry.date, window.endDate),
+        isNull(gscDailyPageCountry.pageId),
       ),
     )
     .execute();
+}
+
+/**
+ * Earliest `date` this property has `gsc_daily_page` rows for, or null when it
+ * has none. Serves the lower bound of the windowed page-id backfill.
+ *
+ * `ORDER BY date ASC LIMIT 1` against `gsc_daily_page_unique
+ * (project_gsc_property_id, date, page_url)` — the same index-bounded shape
+ * `coverageStartDate` uses in gsc-daily.repo.ts, and for the same reason: the
+ * question is "where does this property's history start", which a date floor
+ * would answer wrongly by construction.
+ */
+export async function earliestDateByPropertyId(
+  projectGscPropertyId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ date: gscDailyPage.date })
+    .from(gscDailyPage)
+    .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId))
+    .orderBy(asc(gscDailyPage.date))
+    .limit(1);
+
+  return row?.date ?? null;
+}
+
+/** Earliest `gsc_daily_page_country` date for a property — see above. */
+export async function earliestCountryDateByPropertyId(
+  projectGscPropertyId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ date: gscDailyPageCountry.date })
+    .from(gscDailyPageCountry)
+    .where(eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId))
+    .orderBy(asc(gscDailyPageCountry.date))
+    .limit(1);
+
+  return row?.date ?? null;
 }
 
 /**
@@ -305,9 +377,8 @@ export async function aggregatedPagesByDateRange(
       .orderBy(desc(sql`SUM(${gscDailyPage.clicks})`))
       .$dynamic();
 
-    return (await (limit === undefined
-      ? query
-      : query.limit(limit)
+    return (await (
+      limit === undefined ? query : query.limit(limit)
     ).execute()) as AggregatedPageRow[];
   }
 
@@ -336,9 +407,8 @@ export async function aggregatedPagesByDateRange(
     .orderBy(desc(sql`SUM(${gscDailyPageCountry.clicks})`))
     .$dynamic();
 
-  return (await (limit === undefined
-    ? query
-    : query.limit(limit)
+  return (await (
+    limit === undefined ? query : query.limit(limit)
   ).execute()) as AggregatedPageRow[];
 }
 

@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { UnrecoverableError } from "bullmq";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -39,11 +48,11 @@ import { UNASSIGNED_KEYWORD_QUERY } from "~~/shared/utils/project-unassigned-key
  *
  * 1. "ioredis" — module-wide shared mock (`redisMocks`: `publish` is the
  *    only method this processor's dependency graph actually exercises).
- *    `#server/utils/events` (`publishProjectEvent`, real, NOT mocked)
+ *    `#server/services/events/project-events` (`publishProjectEvent`, real, NOT mocked)
  *    constructs its own `new Redis()` at module load, and the mock
  *    constructor always returns this same object, so `redisMocks.publish`
  *    proves the pub/sub side of every one of the processor's 5 progress
- *    events. `#server/utils/events` itself is deliberately NOT mocked — its
+ *    events. `#server/services/events/project-events` itself is deliberately NOT mocked — its
  *    write to `sync_events` runs for real against the test database, which
  *    is what lets these tests assert on persisted rows instead of a mock's
  *    call args.
@@ -105,8 +114,14 @@ describeIntegration("processT2Derive", () => {
     redisMocks.publish.mockClear();
     cacheWarmAddMock.mockClear();
 
-    const user = await makeUser({ id: testUserId, email: "t2-derive@example.com" });
-    const project = await makeProject({ userId: user.id, cuid: "test-t2-derive-project" });
+    const user = await makeUser({
+      id: testUserId,
+      email: "t2-derive@example.com",
+    });
+    const project = await makeProject({
+      userId: user.id,
+      cuid: "test-t2-derive-project",
+    });
     projectId = project.id;
   });
 
@@ -126,12 +141,56 @@ describeIntegration("processT2Derive", () => {
     const property = await makeGscProperty({ projectId });
     const page = await makePage({ projectId, url: "https://example.com" });
 
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 100, impressions: 1000, ctr: 0.1, position: 5 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 50, impressions: 500, ctr: 0.1, position: 3 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "beta", clicks: 30, impressions: 300, ctr: 0.1, position: 4 });
-    await makeDailyPage({ propertyId: property.id, date: "2026-07-01", pageUrl: "https://example.com/a", clicks: 50, impressions: 500, ctr: 0.1, position: 3 });
-    await makeDailyPage({ propertyId: property.id, date: "2026-07-01", pageUrl: "https://example.com/b", clicks: 30, impressions: 300, ctr: 0.1, position: 4 });
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-07-01T00:00:00.000Z"), performanceScore: 90 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 100,
+      impressions: 1000,
+      ctr: 0.1,
+      position: 5,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      clicks: 50,
+      impressions: 500,
+      ctr: 0.1,
+      position: 3,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "beta",
+      clicks: 30,
+      impressions: 300,
+      ctr: 0.1,
+      position: 4,
+    });
+    await makeDailyPage({
+      propertyId: property.id,
+      date: "2026-07-01",
+      pageUrl: "https://example.com/a",
+      clicks: 50,
+      impressions: 500,
+      ctr: 0.1,
+      position: 3,
+    });
+    await makeDailyPage({
+      propertyId: property.id,
+      date: "2026-07-01",
+      pageUrl: "https://example.com/b",
+      clicks: 30,
+      impressions: 300,
+      ctr: 0.1,
+      position: 4,
+    });
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-07-01T00:00:00.000Z"),
+      performanceScore: 90,
+    });
 
     const result = await processT2Derive({ data: { projectId } });
 
@@ -145,7 +204,10 @@ describeIntegration("processT2Derive", () => {
     });
 
     // --- project_snapshots ---
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     expect(projSnap).toHaveLength(1);
     expect(projSnap[0]!.validForDate).toBe(VALID_FOR_DATE);
     const metrics = projSnap[0]!.metrics as Record<string, number>;
@@ -165,19 +227,30 @@ describeIntegration("processT2Derive", () => {
     expect(vs30dAgo.delta_performance).toBeUndefined();
 
     // --- query_snapshots: top queries by clicks, both within limit=10 ---
-    const querySnaps = await db.select().from(querySnapshots).where(eq(querySnapshots.projectId, projectId));
+    const querySnaps = await db
+      .select()
+      .from(querySnapshots)
+      .where(eq(querySnapshots.projectId, projectId));
     expect(querySnaps.map((r) => r.query).sort()).toEqual(["alpha", "beta"]);
-    expect(querySnaps.find((r) => r.query === "alpha")).toEqual(expect.objectContaining({ clicks: 50, impressions: 500 }));
+    expect(querySnaps.find((r) => r.query === "alpha")).toEqual(
+      expect.objectContaining({ clicks: 50, impressions: 500 }),
+    );
 
     // --- page_snapshots: pageId is ALWAYS null, never derived from `pages` ---
-    const pageSnaps = await db.select().from(pageSnapshots).where(eq(pageSnapshots.projectId, projectId));
+    const pageSnaps = await db
+      .select()
+      .from(pageSnapshots)
+      .where(eq(pageSnapshots.projectId, projectId));
     expect(pageSnaps).toHaveLength(2);
     for (const row of pageSnaps) {
       expect(row.pageId).toBeNull();
     }
 
     // --- query_volatilities: 1 day of data per query -> no changes, zero variance ---
-    const volatilities = await db.select().from(queryVolatilities).where(eq(queryVolatilities.projectId, projectId));
+    const volatilities = await db
+      .select()
+      .from(queryVolatilities)
+      .where(eq(queryVolatilities.projectId, projectId));
     expect(volatilities).toHaveLength(2);
     for (const row of volatilities) {
       expect(row.windowDays).toBe(30);
@@ -211,7 +284,9 @@ describeIntegration("processT2Derive", () => {
       "t2-derive-complete",
     ]);
     expect(
-      events.map((e) => (e.metadata as Record<string, unknown>).percent_complete),
+      events.map(
+        (e) => (e.metadata as Record<string, unknown>).percent_complete,
+      ),
     ).toEqual([20, 40, 60, 85, 100]);
     expect(redisMocks.publish).toHaveBeenCalledTimes(5);
   });
@@ -222,39 +297,103 @@ describeIntegration("processT2Derive", () => {
 
   it("30-day aggregate window (date-only gte/lte): a row one day before the lower bound and one day after the upper bound are BOTH excluded; the exact boundary dates are BOTH included", async () => {
     const property = await makeGscProperty({ projectId });
-    await makeDaily({ propertyId: property.id, date: "2026-06-14", clicks: 1, impressions: 10, ctr: 0.1, position: 1 }); // excluded (1 day before lower bound)
-    await makeDaily({ propertyId: property.id, date: "2026-06-15", clicks: 10, impressions: 100, ctr: 0.1, position: 1 }); // included (== thirtyDaysAgo)
-    await makeDaily({ propertyId: property.id, date: "2026-07-15", clicks: 100, impressions: 1000, ctr: 0.1, position: 1 }); // included (== beforeDate)
-    await makeDaily({ propertyId: property.id, date: "2026-07-16", clicks: 1000, impressions: 10000, ctr: 0.1, position: 1 }); // excluded (1 day after upper bound)
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-06-14",
+      clicks: 1,
+      impressions: 10,
+      ctr: 0.1,
+      position: 1,
+    }); // excluded (1 day before lower bound)
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-06-15",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    }); // included (== thirtyDaysAgo)
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-15",
+      clicks: 100,
+      impressions: 1000,
+      ctr: 0.1,
+      position: 1,
+    }); // included (== beforeDate)
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-16",
+      clicks: 1000,
+      impressions: 10000,
+      ctr: 0.1,
+      position: 1,
+    }); // excluded (1 day after upper bound)
 
     await processT2Derive({ data: { projectId } });
 
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     expect(metrics.clicks).toBe(110); // 10 + 100, not 1 or 1000
   });
 
   it("CWV averages window (gte/lte on captured_at timestamps): 1ms outside either edge is excluded; the exact boundary instant on either edge is included", async () => {
     const page = await makePage({ projectId, url: "https://example.com/cwv" });
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-06-14T23:59:59.999Z"), lcp: 1 }); // excluded
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-06-15T00:00:00.000Z"), lcp: 2 }); // included (== thirtyDaysAgo)
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-07-15T00:00:00.000Z"), lcp: 3 }); // included (== beforeDate)
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-07-15T00:00:00.001Z"), lcp: 4 }); // excluded
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-06-14T23:59:59.999Z"),
+      lcp: 1,
+    }); // excluded
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-06-15T00:00:00.000Z"),
+      lcp: 2,
+    }); // included (== thirtyDaysAgo)
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-07-15T00:00:00.000Z"),
+      lcp: 3,
+    }); // included (== beforeDate)
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-07-15T00:00:00.001Z"),
+      lcp: 4,
+    }); // excluded
 
     await processT2Derive({ data: { projectId } });
 
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     expect(metrics.avg_lcp).toBeCloseTo(2.5, 5); // avg(2,3), not avg(1,2,3,4)
   });
 
   it("RE-RECORDED: the prior window's upper bound is now exclusive, so a row dated exactly 30 days ago counts only as current — a brand-new row reads as a real gain, not as 'no change'", async () => {
     const property = await makeGscProperty({ projectId });
-    await makeDaily({ propertyId: property.id, date: THIRTY_DAYS_AGO_DATE, clicks: 42, impressions: 420, ctr: 0.1, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: THIRTY_DAYS_AGO_DATE,
+      clicks: 42,
+      impressions: 420,
+      ctr: 0.1,
+      position: 1,
+    });
 
     await processT2Derive({ data: { projectId } });
 
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     const vs30dAgo = projSnap[0]!.vs30dAgo as Record<string, unknown>;
     // Previously this row was counted in BOTH aggregates (both windows were
@@ -271,15 +410,37 @@ describeIntegration("processT2Derive", () => {
   it("RE-RECORDED: deltaPerformance is a performance-vs-performance delta now, not a CTR fraction minus a 0-100 score", async () => {
     const property = await makeGscProperty({ projectId });
     // Current-window row (drives currentAggregates.ctr).
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 50, ctr: 0.2, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 10,
+      impressions: 50,
+      ctr: 0.2,
+      position: 1,
+    });
     // Prior-window row, needed so the LEFT JOIN to cwv_runs has a base row.
-    await makeDaily({ propertyId: property.id, date: "2026-06-01", clicks: 5, impressions: 50, ctr: 0.1, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-06-01",
+      clicks: 5,
+      impressions: 50,
+      ctr: 0.1,
+      position: 1,
+    });
     const page = await makePage({ projectId, url: "https://example.com/perf" });
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-06-01T00:00:00.000Z"), performanceScore: 80 });
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-06-01T00:00:00.000Z"),
+      performanceScore: 80,
+    });
 
     await processT2Derive({ data: { projectId } });
 
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     const vs30dAgo = projSnap[0]!.vs30dAgo as Record<string, unknown>;
     expect(metrics.ctr).toBeCloseTo(0.2, 5);
@@ -294,11 +455,21 @@ describeIntegration("processT2Derive", () => {
     // Only a current-window row; deliberately NO prior-window gsc_daily row
     // and NO cwv_runs row at all, so AVG(performance_score) truly aggregates
     // zero rows and is SQL NULL.
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 50, ctr: 0.3, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 10,
+      impressions: 50,
+      ctr: 0.3,
+      position: 1,
+    });
 
     await processT2Derive({ data: { projectId } });
 
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, number>;
     const vs30dAgo = projSnap[0]!.vs30dAgo as Record<string, unknown>;
     // Drizzle does not invoke a .mapWith() mapper when the aggregate is SQL
@@ -310,12 +481,23 @@ describeIntegration("processT2Derive", () => {
   });
 
   it("RE-RECORDED: an averaged CWV metric of exactly 0 is preserved and distinguishable from 'never measured'", async () => {
-    const page = await makePage({ projectId, url: "https://example.com/zero-lcp" });
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-07-01T00:00:00.000Z"), lcp: 0 });
+    const page = await makePage({
+      projectId,
+      url: "https://example.com/zero-lcp",
+    });
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-07-01T00:00:00.000Z"),
+      lcp: 0,
+    });
 
     await processT2Derive({ data: { projectId } });
 
-    const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const projSnap = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     const metrics = projSnap[0]!.metrics as Record<string, unknown>;
     // A real measurement of 0 used to be dropped by a falsy check, making it
     // indistinguishable from no measurement at all.
@@ -330,8 +512,24 @@ describeIntegration("processT2Derive", () => {
     const property = await makeGscProperty({ projectId });
     for (let i = 1; i <= 12; i++) {
       const clicks = 13 - i; // q1=12 clicks ... q12=1 click
-      await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: `q${i}`, clicks, impressions: clicks * 10, ctr: 0.1, position: 1 });
-      await makeDailyPage({ propertyId: property.id, date: "2026-07-01", pageUrl: `https://example.com/p${i}`, clicks, impressions: clicks * 10, ctr: 0.1, position: 1 });
+      await makeDailyQuery({
+        propertyId: property.id,
+        date: "2026-07-01",
+        query: `q${i}`,
+        clicks,
+        impressions: clicks * 10,
+        ctr: 0.1,
+        position: 1,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-01",
+        pageUrl: `https://example.com/p${i}`,
+        clicks,
+        impressions: clicks * 10,
+        ctr: 0.1,
+        position: 1,
+      });
     }
 
     const result = await processT2Derive({ data: { projectId } });
@@ -339,13 +537,19 @@ describeIntegration("processT2Derive", () => {
     expect(result.querySnapshotsCount).toBe(10);
     expect(result.pageSnapshotsCount).toBe(10);
 
-    const querySnaps = await db.select().from(querySnapshots).where(eq(querySnapshots.projectId, projectId));
+    const querySnaps = await db
+      .select()
+      .from(querySnapshots)
+      .where(eq(querySnapshots.projectId, projectId));
     const queryNames = querySnaps.map((r) => r.query).sort();
     expect(queryNames).not.toContain("q11"); // clicks=2, dropped
     expect(queryNames).not.toContain("q12"); // clicks=1, dropped
     expect(queryNames).toContain("q1"); // clicks=12, kept
 
-    const pageSnaps = await db.select().from(pageSnapshots).where(eq(pageSnapshots.projectId, projectId));
+    const pageSnaps = await db
+      .select()
+      .from(pageSnapshots)
+      .where(eq(pageSnapshots.projectId, projectId));
     expect(pageSnaps).toHaveLength(10);
   });
 
@@ -355,9 +559,31 @@ describeIntegration("processT2Derive", () => {
 
   it("the unassigned-keyword synthetic row is appended to top queries and sorted by clicks alongside real queries", async () => {
     const property = await makeGscProperty({ projectId });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "high", clicks: 5, impressions: 50, ctr: 0.1, position: 1 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "low", clicks: 1, impressions: 10, ctr: 0.1, position: 1 });
-    await makeUnassignedKeywordDaily({ projectId, propertyId: property.id, date: "2026-07-01", clicks: 3, impressions: 30 });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "high",
+      clicks: 5,
+      impressions: 50,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "low",
+      clicks: 1,
+      impressions: 10,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeUnassignedKeywordDaily({
+      projectId,
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 3,
+      impressions: 30,
+    });
 
     await processT2Derive({ data: { projectId } });
 
@@ -366,7 +592,9 @@ describeIntegration("processT2Derive", () => {
       .from(querySnapshots)
       .where(eq(querySnapshots.projectId, projectId));
     const byQuery = Object.fromEntries(querySnaps.map((r) => [r.query, r]));
-    expect(Object.keys(byQuery).sort()).toEqual(["high", "low", UNASSIGNED_KEYWORD_QUERY].sort());
+    expect(Object.keys(byQuery).sort()).toEqual(
+      ["high", "low", UNASSIGNED_KEYWORD_QUERY].sort(),
+    );
     expect(byQuery[UNASSIGNED_KEYWORD_QUERY]).toEqual(
       expect.objectContaining({ clicks: 3, impressions: 30, position: null }),
     );
@@ -394,11 +622,19 @@ describeIntegration("processT2Derive", () => {
       ctr: 0.1,
       position: 1,
     });
-    await makeCwvRun({ pageId: page.id, projectId, capturedAt: new Date("2026-07-01T00:00:00.000Z"), performanceScore: 95 });
+    await makeCwvRun({
+      pageId: page.id,
+      projectId,
+      capturedAt: new Date("2026-07-01T00:00:00.000Z"),
+      performanceScore: 95,
+    });
 
     await processT2Derive({ data: { projectId } });
 
-    const pageSnaps = await db.select().from(pageSnapshots).where(eq(pageSnapshots.projectId, projectId));
+    const pageSnaps = await db
+      .select()
+      .from(pageSnapshots)
+      .where(eq(pageSnapshots.projectId, projectId));
     expect(pageSnaps).toHaveLength(1);
     expect(pageSnaps[0]).toEqual(
       expect.objectContaining({
@@ -418,18 +654,34 @@ describeIntegration("processT2Derive", () => {
     const property = await makeGscProperty({ projectId });
     const [dailyRow] = await db
       .insert(gscDaily)
-      .values({ projectGscPropertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 5 })
+      .values({
+        projectGscPropertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 5,
+      })
       .returning();
 
     await processT2Derive({ data: { projectId } });
-    const firstRun = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const firstRun = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     expect(firstRun).toHaveLength(1);
     expect((firstRun[0]!.metrics as Record<string, number>).clicks).toBe(10);
 
-    await db.update(gscDaily).set({ clicks: 25 }).where(eq(gscDaily.projectGscPropertyId, dailyRow!.projectGscPropertyId));
+    await db
+      .update(gscDaily)
+      .set({ clicks: 25 })
+      .where(eq(gscDaily.projectGscPropertyId, dailyRow!.projectGscPropertyId));
     await processT2Derive({ data: { projectId } });
 
-    const secondRun = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+    const secondRun = await db
+      .select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId));
     expect(secondRun).toHaveLength(1); // still exactly one row for the date, not two
     expect((secondRun[0]!.metrics as Record<string, number>).clicks).toBe(25); // reflects the update, not the stale first value
   });
@@ -441,20 +693,41 @@ describeIntegration("processT2Derive", () => {
   describe("clock", () => {
     it("project_snapshots/query_snapshots/page_snapshots/query_volatilities.calculatedAt are stamped by Postgres's real now(), NOT the faked JS clock", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
-      await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 5, impressions: 50, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
+      await makeDailyQuery({
+        propertyId: property.id,
+        date: "2026-07-01",
+        query: "alpha",
+        clicks: 5,
+        impressions: 50,
+        ctr: 0.1,
+        position: 1,
+      });
 
       const realNowMs = performance.timeOrigin + performance.now();
       await processT2Derive({ data: { projectId } });
 
-      const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, projectId));
+      const projSnap = await db
+        .select()
+        .from(projectSnapshots)
+        .where(eq(projectSnapshots.projectId, projectId));
       const calculatedAt = projSnap[0]!.calculatedAt as unknown as Date;
       // FIXED_NOW is 2026-07-15 — far from the real test-run wall clock. If
       // calculatedAt tracked the fake clock it would equal FIXED_NOW exactly.
       expect(calculatedAt.getTime()).not.toBe(FIXED_NOW.getTime());
       expect(Math.abs(calculatedAt.getTime() - realNowMs)).toBeLessThan(60_000);
 
-      const querySnap = await db.select().from(querySnapshots).where(eq(querySnapshots.projectId, projectId));
+      const querySnap = await db
+        .select()
+        .from(querySnapshots)
+        .where(eq(querySnapshots.projectId, projectId));
       const queryCalculatedAt = querySnap[0]!.calculatedAt as unknown as Date;
       expect(queryCalculatedAt.getTime()).not.toBe(FIXED_NOW.getTime());
     });
@@ -466,13 +739,40 @@ describeIntegration("processT2Derive", () => {
 
   it("volatility score boundary: fewer than 2 daily data points -> exactly 0; 2+ points with variance -> a positive score", async () => {
     const property = await makeGscProperty({ projectId });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "steady", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "volatile", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-02", query: "volatile", clicks: 50, impressions: 500, ctr: 0.1, position: 1 });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "steady",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "volatile",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-02",
+      query: "volatile",
+      clicks: 50,
+      impressions: 500,
+      ctr: 0.1,
+      position: 1,
+    });
 
     await processT2Derive({ data: { projectId } });
 
-    const volatilities = await db.select().from(queryVolatilities).where(eq(queryVolatilities.projectId, projectId));
+    const volatilities = await db
+      .select()
+      .from(queryVolatilities)
+      .where(eq(queryVolatilities.projectId, projectId));
     const byQuery = Object.fromEntries(volatilities.map((r) => [r.query, r]));
     expect(byQuery.steady!.volatilityScore).toBe(0); // 1 data point
     expect(byQuery.volatile!.volatilityScore as number).toBeGreaterThan(0); // 2 data points, [10, 50]
@@ -483,22 +783,33 @@ describeIntegration("processT2Derive", () => {
   // -------------------------------------------------------------------
 
   describe("job state on failure", () => {
-    it("(pinned as-is) project not found: rethrows a PLAIN Error unmodified (not UnrecoverableError) — the whole processor is one try/catch that only logs and rethrows, so BullMQ retries every failure with no classification at all", async () => {
+    // RE-RECORDED (spec 3.1). `runT2Derive` now raises the missing project as
+    // a `ServiceError(404, ...)` -- the layer-correct way for a service to say
+    // "this input names nothing", since services can no more import bullmq
+    // than they can import h3 -- and the processor translates any 4xx through
+    // `toJobError` (server/workers/lib/job-failures.ts) into an
+    // UnrecoverableError. The message is byte-identical to what it was; only
+    // the class and the retry behaviour changed. Both side-effect assertions
+    // below are unchanged.
+    it("project not found: throws UnrecoverableError so BullMQ dead-letters instead of retrying", async () => {
       const nonExistentProjectId = 999_999;
 
-      await expect(processT2Derive({ data: { projectId: nonExistentProjectId } })).rejects.toThrow(
-        `Project ${nonExistentProjectId} not found`,
-      );
+      await expect(
+        processT2Derive({ data: { projectId: nonExistentProjectId } }),
+      ).rejects.toThrow(`Project ${nonExistentProjectId} not found`);
 
       try {
         await processT2Derive({ data: { projectId: nonExistentProjectId } });
         expect.unreachable();
       } catch (err) {
         expect(err).toBeInstanceOf(Error);
-        expect((err as Error).constructor.name).toBe("Error"); // no UnrecoverableError import exists in this processor at all
+        expect(err).toBeInstanceOf(UnrecoverableError);
       }
 
-      const projSnap = await db.select().from(projectSnapshots).where(eq(projectSnapshots.projectId, nonExistentProjectId));
+      const projSnap = await db
+        .select()
+        .from(projectSnapshots)
+        .where(eq(projectSnapshots.projectId, nonExistentProjectId));
       expect(projSnap).toHaveLength(0);
       expect(cacheWarmAddMock).not.toHaveBeenCalled();
     });

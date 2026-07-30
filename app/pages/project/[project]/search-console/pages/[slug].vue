@@ -115,6 +115,15 @@ type PageDetailData = {
     top10CountDelta: number;
   };
   topQuery: QueryRow | null;
+  /**
+   * Always "all". `gsc_daily_query_page` has no country column and GSC's
+   * query x page x country cross-section is never synced, so the query
+   * attribution below covers every country no matter what the country filter
+   * says — while the page's own trend above IS filtered. Saying so is the
+   * difference between one honest screen and two contradictory numbers.
+   */
+  queryAttributionCountryScope: "all";
+  requestedCountry: string;
   lastDate: string | null;
 };
 
@@ -139,6 +148,8 @@ const emptyPageDetail = (): PageDetailData => ({
     top10CountDelta: 0,
   },
   topQuery: null,
+  queryAttributionCountryScope: "all",
+  requestedCountry: "all",
   lastDate: null,
 });
 
@@ -228,13 +239,17 @@ const crumbs = computed(() => [
   },
   {
     label: "Seiten",
-    to: localePath(`/project/${projectId}/search-console/pages?${filterQueryString.value}`),
+    to: localePath(
+      `/project/${projectId}/search-console/pages?${filterQueryString.value}`,
+    ),
   },
   { label: pageTitle.value },
 ]);
 
 const backPath = computed(() =>
-  localePath(`/project/${projectId}/search-console/pages?${filterQueryString.value}`),
+  localePath(
+    `/project/${projectId}/search-console/pages?${filterQueryString.value}`,
+  ),
 );
 
 const topQueries = computed(() => pageDetail.value.queries);
@@ -510,6 +525,14 @@ const queryPath = (query: ProjectKeywordQueryPathRow) =>
   );
 
 const topQuery = computed(() => pageDetail.value.topQuery);
+
+// True when the user has narrowed to one country but the query attribution
+// cannot be narrowed with it (see PageDetailData.queryAttributionCountryScope).
+const queryAttributionIgnoresCountry = computed(
+  () =>
+    pageDetail.value.requestedCountry !== "all" &&
+    pageDetail.value.queryAttributionCountryScope === "all",
+);
 
 const formatTrend = (change: number | null) =>
   change === null ? "—" : `${change >= 0 ? "+" : ""}${formatPosition(change)}`;
@@ -887,9 +910,18 @@ const redirectTargets = computed(() => {
                 class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
               >
                 <h2 class="text-sm font-semibold">Suchanfragen</h2>
-                <span class="text-xs text-muted-foreground">
-                  {{ formatInt(topQueries.length) }} Anfragen
-                </span>
+                <div class="flex items-center gap-2">
+                  <span
+                    v-if="queryAttributionIgnoresCountry"
+                    class="inline-flex rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+                    title="Google Search Console liefert keine Aufschlüsselung nach Suchanfrage, Seite und Land zugleich. Diese Tabelle umfasst daher alle Länder, während der Verlauf oben gefiltert ist."
+                  >
+                    Alle Länder
+                  </span>
+                  <span class="text-xs text-muted-foreground">
+                    {{ formatInt(topQueries.length) }} Anfragen
+                  </span>
+                </div>
               </div>
               <div class="overflow-x-auto">
                 <AppPrototypeDataTable
@@ -1032,19 +1064,19 @@ const redirectTargets = computed(() => {
                         'rounded-sm border px-2 py-0.5 font-mono font-medium',
                         statusTimelineBadgeClass(entry),
                       ]"
+                    >
+                      {{ entry.label }}
+                    </span>
+                  </div>
+                  <p
+                    v-if="entry.detail"
+                    class="mt-2 break-words text-muted-foreground"
                   >
-                    {{ entry.label }}
-                  </span>
-                </div>
-                <p
-                  v-if="entry.detail"
-                  class="mt-2 break-words text-muted-foreground"
-                >
-                  {{ entry.detail }}
-                </p>
-                <p
-                  v-if="entry.hiddenLabel"
-                  class="mt-2 text-muted-foreground"
+                    {{ entry.detail }}
+                  </p>
+                  <p
+                    v-if="entry.hiddenLabel"
+                    class="mt-2 text-muted-foreground"
                   >
                     {{ entry.hiddenLabel }}
                   </p>

@@ -17,10 +17,10 @@ exports[`GET /api/projects characterization > matches the committed response con
     {
       "avgCtr": 4.17,
       "avgPosition": 7,
-      "clicks": "100",
+      "clicks": 100,
       "domain": "https://synced.example.com",
       "id": "char-project-synced",
-      "impressions": "2400",
+      "impressions": 2400,
       "lastSyncAt": "2026-07-14T03:05:00.000Z",
       "name": "Synced Project",
       "verifiedAt": "<created-date>",

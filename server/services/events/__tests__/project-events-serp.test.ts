@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSerpMeasurementCompleteEvent } from "../events";
+import { createSerpMeasurementCompleteEvent } from "../project-events";
 
 describe("createSerpMeasurementCompleteEvent", () => {
   it("builds a typed event with the measured unit and date", () => {

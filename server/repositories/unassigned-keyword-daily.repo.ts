@@ -7,9 +7,33 @@ export type UnassignedKeywordDailyUpsertRow =
   typeof unassignedKeywordDaily.$inferInsert;
 
 export type UnassignedKeywordSumRow = {
-  clicks: unknown;
-  impressions: unknown;
+  clicks: number;
+  impressions: number;
 };
+
+/**
+ * FIXED (spec 6.3 finding 4) — the same defect as finding 1 in
+ * gsc-daily.repo.ts#sumMetricsByPropertyIds, in a file that finding missed.
+ * `clicks`/`impressions` are `integer` columns, but `SUM()` over an integer in
+ * Postgres returns `bigint`, and postgres-js maps a bigint to a STRING. So
+ * every aggregate below handed back `"8"` where the row types said `number`,
+ * while `COALESCE(..., 0)` on an empty window handed back a numeric `0` — the
+ * same field with two types, decided by whether any rows existed.
+ *
+ * `dailyClicksTrendByDateRange` is where it reached the user: its rows go
+ * straight into `aggregateProjectQueryDetail`'s trend buckets uncoerced, so
+ * GET /api/projects/:cuid/queries/:query returned `trend: [{clicks: "8"}]` for
+ * the unassigned-keyword bucket. Frontend arithmetic on that concatenates, and
+ * `existing.clicks += clicks` inside the aggregator would too the moment two
+ * rows shared a date. The other three had callers coercing with
+ * `toNumber(...)`/`Number(...)` — which is the tell, not the fix: those
+ * coercions exist only because this boundary was wrong.
+ *
+ * `.mapWith(Number)` normalizes at the boundary where the driver's
+ * representation is the only thing wrong, and the row types tighten from
+ * `unknown` to `number`, so the next caller gets a compile error instead of a
+ * silent string.
+ */
 
 /**
  * Summed clicks/impressions from `unassigned_keyword_daily` for the given
@@ -27,8 +51,13 @@ export async function sumByDateRange(
 
   const [row] = await db
     .select({
-      clicks: sql`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`,
-      impressions: sql`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`,
+      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+        Number,
+      ),
+      impressions:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
+          Number,
+        ),
     })
     .from(unassignedKeywordDaily)
     .where(
@@ -45,8 +74,8 @@ export async function sumByDateRange(
 }
 
 export type UnassignedKeywordDailyClicksTrendRow = {
-  date: unknown;
-  clicks: unknown;
+  date: string;
+  clicks: number;
 };
 
 /**
@@ -67,8 +96,8 @@ export async function dailyClicksTrendByDateRange(
 
   return db
     .select({
-      date: sql`${unassignedKeywordDaily.date}`,
-      clicks: sql`SUM(${unassignedKeywordDaily.clicks})`,
+      date: sql<string>`${unassignedKeywordDaily.date}`,
+      clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`.mapWith(Number),
     })
     .from(unassignedKeywordDaily)
     .where(
@@ -84,9 +113,9 @@ export async function dailyClicksTrendByDateRange(
 }
 
 export type UnassignedKeywordDailyMetricsTrendRow = {
-  date: unknown;
-  clicks: unknown;
-  impressions: unknown;
+  date: string;
+  clicks: number;
+  impressions: number;
   position: null;
 };
 
@@ -107,9 +136,14 @@ export async function dailyMetricsTrendByDateRange(
 
   return (await db
     .select({
-      date: sql`${unassignedKeywordDaily.date}`,
-      clicks: sql`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`,
-      impressions: sql`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`,
+      date: sql<string>`${unassignedKeywordDaily.date}`,
+      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+        Number,
+      ),
+      impressions:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
+          Number,
+        ),
       position: sql<null>`NULL`,
     })
     .from(unassignedKeywordDaily)
@@ -126,8 +160,8 @@ export async function dailyMetricsTrendByDateRange(
 }
 
 export type UnassignedKeywordSumWithSeenRangeRow = {
-  clicks: unknown;
-  impressions: unknown;
+  clicks: number;
+  impressions: number;
   firstSeenDate: string | null;
   lastSeenDate: string | null;
 };
@@ -154,8 +188,13 @@ export async function sumWithSeenRangeByDateRange(
 
   const [row] = await db
     .select({
-      clicks: sql`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`,
-      impressions: sql`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`,
+      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+        Number,
+      ),
+      impressions:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
+          Number,
+        ),
       firstSeenDate: sql<string | null>`MIN(${unassignedKeywordDaily.date})`,
       lastSeenDate: sql<string | null>`MAX(${unassignedKeywordDaily.date})`,
     })

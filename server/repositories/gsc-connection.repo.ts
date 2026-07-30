@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { gscConnections } from "#server/db/schema.postgres";
@@ -62,7 +62,9 @@ export async function findByIdsForUser(
   return db
     .select()
     .from(gscConnections)
-    .where(and(inArray(gscConnections.id, ids), eq(gscConnections.userId, userId)))
+    .where(
+      and(inArray(gscConnections.id, ids), eq(gscConnections.userId, userId)),
+    )
     .execute();
 }
 
@@ -79,7 +81,40 @@ export async function deleteByIdsForUserReturning(
   if (ids.length === 0) return [];
   return db
     .delete(gscConnections)
-    .where(and(inArray(gscConnections.id, ids), eq(gscConnections.userId, userId)))
+    .where(
+      and(inArray(gscConnections.id, ids), eq(gscConnections.userId, userId)),
+    )
     .returning()
+    .execute();
+}
+
+/**
+ * Marks a connection as needing the user to reconnect, and clears that mark.
+ * Split of the state spec 1.4 found missing: AUTH_ERROR was detected and
+ * emailed about, but nothing recorded it, so nothing could display it.
+ *
+ * `markReauthRequired` does not overwrite an existing timestamp — the first
+ * time Google refused is the useful one, and every retry after that would
+ * otherwise push the date forward and make a month-old breakage look fresh.
+ */
+export async function markReauthRequired(
+  id: number,
+  at: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(gscConnections)
+    .set({ reauthRequiredAt: at })
+    .where(
+      and(eq(gscConnections.id, id), isNull(gscConnections.reauthRequiredAt)),
+    )
+    .execute();
+}
+
+/** Clears the reconnect mark — called when OAuth completes successfully. */
+export async function clearReauthRequired(id: number): Promise<void> {
+  await db
+    .update(gscConnections)
+    .set({ reauthRequiredAt: null })
+    .where(eq(gscConnections.id, id))
     .execute();
 }

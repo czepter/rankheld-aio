@@ -67,6 +67,22 @@ const mocks = vi.hoisted(() => {
       inp: makeColumn("cwv_runs.inp"),
       performanceScore: makeColumn("cwv_runs.performance_score"),
     }),
+    // Reached transitively: ownership.ts imports #server/utils/auth, which
+    // now resolves its two database hooks through user.repo.ts (spec 5.1).
+    // A mock missing an export the module really has fails at module
+    // resolution, not with a useful assertion.
+    user: makeTable({
+      id: makeColumn("user.id"),
+      name: makeColumn("user.name"),
+      email: makeColumn("user.email"),
+      emailVerified: makeColumn("user.email_verified"),
+      role: makeColumn("user.role"),
+      bannedAt: makeColumn("user.banned_at", "timestamp"),
+      createdAt: makeColumn("user.created_at", "timestamp"),
+    }),
+    session: makeTable({ id: makeColumn("session.id") }),
+    account: makeTable({ id: makeColumn("account.id") }),
+    verification: makeTable({ id: makeColumn("verification.id") }),
     projectSnapshots: makeTable({
       projectId: makeColumn("project_snapshots.project_id"),
       validForDate: makeColumn("project_snapshots.valid_for_date", "date"),
@@ -193,7 +209,7 @@ vi.mock("#server/db", () => ({
 
 vi.mock("#server/db/schema.postgres", () => mocks.schema);
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 

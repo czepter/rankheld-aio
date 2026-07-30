@@ -45,9 +45,22 @@ function decodeRouteParam(value: string) {
  * server/api/projects/[cuid]/queries/[query].get.ts with database calls
  * routed through repositories; the aggregation logic itself is unchanged —
  * including its known bugs, which the endpoint's characterization snapshot
- * deliberately freezes: the ranking-page attribution query has no country
- * predicate, and the unassigned-keyword branch's `trend[].clicks` comes back
- * as a string.
+ * deliberately freezes: the unassigned-keyword branch's `trend[].clicks`
+ * comes back as a string.
+ *
+ * The ranking-page attribution is NOT country-filtered, and cannot be:
+ * `gsc_daily_query_page` has no `country` column and there is no
+ * country-scoped variant of it — GSC's query x page x country cross-section
+ * is never synced (`gsc_daily_query_country` is query x country with no page,
+ * `gsc_daily_page_country` is page x country with no query). Adding a
+ * predicate is therefore not possible; the missing dimension would have to be
+ * synced first, which is a separate, costed decision.
+ *
+ * What was fixable is the lie. The response now reports
+ * `pageAttributionCountryScope: "all"` alongside the requested country, so a
+ * screen showing a country-filtered trend next to all-country page
+ * attribution can say so instead of presenting the two as one view
+ * (spec 6.3 finding 3).
  *
  * Imports the pure `computeKeywordTargetStatus` helper from
  * server/services/performance/target-pages.ts (sub-project 3, Task 6).
@@ -72,6 +85,11 @@ export async function getProjectQueryDetail(
       keywordQuery: null,
       query: decodeRouteParam(keywordQueryId),
       targetStatus: "unset",
+      // Also non-optional on the client, so this branch has to carry them
+      // too — there are no pages to scope, but an absent field is a contract
+      // violation rather than an empty one.
+      pageAttributionCountryScope: "all" as const,
+      requestedCountry: filters.country,
       ...aggregateProjectQueryDetail([], [], []),
     };
   }
@@ -112,12 +130,18 @@ export async function getProjectQueryDetail(
       filters.country === "all"
         ? UNASSIGNED_KEYWORD_COUNTRY_ALL
         : filters.country;
-    const trendRows = (await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
-      propertyIds,
-      filters.startDate,
-      filters.endDate,
-      country,
-    )) as unknown as DailyProjectQueryTrendRow[];
+    // No cast: `UnassignedKeywordDailyClicksTrendRow` is `{date: string;
+    // clicks: number}` since spec 6.3 finding 4, so this assignment is
+    // type-checked. It used to be `as unknown as`, which is how a `clicks`
+    // that postgres-js handed back as the STRING "8" reached `trend[]` typed
+    // as a number.
+    const trendRows: DailyProjectQueryTrendRow[] =
+      await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
+        propertyIds,
+        filters.startDate,
+        filters.endDate,
+        country,
+      );
     const pageRows =
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.aggregatedByDateRange(
@@ -130,20 +154,17 @@ export async function getProjectQueryDetail(
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.historicalByDateRange(
             propertyIds,
-            subtractDaysIso(
-              filters.startDate,
-              HISTORICAL_PAGE_LOOKBACK_DAYS,
-            ),
+            subtractDaysIso(filters.startDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
             filters.startDate,
           )) as unknown as HistoricalProjectQueryPageRow[])
         : [];
-    const comparisonTrendRows =
-      (await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
+    const comparisonTrendRows: DailyProjectQueryTrendRow[] =
+      await unassignedKeywordDailyRepo.dailyClicksTrendByDateRange(
         propertyIds,
         comparisonFilters.startDate,
         comparisonFilters.endDate,
         country,
-      )) as unknown as DailyProjectQueryTrendRow[];
+      );
     const comparisonPageRows =
       filters.country === "all"
         ? ((await unassignedKeywordPageDailyRepo.aggregatedByDateRange(
@@ -164,6 +185,17 @@ export async function getProjectQueryDetail(
         : null,
       query: UNASSIGNED_KEYWORD_QUERY,
       targetStatus: "unset",
+      // Same two fields the main branch returns, and for the same reason.
+      // They are declared non-optional by the client's QueryDetailData, and
+      // `pageAttributionIgnoresCountry` — the banner telling the user the
+      // ranked-pages table does not honour their country filter — is computed
+      // from both. Omitting them here left that banner permanently off on the
+      // unassigned-keyword page, which is the one place it matters most: this
+      // branch fetches no page rows AT ALL unless the country is "all" (see
+      // `pageRows` above), so a country-filtered view shows an empty
+      // ranked-pages table with nothing saying why.
+      pageAttributionCountryScope: "all" as const,
+      requestedCountry: filters.country,
       ...aggregateProjectQueryDetail(
         trendRows,
         pageRows,
@@ -248,6 +280,11 @@ export async function getProjectQueryDetail(
       : null,
     query: queryText,
     targetStatus: computeKeywordTargetStatus(targetPageDto, detail.pages),
+    // Always "all" — see this function's doc comment. Paired with the
+    // requested country so a caller can tell whether the two halves of the
+    // response actually cover the same data.
+    pageAttributionCountryScope: "all" as const,
+    requestedCountry: filters.country,
     ...detail,
   };
 }

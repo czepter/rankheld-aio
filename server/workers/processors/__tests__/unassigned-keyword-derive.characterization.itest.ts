@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -90,9 +98,8 @@ vi.mock("../../queues", () => ({
   },
 }));
 
-const { processUnassignedKeywordDerive } = await import(
-  "../unassigned-keyword-derive"
-);
+const { processUnassignedKeywordDerive } =
+  await import("../unassigned-keyword-derive");
 
 describeIntegration("processUnassignedKeywordDerive", () => {
   const testUserId = "test-user-unassigned-derive";
@@ -131,19 +138,78 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
     // total = 100 clicks/1000 impr; assigned (across all queries) = 60/600
     // -> unassigned = 40/400 for the "all" country row.
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 100, impressions: 1000, ctr: 0.1, position: 5 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 40, impressions: 400, ctr: 0.1, position: 3 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "beta", clicks: 20, impressions: 200, ctr: 0.1, position: 4 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 100,
+      impressions: 1000,
+      ctr: 0.1,
+      position: 5,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      clicks: 40,
+      impressions: 400,
+      ctr: 0.1,
+      position: 3,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "beta",
+      clicks: 20,
+      impressions: 200,
+      ctr: 0.1,
+      position: 4,
+    });
 
     // per-country: usa total 70/700, assigned 50/500 -> unassigned 20/200.
-    await makeDailyCountry({ propertyId: property.id, date: "2026-07-01", country: "usa", clicks: 70, impressions: 700, ctr: 0.1, position: 2 });
-    await makeDailyQueryCountry({ propertyId: property.id, date: "2026-07-01", query: "alpha", country: "usa", clicks: 50, impressions: 500, ctr: 0.1, position: 2 });
+    await makeDailyCountry({
+      propertyId: property.id,
+      date: "2026-07-01",
+      country: "usa",
+      clicks: 70,
+      impressions: 700,
+      ctr: 0.1,
+      position: 2,
+    });
+    await makeDailyQueryCountry({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      country: "usa",
+      clicks: 50,
+      impressions: 500,
+      ctr: 0.1,
+      position: 2,
+    });
 
     // page: total 30/300, assigned 10/100 -> unassigned 20/200.
-    await makeDailyPage({ propertyId: property.id, date: "2026-07-01", pageUrl: "https://example.com/a", clicks: 30, impressions: 300, ctr: 0.1, position: 3 });
-    await makeDailyQueryPage({ propertyId: property.id, date: "2026-07-01", query: "alpha", pageUrl: "https://example.com/a", clicks: 10, impressions: 100, ctr: 0.1, position: 3 });
+    await makeDailyPage({
+      propertyId: property.id,
+      date: "2026-07-01",
+      pageUrl: "https://example.com/a",
+      clicks: 30,
+      impressions: 300,
+      ctr: 0.1,
+      position: 3,
+    });
+    await makeDailyQueryPage({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      pageUrl: "https://example.com/a",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 3,
+    });
 
-    const result = await processUnassignedKeywordDerive({ data: { projectId } });
+    const result = await processUnassignedKeywordDerive({
+      data: { projectId },
+    });
 
     expect(result).toEqual({
       status: "success",
@@ -237,10 +303,27 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
   it("(pinned as-is) a property/date fully covered by assigned queries produces zero unassigned delta and writes NO row at all — not a zero-valued row", async () => {
     const property = await makeGscProperty({ projectId });
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 50, impressions: 500, ctr: 0.1, position: 1 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 50, impressions: 500, ctr: 0.1, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 50,
+      impressions: 500,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      clicks: 50,
+      impressions: 500,
+      ctr: 0.1,
+      position: 1,
+    });
 
-    const result = await processUnassignedKeywordDerive({ data: { projectId } });
+    const result = await processUnassignedKeywordDerive({
+      data: { projectId },
+    });
 
     expect(result.dailyRows).toBe(0);
     expect(result.pageRows).toBe(0);
@@ -267,8 +350,23 @@ describeIntegration("processUnassignedKeywordDerive", () => {
     const property = await makeGscProperty({ projectId });
     // Assigned > total can happen from overlapping GSC dimension rounding;
     // the row-builder clamps rather than going negative.
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 15, impressions: 100, ctr: 0.1, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      clicks: 15,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
 
     await processUnassignedKeywordDerive({ data: { projectId } });
 
@@ -287,7 +385,9 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
   describe("no-properties skip path", () => {
     it("a project with zero GSC properties returns a skipped summary and performs NO writes, NO deletes, and NO t2-derive enqueue", async () => {
-      const result = await processUnassignedKeywordDerive({ data: { projectId } });
+      const result = await processUnassignedKeywordDerive({
+        data: { projectId },
+      });
 
       expect(result).toEqual({
         status: "skipped",
@@ -339,7 +439,14 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
   it("projectGscPropertyId narrows loadPropertyIds to that id when it belongs to the project (note: project_gsc_properties has a project-scoped UNIQUE constraint — a project can only ever have ONE row, so this predicate can only ever match that same single property or nothing)", async () => {
     const property = await makeGscProperty({ projectId });
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
 
     const result = await processUnassignedKeywordDerive({
       data: { projectId, projectGscPropertyId: property.id },
@@ -374,10 +481,38 @@ describeIntegration("processUnassignedKeywordDerive", () => {
   describe("date-window bounds", () => {
     it("startDate/endDate window (date-only gte/lte): a row one day before the lower bound and one day after the upper bound are BOTH excluded; the exact boundary dates are BOTH included", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-06-30", clicks: 1, impressions: 100, ctr: 0.01, position: 1 }); // excluded (1 day before lower bound)
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 }); // included (== startDate)
-      await makeDaily({ propertyId: property.id, date: "2026-07-05", clicks: 50, impressions: 100, ctr: 0.5, position: 1 }); // included (== endDate)
-      await makeDaily({ propertyId: property.id, date: "2026-07-06", clicks: 1000, impressions: 100, ctr: 1, position: 1 }); // excluded (1 day after upper bound)
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-06-30",
+        clicks: 1,
+        impressions: 100,
+        ctr: 0.01,
+        position: 1,
+      }); // excluded (1 day before lower bound)
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      }); // included (== startDate)
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-05",
+        clicks: 50,
+        impressions: 100,
+        ctr: 0.5,
+        position: 1,
+      }); // included (== endDate)
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-06",
+        clicks: 1000,
+        impressions: 100,
+        ctr: 1,
+        position: 1,
+      }); // excluded (1 day after upper bound)
 
       const result = await processUnassignedKeywordDerive({
         data: { projectId, startDate: "2026-07-01", endDate: "2026-07-05" },
@@ -398,10 +533,26 @@ describeIntegration("processUnassignedKeywordDerive", () => {
       // be picked up, because an absent startDate meant no lower bound at all
       // and the query scanned every chunk the project had. The default is now
       // a 90-day lookback; an explicit startDate still overrides it.
-      await makeDaily({ propertyId: property.id, date: "2025-01-01", clicks: 5, impressions: 50, ctr: 0.1, position: 1 });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2025-01-01",
+        clicks: 5,
+        impressions: 50,
+        ctr: 0.1,
+        position: 1,
+      });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
 
-      const result = await processUnassignedKeywordDerive({ data: { projectId } });
+      const result = await processUnassignedKeywordDerive({
+        data: { projectId },
+      });
 
       expect(result.dailyRows).toBe(1);
       const dailyRows = await db
@@ -413,9 +564,30 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
     it("(pinned as-is) supplying only startDate leaves endDate unbounded (no upper cutoff at all), and supplying only endDate leaves startDate unbounded", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2020-01-01", clicks: 1, impressions: 10, ctr: 0.1, position: 1 }); // far past
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 2, impressions: 10, ctr: 0.1, position: 1 }); // in window
-      await makeDaily({ propertyId: property.id, date: "2099-01-01", clicks: 3, impressions: 10, ctr: 0.1, position: 1 }); // far future
+      await makeDaily({
+        propertyId: property.id,
+        date: "2020-01-01",
+        clicks: 1,
+        impressions: 10,
+        ctr: 0.1,
+        position: 1,
+      }); // far past
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 2,
+        impressions: 10,
+        ctr: 0.1,
+        position: 1,
+      }); // in window
+      await makeDaily({
+        propertyId: property.id,
+        date: "2099-01-01",
+        clicks: 3,
+        impressions: 10,
+        ctr: 0.1,
+        position: 1,
+      }); // far future
 
       const onlyStart = await processUnassignedKeywordDerive({
         data: { projectId, startDate: "2026-01-01" },
@@ -432,7 +604,14 @@ describeIntegration("processUnassignedKeywordDerive", () => {
   describe("idempotency", () => {
     it("re-running over the same window deletes and reinserts rather than duplicating — row counts stay stable and values reflect the latest DB state", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
 
       await processUnassignedKeywordDerive({ data: { projectId } });
       const firstRun = await db
@@ -458,29 +637,67 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
     it("(pinned as-is) a row that WAS unassigned disappears entirely on rerun once it becomes fully assigned — delete-then-filter removes it, it is not left behind as a stale zero row", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
 
       await processUnassignedKeywordDerive({ data: { projectId } });
       expect(
-        await db.select().from(unassignedKeywordDaily).where(eq(unassignedKeywordDaily.projectId, projectId)),
+        await db
+          .select()
+          .from(unassignedKeywordDaily)
+          .where(eq(unassignedKeywordDaily.projectId, projectId)),
       ).toHaveLength(1);
 
       // Now every click becomes attributed to a real query.
-      await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDailyQuery({
+        propertyId: property.id,
+        date: "2026-07-01",
+        query: "alpha",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
       await processUnassignedKeywordDerive({ data: { projectId } });
 
       expect(
-        await db.select().from(unassignedKeywordDaily).where(eq(unassignedKeywordDaily.projectId, projectId)),
+        await db
+          .select()
+          .from(unassignedKeywordDaily)
+          .where(eq(unassignedKeywordDaily.projectId, projectId)),
       ).toHaveLength(0);
     });
 
     it("(pinned as-is) keyword_queries.firstSeenDate/lastSeenDate widen monotonically (LEAST/GREATEST vs EXCLUDED) and never shrink when a later run's window is narrower than a previously seen range", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
-      await makeDaily({ propertyId: property.id, date: "2026-07-10", clicks: 5, impressions: 50, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-10",
+        clicks: 5,
+        impressions: 50,
+        ctr: 0.1,
+        position: 1,
+      });
 
       await processUnassignedKeywordDerive({ data: { projectId } }); // sees both -> first=07-01, last=07-10
-      let identity = await db.select().from(keywordQueries).where(eq(keywordQueries.projectId, projectId));
+      let identity = await db
+        .select()
+        .from(keywordQueries)
+        .where(eq(keywordQueries.projectId, projectId));
       expect(identity[0]!.firstSeenDate).toBe("2026-07-01");
       expect(identity[0]!.lastSeenDate).toBe("2026-07-10");
 
@@ -490,7 +707,10 @@ describeIntegration("processUnassignedKeywordDerive", () => {
       await processUnassignedKeywordDerive({
         data: { projectId, startDate: "2026-07-05", endDate: "2026-07-05" },
       });
-      identity = await db.select().from(keywordQueries).where(eq(keywordQueries.projectId, projectId));
+      identity = await db
+        .select()
+        .from(keywordQueries)
+        .where(eq(keywordQueries.projectId, projectId));
       expect(identity[0]!.firstSeenDate).toBe("2026-07-01");
       expect(identity[0]!.lastSeenDate).toBe("2026-07-10");
     });
@@ -503,12 +723,30 @@ describeIntegration("processUnassignedKeywordDerive", () => {
   describe("null/zero/undefined handling", () => {
     it("(pinned as-is) toNumber() uses `value ?? 0`, NOT a falsy check — a genuine 0 clicks/impressions value is preserved, not treated as missing", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 5, impressions: 100, ctr: 0.05, position: 1 });
-      await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 0, impressions: 0, ctr: 0, position: 0 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 5,
+        impressions: 100,
+        ctr: 0.05,
+        position: 1,
+      });
+      await makeDailyQuery({
+        propertyId: property.id,
+        date: "2026-07-01",
+        query: "alpha",
+        clicks: 0,
+        impressions: 0,
+        ctr: 0,
+        position: 0,
+      });
 
       await processUnassignedKeywordDerive({ data: { projectId } });
 
-      const rows = await db.select().from(unassignedKeywordDaily).where(eq(unassignedKeywordDaily.projectId, projectId));
+      const rows = await db
+        .select()
+        .from(unassignedKeywordDaily)
+        .where(eq(unassignedKeywordDaily.projectId, projectId));
       expect(rows).toHaveLength(1);
       // assigned 0/0 subtracted from total 5/100 -> unassigned stays 5/100,
       // exactly as if there were no assigned row at all (correctly, since
@@ -522,24 +760,57 @@ describeIntegration("processUnassignedKeywordDerive", () => {
       // pageId omitted (null) on both sides — MAX(NULL) over the group stays
       // NULL and is passed straight to `?? null`, landing as null, not 0 and
       // not thrown away by a falsy check.
-      await makeDailyPage({ propertyId: property.id, date: "2026-07-01", pageUrl: "https://example.com/a", pageId: null, clicks: 20, impressions: 200, ctr: 0.1, position: 1 });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-01",
+        pageUrl: "https://example.com/a",
+        pageId: null,
+        clicks: 20,
+        impressions: 200,
+        ctr: 0.1,
+        position: 1,
+      });
 
       await processUnassignedKeywordDerive({ data: { projectId } });
 
-      const rows = await db.select().from(unassignedKeywordPageDaily).where(eq(unassignedKeywordPageDaily.projectId, projectId));
+      const rows = await db
+        .select()
+        .from(unassignedKeywordPageDaily)
+        .where(eq(unassignedKeywordPageDaily.projectId, projectId));
       expect(rows).toHaveLength(1);
       expect(rows[0]!.pageId).toBeNull();
     });
 
     it("(pinned as-is) unassigned_keyword_daily/page_daily.position is ALWAYS null — never computed from the underlying gsc_daily*.position, even when a real position exists on both sides", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 3.5 });
-      await makeDailyPage({ propertyId: property.id, date: "2026-07-01", pageUrl: "https://example.com/a", clicks: 10, impressions: 100, ctr: 0.1, position: 2.1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 3.5,
+      });
+      await makeDailyPage({
+        propertyId: property.id,
+        date: "2026-07-01",
+        pageUrl: "https://example.com/a",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 2.1,
+      });
 
       await processUnassignedKeywordDerive({ data: { projectId } });
 
-      const dailyRows = await db.select().from(unassignedKeywordDaily).where(eq(unassignedKeywordDaily.projectId, projectId));
-      const pageRows = await db.select().from(unassignedKeywordPageDaily).where(eq(unassignedKeywordPageDaily.projectId, projectId));
+      const dailyRows = await db
+        .select()
+        .from(unassignedKeywordDaily)
+        .where(eq(unassignedKeywordDaily.projectId, projectId));
+      const pageRows = await db
+        .select()
+        .from(unassignedKeywordPageDaily)
+        .where(eq(unassignedKeywordPageDaily.projectId, projectId));
       expect(dailyRows[0]!.position).toBeNull();
       expect(pageRows[0]!.position).toBeNull();
     });
@@ -553,10 +824,27 @@ describeIntegration("processUnassignedKeywordDerive", () => {
     const property = await makeGscProperty({ projectId });
     // Fully assigned -> zero unassigned rows anywhere, but the property
     // exists, so the main branch (not the skip branch) still runs.
-    await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
-    await makeDailyQuery({ propertyId: property.id, date: "2026-07-01", query: "alpha", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+    await makeDaily({
+      propertyId: property.id,
+      date: "2026-07-01",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
+    await makeDailyQuery({
+      propertyId: property.id,
+      date: "2026-07-01",
+      query: "alpha",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 1,
+    });
 
-    const result = await processUnassignedKeywordDerive({ data: { projectId } });
+    const result = await processUnassignedKeywordDerive({
+      data: { projectId },
+    });
 
     expect(result.dailyRows).toBe(0);
     expect(result.pageRows).toBe(0);
@@ -564,13 +852,26 @@ describeIntegration("processUnassignedKeywordDerive", () => {
   });
 
   // -------------------------------------------------------------------
-  // Job state on failure: no try/catch, no classification, no transaction
+  // Job state on failure: enqueue failures unclassified, no transaction
   // -------------------------------------------------------------------
 
   describe("job state on failure", () => {
-    it("(pinned as-is) the whole processor has NO try/catch anywhere — a downstream failure (queues.t2Derive.add rejecting) propagates as the SAME unmodified error, never wrapped or reclassified as UnrecoverableError", async () => {
+    // RE-RECORDED in description only; the assertion is unchanged and still
+    // passes. Spec 3.1 gave the derive call a try/catch that routes service
+    // errors through `toJobError`, so "NO try/catch anywhere" is no longer a
+    // true description of the file. The enqueue below sits outside it, on
+    // purpose: a Redis connection loss is transient and must keep its
+    // retries, so it still propagates as the same unmodified Error.
+    it("a queues.t2Derive.add failure propagates as the SAME unmodified error — a transient enqueue failure keeps its retries", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
 
       const queueError = new Error("redis connection lost");
       t2DeriveAddMock.mockRejectedValueOnce(queueError);
@@ -589,19 +890,32 @@ describeIntegration("processUnassignedKeywordDerive", () => {
 
     it("(pinned as-is) rows already written before a later step throws are NOT rolled back — the processor wraps nothing in a transaction, so a queues.t2Derive.add failure leaves the derived unassigned_keyword_daily/page_daily and keyword_queries rows committed", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
 
       t2DeriveAddMock.mockRejectedValueOnce(new Error("redis connection lost"));
 
-      await expect(processUnassignedKeywordDerive({ data: { projectId } })).rejects.toThrow(
-        "redis connection lost",
-      );
+      await expect(
+        processUnassignedKeywordDerive({ data: { projectId } }),
+      ).rejects.toThrow("redis connection lost");
 
-      const dailyRows = await db.select().from(unassignedKeywordDaily).where(eq(unassignedKeywordDaily.projectId, projectId));
+      const dailyRows = await db
+        .select()
+        .from(unassignedKeywordDaily)
+        .where(eq(unassignedKeywordDaily.projectId, projectId));
       expect(dailyRows).toHaveLength(1); // committed despite the later throw
       expect(dailyRows[0]!.clicks).toBe(10);
 
-      const identity = await db.select().from(keywordQueries).where(eq(keywordQueries.projectId, projectId));
+      const identity = await db
+        .select()
+        .from(keywordQueries)
+        .where(eq(keywordQueries.projectId, projectId));
       expect(identity).toHaveLength(1); // also committed
     });
   });
@@ -613,19 +927,32 @@ describeIntegration("processUnassignedKeywordDerive", () => {
   describe("clock", () => {
     it("unassigned_keyword_daily/page_daily.calculatedAt and keyword_queries' timestamps are stamped by Postgres's real now(), NOT the faked JS clock", async () => {
       const property = await makeGscProperty({ projectId });
-      await makeDaily({ propertyId: property.id, date: "2026-07-01", clicks: 10, impressions: 100, ctr: 0.1, position: 1 });
+      await makeDaily({
+        propertyId: property.id,
+        date: "2026-07-01",
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 1,
+      });
 
       const realNowMs = performance.timeOrigin + performance.now();
       await processUnassignedKeywordDerive({ data: { projectId } });
 
-      const dailyRows = await db.select().from(unassignedKeywordDaily).where(eq(unassignedKeywordDaily.projectId, projectId));
+      const dailyRows = await db
+        .select()
+        .from(unassignedKeywordDaily)
+        .where(eq(unassignedKeywordDaily.projectId, projectId));
       const calculatedAt = dailyRows[0]!.calculatedAt as unknown as Date;
       // FIXED_NOW is 2026-07-15 — far from the real test-run wall clock. If
       // calculatedAt tracked the fake clock it would equal FIXED_NOW exactly.
       expect(calculatedAt.getTime()).not.toBe(FIXED_NOW.getTime());
       expect(Math.abs(calculatedAt.getTime() - realNowMs)).toBeLessThan(60_000);
 
-      const identity = await db.select().from(keywordQueries).where(eq(keywordQueries.projectId, projectId));
+      const identity = await db
+        .select()
+        .from(keywordQueries)
+        .where(eq(keywordQueries.projectId, projectId));
       const createdAt = identity[0]!.createdAt as unknown as Date;
       expect(createdAt.getTime()).not.toBe(FIXED_NOW.getTime());
     });

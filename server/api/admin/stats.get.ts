@@ -1,4 +1,4 @@
-import { getAdminStats } from "~~/server/utils/admin-stats";
+import { getAdminStats } from "#server/services/admin/stats";
 import { requireAdmin } from "~~/server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {

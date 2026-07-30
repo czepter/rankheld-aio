@@ -2,7 +2,7 @@ import {
   getProjectAnnotations,
   getProjectAnnotationsDataStartDate,
 } from "#server/services/annotations/reads";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -16,8 +16,7 @@ export default defineEventHandler(async (event) => {
   const startDate =
     typeof query.startDate === "string" ? query.startDate : null;
   const endDate = typeof query.endDate === "string" ? query.endDate : null;
-  const keyword =
-    typeof query.keyword === "string" ? query.keyword.trim() : "";
+  const keyword = typeof query.keyword === "string" ? query.keyword.trim() : "";
   const page = typeof query.page === "string" ? query.page.trim() : "";
 
   try {
@@ -33,13 +32,6 @@ export default defineEventHandler(async (event) => {
 
     return { dataStartDate, annotations };
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

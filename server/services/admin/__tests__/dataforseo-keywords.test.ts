@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sumCostBySerpKeywordId } from "../dataforseo-admin";
+import { sumCostBySerpKeywordId } from "#server/services/admin/dataforseo";
 
 describe("sumCostBySerpKeywordId", () => {
   it("sums cost per unit from raw event summaries", () => {

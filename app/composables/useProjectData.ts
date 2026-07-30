@@ -62,11 +62,29 @@ export type PageStatusDistribution = {
   unknown: number;
 };
 
+/**
+ * `unattributed` mirrors the server's ProjectPagesSummary (spec 6.3 finding
+ * 2): GSC rows that matched no page and were therefore left out of `pages`
+ * entirely. Zero is the normal case.
+ */
+export type UnattributedPageRows = {
+  rows: number;
+  clicks: number;
+  impressions: number;
+};
+
 export type PagesSummary = {
   top10Pages: number;
   totalDiscoveredPages: number;
   httpStatusDistribution: PageStatusDistribution;
+  unattributed: UnattributedPageRows;
 };
+
+const emptyUnattributedPageRows = (): UnattributedPageRows => ({
+  rows: 0,
+  clicks: 0,
+  impressions: 0,
+});
 
 export type CwvStatus = "good" | "needs-improvement" | "poor";
 
@@ -111,6 +129,8 @@ type ProjectOverviewData = {
   totalClicks: number;
   queryClicks: number;
   anonymizedQueryClicks: number;
+  /** Spec 6.3 finding 2 — clicks on GSC rows that matched no page, so they are counted in totalClicks but appear in no row of `topPages`. */
+  unattributedPageClicks: number;
   totalImpressions: number;
   avgCtr: number;
   avgPosition: number;
@@ -208,6 +228,7 @@ const emptyPagesSummary = (): PagesSummary => ({
     "5xx": 0,
     unknown: 0,
   },
+  unattributed: emptyUnattributedPageRows(),
 });
 
 export function normalizePagesSummary(
@@ -228,6 +249,10 @@ export function normalizePagesSummary(
       "5xx": 0,
       unknown: pages.length,
     },
+    // This branch reconstructs a summary from a response that did not carry
+    // one, so it has no way to know what the server dropped. Zero is the only
+    // honest value here, not a claim that nothing was dropped.
+    unattributed: emptyUnattributedPageRows(),
   };
 }
 
@@ -282,6 +307,7 @@ export async function useProjectData(
         "5xx": 0,
         unknown: 0,
       },
+      unattributed: emptyUnattributedPageRows(),
     }));
 
     return {

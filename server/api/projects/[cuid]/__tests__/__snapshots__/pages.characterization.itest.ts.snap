@@ -47,6 +47,11 @@ exports[`GET /api/projects/:cuid/pages characterization > matches the committed 
     },
     "top10Pages": 1,
     "totalDiscoveredPages": 3,
+    "unattributed": {
+      "clicks": 42,
+      "impressions": 420,
+      "rows": 1,
+    },
   },
 }
 `;
@@ -76,6 +81,11 @@ exports[`GET /api/projects/:cuid/pages characterization > matches the committed 
     },
     "top10Pages": 1,
     "totalDiscoveredPages": 1,
+    "unattributed": {
+      "clicks": 0,
+      "impressions": 0,
+      "rows": 0,
+    },
   },
 }
 `;

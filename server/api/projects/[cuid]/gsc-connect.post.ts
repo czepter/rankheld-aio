@@ -1,8 +1,15 @@
-import { defineEventHandler, getRouterParams, readBody } from "h3";
+import {
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { connectGscProperty } from "#server/services/gsc/connect";
+import { requireOwnedProject } from "#server/services/projects/ownership";
 import { auth } from "#server/utils/auth";
+import { gscConnectBodySchema } from "#server/utils/gsc-connect-input";
+import { handleServiceError } from "#server/utils/service-error-http";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -11,35 +18,32 @@ export default defineEventHandler(async (event) => {
   if (!session) throw createError({ statusCode: 401 });
 
   const { cuid } = getRouterParams(event) as { cuid: string };
-  const body = await readBody(event);
 
-  const {
-    gscConnectionId,
-    propertyUrl,
-    propertyType,
-    backfillMonths,
-    reconnect,
-  } =
-    body as {
-      gscConnectionId: number;
-      propertyUrl: string;
-      propertyType: string;
-      backfillMonths: number;
-      reconnect?: boolean;
-    };
+  // Resolve/authorize the project BEFORE validating the body, preserving the
+  // ordering this endpoint has always had (and the ordering
+  // page-groups/index.post.ts documents for the same reason): a request
+  // carrying both a bad body and a nonexistent/foreign project cuid must
+  // still 404, so a 400 never tells an attacker that the cuid was real.
+  // `connectGscProperty` resolves ownership again — one extra single-row
+  // indexed lookup on an operation that already enqueues seven backfill jobs.
+  try {
+    await requireOwnedProject(session.user!.id, cuid);
+  } catch (error) {
+    handleServiceError(error);
+  }
+
+  const body = await readValidatedBody(event, gscConnectBodySchema.safeParse);
+  if (!body.success) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Invalid body",
+      data: body.error.flatten(),
+    });
+  }
 
   try {
-    return await connectGscProperty(session.user!.id, cuid, {
-      gscConnectionId,
-      propertyUrl,
-      propertyType,
-      backfillMonths,
-      reconnect,
-    });
+    return await connectGscProperty(session.user!.id, cuid, body.data);
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError({ statusCode: error.statusCode, message: error.message });
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

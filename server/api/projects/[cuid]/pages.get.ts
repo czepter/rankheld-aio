@@ -1,5 +1,5 @@
 import { getProjectPages } from "#server/services/performance/pages-list";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { normalizeProjectPageHttpStatusFilter } from "#server/utils/project-pages";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -27,13 +27,6 @@ export default defineEventHandler(async (event) => {
       query.mode === "all",
     );
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

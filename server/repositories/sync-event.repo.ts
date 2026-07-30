@@ -39,7 +39,10 @@ export async function listByProjectPaged(
 ): Promise<SyncEventRow[]> {
   const where =
     options.cursorId && Number.isFinite(options.cursorId)
-      ? and(eq(syncEvents.projectId, projectId), lt(syncEvents.id, options.cursorId))
+      ? and(
+          eq(syncEvents.projectId, projectId),
+          lt(syncEvents.id, options.cursorId),
+        )
       : eq(syncEvents.projectId, projectId);
 
   return db
@@ -84,4 +87,24 @@ export async function listGscScopedByProjectPaged(
     .orderBy(desc(syncEvents.id))
     .limit(options.limit)
     .execute();
+}
+
+export type SyncEventInsert = typeof syncEvents.$inferInsert;
+
+/**
+ * Append one `sync_events` row and return it. Split out of
+ * server/utils/events.ts's `recordProjectSyncEvent` (spec 5.1) — that module's
+ * only database call, in 328 lines that are otherwise pure event
+ * constructors.
+ *
+ * `createdAt` is supplied by the caller rather than defaulted, because the
+ * event's own `timestamp` is the moment the thing happened and the row's
+ * insert time is not. A worker that publishes late must not backdate itself
+ * into the wrong position in a project's log.
+ */
+export async function insertEvent(
+  values: SyncEventInsert,
+): Promise<SyncEventRow | undefined> {
+  const rows = await db.insert(syncEvents).values(values).returning();
+  return rows[0];
 }

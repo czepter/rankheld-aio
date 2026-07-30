@@ -1,11 +1,13 @@
 import { asSystem } from "#server/services/context";
 import {
-  findProjectForCwvScheduled,
   insertCwvRun,
+  insertFailedCwvRun,
   sampleProjectPages,
   touchProjectUpdatedAt,
 } from "#server/services/cwv/scheduled";
-import { publishProjectEvent } from "#server/utils/events";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { publishProjectEvent } from "#server/services/events/project-events";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   createBrowserlessPerformancePayload,
@@ -162,13 +164,15 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
   try {
     // Load project. Workers act with no user, so the ownership check is
     // bypassed explicitly and greppably via asSystem rather than implicitly.
-    const project = await findProjectForCwvScheduled(
+    const project = await findProjectByIdAsSystem(
       asSystem("cwv-scheduled"),
       projectId,
     );
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back, and this runs on a
+      // monthly cron -- a retrying job would outlive the project itself.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Sample pages from this project
@@ -176,10 +180,17 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
 
     if (sampledPages.length === 0) {
       console.log(`[cwvScheduled] No pages found for project ${projectId}`);
+      // "skipped", not "success": there was nothing to measure. Reporting a
+      // no-op as a success is what made a project with no pages
+      // indistinguishable in monitoring from one whose monthly CWV run
+      // actually worked. The name matches the third outcome
+      // unassigned-keyword-derive already returns.
       return {
-        status: "success",
+        status: "skipped",
+        reason: "no-pages",
         projectId,
         pagesProcessed: 0,
+        pagesFailed: 0,
         cwvRuns: [],
       };
     }
@@ -259,11 +270,32 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           error,
         );
 
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+
+        // Leave a trace for this page. Before this, a page that failed here
+        // was dropped into the in-memory result array and nowhere else, so
+        // a project whose every page fails every month wrote no `cwv_runs`
+        // row ever and looked identical to a project nobody had measured.
+        // The row has null metrics and is filtered out of the CWV report.
+        try {
+          await insertFailedCwvRun({
+            pageId: page.id,
+            projectId,
+            errorMessage,
+          });
+        } catch (writeError) {
+          console.error(
+            `[cwvScheduled] Failed to record the failed run for page ${page.id}:`,
+            writeError,
+          );
+        }
+
         // Continue processing other pages on error
         cwvRunResults.push({
           pageId: page.id,
           pageUrl: page.url,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage,
         });
       }
     }
@@ -308,10 +340,25 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       },
     });
 
+    // Three outcomes, not two. `successfulRuns` is already computed above for
+    // the average; the count of failures was thrown away, and "every page
+    // failed" was reported as `status: "success"` — internally consistent,
+    // and invisible to anything watching. `worker_task_events.summary`
+    // records whatever is returned here, so this is the field a dashboard
+    // can actually filter on.
+    const pagesFailed = cwvRunResults.length - successfulRuns.length;
+    const status =
+      pagesFailed === 0
+        ? "success"
+        : successfulRuns.length === 0
+          ? "failed"
+          : "degraded";
+
     return {
-      status: "success",
+      status,
       projectId,
       pagesProcessed: cwvRunResults.length,
+      pagesFailed,
       cwvRuns: cwvRunResults,
     };
   } catch (error) {
@@ -320,6 +367,6 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       error,
     );
 
-    throw error;
+    throw toJobError(error);
   }
 }

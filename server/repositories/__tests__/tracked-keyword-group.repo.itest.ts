@@ -75,14 +75,41 @@ describeIntegration("tracked-keyword-group.repo", () => {
     });
   });
 
-  it("insertRulesIgnoringDuplicates no-ops without querying on an empty rules array", async () => {
+  /**
+   * Spec 6.3 finding 7. This is the case the non-transactional version lost
+   * data on, and it needs a real database: `renameGroupAndReplaceRules`
+   * deletes every existing rule and then inserts the new set, so a failing
+   * INSERT used to leave an existing, working group matching nothing at all.
+   * The rule below violates `term NOT NULL`, which Postgres rejects only at
+   * the INSERT — after the DELETE has already run.
+   */
+  it("renameGroupAndReplaceRules keeps the old rules when the new ones fail to insert", async () => {
     await withCleanDb(async () => {
-      const insertSpy = vi.spyOn(db, "insert");
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const group = await makeTrackedKeywordGroup({
+        projectId: project.id,
+        name: "Shoes",
+      });
+      const existing = await makeTrackedKeywordGroupRule({
+        groupId: group.id,
+        mode: "contains",
+        term: "shoe",
+        normalizedTerm: "shoe",
+      });
 
-      await repo.insertRulesIgnoringDuplicates([]);
+      await expect(
+        repo.renameGroupAndReplaceRules(group.id, "Boots", [
+          { mode: "contains", term: null as unknown as string, normalizedTerm: "boot" },
+        ]),
+      ).rejects.toThrow();
 
-      expect(insertSpy).not.toHaveBeenCalled();
-      insertSpy.mockRestore();
+      const rules = await repo.listRulesByGroupIds([group.id]);
+      expect(rules.map((r) => r.id)).toEqual([existing.id]);
+
+      // The rename is part of the same unit, so it rolls back too.
+      const reloaded = await repo.findByProjectAndCuid(project.id, group.cuid);
+      expect(reloaded?.name).toBe("Shoes");
     });
   });
 });

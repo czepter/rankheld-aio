@@ -12,7 +12,10 @@ import {
   GSC_BACKFILL_LEVELS,
 } from "#server/utils/gsc-sync";
 import { getRateLimiter } from "#server/utils/rate-limiter";
-import { createProgressEvent, publishProjectEvent } from "#server/utils/events";
+import {
+  createProgressEvent,
+  publishProjectEvent,
+} from "#server/services/events/project-events";
 import type { SyncJobRow } from "#server/repositories/sync-job.repo";
 import type { GscLevel } from "~~/shared/types/gsc";
 
@@ -103,10 +106,10 @@ export async function listProjectSyncEvents(args: {
   limit?: number;
 }) {
   const limit = Math.min(Math.max(args.limit ?? 25, 1), 100);
-  const rows = await syncEventRepo.listGscScopedByProjectPaged(
-    args.projectId,
-    { cursor: args.cursor, limit: limit + 1 },
-  );
+  const rows = await syncEventRepo.listGscScopedByProjectPaged(args.projectId, {
+    cursor: args.cursor,
+    limit: limit + 1,
+  });
 
   const pageRows = rows.slice(0, limit);
   return {
@@ -200,7 +203,8 @@ export async function assertProjectHasNoGscAccount(
   projectId: number,
   options: { allowExisting?: boolean } = {},
 ) {
-  const connectedProperties = await gscPropertyRepo.findAllByProjectId(projectId);
+  const connectedProperties =
+    await gscPropertyRepo.findAllByProjectId(projectId);
 
   if (connectedProperties.length > 0 && !options.allowExisting) {
     throw new ServiceError(
@@ -234,9 +238,8 @@ export async function disconnectProjectGscAccount(args: {
     };
   }
 
-  const remainingReferences = await gscPropertyRepo.findByConnectionIds(
-    connectionIds,
-  );
+  const remainingReferences =
+    await gscPropertyRepo.findByConnectionIds(connectionIds);
   const stillReferencedConnectionIds = new Set(
     remainingReferences
       .map((property) => property.gscConnectionId)
@@ -271,7 +274,8 @@ async function defaultQuotaStatusForEmail(email: string): Promise<QuotaStatus> {
 }
 
 async function getBackfillCoverage(projectGscPropertyId: number) {
-  const rows = await gscSyncRepo.backfillCoverageByProperty(projectGscPropertyId);
+  const rows =
+    await gscSyncRepo.backfillCoverageByProperty(projectGscPropertyId);
 
   return rows.map((row) => ({
     level: row.level,
@@ -435,6 +439,19 @@ export async function getProjectGscSyncOverview(args: {
           backfillMonths: property.backfillMonths,
           lastSyncStatus: property.lastSyncStatus ?? "not-started",
           googleAccountEmail: connection?.googleAccountEmail ?? null,
+          /**
+           * When Google last refused this connection's refresh token, i.e.
+           * when the user has to reconnect. Null means healthy.
+           *
+           * Deliberately NOT `connection.expiresAt`: that is the access
+           * token's expiry, about an hour out at all times and refreshed
+           * automatically, so surfacing it would show a permanently-expiring
+           * credential. This is the condition that actually needs the user
+           * (spec 1.4).
+           */
+          reauthRequiredAt: connection?.reauthRequiredAt
+            ? connection.reauthRequiredAt.toISOString()
+            : null,
         }
       : null,
     quota:

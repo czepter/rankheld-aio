@@ -1,7 +1,7 @@
 import { getQuery, getRouterParams } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { listGscConnectionSites } from "#server/services/gsc/connections";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -25,9 +25,6 @@ export default defineEventHandler(async (event) => {
       typeof projectCuid === "string" && projectCuid ? projectCuid : undefined,
     );
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError({ statusCode: error.statusCode, message: error.message });
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

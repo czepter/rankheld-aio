@@ -30,9 +30,14 @@ export default withNuxt(
     // every name it can be reached by. That is what the `patterns` entry is
     // for, and why this rule reported 31 violations when 83 existed until the
     // aliases were covered.
+    // server/utils/** joined this block on 2026-07-29, when the last of the
+    // fifteen modules that held raw Drizzle there was migrated. It had its own
+    // block at `warn` while that backlog burned down: 15 -> 8 -> 4 -> 3 -> 0.
+    // At zero the separate block was pure ceremony, and a rule that only warns
+    // is enforced by whoever happens to read the log.
     files: [
       "server/api/**/*.ts",
-      "server/utils/mcp/**/*.ts",
+      "server/utils/**/*.ts",
       "server/workers/**/*.ts",
     ],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
@@ -99,75 +104,24 @@ export default withNuxt(
     },
   },
   {
-    // server/utils/** (excluding the mcp subtree, which the adapter block
-    // above already covers at `error`).
+    // Services must not reach the database directly. `error`, not `warn`.
     //
-    // This is the blind spot the sub-project 5 flip did not close. The adapter
-    // rule fires on server/api, server/utils/mcp and server/workers, so a
-    // module sitting at server/utils/*.ts could hold raw Drizzle and be
-    // imported straight from an adapter without the rule ever seeing it —
-    // `import { getProjectSyncStatus } from "#server/utils/project-gsc-sync"`
-    // reads exactly like a service import at the call site.
+    // This sat at `warn` with no comment explaining why it had not been
+    // escalated alongside the adapter rule above, which went through a
+    // deliberate, documented `warn` -> `error` progression. Given that, the
+    // `warn` read as an oversight rather than a decision, and the count of
+    // violations in server/services is zero -- so `error` costs nothing today
+    // and is the only thing that stops the first one from merging. A rule
+    // that only warns is enforced by whoever happens to read the log.
     //
-    // Fifteen modules are in that state today, two of them large
-    // (project-gsc-sync.ts at 624 lines, serp-import.ts at 292), and four
-    // adapters plus one MCP tool reach the database through them. So "zero
-    // violations" after the flip was true of the rule's scope, not of the
-    // architecture.
-    //
-    // `warn` until those fifteen are migrated, then this block merges into the
-    // adapter block above. Nothing here is an exemption — it is a visible,
-    // countable backlog.
-    files: ["server/utils/**/*.ts"],
-    ignores: [
-      "server/utils/mcp/**",
-      "**/__tests__/**",
-      "**/*.test.ts",
-      "**/*.itest.ts",
-    ],
-    rules: {
-      "no-restricted-imports": [
-        "warn",
-        {
-          paths: [
-            {
-              name: "#server/db",
-              message:
-                "server/utils is not a data-access layer. Move the query into a repository under #server/repositories and the logic into a service under #server/services.",
-            },
-            {
-              name: "#server/db/schema.postgres",
-              message:
-                "server/utils must not import table objects. Move the query into a repository under #server/repositories.",
-            },
-            {
-              name: "~~/server/db",
-              message:
-                "server/utils is not a data-access layer. Move the query into a repository under #server/repositories.",
-            },
-            {
-              name: "~~/server/db/schema.postgres",
-              message:
-                "server/utils must not import table objects. Move the query into a repository under #server/repositories.",
-            },
-          ],
-          patterns: [
-            {
-              group: ["../db", "../../db", "../db/schema.postgres", "../../db/schema.postgres"],
-              message:
-                "server/utils is not a data-access layer. Move the query into a repository under #server/repositories.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
+    // The sibling server/utils block above stays at `warn` on purpose: it has
+    // a real, countable backlog of eight modules (5.1), and flipping it would
+    // break the build rather than prevent a regression.
     files: ["server/services/**/*.ts"],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
       "no-restricted-imports": [
-        "warn",
+        "error",
         {
           paths: [
             {

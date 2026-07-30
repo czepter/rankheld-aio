@@ -43,6 +43,13 @@ export async function connectGscProperty(
     throw new ServiceError(404, "GSC connection not found");
   }
 
+  // The user is (re)connecting right now, so whatever "needs reconnect" mark
+  // this connection carried is stale by definition. The OAuth callback inserts
+  // a fresh connection row on the happy path, so this mostly matters for the
+  // reconnect flow, where the client may hand back an existing connection id
+  // (spec 1.4).
+  await gscConnectionRepo.clearReauthRequired(connection.id);
+
   const existing = await gscPropertyRepo.findExistingForConnect(
     project.id,
     input.propertyUrl,

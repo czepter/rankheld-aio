@@ -1,8 +1,4 @@
 import * as snapshotRepo from "#server/repositories/snapshot.repo";
-import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
-
-import type { SystemContext } from "#server/services/context";
-import type { ProjectRow } from "#server/repositories/project.repo";
 
 const TOP_N = 10;
 
@@ -43,13 +39,6 @@ function validForDateOf(now: Date): string {
  * processor keeps its original sequence, and the events stay in the processor,
  * where they belong.
  */
-export async function findProjectForCacheWarm(
-  system: SystemContext,
-  projectId: number,
-): Promise<ProjectRow | null> {
-  return findProjectByIdAsSystem(system, projectId);
-}
-
 export async function loadLatestProjectSnapshots(
   projectId: number,
 ): Promise<snapshotRepo.ProjectSnapshotRow[]> {

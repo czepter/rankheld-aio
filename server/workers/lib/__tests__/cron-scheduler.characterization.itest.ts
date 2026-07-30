@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -42,7 +50,7 @@ import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
  *    `ioredis` for this half of the graph.
  *
  * 3. "ioredis" — module-wide shared mock (`redisMocks`: `set`, `del`, `get`,
- *    `publish`, all `vi.fn()`). `#server/utils/worker-task-audit.ts`
+ *    `publish`, all `vi.fn()`). `#server/services/observability/worker-task-audit.ts`
  *    (imported by the scheduler, NOT mocked) constructs its own
  *    `new Redis()` at module load to publish every audit event to
  *    `admin:worker-task-events`; this is what that publish call resolves
@@ -239,7 +247,9 @@ describeIntegration("cron-scheduler characterization", () => {
     async (cfg) => {
       await scheduler[cfg.fn]();
       const { callback } = lastRegistration();
-      queueMocks[cfg.queueKey].add.mockRejectedValueOnce(new Error("queue unavailable"));
+      queueMocks[cfg.queueKey].add.mockRejectedValueOnce(
+        new Error("queue unavailable"),
+      );
 
       await expect(callback()).resolves.toBeUndefined();
 
@@ -276,9 +286,18 @@ describeIntegration("cron-scheduler characterization", () => {
   // -----------------------------------------------------------------------
   describe("scheduleDailyPageDiscovery", () => {
     it("registers '0 2 * * *', queues one job per connected property with the exact payload/opts/jobId, skips disconnected properties, and records scheduled -> per-property queued -> completed audit rows", async () => {
-      const user = await makeUser({ id: "test-user-cron-pd", email: "cron-pd@example.com" });
-      const connectedProject = await makeProject({ userId: user.id, cuid: "test-cron-pd-connected" });
-      const disconnectedProject = await makeProject({ userId: user.id, cuid: "test-cron-pd-disconnected" });
+      const user = await makeUser({
+        id: "test-user-cron-pd",
+        email: "cron-pd@example.com",
+      });
+      const connectedProject = await makeProject({
+        userId: user.id,
+        cuid: "test-cron-pd-connected",
+      });
+      const disconnectedProject = await makeProject({
+        userId: user.id,
+        cuid: "test-cron-pd-disconnected",
+      });
       const connected = await makeGscProperty({
         projectId: connectedProject.id,
         userId: user.id,
@@ -317,7 +336,7 @@ describeIntegration("cron-scheduler characterization", () => {
       expect(rows[1]).toEqual(
         expect.objectContaining({
           status: "success",
-          summary: { properties: 2, queued: 1, skipped: 1 },
+          summary: { properties: 2, queued: 1, skipped: 1, failed: 0 },
         }),
       );
 
@@ -332,10 +351,19 @@ describeIntegration("cron-scheduler characterization", () => {
       ]);
     });
 
-    it("(pinned as-is) BUG: a per-property enqueue failure is invisible in worker_task_events — not counted as queued, not counted as skipped, and no failure row is ever recorded; the other property still gets queued", async () => {
-      const user = await makeUser({ id: "test-user-cron-pd-err", email: "cron-pd-err@example.com" });
-      const projectA = await makeProject({ userId: user.id, cuid: "test-cron-pd-err-a" });
-      const projectB = await makeProject({ userId: user.id, cuid: "test-cron-pd-err-b" });
+    it("a per-property enqueue failure is counted in summary.failed, gets its own failure row, and flips the run to status failure; the other property still gets queued", async () => {
+      const user = await makeUser({
+        id: "test-user-cron-pd-err",
+        email: "cron-pd-err@example.com",
+      });
+      const projectA = await makeProject({
+        userId: user.id,
+        cuid: "test-cron-pd-err-a",
+      });
+      const projectB = await makeProject({
+        userId: user.id,
+        cuid: "test-cron-pd-err-b",
+      });
       const propA = await makeGscProperty({
         projectId: projectA.id,
         userId: user.id,
@@ -346,25 +374,37 @@ describeIntegration("cron-scheduler characterization", () => {
         userId: user.id,
         propertyUrl: "sc-domain:err-b.example.com",
       });
-      queueMocks.pageDiscovery.add.mockRejectedValueOnce(new Error("redis down"));
+      queueMocks.pageDiscovery.add.mockRejectedValueOnce(
+        new Error("redis down"),
+      );
 
       await scheduler.scheduleDailyPageDiscovery();
       const { callback } = lastRegistration();
       await expect(callback()).resolves.toBeUndefined();
 
       const rows = await auditRowsFor("daily-page-discovery");
-      // BUG pinned as-is: summary reports queued:1 out of 2 properties, the
-      // failed one is accounted for in NEITHER queued NOR skipped.
+      // Re-recorded: the failed property used to be accounted for in NEITHER
+      // queued NOR skipped, and the run still reported success — 1 of 2
+      // properties silently stopped being discovered. It now has its own
+      // counter, and a run with any failure is not a success.
       expect(rows[1]).toEqual(
-        expect.objectContaining({ summary: { properties: 2, queued: 1, skipped: 0 } }),
+        expect.objectContaining({
+          status: "failure",
+          summary: { properties: 2, queued: 1, skipped: 0, failed: 1 },
+        }),
       );
 
-      const queuedRows = await auditRowsFor("page-discovery");
-      expect(queuedRows).toHaveLength(1); // only the successful property
-
-      const allRows = await db.select().from(workerTaskEvents);
-      const failureRows = allRows.filter((r) => r.status === "failure");
-      expect(failureRows).toHaveLength(0); // the rejected add() left NO trace at all
+      // Two rows under the item task name now, not one: the queued row for
+      // the property that made it, and the failure row for the one that did
+      // not. That second row is the trace the rejected add() used to leave
+      // nowhere at all.
+      const itemRows = await auditRowsFor("page-discovery");
+      const queuedRows = itemRows.filter((r) => r.eventType === "queued");
+      const failedRows = itemRows.filter((r) => r.eventType === "failed");
+      expect(queuedRows).toHaveLength(1);
+      expect(failedRows).toHaveLength(1);
+      expect(failedRows[0]!.status).toBe("failure");
+      expect(failedRows[0]!.errorMessage).toContain("redis down");
 
       // .add() is CALLED for both properties either way (mock.calls records
       // the call even though one of them rejects) — what distinguishes the
@@ -373,15 +413,23 @@ describeIntegration("cron-scheduler characterization", () => {
       // it that far.
       expect(queueMocks.pageDiscovery.add).toHaveBeenCalledTimes(2);
       const queuedPropertyIds = queuedRows.map((r) => r.projectGscPropertyId);
-      const survivingIds = [propA.id, propB.id].filter((id) => queuedPropertyIds.includes(id));
+      const survivingIds = [propA.id, propB.id].filter((id) =>
+        queuedPropertyIds.includes(id),
+      );
       expect(survivingIds).toHaveLength(1);
     });
   });
 
   describe("scheduleGscFreshnessProbe", () => {
     it("registers '0 */3 * * *' and queues with attempts:3/backoff 2000/priority:5 (stricter than the other queues), including projectId in the payload", async () => {
-      const user = await makeUser({ id: "test-user-cron-fp", email: "cron-fp@example.com" });
-      const project = await makeProject({ userId: user.id, cuid: "test-cron-fp-project" });
+      const user = await makeUser({
+        id: "test-user-cron-fp",
+        email: "cron-fp@example.com",
+      });
+      const project = await makeProject({
+        userId: user.id,
+        cuid: "test-cron-fp-project",
+      });
       const property = await makeGscProperty({
         projectId: project.id,
         userId: user.id,
@@ -411,7 +459,9 @@ describeIntegration("cron-scheduler characterization", () => {
 
       const rows = await auditRowsFor("gsc-freshness-probe");
       expect(rows.find((r) => r.eventType === "completed")).toEqual(
-        expect.objectContaining({ summary: { properties: 1, queued: 1, skipped: 0 } }),
+        expect.objectContaining({
+          summary: { properties: 1, queued: 1, skipped: 0, failed: 0 },
+        }),
       );
     });
   });
@@ -453,9 +503,18 @@ describeIntegration("cron-scheduler characterization", () => {
   it.each(PROJECT_FANOUT_SCHEDULES)(
     "$fn: registers $cronExpr, queues one job per project with a pinned jobId + payload + opts, and records scheduled -> per-project queued -> completed (summary has NO skipped field)",
     async (cfg) => {
-      const user = await makeUser({ id: `test-user-${cfg.fn}`, email: `${cfg.fn}@example.com` });
-      const projectA = await makeProject({ userId: user.id, cuid: `test-${cfg.fn}-a` });
-      const projectB = await makeProject({ userId: user.id, cuid: `test-${cfg.fn}-b` });
+      const user = await makeUser({
+        id: `test-user-${cfg.fn}`,
+        email: `${cfg.fn}@example.com`,
+      });
+      const projectA = await makeProject({
+        userId: user.id,
+        cuid: `test-${cfg.fn}-a`,
+      });
+      const projectB = await makeProject({
+        userId: user.id,
+        cuid: `test-${cfg.fn}-b`,
+      });
 
       await scheduler[cfg.fn]();
       const { pattern, callback } = lastRegistration();
@@ -474,23 +533,34 @@ describeIntegration("cron-scheduler characterization", () => {
 
       const topRows = await auditRowsFor(cfg.topTaskName);
       expect(topRows[1]).toEqual(
-        expect.objectContaining({ summary: { projects: 2, queued: 2 } }),
+        expect.objectContaining({
+          summary: { projects: 2, queued: 2, failed: 0 },
+        }),
       );
       const itemRows = await auditRowsFor(cfg.itemTaskName);
       expect(itemRows).toHaveLength(2);
       expect(itemRows[0]).toEqual(
-        expect.objectContaining({ eventType: "queued", queueName: cfg.itemTaskName, status: "pending" }),
+        expect.objectContaining({
+          eventType: "queued",
+          queueName: cfg.itemTaskName,
+          status: "pending",
+        }),
       );
     },
   );
 
   it.each(PROJECT_FANOUT_SCHEDULES)(
-    "$fn: (pinned as-is) a per-project enqueue failure is invisible in worker_task_events — the completed summary silently undercounts (queued:1 of 2 projects) and no failure row exists for the lost project",
+    "$fn: a per-project enqueue failure is counted in summary.failed, gets its own failure row, and flips the run to status failure",
     async (cfg) => {
-      const user = await makeUser({ id: `test-user-${cfg.fn}-err`, email: `${cfg.fn}-err@example.com` });
+      const user = await makeUser({
+        id: `test-user-${cfg.fn}-err`,
+        email: `${cfg.fn}-err@example.com`,
+      });
       await makeProject({ userId: user.id, cuid: `test-${cfg.fn}-err-a` });
       await makeProject({ userId: user.id, cuid: `test-${cfg.fn}-err-b` });
-      queueMocks[cfg.queueKey].add.mockRejectedValueOnce(new Error("enqueue failed"));
+      queueMocks[cfg.queueKey].add.mockRejectedValueOnce(
+        new Error("enqueue failed"),
+      );
 
       await scheduler[cfg.fn]();
       const { callback } = lastRegistration();
@@ -498,10 +568,19 @@ describeIntegration("cron-scheduler characterization", () => {
 
       const topRows = await auditRowsFor(cfg.topTaskName);
       expect(topRows[1]).toEqual(
-        expect.objectContaining({ summary: { projects: 2, queued: 1 } }),
+        expect.objectContaining({
+          status: "failure",
+          summary: { projects: 2, queued: 1, failed: 1 },
+        }),
       );
+      // Re-recorded: the lost project used to leave no trace — the summary
+      // undercounted (queued:1 of 2) and the run still said success.
       const allRows = await db.select().from(workerTaskEvents);
-      expect(allRows.filter((r) => r.status === "failure")).toHaveLength(0);
+      expect(
+        allRows.filter(
+          (r) => r.status === "failure" && r.eventType === "failed",
+        ),
+      ).toHaveLength(1);
     },
   );
 
@@ -513,18 +592,26 @@ describeIntegration("cron-scheduler characterization", () => {
   // the SAME; the only difference is whether it is logged first.
   // -----------------------------------------------------------------------
   it("scheduleDailySerpTracking (no outer try/catch): a Cron() setup failure propagates WITHOUT being logged", async () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const errSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     cronState.throwOnce = true;
 
-    await expect(scheduler.scheduleDailySerpTracking()).rejects.toThrow("croner setup failed");
+    await expect(scheduler.scheduleDailySerpTracking()).rejects.toThrow(
+      "croner setup failed",
+    );
     expect(errSpy).not.toHaveBeenCalled();
   });
 
   it("scheduleDailyPageDiscovery (has an outer try/catch): a Cron() setup failure is console.error'd THEN rethrown unchanged", async () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const errSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     cronState.throwOnce = true;
 
-    await expect(scheduler.scheduleDailyPageDiscovery()).rejects.toThrow("croner setup failed");
+    await expect(scheduler.scheduleDailyPageDiscovery()).rejects.toThrow(
+      "croner setup failed",
+    );
     expect(errSpy).toHaveBeenCalledWith(
       "[Cron] Failed to schedule daily page discovery:",
       expect.any(Error),
@@ -536,7 +623,9 @@ describeIntegration("cron-scheduler characterization", () => {
   // -----------------------------------------------------------------------
   describe("stopCronJob", () => {
     it("calls cron.stop() and logs success", () => {
-      const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      const logSpy = vi
+        .spyOn(console, "log")
+        .mockImplementation(() => undefined);
       const stop = vi.fn();
       scheduler.stopCronJob({ stop } as never);
       expect(stop).toHaveBeenCalledTimes(1);
@@ -544,12 +633,17 @@ describeIntegration("cron-scheduler characterization", () => {
     });
 
     it("swallows a throwing cron.stop() — logs the error and does not rethrow", () => {
-      const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const errSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
       const stop = vi.fn(() => {
         throw new Error("stop failed");
       });
       expect(() => scheduler.stopCronJob({ stop } as never)).not.toThrow();
-      expect(errSpy).toHaveBeenCalledWith("[Cron] Error stopping cron job:", expect.any(Error));
+      expect(errSpy).toHaveBeenCalledWith(
+        "[Cron] Error stopping cron job:",
+        expect.any(Error),
+      );
     });
   });
 });

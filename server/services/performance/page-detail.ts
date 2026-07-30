@@ -33,10 +33,18 @@ import {
  * history), ready for an adapter to serialize. Moved from
  * server/api/projects/[cuid]/pages/[slug].get.ts with database calls routed
  * through repositories; the aggregation logic itself is unchanged —
- * including its known bug: the query-attribution query
- * (`gsc_daily_query_page`) has no country predicate, so a requested country
- * filter narrows the page's own trend metrics but not which queries/clicks
- * attribute to it.
+ * The query attribution is NOT country-filtered, and cannot be:
+ * `gsc_daily_query_page` has no `country` column and there is no
+ * country-scoped variant of it — GSC's query x page x country cross-section
+ * is never synced. So a requested country filter narrows the page's own trend
+ * metrics but not which queries/clicks attribute to it, and adding a
+ * predicate is not an option; the missing dimension would have to be synced
+ * first, which is a separate, costed decision.
+ *
+ * What was fixable is the lie. The response reports
+ * `queryAttributionCountryScope: "all"` alongside the requested country, so
+ * the screen can say the two halves cover different data instead of
+ * presenting them as one view (spec 6.3 finding 3).
  *
  * Throws `ServiceError(404)` (via `requireOwnedProject`, and directly when
  * `slug` does not match any page cuid for this project).
@@ -244,6 +252,9 @@ export async function getProjectPageDetail(
     ...detail,
     queries,
     topQuery: queries[0] ?? null,
+    // Always "all" — see this function's doc comment.
+    queryAttributionCountryScope: "all" as const,
+    requestedCountry: filters.country,
     page: {
       id: canonicalPage.cuid,
       url: canonicalPage.url,

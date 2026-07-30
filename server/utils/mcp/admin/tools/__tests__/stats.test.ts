@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 // envelope (rows/total/page/pageSize), not a bare array; DataForSEO status
 // is the internally-tracked spend summary (today/month/trend) — there is no
 // live account "balance" call in this codebase.
-vi.mock("#server/utils/admin-stats", () => ({
+vi.mock("#server/services/admin/stats", () => ({
   getAdminStats: vi
     .fn()
     .mockResolvedValue({ totalUsers: 42, verifiedUsers: 30, signupsToday: 2 }),

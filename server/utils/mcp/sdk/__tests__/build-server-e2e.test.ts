@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // tools/__tests__/schedules.test.ts, tools/__tests__/stats.test.ts,
 // tools/__tests__/task-events.test.ts) so that importing the full
 // `ADMIN_MCP_TOOL_DEFS` registry doesn't require a live DATABASE_URL/redis.
-vi.mock("#server/utils/worker-task-schedules", () => ({
+vi.mock("#server/services/scheduling/worker-task-schedules", () => ({
   workerTaskScheduleDefinitions: [
     {
       id: "daily-serp-tracking",
@@ -15,21 +15,41 @@ vi.mock("#server/utils/worker-task-schedules", () => ({
     },
   ],
   listWorkerTaskSchedulesWithLastRuns: vi.fn().mockResolvedValue([
-    { id: "daily-serp-tracking", label: "Daily SERP tracking", lastRun: null },
+    {
+      id: "daily-serp-tracking",
+      label: "Daily SERP tracking",
+      lastRun: null,
+    },
   ]),
-  triggerWorkerTaskSchedule: vi.fn().mockResolvedValue({ queued: 5, skipped: 1 }),
+  triggerWorkerTaskSchedule: vi
+    .fn()
+    .mockResolvedValue({ queued: 5, skipped: 1 }),
 }));
 
-vi.mock("#server/utils/admin-stats", () => ({
+vi.mock("#server/services/admin/stats", () => ({
   getAdminStats: vi
     .fn()
     .mockResolvedValue({ totalUsers: 42, verifiedUsers: 30, signupsToday: 2 }),
-  listAdminUsers: vi.fn().mockResolvedValue({ rows: [], total: 0, page: 1, pageSize: 50 }),
-  getDataForSeoStatus: vi.fn().mockResolvedValue({ today: 0, month: 0, trend: [] }),
+  listAdminUsers: vi
+    .fn()
+    .mockResolvedValue({ rows: [], total: 0, page: 1, pageSize: 50 }),
+  getDataForSeoStatus: vi
+    .fn()
+    .mockResolvedValue({ today: 0, month: 0, trend: [] }),
 }));
 
 vi.mock("#server/db", () => ({
-  db: { select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: () => ({ offset: vi.fn().mockResolvedValue([]) }) }) }) }) }) },
+  db: {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          orderBy: () => ({
+            limit: () => ({ offset: vi.fn().mockResolvedValue([]) }),
+          }),
+        }),
+      }),
+    }),
+  },
   schema: {
     workerTaskEvents: {
       taskName: "taskName",
@@ -48,7 +68,7 @@ import {
   ADMIN_MCP_TOOL_DEFS,
   ADMIN_MCP_INSTRUCTIONS,
 } from "#server/utils/mcp/admin/tool-defs";
-import { triggerWorkerTaskSchedule } from "#server/utils/worker-task-schedules";
+import { triggerWorkerTaskSchedule } from "#server/services/scheduling/worker-task-schedules";
 import type { ToolRunContext } from "../tool-wrapper";
 
 const FIXED_NOW = 1_800_000_000_000;
@@ -70,7 +90,8 @@ async function connectedClient() {
     audit,
   });
 
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "e2e-test-client", version: "1.0.0" });
   await Promise.all([
     server.connect(serverTransport),
@@ -125,7 +146,9 @@ describe("buildMcpServer end-to-end (real McpServer + Client + InMemoryTransport
       name: "admin_trigger_schedule",
       arguments: { scheduleId: "daily-serp-tracking" },
     });
-    const { confirmToken } = dryRun.structuredContent as { confirmToken: string };
+    const { confirmToken } = dryRun.structuredContent as {
+      confirmToken: string;
+    };
 
     const confirmed = await client.callTool({
       name: "admin_trigger_schedule",
@@ -133,7 +156,9 @@ describe("buildMcpServer end-to-end (real McpServer + Client + InMemoryTransport
     });
 
     expect(confirmed.isError).toBeFalsy();
-    expect(triggerWorkerTaskSchedule).toHaveBeenCalledWith("daily-serp-tracking");
+    expect(triggerWorkerTaskSchedule).toHaveBeenCalledWith(
+      "daily-serp-tracking",
+    );
     expect(confirmed.structuredContent).toEqual({
       scheduleId: "daily-serp-tracking",
       queued: 5,
@@ -144,7 +169,10 @@ describe("buildMcpServer end-to-end (real McpServer + Client + InMemoryTransport
   it("admin_get_stats: does not crash on output validation and returns a valid result (C2)", async () => {
     const { client } = await connectedClient();
 
-    const result = await client.callTool({ name: "admin_get_stats", arguments: {} });
+    const result = await client.callTool({
+      name: "admin_get_stats",
+      arguments: {},
+    });
 
     // Before the fix, outputSchema: z.any() made the SDK's output validator
     // crash reading `_zod` off an undefined normalized schema, surfacing as

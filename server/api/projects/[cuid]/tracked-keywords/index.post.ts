@@ -1,10 +1,10 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
-import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import { createTrackedKeywords } from "#server/services/serp/keyword-units";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import { enqueueSerpFirstMeasurement } from "#server/utils/serp-enqueue";
 import { enqueueVolumeFirstMeasurement } from "#server/utils/serp-volume-enqueue";
@@ -34,17 +34,24 @@ export default defineEventHandler(
     const { cuid } = getRouterParams(event);
 
     try {
-      const project = await requireOwnedProject(session.user.id, cuid as string);
+      const project = await requireOwnedProject(
+        session.user.id,
+        cuid as string,
+      );
 
-      const body = (await readBody(event)) as CreateTrackedKeywordsRequest | null;
+      const body = (await readBody(
+        event,
+      )) as CreateTrackedKeywordsRequest | null;
       const keywords = parseKeywords(body?.keywords);
       if (keywords.length === 0) {
         throw createError({ statusCode: 400, message: "No valid keywords" });
       }
 
       const result = await createTrackedKeywords(project.id, keywords, {
-        locationCode: body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
-        languageCode: body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
+        locationCode:
+          body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
+        languageCode:
+          body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
         device: body?.device,
         fetchFrequency: body?.fetchFrequency,
       });
@@ -64,14 +71,7 @@ export default defineEventHandler(
         keywords: dtos,
       };
     } catch (error) {
-      if (error instanceof ServiceError) {
-        throw createError(
-          error.statusCode < 500
-            ? { statusCode: error.statusCode, statusMessage: error.message }
-            : { statusCode: error.statusCode },
-        );
-      }
-      throw error;
+      handleServiceError(error);
     }
   },
 );

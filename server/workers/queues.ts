@@ -6,7 +6,7 @@ import {
   recordWorkerFailure,
   logWorkerEvent,
 } from "#server/utils/metrics";
-import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
