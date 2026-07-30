@@ -13,6 +13,9 @@ import {
   logSseEvent,
 } from "#server/utils/metrics";
 import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("projectEventStream");
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -73,13 +76,16 @@ export default defineEventHandler(async (event) => {
   try {
     await pubsub.subscribe(channel, (err) => {
       if (err) {
-        console.error(`Failed to subscribe to ${channel}:`, err);
+        log.error(
+          { err, channel },
+          "failed to subscribe to the project channel",
+        );
         void eventStream.close();
       }
     });
   } catch (err) {
     pubsub.disconnect();
-    console.error(`Failed to subscribe to ${channel}:`, err);
+    log.error({ err, channel }, "failed to subscribe to the project channel");
     throw createError({
       statusCode: 503,
       statusMessage: "Event stream unavailable",
@@ -96,13 +102,13 @@ export default defineEventHandler(async (event) => {
         const eventData = JSON.parse(message) as ProjectEvent;
         sendEvent(eventData);
       } catch (err) {
-        console.error(`Failed to parse event message:`, err);
+        log.warn({ err, channel }, "dropped an unparseable event message");
       }
     }
   });
 
   pubsub.on("error", (err) => {
-    console.error(`Redis pub/sub error on ${channel}:`, err);
+    log.error({ err, channel }, "Redis pub/sub error; closing the stream");
     void eventStream.close();
   });
 

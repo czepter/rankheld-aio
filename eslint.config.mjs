@@ -281,6 +281,34 @@ export default withNuxt(
     },
   },
   {
+    // Server code logs through server/infra/logger.ts, not `console`.
+    //
+    // Enforced rather than documented because the thing being prevented is
+    // regression, not ignorance: 196 `console.*` calls were migrated to pino
+    // in one pass, and one new `console.log` in a processor is invisible in
+    // review and produces a line that carries no correlation id, bypasses
+    // redaction and cannot be filtered by level. `error`, because a rule that
+    // only warns is enforced by whoever happens to read the log.
+    //
+    // Two exemptions, both deliberate:
+    //  - server/db/migrate.ts and server/test/** are standalone CLI entry
+    //    points. Their output IS the user interface — a migration runner that
+    //    emits JSON to a terminal is worse, not better.
+    //  - Tests, per AGENTS.md's blanket test exemption. A test asserting on
+    //    log output should use server/test/log-capture.ts.
+    files: ["server/**/*.ts"],
+    ignores: [
+      "**/__tests__/**",
+      "**/*.test.ts",
+      "**/*.itest.ts",
+      "server/db/migrate.ts",
+      "server/test/**/*.ts",
+    ],
+    rules: {
+      "no-console": "error",
+    },
+  },
+  {
     files: ["server/repositories/**/*.ts"],
     rules: {
       "no-restricted-imports": [

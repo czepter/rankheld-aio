@@ -6,6 +6,9 @@ import {
 } from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
 import { missingRow, toJobError } from "../lib/job-failures";
+import { componentLogger } from "#server/infra/logger";
+import { jobLogger } from "../lib/job-logger";
+
 import {
   validateUrl,
   UrlValidationError,
@@ -21,6 +24,8 @@ import {
   createBrowserlessRequest,
   isBrowserlessConfigured,
 } from "../lib/browserless";
+/** Module-level for the analysis helpers; rebound per job in the processor. */
+const log = componentLogger("renderingDetect");
 
 export interface RenderingSignals {
   staticDomSize: number;
@@ -63,11 +68,9 @@ async function fetchUrl(
       await validateUrl(url);
     } catch (error) {
       if (error instanceof UrlValidationError) {
-        console.warn(
-          `[renderingDetect] URL validation failed: ${error.message}`,
-        );
+        log.warn({ reason: error.message }, "URL failed validation");
       } else {
-        console.warn(`[renderingDetect] URL validation failed`);
+        log.warn({ err: error }, "URL failed validation");
       }
       throw error;
     }
@@ -161,13 +164,16 @@ async function analyzeUrl(url: string): Promise<RenderingSignals | null> {
       await validateUrl(url);
     } catch (validationError) {
       if (validationError instanceof UrlValidationError) {
-        console.warn(
-          `[renderingDetect] URL validation failed for ${url}: ${validationError.message} (code: ${validationError.code})`,
+        log.warn(
+          {
+            url,
+            reason: validationError.message,
+            code: validationError.code,
+          },
+          "URL failed validation",
         );
       } else {
-        console.warn(
-          `[renderingDetect] URL validation failed for ${url}: ${validationError}`,
-        );
+        log.warn({ err: validationError, url }, "URL failed validation");
       }
       return null;
     }
@@ -214,7 +220,7 @@ async function analyzeUrl(url: string): Promise<RenderingSignals | null> {
     };
   } catch (error) {
     // Do not log the URL to avoid token leakage
-    console.error(`[renderingDetect] Error analyzing URL:`, error);
+    log.warn({ err: error }, "rendering analysis failed for a URL");
     return null;
   }
 }
@@ -303,9 +309,7 @@ export async function processRenderingDetection(job: {
 }): Promise<RenderingDetectionResult> {
   const { projectId } = job.data;
 
-  console.log(
-    `[renderingDetect] Processing rendering detection for project ${projectId}`,
-  );
+  const log = jobLogger(job).child({ projectId });
 
   try {
     // Load project
@@ -327,9 +331,7 @@ export async function processRenderingDetection(job: {
     const sampledUrls = await sampleProjectUrls(projectId, 4);
 
     if (sampledUrls.length === 0) {
-      console.log(
-        `[renderingDetect] No URLs found for project ${projectId}, skipping detection`,
-      );
+      log.info("no sampled URLs; skipping rendering detection");
       return {
         projectId,
         detectedMode: "auto",
@@ -341,9 +343,7 @@ export async function processRenderingDetection(job: {
       };
     }
 
-    console.log(
-      `[renderingDetect] Analyzing ${sampledUrls.length} sampled URLs for project ${projectId}`,
-    );
+    log.debug({ sampledUrls: sampledUrls.length }, "analyzing sampled URLs");
 
     // Validate URLs before analysis (pins IPs for TOCTOU protection)
     const validatedUrls: string[] = [];
@@ -354,12 +354,18 @@ export async function processRenderingDetection(job: {
         validatedUrls.push(url);
       } catch (validationError) {
         if (validationError instanceof UrlValidationError) {
-          console.warn(
-            `[renderingDetect] Pre-analysis validation failed for ${url}: ${validationError.message} (code: ${validationError.code})`,
+          log.warn(
+            {
+              url,
+              reason: validationError.message,
+              code: validationError.code,
+            },
+            "sampled URL failed pre-analysis validation",
           );
         } else {
-          console.warn(
-            `[renderingDetect] Pre-analysis validation failed for ${url}: ${validationError}`,
+          log.warn(
+            { err: validationError, url },
+            "sampled URL failed pre-analysis validation",
           );
         }
         // Skip invalid URLs
@@ -371,7 +377,10 @@ export async function processRenderingDetection(job: {
 
     for (let i = 0; i < validatedUrls.length; i++) {
       const url = validatedUrls[i];
-      console.log(`[renderingDetect] Analyzing URL: ${url}`);
+      log.debug(
+        { url, index: i + 1, total: validatedUrls.length },
+        "analyzing URL",
+      );
 
       // Emit progress event for each URL
       await publishProjectEvent(
@@ -391,8 +400,9 @@ export async function processRenderingDetection(job: {
 
     await persistDetectedRenderingMode(projectId, mode, detectionTimestamp);
 
-    console.log(
-      `[renderingDetect] Detected rendering mode '${mode}' (confidence: ${(confidence * 100).toFixed(1)}%) for project ${projectId}`,
+    log.info(
+      { mode, confidence, urlsAnalyzed: signals.length },
+      "detected rendering mode",
     );
 
     // Emit completion event with summary
@@ -411,10 +421,7 @@ export async function processRenderingDetection(job: {
       success: true,
     };
   } catch (error: unknown) {
-    console.error(
-      `[renderingDetect] Error processing project ${projectId}:`,
-      error,
-    );
+    log.error({ err: error }, "rendering detection failed");
     throw toJobError(error);
   }
 }

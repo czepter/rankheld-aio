@@ -13,6 +13,16 @@ import {
   isGscReauthorizationRequiredError,
 } from "../lib/gsc-client";
 import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
+import { componentLogger } from "#server/infra/logger";
+
+/**
+ * Component logger rather than `jobLogger(job)`: this processor's entry point
+ * takes `(params, dependencies)` for its dependency injection, not a BullMQ
+ * job, so there is no job object to correlate against. Its lines still carry
+ * `projectGscPropertyId`, and the wrapper in queues.ts logs the job's start,
+ * completion and failure with the job fields.
+ */
+const log = componentLogger("gscFreshnessProbe");
 
 const FRESHNESS_WINDOW_DAYS = 5;
 const FLOAT_TOLERANCE = 0.0001;
@@ -244,8 +254,9 @@ export async function processGscFreshnessProbe(
   const notifyAuthExpired =
     dependencies.notifyAuthExpired ?? notifyGscAuthExpired;
 
-  console.log(
-    `[gscFreshnessProbe] Checking property ${projectGscPropertyId} from ${startDate} to ${endDate}`,
+  log.debug(
+    { projectGscPropertyId, startDate, endDate },
+    "probing GSC freshness",
   );
 
   const property = await loadProperty(projectGscPropertyId);
@@ -291,8 +302,9 @@ export async function processGscFreshnessProbe(
       .at(-1) ?? null;
 
   if (!change) {
-    console.log(
-      `[gscFreshnessProbe] No new or changed daily data for property ${projectGscPropertyId}`,
+    log.info(
+      { projectGscPropertyId },
+      "no new or changed daily data; nothing queued",
     );
     return {
       status: "skipped",
@@ -320,8 +332,9 @@ export async function processGscFreshnessProbe(
     { priority: 5 },
   );
 
-  console.log(
-    `[gscFreshnessProbe] Queued incremental GSC sync for property ${projectGscPropertyId}`,
+  log.info(
+    { projectGscPropertyId, reason: change.reason },
+    "queued an incremental GSC sync",
   );
 
   return {

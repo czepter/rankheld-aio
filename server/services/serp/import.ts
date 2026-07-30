@@ -13,6 +13,9 @@ import {
   publishProjectEvent,
 } from "#server/services/events/project-events";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpImport");
 
 /**
  * Split out of server/utils/serp-import.ts (server/utils db-import cleanup).
@@ -199,8 +202,9 @@ export async function importVolumeResult(payload: unknown): Promise<{
   let skipped = 0;
   for (const row of rows) {
     if (row.locationCode === null || row.languageCode === null) {
-      console.warn(
-        `[serp] Volume row skipped — missing location/language for keyword "${row.keyword}"`,
+      log.warn(
+        { keyword: row.keyword },
+        "volume row skipped: no location/language",
       );
       skipped += 1;
       continue;

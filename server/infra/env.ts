@@ -143,6 +143,44 @@ export const serverEnvSchema = z.object({
   MAIL_FROM: z.string().min(1).optional(),
 
   // ---------------------------------------------------------------------
+  // Optional: observability (server/infra/logger.ts, server/infra/sentry.ts).
+  // ---------------------------------------------------------------------
+  /**
+   * pino level. Unset means "decide from NODE_ENV" — info in production, debug
+   * in development, warn under test. Named explicitly rather than accepting
+   * any string so `LOG_LEVEL=verbose` fails at boot instead of silently
+   * disabling logging (pino throws on an unknown level at first use, which is
+   * a much later and much stranger failure).
+   */
+  LOG_LEVEL: z
+    .enum(["trace", "debug", "info", "warn", "error", "fatal", "silent"])
+    .optional(),
+  /**
+   * Force pretty-printing on or off. Unset means pretty everywhere except
+   * production and test. Exists so a developer debugging the prod log pipeline
+   * can turn JSON on locally without faking NODE_ENV.
+   */
+  LOG_PRETTY: booleanish.optional(),
+  /**
+   * Error tracking. Sentry-SDK-compatible, so this points at a self-hosted
+   * GlitchTip in this project's deployments rather than sentry.io — GlitchTip
+   * speaks the same ingest protocol and is AGPL, which is the standing
+   * preference here.
+   *
+   * Unset is a first-class state and the default: server/infra/sentry.ts does
+   * not even import @sentry/node without it, so a deployment that runs no
+   * collector pays nothing — no network calls, no instrumentation, no warning
+   * on every boot. Deliberately NOT `z.url()`: GlitchTip DSNs are URLs, but
+   * so is every typo, and the SDK reports a malformed DSN better than a
+   * regex here would.
+   */
+  SENTRY_DSN: z.string().min(1).optional(),
+  /** Environment tag on Sentry events. Falls back to NODE_ENV. */
+  SENTRY_ENVIRONMENT: z.string().min(1).optional(),
+  /** Release tag on Sentry events — a git sha in CI-built images. */
+  SENTRY_RELEASE: z.string().min(1).optional(),
+
+  // ---------------------------------------------------------------------
   // Optional: everything else server/ reads.
   // ---------------------------------------------------------------------
   NODE_ENV: z.enum(["development", "production", "test"]).optional(),

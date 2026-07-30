@@ -1,4 +1,5 @@
 import { getRedis } from "#server/infra/redis";
+import { componentLogger } from "#server/infra/logger";
 
 import { sendEmail } from "#server/emails/send";
 import {
@@ -6,6 +7,8 @@ import {
   markGscConnectionReauthRequired,
 } from "#server/services/gsc/auth-expired-notification";
 import type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
+
+const log = componentLogger("gscAuthExpired");
 
 export type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
 
@@ -108,9 +111,13 @@ export async function notifyGscAuthExpired(
       projectGscPropertyId: args.projectGscPropertyId,
     });
   } catch (error) {
-    console.error(
-      `[gscAuthExpired] failed to mark reauth required projectId=${args.projectId} propertyId=${args.projectGscPropertyId}:`,
-      error,
+    log.error(
+      {
+        err: error,
+        projectId: args.projectId,
+        projectGscPropertyId: args.projectGscPropertyId,
+      },
+      "failed to mark the property as needing reauthorization",
     );
   }
   const baseUrl =
@@ -125,15 +132,24 @@ export async function notifyGscAuthExpired(
       projectGscPropertyId: args.projectGscPropertyId,
     });
   } catch (error) {
-    console.error(
-      `[gscAuthExpired] context lookup failed projectId=${args.projectId} propertyId=${args.projectGscPropertyId} trigger=${args.trigger}:`,
-      error,
+    log.error(
+      {
+        err: error,
+        projectId: args.projectId,
+        projectGscPropertyId: args.projectGscPropertyId,
+        trigger: args.trigger,
+      },
+      "notification context lookup failed",
     );
     return { status: "failed", reason: "context_failed" };
   }
   if (!context) {
-    console.warn(
-      `[gscAuthExpired] skipped notification: missing context projectId=${args.projectId} propertyId=${args.projectGscPropertyId}`,
+    log.warn(
+      {
+        projectId: args.projectId,
+        projectGscPropertyId: args.projectGscPropertyId,
+      },
+      "skipped notification: no context",
     );
     return { status: "skipped", reason: "missing_context" };
   }
@@ -144,9 +160,9 @@ export async function notifyGscAuthExpired(
     reserved = await reserveNotification(key, DEDUPE_TTL_SECONDS);
   } catch (error) {
     reserved = true;
-    console.error(
-      `[gscAuthExpired] dedupe reservation failed; sending anyway key=${key}:`,
-      error,
+    log.error(
+      { err: error, key },
+      "dedupe reservation failed; sending the notification anyway",
     );
   }
 
@@ -166,23 +182,33 @@ export async function notifyGscAuthExpired(
       },
     });
   } catch (error) {
-    console.error(
-      `[gscAuthExpired] email delivery failed projectId=${args.projectId} propertyId=${args.projectGscPropertyId} trigger=${args.trigger}:`,
-      error,
+    log.error(
+      {
+        err: error,
+        projectId: args.projectId,
+        projectGscPropertyId: args.projectGscPropertyId,
+        trigger: args.trigger,
+      },
+      "reconnect email delivery failed",
     );
     try {
       await releaseNotification(key);
     } catch (releaseError) {
-      console.error(
-        `[gscAuthExpired] failed to release notification reservation key=${key}:`,
-        releaseError,
+      log.error(
+        { err: releaseError, key },
+        "failed to release the notification reservation",
       );
     }
     return { status: "failed", reason: "send_failed" };
   }
 
-  console.info(
-    `[gscAuthExpired] sent reconnect email projectId=${args.projectId} propertyId=${args.projectGscPropertyId} trigger=${args.trigger}`,
+  log.info(
+    {
+      projectId: args.projectId,
+      projectGscPropertyId: args.projectGscPropertyId,
+      trigger: args.trigger,
+    },
+    "sent reconnect email",
   );
   return { status: "sent" };
 }

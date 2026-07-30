@@ -25,6 +25,7 @@ import {
 import { getRedis } from "#server/infra/redis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
+import { jobLogger } from "../lib/job-logger";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 
 const GSC_LEVELS = new Set<GscLevel>([
@@ -120,9 +121,7 @@ export async function updateJobProgress(
 
 export async function processGscBackfill(job: GscBackfillJob) {
   const { projectGscPropertyId, level, projectId } = job.data;
-  console.log(
-    `[gscBackfill] Processing ${level} for property ${projectGscPropertyId}`,
-  );
+  const log = jobLogger(job).child({ projectGscPropertyId, projectId, level });
 
   try {
     if (!GSC_LEVELS.has(level)) {
@@ -162,8 +161,9 @@ export async function processGscBackfill(job: GscBackfillJob) {
     const startDateStr = startDate.toISOString().split("T")[0];
     const endDateStr = endDate.toISOString().split("T")[0];
 
-    console.log(
-      `[gscBackfill] Fetching ${level} from ${startDateStr} to ${endDateStr}`,
+    log.info(
+      { startDate: startDateStr, endDate: endDateStr },
+      "starting backfill window",
     );
     await publishProjectEvent(
       projectId,
@@ -223,8 +223,9 @@ export async function processGscBackfill(job: GscBackfillJob) {
         await publishProjectEvent(projectId, progressEvent, {
           projectGscPropertyId,
         });
-        console.log(
-          `[gscBackfill] Progress: ${percentComplete.toFixed(1)}% complete, ETA: ${etaSeconds}s`,
+        log.debug(
+          { percentComplete, etaSeconds, rows: allRows },
+          "backfill progress",
         );
       }
 
@@ -234,7 +235,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
       if (rows.length < pageSize) break;
     }
 
-    console.log(`[gscBackfill] Completed ${level}: ${allRows} rows`);
+    log.info({ rows: allRows, pages: pageCount }, "backfill level completed");
 
     // Emit completion event
     const completionEvent = createGscBackfillCompleteEvent(
@@ -299,10 +300,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
 
     // Handle rate limit errors specifically
     if (err instanceof GscClientError && err.code === "RATE_LIMIT") {
-      console.error(
-        `[gscBackfill] Rate limit exceeded for property ${projectGscPropertyId}:`,
-        err.message,
-      );
+      log.error({ err, code: err.code }, "GSC rate limit exceeded");
 
       // Publish rate limit error event
       const errorEvent = createErrorEvent(
@@ -322,11 +320,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
 
     // Handle other GSC client errors
     if (err instanceof GscClientError) {
-      console.error(
-        `[gscBackfill] GSC client error for property ${projectGscPropertyId}:`,
-        err.code,
-        err.message,
-      );
+      log.error({ err, code: err.code }, "GSC client error");
 
       if (isGscReauthorizationRequiredError(err)) {
         const message = `${err.message} Backfill stopped until the connection is refreshed.`;
@@ -362,10 +356,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
     }
 
     // Handle other errors
-    console.error(
-      `[gscBackfill] Error processing property ${projectGscPropertyId}:`,
-      err,
-    );
+    log.error({ err }, "backfill failed");
 
     const errorEvent = createErrorEvent(
       `Backfill failed: ${err?.message || "Unknown error"}`,
