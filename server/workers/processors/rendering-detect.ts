@@ -22,8 +22,6 @@ import {
   isBrowserlessConfigured,
 } from "../lib/browserless";
 
-// const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
-
 export interface RenderingSignals {
   staticDomSize: number;
   dynamicDomSize: number;

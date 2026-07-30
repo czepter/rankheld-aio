@@ -1,18 +1,14 @@
 import { createError, createEventStream, defineEventHandler } from "h3";
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 
 import { requireAdmin } from "~~/server/utils/require-admin";
 import { WORKER_TASK_EVENTS_CHANNEL } from "#server/services/observability/worker-task-audit";
-
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
 
   const eventStream = createEventStream(event);
-  const pubsub = redis.duplicate({
+  const pubsub = getRedis().duplicate({
     enableReadyCheck: false,
   });
   let isConnected = true;

@@ -1,4 +1,4 @@
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 
 import { sendEmail } from "#server/emails/send";
 import {
@@ -37,13 +37,6 @@ export type NotifyGscAuthExpiredResult =
   | { status: "failed"; reason: "context_failed" | "send_failed" };
 
 const DEDUPE_TTL_SECONDS = 60 * 60 * 24 * 30;
-let redis: Redis | null = null;
-
-function getRedis() {
-  redis ??= new Redis(process.env.REDIS_URL || "redis://localhost:6379");
-  return redis;
-}
-
 async function defaultReserveNotification(
   key: string,
   ttlSeconds: number,

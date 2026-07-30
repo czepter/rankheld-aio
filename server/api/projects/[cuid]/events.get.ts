@@ -5,7 +5,7 @@ import {
   getRouterParams,
 } from "h3";
 import { auth } from "#server/utils/auth";
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 import type { ProjectEvent } from "#shared/types/events";
 import {
   recordSseConnection,
@@ -13,10 +13,6 @@ import {
   logSseEvent,
 } from "#server/utils/metrics";
 import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
-
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -29,17 +25,14 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event);
 
-  const project = await findOwnedProjectOrNull(
-    session.user.id,
-    cuid as string,
-  );
+  const project = await findOwnedProjectOrNull(session.user.id, cuid as string);
 
   if (!project) {
     throw createError({ statusCode: 404 });
   }
 
   const eventStream = createEventStream(event);
-  const pubsub = redis.duplicate({
+  const pubsub = getRedis().duplicate({
     enableReadyCheck: false,
   });
   const channel = `projects:${project.id}:events`;

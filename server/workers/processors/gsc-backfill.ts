@@ -22,12 +22,11 @@ import {
   createGscBackfillCompleteEvent,
   createErrorEvent,
 } from "#server/services/events/project-events";
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 const GSC_LEVELS = new Set<GscLevel>([
   "daily",
   "daily_query",
@@ -150,7 +149,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
     const client = new GscClient(
       accessToken,
       refreshToken,
-      redis,
+      getRedis(),
       connection.googleAccountEmail,
     );
 

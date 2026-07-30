@@ -46,9 +46,15 @@ export default withNuxt(
     // caught. There is no automatic "everything under server/ except services,
     // repositories and db" glob, so this list has to be maintained by hand:
     // add any new adapter root here.
+    // server/plugins/** joined on 2026-07-30 with the first Nitro plugin
+    // (00-validate-env.ts). A Nitro plugin is an adapter in every sense that
+    // matters here — it is an entry point that runs at startup, so a database
+    // import there would be the layering hole with the widest blast radius of
+    // all: it executes on every boot, before any request.
     files: [
       "server/api/**/*.ts",
       "server/emails/**/*.ts",
+      "server/plugins/**/*.ts",
       "server/routes/**/*.ts",
       "server/utils/**/*.ts",
       "server/workers/**/*.ts",
@@ -223,6 +229,51 @@ export default withNuxt(
               group: ["**/repositories/project-unsafe.repo"],
               message:
                 "findByCuidUnsafeNoOwnershipCheck bypasses ownership checks entirely and exists only to back the system-context path in server/services/projects/ownership.ts. Use requireOwnedProject / findOwnedProjectOrNull instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // server/infra/** is a fifth root, added 2026-07-30, and it sits BELOW
+    // every layer in ADR-009 rather than inside the adapter -> service ->
+    // repository chain. It holds process-wide resources with no business
+    // meaning: the environment schema (env.ts) and the lazy Redis clients
+    // (redis.ts). Adapters, services and repositories may all import it.
+    //
+    // That position is only true if the arrows never point back out. If an
+    // infra module imported a service, the bottom of the stack would depend on
+    // the top and every layer would be in one cycle — services already import
+    // #server/infra/redis, so this is a cycle waiting to be written, not a
+    // hypothetical. Repositories and db are banned for the same reason:
+    // anything in infra runs during boot and connection setup, well before
+    // there is a request, a user or a transaction to reason about.
+    //
+    // Note db/ is exempt from this and stays a peer at the bottom — it reads
+    // process.env.DATABASE_URL directly rather than through env.ts, on purpose
+    // (see the comment in server/infra/env.ts and AGENTS.md).
+    files: ["server/infra/**/*.ts"],
+    ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              // See the "#" escaping note in the repositories block below.
+              group: [
+                "\\#server/services/**",
+                "\\#server/repositories/**",
+                "\\#server/db",
+                "\\#server/db/**",
+                "../services/**",
+                "../repositories/**",
+                "../db",
+                "../db/**",
+              ],
+              message:
+                "server/infra holds process-wide resources that every other layer depends on. It must not depend on them back.",
             },
           ],
         },
