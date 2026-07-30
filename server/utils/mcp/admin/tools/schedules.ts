@@ -3,7 +3,7 @@ import {
   listWorkerTaskSchedulesWithLastRuns,
   triggerWorkerTaskSchedule,
   workerTaskScheduleDefinitions,
-} from "#server/utils/worker-task-schedules";
+} from "#server/services/scheduling/worker-task-schedules";
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 
 const scheduleIds = workerTaskScheduleDefinitions.map((s) => s.id) as [

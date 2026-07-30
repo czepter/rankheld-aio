@@ -146,7 +146,21 @@ describeIntegration(
       }
     });
 
-    it("returns the empty-group-not-found shape for a group cuid that does not exist on this project", async () => {
+    // RE-RECORDED (spec 6.3 finding 6). This case used to be named "returns
+    // the empty-group-not-found shape" and pinned a 200 with a zero body and
+    // `group: null` — a response that asserts the group exists and has no
+    // traffic, which is a real state and not this one. The sibling
+    // groups/[groupId].get.ts throws 404 for the identical condition, and PUT
+    // and DELETE on this same resource already 404 for an unknown groupId, so
+    // the divergence was inside one resource as well as across two. Its
+    // snapshot entry is deleted with it.
+    //
+    // Nothing changes on screen: the detail page fetches through
+    // `useAsyncData(..., { default: emptyDetail })`, whose default already
+    // carries `group: null`, so a rejected fetch renders the same empty state
+    // the 200 produced — which is exactly what the keyword-group page has
+    // always done with its 404.
+    it("returns 404 for a group cuid that does not exist on this project", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "pgget-owner-2" });
         const project = await makeProject({
@@ -155,12 +169,12 @@ describeIntegration(
         });
 
         await mockSession(owner.id);
-        const result = await callEndpoint<PageGroupDetailResponse>(handler, {
-          params: { cuid: project.cuid, groupId: "does-not-exist" },
-        });
 
-        expect(result.group).toBeNull();
-        expect(result).toMatchSnapshot();
+        await expect(
+          callEndpoint<PageGroupDetailResponse>(handler, {
+            params: { cuid: project.cuid, groupId: "does-not-exist" },
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
       });
     });
 

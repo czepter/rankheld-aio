@@ -88,6 +88,44 @@ function resetDatabase() {
   return result.status === 0;
 }
 
+// Vitest's JSON report nests failures two levels deep: testResults[] is one
+// entry per FILE (each with its own `name` and `status`), and each file's
+// assertionResults[] is one entry per test, carrying `failureMessages` — the
+// error message and stack, but NOT the received/expected diff. For a snapshot
+// mismatch that means the message is just "Snapshot ... mismatched", which is
+// why the default reporter runs alongside this (see runChunk).
+function printChunkFailures(report) {
+  for (const file of report.testResults ?? []) {
+    const failed = (file.assertionResults ?? []).filter(
+      (a) => a.status === "failed",
+    );
+
+    // A file whose status isn't "passed" but which has no failed assertions
+    // never ran its tests — a collection/import error. That case is exactly
+    // why this script trusts `report.success`, so say so explicitly instead
+    // of printing nothing for it.
+    if (failed.length === 0) {
+      if (file.status !== "passed") {
+        console.error(
+          `\n--- ${file.name}: status "${file.status}" with no failed assertions (suite did not run — likely a collection or import error) ---`,
+        );
+        if (file.message) console.error(file.message);
+      }
+      continue;
+    }
+
+    // One line per failure: the default reporter has already printed the
+    // full diff and stack above, so this is a recap that survives scrolling,
+    // not the primary record.
+    for (const assertion of failed) {
+      const reason = (assertion.failureMessages ?? [])
+        .map((message) => String(message).split("\n")[0])
+        .join(" | ");
+      console.error(`FAILED: ${file.name}\n    ${assertion.fullName}\n    ${reason}`);
+    }
+  }
+}
+
 function runChunk(chunk, index) {
   const outFile = join(tmpDir, `chunk-${index}.json`);
   const result = spawnSync(
@@ -98,8 +136,26 @@ function runChunk(chunk, index) {
       "--project",
       "integration",
       ...chunk,
+      // Both reporters, deliberately. The JSON report is what this script
+      // judges the chunk by (see below), but it is written to a file and its
+      // `failureMessages` carry only the error message and stack — for a
+      // snapshot mismatch that is "Snapshot ... mismatched" with no diff,
+      // which is the one thing you need. The default reporter prints the
+      // received/expected diff to stdout, where CI keeps it.
+      //
+      // With more than one reporter, the file target must be named per
+      // reporter (`--outputFile.json=`); a bare `--outputFile=` no longer
+      // resolves and the JSON report is never written.
+      "--reporter=default",
       "--reporter=json",
-      `--outputFile=${outFile}`,
+      `--outputFile.json=${outFile}`,
+      // Suppresses console output from the code under test, not reporter
+      // output — failure diffs still print. Without it the default reporter
+      // re-emits each test's captured stdout, and these suites are extremely
+      // chatty: Postgres sends a NOTICE per truncated FK identifier and a
+      // WARNING per hypertable column on every truncate, so a batch printed
+      // ~11k lines instead of ~280 and buried the diffs it was added for.
+      "--silent",
     ],
     { stdio: "inherit", env: process.env },
   );
@@ -128,6 +184,17 @@ function runChunk(chunk, index) {
   const chunkFailingFiles = (report.testResults ?? [])
     .filter((r) => r.status !== "passed")
     .map((r) => r.name);
+
+  // Print the failure detail the JSON reporter captured.
+  //
+  // `--reporter=json` REPLACES the default reporter, so nothing about an
+  // individual failed assertion reaches stdout — every message goes to
+  // outFile, which lives in a temp dir this script deletes on the way out.
+  // A red CI run therefore reported which files failed and nothing about
+  // why, which is useless for a failure that only reproduces in CI (all of
+  // these files pass locally). Replay the messages here so the log is
+  // self-sufficient.
+  printChunkFailures(report);
 
   // A chunk that reports success but whose exit code was non-zero (or vice
   // versa) is a contradiction worth surfacing rather than silently trusting

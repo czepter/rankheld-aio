@@ -17,10 +17,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
   createSerpMeasurementCompleteEvent: mocks.createSerpMeasurementCompleteEvent,
 }));
@@ -288,7 +288,11 @@ describe("importVolumeResult", () => {
 
     const result = await importVolumeResult(payload);
 
-    expect(result).toEqual({ rows: 1, upserted: 1 });
+    // RE-RECORDED (spec 3.3): the result gained `skipped`. Rows dropped for a
+    // missing location/language used to leave only a console.warn, so a
+    // payload where every row was unusable returned `upserted: 0` and
+    // reported success — indistinguishable from a keyword with no data.
+    expect(result).toEqual({ rows: 1, upserted: 1, skipped: 0 });
     expect(mocks.db.insert).toHaveBeenCalledTimes(1);
   });
 });
@@ -376,9 +380,14 @@ describe("recoverSerpTasksByProviderId", () => {
     const { recoverSerpTasksByProviderId } = await import("../import");
     const results = await recoverSerpTasksByProviderId(["x"]);
 
+    // RE-RECORDED (spec 3.3): a not-ready task is now flagged as such. It is
+    // neither a recovery nor a failure -- the task exists and DataForSEO will
+    // have it shortly -- and reporting it as a bare `ok: false` made both the
+    // success and the failure count wrong.
     expect(results).toEqual([
       {
         taskId: "x",
+        notReady: true,
         ok: false,
         error: expect.stringContaining("Task In Queue"),
       },

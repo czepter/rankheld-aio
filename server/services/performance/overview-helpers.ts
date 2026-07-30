@@ -45,11 +45,6 @@ export type AggregatedTrendPoint = {
   positionWeightTotal: number;
 };
 
-export type AggregatedUnassignedKeywordRow = {
-  clicks: unknown;
-  impressions: unknown;
-};
-
 export type DailyPerformanceRow = {
   date?: string | Date;
   clicks?: number | null;

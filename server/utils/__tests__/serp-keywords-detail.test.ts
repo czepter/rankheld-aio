@@ -5,24 +5,23 @@ import { describe, expect, it } from "vitest";
 import { aggregateRankHistory } from "../../services/serp/ranking-shapes";
 
 // The former "getTrackedKeywordDetail GSC overlay scoping (source regression
-// guard)" describe block below this comment was a source-grep asserting two
-// literal occurrences of `inArray(gscDailyQuery.projectGscPropertyId,
-// propertyIds)` inside serp-keywords.ts's getTrackedKeywordDetail function
-// body. Sub-project 4 already moved that function to
-// server/services/serp/detail.ts, which now calls
-// `gscDailyQueryRepo.queryDetailTrendRows` (server/repositories/
-// gsc-daily-query.repo.ts) once per overlay (recent, prior) instead of
-// inlining the scoped query twice — the guard's target shape no longer
-// exists, so the source-grep can't be mechanically repointed at the
-// repository (that file has 18 similarly-scoped `inArray(...projectGscPropertyId,
-// propertyIds)` calls across unrelated functions; the "2 identical calls in
-// one function body" heuristic doesn't apply once the scoping only happens
-// once per call and gets reused). This is a pre-existing gap surfaced by
-// serp-keywords.ts's retirement, not introduced by this rewire — flagging
-// here rather than fabricating a guard that might not actually catch the
-// regression it's named for. A fresh guard belongs in
-// server/services/serp/__tests__ or server/repositories/__tests__ against
-// getTrackedKeywordDetail/queryDetailTrendRows directly.
+// guard)" describe block that used to sit here was a source-grep asserting
+// two literal `inArray(gscDailyQuery.projectGscPropertyId, propertyIds)`
+// occurrences inside serp-keywords.ts's getTrackedKeywordDetail body. That
+// shape stopped existing when sub-project 4 moved the function to
+// server/services/serp/detail.ts and replaced the inlined pair with two
+// `gscDailyQueryRepo.queryDetailTrendRows` calls, and the repository it would
+// have been repointed at holds eighteen structurally identical
+// `inArray(...projectGscPropertyId, propertyIds)` calls in unrelated
+// functions — so a mechanical repoint would have matched one of those and
+// passed regardless of the regression it was named for. It was dropped and
+// flagged rather than faked.
+//
+// It has since been replaced, not repointed:
+// server/services/serp/__tests__/detail-gsc-overlay-scoping.test.ts. The new
+// guard runs the real service against mocked repositories and asserts on the
+// property ids it actually passes, and was watched failing against three
+// separate perturbations before it was kept.
 
 describe("aggregateRankHistory", () => {
   it("computes best/worst/avg/current/change from ranked days, ignoring unranked days", () => {

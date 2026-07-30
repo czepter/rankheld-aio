@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { UnrecoverableError } from "bullmq";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -70,10 +79,10 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * 2. "../../lib/url-validator" — same rationale: not currently reachable
  *    from this entry point, stubbed defensively so a real DNS lookup can
  *    never fire even if that changes.
- * 3. "ioredis" — module-wide shared mock. `#server/utils/events` (imported
+ * 3. "ioredis" — module-wide shared mock. `#server/services/events/project-events` (imported
  *    transitively by this processor for `publishProjectEvent`) constructs
  *    `new Redis()` at module load time; real ioredis would attempt a live
- *    connection. `#server/utils/events` itself is NOT mocked.
+ *    connection. `#server/services/events/project-events` itself is NOT mocked.
  *
  * Nothing else is mocked: `db` and `#server/db/schema` run for real.
  *
@@ -116,10 +125,12 @@ vi.mock("../../lib/url-validator", () => ({
   // then delegate to the per-test-stubbed global `fetch` — redirect-chain
   // behavior itself is covered by a dedicated unit suite for
   // `server/workers/lib/url-validator.ts`, not re-modeled here.
-  fetchWithRedirectValidation: vi.fn(async (url: string, init?: RequestInit) => {
-    await validateUrlMock(url);
-    return fetch(url, init);
-  }),
+  fetchWithRedirectValidation: vi.fn(
+    async (url: string, init?: RequestInit) => {
+      await validateUrlMock(url);
+      return fetch(url, init);
+    },
+  ),
 }));
 
 const { processRenderingDetection } = await import("../rendering-detect");
@@ -147,13 +158,20 @@ describeIntegration("processRenderingDetection", () => {
         ok: true,
         status: 200,
         statusText: "OK",
-        headers: { get: (name: string) => (name.toLowerCase() === "content-type" ? "text/html" : null) },
-        text: async () => "<html><head><title>t</title></head><body><p>hello</p></body></html>",
+        headers: {
+          get: (name: string) =>
+            name.toLowerCase() === "content-type" ? "text/html" : null,
+        },
+        text: async () =>
+          "<html><head><title>t</title></head><body><p>hello</p></body></html>",
         json: async () => ({ data: {} }),
       })),
     );
 
-    const user = await makeUser({ id: testUserId, email: "rendering-detect@example.com" });
+    const user = await makeUser({
+      id: testUserId,
+      email: "rendering-detect@example.com",
+    });
     const project = await makeProject({
       userId: user.id,
       cuid: "test-rendering-detect-project",
@@ -206,7 +224,10 @@ describeIntegration("processRenderingDetection", () => {
     expect(fetch).toHaveBeenCalled();
 
     // The update that was previously unreachable now runs.
-    const projectRows = await db.select().from(projects).where(eq(projects.id, projectId));
+    const projectRows = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId));
     expect(projectRows[0]!.renderingDetectedAt).not.toBeNull();
   });
 
@@ -251,7 +272,10 @@ describeIntegration("processRenderingDetection", () => {
     expect(second.sampledUrls).toEqual(first.sampledUrls);
     expect(second.detectedMode).toBe(first.detectedMode);
 
-    const projectRows = await db.select().from(projects).where(eq(projects.id, projectId));
+    const projectRows = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId));
     expect(projectRows[0]!.renderingDetectedAt).not.toBeNull();
   });
 
@@ -260,19 +284,29 @@ describeIntegration("processRenderingDetection", () => {
   // -------------------------------------------------------------------
 
   describe("job state", () => {
-    it("project not found: throws a plain Error (BullMQ retries) — never UnrecoverableError (no such import exists in this processor at all)", async () => {
+    // RE-RECORDED (spec 3.1). This pinned the defect, not a contract: a
+    // deleted project never comes back, so BullMQ retried a job that was
+    // guaranteed to fail identically every time. It now dead-letters via
+    // `missingRow` (server/workers/lib/job-failures.ts). The message is
+    // unchanged and `UnrecoverableError extends Error`, so only the retry
+    // behaviour moved.
+    it("project not found: throws UnrecoverableError so BullMQ dead-letters instead of retrying", async () => {
       const nonExistentProjectId = 987_654_321;
 
       await expect(
-        processRenderingDetection({ data: { projectId: nonExistentProjectId } }),
+        processRenderingDetection({
+          data: { projectId: nonExistentProjectId },
+        }),
       ).rejects.toThrow(`Project ${nonExistentProjectId} not found`);
 
       try {
-        await processRenderingDetection({ data: { projectId: nonExistentProjectId } });
+        await processRenderingDetection({
+          data: { projectId: nonExistentProjectId },
+        });
         expect.unreachable();
       } catch (err) {
         expect(err).toBeInstanceOf(Error);
-        expect((err as Error).constructor.name).toBe("Error");
+        expect(err).toBeInstanceOf(UnrecoverableError);
       }
     });
 

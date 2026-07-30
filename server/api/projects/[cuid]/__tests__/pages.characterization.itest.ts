@@ -148,11 +148,14 @@ describeIntegration("GET /api/projects/:cuid/pages characterization", () => {
           ctr: 0.5,
           position: 1,
         });
-        // A gsc_daily_page row whose URL matches no page identity: current
-        // behavior is that aggregateProjectPages() silently drops it (see
-        // project-pages.ts's `if (!page) continue`) — its clicks vanish from
-        // both `pages` and the httpStatus-derived `summary` instead of
-        // surfacing as an "unknown page". Reported, not fixed.
+        // A gsc_daily_page row whose URL matches no page identity.
+        // RE-RECORDED (spec 6.3 finding 2): aggregateProjectPages() still
+        // drops it from `pages` — there is no page to attribute it to, and
+        // inventing one would put traffic on a URL this project may not own —
+        // but the drop is no longer silent. `summary.unattributed` now reports
+        // it (1 row, 42 clicks, 420 impressions), so the table no longer
+        // implies that what it shows is everything. Per-page numbers are
+        // unchanged.
         await makeDailyPage({
           propertyId: property.id,
           date: "2026-07-05",

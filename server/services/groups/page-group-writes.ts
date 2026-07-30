@@ -8,7 +8,7 @@ import {
   buildPageGroupDetail,
   findMatchingPageGroupPages,
 } from "#server/services/groups/page-group-presentation";
-import { ServiceError } from "#server/services/errors";
+import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { normalizePageGroupRules } from "#server/utils/page-group-rule-input";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -24,29 +24,26 @@ import type {
  * with database calls routed through
  * server/repositories/page-group.repo.ts.
  *
- * Both writes stay NOT transactional, matching the frozen characterization:
- * create is INSERT group, then INSERT rules (a crash between the two leaves a
- * group with zero rules); update is UPDATE name, DELETE all rules, INSERT the
- * new rule set (a crash after the DELETE but before the INSERT leaves the
- * group with zero rules). Do not wrap either in a transaction.
+ * RE-RECORDED (spec 6.3 finding 7) — same change as
+ * server/services/groups/keyword-group-writes.ts, whose docstring carries the
+ * reasoning. Both writes used to be a loose sequence; the update path's
+ * DELETE-then-INSERT could strip an existing, working group of every rule.
+ * Both pairs are one transaction now, opened in page-group.repo.ts because
+ * services may not import `#server/db`. Nothing observable changes on the
+ * happy path.
  *
- * `isUniqueViolation` below is preserved as dead code on purpose — same
- * finding as server/services/groups/keyword-group-writes.ts: a
- * unique-constraint violation on insert/update arrives as a
- * `DrizzleQueryError` whose own `.code`/`.message` never match, so the raw
- * error propagates uncaught instead of a 409. Frozen by the characterization
- * tests — do not fix it here.
+ * FIXED (spec 6.3 finding 5) — same finding as
+ * server/services/groups/keyword-group-writes.ts: a unique-constraint
+ * violation arrives as a `DrizzleQueryError` whose own `.code`/`.message`
+ * never match, so the duplicate-name check was dead and a duplicate answered
+ * with an uncaught 500. Now uses `isUniqueViolation` from
+ * #server/services/errors, which walks the cause chain.
  */
 
 export type PageGroupWriteInput = {
   name: string;
   rules: ReadonlyArray<PageGroupRuleInput>;
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === "23505" || /unique/i.test(String((error as Error)?.message));
-}
 
 async function loadDetailForGroup(
   projectId: number,
@@ -104,28 +101,22 @@ export async function createPageGroup(
 
   let inserted: { id: number; cuid: string };
   try {
-    inserted = await pageGroupRepo.insertGroup({
-      projectId: project.id,
-      name: input.name,
-      updatedAt: now,
-    });
+    inserted = await pageGroupRepo.insertGroupWithRules(
+      { projectId: project.id, name: input.name, updatedAt: now },
+      rules.map((rule) => ({
+        field: rule.field,
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+        updatedAt: now,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await pageGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: inserted.id,
-      field: rule.field,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-      updatedAt: now,
-    })),
-  );
 
   return loadDetailForGroup(project.id, inserted.cuid, filters, now);
 }
@@ -150,25 +141,24 @@ export async function updatePageGroup(
   }
 
   try {
-    await pageGroupRepo.updateGroupName(existing.id, input.name, now);
+    await pageGroupRepo.renameGroupAndReplaceRules(
+      existing.id,
+      input.name,
+      now,
+      rules.map((rule) => ({
+        field: rule.field,
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+        updatedAt: now,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await pageGroupRepo.deleteRulesByGroupId(existing.id);
-  await pageGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: existing.id,
-      field: rule.field,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-      updatedAt: now,
-    })),
-  );
 
   return loadDetailForGroup(project.id, groupCuid, filters, now);
 }

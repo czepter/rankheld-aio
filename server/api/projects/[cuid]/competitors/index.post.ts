@@ -1,9 +1,15 @@
-import { createError, defineEventHandler, getRouterParams, readValidatedBody } from "h3";
+import {
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
 import { z } from "zod";
 
-import { ServiceError } from "#server/services/errors";
+import { isUniqueViolation } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { addCompetitor } from "#server/services/serp/competitors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 const bodySchema = z.object({
@@ -22,25 +28,33 @@ export default defineEventHandler(async (event) => {
 
     const body = await readValidatedBody(event, bodySchema.safeParse);
     if (!body.success) {
-      throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
+      throw createError({
+        statusCode: 400,
+        statusMessage: "Invalid body",
+        data: body.error.flatten(),
+      });
     }
 
     try {
-      const competitor = await addCompetitor(project.id, body.data.domain, body.data.label ?? null);
+      const competitor = await addCompetitor(
+        project.id,
+        body.data.domain,
+        body.data.label ?? null,
+      );
       return { competitor };
     } catch (error) {
-      const code = (error as { code?: string } | null)?.code;
-      if (code === "23505") throw createError({ statusCode: 409, statusMessage: "Domain wird bereits getrackt" });
+      // Same dead check as the three group-writes services had (spec 6.3
+      // finding 5): drizzle wraps the driver error, so the `23505` is on
+      // `error.cause.code` and a bare `error.code` test never matched. A
+      // duplicate domain answered with an uncaught 500.
+      if (isUniqueViolation(error))
+        throw createError({
+          statusCode: 409,
+          statusMessage: "Domain wird bereits getrackt",
+        });
       throw error;
     }
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

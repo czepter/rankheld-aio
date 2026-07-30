@@ -118,30 +118,3 @@ exports[`GET /api/projects/:cuid/page-groups/:groupId characterization > matches
   ],
 }
 `;
-
-exports[`GET /api/projects/:cuid/page-groups/:groupId characterization > returns the empty-group-not-found shape for a group cuid that does not exist on this project 1`] = `
-{
-  "bestPage": null,
-  "capped": false,
-  "coverage": {
-    "bestPosition": null,
-    "bestPositionDelta": 0,
-    "pageCount": 0,
-    "pageCountDelta": 0,
-    "top10Count": 0,
-    "top10CountDelta": 0,
-    "top3Count": 0,
-    "top3CountDelta": 0,
-  },
-  "deltas": {
-    "clicks": null,
-    "ctr": 0,
-    "impressions": null,
-    "position": 0,
-  },
-  "group": null,
-  "lastDate": null,
-  "pages": [],
-  "trend": [],
-}
-`;

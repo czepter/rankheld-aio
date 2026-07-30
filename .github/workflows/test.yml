@@ -49,11 +49,43 @@ jobs:
           --health-timeout 3s
           --health-retries 20
 
+    # The auth/OAuth values below are fake, and deliberately so — no test
+    # reaches Google or verifies a signature against a real key. They exist
+    # because the code under test refuses to run without them, and locally
+    # .env supplies them, so four integration files passed on every developer
+    # machine and failed only here:
+    #
+    #   server/api/__tests__/resend-verification.characterization.itest.ts
+    #     — resendVerification() throws ServiceError(500, "Auth secret not
+    #       configured") when BETTER_AUTH_SECRET is unset (5 failures)
+    #   server/api/gsc/__tests__/oauth-callback.get.characterization.itest.ts
+    #   server/api/gsc/__tests__/oauth-start.get.characterization.itest.ts
+    #   server/api/gsc/connections/[id]/__tests__/sites.get.characterization.itest.ts
+    #     — server/utils/gsc-oauth.ts throws "OAUTH_STATE_SECRET not
+    #       configured" / "GSC_TOKEN_ENC_KEY not configured" and builds the
+    #       consent URL from GOOGLE_CLIENT_ID (8 failures)
+    #
+    # Only these are set, not every variable server/ reads. Several modules
+    # branch on a variable being absent (ADMIN_MCP_TOKEN, DATAFORSEO_*), and
+    # those branches are what their tests currently characterize — filling
+    # them in would change behaviour rather than enable it.
+    #
+    # GSC_TOKEN_ENC_KEY must be 64 hex characters: gsc-oauth.ts feeds it to
+    # aes-256-gcm via Buffer.from(key, "hex"), which needs 32 bytes.
+    #
+    # BETTER_AUTH_URL matches the "http://localhost:9999" fallback both
+    # call sites already use, so it changes no test's expected output.
     env:
       CI: "true"
       TEST_DATABASE_URL: postgres://app:app@127.0.0.1:5433/app_test
       DATABASE_URL: postgres://app:app@127.0.0.1:5433/app_ci_placeholder
       REDIS_URL: redis://127.0.0.1:6379
+      BETTER_AUTH_URL: http://localhost:9999
+      BETTER_AUTH_SECRET: ci-integration-tests-not-a-real-secret
+      GOOGLE_CLIENT_ID: ci-integration-tests.apps.googleusercontent.com
+      GOOGLE_CLIENT_SECRET: ci-integration-tests-not-a-real-secret
+      GSC_TOKEN_ENC_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      OAUTH_STATE_SECRET: ci-integration-tests-not-a-real-secret
 
     steps:
       - uses: actions/checkout@v6

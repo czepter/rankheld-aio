@@ -4,9 +4,12 @@
 // service layer; this snapshot is the gate that move must reproduce
 // byte-for-byte.
 //
-// Transactional shape: NOT wrapped in db.transaction(). Loose sequence:
-// INSERT pageGroups, then INSERT pageGroupRules .onConflictDoNothing(). A
-// crash between them leaves a group row with zero rules.
+// Transactional shape: RE-RECORDED (spec 6.3 finding 7). It was a loose
+// sequence -- INSERT pageGroups, then INSERT pageGroupRules
+// .onConflictDoNothing(), with a crash between them leaving a group row with
+// zero rules. Both statements are one db.transaction() now
+// (page-group.repo.ts#insertGroupWithRules). Nothing this file asserts
+// changes: same rows, same body on the happy path.
 
 import { and, eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -213,12 +216,11 @@ describeIntegration(
       });
     });
 
-    // Carried product finding (not fixed here): same dead-catch defect as
-    // groups/index.post — isUniqueViolation's `error.code`/`error.message`
-    // checks both miss the wrapped DrizzleQueryError (real 23505 is on
-    // `error.cause.code`), so a duplicate name throws the raw insert error
-    // uncaught instead of a 409.
-    it("on a duplicate group name, throws the raw (unhandled) insert error instead of a 409", async () => {
+    // Re-recorded with groups/index.post: the old isUniqueViolation's
+    // `error.code`/`error.message` checks both missed the wrapped
+    // DrizzleQueryError (the real 23505 is on `error.cause.code`). The shared
+    // one walks the cause chain, so a duplicate name answers 409.
+    it("answers 409 on a duplicate group name, and persists nothing for the second attempt", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "pgpost-dupe-owner" });
         const project = await makeProject({
@@ -250,10 +252,7 @@ describeIntegration(
           caught = error;
         }
         expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBeUndefined();
-        expect((caught as { cause?: { code?: string } }).cause?.code).toBe(
-          "23505",
-        );
+        expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
         const rows = await db
           .select()

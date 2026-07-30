@@ -1,9 +1,11 @@
+import { asSystem } from "#server/services/context";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import {
-  loadProjectForRenderingDetect,
   persistDetectedRenderingMode,
   sampleProjectUrls as sampleProjectUrlsService,
 } from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
+import { missingRow, toJobError } from "../lib/job-failures";
 import {
   validateUrl,
   UrlValidationError,
@@ -13,7 +15,7 @@ import {
   publishProjectEvent,
   createRenderingDetectProgressEvent,
   createRenderingDetectCompleteEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import {
   createBrowserlessContentPayload,
   createBrowserlessRequest,
@@ -22,7 +24,7 @@ import {
 
 // const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
-interface RenderingSignals {
+export interface RenderingSignals {
   staticDomSize: number;
   dynamicDomSize: number;
   domChangePercentage: number;
@@ -235,9 +237,16 @@ async function sampleProjectUrls(
 }
 
 /**
- * Detect rendering mode based on collected signals
+ * Detect rendering mode based on collected signals.
+ *
+ * Exported for testing: this is the scoring the whole processor exists to
+ * produce, and it is pure — signals in, mode + confidence out. The
+ * characterization suite mocks `fetch`, so it exercises sampling and
+ * persistence but never these thresholds; a stubbed-out
+ * `it.skip("should calculate rendering confidence score")` stood in for them
+ * and asserted `expect(true).toBe(true)`.
  */
-function detectRenderingMode(signals: RenderingSignals[]): {
+export function detectRenderingMode(signals: RenderingSignals[]): {
   mode: "static" | "dynamic" | "auto";
   confidence: number;
 } {
@@ -302,10 +311,18 @@ export async function processRenderingDetection(job: {
 
   try {
     // Load project
-    const project = await loadProjectForRenderingDetect(projectId);
+    // Workers act with no user, so the ownership check is bypassed
+    // explicitly and greppably via asSystem — `rg "asSystem\("` is meant to
+    // be a complete inventory of every bypass, and a one-line pass-through
+    // wrapper in the service put this one a hop away from that grep.
+    const project = await findProjectByIdAsSystem(
+      asSystem("rendering-detect"),
+      projectId,
+    );
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Sample representative URLs
@@ -400,6 +417,6 @@ export async function processRenderingDetection(job: {
       `[renderingDetect] Error processing project ${projectId}:`,
       error,
     );
-    throw error;
+    throw toJobError(error);
   }
 }

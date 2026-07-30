@@ -14,7 +14,21 @@ import type { SerpKeywordRow } from "#server/repositories/serp-keyword.repo";
 const DEFAULT_DEPTH = Number(process.env.DATAFORSEO_SERP_DEPTH) || 20;
 const BATCH_SIZE = 100;
 
-export type SerpEnqueueResult = { enqueued: number; skippedInFlight: number };
+export type SerpEnqueueResult = {
+  /** Units the provider accepted AND returned a task id for. */
+  enqueued: number;
+  /** Units skipped because an earlier task for them is still open. */
+  skippedInFlight: number;
+  /**
+   * The third outcome. DataForSEO can accept a batch and return no task id
+   * for an entry; such a unit was previously counted in `enqueued` and had
+   * its `lastEnqueuedAt` stamped, which is the cadence gate — so it was at
+   * once invisible to the reconcile sweep (no `serp_task_log` row to find)
+   * and ineligible for re-enqueue until its next window. The keyword stopped
+   * being measured while every counter still added up.
+   */
+  droppedNoTaskId: number;
+};
 
 /**
  * Dispatch DataForSEO standard tasks for the technical keyword units. Moved
@@ -29,7 +43,8 @@ export type SerpEnqueueResult = { enqueued: number; skippedInFlight: number };
 export async function enqueueSerpTasks(
   serpKeywordIds?: number[],
 ): Promise<SerpEnqueueResult> {
-  const explicitIds = Array.isArray(serpKeywordIds) && serpKeywordIds.length > 0;
+  const explicitIds =
+    Array.isArray(serpKeywordIds) && serpKeywordIds.length > 0;
 
   const allRows: SerpKeywordRow[] = explicitIds
     ? await serpKeywordRepo.findByIds(serpKeywordIds)
@@ -49,7 +64,8 @@ export async function enqueueSerpTasks(
         }),
       );
 
-  if (rows.length === 0) return { enqueued: 0, skippedInFlight: 0 };
+  if (rows.length === 0)
+    return { enqueued: 0, skippedInFlight: 0, droppedNoTaskId: 0 };
 
   // In-flight dedup: skip units that already have an open task (posted, not
   // yet retrieved, not abandoned). Without this a manual/first-measurement
@@ -65,7 +81,8 @@ export async function enqueueSerpTasks(
   const enqueueableRows = rows.filter((row) => !inFlightIds.has(row.id));
   const skippedInFlight = rows.length - enqueueableRows.length;
 
-  if (enqueueableRows.length === 0) return { enqueued: 0, skippedInFlight };
+  if (enqueueableRows.length === 0)
+    return { enqueued: 0, skippedInFlight, droppedNoTaskId: 0 };
 
   const runCuid = createId();
   const provider = new DataForSeoSerpProvider();
@@ -80,19 +97,25 @@ export async function enqueueSerpTasks(
   }));
 
   let enqueued = 0;
+  // Units the provider accepted but returned no task id for. They are neither
+  // enqueued nor skipped, and before this they were counted as enqueued and
+  // stamped as enqueued anyway — see the return value's doc comment.
+  const droppedIds: number[] = [];
+  const acceptedIds: number[] = [];
+
   for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
     const batch = inputs.slice(i, i + BATCH_SIZE);
     const results = await provider.enqueue(batch);
 
-    const logRows = batch
-      .map((input, index) => ({
-        serpKeywordId: Number(input.tag.split(":")[1]),
-        providerTaskId: results[index]?.providerTaskId ?? null,
-      }))
-      .filter(
-        (row): row is { serpKeywordId: number; providerTaskId: string } =>
-          row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
-      );
+    const outcomes = batch.map((input, index) => ({
+      serpKeywordId: Number(input.tag.split(":")[1]),
+      providerTaskId: results[index]?.providerTaskId ?? null,
+    }));
+
+    const logRows = outcomes.filter(
+      (row): row is { serpKeywordId: number; providerTaskId: string } =>
+        row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
+    );
     if (logRows.length > 0) {
       // A retried BullMQ job could re-enqueue the same provider task; the
       // unique index on provider_task_id would otherwise throw and abort
@@ -100,13 +123,35 @@ export async function enqueueSerpTasks(
       await serpTaskLogRepo.insertLogRowsIgnoringDuplicates(logRows);
     }
 
-    enqueued += batch.length;
+    for (const outcome of outcomes) {
+      if (
+        outcome.providerTaskId !== null &&
+        Number.isFinite(outcome.serpKeywordId)
+      ) {
+        acceptedIds.push(outcome.serpKeywordId);
+      } else if (Number.isFinite(outcome.serpKeywordId)) {
+        droppedIds.push(outcome.serpKeywordId);
+      }
+    }
+
+    enqueued += logRows.length;
   }
 
-  await serpKeywordRepo.updateLastEnqueuedAtByIds(
-    enqueueableRows.map((r) => r.id),
-    new Date(),
-  );
+  if (droppedIds.length > 0) {
+    console.warn(
+      `[serpEnqueue] ${droppedIds.length} unit(s) got no provider task id and were left un-stamped for re-enqueue: ${droppedIds.join(", ")}`,
+    );
+  }
 
-  return { enqueued, skippedInFlight };
+  // Stamp only the units that actually reached the provider. Stamping the
+  // dropped ones — which is what `enqueueableRows` did — is what made this
+  // silent: `lastEnqueuedAt` is the cadence gate, so a unit with no task id
+  // was both invisible to reconcile (no serp_task_log row to find) and
+  // ineligible for re-enqueue until its next window. The keyword simply
+  // stopped being measured, and every counter still added up.
+  if (acceptedIds.length > 0) {
+    await serpKeywordRepo.updateLastEnqueuedAtByIds(acceptedIds, new Date());
+  }
+
+  return { enqueued, skippedInFlight, droppedNoTaskId: droppedIds.length };
 }

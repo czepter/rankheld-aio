@@ -325,7 +325,7 @@ export default {
         device: "Device",
         active: "Active",
         lastMeasured: "Last measured",
-        costToDate: "Cost to date",
+        costRecent: "Cost (90d)",
         trackedBy: "Projects",
       },
       pause: "Pause",

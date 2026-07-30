@@ -37,9 +37,9 @@ import {
  *    status_message, cost, data, result }] }`).
  *
  * 2. "ioredis" — module-wide shared mock (`redisMocks`), identical
- *    rationale to the gsc characterization tests: `#server/utils/events`
+ *    rationale to the gsc characterization tests: `#server/services/events/project-events`
  *    (publishProjectEvent, real, not mocked) and
- *    `#server/utils/worker-task-audit` (recordWorkerTaskEvent, real, not
+ *    `#server/services/observability/worker-task-audit` (recordWorkerTaskEvent, real, not
  *    mocked) each construct their own `new Redis()` at module load; both
  *    resolve to this same mock object.
  *
@@ -56,7 +56,7 @@ import {
  *    called with, not on any persisted content.
  *
  * `#server/utils/serp-import.ts` (importSerpResult/importVolumeResult)
- * and `#server/utils/worker-task-audit.ts` (recordWorkerTaskEvent) are
+ * and `#server/services/observability/worker-task-audit.ts` (recordWorkerTaskEvent) are
  * deliberately NOT mocked — same rationale as the gsc suite: this is what
  * lets the test assert on rows actually read back from the database
  * (serp_rankings, keyword_search_volume, serp_task_log, sync_events,
@@ -90,7 +90,8 @@ vi.mock("ioredis", () => ({
 }));
 
 vi.mock("../../lib/serp/dataforseo", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../lib/serp/dataforseo")>();
+  const actual =
+    await importOriginal<typeof import("../../lib/serp/dataforseo")>();
   return {
     ...actual,
     DataForSeoSerpProvider: vi.fn().mockImplementation(() => providerMocks),
@@ -157,7 +158,12 @@ function volumePayload(opts: {
         result:
           opts.statusCode !== undefined && opts.statusCode !== 20000
             ? undefined
-            : [{ keyword: opts.keyword ?? "seo tool", search_volume: opts.searchVolume ?? 100 }],
+            : [
+                {
+                  keyword: opts.keyword ?? "seo tool",
+                  search_volume: opts.searchVolume ?? 100,
+                },
+              ],
       },
     ],
   };
@@ -180,8 +186,14 @@ describeIntegration("processSerpReconcile", () => {
     providerMocks.fetchVolumeTaskResult.mockReset();
     storageSetItemMock.mockClear();
 
-    const user = await makeUser({ id: testUserId, email: "serp-reconcile@example.com" });
-    const project = await makeProject({ userId: user.id, cuid: "test-serp-reconcile-project" });
+    const user = await makeUser({
+      id: testUserId,
+      email: "serp-reconcile@example.com",
+    });
+    const project = await makeProject({
+      userId: user.id,
+      cuid: "test-serp-reconcile-project",
+    });
     projectId = project.id;
   });
 
@@ -194,7 +206,10 @@ describeIntegration("processSerpReconcile", () => {
   });
 
   it("sweep 1a: imports every ready SERP task — writes serp_rankings, stamps last_measured_at, marks the matching serp_task_log row retrieved, fans out sync_events + Redis publish per tracking project, and records a worker_task_events success row", async () => {
-    const unit = await makeSerpKeyword({ keyword: "seo tool", normalizedKeyword: "seo tool" });
+    const unit = await makeSerpKeyword({
+      keyword: "seo tool",
+      normalizedKeyword: "seo tool",
+    });
     await makeTrackedKeyword({
       projectId,
       serpKeywordId: unit.id,
@@ -210,14 +225,27 @@ describeIntegration("processSerpReconcile", () => {
       { id: "task-ready-1", tag: `run-a:${unit.id}` },
     ]);
     providerMocks.fetchSerpTaskResult.mockResolvedValueOnce(
-      serpPayload({ id: "task-ready-1", tag: `run-a:${unit.id}`, datetime: "2026-07-14 09:00:00 +00:00" }),
+      serpPayload({
+        id: "task-ready-1",
+        tag: `run-a:${unit.id}`,
+        datetime: "2026-07-14 09:00:00 +00:00",
+      }),
     );
 
     const result = await processSerpReconcile({ data: {} });
 
-    expect(result).toEqual({ tasksReadySerp: 1, tasksReadyVolume: 0, staleDirect: 0, abandoned: 0, failures: 0 });
+    expect(result).toEqual({
+      tasksReadySerp: 1,
+      tasksReadyVolume: 0,
+      staleDirect: 0,
+      abandoned: 0,
+      failures: 0,
+    });
 
-    const rankings = await db.select().from(serpRankings).where(eq(serpRankings.serpKeywordId, unit.id));
+    const rankings = await db
+      .select()
+      .from(serpRankings)
+      .where(eq(serpRankings.serpKeywordId, unit.id));
     expect(rankings).toEqual([
       expect.objectContaining({
         date: "2026-07-14", // taken from the payload's `datetime`, not the import day
@@ -230,11 +258,19 @@ describeIntegration("processSerpReconcile", () => {
       expect.any(String),
     );
 
-    const logRows = await db.select().from(serpTaskLog).where(eq(serpTaskLog.serpKeywordId, unit.id));
+    const logRows = await db
+      .select()
+      .from(serpTaskLog)
+      .where(eq(serpTaskLog.serpKeywordId, unit.id));
     expect(logRows[0]!.retrievedAt).not.toBeNull();
 
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
-    const completeEvent = events.find((e) => e.type === "serp-measurement-complete");
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
+    const completeEvent = events.find(
+      (e) => e.type === "serp-measurement-complete",
+    );
     expect(completeEvent).toBeDefined();
     expect(completeEvent!.metadata).toEqual(
       expect.objectContaining({ serp_keyword_id: unit.id, date: "2026-07-14" }),
@@ -254,24 +290,37 @@ describeIntegration("processSerpReconcile", () => {
   });
 
   it("(pinned as-is) sweep 1a: a NOT-READY status_code from tasks_ready is silently dropped — not counted as success AND not counted as a failure", async () => {
-    const unit = await makeSerpKeyword({ keyword: "not ready kw", normalizedKeyword: "not ready kw" });
+    const unit = await makeSerpKeyword({
+      keyword: "not ready kw",
+      normalizedKeyword: "not ready kw",
+    });
     providerMocks.fetchReadySerpTasks.mockResolvedValueOnce([
       { id: "task-not-ready", tag: `run-a:${unit.id}` },
     ]);
     providerMocks.fetchSerpTaskResult.mockResolvedValueOnce(
-      serpPayload({ id: "task-not-ready", tag: `run-a:${unit.id}`, statusCode: 40602, statusMessage: "Task In Queue." }),
+      serpPayload({
+        id: "task-not-ready",
+        tag: `run-a:${unit.id}`,
+        statusCode: 40602,
+        statusMessage: "Task In Queue.",
+      }),
     );
 
     const result = await processSerpReconcile({ data: {} });
 
     expect(result.tasksReadySerp).toBe(0);
     expect(result.failures).toBe(0); // the status guard returns ok:false without throwing
-    const rankings = await db.select().from(serpRankings).where(eq(serpRankings.serpKeywordId, unit.id));
+    const rankings = await db
+      .select()
+      .from(serpRankings)
+      .where(eq(serpRankings.serpKeywordId, unit.id));
     expect(rankings).toHaveLength(0);
   });
 
   it("(pinned as-is) sweep 1b: volume tasks_ready is counted unconditionally — importVolumeResult has NO status_code guard, unlike importSerpResult", async () => {
-    providerMocks.fetchReadyVolumeTasks.mockResolvedValueOnce([{ id: "vol-not-ready", tag: "" }]);
+    providerMocks.fetchReadyVolumeTasks.mockResolvedValueOnce([
+      { id: "vol-not-ready", tag: "" },
+    ]);
     providerMocks.fetchVolumeTaskResult.mockResolvedValueOnce(
       volumePayload({ id: "vol-not-ready", statusCode: 40602 }),
     );
@@ -288,9 +337,15 @@ describeIntegration("processSerpReconcile", () => {
   });
 
   it("sweep 1b: a genuinely ready volume task upserts keyword_search_volume and is counted", async () => {
-    providerMocks.fetchReadyVolumeTasks.mockResolvedValueOnce([{ id: "vol-ready", tag: "" }]);
+    providerMocks.fetchReadyVolumeTasks.mockResolvedValueOnce([
+      { id: "vol-ready", tag: "" },
+    ]);
     providerMocks.fetchVolumeTaskResult.mockResolvedValueOnce(
-      volumePayload({ id: "vol-ready", keyword: "seo tool", searchVolume: 250 }),
+      volumePayload({
+        id: "vol-ready",
+        keyword: "seo tool",
+        searchVolume: 250,
+      }),
     );
 
     const result = await processSerpReconcile({ data: {} });
@@ -308,7 +363,10 @@ describeIntegration("processSerpReconcile", () => {
   });
 
   it("per-task try/catch: a fetchSerpTaskResult failure on one ready SERP task does not stop the sweep, and is logged to worker_task_events + counted in `failures`", async () => {
-    const unit = await makeSerpKeyword({ keyword: "good kw", normalizedKeyword: "good kw" });
+    const unit = await makeSerpKeyword({
+      keyword: "good kw",
+      normalizedKeyword: "good kw",
+    });
     providerMocks.fetchReadySerpTasks.mockResolvedValueOnce([
       { id: "bad", tag: "run:1" },
       { id: "good", tag: `run:${unit.id}` },
@@ -329,22 +387,35 @@ describeIntegration("processSerpReconcile", () => {
       .from(workerTaskEvents)
       .where(eq(workerTaskEvents.taskName, "serp-reconcile-tasks-ready"));
     expect(auditRows).toEqual([
-      expect.objectContaining({ status: "failure", errorMessage: "DataForSEO 500" }),
+      expect.objectContaining({
+        status: "failure",
+        errorMessage: "DataForSEO 500",
+      }),
     ]);
   });
 
   it("(NOT caught) fetchReadySerpTasks() itself throwing aborts the WHOLE job unhandled — unlike a per-task fetchSerpTaskResult failure, there is no try/catch around this call", async () => {
-    providerMocks.fetchReadySerpTasks.mockRejectedValueOnce(new Error("tasks_ready endpoint down"));
+    providerMocks.fetchReadySerpTasks.mockRejectedValueOnce(
+      new Error("tasks_ready endpoint down"),
+    );
 
-    await expect(processSerpReconcile({ data: {} })).rejects.toThrow("tasks_ready endpoint down");
+    await expect(processSerpReconcile({ data: {} })).rejects.toThrow(
+      "tasks_ready endpoint down",
+    );
     // Nothing from later sweeps ran — no worker_task_events row at all.
     const auditRows = await db.select().from(workerTaskEvents);
     expect(auditRows).toHaveLength(0);
   });
 
   it("sweep 2 stale-window boundary: a row 31 minutes old is swept directly; a row exactly 30 minutes old is NOT (strict <)", async () => {
-    const staleUnit = await makeSerpKeyword({ keyword: "stale kw", normalizedKeyword: "stale kw" });
-    const freshUnit = await makeSerpKeyword({ keyword: "fresh kw", normalizedKeyword: "fresh kw" });
+    const staleUnit = await makeSerpKeyword({
+      keyword: "stale kw",
+      normalizedKeyword: "stale kw",
+    });
+    const freshUnit = await makeSerpKeyword({
+      keyword: "fresh kw",
+      normalizedKeyword: "fresh kw",
+    });
     await db.insert(serpTaskLog).values([
       {
         serpKeywordId: staleUnit.id,
@@ -367,8 +438,12 @@ describeIntegration("processSerpReconcile", () => {
     const result = await processSerpReconcile({ data: {} });
 
     expect(result.staleDirect).toBe(1);
-    expect(providerMocks.fetchSerpTaskResult).toHaveBeenCalledWith("stale-31min");
-    expect(providerMocks.fetchSerpTaskResult).not.toHaveBeenCalledWith("fresh-30min");
+    expect(providerMocks.fetchSerpTaskResult).toHaveBeenCalledWith(
+      "stale-31min",
+    );
+    expect(providerMocks.fetchSerpTaskResult).not.toHaveBeenCalledWith(
+      "fresh-30min",
+    );
     // Neither row is abandoned — both are well inside the 3-day give-up window.
     const rows = await db
       .select()
@@ -379,9 +454,18 @@ describeIntegration("processSerpReconcile", () => {
 
   it("give-up boundary: a row exactly 3 days old is abandoned by sweep 3 (NOT swept directly by sweep 2 — the sweep-2 lower bound is strict >); a row 3 days minus 1 minute old is swept directly and left open", async () => {
     const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-    const exactlyGiveUp = await makeSerpKeyword({ keyword: "exactly 3d", normalizedKeyword: "exactly 3d" });
-    const justInside = await makeSerpKeyword({ keyword: "just inside 3d", normalizedKeyword: "just inside 3d" });
-    const justOutside = await makeSerpKeyword({ keyword: "just outside 3d", normalizedKeyword: "just outside 3d" });
+    const exactlyGiveUp = await makeSerpKeyword({
+      keyword: "exactly 3d",
+      normalizedKeyword: "exactly 3d",
+    });
+    const justInside = await makeSerpKeyword({
+      keyword: "just inside 3d",
+      normalizedKeyword: "just inside 3d",
+    });
+    const justOutside = await makeSerpKeyword({
+      keyword: "just outside 3d",
+      normalizedKeyword: "just outside 3d",
+    });
     await db.insert(serpTaskLog).values([
       {
         serpKeywordId: exactlyGiveUp.id,
@@ -400,7 +484,8 @@ describeIntegration("processSerpReconcile", () => {
       },
     ]);
     providerMocks.fetchSerpTaskResult.mockImplementation(async (id: string) => {
-      if (id === "3d-minus-1min") return serpPayload({ id, tag: `run:${justInside.id}` });
+      if (id === "3d-minus-1min")
+        return serpPayload({ id, tag: `run:${justInside.id}` });
       throw new Error(`unexpected fetch for ${id}`);
     });
 
@@ -408,11 +493,17 @@ describeIntegration("processSerpReconcile", () => {
 
     expect(result.staleDirect).toBe(1); // only "3d-minus-1min"
     expect(result.abandoned).toBe(2); // "exactly-3d" AND "3d-plus-1min"
-    expect(providerMocks.fetchSerpTaskResult).not.toHaveBeenCalledWith("exactly-3d");
-    expect(providerMocks.fetchSerpTaskResult).not.toHaveBeenCalledWith("3d-plus-1min");
+    expect(providerMocks.fetchSerpTaskResult).not.toHaveBeenCalledWith(
+      "exactly-3d",
+    );
+    expect(providerMocks.fetchSerpTaskResult).not.toHaveBeenCalledWith(
+      "3d-plus-1min",
+    );
 
     const allRows = await db.select().from(serpTaskLog);
-    const byTaskId = Object.fromEntries(allRows.map((r) => [r.providerTaskId, r]));
+    const byTaskId = Object.fromEntries(
+      allRows.map((r) => [r.providerTaskId, r]),
+    );
     expect(byTaskId["exactly-3d"]!.abandonedAt).not.toBeNull();
     expect(byTaskId["3d-plus-1min"]!.abandonedAt).not.toBeNull();
     expect(byTaskId["3d-minus-1min"]!.abandonedAt).toBeNull();
@@ -424,7 +515,9 @@ describeIntegration("processSerpReconcile", () => {
     expect(auditRows).toEqual([
       expect.objectContaining({
         status: "failure",
-        errorMessage: expect.stringContaining("2 SERP task(s) abandoned after 3d"),
+        errorMessage: expect.stringContaining(
+          "2 SERP task(s) abandoned after 3d",
+        ),
         summary: expect.objectContaining({
           abandonedCount: 2,
           sampleTaskIds: expect.arrayContaining(["exactly-3d", "3d-plus-1min"]),
@@ -434,8 +527,14 @@ describeIntegration("processSerpReconcile", () => {
   });
 
   it("give-up sweep excludes rows already retrieved or already abandoned (isNull guards), and emits no alert when nothing crosses the window", async () => {
-    const alreadyRetrieved = await makeSerpKeyword({ keyword: "already retrieved", normalizedKeyword: "already retrieved" });
-    const alreadyAbandoned = await makeSerpKeyword({ keyword: "already abandoned", normalizedKeyword: "already abandoned" });
+    const alreadyRetrieved = await makeSerpKeyword({
+      keyword: "already retrieved",
+      normalizedKeyword: "already retrieved",
+    });
+    const alreadyAbandoned = await makeSerpKeyword({
+      keyword: "already abandoned",
+      normalizedKeyword: "already abandoned",
+    });
     const oldEnough = new Date(FIXED_NOW.getTime() - 4 * 24 * 60 * 60 * 1000);
     await db.insert(serpTaskLog).values([
       {
@@ -465,7 +564,10 @@ describeIntegration("processSerpReconcile", () => {
   it("sweep 3 caps the alert's sample task ids at 20 even when more are abandoned", async () => {
     const units = await Promise.all(
       Array.from({ length: 25 }, (_, i) =>
-        makeSerpKeyword({ keyword: `many ${i}`, normalizedKeyword: `many ${i}` }),
+        makeSerpKeyword({
+          keyword: `many ${i}`,
+          normalizedKeyword: `many ${i}`,
+        }),
       ),
     );
     await db.insert(serpTaskLog).values(
@@ -483,7 +585,10 @@ describeIntegration("processSerpReconcile", () => {
       .select()
       .from(workerTaskEvents)
       .where(eq(workerTaskEvents.taskName, "serp-reconcile-give-up"));
-    const summary = auditRows[0]!.summary as { abandonedCount: number; sampleTaskIds: string[] };
+    const summary = auditRows[0]!.summary as {
+      abandonedCount: number;
+      sampleTaskIds: string[];
+    };
     expect(summary.abandonedCount).toBe(25);
     expect(summary.sampleTaskIds).toHaveLength(20);
   });

@@ -4,12 +4,13 @@ import {
   resolveRenderingModeForPage,
   updatePageAfterStatusCheck,
 } from "#server/services/pages/status-check";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   publishProjectEvent,
   createPageStatusCheckProgressEvent,
   createPageStatusCheckCompleteEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import {
   createBrowserlessContentPayload,
   createBrowserlessPerformancePayload,
@@ -619,7 +620,9 @@ export async function processPageStatusCheck(job: {
     const page = await loadPageForStatusCheck(pageId);
 
     if (!page) {
-      throw new Error(`Page ${pageId} not found`);
+      // Dead-letter: a deleted page never comes back, so the three retries
+      // this job used to burn were guaranteed to fail identically.
+      throw missingRow(`Page ${pageId} not found`);
     }
 
     effectiveProjectId = projectId ?? page.projectId;
@@ -726,6 +729,13 @@ export async function processPageStatusCheck(job: {
     );
 
     // Append page_state_events entry with event_type='status_changed'
+    //
+    // `errorMessage` is persisted whether or not a status code came back.
+    // It used to be `statusCode === null ? errorMessage : null`, which threw
+    // away every message produced by a run that still had a status code —
+    // "Too many redirects" above all, since that path deliberately returns
+    // the FIRST hop's code alongside the message. A page stuck in a redirect
+    // loop therefore recorded a clean 301 and no reason, and looked healthy.
     await recordPageStatusEvent({
       pageId,
       projectId: effectiveProjectId,
@@ -735,7 +745,7 @@ export async function processPageStatusCheck(job: {
       canonicalUrl,
       metaRobots,
       robotsBlocked,
-      errorMessage: statusCode === null ? errorMessage : null,
+      errorMessage,
     });
 
     console.log(
@@ -775,7 +785,9 @@ export async function processPageStatusCheck(job: {
       );
     }
 
-    // Re-throw for retry logic
-    throw error;
+    // Rethrow, but let `toJobError` decide whether BullMQ should retry: a
+    // missing page or a permanently invalid URL can never succeed on a
+    // second attempt.
+    throw toJobError(error);
   }
 }

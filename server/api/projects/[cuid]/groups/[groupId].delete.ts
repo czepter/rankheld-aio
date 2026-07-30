@@ -1,5 +1,5 @@
 import { deleteKeywordGroup } from "#server/services/groups/keyword-group-writes";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -15,13 +15,6 @@ export default defineEventHandler(async (event) => {
     await deleteKeywordGroup(session.user.id, projectCuid, groupId);
     return { ok: true };
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

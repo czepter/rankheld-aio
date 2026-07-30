@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { updateProjectAnnotation } from "#server/services/annotations/writes";
-import { ServiceError } from "#server/services/errors";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 const bodySchema = z
@@ -47,13 +47,6 @@ export default defineEventHandler(async (event) => {
 
     return { annotation };
   } catch (error) {
-    if (error instanceof ServiceError) {
-      throw createError(
-        error.statusCode < 500
-          ? { statusCode: error.statusCode, statusMessage: error.message }
-          : { statusCode: error.statusCode },
-      );
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

@@ -147,5 +147,6 @@ exports[`GET /api/projects/:cuid/overview characterization > matches the committ
       "position": 6,
     },
   ],
+  "unattributedPageClicks": 0,
 }
 `;

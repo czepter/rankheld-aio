@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect } from "vitest";
 import {
   recordWorkerStart,
   recordWorkerComplete,
@@ -8,6 +8,7 @@ import {
   recordCacheHit,
   recordCacheMiss,
   getMetricsSnapshot,
+  resetMetricCounters,
   structuredLog,
   logWorkerEvent,
   logSseEvent,
@@ -15,6 +16,15 @@ import {
 } from "../metrics";
 
 describe("Metrics System", () => {
+  // These counters live in Redis, so truncateAll() never cleared them and
+  // whatever an earlier integration file recorded was still here. That is
+  // real cross-file shared state; it just never went red, because the ratio
+  // assertion below used to guard itself with `if (total > 0)` and so
+  // stopped asserting precisely when the state was dirty.
+  beforeEach(async () => {
+    await resetMetricCounters();
+  });
+
   describe("Worker metrics", () => {
     it("should record worker start", async () => {
       await recordWorkerStart("test-queue");
@@ -71,16 +81,27 @@ describe("Metrics System", () => {
     });
 
     it("should have correct cache hit ratio calculation", async () => {
+      // With the counters reset, this suite owns them, so the ratio can be
+      // asserted outright against known inputs instead of the old
+      // `if (total > 0)` branch that made the test optional.
+      await recordCacheHit("ratio-key-a");
+      await recordCacheHit("ratio-key-b");
+      await recordCacheHit("ratio-key-c");
+      await recordCacheMiss("ratio-key-d");
+
       const metrics = await getMetricsSnapshot();
 
-      const total =
-        metrics.cacheMetrics.hitCount + metrics.cacheMetrics.missCount;
-      if (total > 0) {
-        const expectedRatio = metrics.cacheMetrics.hitCount / total;
-        expect(metrics.cacheMetrics.hitRatio).toBe(expectedRatio);
-      } else {
-        expect(metrics.cacheMetrics.hitRatio).toBe(0);
-      }
+      expect(metrics.cacheMetrics.hitCount).toBe(3);
+      expect(metrics.cacheMetrics.missCount).toBe(1);
+      expect(metrics.cacheMetrics.hitRatio).toBe(0.75);
+    });
+
+    it("reports a zero ratio, not NaN, when nothing has been recorded", async () => {
+      const metrics = await getMetricsSnapshot();
+
+      expect(metrics.cacheMetrics.hitCount).toBe(0);
+      expect(metrics.cacheMetrics.missCount).toBe(0);
+      expect(metrics.cacheMetrics.hitRatio).toBe(0);
     });
   });
 

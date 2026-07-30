@@ -435,12 +435,16 @@ describeIntegration("gsc-daily-query.repo", () => {
         const pageA = await makePage({ projectId: project.id, url: "https://example.com/a" });
         const pageB = await makePage({ projectId: project.id, url: "https://example.com/b" });
 
+        // Takes an explicit date window now (see LinkWindow in
+        // gsc-daily-page.repo): the backfill walks history in windows instead
+        // of one unbounded scan. This one covers the 2026-07-10 fixture rows.
         await repo.linkPageIdBatch(
           property.id,
           new Map([
             ["https://example.com/a", pageA.id],
             ["https://example.com/b", pageB.id],
           ]),
+          { startDate: "2026-07-01", endDate: "2026-07-31" },
         );
 
         const rows = await repo.aggregatedQueryPagesByQueries(

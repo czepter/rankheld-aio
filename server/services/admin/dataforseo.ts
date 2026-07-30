@@ -1,7 +1,13 @@
-import { and, count, desc, eq, gte } from "drizzle-orm";
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
 
-import { db, schema } from "~~/server/db";
-import { serpKeywords, trackedKeywords } from "~~/server/db/schema.postgres";
+/**
+ * Split out of server/utils/dataforseo-admin.ts (spec 5.1). The three queries
+ * moved to the repositories; the pure aggregation helpers below
+ * (`summarizeDataForSeoSpend`, `sumCostBySerpKeywordId`) are unchanged and
+ * keep their own unit tests.
+ */
 
 export type SpendRow = { date: string; cost: number };
 
@@ -10,6 +16,24 @@ export type DataForSeoSpendSummary = {
   month: number;
   trend: SpendRow[];
 };
+
+/**
+ * How far back both cost views read.
+ *
+ * `getDataForSeoSpendSummary` already used 90 days. `listDataForSeoKeywords`
+ * used no bound at all — a full scan of `worker_task_events`, a table that
+ * grows with every job the worker layer runs, on a page an admin can refresh
+ * at will. The two now share this window, which is also what makes the
+ * per-keyword figure mean something a reader can check against the trend
+ * chart next to it.
+ */
+const COST_LOOKBACK_DAYS = 90;
+
+function costLookbackStart(): Date {
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - COST_LOOKBACK_DAYS);
+  return since;
+}
 
 /** Pure: groups/sums already-fetched cost rows by day. `nowDate` = "YYYY-MM-DD". */
 export function summarizeDataForSeoSpend(
@@ -37,25 +61,11 @@ export function summarizeDataForSeoSpend(
 /**
  * Reads the last 90 days of serp-fetch cost events and aggregates them.
  * `worker_task_events.createdAt` is the fetch timestamp; `summary.cost` is the
- * per-task USD charge (Task 1/2). Rows without a numeric cost are skipped.
+ * per-task USD charge. Rows without a numeric cost are skipped.
  */
 export async function getDataForSeoSpendSummary(): Promise<DataForSeoSpendSummary> {
-  const since = new Date();
-  since.setUTCDate(since.getUTCDate() - 90);
-
-  const rows = await db
-    .select({
-      createdAt: schema.workerTaskEvents.createdAt,
-      summary: schema.workerTaskEvents.summary,
-    })
-    .from(schema.workerTaskEvents)
-    .where(
-      and(
-        eq(schema.workerTaskEvents.taskName, "serp-fetch"),
-        gte(schema.workerTaskEvents.createdAt, since),
-      ),
-    )
-    .orderBy(desc(schema.workerTaskEvents.createdAt));
+  const rows =
+    await workerTaskEventRepo.listSerpFetchSummariesSince(costLookbackStart());
 
   const costRows: { date: string; cost: number }[] = [];
   for (const row of rows) {
@@ -68,7 +78,10 @@ export async function getDataForSeoSpendSummary(): Promise<DataForSeoSpendSummar
     });
   }
 
-  return summarizeDataForSeoSpend(costRows, new Date().toISOString().slice(0, 10));
+  return summarizeDataForSeoSpend(
+    costRows,
+    new Date().toISOString().slice(0, 10),
+  );
 }
 
 /** Pure: sums per-task cost from raw event summaries, keyed by serp_keyword_id. */
@@ -77,9 +90,10 @@ export function sumCostBySerpKeywordId(
 ): Map<number, number> {
   const totals = new Map<number, number>();
   for (const row of rows) {
-    const summary = row.summary as
-      | { serpKeywordId?: unknown; cost?: unknown }
-      | null;
+    const summary = row.summary as {
+      serpKeywordId?: unknown;
+      cost?: unknown;
+    } | null;
     const id =
       typeof summary?.serpKeywordId === "number" ? summary.serpKeywordId : null;
     const cost = typeof summary?.cost === "number" ? summary.cost : null;
@@ -97,37 +111,35 @@ export type DataForSeoKeywordRow = {
   device: string;
   active: boolean;
   lastMeasuredAt: string | null;
-  costToDate: number;
+  /**
+   * Spend attributed to this unit over the last `COST_LOOKBACK_DAYS`, NOT
+   * over all time. Renamed from `costToDate` so the field cannot be read as
+   * a lifetime total, because it never can be again — see
+   * `COST_LOOKBACK_DAYS`.
+   */
+  costRecent: number;
   trackedByCount: number;
 };
 
+export const DATAFORSEO_COST_LOOKBACK_DAYS = COST_LOOKBACK_DAYS;
+
 /**
  * Lists every technical unit (serp_keywords row) with its pause/resume state,
- * tracker count (0 if untracked by any project), and cumulative DataForSEO
- * spend attributed to it.
+ * tracker count (0 if untracked by any project), and recent DataForSEO spend.
  */
-export async function listDataForSeoKeywords(): Promise<DataForSeoKeywordRow[]> {
-  const units = await db
-    .select()
-    .from(serpKeywords)
-    .orderBy(desc(serpKeywords.lastMeasuredAt));
+export async function listDataForSeoKeywords(): Promise<
+  DataForSeoKeywordRow[]
+> {
+  const units = await serpKeywordRepo.listAllOrderedByLastMeasured();
   if (units.length === 0) return [];
 
-  const trackedCounts = await db
-    .select({
-      serpKeywordId: trackedKeywords.serpKeywordId,
-      trackedByCount: count(trackedKeywords.id),
-    })
-    .from(trackedKeywords)
-    .groupBy(trackedKeywords.serpKeywordId);
+  const trackedCounts = await trackedKeywordRepo.countBySerpKeywordId();
   const trackedCountById = new Map(
     trackedCounts.map((r) => [r.serpKeywordId, r.trackedByCount]),
   );
 
-  const costRows = await db
-    .select({ summary: schema.workerTaskEvents.summary })
-    .from(schema.workerTaskEvents)
-    .where(eq(schema.workerTaskEvents.taskName, "serp-fetch"));
+  const costRows =
+    await workerTaskEventRepo.listSerpFetchSummariesSince(costLookbackStart());
   const costById = sumCostBySerpKeywordId(costRows);
 
   return units.map((unit) => ({
@@ -137,8 +149,10 @@ export async function listDataForSeoKeywords(): Promise<DataForSeoKeywordRow[]> 
     languageCode: unit.languageCode,
     device: unit.device,
     active: unit.active,
-    lastMeasuredAt: unit.lastMeasuredAt ? unit.lastMeasuredAt.toISOString() : null,
-    costToDate: costById.get(unit.id) ?? 0,
+    lastMeasuredAt: unit.lastMeasuredAt
+      ? unit.lastMeasuredAt.toISOString()
+      : null,
+    costRecent: costById.get(unit.id) ?? 0,
     trackedByCount: trackedCountById.get(unit.id) ?? 0,
   }));
 }
@@ -148,10 +162,5 @@ export async function setSerpKeywordActive(
   id: number,
   active: boolean,
 ): Promise<boolean> {
-  const rows = await db
-    .update(serpKeywords)
-    .set({ active })
-    .where(eq(serpKeywords.id, id))
-    .returning({ id: serpKeywords.id });
-  return rows.length > 0;
+  return serpKeywordRepo.setActive(id, active);
 }

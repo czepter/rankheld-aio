@@ -21,7 +21,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { callEndpoint, installNitroGlobals } from "#server/test/endpoint";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
-import { createProgressEvent } from "#server/utils/events";
+import { createProgressEvent } from "#server/services/events/project-events";
 
 installNitroGlobals();
 
@@ -95,116 +95,131 @@ async function mockSession(userId: string | null) {
   ).mockResolvedValue(userId ? { user: { id: userId } } : null);
 }
 
-describeIntegration(
-  "GET /api/projects/:cuid/events characterization",
-  () => {
-    let handler: typeof import("#server/api/projects/[cuid]/events.get").default;
+describeIntegration("GET /api/projects/:cuid/events characterization", () => {
+  let handler: typeof import("#server/api/projects/[cuid]/events.get").default;
 
-    beforeAll(async () => {
-      handler = (await import("#server/api/projects/[cuid]/events.get")).default;
-    });
+  beforeAll(async () => {
+    handler = (await import("#server/api/projects/[cuid]/events.get")).default;
+  });
 
-    beforeEach(() => {
-      fakeEventStream.pushed = [];
-      fakeEventStream.closedHandlers = [];
-      fakePubsub.messageHandler = undefined;
-      vi.clearAllMocks();
-    });
+  beforeEach(() => {
+    fakeEventStream.pushed = [];
+    fakeEventStream.closedHandlers = [];
+    fakePubsub.messageHandler = undefined;
+    vi.clearAllMocks();
+  });
 
-    it("subscribes to the project's own channel and forwards a published event", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "sse-owner" });
-        const project = await makeProject({ userId: owner.id, cuid: "sse-project" });
+  it("subscribes to the project's own channel and forwards a published event", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "sse-owner" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "sse-project",
+      });
 
-        await mockSession(owner.id);
-        await callEndpoint(handler, { params: { cuid: project.cuid } });
+      await mockSession(owner.id);
+      await callEndpoint(handler, { params: { cuid: project.cuid } });
 
-        expect(fakePubsub.subscribe).toHaveBeenCalledWith(
-          `projects:${project.id}:events`,
-          expect.any(Function),
-        );
+      expect(fakePubsub.subscribe).toHaveBeenCalledWith(
+        `projects:${project.id}:events`,
+        expect.any(Function),
+      );
 
-        // The "connected" frame is pushed unconditionally on setup.
-        await new Promise((resolve) => setImmediate(resolve));
-        expect(fakeEventStream.pushed).toContainEqual({
-          event: "connected",
-          data: "{}",
-        });
+      // The "connected" frame is pushed unconditionally on setup.
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(fakeEventStream.pushed).toContainEqual({
+        event: "connected",
+        data: "{}",
+      });
 
-        // Simulate a seeded change publishing an event on this project's
-        // channel — the endpoint's own "message" listener, not a direct
-        // call into the stream.
-        const seeded = createProgressEvent("gsc-backfill daily", 25, 90, "daily");
-        fakePubsub.messageHandler?.(
-          `projects:${project.id}:events`,
-          JSON.stringify(seeded),
-        );
+      // Simulate a seeded change publishing an event on this project's
+      // channel — the endpoint's own "message" listener, not a direct
+      // call into the stream.
+      const seeded = createProgressEvent("gsc-backfill daily", 25, 90, "daily");
+      fakePubsub.messageHandler?.(
+        `projects:${project.id}:events`,
+        JSON.stringify(seeded),
+      );
 
-        expect(fakeEventStream.pushed).toContainEqual({
-          data: JSON.stringify(seeded),
-        });
+      expect(fakeEventStream.pushed).toContainEqual({
+        data: JSON.stringify(seeded),
       });
     });
+  });
 
-    it("ignores a message published on a different project's channel", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "sse-owner-2" });
-        const project = await makeProject({ userId: owner.id, cuid: "sse-project-2" });
-
-        await mockSession(owner.id);
-        await callEndpoint(handler, { params: { cuid: project.cuid } });
-        await new Promise((resolve) => setImmediate(resolve));
-        const pushedBeforeStray = fakeEventStream.pushed.length;
-
-        const stray = createProgressEvent("unrelated", 1, 1);
-        fakePubsub.messageHandler?.("projects:999999:events", JSON.stringify(stray));
-
-        expect(fakeEventStream.pushed).toHaveLength(pushedBeforeStray);
+  it("ignores a message published on a different project's channel", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "sse-owner-2" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "sse-project-2",
       });
+
+      await mockSession(owner.id);
+      await callEndpoint(handler, { params: { cuid: project.cuid } });
+      await new Promise((resolve) => setImmediate(resolve));
+      const pushedBeforeStray = fakeEventStream.pushed.length;
+
+      const stray = createProgressEvent("unrelated", 1, 1);
+      fakePubsub.messageHandler?.(
+        "projects:999999:events",
+        JSON.stringify(stray),
+      );
+
+      expect(fakeEventStream.pushed).toHaveLength(pushedBeforeStray);
     });
+  });
 
-    it("disconnects the pubsub duplicate on stream close", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "sse-owner-3" });
-        const project = await makeProject({ userId: owner.id, cuid: "sse-project-3" });
-
-        await mockSession(owner.id);
-        await callEndpoint(handler, { params: { cuid: project.cuid } });
-
-        expect(fakeEventStream.closedHandlers.length).toBeGreaterThan(0);
-        for (const fn of fakeEventStream.closedHandlers) await fn();
-
-        expect(fakePubsub.disconnect).toHaveBeenCalledTimes(1);
+  it("disconnects the pubsub duplicate on stream close", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "sse-owner-3" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "sse-project-3",
       });
+
+      await mockSession(owner.id);
+      await callEndpoint(handler, { params: { cuid: project.cuid } });
+
+      expect(fakeEventStream.closedHandlers.length).toBeGreaterThan(0);
+      for (const fn of fakeEventStream.closedHandlers) await fn();
+
+      expect(fakePubsub.disconnect).toHaveBeenCalledTimes(1);
     });
+  });
 
-    it("returns 401 when unauthenticated, before any subscribe", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "sse-owner-401" });
-        const project = await makeProject({ userId: owner.id, cuid: "sse-project-401" });
-
-        await mockSession(null);
-
-        await expect(
-          callEndpoint(handler, { params: { cuid: project.cuid } }),
-        ).rejects.toMatchObject({ statusCode: 401 });
-        expect(fakePubsub.subscribe).not.toHaveBeenCalled();
+  it("returns 401 when unauthenticated, before any subscribe", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "sse-owner-401" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "sse-project-401",
       });
+
+      await mockSession(null);
+
+      await expect(
+        callEndpoint(handler, { params: { cuid: project.cuid } }),
+      ).rejects.toMatchObject({ statusCode: 401 });
+      expect(fakePubsub.subscribe).not.toHaveBeenCalled();
     });
+  });
 
-    it("returns 404 for a project owned by a different user (non-vacuous: it still exists)", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "sse-owner-404" });
-        const intruder = await makeUser({ id: "sse-intruder" });
-        const project = await makeProject({ userId: owner.id, cuid: "sse-project-404" });
-
-        await mockSession(intruder.id);
-
-        await expect(
-          callEndpoint(handler, { params: { cuid: project.cuid } }),
-        ).rejects.toMatchObject({ statusCode: 404 });
-        expect(fakePubsub.subscribe).not.toHaveBeenCalled();
+  it("returns 404 for a project owned by a different user (non-vacuous: it still exists)", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "sse-owner-404" });
+      const intruder = await makeUser({ id: "sse-intruder" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "sse-project-404",
       });
+
+      await mockSession(intruder.id);
+
+      await expect(
+        callEndpoint(handler, { params: { cuid: project.cuid } }),
+      ).rejects.toMatchObject({ statusCode: 404 });
+      expect(fakePubsub.subscribe).not.toHaveBeenCalled();
     });
-  },
-);
+  });
+});

@@ -62,8 +62,8 @@ export async function listProjectsForUser(
   const metricsByProject = new Map<
     number,
     {
-      clicks: number | string;
-      impressions: number | string;
+      clicks: number;
+      impressions: number;
       positionTotal: number;
       positionCount: number;
     }
@@ -80,12 +80,12 @@ export async function listProjectsForUser(
 
   return userProjects.map((project) => {
     const metrics = metricsByProject.get(project.id);
+    // Both are numbers now (see sumMetricsByPropertyIds): the repository
+    // normalizes the driver's bigint-as-string. The `Number(...)` coercions
+    // that used to be here existed only to survive that.
     const clicks = metrics?.clicks ?? 0;
     const impressions = metrics?.impressions ?? 0;
-    const numericClicks = Number(clicks) || 0;
-    const numericImpressions = Number(impressions) || 0;
-    const avgCtr =
-      numericImpressions > 0 ? (numericClicks / numericImpressions) * 100 : 0;
+    const avgCtr = impressions > 0 ? (clicks / impressions) * 100 : 0;
     const avgPosition =
       metrics && metrics.positionCount > 0
         ? metrics.positionTotal / metrics.positionCount

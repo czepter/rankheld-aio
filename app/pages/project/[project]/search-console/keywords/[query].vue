@@ -86,6 +86,15 @@ type QueryDetailData = {
     } | null;
   } | null;
   targetStatus: KeywordTargetStatus;
+  /**
+   * Always "all". `gsc_daily_query_page` has no country column and GSC's
+   * query x page x country cross-section is never synced, so the ranked-pages
+   * table below covers every country no matter what the country filter says.
+   * The filter DOES narrow the trend chart, so without saying this the screen
+   * shows two numbers that describe different data and look like one view.
+   */
+  pageAttributionCountryScope: "all";
+  requestedCountry: string;
   pages: PageRow[];
   historicalPages: Array<PageRow & { lastDate: string }>;
   trend: PerformanceTrendPoint[];
@@ -113,6 +122,8 @@ const emptyQueryDetail = (): QueryDetailData => ({
   query: null,
   keywordQuery: null,
   targetStatus: "unset",
+  pageAttributionCountryScope: "all",
+  requestedCountry: "all",
   pages: [],
   historicalPages: [],
   trend: [],
@@ -223,13 +234,17 @@ const crumbs = computed(() => [
   },
   {
     label: "Suchanfragen",
-    to: localePath(`/project/${projectId}/search-console/queries?${filterQueryString.value}`),
+    to: localePath(
+      `/project/${projectId}/search-console/queries?${filterQueryString.value}`,
+    ),
   },
   { label: queryText.value },
 ]);
 
 const backPath = computed(() =>
-  localePath(`/project/${projectId}/search-console/queries?${filterQueryString.value}`),
+  localePath(
+    `/project/${projectId}/search-console/queries?${filterQueryString.value}`,
+  ),
 );
 
 const rankedPages = computed(() => queryDetail.value.pages);
@@ -578,6 +593,14 @@ const queryCoverageMetricCards = computed(() => [
 
 const rankedPageRows = computed(() => rankedPages.value);
 
+// True when the user has narrowed to one country but the ranked-pages table
+// cannot be narrowed with it (see QueryDetailData.pageAttributionCountryScope).
+const pageAttributionIgnoresCountry = computed(
+  () =>
+    queryDetail.value.requestedCountry !== "all" &&
+    queryDetail.value.pageAttributionCountryScope === "all",
+);
+
 const historicalPageRows = computed(() =>
   historicalPages.value.map((pageRow) => ({
     page: displayUrl(pageRow.url),
@@ -761,6 +784,13 @@ function formatOptionalDate(value: string | null) {
                   Seiten, die für diese Suchanfrage ranken
                 </h2>
                 <div class="flex items-center gap-2">
+                  <span
+                    v-if="pageAttributionIgnoresCountry"
+                    class="inline-flex rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+                    title="Google Search Console liefert keine Aufschlüsselung nach Suchanfrage, Seite und Land zugleich. Diese Tabelle umfasst daher alle Länder, während der Verlauf oben gefiltert ist."
+                  >
+                    Alle Länder
+                  </span>
                   <span
                     class="inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium"
                     :class="targetStatusClass(queryDetail.targetStatus)"

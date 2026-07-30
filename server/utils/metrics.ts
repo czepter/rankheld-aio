@@ -186,6 +186,30 @@ export async function recordCacheMiss(cacheKey: string): Promise<void> {
 }
 
 /**
+ * Delete today's metric counters.
+ *
+ * These counters live in Redis, not Postgres, so `truncateAll()` — which
+ * TRUNCATEs tables — never touched them. That made them genuine cross-file
+ * shared state in the integration run: whatever a previous file recorded was
+ * still there when the next one asserted. The only reason it was not flaky is
+ * that the one assertion reading these numbers guards itself with
+ * `if (total > 0)`, which is to say it stops asserting whenever the state is
+ * dirty — the failure mode of a leak like this is a test that quietly checks
+ * less, not one that goes red.
+ *
+ * This is deliberately NOT wired into `truncateAll()`. That helper is
+ * imported by every database-touching integration file, and importing this
+ * module opens an ioredis connection at module scope; adding it there would
+ * open (and never close) a Redis connection in ~78 files, which is exactly
+ * the leak that DB_POOL_MAX=1 and the afterAll pool-close exist to undo for
+ * Postgres. The counters are read by one suite, so that suite resets them.
+ */
+export async function resetMetricCounters(): Promise<void> {
+  const keys = await redis.keys(`metrics:${getMetricsDate()}:*`);
+  if (keys.length > 0) await redis.del(...keys);
+}
+
+/**
  * Get current metrics snapshot from Redis
  */
 export async function getMetricsSnapshot(): Promise<MetricsData> {

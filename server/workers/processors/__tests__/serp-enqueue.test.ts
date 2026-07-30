@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { extractFnBody } from "#server/test/source-scope";
 
 const mocks = vi.hoisted(() => ({
   db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() },
@@ -34,15 +35,6 @@ beforeEach(() => {
   // per-test .mockReturnValueOnce covers the first (keyword) select.
   mocks.db.select.mockReturnValue(selectChain([]));
 });
-
-// Slices a named function's body out of `src` so an assertion pins the call
-// site rather than a mere declaration elsewhere in the file.
-function extractFnBody(src: string, exportSignature: string) {
-  const start = src.indexOf(exportSignature);
-  expect(start).toBeGreaterThan(-1);
-  const end = src.indexOf("\n}", start);
-  return src.slice(start, end);
-}
 
 describe("processSerpEnqueue daily-cron active guard (regression)", () => {
   it("filters the daily-cron branch to active serp_keywords only", () => {
@@ -144,6 +136,52 @@ describe("processSerpEnqueue in-flight dedup", () => {
     };
   }
 
+  /**
+   * The defect this pins is a silent, paid one. DataForSEO can accept a batch
+   * and return no task id for an entry. Before this fix such a unit was
+   * counted in `enqueued` AND had `lastEnqueuedAt` stamped, which is the
+   * cadence gate — so it was simultaneously invisible to the reconcile sweep
+   * (no serp_task_log row to find) and ineligible for re-enqueue until its
+   * next window. The keyword stopped being measured and every counter still
+   * added up, which is precisely why nobody would notice.
+   */
+  it("does not count or stamp a unit the provider returned no task id for", async () => {
+    const insertValuesMock = vi.fn(() => ({
+      onConflictDoNothing: vi.fn(async () => undefined),
+    }));
+    mocks.db.insert = vi.fn(() => ({ values: insertValuesMock }));
+    const updateSetMock = vi.fn(() => ({
+      where: vi.fn(async () => undefined),
+    }));
+    mocks.db.update.mockReturnValueOnce({ set: updateSetMock });
+
+    // Unit 10 gets a task id, unit 11 does not.
+    mocks.enqueue.mockResolvedValueOnce([{ providerTaskId: "task-10" }, {}]);
+    mocks.db.select
+      .mockReturnValueOnce(selectChain([makeUnit(10, "a"), makeUnit(11, "b")]))
+      .mockReturnValueOnce(selectChain([]));
+
+    const { processSerpEnqueue } = await import("../serp-enqueue");
+    const result = await processSerpEnqueue({
+      data: { serpKeywordIds: [10, 11] },
+    });
+
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 0,
+      droppedNoTaskId: 1,
+    });
+
+    // Only the unit that actually reached the provider is logged. The
+    // matching "only that one is stamped" assertion lives in
+    // serp-enqueue-drop.test.ts, which mocks the repository so it can read
+    // the id list directly rather than through a Drizzle SQL object.
+    expect(insertValuesMock).toHaveBeenCalledWith([
+      { serpKeywordId: 10, providerTaskId: "task-10" },
+    ]);
+    expect(updateSetMock).toHaveBeenCalledTimes(1);
+  });
+
   it("skips a unit with an open (unretrieved, non-abandoned) task and posts only the rest", async () => {
     const insertValuesMock = vi.fn(() => ({
       onConflictDoNothing: vi.fn(async () => undefined),
@@ -166,7 +204,13 @@ describe("processSerpEnqueue in-flight dedup", () => {
     const [batch] = mocks.enqueue.mock.calls[0]!;
     expect(batch).toHaveLength(1);
     expect(batch[0].tag).toContain(":11");
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 1 });
+    // RE-RECORDED (spec 3.3): the result gained `droppedNoTaskId`, the
+    // third outcome that used to be counted as `enqueued`.
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 1,
+      droppedNoTaskId: 0,
+    });
   });
 
   it("posts nothing and reports skippedInFlight when every unit is in flight", async () => {
@@ -182,6 +226,11 @@ describe("processSerpEnqueue in-flight dedup", () => {
 
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.db.insert).not.toHaveBeenCalled();
-    expect(result).toEqual({ enqueued: 0, skippedInFlight: 1 });
+    // RE-RECORDED (spec 3.3): see above.
+    expect(result).toEqual({
+      enqueued: 0,
+      skippedInFlight: 1,
+      droppedNoTaskId: 0,
+    });
   });
 });

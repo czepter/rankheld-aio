@@ -8,7 +8,7 @@ import {
   matchGroupQueries,
   type KeywordGroupRecord,
 } from "#server/services/groups/keyword-group-shared";
-import { ServiceError } from "#server/services/errors";
+import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { normalizeKeywordGroupRules } from "#server/utils/keyword-group-rule-input";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -23,29 +23,31 @@ import type {
  * plan), with database calls routed through
  * server/repositories/keyword-group.repo.ts.
  *
- * Both writes stay NOT transactional, matching the frozen characterization:
- * create is INSERT group, then INSERT rules (a crash between the two leaves a
- * group with zero rules); update is UPDATE name, DELETE all rules, INSERT the
- * new rule set (a crash after the DELETE but before the INSERT leaves the
- * group with zero rules). Do not wrap either in a transaction.
+ * RE-RECORDED (spec 6.3 finding 7). Both writes used to be a loose sequence,
+ * matching the frozen characterization — create was INSERT group then INSERT
+ * rules, update was UPDATE name, DELETE all rules, INSERT the new set. The
+ * update path was the one that mattered: a failure after the DELETE does not
+ * leave a half-created group, it strips an EXISTING, working group of every
+ * rule, so it silently matches nothing. That is data loss on a routine edit,
+ * and freezing it was the wrong call. Both pairs are one transaction now,
+ * opened in keyword-group.repo.ts because services may not import
+ * `#server/db` (the layering ESLint rule) — the same reason
+ * annotation.repo.ts's `createWithLinks`/`updateWithLinks` open theirs there.
+ * On the happy path nothing observable changes: same rows, same response.
  *
- * `isUniqueViolation` below is preserved as dead code on purpose: under this
- * drizzle-orm version a unique-constraint violation on insert/update arrives
- * as a `DrizzleQueryError` whose own `.code` is undefined (the real `23505`
- * is on `error.cause.code`) and whose own `.message` never contains "unique",
- * so both of its checks miss and the raw error propagates uncaught instead of
- * a 409. This is frozen by the characterization tests — do not fix it here.
+ * FIXED (spec 6.3 finding 5). The duplicate-name check here was dead —
+ * a unique-constraint violation arrives as a `DrizzleQueryError` whose own
+ * `.code` is undefined (the real `23505` is on `error.cause.code`) and whose
+ * own `.message` is `Failed query: ...`, so neither the code test nor the
+ * `/unique/i` fallback matched and a duplicate name answered with an uncaught
+ * 500. It now uses `isUniqueViolation` from #server/services/errors, which
+ * walks the cause chain.
  */
 
 export type KeywordGroupWriteInput = {
   name: string;
   rules: ReadonlyArray<KeywordGroupRuleInput>;
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === "23505" || /unique/i.test(String((error as Error)?.message));
-}
 
 async function loadDetailForGroup(
   projectId: number,
@@ -108,27 +110,21 @@ export async function createKeywordGroup(
 
   let inserted: { id: number; cuid: string; name: string };
   try {
-    inserted = await keywordGroupRepo.insertGroup({
-      projectId: project.id,
-      name: input.name,
-      updatedAt: now,
-    });
+    inserted = await keywordGroupRepo.insertGroupWithRules(
+      { projectId: project.id, name: input.name, updatedAt: now },
+      rules.map((rule) => ({
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+        updatedAt: now,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await keywordGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: inserted.id,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-      updatedAt: now,
-    })),
-  );
 
   return loadDetailForGroup(project.id, inserted.cuid, filters, now);
 }
@@ -152,26 +148,27 @@ export async function updateKeywordGroup(
     throw new ServiceError(400, "At least one valid rule is required");
   }
 
-  // Rename first so a name clash aborts before we touch the rules.
+  // The rename still runs first inside the transaction, so a name clash aborts
+  // before the rules are touched. It no longer has to: the clash now rolls the
+  // rule replacement back with it either way.
   try {
-    await keywordGroupRepo.updateGroupName(existing.id, input.name, now);
+    await keywordGroupRepo.renameGroupAndReplaceRules(
+      existing.id,
+      input.name,
+      now,
+      rules.map((rule) => ({
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+        updatedAt: now,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await keywordGroupRepo.deleteRulesByGroupId(existing.id);
-  await keywordGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: existing.id,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-      updatedAt: now,
-    })),
-  );
 
   return loadDetailForGroup(project.id, groupCuid, filters, now);
 }

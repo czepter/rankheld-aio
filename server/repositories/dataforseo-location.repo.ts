@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, ne } from "drizzle-orm";
+import { and, asc, eq, ilike, ne, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { dataforseoLocations } from "#server/db/schema.postgres";
@@ -63,4 +63,39 @@ export async function search(
     )
     .orderBy(asc(dataforseoLocations.locationName))
     .limit(limit);
+}
+
+export type DataForSeoLocationUpsert = {
+  locationCode: number;
+  locationName: string;
+  locationCodeParent: number | null;
+  countryIsoCode: string;
+  locationType: string;
+  defaultLanguageCode: string;
+};
+
+/**
+ * Insert-or-replace a batch of reference locations, keyed on `location_code`.
+ * Split out of server/utils/dataforseo-locations-sync.ts (spec 5.1);
+ * batching stays with the caller, which owns the batch size.
+ */
+export async function upsertMany(
+  rows: DataForSeoLocationUpsert[],
+): Promise<void> {
+  if (rows.length === 0) return;
+
+  await db
+    .insert(dataforseoLocations)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: dataforseoLocations.locationCode,
+      set: {
+        locationName: sql`excluded.location_name`,
+        locationCodeParent: sql`excluded.location_code_parent`,
+        countryIsoCode: sql`excluded.country_iso_code`,
+        locationType: sql`excluded.location_type`,
+        defaultLanguageCode: sql`excluded.default_language_code`,
+        updatedAt: sql`now()`,
+      },
+    });
 }

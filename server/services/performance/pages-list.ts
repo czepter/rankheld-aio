@@ -5,6 +5,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
+  summarizeUnattributedProjectPageRows,
   canonicalProjectPageIdentities,
   filterProjectPagesByHttpStatus,
   resolveCanonicalProjectPageIdentity,
@@ -215,6 +216,13 @@ export async function getProjectPages(
     trendBuckets.set(trendKey, existing);
   }
 
+  // Spec 6.3 finding 2: every row `aggregateProjectPages` cannot attribute to
+  // a page is dropped, so this has to be measured on `typedPageRows` — the
+  // raw rows — before that call, not after it.
+  const unattributed = summarizeUnattributedProjectPageRows(
+    typedPageRows,
+    pageIdentities,
+  );
   const performancePages = aggregateProjectPages(typedPageRows, pageIdentities);
   const performancePagesWithChange = performancePages.map((page) => {
     const bucket = trendBuckets.get(page.url);
@@ -237,6 +245,10 @@ export async function getProjectPages(
 
   return {
     pages,
-    summary: summarizeProjectPages(performancePagesWithChange, pageIdentities),
+    summary: summarizeProjectPages(
+      performancePagesWithChange,
+      pageIdentities,
+      unattributed,
+    ),
   };
 }

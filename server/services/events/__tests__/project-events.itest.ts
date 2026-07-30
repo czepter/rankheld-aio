@@ -7,7 +7,7 @@ import {
   createProgressEvent,
   publishProjectEvent,
   recordProjectSyncEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { makeProject, makeUser } from "#server/test/factories";
 

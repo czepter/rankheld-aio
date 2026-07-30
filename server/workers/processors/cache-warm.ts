@@ -1,11 +1,12 @@
 import {
-  findProjectForCacheWarm,
   loadLatestProjectSnapshots,
   loadTopPages,
   loadTopQueries,
 } from "#server/services/cache/warm-payload";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { asSystem } from "#server/services/context";
-import { publishProjectEvent } from "#server/utils/events";
+import { publishProjectEvent } from "#server/services/events/project-events";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { Redis } from "ioredis";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
@@ -31,13 +32,14 @@ export async function processCacheWarm(job: CacheWarmJob) {
   try {
     // Load project. Workers act with no user, so the ownership check is
     // bypassed explicitly and greppably via asSystem rather than implicitly.
-    const project = await findProjectForCacheWarm(
+    const project = await findProjectByIdAsSystem(
       asSystem("cache-warm"),
       projectId,
     );
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Prepare cache keys and values
@@ -142,6 +144,6 @@ export async function processCacheWarm(job: CacheWarmJob) {
       error,
     );
 
-    throw error;
+    throw toJobError(error);
   }
 }

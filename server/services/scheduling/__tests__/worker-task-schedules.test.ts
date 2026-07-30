@@ -256,12 +256,8 @@ describe("worker task schedules", () => {
       await import("../worker-task-schedules");
 
     const result = await triggerWorkerTaskSchedule("daily-page-discovery", {
-      db: {
-        query: {
-          projectGscProperties: { findMany },
-          projects: { findMany: vi.fn() },
-        },
-      },
+      listProperties: findMany,
+      listProjects: vi.fn(),
       queues: {
         gscFreshnessProbe: { add: vi.fn() },
         gscIncremental: { add: vi.fn() },
@@ -339,12 +335,8 @@ describe("worker task schedules", () => {
       await import("../worker-task-schedules");
 
     const result = await triggerWorkerTaskSchedule("gsc-freshness-probe", {
-      db: {
-        query: {
-          projectGscProperties: { findMany },
-          projects: { findMany: vi.fn() },
-        },
-      },
+      listProperties: findMany,
+      listProjects: vi.fn(),
       queues: {
         gscFreshnessProbe: { add },
         gscIncremental: { add: vi.fn() },
@@ -400,12 +392,8 @@ describe("worker task schedules", () => {
       await import("../worker-task-schedules");
 
     const result = await triggerWorkerTaskSchedule("daily-serp-tracking", {
-      db: {
-        query: {
-          projectGscProperties: { findMany: vi.fn() },
-          projects: { findMany: vi.fn() },
-        },
-      },
+      listProperties: vi.fn(),
+      listProjects: vi.fn(),
       queues: {
         gscFreshnessProbe: { add: vi.fn() },
         gscIncremental: { add: vi.fn() },
@@ -464,12 +452,8 @@ describe("worker task schedules", () => {
       await import("../worker-task-schedules");
 
     const result = await triggerWorkerTaskSchedule("daily-search-volume", {
-      db: {
-        query: {
-          projectGscProperties: { findMany: vi.fn() },
-          projects: { findMany: vi.fn() },
-        },
-      },
+      listProperties: vi.fn(),
+      listProjects: vi.fn(),
       queues: {
         gscFreshnessProbe: { add: vi.fn() },
         gscIncremental: { add: vi.fn() },
@@ -511,12 +495,8 @@ describe("worker task schedules", () => {
     const result = await triggerWorkerTaskSchedule(
       "monthly-dataforseo-locations-sync",
       {
-        db: {
-          query: {
-            projectGscProperties: { findMany: vi.fn() },
-            projects: { findMany: vi.fn() },
-          },
-        },
+        listProperties: vi.fn(),
+        listProjects: vi.fn(),
         queues: {
           gscFreshnessProbe: { add: vi.fn() },
           gscIncremental: { add: vi.fn() },
@@ -567,16 +547,10 @@ describe("worker task schedules", () => {
 
     await expect(
       triggerWorkerTaskSchedule("daily-page-discovery", {
-        db: {
-          query: {
-            projectGscProperties: {
-              findMany: vi.fn(async () => [
-                { id: 1, gscConnection: { id: 10 } },
-              ]),
-            },
-            projects: { findMany: vi.fn() },
-          },
-        },
+        listProperties: vi.fn(async () => [
+          { id: 1, gscConnection: { id: 10 } },
+        ]),
+        listProjects: vi.fn(),
         queues: {
           gscFreshnessProbe: { add: vi.fn() },
           gscIncremental: { add: vi.fn() },

@@ -1,5 +1,5 @@
 import * as trackedKeywordGroupRepo from "#server/repositories/tracked-keyword-group.repo";
-import { ServiceError } from "#server/services/errors";
+import { isUniqueViolation, ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import {
   normalizeKeywordGroupRules,
@@ -15,30 +15,28 @@ import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
  * server/repositories/tracked-keyword-group.repo.ts. Mirrors the shape of
  * server/services/groups/keyword-group-writes.ts (Task 4).
  *
- * Both writes stay NOT transactional, matching the frozen characterization:
- * create is INSERT group, then INSERT rules (a crash between the two leaves a
- * group with zero rules); update is UPDATE name, DELETE all rules, INSERT the
- * new rule set (a crash after the DELETE but before the INSERT leaves the
- * group with zero rules). Do not wrap either in a transaction.
+ * RE-RECORDED (spec 6.3 finding 7) — same change as
+ * server/services/groups/keyword-group-writes.ts, whose docstring carries the
+ * reasoning. Both writes used to be a loose sequence; the update path's
+ * DELETE-then-INSERT could strip an existing, working group of every rule.
+ * Both pairs are one transaction now, opened in
+ * tracked-keyword-group.repo.ts because services may not import
+ * `#server/db`. Nothing observable changes on the happy path.
  *
- * `isUniqueViolation` below is preserved as dead code on purpose, matching
- * the original tracked-keyword-groups route handlers (code-only check):
- * under this drizzle-orm version a unique-constraint violation on
- * insert/update arrives as a `DrizzleQueryError` whose own `.code` is
- * undefined (the real `23505` is on `error.cause.code`), so the check misses
- * and the raw error propagates uncaught instead of a 409. This is frozen by
- * the characterization tests — do not fix it here.
+ * FIXED (spec 6.3 finding 5). The duplicate-name check here was dead: a
+ * unique-constraint violation arrives as a `DrizzleQueryError` whose own
+ * `.code` is undefined — the real `23505` is on `error.cause.code` — so the
+ * local `code === "23505"` test never matched and a duplicate group name
+ * answered with an uncaught 500 instead of the 409 this code plainly
+ * intends. It now uses `isUniqueViolation` from #server/services/errors,
+ * which walks the cause chain. The error shape was confirmed against a real
+ * Postgres 16 rather than inferred.
  */
 
 export type TrackedKeywordGroupWriteInput = {
   name: string;
   rules: ReadonlyArray<KeywordGroupRuleInput>;
 };
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code;
-  return code === "23505";
-}
 
 function requireNonEmptyRules(
   input: TrackedKeywordGroupWriteInput,
@@ -63,7 +61,10 @@ export async function resolveTrackedKeywordGroup(
   groupCuid: string,
 ): Promise<trackedKeywordGroupRepo.TrackedKeywordGroupRow> {
   const project = await requireOwnedProject(userId, projectCuid);
-  const group = await trackedKeywordGroupRepo.findByProjectAndCuid(project.id, groupCuid);
+  const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
+    project.id,
+    groupCuid,
+  );
   if (!group) throw new ServiceError(404, "Tracked keyword group not found");
   return group;
 }
@@ -79,25 +80,20 @@ export async function createTrackedKeywordGroup(
 
   let inserted: { id: number; cuid: string; name: string };
   try {
-    inserted = await trackedKeywordGroupRepo.insert({
-      projectId: project.id,
-      name: input.name,
-    });
+    inserted = await trackedKeywordGroupRepo.insertGroupWithRules(
+      { projectId: project.id, name: input.name },
+      rules.map((rule) => ({
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await trackedKeywordGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: inserted.id,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-    })),
-  );
 
   return { id: inserted.cuid, name: inserted.name };
 }
@@ -120,23 +116,21 @@ export async function updateTrackedKeywordGroup(
   const rules = requireNonEmptyRules(input);
 
   try {
-    await trackedKeywordGroupRepo.updateName(group.id, input.name);
+    await trackedKeywordGroupRepo.renameGroupAndReplaceRules(
+      group.id,
+      input.name,
+      rules.map((rule) => ({
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+      })),
+    );
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ServiceError(409, "Gruppenname bereits vergeben");
     }
     throw error;
   }
-
-  await trackedKeywordGroupRepo.deleteRulesByGroupId(group.id);
-  await trackedKeywordGroupRepo.insertRulesIgnoringDuplicates(
-    rules.map((rule) => ({
-      groupId: group.id,
-      mode: rule.mode,
-      term: rule.term,
-      normalizedTerm: rule.normalizedTerm,
-    })),
-  );
 
   return { ok: true };
 }
