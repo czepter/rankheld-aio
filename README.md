@@ -205,12 +205,25 @@ server/
     send.ts                       # EmailService (Nodemailer + MJML compile)
     i18n.ts                       # per-locale email strings
     templates/{layout,verifyEmail,passwordReset,welcome,emailChange}.ts  # emit MJML XML
+  services/                       # business logic, one dir per domain (20 domains, 95 modules)
+    <domain>/*.ts                 # userId in, ownership enforced, domain objects out
+    context.ts                    # asSystem() — the only way to act without a user
+    errors.ts                     # ServiceError, the adapter-facing failure contract
+  repositories/                   # persistence, one file per table (38 modules)
+    *.repo.ts                     # Drizzle only; no auth, no business rules
   utils/
     auth.ts                       # Better Auth server config
     require-admin.ts              # 401/403 helper for admin endpoints
+  workers/                        # BullMQ processors (a third adapter kind)
 docker-compose.yml                # local mailpit, postgres, redis, browserless
 drizzle.config.ts                 # PostgreSQL drizzle-kit config
 ```
+
+`server/` is layered: adapters (`api/`, `routes/`, `emails/`, `utils/`,
+`workers/`) → `services/` → `repositories/` → `db/`. Dependencies point one way,
+and the boundary is enforced at `error` in CI, not by convention — an adapter
+importing `#server/db`, or a service importing `drizzle-orm`, fails the lint
+job. See [ADR-009](./docs/architecture/decisions/ADR-009-service-repository-layering.md).
 
 ## Design notes
 
