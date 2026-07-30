@@ -39,15 +39,7 @@ export async function scheduleDailySerpTracking() {
 
     try {
       const jobId = `serp-enqueue-cron-${Date.now()}`;
-      await queues.serpEnqueue.add(
-        jobId,
-        { triggeredBy: "daily-cron" },
-        {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 5000 },
-          removeOnComplete: true,
-        },
-      );
+      await queues.serpEnqueue.add(jobId, { triggeredBy: "daily-cron" });
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "completed",
@@ -95,15 +87,9 @@ export async function scheduleSerpReconcile() {
 
     try {
       const jobId = `serp-reconcile-cron-${Date.now()}`;
-      await queues.serpReconcile.add(
-        jobId,
-        { triggeredBy: "thirty-minute-cron" },
-        {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 5000 },
-          removeOnComplete: true,
-        },
-      );
+      await queues.serpReconcile.add(jobId, {
+        triggeredBy: "thirty-minute-cron",
+      });
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "completed",
@@ -154,15 +140,7 @@ export async function scheduleDailySearchVolume() {
 
     try {
       const jobId = `serp-volume-enqueue-cron-${Date.now()}`;
-      await queues.serpVolume.add(
-        jobId,
-        { triggeredBy: "daily-cron" },
-        {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 5000 },
-          removeOnComplete: true,
-        },
-      );
+      await queues.serpVolume.add(jobId, { triggeredBy: "daily-cron" });
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "completed",
@@ -213,15 +191,9 @@ export async function scheduleMonthlyDataForSeoLocationsSync() {
 
     try {
       const jobId = `dataforseo-locations-sync-cron-${Date.now()}`;
-      await queues.dataforseoLocationsSync.add(
-        jobId,
-        { triggeredBy: "monthly-cron" },
-        {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 5000 },
-          removeOnComplete: true,
-        },
-      );
+      await queues.dataforseoLocationsSync.add(jobId, {
+        triggeredBy: "monthly-cron",
+      });
       await recordWorkerTaskEvent({
         source: "cron",
         eventType: "completed",
@@ -296,19 +268,11 @@ export async function scheduleDailyPageDiscovery() {
 
           try {
             const jobId = `page-discovery-cron-${property.id}-${Date.now()}`;
-            await queues.pageDiscovery.add(
-              jobId,
-              {
-                projectGscPropertyId: property.id,
-                discoverySources: ["gsc", "sitemap"],
-                triggeredBy: "daily-cron",
-              },
-              {
-                attempts: 2,
-                backoff: { type: "exponential", delay: 5000 },
-                removeOnComplete: true,
-              },
-            );
+            await queues.pageDiscovery.add(jobId, {
+              projectGscPropertyId: property.id,
+              discoverySources: ["gsc", "sitemap"],
+              triggeredBy: "daily-cron",
+            });
 
             console.log(
               `[Cron] Queued page discovery for property ${property.id}`,
@@ -432,10 +396,12 @@ export async function scheduleGscFreshnessProbe() {
                 triggeredBy: "three-hour-cron",
               },
               {
-                attempts: 3,
-                backoff: { type: "exponential", delay: 2000 },
+                // Deliberate override. Retry/retention come from the queue's
+                // defaultJobOptions (server/workers/queues.ts); `priority` is
+                // not part of that policy — it is ordering, it is carried over
+                // from the original call site unchanged, and dropping it would
+                // move these jobs out of BullMQ's prioritized set.
                 priority: 5,
-                removeOnComplete: true,
               },
             );
 
@@ -546,18 +512,10 @@ export async function scheduleWeeklyRenderingDetection() {
         for (const project of allProjects) {
           try {
             const jobId = `rendering-detect-cron-${project.id}-${Date.now()}`;
-            await queues.renderingDetect.add(
-              jobId,
-              {
-                projectId: project.id,
-                triggeredBy: "weekly-cron",
-              },
-              {
-                attempts: 2,
-                backoff: { type: "exponential", delay: 5000 },
-                removeOnComplete: true,
-              },
-            );
+            await queues.renderingDetect.add(jobId, {
+              projectId: project.id,
+              triggeredBy: "weekly-cron",
+            });
 
             console.log(
               `[Cron] Queued rendering detection for project ${project.id}`,
@@ -670,18 +628,10 @@ export async function scheduleMonthlyCloudCwv() {
         for (const project of allProjects) {
           try {
             const jobId = `cwv-scheduled-cron-${project.id}-${Date.now()}`;
-            await queues.cwvScheduled.add(
-              jobId,
-              {
-                projectId: project.id,
-                triggeredBy: "monthly-cron",
-              },
-              {
-                attempts: 2,
-                backoff: { type: "exponential", delay: 5000 },
-                removeOnComplete: true,
-              },
-            );
+            await queues.cwvScheduled.add(jobId, {
+              projectId: project.id,
+              triggeredBy: "monthly-cron",
+            });
 
             console.log(
               `[Cron] Queued monthly CWV run for project ${project.id}`,
@@ -788,18 +738,10 @@ export async function scheduleMonthlyT2Derivation() {
         for (const project of allProjects) {
           try {
             const jobId = `t2-derive-cron-${project.id}-${Date.now()}`;
-            await queues.t2Derive.add(
-              jobId,
-              {
-                projectId: project.id,
-                triggeredBy: "monthly-cron",
-              },
-              {
-                attempts: 2,
-                backoff: { type: "exponential", delay: 5000 },
-                removeOnComplete: true,
-              },
-            );
+            await queues.t2Derive.add(jobId, {
+              projectId: project.id,
+              triggeredBy: "monthly-cron",
+            });
 
             console.log(
               `[Cron] Queued T2 derivation for project ${project.id}`,

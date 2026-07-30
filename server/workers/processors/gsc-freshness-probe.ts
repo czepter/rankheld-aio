@@ -314,11 +314,10 @@ export async function processGscFreshnessProbe(
       projectId,
       triggeredBy,
     },
-    {
-      attempts: 3,
-      backoff: { type: "exponential", delay: 2000 },
-      priority: 5,
-    },
+    // Deliberate override. Retry/retention come from the gsc-incremental
+    // queue's defaultJobOptions; `priority` is ordering, kept from the
+    // original call site.
+    { priority: 5 },
   );
 
   console.log(

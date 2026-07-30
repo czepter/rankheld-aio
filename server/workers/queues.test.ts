@@ -10,12 +10,15 @@ let capturedProcessor:
 
 const recordWorkerTaskEventMock = vi.fn(async () => true);
 
+const constructedQueues: { name: string; opts: unknown }[] = [];
+
 vi.mock("bullmq", () => ({
   Queue: class {
     name: string;
 
-    constructor(name: string) {
+    constructor(name: string, opts: unknown) {
       this.name = name;
+      constructedQueues.push({ name, opts });
     }
   },
   Worker: class {
@@ -43,6 +46,87 @@ vi.mock("#server/utils/metrics", () => ({
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
+
+/**
+ * These are the assertions that used to be spread across ~21 `.add()` call
+ * sites as a copy-pasted options literal — and that, being copy-pasted, had
+ * drifted (attempts 2 vs 3, backoff 2000 vs 5000) and had never once included
+ * `removeOnFail`. The point of moving the policy onto the queues is that a
+ * property like "failed jobs are bounded" becomes something a test can state
+ * about ALL of them at once, instead of something a reviewer has to notice
+ * about each new `.add()`.
+ */
+describe("queue job option policy", () => {
+  /** BullMQ retention bounds are `{ age?: seconds, count?: number }`. */
+  function assertBounded(label: string, value: unknown) {
+    // `true` is the trap: it looks like "yes, clean these up" and in fact
+    // means "discard immediately", which for failures destroys the only
+    // record of what went wrong.
+    expect(value, `${label} must not be a boolean`).not.toBe(true);
+    expect(value, `${label} must not be a boolean`).not.toBe(false);
+    expect(value, `${label} must be set`).toBeTypeOf("object");
+
+    const bound = value as { age?: unknown; count?: unknown };
+    expect(
+      bound.age,
+      `${label}.age must be a positive number of seconds`,
+    ).toBeTypeOf("number");
+    expect(bound.age as number).toBeGreaterThan(0);
+    expect(bound.count, `${label}.count must be a positive number`).toBeTypeOf(
+      "number",
+    );
+    expect(bound.count as number).toBeGreaterThan(0);
+  }
+
+  it("bounds removeOnFail on every queue, so failures stay debuggable without growing forever", async () => {
+    const { queueJobOptions } = await import("./queues");
+    const entries = Object.entries(queueJobOptions);
+
+    expect(entries.length).toBe(16);
+
+    for (const [key, options] of entries) {
+      assertBounded(`${key}.removeOnFail`, options.removeOnFail);
+      assertBounded(`${key}.removeOnComplete`, options.removeOnComplete);
+
+      // Failures must outlive successes: a completed job is noise a day
+      // later, a failed one is the whole reason you opened the dashboard.
+      const failAge = (options.removeOnFail as { age: number }).age;
+      const completeAge = (options.removeOnComplete as { age: number }).age;
+      expect(
+        failAge,
+        `${key}: failures must be retained at least as long as successes`,
+      ).toBeGreaterThanOrEqual(completeAge);
+    }
+  });
+
+  it("gives every queue a retry policy, since BullMQ's default of one attempt is never what these jobs want", async () => {
+    const { queueJobOptions } = await import("./queues");
+
+    for (const [key, options] of Object.entries(queueJobOptions)) {
+      expect(options.attempts, `${key}.attempts`).toBeGreaterThanOrEqual(2);
+      expect(options.backoff, `${key}.backoff`).toMatchObject({
+        type: "exponential",
+        delay: expect.any(Number),
+      });
+    }
+  });
+
+  it("hands the resolved policy to the real Queue constructor rather than only exporting it", async () => {
+    constructedQueues.length = 0;
+    const { queues, queueJobOptions } = await import("./queues");
+
+    // Touching the Proxy is what builds the queues (they are lazy).
+    void queues.gscBackfill;
+
+    expect(constructedQueues).toHaveLength(16);
+    expect(
+      constructedQueues.find((queue) => queue.name === "gsc-backfill")?.opts,
+    ).toMatchObject({ defaultJobOptions: queueJobOptions.gscBackfill });
+    expect(
+      constructedQueues.find((queue) => queue.name === "cache-warm")?.opts,
+    ).toMatchObject({ defaultJobOptions: queueJobOptions.cacheWarm });
+  });
+});
 
 describe("worker queue audit instrumentation", () => {
   beforeEach(() => {

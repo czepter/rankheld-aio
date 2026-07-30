@@ -7,15 +7,7 @@ export default defineEventHandler(async (event) => {
   await requireAdmin(event);
 
   const jobId = `serp-reconcile-manual-${Date.now()}`;
-  await queues.serpReconcile.add(
-    jobId,
-    { triggeredBy: "admin-manual" },
-    {
-      attempts: 2,
-      backoff: { type: "exponential", delay: 5000 },
-      removeOnComplete: true,
-    },
-  );
+  await queues.serpReconcile.add(jobId, { triggeredBy: "admin-manual" });
 
   return { queued: true, jobId };
 });

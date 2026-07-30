@@ -352,20 +352,16 @@ describeIntegration("processPageDiscovery", () => {
     expect(pageStatusCheckAddMock).toHaveBeenCalledWith(
       `page-status-check-${pricingPage.id}`,
       { pageId: pricingPage.id },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
     expect(cwvOnDiscoveryAddMock).toHaveBeenCalledWith(
       `cwv-on-discovery-${pricingPage.id}`,
       { pageId: pricingPage.id, pageUrl: "https://example.com/pricing" },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
 
     const events = await db

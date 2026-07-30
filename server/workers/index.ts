@@ -2,6 +2,10 @@ import { pathToFileURL } from "node:url";
 import type { CronSchedule } from "croner";
 import type { Worker as BullWorker } from "bullmq";
 import { assertServerEnv } from "#server/infra/env";
+import {
+  startWorkerHeartbeat,
+  stopWorkerHeartbeat,
+} from "#server/services/health/worker-heartbeat";
 import { createWorker } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
@@ -159,6 +163,12 @@ async function runWorkerProcess() {
     assertServerEnv("worker");
 
     await startWorkers();
+
+    // Liveness publishing lives here, in the process entry point, and not in
+    // startWorkers(): startWorkers() is also reachable from tests, and a
+    // module-level timer that dials Redis on import is the exact pattern
+    // server/infra/redis.ts was written to remove.
+    await startWorkerHeartbeat();
   } catch (error) {
     console.error("[Workers] Failed to start worker process:", error);
     process.exitCode = 1;
@@ -167,6 +177,10 @@ async function runWorkerProcess() {
 
   const shutdown = async (signal: NodeJS.Signals) => {
     console.log(`[Workers] Received ${signal}, shutting down...`);
+    // Before draining: stop claiming to be alive as soon as we know we are
+    // going away, so a rolling deploy does not report a worker that is in the
+    // middle of shutting down as available.
+    await stopWorkerHeartbeat();
     await stopWorkers();
     process.exit(0);
   };

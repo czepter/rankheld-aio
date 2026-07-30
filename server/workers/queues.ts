@@ -1,4 +1,5 @@
 import { Queue, Worker } from "bullmq";
+import type { DefaultJobOptions } from "bullmq";
 import {
   recordWorkerStart,
   recordWorkerComplete,
@@ -7,6 +8,208 @@ import {
 } from "#server/utils/metrics";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { getBullConnection } from "#server/infra/redis";
+
+/** BullMQ expresses retention ages in seconds. */
+const HOUR = 3_600;
+const DAY = 24 * HOUR;
+
+/**
+ * The single retry + retention policy. Read this before adding an options
+ * object to a `.add()` call.
+ *
+ * ## Why it lives here
+ *
+ * Every queue used to be constructed bare — `new Queue(name, { connection })`
+ * with no `defaultJobOptions` — and the options were instead copy-pasted into
+ * roughly twenty `.add()` calls. Three things followed, all of them observed
+ * rather than hypothetical:
+ *
+ *  - `removeOnFail` appeared nowhere in the codebase, while `removeOnComplete:
+ *    true` appeared at every one of those call sites. That is the inversion of
+ *    what you want: successes (uninteresting) were discarded and failures (the
+ *    only jobs worth reading) accumulated in Redis forever. On a self-hosted
+ *    Redis with no eviction that grows until the box does something about it.
+ *  - The ~40 `.add()` calls that carried no options at all silently ran at
+ *    BullMQ's default of `attempts: 1`, i.e. no retry, in places the author
+ *    plainly assumed one (the cache-warm fan-out, for instance).
+ *  - The copies drifted. `attempts` was 2 in the cron scheduler and 3 in the
+ *    GSC utils; `backoff.delay` was 5000 next to 2000, with no rule that
+ *    explained which was which.
+ *
+ * Queue-level `defaultJobOptions` is the fix for all three at once. BullMQ
+ * merges them per job as `{ ...queue.jobsOpts, ...opts }` (shallow), so a call
+ * site that genuinely differs can still override one key — see `priority` at
+ * the GSC enqueue sites — without restating the policy.
+ *
+ * ## The policy
+ *
+ * Almost every job here is network I/O against GSC, DataForSEO or an arbitrary
+ * customer URL, so the failure being defended against is a transient one:
+ * three attempts, exponentially backed off from 5s (5s, 10s, 20s), rides out a
+ * blip without turning a real outage into a retry storm.
+ *
+ * Retention is bounded on BOTH sides, by age and by count, because either
+ * bound alone fails in one direction: an age-only bound lets a fan-out burst
+ * blow up Redis inside the window, and a count-only bound quietly keeps stale
+ * jobs on a queue that runs monthly. Completed jobs live a day — long enough
+ * for the admin worker views to show "what ran last night" — and failures live
+ * two weeks, which is the point of the exercise: they stay debuggable and they
+ * stay bounded. `removeOnFail: true` would discard them entirely and is never
+ * the right answer here.
+ *
+ * Ages are in SECONDS (BullMQ's unit), not milliseconds; `backoff.delay` is in
+ * milliseconds. They are genuinely different units in the same object.
+ */
+const DEFAULT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 5_000 },
+  removeOnComplete: { age: 1 * DAY, count: 1_000 },
+  removeOnFail: { age: 14 * DAY, count: 1_000 },
+} as const satisfies DefaultJobOptions;
+
+/**
+ * `UnrecoverableError` (thrown by five processors via
+ * `server/workers/lib/job-failures.ts`) is unaffected by any of this: BullMQ's
+ * Worker checks for it before consulting `attempts`, so a dead-lettered job
+ * still fails on the first try. `attempts: 3` is the policy for errors that
+ * were NOT classified as permanent.
+ */
+
+/**
+ * Per-queue deviations. Every entry needs a reason that is about the work the
+ * queue does, not about taste — otherwise it belongs in the defaults.
+ */
+const QUEUE_DEFINITIONS = {
+  /**
+   * The 16-month onboarding backfill: concurrency 1, minutes to hours per job,
+   * and hard-limited by Google's per-property quota. A 5s retry against an
+   * exhausted quota just burns an attempt on a request that cannot succeed
+   * yet, so the backoff starts at a minute (1m, 2m, 4m). Retention is long and
+   * narrow: a property is backfilled roughly once, so the volume is tiny and
+   * each failure is exactly the kind that turns into a support ticket about a
+   * new project showing no data.
+   */
+  gscBackfill: {
+    name: "gsc-backfill",
+    jobOptions: {
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: { age: 7 * DAY, count: 100 },
+      removeOnFail: { age: 30 * DAY, count: 100 },
+    },
+  },
+  gscFreshnessProbe: { name: "gsc-freshness-probe", jobOptions: {} },
+  gscIncremental: { name: "gsc-incremental", jobOptions: {} },
+  pageDiscovery: { name: "page-discovery", jobOptions: {} },
+  renderingDetect: { name: "rendering-detect", jobOptions: {} },
+
+  /**
+   * page-status-check and cwv-on-discovery both fan out one job per discovered
+   * page, so a single crawl of a large site enqueues thousands where the other
+   * queues enqueue one. The retry policy is the default — these are ordinary
+   * HTTP fetches — but completed retention is shortened, because a day of a
+   * queue at this volume is all eviction and no signal anyway. Failures get a
+   * higher count than the default so one bad crawl's worth of them survives
+   * together instead of the first half being evicted by the second.
+   */
+  pageStatusCheck: {
+    name: "page-status-check",
+    jobOptions: {
+      removeOnComplete: { age: 6 * HOUR, count: 500 },
+      removeOnFail: { age: 7 * DAY, count: 2_000 },
+    },
+  },
+  cwvScheduled: { name: "cwv-scheduled", jobOptions: {} },
+  cwvOnDiscovery: {
+    name: "cwv-on-discovery",
+    jobOptions: {
+      removeOnComplete: { age: 6 * HOUR, count: 500 },
+      removeOnFail: { age: 7 * DAY, count: 2_000 },
+    },
+  },
+  unassignedKeywordDerive: {
+    name: "unassigned-keyword-derive",
+    jobOptions: {},
+  },
+  t2Derive: { name: "t2-derive", jobOptions: {} },
+
+  /**
+   * Cache warming is the one genuinely disposable queue: it recomputes a
+   * derived cache that the next t2-derive completion will recompute anyway,
+   * and a miss costs a slow dashboard load, not data. Two attempts, and both
+   * retentions are short — a cache-warm job from last Tuesday tells nobody
+   * anything.
+   */
+  cacheWarm: {
+    name: "cache-warm",
+    jobOptions: {
+      attempts: 2,
+      removeOnComplete: { age: 1 * HOUR, count: 200 },
+      removeOnFail: { age: 3 * DAY, count: 200 },
+    },
+  },
+
+  /**
+   * SERP rank tracker (Phase 1). serpEnqueue dedups technical units and
+   * dispatches DataForSEO standard tasks; serpDerive rolls raw rankings into
+   * per-project snapshots; serpVolume runs monthly; serpReconcile is the
+   * postback fallback.
+   *
+   * serpEnqueue, serpVolume and dataforseoLocationsSync are the three that
+   * spend money: they POST tasks to DataForSEO, and a task that was accepted
+   * before the failure has already been billed whether or not we saw the
+   * response. So retrying is deliberately conservative — two attempts, backed
+   * off 30s rather than 5s, on the theory that if the vendor is unhealthy we
+   * would rather the job fail visibly than re-dispatch a paid batch three
+   * times. Their failures are kept a month for the same reason: reconciling a
+   * DataForSEO invoice against what we actually asked for needs the job rows.
+   *
+   * serpDerive and serpReconcile take the defaults — they only read back
+   * results we already paid for, and are idempotent.
+   */
+  serpEnqueue: {
+    name: "serp-enqueue",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnFail: { age: 30 * DAY, count: 1_000 },
+    },
+  },
+  serpDerive: { name: "serp-derive", jobOptions: {} },
+  serpVolume: {
+    name: "serp-volume",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnFail: { age: 30 * DAY, count: 1_000 },
+    },
+  },
+  serpReconcile: { name: "serp-reconcile", jobOptions: {} },
+  dataforseoLocationsSync: {
+    name: "dataforseo-locations-sync",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnFail: { age: 30 * DAY, count: 1_000 },
+    },
+  },
+} as const satisfies Record<
+  string,
+  { name: string; jobOptions: DefaultJobOptions }
+>;
+
+export type QueueKey = keyof typeof QUEUE_DEFINITIONS;
+
+/**
+ * The resolved policy per queue, exported so it can be asserted on rather than
+ * reviewed. `server/workers/queues.test.ts` walks this and fails if any queue
+ * ends up without a bounded `removeOnFail`.
+ */
+export const queueJobOptions = Object.fromEntries(
+  Object.entries(QUEUE_DEFINITIONS).map(([key, definition]) => [
+    key,
+    { ...DEFAULT_JOB_OPTIONS, ...definition.jobOptions },
+  ]),
+) as Record<QueueKey, DefaultJobOptions>;
 
 /**
  * Building the Queue handles is deferred until something actually touches
@@ -20,37 +223,21 @@ import { getBullConnection } from "#server/infra/redis";
  * scheduler, so that made "import a module" mean "open a socket" across most
  * of server/.
  */
-function createQueues() {
+function createQueues(): Queues {
   const redis = getBullConnection();
 
-  return {
-    gscBackfill: new Queue("gsc-backfill", { connection: redis }),
-    gscFreshnessProbe: new Queue("gsc-freshness-probe", { connection: redis }),
-    gscIncremental: new Queue("gsc-incremental", { connection: redis }),
-    pageDiscovery: new Queue("page-discovery", { connection: redis }),
-    renderingDetect: new Queue("rendering-detect", { connection: redis }),
-    pageStatusCheck: new Queue("page-status-check", { connection: redis }),
-    cwvScheduled: new Queue("cwv-scheduled", { connection: redis }),
-    cwvOnDiscovery: new Queue("cwv-on-discovery", { connection: redis }),
-    unassignedKeywordDerive: new Queue("unassigned-keyword-derive", {
-      connection: redis,
-    }),
-    t2Derive: new Queue("t2-derive", { connection: redis }),
-    cacheWarm: new Queue("cache-warm", { connection: redis }),
-    // SERP rank tracker (Phase 1). serpEnqueue dedups technical units and dispatches
-    // DataForSEO standard tasks; serpDerive rolls raw rankings into per-project
-    // snapshots; serpVolume runs monthly; serpReconcile is the postback fallback.
-    serpEnqueue: new Queue("serp-enqueue", { connection: redis }),
-    serpDerive: new Queue("serp-derive", { connection: redis }),
-    serpVolume: new Queue("serp-volume", { connection: redis }),
-    serpReconcile: new Queue("serp-reconcile", { connection: redis }),
-    dataforseoLocationsSync: new Queue("dataforseo-locations-sync", {
-      connection: redis,
-    }),
-  };
+  return Object.fromEntries(
+    Object.entries(QUEUE_DEFINITIONS).map(([key, definition]) => [
+      key,
+      new Queue(definition.name, {
+        connection: redis,
+        defaultJobOptions: queueJobOptions[key as QueueKey],
+      }),
+    ]),
+  ) as Queues;
 }
 
-type Queues = ReturnType<typeof createQueues>;
+type Queues = Record<QueueKey, Queue>;
 
 let queueInstances: Queues | null = null;
 

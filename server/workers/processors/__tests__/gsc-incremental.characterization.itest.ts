@@ -457,11 +457,9 @@ describeIntegration("processGscIncremental", () => {
         endDate: EXPECTED_END_DATE,
         triggeredBy: "gsc-incremental",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
 
     // Lock acquired and released.

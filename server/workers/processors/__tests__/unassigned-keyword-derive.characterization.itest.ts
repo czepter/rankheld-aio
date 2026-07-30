@@ -289,11 +289,9 @@ describeIntegration("processUnassignedKeywordDerive", () => {
     expect(t2DeriveAddMock).toHaveBeenCalledWith(
       `t2-derive-unassigned-${projectId}-${FIXED_NOW.getTime()}`,
       { projectId, triggeredBy: "unassigned-keyword-derive" },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
   });
 
