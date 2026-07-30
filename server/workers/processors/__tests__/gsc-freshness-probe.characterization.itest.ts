@@ -210,7 +210,11 @@ describeIntegration("processGscFreshnessProbe", () => {
     expect(gscIncrementalAddMock).toHaveBeenCalledWith(
       expect.stringMatching(/^gsc-incremental-probe-\d+-2026-07-12-\d+$/),
       { projectGscPropertyId: propertyId, projectId, triggeredBy: "three-hour-cron" },
-      { attempts: 3, backoff: { type: "exponential", delay: 2000 }, priority: 5 },
+      // RE-RECORDED: retry + retention are the gsc-incremental queue's
+      // defaultJobOptions now (server/workers/queues.ts), and are asserted
+      // there for all 16 queues at once. `priority` is ordering rather than
+      // durability policy, so it remains a per-call-site override.
+      { priority: 5 },
     );
   });
 

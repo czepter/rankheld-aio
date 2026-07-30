@@ -213,11 +213,6 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         endDate: endDateStr,
         triggeredBy: "gsc-incremental",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
     );
 
     return { success: true };

@@ -278,11 +278,6 @@ export async function processGscBackfill(job: GscBackfillJob) {
           endDate: endDateStr,
           triggeredBy: "gsc-backfill",
         },
-        {
-          attempts: 3,
-          backoff: { type: "exponential", delay: 2000 },
-          removeOnComplete: true,
-        },
       );
     }
 
@@ -294,11 +289,6 @@ export async function processGscBackfill(job: GscBackfillJob) {
           projectGscPropertyId,
           discoverySources: ["gsc", "sitemap"],
           triggeredBy: "gsc-backfill",
-        },
-        {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 5000 },
-          removeOnComplete: true,
         },
       );
     }

@@ -458,27 +458,16 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         const page = await findPageByUrl(projectId, url);
 
         if (page) {
-          await queues.pageStatusCheck.add(
-            `page-status-check-${page.id}`,
-            { pageId: page.id },
-            {
-              attempts: 3,
-              backoff: { type: "exponential", delay: 2000 },
-              removeOnComplete: true,
-            },
-          );
+          await queues.pageStatusCheck.add(`page-status-check-${page.id}`, {
+            pageId: page.id,
+          });
 
           // Emit cwv-on-discovery job if CWV is enabled for project
           if (cwvEnabled) {
-            await queues.cwvOnDiscovery.add(
-              `cwv-on-discovery-${page.id}`,
-              { pageId: page.id, pageUrl: url },
-              {
-                attempts: 3,
-                backoff: { type: "exponential", delay: 2000 },
-                removeOnComplete: true,
-              },
-            );
+            await queues.cwvOnDiscovery.add(`cwv-on-discovery-${page.id}`, {
+              pageId: page.id,
+              pageUrl: url,
+            });
           }
         }
       } catch (error) {

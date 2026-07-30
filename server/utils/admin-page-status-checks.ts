@@ -10,12 +10,6 @@ export type AdminPageStatusCheckPage = {
 type PageStatusCheckQueue = Pick<Queue, "add">;
 type RecordAuditEvent = typeof recordWorkerTaskEvent;
 
-const pageStatusCheckJobOptions = {
-  attempts: 3,
-  backoff: { type: "exponential", delay: 2000 },
-  removeOnComplete: true,
-} as const;
-
 export async function enqueueAdminPageStatusChecks(
   pages: AdminPageStatusCheckPage[],
   queue: PageStatusCheckQueue = queues.pageStatusCheck,
@@ -24,11 +18,9 @@ export async function enqueueAdminPageStatusChecks(
   for (const page of pages) {
     const jobId = `page-status-check-${page.id}`;
 
-    await queue.add(
-      jobId,
-      { pageId: page.id, projectId: page.projectId },
-      pageStatusCheckJobOptions,
-    );
+    // Retry and retention come from the page-status-check queue's
+    // defaultJobOptions (server/workers/queues.ts).
+    await queue.add(jobId, { pageId: page.id, projectId: page.projectId });
     await recordAuditEvent({
       source: "admin",
       eventType: "queued",

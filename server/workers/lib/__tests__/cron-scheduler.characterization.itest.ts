@@ -196,11 +196,14 @@ describeIntegration("cron-scheduler characterization", () => {
     },
   ];
 
-  const EXPECTED_OPTS = {
-    attempts: 2,
-    backoff: { type: "exponential", delay: 5000 },
-    removeOnComplete: true,
-  };
+  // RE-RECORDED: these calls used to repeat
+  // `{ attempts: 2, backoff: { type: "exponential", delay: 5000 },
+  // removeOnComplete: true }` at all nine cron sites. That object is now the
+  // queues' `defaultJobOptions` (server/workers/queues.ts), so the scheduler
+  // passes no options at all and BullMQ merges the policy in. The assertion
+  // that the policy is what we think it is lives in
+  // server/workers/queues.test.ts, where it can cover all 16 queues at once
+  // rather than only the ones a cron happens to touch.
 
   it.each(SIMPLE_SCHEDULES)(
     "$fn: registers cron pattern $cronExpr and enqueues exactly one job with a pinned jobId + payload + opts, recording scheduled -> completed audit rows",
@@ -215,7 +218,6 @@ describeIntegration("cron-scheduler characterization", () => {
       expect(queueMocks[cfg.queueKey].add).toHaveBeenCalledWith(
         cfg.jobId,
         cfg.payload,
-        EXPECTED_OPTS,
       );
 
       const rows = await auditRowsFor(cfg.taskName);
@@ -323,11 +325,9 @@ describeIntegration("cron-scheduler characterization", () => {
           discoverySources: ["gsc", "sitemap"],
           triggeredBy: "daily-cron",
         },
-        EXPECTED_OPTS,
       );
       expect(queueMocks.pageDiscovery.add).not.toHaveBeenCalledWith(
         expect.stringContaining(`-${disconnected.id}-`),
-        expect.anything(),
         expect.anything(),
       );
 
@@ -449,12 +449,9 @@ describeIntegration("cron-scheduler characterization", () => {
           projectId: project.id,
           triggeredBy: "three-hour-cron",
         },
-        {
-          attempts: 3,
-          backoff: { type: "exponential", delay: 2000 },
-          priority: 5,
-          removeOnComplete: true,
-        },
+        // RE-RECORDED: policy moved to the queue; `priority` is the one
+        // option this site genuinely overrides.
+        { priority: 5 },
       );
 
       const rows = await auditRowsFor("gsc-freshness-probe");
@@ -527,7 +524,6 @@ describeIntegration("cron-scheduler characterization", () => {
         expect(queueMocks[cfg.queueKey].add).toHaveBeenCalledWith(
           `${cfg.jobIdPrefix}${project.id}-${NOW_MS}`,
           { projectId: project.id, triggeredBy: cfg.triggeredBy },
-          EXPECTED_OPTS,
         );
       }
 

@@ -13,15 +13,10 @@ export async function enqueueVolumeFirstMeasurement(
 ): Promise<void> {
   if (serpKeywordIds.length === 0) return;
   try {
-    await queues.serpVolume.add(
-      `volume-first-${Date.now()}`,
-      { serpKeywordIds: [...serpKeywordIds], triggeredBy },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    await queues.serpVolume.add(`volume-first-${Date.now()}`, {
+      serpKeywordIds: [...serpKeywordIds],
+      triggeredBy,
+    });
   } catch (error) {
     console.error("[serp] Failed to enqueue first volume measurement:", error);
   }

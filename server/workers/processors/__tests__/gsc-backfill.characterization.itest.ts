@@ -303,11 +303,9 @@ describeIntegration("processGscBackfill", () => {
         discoverySources: ["gsc", "sitemap"],
         triggeredBy: "gsc-backfill",
       },
-      {
-        attempts: 2,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
   });
 
@@ -388,11 +386,9 @@ describeIntegration("processGscBackfill", () => {
         endDate: EXPECTED_END_DATE,
         triggeredBy: "gsc-backfill",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
   });
 
