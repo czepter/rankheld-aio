@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, lt, lte, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -422,7 +422,15 @@ export async function updateByCuidProjectUser(
  * a project — the MCP `updateAnnotationForUser` write shape, which only
  * checks project ownership when the tool call supplied a `project_cuid`.
  * `patch` is the exact partial column set the caller wants changed (already
- * assembled — this repository does not infer which fields to touch).
+ * assembled — this repository does not infer which fields to touch), with the
+ * one exception of `updatedAt`, which this function stamps itself. The caller
+ * used to pass `sql`now()`` in the patch, which meant the MCP annotation
+ * service was the only file in server/services holding a Drizzle import, and
+ * it needed an `as unknown as Date` cast to get a SQL fragment past
+ * `$inferInsert`'s `Date` type. Stamping here keeps the SQL in the layer that
+ * owns it and makes the cast unnecessary. Unlike `updateByCuidProjectUser`
+ * and `updateWithLinks`, which take an explicit `updatedAt` from the caller,
+ * no caller of this function ever supplied one.
  * Returns `undefined` when no row matched.
  */
 export async function updateByCuidAndUser(
@@ -444,7 +452,7 @@ export async function updateByCuidAndUser(
 
   const rows = await executor
     .update(performanceAnnotations)
-    .set(input.patch)
+    .set({ ...input.patch, updatedAt: sql`now()` })
     .where(and(...conditions))
     .returning();
 

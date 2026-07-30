@@ -13,15 +13,17 @@ export default withNuxt(
     },
   },
   {
-    // Workers are a third adapter kind alongside REST (server/api) and MCP
-    // (server/utils/mcp): they parse a job, call services, and translate
-    // errors — they must not query the database directly either.
+    // Every adapter kind in the codebase, in one block: REST (server/api),
+    // MCP and the rest of server/utils, background jobs (server/workers),
+    // the two .well-known documents (server/routes) and mail rendering and
+    // dispatch (server/emails). An adapter parses input, calls a service and
+    // translates errors — none of them may query the database directly.
     //
     // `error`, repository-wide, with no ignore list beyond test files. This is
     // the terminal criterion of the five-sub-project service-layer programme:
-    // every file under server/api, server/utils/mcp and server/workers has been
-    // moved onto services and repositories, so the rule no longer needs a
-    // per-file allowlist. It had one until 2026-07-28; the flip removed it.
+    // every file under these roots has been moved onto services and
+    // repositories, so the rule no longer needs a per-file allowlist. It had
+    // one until 2026-07-28; the flip removed it.
     //
     // Note this block's `paths` and `patterns` are deliberately broader than a
     // naive db ban. `paths` matches EXACT specifier strings, so `#server/db`,
@@ -35,8 +37,19 @@ export default withNuxt(
     // block at `warn` while that backlog burned down: 15 -> 8 -> 4 -> 3 -> 0.
     // At zero the separate block was pure ceremony, and a rule that only warns
     // is enforced by whoever happens to read the log.
+    //
+    // server/routes/** and server/emails/** joined on 2026-07-30. Neither has
+    // ever held a database import, so this added no errors — the point is that
+    // they were the two server/ roots covered by no block at all, which meant
+    // the layering was enforced by which directories happened to exist when
+    // the rule was written. A new adapter added there would not have been
+    // caught. There is no automatic "everything under server/ except services,
+    // repositories and db" glob, so this list has to be maintained by hand:
+    // add any new adapter root here.
     files: [
       "server/api/**/*.ts",
+      "server/emails/**/*.ts",
+      "server/routes/**/*.ts",
       "server/utils/**/*.ts",
       "server/workers/**/*.ts",
     ],
@@ -85,8 +98,9 @@ export default withNuxt(
               // `paths` only matches exact specifier strings, so it cannot
               // see the relative forms (`../db`, `../../db`, `../../../db`,
               // and the same three depths for schema.postgres) that reach
-              // the identical module. Cover every depth actually used under
-              // server/api, server/utils/mcp and server/workers.
+              // the identical module. Three levels covers every depth the
+              // adapter roots above nest to, including server/routes'
+              // .well-known subdirectory and server/emails/templates.
               group: [
                 "../db",
                 "../../db",
@@ -113,10 +127,6 @@ export default withNuxt(
     // violations in server/services is zero -- so `error` costs nothing today
     // and is the only thing that stops the first one from merging. A rule
     // that only warns is enforced by whoever happens to read the log.
-    //
-    // The sibling server/utils block above stays at `warn` on purpose: it has
-    // a real, countable backlog of eight modules (5.1), and flipping it would
-    // break the build rather than prevent a regression.
     files: ["server/services/**/*.ts"],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
@@ -136,6 +146,21 @@ export default withNuxt(
               name: "#server/db",
               message:
                 "Services must not open database connections. Route persistence through #server/repositories instead.",
+            },
+            {
+              // Banning the client and the table objects still leaves the ORM
+              // itself reachable, and a service holding `sql` can build query
+              // fragments that only the repository layer knows how to type.
+              // server/services/annotations/mcp.ts did exactly that until
+              // 2026-07-30: it assembled `updatedAt: sql`now()`` into an
+              // update patch and needed an `as unknown as Date` cast to get
+              // the fragment past `$inferInsert`. The fix moved the stamp into
+              // annotation.repo.ts's updateByCuidAndUser; this ban is what
+              // stops the next one. Repositories are unaffected — they are not
+              // in this block's `files`.
+              name: "drizzle-orm",
+              message:
+                "Services must not build SQL. Move the fragment into the repository that owns the table (#server/repositories).",
             },
           ],
         },
@@ -160,17 +185,16 @@ export default withNuxt(
     // Splitting the unsafe lookup into its own single-export module lets a
     // whole-module ban be both correct and precise.
     //
-    // This is a distinct rule instance (not folded into the
-    // "server/services/**/*.ts" block below) because that block sets
-    // no-restricted-imports to "warn" for unrelated db-import restrictions,
-    // and a single no-restricted-imports rule instance can only carry one
-    // severity — "error" here would have silently downgraded to "warn" if
-    // merged into that block, or (as a later block targeting the same
-    // files) have replaced it outright and dropped the db-import warning
-    // for every non-ownership service file. That's why this uses the
-    // `@typescript-eslint/no-restricted-imports` rule name instead of the
-    // core `no-restricted-imports` one — a distinct rule name, so it layers
-    // instead of colliding.
+    // This cannot be folded into the "server/services/**/*.ts" block above,
+    // and it cannot use the same rule name either. ESLint flat config merges
+    // by rule name: a second block configuring `no-restricted-imports` over
+    // overlapping files REPLACES the first block's options rather than adding
+    // to them, so this ban would silently drop the db-import restrictions for
+    // every service file it matches. The two also need different `ignores`
+    // (ownership.ts is exempt here and not there), which one shared block
+    // cannot express. Using the `@typescript-eslint/no-restricted-imports`
+    // rule name sidesteps both problems: a distinct name is a distinct rule
+    // instance, so the two configurations layer instead of colliding.
     //
     // "paths" only matches the exact `#server/repositories/project-unsafe.repo`
     // subpath-import specifier; "patterns" additionally catches a relative

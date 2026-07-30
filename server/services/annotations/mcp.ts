@@ -1,5 +1,3 @@
-import { sql } from "drizzle-orm";
-
 import * as annotationRepo from "#server/repositories/annotation.repo";
 import {
   findOwnedProjectOrNull,
@@ -256,9 +254,9 @@ export async function updateAnnotationForUser(input: {
     projectId = project.id;
   }
 
-  const patch: Partial<annotationRepo.NewAnnotationRow> = {
-    updatedAt: sql`now()` as unknown as Date,
-  };
+  // `updatedAt` is stamped by updateByCuidAndUser itself — building `now()`
+  // here would mean importing drizzle-orm into the service layer.
+  const patch: Partial<annotationRepo.NewAnnotationRow> = {};
   if (input.date !== undefined) patch.date = input.date;
   if (input.note !== undefined) patch.note = input.note;
   if (input.kind !== undefined) patch.kind = input.kind;

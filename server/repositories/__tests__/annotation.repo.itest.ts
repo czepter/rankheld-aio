@@ -207,6 +207,36 @@ describeIntegration("annotation.repo", () => {
     });
   });
 
+  it("updateByCuidAndUser stamps updatedAt itself, even when the patch does not mention it", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const seededAt = new Date("2026-07-10T00:00:00.000Z");
+      const annotation = await repo.insert({
+        projectId: project.id,
+        userId: user.id,
+        date: "2026-07-10",
+        note: "launch",
+        updatedAt: seededAt,
+      });
+
+      // The patch carries no updatedAt on purpose: the MCP update path
+      // (server/services/annotations/mcp.ts) used to build `sql`now()`` into
+      // it, which was the last drizzle-orm import in server/services. The
+      // stamp moved into the repository, so the bump has to happen here or
+      // nowhere — and the MCP characterization snapshots normalize updatedAt
+      // to "<updated-date>", so they cannot catch its loss.
+      const updated = await repo.updateByCuidAndUser({
+        cuid: annotation.cuid,
+        userId: user.id,
+        patch: { note: "relaunch" },
+      });
+
+      expect(updated!.note).toBe("relaunch");
+      expect(updated!.updatedAt.getTime()).toBeGreaterThan(seededAt.getTime());
+    });
+  });
+
   it("keywordDailyRowsForTargets and pageDailyRowsForTargets return [] without querying when propertyIds or targets is empty", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
