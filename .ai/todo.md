@@ -71,4 +71,45 @@ disjoint work in parallel.
 
 ## Review
 
-_(filled in as waves land)_
+All three waves landed. Every checkbox above is done.
+
+| Commit | Wave | Findings |
+|---|---|---|
+| `234861b` | A | 2 (Redis lazy), 6 (env schema), 8 (Renovate + audit) |
+| `619e465` | B | 3 (job durability), 7 (health endpoints) |
+| `9ee97cc` | C | 1 (pino + Sentry/GlitchTip) |
+
+Final gates: eslint clean, tsc 0, **1016 unit** (from 970), **722 integration**
+across 17 batches, worker bundle builds.
+
+### What the agents found that the review had missed
+
+- **13 modules opened Redis at import, not 9.** The audit grep missed
+  `gsc-freshness-probe.ts`, `rendering-detect.ts`, `gsc-auth-expired-notification.ts`
+  and `rate-limiter.ts`.
+- **A lazy connection was not sufficient for `queues.ts`.** BullMQ's `Queue`
+  constructor calls `waitUntilReady()`, so a module-scope `new Queue(...)` dials
+  Redis however the connection is obtained. The queue map had to become a lazy
+  factory behind a Proxy — including the enumeration traps, because
+  `admin_list_queues` does `Object.entries(queues)`.
+- **`docker-compose.ci.yml`'s worker had no `BETTER_AUTH_URL`**, so its emails and
+  DataForSEO postback URLs silently pointed at `localhost:9999`. Exactly the bug
+  class finding 6 predicted, found by writing the schema.
+- **Coolify's app healthcheck hit `/`**, which renders from the static bundle and
+  answers 200 with the database down — finding 7 was already live in production.
+- **`metrics.ts` contained a hand-rolled pino** that emitted every line through
+  `console.log` regardless of the level argument, with no redaction.
+- **`t2-derive.ts` enqueued cacheWarm with no options at all**, so that fan-out
+  silently had no retry — the "author assumed retries" case finding 3 predicted.
+
+### Deferred, unchanged from the scope section above
+
+4 (zod at the service boundary), 5 (schema drift detection), 9 (coverage + e2e),
+10 (split `server/utils`), 11 (OAuth rate limiting). Each needs a decision first.
+
+### Known follow-up
+
+`BROWSERLESS_URL` in the local `.env` is a bare hostname with no scheme.
+`createBrowserlessRequest()` does `new URL(...)` on it, so it throws today for
+anything that actually calls Browserless. The env schema deliberately accepts a
+plain string there rather than turning an existing bug into a boot failure.
