@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import type { CronSchedule } from "croner";
 import type { Worker as BullWorker } from "bullmq";
+import { assertServerEnv } from "#server/infra/env";
 import { createWorker } from "./queues";
 import { processGscBackfill } from "./processors/gsc-backfill";
 import { processGscFreshnessProbe } from "./processors/gsc-freshness-probe";
@@ -77,9 +78,7 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
 
-  queueWorkers.push(
-    createWorker("serp-volume", processSerpVolumeEnqueue, 2),
-  );
+  queueWorkers.push(createWorker("serp-volume", processSerpVolumeEnqueue, 2));
 
   queueWorkers.push(
     createWorker(
@@ -151,6 +150,14 @@ export async function stopWorkers() {
 
 async function runWorkerProcess() {
   try {
+    // Before anything opens a connection. The worker process does not go
+    // through Nitro, so the plugin in server/plugins/00-validate-env.ts never
+    // runs here — this is the workers' half of the same fail-fast check.
+    // Deliberately inside runWorkerProcess() rather than at module scope, so
+    // that merely importing this module (tests, the admin MCP tools) stays
+    // side-effect free.
+    assertServerEnv("worker");
+
     await startWorkers();
   } catch (error) {
     console.error("[Workers] Failed to start worker process:", error);

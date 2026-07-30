@@ -15,14 +15,13 @@ import {
   createProgressEvent,
   createErrorEvent,
 } from "#server/services/events/project-events";
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 import { updateLatestProjectSyncJobStatus } from "#server/services/gsc/sync-overview";
 import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 const GSC_INCREMENTAL_KIND = "gsc-incremental";
 
 const GSC_LEVELS: GscLevel[] = [
@@ -71,7 +70,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
 
   try {
     // Try to acquire lock with 15 minute expiration
-    const lockAcquired = await redis.set(lockKey, job.id, "NX", "EX", 900);
+    const lockAcquired = await getRedis().set(lockKey, job.id, "NX", "EX", 900);
     holdsLock = Boolean(lockAcquired);
     if (!lockAcquired) {
       console.log(
@@ -100,7 +99,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     const client = new GscClient(
       accessToken,
       refreshToken,
-      redis,
+      getRedis(),
       connection.googleAccountEmail,
     );
 
@@ -309,7 +308,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     // Release the lock only if this invocation actually took it. Releasing
     // unconditionally meant the skip path deleted another job's live lock.
     if (holdsLock) {
-      await redis.del(lockKey);
+      await getRedis().del(lockKey);
     }
   }
 }

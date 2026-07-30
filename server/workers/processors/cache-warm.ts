@@ -7,9 +7,7 @@ import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
-import { Redis } from "ioredis";
-
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+import { getRedis } from "#server/infra/redis";
 
 interface CacheWarmJob {
   data: {
@@ -107,11 +105,11 @@ export async function processCacheWarm(job: CacheWarmJob) {
       }
 
       // Use MSET to set all keys at once
-      await redis.mset(...msetArgs);
+      await getRedis().mset(...msetArgs);
 
       // Set expiration for each key
       for (const key of cacheKeys) {
-        await redis.expire(key, CACHE_TTL_SECONDS);
+        await getRedis().expire(key, CACHE_TTL_SECONDS);
       }
 
       console.log(

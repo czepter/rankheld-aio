@@ -62,6 +62,7 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379
       - DATABASE_URL=postgres://app:app@postgres:5432/app
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:9999}
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
       - BROWSERLESS_API_KEY=${BROWSERLESS_API_KEY:-}

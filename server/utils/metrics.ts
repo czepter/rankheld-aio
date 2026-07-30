@@ -1,5 +1,6 @@
-import { Redis } from "ioredis";
 import { Queue } from "bullmq";
+
+import { getBullConnection, getRedis } from "#server/infra/redis";
 
 /**
  * Observability and metrics tracking system
@@ -12,10 +13,6 @@ import { Queue } from "bullmq";
  * Storage: Redis with daily rollover (metrics:{date}:{metric_type})
  * Exposure: GET /api/admin/metrics (admin-only)
  */
-
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
 
 export interface MetricsData {
   queueMetrics: {
@@ -55,9 +52,9 @@ export async function recordWorkerStart(queueName: string): Promise<void> {
   const key = `metrics:${date}:workers:${queueName}:started`;
 
   try {
-    await redis.incr(key);
+    await getRedis().incr(key);
     // Set expiration: keep metrics for 30 days
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
     console.error(
       `[Metrics] Failed to record worker start for ${queueName}:`,
@@ -78,10 +75,10 @@ export async function recordWorkerComplete(
   const durationKey = `metrics:${date}:workers:${queueName}:duration_ms`;
 
   try {
-    await redis.incr(completedKey);
-    await redis.incrby(durationKey, durationMs);
-    await redis.expire(completedKey, 30 * 24 * 60 * 60);
-    await redis.expire(durationKey, 30 * 24 * 60 * 60);
+    await getRedis().incr(completedKey);
+    await getRedis().incrby(durationKey, durationMs);
+    await getRedis().expire(completedKey, 30 * 24 * 60 * 60);
+    await getRedis().expire(durationKey, 30 * 24 * 60 * 60);
   } catch (err) {
     console.error(
       `[Metrics] Failed to record worker completion for ${queueName}:`,
@@ -98,8 +95,8 @@ export async function recordWorkerFailure(queueName: string): Promise<void> {
   const key = `metrics:${date}:workers:${queueName}:failed`;
 
   try {
-    await redis.incr(key);
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().incr(key);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
     console.error(
       `[Metrics] Failed to record worker failure for ${queueName}:`,
@@ -117,10 +114,10 @@ export async function recordSseConnection(projectId: number): Promise<void> {
   const projectKey = `metrics:${date}:sse:connections_by_project:${projectId}`;
 
   try {
-    await redis.incr(activeKey);
-    await redis.incr(projectKey);
-    await redis.expire(activeKey, 30 * 24 * 60 * 60);
-    await redis.expire(projectKey, 30 * 24 * 60 * 60);
+    await getRedis().incr(activeKey);
+    await getRedis().incr(projectKey);
+    await getRedis().expire(activeKey, 30 * 24 * 60 * 60);
+    await getRedis().expire(projectKey, 30 * 24 * 60 * 60);
   } catch (err) {
     console.error(
       `[Metrics] Failed to record SSE connection for project ${projectId}:`,
@@ -138,11 +135,11 @@ export async function recordSseDisconnect(projectId: number): Promise<void> {
   const projectKey = `metrics:${date}:sse:connections_by_project:${projectId}`;
 
   try {
-    const current = await redis.decr(activeKey);
-    await redis.decr(projectKey);
+    const current = await getRedis().decr(activeKey);
+    await getRedis().decr(projectKey);
     // Keep at 0 minimum
     if (current < 0) {
-      await redis.set(activeKey, 0);
+      await getRedis().set(activeKey, 0);
     }
   } catch (err) {
     console.error(
@@ -160,8 +157,8 @@ export async function recordCacheHit(cacheKey: string): Promise<void> {
   const key = `metrics:${date}:cache:hits`;
 
   try {
-    await redis.incr(key);
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().incr(key);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
     console.error(`[Metrics] Failed to record cache hit for ${cacheKey}:`, err);
   }
@@ -175,8 +172,8 @@ export async function recordCacheMiss(cacheKey: string): Promise<void> {
   const key = `metrics:${date}:cache:misses`;
 
   try {
-    await redis.incr(key);
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().incr(key);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
     console.error(
       `[Metrics] Failed to record cache miss for ${cacheKey}:`,
@@ -205,8 +202,8 @@ export async function recordCacheMiss(cacheKey: string): Promise<void> {
  * Postgres. The counters are read by one suite, so that suite resets them.
  */
 export async function resetMetricCounters(): Promise<void> {
-  const keys = await redis.keys(`metrics:${getMetricsDate()}:*`);
-  if (keys.length > 0) await redis.del(...keys);
+  const keys = await getRedis().keys(`metrics:${getMetricsDate()}:*`);
+  if (keys.length > 0) await getRedis().del(...keys);
 }
 
 /**
@@ -217,7 +214,7 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
 
   try {
     // Get all keys matching metrics pattern for today
-    const keys = await redis.keys(`metrics:${date}:*`);
+    const keys = await getRedis().keys(`metrics:${date}:*`);
 
     const queueMetrics: MetricsData["queueMetrics"] = {};
     const sseMetrics: MetricsData["sseMetrics"] = {
@@ -229,7 +226,7 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
 
     // Fetch all metric values
     for (const key of keys) {
-      const value = await redis.get(key);
+      const value = await getRedis().get(key);
       const numValue = parseInt(value ?? "0", 10);
 
       if (key.includes(":workers:")) {
@@ -278,7 +275,9 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
       const queueNames = Object.keys(queueMetrics);
       for (const queueName of queueNames) {
         try {
-          const queue = new Queue(queueName, { connection: redis });
+          const queue = new Queue(queueName, {
+            connection: getBullConnection(),
+          });
           const count = await queue.count();
           const metric = queueMetrics[queueName];
           if (metric) {

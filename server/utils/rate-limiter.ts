@@ -1,4 +1,6 @@
-import { Redis } from "ioredis";
+import type { Redis } from "ioredis";
+
+import { getRedis } from "#server/infra/redis";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -221,8 +223,7 @@ let rateLimiterInstance: RateLimiter | null = null;
 
 export async function getRateLimiter(): Promise<RateLimiter> {
   if (!rateLimiterInstance) {
-    const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
-    rateLimiterInstance = new RateLimiter(redis);
+    rateLimiterInstance = new RateLimiter(getRedis());
     await rateLimiterInstance.initialize();
   }
   return rateLimiterInstance;

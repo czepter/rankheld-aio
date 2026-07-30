@@ -1,5 +1,6 @@
 import { UnrecoverableError } from "bullmq";
-import { Redis } from "ioredis";
+
+import { getRedis } from "#server/infra/redis";
 
 import {
   loadGscPropertyWithConnection,
@@ -86,13 +87,6 @@ type GscFreshnessProbeDependencies = {
   };
   notifyAuthExpired?: typeof notifyGscAuthExpired;
 };
-
-let redis: Redis | null = null;
-
-function getRedis() {
-  redis ??= new Redis(process.env.REDIS_URL || "redis://localhost:6379");
-  return redis;
-}
 
 async function getDefaultQueues() {
   const { queues } = await import("../queues");
