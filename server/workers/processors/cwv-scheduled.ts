@@ -8,6 +8,9 @@ import {
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
+import { componentLogger } from "#server/infra/logger";
+import { jobLogger } from "../lib/job-logger";
+
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   createBrowserlessPerformancePayload,
@@ -15,6 +18,8 @@ import {
   getBrowserlessMissingConfigMessage,
   isBrowserlessConfigured,
 } from "../lib/browserless";
+/** Module-level for the Browserless helper; rebound per job in the processor. */
+const log = componentLogger("cwvScheduled");
 
 interface BrowserlessPerformanceResponse {
   data?: {
@@ -111,9 +116,7 @@ async function fetchBrowserlessPerformance(
       await validateUrl(pageUrl);
     } catch (error) {
       if (error instanceof UrlValidationError) {
-        console.error(
-          `[cwvScheduled] URL validation failed for ${pageUrl}: ${error.message}`,
-        );
+        log.warn({ pageUrl, reason: error.message }, "URL failed validation");
         throw error;
       }
       throw error;
@@ -141,10 +144,10 @@ async function fetchBrowserlessPerformance(
     return data;
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
-    console.error(`[cwvScheduled] Browserless error:`, error);
+    log.warn({ err: error }, "Browserless /performance failed");
 
     if (err.name === "AbortError") {
-      throw new Error("Browserless request timeout (30s)");
+      throw new Error("Browserless request timeout (30s)", { cause: error });
     }
 
     throw error;
@@ -159,7 +162,7 @@ async function fetchBrowserlessPerformance(
 export async function processCwvScheduled(job: CwvScheduledJob) {
   const { projectId } = job.data;
 
-  console.log(`[cwvScheduled] Processing monthly CWV for project ${projectId}`);
+  const log = jobLogger(job).child({ projectId });
 
   try {
     // Load project. Workers act with no user, so the ownership check is
@@ -179,7 +182,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
     const sampledPages = await sampleProjectPages(projectId);
 
     if (sampledPages.length === 0) {
-      console.log(`[cwvScheduled] No pages found for project ${projectId}`);
+      log.info("no sampled pages; skipping the monthly CWV run");
       // "skipped", not "success": there was nothing to measure. Reporting a
       // no-op as a success is what made a project with no pages
       // indistinguishable in monitoring from one whose monthly CWV run
@@ -195,18 +198,14 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       };
     }
 
-    console.log(
-      `[cwvScheduled] Sampled ${sampledPages.length} pages for project ${projectId}`,
-    );
+    log.debug({ pages: sampledPages.length }, "sampled pages for CWV");
 
     // Process each sampled page
     const cwvRunResults = [];
 
     for (const page of sampledPages) {
       try {
-        console.log(
-          `[cwvScheduled] Running Lighthouse for page ${page.id}: ${page.url}`,
-        );
+        log.debug({ pageId: page.id, url: page.url }, "running Lighthouse");
 
         // Call Browserless /performance endpoint
         const browserlessResponse = await fetchBrowserlessPerformance(page.url);
@@ -231,13 +230,19 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           seoScore: scores.seoScore,
         });
 
-        console.log(
-          `[cwvScheduled] Stored CWV run ${cwvRun[0]?.cuid} for page ${page.id}`,
-        );
-
-        // Emit progress event
-        console.log(
-          `[cwvScheduled] CWV metrics: LCP=${metrics.lcp}, FID=${metrics.fid}, CLS=${metrics.cls}, INP=${metrics.inp}, Performance=${scores.performanceScore}`,
+        // One line, not two: the run id and the metrics it recorded are the
+        // same event, and as fields they no longer need the "LCP=..." prose.
+        log.debug(
+          {
+            pageId: page.id,
+            cwvRunCuid: cwvRun[0]?.cuid,
+            lcp: metrics.lcp,
+            fid: metrics.fid,
+            cls: metrics.cls,
+            inp: metrics.inp,
+            performanceScore: scores.performanceScore,
+          },
+          "stored CWV run",
         );
 
         // Publish CwvRunEvent for this page
@@ -265,10 +270,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           scores,
         });
       } catch (error) {
-        console.error(
-          `[cwvScheduled] Error processing page ${page.id}:`,
-          error,
-        );
+        log.warn({ err: error, pageId: page.id }, "CWV run failed for page");
 
         const errorMessage =
           error instanceof Error ? error.message : String(error);
@@ -285,9 +287,9 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
             errorMessage,
           });
         } catch (writeError) {
-          console.error(
-            `[cwvScheduled] Failed to record the failed run for page ${page.id}:`,
-            writeError,
+          log.error(
+            { err: writeError, pageId: page.id },
+            "failed to record the failed CWV run",
           );
         }
 
@@ -304,14 +306,9 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
     try {
       await touchProjectUpdatedAt(projectId);
 
-      console.log(
-        `[cwvScheduled] Updated project ${projectId} lastCwvScheduledAt`,
-      );
+      log.debug("updated lastCwvScheduledAt");
     } catch (error) {
-      console.error(
-        `[cwvScheduled] Failed to update project timestamp:`,
-        error,
-      );
+      log.warn({ err: error }, "failed to update lastCwvScheduledAt");
     }
 
     // Calculate average performance score for summary event
@@ -362,10 +359,7 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       cwvRuns: cwvRunResults,
     };
   } catch (error) {
-    console.error(
-      `[cwvScheduled] Error processing monthly CWV for project ${projectId}:`,
-      error,
-    );
+    log.error({ err: error }, "monthly CWV run failed");
 
     throw toJobError(error);
   }

@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
       data: metrics,
     };
   } catch (error) {
-    console.error("[Metrics Endpoint] Failed to retrieve metrics:", error);
+    event.context.logger?.error({ err: error }, "failed to retrieve metrics");
 
     return {
       success: false,

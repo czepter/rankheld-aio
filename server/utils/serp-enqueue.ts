@@ -1,4 +1,7 @@
 import { queues } from "#server/workers/queues";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpEnqueue");
 
 /**
  * Best-effort enqueue of a first SERP measurement for freshly-created technical
@@ -12,16 +15,11 @@ export async function enqueueSerpFirstMeasurement(
 ): Promise<void> {
   if (serpKeywordIds.length === 0) return;
   try {
-    await queues.serpEnqueue.add(
-      `serp-first-${Date.now()}`,
-      { serpKeywordIds: [...serpKeywordIds], triggeredBy },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    await queues.serpEnqueue.add(`serp-first-${Date.now()}`, {
+      serpKeywordIds: [...serpKeywordIds],
+      triggeredBy,
+    });
   } catch (error) {
-    console.error("[serp] Failed to enqueue first measurement:", error);
+    log.error({ err: error }, "failed to enqueue the first SERP measurement");
   }
 }

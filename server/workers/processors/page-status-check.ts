@@ -5,6 +5,9 @@ import {
   updatePageAfterStatusCheck,
 } from "#server/services/pages/status-check";
 import { missingRow, toJobError } from "../lib/job-failures";
+import { componentLogger } from "#server/infra/logger";
+import { jobLogger } from "../lib/job-logger";
+
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   publishProjectEvent,
@@ -18,6 +21,13 @@ import {
   getBrowserlessMissingConfigMessage,
   isBrowserlessConfigured,
 } from "../lib/browserless";
+/**
+ * The fetch/Browserless helpers below are module-level and see no job, so they
+ * log through the component logger; the processor rebinds `log` to the
+ * job-scoped one. Names deliberately match so the level choice reads the same
+ * in both halves of the file.
+ */
+const log = componentLogger("pageStatusCheck");
 
 interface RedirectChain {
   statusCode: number | null;
@@ -238,8 +248,9 @@ async function fetchUrlWithRedirectTracking(
       await validateUrl(url);
     } catch (error) {
       if (error instanceof UrlValidationError) {
-        console.error(
-          `[pageStatusCheck] URL validation failed for ${url}: ${error.message}`,
+        log.warn(
+          { url, reason: error.message },
+          "URL failed validation before fetch",
         );
         return {
           statusCode: null,
@@ -301,9 +312,7 @@ async function fetchUrlWithRedirectTracking(
         try {
           newUrl = new URL(location, currentUrl).toString();
         } catch {
-          console.error(
-            `[pageStatusCheck] Invalid redirect location: ${location}`,
-          );
+          log.warn({ location }, "redirect Location header did not parse");
           return {
             statusCode,
             finalUrl: currentUrl,
@@ -322,8 +331,9 @@ async function fetchUrlWithRedirectTracking(
           await validateUrl(newUrl);
         } catch (error) {
           if (error instanceof UrlValidationError) {
-            console.error(
-              `[pageStatusCheck] Redirect URL validation failed for ${newUrl}: ${error.message}`,
+            log.warn(
+              { url: newUrl, reason: error.message },
+              "redirect target failed validation",
             );
             return {
               statusCode: null,
@@ -364,9 +374,7 @@ async function fetchUrlWithRedirectTracking(
     }
 
     // Max redirects reached
-    console.warn(
-      `[pageStatusCheck] Max redirects (${maxRedirects}) reached for ${url}`,
-    );
+    log.warn({ url, maxRedirects }, "redirect limit reached");
     return {
       statusCode: checkedUrlStatusCode ?? statusCode,
       finalUrl: currentUrl,
@@ -380,7 +388,7 @@ async function fetchUrlWithRedirectTracking(
     };
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
-    console.error(`[pageStatusCheck] Error fetching URL ${url}:`, error);
+    log.warn({ err: error, url }, "URL fetch failed");
 
     // Return a timeout or connection error status
     if (err.name === "AbortError") {
@@ -451,8 +459,9 @@ async function fetchRenderedHtmlSignals(
     });
 
     if (!response.ok) {
-      console.warn(
-        `[pageStatusCheck] Browserless /content returned ${response.status}; keeping static index signals`,
+      log.warn(
+        { status: response.status },
+        "Browserless /content refused; keeping static index signals",
       );
       return empty;
     }
@@ -467,9 +476,9 @@ async function fetchRenderedHtmlSignals(
     };
   } catch (error) {
     // Do not log the URL — it can carry tokens.
-    console.warn(
-      `[pageStatusCheck] Browserless /content failed; keeping static index signals:`,
-      error,
+    log.warn(
+      { err: error },
+      "Browserless /content failed; keeping static index signals",
     );
     return empty;
   }
@@ -500,8 +509,9 @@ async function fetchUrlWithBrowserless(
       await validateUrl(url);
     } catch (error) {
       if (error instanceof UrlValidationError) {
-        console.error(
-          `[pageStatusCheck] URL validation failed for Browserless ${error.message}`,
+        log.warn(
+          { reason: error.message },
+          "URL failed validation before Browserless fetch",
         );
         return {
           statusCode: null,
@@ -572,7 +582,7 @@ async function fetchUrlWithBrowserless(
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
     // Do not log the URL in error messages to avoid token leakage
-    console.error(`[pageStatusCheck] Browserless error:`, error);
+    log.warn({ err: error }, "Browserless fetch failed");
 
     if (err.name === "AbortError") {
       return {
@@ -611,7 +621,7 @@ export async function processPageStatusCheck(job: {
 }): Promise<{ success: boolean }> {
   const { pageId, projectId, index, total } = job.data;
 
-  console.log(`[pageStatusCheck] Processing status check for page ${pageId}`);
+  const log = jobLogger(job).child({ pageId, projectId });
 
   let effectiveProjectId: number | undefined = projectId;
 
@@ -627,7 +637,7 @@ export async function processPageStatusCheck(job: {
 
     effectiveProjectId = projectId ?? page.projectId;
 
-    console.log(`[pageStatusCheck] Checking page: ${page.url}`);
+    log.debug({ url: page.url, index, total }, "checking page");
 
     // Emit progress event if tracking multiple pages
     if (index !== undefined && total !== undefined) {
@@ -663,13 +673,14 @@ export async function processPageStatusCheck(job: {
     errorMessage = directResult.errorMessage;
 
     if (renderingMode === "dynamic") {
-      console.log(
-        `[pageStatusCheck] Running Browserless enhancement for CSR page: ${page.url}`,
+      log.debug(
+        { url: page.url },
+        "running Browserless enhancement for a client-rendered page",
       );
 
       if (!isBrowserlessConfigured()) {
-        console.warn(
-          `[pageStatusCheck] Browserless not configured, keeping static fetch result`,
+        log.warn(
+          "Browserless is not configured; keeping the static fetch result",
         );
       } else {
         try {
@@ -688,9 +699,7 @@ export async function processPageStatusCheck(job: {
           title = browserlessResult.title ?? title;
           robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
         } catch {
-          console.error(
-            `[pageStatusCheck] Browserless failed, keeping static fetch result`,
-          );
+          log.warn("Browserless failed; keeping the static fetch result");
         }
       }
     }
@@ -722,10 +731,11 @@ export async function processPageStatusCheck(job: {
     // Keep the last successful website-facing signals when this run only has a technical crawl error.
     await updatePageAfterStatusCheck(pageId, pageUpdate);
 
-    console.log(
+    log.debug(
+      { statusCode },
       statusCode === null
-        ? `[pageStatusCheck] Updated page ${pageId} status check timestamp after technical failure`
-        : `[pageStatusCheck] Updated page ${pageId} with status ${statusCode}`,
+        ? "recorded a technical failure against the page"
+        : "updated page status",
     );
 
     // Append page_state_events entry with event_type='status_changed'
@@ -748,9 +758,7 @@ export async function processPageStatusCheck(job: {
       errorMessage,
     });
 
-    console.log(
-      `[pageStatusCheck] Recorded status_changed event for page ${pageId}`,
-    );
+    log.debug("recorded status_changed event");
 
     // Emit completion event with summary
     const completeEvent = createPageStatusCheckCompleteEvent(
@@ -767,7 +775,7 @@ export async function processPageStatusCheck(job: {
     };
   } catch (error: unknown) {
     const err = error as Error;
-    console.error(`[pageStatusCheck] Error processing page ${pageId}:`, error);
+    log.error({ err: error }, "page status check failed");
 
     // Log error event
     try {
@@ -779,10 +787,7 @@ export async function processPageStatusCheck(job: {
         });
       }
     } catch (eventError) {
-      console.error(
-        `[pageStatusCheck] Failed to record error event:`,
-        eventError,
-      );
+      log.error({ err: eventError }, "failed to record the error event");
     }
 
     // Rethrow, but let `toJobError` decide whether BullMQ should retry: a

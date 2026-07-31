@@ -15,6 +15,9 @@ import {
   normalizeSerpKeyword,
   type SerpKeywordUnit,
 } from "~~/shared/utils/serp-keyword-normalize";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serp");
 
 /**
  * DataForSEO backend — the only vendor-specific file (see the DataForSEO spec).
@@ -319,11 +322,12 @@ function derivePostbackUrl(): string | null {
     process.env.NODE_ENV === "production" &&
     /^https?:\/\/(localhost|127\.0\.0\.1)/.test(appUrl)
   ) {
-    console.error(
-      `[serp] BETTER_AUTH_URL resolves to ${appUrl} in production — DataForSEO ` +
-        `postbacks would be delivered to localhost and lost. Set BETTER_AUTH_URL ` +
-        `on the worker to the public canonical URL. Sending tasks WITHOUT a ` +
-        `postback_url; results will be pulled by the reconcile sweep instead.`,
+    log.error(
+      { appUrl },
+      "BETTER_AUTH_URL resolves to localhost in production — DataForSEO " +
+        "postbacks would be delivered there and lost. Set BETTER_AUTH_URL on " +
+        "the worker to the public canonical URL. Sending tasks WITHOUT a " +
+        "postback_url; results will be pulled by the reconcile sweep instead.",
     );
     return null;
   }

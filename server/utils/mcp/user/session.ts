@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
-import { Redis } from "ioredis";
+
+import { getRedis } from "#server/infra/redis";
 import {
   McpSessionManager,
   SessionNotFoundHere,
@@ -7,20 +8,20 @@ import {
 } from "#server/utils/mcp/sdk/session-manager";
 import { createRedisEventStore } from "#server/utils/mcp/sdk/redis-event-store";
 import type { Principal } from "#server/utils/mcp/sdk/principal";
-import { requireMcpBearerAuth, type McpRequestAuth } from "#server/utils/mcp/auth";
+import {
+  requireMcpBearerAuth,
+  type McpRequestAuth,
+} from "#server/utils/mcp/auth";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
 import { canonicalIssuer } from "#server/utils/mcp/metadata";
 import { buildUserMcpServer } from "./build-user-server";
 
-let redis: Redis | undefined;
 let manager: McpSessionManager | undefined;
 
 export function userMcpSessionManager(): McpSessionManager {
   if (manager) return manager;
-  redis ??= new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-    maxRetriesPerRequest: null,
-  });
+  const redis = getRedis();
   manager = new McpSessionManager({
     redis,
     keyPrefix: "mcp:user:session:",

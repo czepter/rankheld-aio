@@ -122,12 +122,11 @@ describe("cron scheduler audit events", () => {
         projectId: 100,
         triggeredBy: "three-hour-cron",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        priority: 5,
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: retry + retention moved to the gsc-freshness-probe
+      // queue's defaultJobOptions (server/workers/queues.ts). `priority` is
+      // the only genuine per-call-site option left, so it is the only one
+      // this call still passes.
+      { priority: 5 },
     );
     expect(recordWorkerTaskEventMock).toHaveBeenNthCalledWith(1, {
       source: "cron",

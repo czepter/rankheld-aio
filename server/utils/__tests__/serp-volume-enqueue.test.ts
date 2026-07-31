@@ -13,8 +13,12 @@ describe("enqueueVolumeFirstMeasurement", () => {
     await enqueueVolumeFirstMeasurement([3, 4]);
     expect(add).toHaveBeenCalledWith(
       expect.stringContaining("volume-first-"),
+      // RE-RECORDED: this used to assert `attempts: 3` restated at the call
+      // site. serp-volume dispatches billable DataForSEO tasks, so its retry
+      // policy now lives on the queue and is deliberately 2 — see
+      // server/workers/queues.ts and the policy test in
+      // server/workers/queues.test.ts.
       { serpKeywordIds: [3, 4], triggeredBy: "keyword-added" },
-      expect.objectContaining({ attempts: 3 }),
     );
   });
 

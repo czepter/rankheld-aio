@@ -6,6 +6,13 @@ on:
       - main
       - dev
   pull_request:
+  # A new advisory is published against code that has not changed. Without a
+  # cron this workflow only ever learns about it on the next push, which on a
+  # quiet week is never. 05:00 UTC Monday puts the audit result in place just
+  # before Renovate's weekly window opens (renovate.json, "* 0-6 * * 1"
+  # Europe/Berlin), so an advisory and the PR that fixes it show up together.
+  schedule:
+    - cron: "0 5 * * 1"
 
 concurrency:
   group: tests-${{ github.ref }}
@@ -128,3 +135,79 @@ jobs:
 
       - name: Integration tests
         run: node scripts/test-integration-batched.mjs
+
+  # Separate job on purpose. It shares nothing with `test` — no database, no
+  # redis, no fake auth secrets — and running it alongside rather than inside
+  # that job means a flaky npm registry can never take the test suite down
+  # with it, and a failing audit still lets you read the test results.
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+
+      # No caching here, unlike the test job. setup-node's post-job step saves
+      # the pnpm store, and this job never runs an install, so the store path
+      # does not exist — the post step then fails with "Path Validation Error:
+      # Path(s) specified in the action for caching do(es) not exist" and takes
+      # the whole job down with it, after the audit itself has already passed.
+      #
+      # Dropping `cache: pnpm` is not enough: setup-node v5 turns caching on by
+      # itself whenever package.json carries a `packageManager` field, which
+      # ours does. `package-manager-cache: false` is the opt-out.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # `pnpm audit` reads pnpm-lock.yaml and queries the registry's advisory
+      # endpoint; it does not need node_modules. Skipping the install keeps
+      # this job under a minute and removes any postinstall side effects
+      # (`nuxt prepare`) from a job that is purely a lookup.
+
+      # BLOCKING, and deliberately so.
+      #
+      # The scope is what makes blocking defensible: --prod audits only the
+      # tree that is actually installed in the runtime image. A high or
+      # critical advisory in there is reachable by a request from any tenant,
+      # against an app whose whole job is holding one tenant's Search Console
+      # data away from another's. There is no version of "we'll get to it"
+      # that is correct for that, so it stops the merge.
+      #
+      # The alternative that was rejected: auditing the full tree, blocking.
+      # That is the step everyone learns to ignore. esbuild, vite and the
+      # eslint dependency graph collect high-severity dev-server advisories
+      # that never reach production, and the first time one of those red-Xes
+      # a PR that has nothing to do with it, the team learns that this check
+      # is noise — and then it is worse than not having it, because it also
+      # hides the real ones.
+      #
+      # Escape hatch when a production advisory has no fix available:
+      # `pnpm.auditConfig.ignoreGhsas` in package.json, with the GHSA id and a
+      # comment saying why it is not reachable. That is a reviewable, dated,
+      # greppable decision — which is the point. (Not added here: package.json
+      # is out of scope for this change.)
+      - name: Audit production dependencies (blocking)
+        run: pnpm audit --audit-level=high --prod
+
+      # REPORT ONLY.
+      #
+      # Same command over the whole tree including devDependencies. This is
+      # information, not a gate: it is where you find out that the toolchain
+      # has a known hole before it becomes a supply-chain story, without
+      # giving a dev-only advisory the power to block a release.
+      #
+      # If something here looks like it actually ships — anything pulled in by
+      # the esbuild worker bundle, for instance — promote it to the blocking
+      # step above rather than leaving it in the noise bucket.
+      - name: Audit full dependency tree (report only)
+        continue-on-error: true
+        run: pnpm audit --audit-level=high

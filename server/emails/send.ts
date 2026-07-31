@@ -25,6 +25,15 @@ import {
   type GscAuthExpiredProps,
 } from "./templates/gscAuthExpired";
 import { emailStrings, type EmailLocale } from "./i18n";
+import { componentLogger } from "#server/infra/logger";
+
+/**
+ * `to` and `from` are logged; credentials never are — `auth` is a boolean, not
+ * the object. An address is the minimum needed to answer "did the verification
+ * mail go out for this user", which is the question these lines exist for, and
+ * it is already in the database.
+ */
+const log = componentLogger("email");
 
 type TemplateMap = {
   VerifyEmail: { props: VerifyEmailProps; subjectKey: "verifyEmail" };
@@ -92,8 +101,15 @@ function getTransporter(): Transporter {
   const config = resolveSmtpConfig();
   // Log the resolved transport once (no credentials) so misconfigured SMTP is
   // diagnosable from server logs — the #1 cause of "email never arrives".
-  console.info(
-    `[email] SMTP transport configured host=${config.host} port=${config.port} secure=${config.secure} auth=${config.auth ? "yes" : "no"}`,
+  log.info(
+    {
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      // Whether credentials exist, never what they are.
+      auth: Boolean(config.auth),
+    },
+    "SMTP transport configured",
   );
   cachedTransporter = nodemailer.createTransport(config);
 
@@ -106,7 +122,7 @@ async function compileMjml(source: string): Promise<string> {
   if (result?.errors && result.errors.length > 0) {
     // Soft validation surfaces issues without throwing; log so they're
     // discoverable in dev but still ship the rendered HTML.
-    console.warn("[email] mjml validation warnings:", result.errors);
+    log.warn({ errors: result.errors }, "MJML validation warnings");
   }
   return result?.html ?? "";
 }
@@ -128,9 +144,7 @@ export async function sendEmail<T extends TemplateName>(args: {
     process.env.NUXT_MAIL_FROM ??
     "App <noreply@example.com>";
 
-  console.info(
-    `[email] sending template=${args.template} to=${args.to} from=${from}`,
-  );
+  log.debug({ template: args.template, to: args.to, from }, "sending email");
   try {
     const info = await getTransporter().sendMail({
       from,
@@ -138,17 +152,21 @@ export async function sendEmail<T extends TemplateName>(args: {
       subject,
       html,
     });
-    console.info(
-      `[email] sent template=${args.template} to=${args.to} messageId=${
-        info.messageId ?? "n/a"
-      } accepted=${JSON.stringify(info.accepted ?? [])} rejected=${JSON.stringify(
-        info.rejected ?? [],
-      )} response=${info.response ?? "n/a"}`,
+    log.info(
+      {
+        template: args.template,
+        to: args.to,
+        messageId: info.messageId ?? null,
+        accepted: info.accepted ?? [],
+        rejected: info.rejected ?? [],
+        response: info.response ?? null,
+      },
+      "email sent",
     );
   } catch (error) {
-    console.error(
-      `[email] send failed template=${args.template} to=${args.to}:`,
-      error,
+    log.error(
+      { err: error, template: args.template, to: args.to },
+      "email send failed",
     );
     throw error;
   }

@@ -26,7 +26,10 @@ describe("POST /api/admin/dataforseo/reconcile", () => {
     expect(addMock).toHaveBeenCalledTimes(1);
     const [, jobData, jobOptions] = addMock.mock.calls[0]!;
     expect(jobData).toEqual({ triggeredBy: "admin-manual" });
-    expect(jobOptions).toMatchObject({ attempts: 2, removeOnComplete: true });
+    // RE-RECORDED: the route no longer restates retry/retention. Those are
+    // the serp-reconcile queue's defaultJobOptions now
+    // (server/workers/queues.ts), asserted in server/workers/queues.test.ts.
+    expect(jobOptions).toBeUndefined();
     expect(result).toEqual(
       expect.objectContaining({ queued: true, jobId: expect.any(String) }),
     );

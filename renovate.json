@@ -1,0 +1,306 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Renovate configuration for rankheld-aio.",
+    "Schema and preset names verified against https://docs.renovatebot.com/configuration-options/ ,",
+    "https://docs.renovatebot.com/presets-default/ , https://docs.renovatebot.com/presets-config/ ,",
+    "https://docs.renovatebot.com/presets-group/ and https://docs.renovatebot.com/presets-schedule/ (checked 2026-07-30).",
+    "pnpm is detected automatically from pnpm-lock.yaml; there is no workspace file, this is a single-package repo."
+  ],
+
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":dependencyDashboard",
+    "group:monorepos",
+    "group:recommended",
+    "group:definitelyTyped",
+    "helpers:pinGitHubActionDigests"
+  ],
+
+  "timezone": "Europe/Berlin",
+
+  "schedule": ["* 0-6 * * 1"],
+
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+
+  "postUpdateOptions": ["pnpmDedupe"],
+
+  "labels": ["dependencies"],
+
+  "minimumReleaseAge": "3 days",
+
+  "lockFileMaintenance": {
+    "description": "Refresh transitive dependencies monthly. Never automerged: this moves packages that nothing in package.json names, so the diff deserves an eyeball.",
+    "enabled": true,
+    "schedule": ["* 0-6 1 * *"],
+    "automerge": false
+  },
+
+  "vulnerabilityAlerts": {
+    "description": "Security fixes bypass the weekly window and the 3-day cooling-off period entirely.",
+    "labels": ["dependencies", "security"],
+    "minimumReleaseAge": null,
+    "schedule": ["at any time"],
+    "automerge": false
+  },
+
+  "packageRules": [
+    {
+      "description": [
+        "AUTOMERGE POLICY, part 1 of 2: devDependencies get patch + minor automerged.",
+        "Nothing here is shipped to a tenant. If eslint, vitest, prettier or tsx breaks, CI is the thing that breaks,",
+        "and automergeType 'pr' means the merge only happens after lint + typecheck + unit + integration have gone green."
+      ],
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["patch", "minor", "pin", "digest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    },
+    {
+      "description": [
+        "AUTOMERGE POLICY, part 2 of 2: production dependencies always get a human.",
+        "This is multi-tenant; a bad runtime dependency is a data-isolation incident, not a red build."
+      ],
+      "matchDepTypes": ["dependencies", "optionalDependencies", "peerDependencies"],
+      "automerge": false
+    },
+    {
+      "description": [
+        "Majors are opt-in. They land on the Dependency Dashboard as a checkbox and only become a PR once ticked.",
+        "CI on this repo is expensive and was painful to stabilise; a Nuxt or TypeScript major should be a deliberate afternoon, not a Monday surprise."
+      ],
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "dependencyDashboardApproval": true,
+      "minimumReleaseAge": "14 days"
+    },
+
+    {
+      "description": "Nuxt ecosystem: framework core, official modules and community Nuxt modules move together.",
+      "groupName": "nuxt ecosystem",
+      "matchPackageNames": [
+        "nuxt",
+        "nuxi",
+        "@nuxt/**",
+        "@nuxtjs/**",
+        "nuxt-security",
+        "nuxt-svgo",
+        "nuxt-vitalizer",
+        "shadcn-nuxt",
+        "@pinia/nuxt",
+        "@vee-validate/nuxt"
+      ]
+    },
+    {
+      "description": "Vue ecosystem: Vue core, router, state, form and headless-UI packages that track Vue's reactivity API.",
+      "groupName": "vue ecosystem",
+      "matchPackageNames": [
+        "vue",
+        "vue-router",
+        "vue-sonner",
+        "@vue/**",
+        "pinia",
+        "pinia-plugin-persistedstate",
+        "@vueuse/**",
+        "reka-ui",
+        "vee-validate",
+        "@vee-validate/zod",
+        "@tanstack/vue-table",
+        "@internationalized/date"
+      ]
+    },
+    {
+      "description": "TypeScript and its Vue type-checker must move in lockstep; vue-tsc pins a typescript peer range.",
+      "groupName": "typescript",
+      "matchPackageNames": ["typescript", "vue-tsc"]
+    },
+    {
+      "description": "Lint and format toolchain. eslint.config.mjs encodes the server/ layering rules, so these land together or the rules silently stop being enforced.",
+      "groupName": "lint tooling",
+      "matchPackageNames": [
+        "eslint",
+        "eslint-*",
+        "@eslint/**",
+        "@eslint-community/**",
+        "typescript-eslint",
+        "@typescript-eslint/**",
+        "@nuxt/eslint",
+        "@nuxt/eslint-*",
+        "prettier",
+        "prettier-*",
+        "@prettier/**"
+      ]
+    },
+    {
+      "description": "Test toolchain.",
+      "groupName": "test tooling",
+      "matchPackageNames": [
+        "vitest",
+        "@vitest/**",
+        "playwright",
+        "@playwright/**",
+        "happy-dom",
+        "jsdom"
+      ]
+    },
+    {
+      "description": "Styling toolchain: Tailwind v4 and the class-composition helpers built on top of it.",
+      "groupName": "styling toolchain",
+      "matchPackageNames": [
+        "tailwindcss",
+        "@tailwindcss/**",
+        "@nuxtjs/tailwindcss",
+        "tw-animate-css",
+        "tailwind-merge",
+        "class-variance-authority",
+        "clsx"
+      ]
+    },
+    {
+      "description": "Build tooling that only runs in CI or at build time.",
+      "groupName": "build tooling",
+      "matchPackageNames": ["esbuild", "tsx", "sharp", "dotenv"]
+    },
+    {
+      "description": "Icon sets. High-churn, zero blast radius, so they get their own low-noise bucket.",
+      "groupName": "iconify",
+      "matchPackageNames": ["@iconify-json/**", "@iconify/**"]
+    },
+
+    {
+      "description": [
+        "HANDS OFF, 1/4 — better-auth.",
+        "Auth is the one dependency where a silent behaviour change is a cross-tenant data leak rather than a bug.",
+        "better-auth is pre-2.0 and has shipped session-cookie, CSRF and adapter changes inside minor releases.",
+        "Its own PR, split minor from patch, four weeks of other people finding the regressions first, never automerged."
+      ],
+      "groupName": "better-auth",
+      "matchPackageNames": ["better-auth", "better-auth-*", "@better-auth/**"],
+      "automerge": false,
+      "separateMinorPatch": true,
+      "minimumReleaseAge": "28 days",
+      "labels": ["dependencies", "needs-manual-review", "auth"],
+      "reviewersFromCodeOwners": true
+    },
+    {
+      "description": [
+        "HANDS OFF, 2/4 — Google OAuth and API clients.",
+        "server/utils/gsc-oauth.ts encrypts refresh tokens with aes-256-gcm and hand-builds the consent URL.",
+        "google-auth-library changes token refresh and error shapes between minors, and the failure mode is",
+        "'every tenant's Search Console connection silently stops refreshing', which no test in this repo would catch."
+      ],
+      "groupName": "google api clients",
+      "matchPackageNames": [
+        "googleapis",
+        "googleapis-common",
+        "google-auth-library",
+        "@googleapis/**",
+        "gaxios",
+        "gcp-metadata",
+        "gtoken"
+      ],
+      "automerge": false,
+      "separateMinorPatch": true,
+      "minimumReleaseAge": "14 days",
+      "labels": ["dependencies", "needs-manual-review", "oauth"]
+    },
+    {
+      "description": [
+        "HANDS OFF, 3/4 — queue layer.",
+        "bullmq embeds Lua scripts whose semantics change between minors, and a job-state or",
+        "stalled-check change surfaces as jobs quietly not running rather than as an error.",
+        "ioredis is in the same bucket because package.json pins it via pnpm.overrides for exactly that reason,",
+        "and because server/utils/rate-limiter.ts ships its own Lua script against it."
+      ],
+      "groupName": "queue and redis",
+      "matchPackageNames": ["bullmq", "ioredis", "@bull-board/**", "croner"],
+      "automerge": false,
+      "separateMinorPatch": true,
+      "minimumReleaseAge": "14 days",
+      "labels": ["dependencies", "needs-manual-review", "queue"]
+    },
+    {
+      "description": [
+        "HANDS OFF, 4/4 — Drizzle and the Postgres driver.",
+        "drizzle-orm and drizzle-kit have to move together or migration generation desynchronises from the runtime,",
+        "and this repo already hand-writes .sql migrations because db:generate's snapshots are frozen.",
+        "The postgres driver rides along: TimescaleDB hypertable queries are sensitive to how the driver",
+        "handles prepared statements and connection pooling."
+      ],
+      "groupName": "drizzle",
+      "matchPackageNames": [
+        "drizzle-orm",
+        "drizzle-kit",
+        "drizzle-zod",
+        "drizzle-*",
+        "@drizzle-team/**",
+        "postgres"
+      ],
+      "automerge": false,
+      "separateMinorPatch": true,
+      "minimumReleaseAge": "14 days",
+      "labels": ["dependencies", "needs-manual-review", "database"]
+    },
+
+    {
+      "description": [
+        "GitHub Actions are pinned to commit SHAs by helpers:pinGitHubActionDigests (see extends).",
+        "Worth it here: docker-ci.yml runs with packages:write and a registry credential, so a third-party action",
+        "that mutates its own tag — the tj-actions/changed-files class of attack — would get push access to ghcr.io.",
+        "Pinning costs one grouped PR a week against five actions, which is cheap insurance.",
+        "Deliberately NOT automerged, for the same reason: automerging digest bumps hands a retagged malicious",
+        "action the same free ride that pinning was supposed to take away. Volume is low enough that a human can look."
+      ],
+      "groupName": "github actions",
+      "matchManagers": ["github-actions"],
+      "automerge": false,
+      "minimumReleaseAge": "7 days",
+      "labels": ["dependencies", "ci"]
+    },
+    {
+      "description": [
+        "The pnpm version appears twice — package.json's packageManager field and pnpm/action-setup's",
+        "'version:' input in the workflows (see the customManagers entry below). Grouping them means",
+        "they can never drift, which is the failure mode where CI installs with a different resolver than local.",
+        "Not automerged: a pnpm bump changes lockfile resolution for every package at once."
+      ],
+      "groupName": "pnpm",
+      "matchPackageNames": ["pnpm"],
+      "automerge": false,
+      "labels": ["dependencies", "ci"]
+    },
+    {
+      "description": "Node engine range and container base images. Manual, always.",
+      "groupName": "node runtime",
+      "matchPackageNames": ["node", "@types/node"],
+      "matchManagers": ["npm", "dockerfile", "github-actions"],
+      "automerge": false
+    },
+    {
+      "description": [
+        "Alpha/beta pins that are deliberate: @nuxtjs/tailwindcss 7.0.0-beta.1 and @nuxt/a11y 1.0.0-alpha.1",
+        "are exact-pinned in package.json. Renovate should still offer prerelease bumps, but never silently."
+      ],
+      "matchPackageNames": ["@nuxtjs/tailwindcss", "@nuxt/a11y", "@nuxt/hints"],
+      "automerge": false,
+      "minimumReleaseAge": "7 days"
+    }
+  ],
+
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Keep pnpm/action-setup's pinned 'version:' input in step with package.json's packageManager field.",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "pnpm/action-setup@[^\\n]+\\n(?:\\s*#[^\\n]*\\n)*\\s+with:\\n\\s+version:\\s*[\"']?(?<currentValue>[0-9][^\\s\"']*)"
+      ],
+      "depNameTemplate": "pnpm",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm"
+    }
+  ]
+}

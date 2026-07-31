@@ -39,6 +39,11 @@ COPY --from=build /app/server/db/migrate.ts ./server/db/migrate.ts
 COPY --from=build /app/server/db/migrations/postgres ./server/db/migrations/postgres
 
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD node -e "const http=require('node:http');const req=http.request({host:'127.0.0.1',port:3000,path:'/',timeout:4000},(res)=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.on('timeout',()=>{req.destroy();process.exit(1)});req.end();"
+# Image-level default for `docker run` without compose. Both compose files
+# override it per service (the worker serves no HTTP and checks its heartbeat
+# file instead). /api/health rather than / — the home page renders from the
+# static bundle and answered 200 with the database unreachable. start-period
+# covers `pnpm run db:migrate` plus the Nuxt boot.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=3 CMD node -e "const http=require('node:http');const req=http.request({host:'127.0.0.1',port:3000,path:'/api/health',timeout:4000},(res)=>process.exit(res.statusCode<500?0:1));req.on('error',()=>process.exit(1));req.on('timeout',()=>{req.destroy();process.exit(1)});req.end();"
 USER node
 CMD ["sh", "-c", "pnpm run db:migrate && exec node .output/server/index.mjs"]

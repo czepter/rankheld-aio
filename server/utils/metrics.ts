@@ -1,5 +1,9 @@
-import { Redis } from "ioredis";
 import { Queue } from "bullmq";
+
+import { getBullConnection, getRedis } from "#server/infra/redis";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("metrics");
 
 /**
  * Observability and metrics tracking system
@@ -12,10 +16,6 @@ import { Queue } from "bullmq";
  * Storage: Redis with daily rollover (metrics:{date}:{metric_type})
  * Exposure: GET /api/admin/metrics (admin-only)
  */
-
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
 
 export interface MetricsData {
   queueMetrics: {
@@ -55,14 +55,11 @@ export async function recordWorkerStart(queueName: string): Promise<void> {
   const key = `metrics:${date}:workers:${queueName}:started`;
 
   try {
-    await redis.incr(key);
+    await getRedis().incr(key);
     // Set expiration: keep metrics for 30 days
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(
-      `[Metrics] Failed to record worker start for ${queueName}:`,
-      err,
-    );
+    log.warn({ err, queueName }, "failed to record worker start");
   }
 }
 
@@ -78,15 +75,12 @@ export async function recordWorkerComplete(
   const durationKey = `metrics:${date}:workers:${queueName}:duration_ms`;
 
   try {
-    await redis.incr(completedKey);
-    await redis.incrby(durationKey, durationMs);
-    await redis.expire(completedKey, 30 * 24 * 60 * 60);
-    await redis.expire(durationKey, 30 * 24 * 60 * 60);
+    await getRedis().incr(completedKey);
+    await getRedis().incrby(durationKey, durationMs);
+    await getRedis().expire(completedKey, 30 * 24 * 60 * 60);
+    await getRedis().expire(durationKey, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(
-      `[Metrics] Failed to record worker completion for ${queueName}:`,
-      err,
-    );
+    log.warn({ err, queueName }, "failed to record worker completion");
   }
 }
 
@@ -98,13 +92,10 @@ export async function recordWorkerFailure(queueName: string): Promise<void> {
   const key = `metrics:${date}:workers:${queueName}:failed`;
 
   try {
-    await redis.incr(key);
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().incr(key);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(
-      `[Metrics] Failed to record worker failure for ${queueName}:`,
-      err,
-    );
+    log.warn({ err, queueName }, "failed to record worker failure");
   }
 }
 
@@ -117,15 +108,12 @@ export async function recordSseConnection(projectId: number): Promise<void> {
   const projectKey = `metrics:${date}:sse:connections_by_project:${projectId}`;
 
   try {
-    await redis.incr(activeKey);
-    await redis.incr(projectKey);
-    await redis.expire(activeKey, 30 * 24 * 60 * 60);
-    await redis.expire(projectKey, 30 * 24 * 60 * 60);
+    await getRedis().incr(activeKey);
+    await getRedis().incr(projectKey);
+    await getRedis().expire(activeKey, 30 * 24 * 60 * 60);
+    await getRedis().expire(projectKey, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(
-      `[Metrics] Failed to record SSE connection for project ${projectId}:`,
-      err,
-    );
+    log.warn({ err, projectId }, "failed to record an SSE connection");
   }
 }
 
@@ -138,17 +126,14 @@ export async function recordSseDisconnect(projectId: number): Promise<void> {
   const projectKey = `metrics:${date}:sse:connections_by_project:${projectId}`;
 
   try {
-    const current = await redis.decr(activeKey);
-    await redis.decr(projectKey);
+    const current = await getRedis().decr(activeKey);
+    await getRedis().decr(projectKey);
     // Keep at 0 minimum
     if (current < 0) {
-      await redis.set(activeKey, 0);
+      await getRedis().set(activeKey, 0);
     }
   } catch (err) {
-    console.error(
-      `[Metrics] Failed to record SSE disconnect for project ${projectId}:`,
-      err,
-    );
+    log.warn({ err, projectId }, "failed to record an SSE disconnect");
   }
 }
 
@@ -160,10 +145,10 @@ export async function recordCacheHit(cacheKey: string): Promise<void> {
   const key = `metrics:${date}:cache:hits`;
 
   try {
-    await redis.incr(key);
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().incr(key);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(`[Metrics] Failed to record cache hit for ${cacheKey}:`, err);
+    log.warn({ err, cacheKey }, "failed to record a cache hit");
   }
 }
 
@@ -175,13 +160,10 @@ export async function recordCacheMiss(cacheKey: string): Promise<void> {
   const key = `metrics:${date}:cache:misses`;
 
   try {
-    await redis.incr(key);
-    await redis.expire(key, 30 * 24 * 60 * 60);
+    await getRedis().incr(key);
+    await getRedis().expire(key, 30 * 24 * 60 * 60);
   } catch (err) {
-    console.error(
-      `[Metrics] Failed to record cache miss for ${cacheKey}:`,
-      err,
-    );
+    log.warn({ err, cacheKey }, "failed to record a cache miss");
   }
 }
 
@@ -205,8 +187,8 @@ export async function recordCacheMiss(cacheKey: string): Promise<void> {
  * Postgres. The counters are read by one suite, so that suite resets them.
  */
 export async function resetMetricCounters(): Promise<void> {
-  const keys = await redis.keys(`metrics:${getMetricsDate()}:*`);
-  if (keys.length > 0) await redis.del(...keys);
+  const keys = await getRedis().keys(`metrics:${getMetricsDate()}:*`);
+  if (keys.length > 0) await getRedis().del(...keys);
 }
 
 /**
@@ -217,7 +199,7 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
 
   try {
     // Get all keys matching metrics pattern for today
-    const keys = await redis.keys(`metrics:${date}:*`);
+    const keys = await getRedis().keys(`metrics:${date}:*`);
 
     const queueMetrics: MetricsData["queueMetrics"] = {};
     const sseMetrics: MetricsData["sseMetrics"] = {
@@ -229,7 +211,7 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
 
     // Fetch all metric values
     for (const key of keys) {
-      const value = await redis.get(key);
+      const value = await getRedis().get(key);
       const numValue = parseInt(value ?? "0", 10);
 
       if (key.includes(":workers:")) {
@@ -278,7 +260,9 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
       const queueNames = Object.keys(queueMetrics);
       for (const queueName of queueNames) {
         try {
-          const queue = new Queue(queueName, { connection: redis });
+          const queue = new Queue(queueName, {
+            connection: getBullConnection(),
+          });
           const count = await queue.count();
           const metric = queueMetrics[queueName];
           if (metric) {
@@ -286,14 +270,11 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
           }
           await queue.close();
         } catch (err) {
-          console.warn(
-            `[Metrics] Could not get depth for queue ${queueName}:`,
-            err,
-          );
+          log.warn({ err, queueName }, "could not read queue depth");
         }
       }
     } catch (err) {
-      console.error("[Metrics] Failed to get queue depths:", err);
+      log.error({ err }, "failed to read queue depths");
     }
 
     // Calculate cache hit ratio
@@ -312,7 +293,7 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
       timestamp: new Date().toISOString(),
     };
   } catch (err) {
-    console.error("[Metrics] Failed to get metrics snapshot:", err);
+    log.error({ err }, "failed to build the metrics snapshot");
     return {
       queueMetrics: {},
       sseMetrics: {
@@ -330,37 +311,31 @@ export async function getMetricsSnapshot(): Promise<MetricsData> {
 }
 
 /**
- * Structured logging helper - outputs JSON logs for observability
+ * Structured logging helper.
+ *
+ * This was a hand-rolled pino: it built `{ timestamp, level, message, ...meta }`
+ * and `console.log(JSON.stringify(...))`'d it. Three consequences. The line was
+ * emitted through `console.log` whatever the `level` argument said, so the
+ * level was a field and never a filter; there was no redaction, so any
+ * metadata key was printed verbatim; and once a real logger existed it would
+ * have put a SECOND JSON shape on the same stdout stream, which is the one
+ * thing a log pipeline cannot cope with.
+ *
+ * It now delegates. Kept as an exported function rather than deleted because
+ * `logSseEvent` and `logCacheOperation` below call it and are used from the
+ * SSE route; new code should use `componentLogger()` directly.
+ *
+ * `logWorkerEvent` was removed rather than kept: its only caller was
+ * `createMetricsWrapper` in server/workers/queues.ts, which now emits the same
+ * three events through a child logger that also carries `jobId` and `attempt`.
+ * Keeping both would have double-logged every job transition.
  */
 export function structuredLog(
   level: "info" | "warn" | "error" | "debug",
   message: string,
   metadata: Record<string, unknown> = {},
 ): void {
-  const logEntry = {
-    timestamp: new Date().toISOString(),
-    level,
-    message,
-    ...metadata,
-  };
-
-  // Output JSON to stdout for log aggregation
-  console.log(JSON.stringify(logEntry));
-}
-
-/**
- * Log worker event
- */
-export function logWorkerEvent(
-  queueName: string,
-  eventType: "start" | "complete" | "failure",
-  metadata: Record<string, unknown> = {},
-): void {
-  structuredLog("info", `Worker event: ${eventType}`, {
-    queueName,
-    eventType,
-    ...metadata,
-  });
+  log[level](metadata, message);
 }
 
 /**
