@@ -1,8 +1,17 @@
 # Service Layer Design
 
 Date: 2026-07-26
-Status: Approved, not yet implemented
-Scope: sub-projects 0–3 (4–5 explicitly deferred)
+Status: Implemented and merged (`d207658`). See the closing note at the end of
+this document for the final counts.
+Scope: sub-projects 0–5. Sub-projects 4 (SERP) and 5 (workers) were deferred at
+design time, as the body below still reads, but both landed before the
+programme closed on 2026-07-28.
+
+> This document is the design as it was argued in July 2026, kept as the record
+> of what was decided and why. It is not a description of the current codebase:
+> where the two differ, the body is the older of the two. For the layering as it
+> stands, see `docs/architecture/decisions/ADR-009-service-repository-layering.md`
+> and `eslint.config.mjs`, which is the executable version of the rule.
 
 ## Problem
 
@@ -68,6 +77,12 @@ ESLint `no-restricted-imports` is the deliverable that keeps this from decaying:
 - `server/repositories/**` may not import `#server/services/**` (no cycles).
 
 `server/workers/**` is exempt for now (sub-project 5, deferred).
+
+*(Superseded: workers joined the rule at `error` on 2026-07-28 when sub-project
+5 landed, `server/utils/**` on 2026-07-29, and `server/routes/**` /
+`server/emails/**` on 2026-07-30. The services rule also bans `#server/db` and
+`drizzle-orm` outright, not just table objects. Current state:
+`eslint.config.mjs`.)*
 
 ### Naming and layout
 
