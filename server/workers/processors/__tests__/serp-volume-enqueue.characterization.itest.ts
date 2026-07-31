@@ -3,7 +3,10 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { db } from "#server/db";
 import { keywordSearchVolume } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
-import { makeKeywordSearchVolume, makeSerpKeyword } from "#server/test/factories";
+import {
+  makeKeywordSearchVolume,
+  makeSerpKeyword,
+} from "#server/test/factories";
 import { processSerpVolumeEnqueue } from "../serp-volume-enqueue";
 
 /**
@@ -58,17 +61,27 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   it("returns {enqueued:0} without calling the provider when nothing is pending", async () => {
     const enqueueVolume = vi.fn(async () => []);
 
-    const result = await processSerpVolumeEnqueue({ data: {} }, { provider: { enqueueVolume } });
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      { provider: { enqueueVolume } },
+    );
 
     expect(result).toEqual({ enqueued: 0 });
     expect(enqueueVolume).not.toHaveBeenCalled();
   });
 
   it("an active unit with no keyword_search_volume row at all is pending and gets enqueued", async () => {
-    await makeSerpKeyword({ keyword: "seo tool", normalizedKeyword: "seo tool", active: true });
+    await makeSerpKeyword({
+      keyword: "seo tool",
+      normalizedKeyword: "seo tool",
+      active: true,
+    });
     const enqueueVolume = vi.fn(async () => [{ providerTaskId: "vol-task-1" }]);
 
-    const result = await processSerpVolumeEnqueue({ data: {} }, { provider: { enqueueVolume } });
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      { provider: { enqueueVolume } },
+    );
 
     expect(result).toEqual({ enqueued: 1 });
     expect(enqueueVolume).toHaveBeenCalledWith([
@@ -78,29 +91,61 @@ describeIntegration("processSerpVolumeEnqueue", () => {
 
   it("month-boundary dedup: a unit with a keyword_search_volume row fetched THIS calendar month is excluded; one fetched last month is still pending", async () => {
     const now = new Date();
-    const startOfThisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const endOfLastMonth = new Date(startOfThisMonth.getTime() - 24 * 60 * 60 * 1000);
+    const startOfThisMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+    );
+    const endOfLastMonth = new Date(
+      startOfThisMonth.getTime() - 24 * 60 * 60 * 1000,
+    );
 
-    await makeSerpKeyword({ keyword: "covered this month", normalizedKeyword: "covered this month", active: true });
-    await makeKeywordSearchVolume({ normalizedKeyword: "covered this month", fetchedAt: now });
+    await makeSerpKeyword({
+      keyword: "covered this month",
+      normalizedKeyword: "covered this month",
+      active: true,
+    });
+    await makeKeywordSearchVolume({
+      normalizedKeyword: "covered this month",
+      fetchedAt: now,
+    });
 
-    await makeSerpKeyword({ keyword: "stale from last month", normalizedKeyword: "stale from last month", active: true });
-    await makeKeywordSearchVolume({ normalizedKeyword: "stale from last month", fetchedAt: endOfLastMonth });
+    await makeSerpKeyword({
+      keyword: "stale from last month",
+      normalizedKeyword: "stale from last month",
+      active: true,
+    });
+    await makeKeywordSearchVolume({
+      normalizedKeyword: "stale from last month",
+      fetchedAt: endOfLastMonth,
+    });
 
     const enqueueVolume = vi.fn(async () => [{ providerTaskId: "vol-task-1" }]);
-    const result = await processSerpVolumeEnqueue({ data: {} }, { provider: { enqueueVolume } });
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      { provider: { enqueueVolume } },
+    );
 
     expect(result).toEqual({ enqueued: 1 });
     expect(enqueueVolume).toHaveBeenCalledWith([
-      { keyword: "stale from last month", locationCode: 2276, languageCode: "de" },
+      {
+        keyword: "stale from last month",
+        locationCode: 2276,
+        languageCode: "de",
+      },
     ]);
   });
 
   it("an inactive unit is never pending, regardless of keyword_search_volume state", async () => {
-    await makeSerpKeyword({ keyword: "paused kw", normalizedKeyword: "paused kw", active: false });
+    await makeSerpKeyword({
+      keyword: "paused kw",
+      normalizedKeyword: "paused kw",
+      active: false,
+    });
     const enqueueVolume = vi.fn(async () => []);
 
-    const result = await processSerpVolumeEnqueue({ data: {} }, { provider: { enqueueVolume } });
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      { provider: { enqueueVolume } },
+    );
 
     expect(result).toEqual({ enqueued: 0 });
     expect(enqueueVolume).not.toHaveBeenCalled();
@@ -121,7 +166,10 @@ describeIntegration("processSerpVolumeEnqueue", () => {
     });
     const enqueueVolume = vi.fn(async () => [{ providerTaskId: "vol-task-1" }]);
 
-    const result = await processSerpVolumeEnqueue({ data: {} }, { provider: { enqueueVolume } });
+    const result = await processSerpVolumeEnqueue(
+      { data: {} },
+      { provider: { enqueueVolume } },
+    );
 
     expect(result).toEqual({ enqueued: 1 });
     expect(enqueueVolume).toHaveBeenCalledTimes(1);
@@ -131,8 +179,16 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("explicit serpKeywordIds restricts the pending selector to those ids only, even when other active units are also pending", async () => {
-    const target = await makeSerpKeyword({ keyword: "explicit target", normalizedKeyword: "explicit target", active: true });
-    await makeSerpKeyword({ keyword: "other pending unit", normalizedKeyword: "other pending unit", active: true });
+    const target = await makeSerpKeyword({
+      keyword: "explicit target",
+      normalizedKeyword: "explicit target",
+      active: true,
+    });
+    await makeSerpKeyword({
+      keyword: "other pending unit",
+      normalizedKeyword: "other pending unit",
+      active: true,
+    });
     const enqueueVolume = vi.fn(async () => [{ providerTaskId: "vol-task-1" }]);
 
     const result = await processSerpVolumeEnqueue(
@@ -167,7 +223,11 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("(no DataForSEO status-code awareness in this processor) a provider failure propagates the ORIGINAL unwrapped error — no try/catch, so BullMQ retries; nothing is written to keyword_search_volume", async () => {
-    await makeSerpKeyword({ keyword: "provider fails", normalizedKeyword: "provider fails", active: true });
+    await makeSerpKeyword({
+      keyword: "provider fails",
+      normalizedKeyword: "provider fails",
+      active: true,
+    });
     const enqueueVolume = vi.fn(async () => {
       throw new Error("DataForSEO 500");
     });
@@ -193,7 +253,10 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       .mockRejectedValueOnce(new Error("second batch failed"));
 
     await expect(
-      processSerpVolumeEnqueue({ data: {} }, { selectPendingVolumeUnits, provider: { enqueueVolume } }),
+      processSerpVolumeEnqueue(
+        { data: {} },
+        { selectPendingVolumeUnits, provider: { enqueueVolume } },
+      ),
     ).rejects.toThrow("second batch failed");
 
     expect(enqueueVolume).toHaveBeenCalledTimes(2);

@@ -673,7 +673,7 @@ async function collectGraphics(page) {
 
     const canvases = [...document.querySelectorAll("canvas")].map((canvas) => {
       const context = canvas.getContext("2d");
-      let nonEmpty = true;
+      let nonEmpty;
       try {
         const data = context?.getImageData(
           0,

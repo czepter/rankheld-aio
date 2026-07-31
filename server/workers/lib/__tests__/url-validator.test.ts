@@ -52,7 +52,15 @@ describe("isPrivateIP", () => {
 });
 
 describe("validateUrl — SSRF rejection", () => {
-  afterEach(() => vi.restoreAllMocks());
+  // lookupMock must be reset explicitly. vitest 4 narrowed
+  // vi.restoreAllMocks() to spies created with vi.spyOn, so a plain vi.fn()
+  // keeps its call history across tests — which silently broke
+  // "rejects a non-http(s) scheme before any DNS lookup", whose whole point is
+  // asserting the lookup never happened.
+  afterEach(() => {
+    vi.restoreAllMocks();
+    lookupMock.mockReset();
+  });
 
   it("rejects a hostname resolving to cloud instance metadata", async () => {
     lookupMock.mockResolvedValueOnce([{ address: "169.254.169.254" }]);
@@ -92,6 +100,7 @@ describe("validateUrl — SSRF rejection", () => {
 describe("validateAndFetchUrl — TOCTOU / DNS-rebinding protection", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    lookupMock.mockReset();
     vi.unstubAllGlobals();
   });
 
@@ -123,6 +132,7 @@ describe("validateAndFetchUrl — TOCTOU / DNS-rebinding protection", () => {
 describe("fetchWithRedirectValidation — per-hop redirect re-validation", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    lookupMock.mockReset();
     vi.unstubAllGlobals();
   });
 

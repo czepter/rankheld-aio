@@ -315,7 +315,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
       });
 
       // Re-throw with backoff signal
-      throw new Error(`RATE_LIMIT: ${err.message}`);
+      throw new Error(`RATE_LIMIT: ${err.message}`, { cause: error });
     }
 
     // Handle other GSC client errors

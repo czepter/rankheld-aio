@@ -16,7 +16,17 @@ const mcpRouteSecurity = {
     rateLimiter: false as const,
     corsHandler: {
       origin: "*",
-      methods: ["GET", "HEAD", "POST", "OPTIONS"],
+      // Annotated rather than left to inference: a bare array literal widens to
+      // `string[]`, and nuxt-security types `methods` as `HTTPMethod[]`, so the
+      // widened form stopped assigning when the dependency update pulled in the
+      // newer h3 method union. A literal union keeps the check meaningful — a
+      // typo here would still be caught, which `as string[]` would not do.
+      methods: ["GET", "HEAD", "POST", "OPTIONS"] as (
+        | "GET"
+        | "HEAD"
+        | "POST"
+        | "OPTIONS"
+      )[],
     },
     headers: {
       crossOriginResourcePolicy: "cross-origin" as const,

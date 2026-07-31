@@ -79,7 +79,7 @@ export class RateLimiter {
       log.debug({ sha: this.scriptSha }, "rate limiter Lua script loaded");
     } catch (error) {
       log.error({ err: error }, "failed to load the rate limiter Lua script");
-      throw new Error("Failed to initialize rate limiter");
+      throw new Error("Failed to initialize rate limiter", { cause: error });
     }
   }
 
