@@ -31,3 +31,39 @@ volume snapshot, so the data was gone permanently.
   of `scripts/db-dump.mjs`.
 - Destructive SQL (`DELETE`, `TRUNCATE`, `DROP`) against a non-test database is
   never part of a diagnostic. If a task appears to need it, stop and ask.
+
+# Layering Rules
+
+`server/` has four layers and dependencies point one way:
+
+```
+adapters (api/ routes/ emails/ utils/ workers/) -> services/ -> repositories/ -> db/
+```
+
+These are lint errors, not style preferences — `npx eslint .` fails the build,
+so a violation cannot merge. The rules are in `eslint.config.mjs`, which is the
+authoritative version; the rationale is in
+`docs/architecture/decisions/ADR-009-service-repository-layering.md`.
+
+- **Need data in an adapter? Call a service.** Adapters may not import
+  `#server/db`, `#server/db/schema.postgres`, or any repository. An adapter
+  parses input, calls one service, and translates errors to its transport.
+- **Need a query in a service? Add it to the repository.** Services may not
+  import `#server/db`, table objects, or `drizzle-orm`. If you find yourself
+  wanting a ``sql`...` `` template in a service, the fragment belongs in the repository that
+  owns the table.
+- **Repositories may not import services.** One file per table,
+  `<entity>.repo.ts`, Drizzle only — no auth checks, no business rules.
+- **Ownership goes through `requireOwnedProject` / `findOwnedProjectOrNull`**
+  (`server/services/projects/ownership.ts`). The unscoped lookup lives in
+  `project-unsafe.repo.ts` and is banned everywhere else; do not reach for it.
+  To act without a user, use `asSystem(...)` from `server/services/context.ts` —
+  it is a branded type precisely so every system-context path is greppable.
+- **Services throw `ServiceError`** (`server/services/errors.ts`), not h3 HTTP
+  errors. Mapping to a status code is the adapter's job.
+- **Adding a new directory under `server/`?** If it is an adapter, add it to the
+  adapter block's `files` list in `eslint.config.mjs`. There is no catch-all
+  glob, so a new root is unenforced until someone lists it.
+
+Tests are exempt from all of the above (`**/__tests__/**`, `*.test.ts`,
+`*.itest.ts`) — integration tests assert against the database directly.
