@@ -10,9 +10,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
 vi.mock("../../lib/serp/dataforseo", () => ({
-  DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
-    enqueue: mocks.enqueue,
-  })),
+  DataForSeoSerpProvider: vi.fn(function () {
+    return {
+      enqueue: mocks.enqueue,
+    };
+  }),
 }));
 
 function selectChain(result: unknown[]) {

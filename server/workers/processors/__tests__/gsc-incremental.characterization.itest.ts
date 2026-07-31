@@ -112,9 +112,11 @@ vi.mock("../../lib/gsc-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/gsc-client")>();
   return {
     ...actual,
-    GscClient: vi.fn().mockImplementation(() => ({
-      query: gscQueryMock,
-    })),
+    GscClient: vi.fn(function () {
+      return {
+        query: gscQueryMock,
+      };
+    }),
   };
 });
 

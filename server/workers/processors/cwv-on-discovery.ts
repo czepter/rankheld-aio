@@ -150,7 +150,7 @@ async function fetchBrowserlessPerformance(
     log.warn({ err: error }, "Browserless /performance failed");
 
     if (err.name === "AbortError") {
-      throw new Error("Browserless request timeout (30s)");
+      throw new Error("Browserless request timeout (30s)", { cause: error });
     }
 
     throw error;

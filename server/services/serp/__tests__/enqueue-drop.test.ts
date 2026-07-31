@@ -21,9 +21,11 @@ vi.mock("#server/repositories/serp-task-log.repo", () => ({
 }));
 
 vi.mock("#server/workers/lib/serp/dataforseo", () => ({
-  DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
-    enqueue: mocks.enqueue,
-  })),
+  DataForSeoSerpProvider: vi.fn(function () {
+    return {
+      enqueue: mocks.enqueue,
+    };
+  }),
 }));
 
 function unit(id: number, keyword: string) {

@@ -155,7 +155,7 @@ export async function notifyGscAuthExpired(
   }
 
   const key = notificationKey(args.projectGscPropertyId, context);
-  let reserved = false;
+  let reserved: boolean;
   try {
     reserved = await reserveNotification(key, DEDUPE_TTL_SECONDS);
   } catch (error) {

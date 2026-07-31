@@ -18,7 +18,13 @@ vi.mock("~~/server/utils/require-admin", () => ({
 }));
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn(() => redis),
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so this threw
+  // "() => redis is not a constructor" under vitest 4 while passing on 3.
+  Redis: vi.fn(function () {
+    return redis;
+  }),
 }));
 
 vi.mock("h3", () => ({

@@ -59,7 +59,6 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
   let tasksReadySerp = 0;
   let tasksReadyVolume = 0;
   let staleDirect = 0;
-  let abandoned = 0;
   let failures = 0;
 
   // Sweep 1a — SERP tasks_ready
@@ -115,7 +114,7 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
   // so the drop is visible instead of silent.
   const abandonedRows = await serpTaskLogRepo.abandonPastGiveUp(giveUpCutoff);
 
-  abandoned = abandonedRows.length;
+  const abandoned = abandonedRows.length;
   if (abandoned > 0) {
     await recordWorkerTaskEvent({
       source: "queue",
