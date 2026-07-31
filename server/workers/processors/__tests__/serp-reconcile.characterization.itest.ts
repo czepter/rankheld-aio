@@ -86,7 +86,12 @@ const providerMocks = vi.hoisted(() => ({
 const storageSetItemMock = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn(() => redisMocks),
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
 }));
 
 vi.mock("../../lib/serp/dataforseo", async (importOriginal) => {
@@ -94,7 +99,13 @@ vi.mock("../../lib/serp/dataforseo", async (importOriginal) => {
     await importOriginal<typeof import("../../lib/serp/dataforseo")>();
   return {
     ...actual,
-    DataForSeoSerpProvider: vi.fn().mockImplementation(() => providerMocks),
+    // A `function`, not an arrow: production code calls
+    // `new DataForSeoSerpProvider(...)`, and vitest 4 invokes the mock
+    // implementation with `new` directly. Arrow functions have no
+    // [[Construct]], so an arrow throws "is not a constructor".
+    DataForSeoSerpProvider: vi.fn(function () {
+      return providerMocks;
+    }),
   };
 });
 

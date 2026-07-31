@@ -79,9 +79,14 @@ const fakePubsub: FakePubsub = {
 };
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn(() => ({
-    duplicate: vi.fn(() => fakePubsub),
-  })),
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return {
+      duplicate: vi.fn(() => fakePubsub),
+    };
+  }),
 }));
 
 async function mockSession(userId: string | null) {
