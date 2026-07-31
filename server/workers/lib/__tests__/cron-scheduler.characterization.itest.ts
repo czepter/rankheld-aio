@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import { workerTaskEvents } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
+import { captureLogs } from "#server/test/log-capture";
 import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 
 /**
@@ -99,12 +100,22 @@ const cronState = vi.hoisted(() => ({
   throwOnce: false,
 }));
 
-vi.mock("ioredis", () => ({ Redis: vi.fn(() => redisMocks) }));
+vi.mock("ioredis", () => ({
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
+}));
 
 vi.mock("../../queues", () => ({ queues: queueMocks }));
 
 vi.mock("croner", () => ({
-  Cron: vi.fn((pattern: string, callback: () => Promise<void>) => {
+  // A `function`, not an arrow: production code calls `new Cron(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Cron: vi.fn(function (pattern: string, callback: () => Promise<void>) {
     if (cronState.throwOnce) {
       cronState.throwOnce = false;
       throw new Error("croner setup failed");
@@ -196,11 +207,14 @@ describeIntegration("cron-scheduler characterization", () => {
     },
   ];
 
-  const EXPECTED_OPTS = {
-    attempts: 2,
-    backoff: { type: "exponential", delay: 5000 },
-    removeOnComplete: true,
-  };
+  // RE-RECORDED: these calls used to repeat
+  // `{ attempts: 2, backoff: { type: "exponential", delay: 5000 },
+  // removeOnComplete: true }` at all nine cron sites. That object is now the
+  // queues' `defaultJobOptions` (server/workers/queues.ts), so the scheduler
+  // passes no options at all and BullMQ merges the policy in. The assertion
+  // that the policy is what we think it is lives in
+  // server/workers/queues.test.ts, where it can cover all 16 queues at once
+  // rather than only the ones a cron happens to touch.
 
   it.each(SIMPLE_SCHEDULES)(
     "$fn: registers cron pattern $cronExpr and enqueues exactly one job with a pinned jobId + payload + opts, recording scheduled -> completed audit rows",
@@ -215,7 +229,6 @@ describeIntegration("cron-scheduler characterization", () => {
       expect(queueMocks[cfg.queueKey].add).toHaveBeenCalledWith(
         cfg.jobId,
         cfg.payload,
-        EXPECTED_OPTS,
       );
 
       const rows = await auditRowsFor(cfg.taskName);
@@ -323,11 +336,9 @@ describeIntegration("cron-scheduler characterization", () => {
           discoverySources: ["gsc", "sitemap"],
           triggeredBy: "daily-cron",
         },
-        EXPECTED_OPTS,
       );
       expect(queueMocks.pageDiscovery.add).not.toHaveBeenCalledWith(
         expect.stringContaining(`-${disconnected.id}-`),
-        expect.anything(),
         expect.anything(),
       );
 
@@ -449,12 +460,9 @@ describeIntegration("cron-scheduler characterization", () => {
           projectId: project.id,
           triggeredBy: "three-hour-cron",
         },
-        {
-          attempts: 3,
-          backoff: { type: "exponential", delay: 2000 },
-          priority: 5,
-          removeOnComplete: true,
-        },
+        // RE-RECORDED: policy moved to the queue; `priority` is the one
+        // option this site genuinely overrides.
+        { priority: 5 },
       );
 
       const rows = await auditRowsFor("gsc-freshness-probe");
@@ -527,7 +535,6 @@ describeIntegration("cron-scheduler characterization", () => {
         expect(queueMocks[cfg.queueKey].add).toHaveBeenCalledWith(
           `${cfg.jobIdPrefix}${project.id}-${NOW_MS}`,
           { projectId: project.id, triggeredBy: cfg.triggeredBy },
-          EXPECTED_OPTS,
         );
       }
 
@@ -592,30 +599,41 @@ describeIntegration("cron-scheduler characterization", () => {
   // the SAME; the only difference is whether it is logged first.
   // -----------------------------------------------------------------------
   it("scheduleDailySerpTracking (no outer try/catch): a Cron() setup failure propagates WITHOUT being logged", async () => {
-    const errSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const logs = captureLogs();
     cronState.throwOnce = true;
 
-    await expect(scheduler.scheduleDailySerpTracking()).rejects.toThrow(
-      "croner setup failed",
-    );
-    expect(errSpy).not.toHaveBeenCalled();
+    try {
+      await expect(scheduler.scheduleDailySerpTracking()).rejects.toThrow(
+        "croner setup failed",
+      );
+      expect(logs.at("error")).toHaveLength(0);
+    } finally {
+      logs.restore();
+    }
   });
 
-  it("scheduleDailyPageDiscovery (has an outer try/catch): a Cron() setup failure is console.error'd THEN rethrown unchanged", async () => {
-    const errSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("scheduleDailyPageDiscovery (has an outer try/catch): a Cron() setup failure is logged THEN rethrown unchanged", async () => {
+    const logs = captureLogs();
     cronState.throwOnce = true;
 
-    await expect(scheduler.scheduleDailyPageDiscovery()).rejects.toThrow(
-      "croner setup failed",
-    );
-    expect(errSpy).toHaveBeenCalledWith(
-      "[Cron] Failed to schedule daily page discovery:",
-      expect.any(Error),
-    );
+    try {
+      await expect(scheduler.scheduleDailyPageDiscovery()).rejects.toThrow(
+        "croner setup failed",
+      );
+      // The bracketed "[Cron]" prefix and the task name used to be prose in
+      // the message; they are bindings now, which is what makes one run's
+      // lines selectable.
+      expect(logs.at("error")).toMatchObject([
+        {
+          component: "cron",
+          taskName: "daily-page-discovery",
+          msg: "failed to register cron schedule",
+          err: { message: "croner setup failed" },
+        },
+      ]);
+    } finally {
+      logs.restore();
+    }
   });
 
   // -----------------------------------------------------------------------
@@ -623,27 +641,38 @@ describeIntegration("cron-scheduler characterization", () => {
   // -----------------------------------------------------------------------
   describe("stopCronJob", () => {
     it("calls cron.stop() and logs success", () => {
-      const logSpy = vi
-        .spyOn(console, "log")
-        .mockImplementation(() => undefined);
-      const stop = vi.fn();
-      scheduler.stopCronJob({ stop } as never);
-      expect(stop).toHaveBeenCalledTimes(1);
-      expect(logSpy).toHaveBeenCalledWith("[Cron] Cron job stopped");
+      const logs = captureLogs();
+      try {
+        const stop = vi.fn();
+        scheduler.stopCronJob({ stop } as never);
+        expect(stop).toHaveBeenCalledTimes(1);
+        // Demoted from log to debug: stopping a cron job during shutdown is a
+        // breadcrumb, not an event anyone acts on.
+        expect(logs.at("debug")).toMatchObject([
+          { component: "cron", msg: "cron job stopped" },
+        ]);
+      } finally {
+        logs.restore();
+      }
     });
 
     it("swallows a throwing cron.stop() — logs the error and does not rethrow", () => {
-      const errSpy = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
-      const stop = vi.fn(() => {
-        throw new Error("stop failed");
-      });
-      expect(() => scheduler.stopCronJob({ stop } as never)).not.toThrow();
-      expect(errSpy).toHaveBeenCalledWith(
-        "[Cron] Error stopping cron job:",
-        expect.any(Error),
-      );
+      const logs = captureLogs();
+      try {
+        const stop = vi.fn(() => {
+          throw new Error("stop failed");
+        });
+        expect(() => scheduler.stopCronJob({ stop } as never)).not.toThrow();
+        expect(logs.at("error")).toMatchObject([
+          {
+            component: "cron",
+            msg: "failed to stop cron job",
+            err: { message: "stop failed" },
+          },
+        ]);
+      } finally {
+        logs.restore();
+      }
     });
   });
 });

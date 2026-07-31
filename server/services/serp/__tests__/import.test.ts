@@ -34,9 +34,11 @@ vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
     >();
   return {
     ...actual,
-    DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
-      fetchSerpTaskResult: mocks_fetchSerpTaskResult,
-    })),
+    DataForSeoSerpProvider: vi.fn(function () {
+      return {
+        fetchSerpTaskResult: mocks_fetchSerpTaskResult,
+      };
+    }),
   };
 });
 

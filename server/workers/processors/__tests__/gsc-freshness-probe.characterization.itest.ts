@@ -1,11 +1,24 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { gscDaily, syncEvents } from "#server/db/schema.postgres";
 import { UnrecoverableError } from "bullmq";
 import { describeIntegration, truncateAll } from "#server/test/harness";
-import { makeDaily, makeGscProperty, makeProject, makeUser } from "#server/test/factories";
+import {
+  makeDaily,
+  makeGscProperty,
+  makeProject,
+  makeUser,
+} from "#server/test/factories";
 
 /**
  * CHARACTERIZATION TEST — pins current observable behaviour of
@@ -80,11 +93,20 @@ const redisMocks = vi.hoisted(() => ({
 }));
 
 const gscQueryMock = vi.hoisted(() => vi.fn());
-const notifyGscAuthExpiredMock = vi.hoisted(() => vi.fn(async () => ({ status: "sent" })));
-const gscIncrementalAddMock = vi.hoisted(() => vi.fn(async () => ({ id: "job-1" })));
+const notifyGscAuthExpiredMock = vi.hoisted(() =>
+  vi.fn(async () => ({ status: "sent" })),
+);
+const gscIncrementalAddMock = vi.hoisted(() =>
+  vi.fn(async () => ({ id: "job-1" })),
+);
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn(() => redisMocks),
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
 }));
 
 vi.mock("#server/utils/gsc-oauth", () => ({
@@ -95,9 +117,11 @@ vi.mock("../../lib/gsc-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/gsc-client")>();
   return {
     ...actual,
-    GscClient: vi.fn().mockImplementation(() => ({
-      query: gscQueryMock,
-    })),
+    GscClient: vi.fn(function () {
+      return {
+        query: gscQueryMock,
+      };
+    }),
   };
 });
 
@@ -111,9 +135,8 @@ vi.mock("../../queues", () => ({
   },
 }));
 
-const { processGscFreshnessProbe, detectDailyFreshnessChange } = await import(
-  "../gsc-freshness-probe"
-);
+const { processGscFreshnessProbe, detectDailyFreshnessChange } =
+  await import("../gsc-freshness-probe");
 const { GscClientError } = await import("../../lib/gsc-client");
 
 describeIntegration("processGscFreshnessProbe", () => {
@@ -132,7 +155,10 @@ describeIntegration("processGscFreshnessProbe", () => {
     notifyGscAuthExpiredMock.mockClear();
     gscIncrementalAddMock.mockClear();
 
-    await makeUser({ id: testUserId, email: "gsc-freshness-probe@example.com" });
+    await makeUser({
+      id: testUserId,
+      email: "gsc-freshness-probe@example.com",
+    });
     const project = await makeProject({
       userId: testUserId,
       cuid: "test-gsc-freshness-probe-project",
@@ -168,7 +194,13 @@ describeIntegration("processGscFreshnessProbe", () => {
 
   it("queues an incremental sync when a new remote date appears, requests the pinned 5-day UTC window, and writes NOTHING to gsc_daily or sync_events itself", async () => {
     gscQueryMock.mockResolvedValueOnce([
-      { keys: ["2026-07-12"], clicks: 12, impressions: 130, ctr: 0.0923, position: 2.8 },
+      {
+        keys: ["2026-07-12"],
+        clicks: 12,
+        impressions: 130,
+        ctr: 0.0923,
+        position: 2.8,
+      },
     ]);
 
     const result = await processGscFreshnessProbe(makeJob("three-hour-cron"));
@@ -194,7 +226,10 @@ describeIntegration("processGscFreshnessProbe", () => {
 
     // This processor is read-only against gsc_daily: it never writes there
     // itself (that's gsc-incremental's job, which it only enqueues).
-    const dailyRows = await db.select().from(gscDaily).where(eq(gscDaily.projectGscPropertyId, propertyId));
+    const dailyRows = await db
+      .select()
+      .from(gscDaily)
+      .where(eq(gscDaily.projectGscPropertyId, propertyId));
     expect(dailyRows).toHaveLength(0);
 
     // (pinned as-is) No sync_events row and no publishProjectEvent call —
@@ -203,20 +238,37 @@ describeIntegration("processGscFreshnessProbe", () => {
     // (or doesn't find) changes leaves zero trace in the project's event
     // timeline; the only observable side effect is the queued job (or lack
     // of one).
-    const events = await db.select().from(syncEvents).where(eq(syncEvents.projectId, projectId));
+    const events = await db
+      .select()
+      .from(syncEvents)
+      .where(eq(syncEvents.projectId, projectId));
     expect(events).toHaveLength(0);
     expect(redisMocks.publish).not.toHaveBeenCalled();
 
     expect(gscIncrementalAddMock).toHaveBeenCalledWith(
       expect.stringMatching(/^gsc-incremental-probe-\d+-2026-07-12-\d+$/),
-      { projectGscPropertyId: propertyId, projectId, triggeredBy: "three-hour-cron" },
-      { attempts: 3, backoff: { type: "exponential", delay: 2000 }, priority: 5 },
+      {
+        projectGscPropertyId: propertyId,
+        projectId,
+        triggeredBy: "three-hour-cron",
+      },
+      // RE-RECORDED: retry + retention are the gsc-incremental queue's
+      // defaultJobOptions now (server/workers/queues.ts), and are asserted
+      // there for all 16 queues at once. `priority` is ordering rather than
+      // durability policy, so it remains a per-call-site override.
+      { priority: 5 },
     );
   });
 
   it("defaults triggeredBy to 'gsc-freshness-probe' when the job payload omits it", async () => {
     gscQueryMock.mockResolvedValueOnce([
-      { keys: ["2026-07-12"], clicks: 1, impressions: 10, ctr: 0.1, position: 5 },
+      {
+        keys: ["2026-07-12"],
+        clicks: 1,
+        impressions: 10,
+        ctr: 0.1,
+        position: 5,
+      },
     ]);
 
     await processGscFreshnessProbe({
@@ -232,9 +284,22 @@ describeIntegration("processGscFreshnessProbe", () => {
   });
 
   it("skips (status:'skipped', reason:'no_new_or_changed_daily_data') when local gsc_daily already matches the remote row exactly, and never calls the incremental queue", async () => {
-    await makeDaily({ propertyId, date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.1, position: 3 });
+    await makeDaily({
+      propertyId,
+      date: "2026-07-12",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 3,
+    });
     gscQueryMock.mockResolvedValueOnce([
-      { keys: ["2026-07-12"], clicks: 10, impressions: 100, ctr: 0.1, position: 3 },
+      {
+        keys: ["2026-07-12"],
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 3,
+      },
     ]);
 
     const result = await processGscFreshnessProbe(makeJob());
@@ -274,24 +339,75 @@ describeIntegration("processGscFreshnessProbe", () => {
       // landing exactly ON 0.0001 isn't reliably representable in floating
       // point, so this pins the tolerance's "below" edge instead.
       const change = detectDailyFreshnessChange({
-        remoteRows: [{ date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.10009, position: 3.00009 }],
-        localRows: [{ date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.1, position: 3.0 }],
+        remoteRows: [
+          {
+            date: "2026-07-12",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.10009,
+            position: 3.00009,
+          },
+        ],
+        localRows: [
+          {
+            date: "2026-07-12",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3.0,
+          },
+        ],
       });
       expect(change).toBeNull();
     });
 
     it("ctr/position diff just ABOVE tolerance (0.00011): reported as changed_data", () => {
       const change = detectDailyFreshnessChange({
-        remoteRows: [{ date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.10011, position: 3.0 }],
-        localRows: [{ date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.1, position: 3.0 }],
+        remoteRows: [
+          {
+            date: "2026-07-12",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.10011,
+            position: 3.0,
+          },
+        ],
+        localRows: [
+          {
+            date: "2026-07-12",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3.0,
+          },
+        ],
       });
-      expect(change).toMatchObject({ reason: "changed_data", changedDates: ["2026-07-12"] });
+      expect(change).toMatchObject({
+        reason: "changed_data",
+        changedDates: ["2026-07-12"],
+      });
     });
 
     it("clicks/impressions use exact integer equality (no tolerance): a diff of 1 is always a change", () => {
       const change = detectDailyFreshnessChange({
-        remoteRows: [{ date: "2026-07-12", clicks: 11, impressions: 100, ctr: 0.1, position: 3.0 }],
-        localRows: [{ date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.1, position: 3.0 }],
+        remoteRows: [
+          {
+            date: "2026-07-12",
+            clicks: 11,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3.0,
+          },
+        ],
+        localRows: [
+          {
+            date: "2026-07-12",
+            clicks: 10,
+            impressions: 100,
+            ctr: 0.1,
+            position: 3.0,
+          },
+        ],
       });
       expect(change).toMatchObject({ reason: "changed_data" });
     });
@@ -308,27 +424,66 @@ describeIntegration("processGscFreshnessProbe", () => {
       // one row one day outside it — both dated so they'd be the "latest"
       // if included, making inclusion/exclusion directly observable via the
       // skip/queue decision.
-      await makeDaily({ propertyId, date: EXPECTED_START_DATE, clicks: 5, impressions: 50, ctr: 0.1, position: 4 });
-      await makeDaily({ propertyId, date: "2026-07-09", clicks: 999, impressions: 999, ctr: 0.5, position: 1 });
+      await makeDaily({
+        propertyId,
+        date: EXPECTED_START_DATE,
+        clicks: 5,
+        impressions: 50,
+        ctr: 0.1,
+        position: 4,
+      });
+      await makeDaily({
+        propertyId,
+        date: "2026-07-09",
+        clicks: 999,
+        impressions: 999,
+        ctr: 0.5,
+        position: 1,
+      });
 
       // Remote reports the SAME value as the in-window local row -> should
       // read as "no change" if (and only if) the in-window row was loaded.
       gscQueryMock.mockResolvedValueOnce([
-        { keys: [EXPECTED_START_DATE], clicks: 5, impressions: 50, ctr: 0.1, position: 4 },
+        {
+          keys: [EXPECTED_START_DATE],
+          clicks: 5,
+          impressions: 50,
+          ctr: 0.1,
+          position: 4,
+        },
       ]);
 
       const result = await processGscFreshnessProbe(makeJob());
-      expect(result).toMatchObject({ status: "skipped", reason: "no_new_or_changed_daily_data" });
+      expect(result).toMatchObject({
+        status: "skipped",
+        reason: "no_new_or_changed_daily_data",
+      });
     });
 
     it("a local row exactly ON the window's end date (today) IS read", async () => {
-      await makeDaily({ propertyId, date: EXPECTED_END_DATE, clicks: 7, impressions: 70, ctr: 0.2, position: 2 });
+      await makeDaily({
+        propertyId,
+        date: EXPECTED_END_DATE,
+        clicks: 7,
+        impressions: 70,
+        ctr: 0.2,
+        position: 2,
+      });
       gscQueryMock.mockResolvedValueOnce([
-        { keys: [EXPECTED_END_DATE], clicks: 7, impressions: 70, ctr: 0.2, position: 2 },
+        {
+          keys: [EXPECTED_END_DATE],
+          clicks: 7,
+          impressions: 70,
+          ctr: 0.2,
+          position: 2,
+        },
       ]);
 
       const result = await processGscFreshnessProbe(makeJob());
-      expect(result).toMatchObject({ status: "skipped", reason: "no_new_or_changed_daily_data" });
+      expect(result).toMatchObject({
+        status: "skipped",
+        reason: "no_new_or_changed_daily_data",
+      });
     });
   });
 
@@ -337,9 +492,22 @@ describeIntegration("processGscFreshnessProbe", () => {
   // -------------------------------------------------------------------
 
   it("running twice with unchanged remote data both times: both runs report skipped, incremental queue never called", async () => {
-    await makeDaily({ propertyId, date: "2026-07-12", clicks: 10, impressions: 100, ctr: 0.1, position: 3 });
+    await makeDaily({
+      propertyId,
+      date: "2026-07-12",
+      clicks: 10,
+      impressions: 100,
+      ctr: 0.1,
+      position: 3,
+    });
     gscQueryMock.mockResolvedValue([
-      { keys: ["2026-07-12"], clicks: 10, impressions: 100, ctr: 0.1, position: 3 },
+      {
+        keys: ["2026-07-12"],
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 3,
+      },
     ]);
 
     const first = await processGscFreshnessProbe(makeJob());
@@ -352,7 +520,13 @@ describeIntegration("processGscFreshnessProbe", () => {
 
   it("(pinned as-is) running twice with the SAME changed data under a frozen clock queues the SAME jobId both times — Date.now() alone does not guarantee uniqueness when the clock doesn't advance between calls", async () => {
     gscQueryMock.mockResolvedValue([
-      { keys: ["2026-07-12"], clicks: 10, impressions: 100, ctr: 0.1, position: 3 },
+      {
+        keys: ["2026-07-12"],
+        clicks: 10,
+        impressions: 100,
+        ctr: 0.1,
+        position: 3,
+      },
     ]);
 
     await processGscFreshnessProbe(makeJob());
@@ -370,7 +544,9 @@ describeIntegration("processGscFreshnessProbe", () => {
 
   describe("job state on failure", () => {
     it("(pinned as-is) on a RATE_LIMIT GscClientError: rethrows the ORIGINAL error unwrapped (no UnrecoverableError, no notify call) — BullMQ retries", async () => {
-      gscQueryMock.mockRejectedValueOnce(new GscClientError("quota exhausted", "RATE_LIMIT"));
+      gscQueryMock.mockRejectedValueOnce(
+        new GscClientError("quota exhausted", "RATE_LIMIT"),
+      );
 
       await expect(processGscFreshnessProbe(makeJob())).rejects.toMatchObject({
         code: "RATE_LIMIT",
@@ -402,7 +578,9 @@ describeIntegration("processGscFreshnessProbe", () => {
     });
 
     it("on a non-auth, non-rate-limit GscClientError: rethrows the original error unwrapped, no notify call", async () => {
-      gscQueryMock.mockRejectedValueOnce(new GscClientError("Property not found", "PROPERTY_NOT_FOUND"));
+      gscQueryMock.mockRejectedValueOnce(
+        new GscClientError("Property not found", "PROPERTY_NOT_FOUND"),
+      );
 
       await expect(processGscFreshnessProbe(makeJob())).rejects.toMatchObject({
         code: "PROPERTY_NOT_FOUND",
@@ -438,9 +616,14 @@ describeIntegration("processGscFreshnessProbe", () => {
       await expect(
         processGscFreshnessProbe({
           id: "probe-job-no-conn",
-          data: { projectGscPropertyId: disconnectedProperty.id, projectId: otherProject.id },
+          data: {
+            projectGscPropertyId: disconnectedProperty.id,
+            projectId: otherProject.id,
+          },
         }),
-      ).rejects.toThrow(`No GSC connection for property ${disconnectedProperty.id}`);
+      ).rejects.toThrow(
+        `No GSC connection for property ${disconnectedProperty.id}`,
+      );
       expect(gscQueryMock).not.toHaveBeenCalled();
     });
 

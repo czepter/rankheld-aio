@@ -8,6 +8,7 @@ import {
   getRouterParams,
   readBody,
   readValidatedBody,
+  setResponseHeader,
   setResponseStatus,
   type EventHandler,
   type H3Event,
@@ -28,6 +29,7 @@ export function installNitroGlobals() {
     readBody,
     readValidatedBody,
     setResponseStatus,
+    setResponseHeader,
     getHeader,
     getRequestURL,
   } as const;
@@ -42,6 +44,8 @@ type CallOptions = {
   query?: Record<string, string>;
   method?: string;
   body?: unknown;
+  /** Extra request headers, lower-cased by the caller. */
+  headers?: Record<string, string>;
 };
 
 /**
@@ -53,7 +57,10 @@ type CallOptions = {
  * `content-type` is pinned to `application/json` because that's the only
  * content type any endpoint under characterization here sends.
  */
-function buildEvent(options: CallOptions): H3Event {
+function buildEvent(
+  options: CallOptions,
+  responseHeaders: Record<string, string>,
+): H3Event {
   const query = new URLSearchParams(options.query ?? {}).toString();
   const path = `/api/test${query ? `?${query}` : ""}`;
   const method = options.method ?? (options.body !== undefined ? "POST" : "GET");
@@ -70,12 +77,15 @@ function buildEvent(options: CallOptions): H3Event {
         url: path,
         headers: {
           "content-type": "application/json",
+          ...(options.headers ?? {}),
         },
       },
       res: {
         statusCode: 200,
-        setHeader: () => undefined,
-        getHeader: () => undefined,
+        setHeader: (name: string, value: string) => {
+          responseHeaders[name.toLowerCase()] = String(value);
+        },
+        getHeader: (name: string) => responseHeaders[name.toLowerCase()],
       },
     },
   };
@@ -87,7 +97,23 @@ export async function callEndpoint<T>(
   handler: EventHandler,
   options: CallOptions = {},
 ): Promise<T> {
-  return (await handler(buildEvent(options))) as T;
+  return (await handler(buildEvent(options, {}))) as T;
+}
+
+/**
+ * As callEndpoint, but also reports what the handler did to the *response*.
+ * Endpoints that signal through the status code rather than the body — the
+ * health endpoints answer 503 with a body that is otherwise well-formed JSON —
+ * are untestable through callEndpoint alone, which discards the event.
+ */
+export async function callEndpointWithResponse<T>(
+  handler: EventHandler,
+  options: CallOptions = {},
+): Promise<{ body: T; statusCode: number; headers: Record<string, string> }> {
+  const headers: Record<string, string> = {};
+  const event = buildEvent(options, headers);
+  const body = (await handler(event)) as T;
+  return { body, statusCode: event.node.res.statusCode ?? 200, headers };
 }
 
 /**

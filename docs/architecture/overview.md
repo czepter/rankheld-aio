@@ -176,6 +176,7 @@ Five phases — see [rollout.md](./rollout.md) for details:
 - [ADR-006](./decisions/ADR-006-event-tables-for-time-travel.md) — Event tables for time-travel
 - [ADR-007](./decisions/ADR-007-adaptive-rendering-detection.md) — Adaptive rendering detection
 - [ADR-008](./decisions/ADR-008-sse-realtime-progress.md) — SSE realtime progress
+- [ADR-009](./decisions/ADR-009-service-repository-layering.md) — Service/repository layering, lint-enforced
 
 ### Subsystem specs (`../superpowers/specs/`)
 

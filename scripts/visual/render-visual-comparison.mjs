@@ -95,6 +95,7 @@ async function ensureChromeExecutable(bin) {
   } catch (error) {
     throw new Error(
       `Cannot execute Chrome at "${bin}". Set CHROME_BIN to a valid Chrome or Chromium executable.\n${error.message}`,
+      { cause: error },
     );
   }
 }
@@ -106,6 +107,7 @@ async function assertAppRouteReachable(url, name) {
   } catch (error) {
     throw new Error(
       `Cannot reach ${name} app route at ${url}. Start the Nuxt app on ${baseUrl} or set NUXT_BASE_URL.\n${error.message}`,
+      { cause: error },
     );
   }
 

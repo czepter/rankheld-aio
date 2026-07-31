@@ -1,18 +1,17 @@
 import { createError, createEventStream, defineEventHandler } from "h3";
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 
 import { requireAdmin } from "~~/server/utils/require-admin";
 import { WORKER_TASK_EVENTS_CHANNEL } from "#server/services/observability/worker-task-audit";
+import { componentLogger } from "#server/infra/logger";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
+const log = componentLogger("workerTaskEventStream");
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
 
   const eventStream = createEventStream(event);
-  const pubsub = redis.duplicate({
+  const pubsub = getRedis().duplicate({
     enableReadyCheck: false,
   });
   let isConnected = true;
@@ -28,18 +27,18 @@ export default defineEventHandler(async (event) => {
   try {
     await pubsub.subscribe(WORKER_TASK_EVENTS_CHANNEL, (err) => {
       if (err) {
-        console.error(
-          `Failed to subscribe to ${WORKER_TASK_EVENTS_CHANNEL}:`,
-          err,
+        log.error(
+          { err, channel: WORKER_TASK_EVENTS_CHANNEL },
+          "failed to subscribe to the worker task event channel",
         );
         void eventStream.close();
       }
     });
   } catch (error) {
     pubsub.disconnect();
-    console.error(
-      `Failed to subscribe to ${WORKER_TASK_EVENTS_CHANNEL}:`,
-      error,
+    log.error(
+      { err: error, channel: WORKER_TASK_EVENTS_CHANNEL },
+      "failed to subscribe to the worker task event channel",
     );
     throw createError({
       statusCode: 503,
@@ -54,9 +53,9 @@ export default defineEventHandler(async (event) => {
   });
 
   pubsub.on("error", (error) => {
-    console.error(
-      `Redis pub/sub error on ${WORKER_TASK_EVENTS_CHANNEL}:`,
-      error,
+    log.error(
+      { err: error, channel: WORKER_TASK_EVENTS_CHANNEL },
+      "Redis pub/sub error; closing the stream",
     );
     void eventStream.close();
   });

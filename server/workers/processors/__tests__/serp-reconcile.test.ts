@@ -29,12 +29,14 @@ vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
 vi.mock("../../lib/serp/dataforseo", () => ({
-  DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
-    fetchReadySerpTasks: mocks.fetchReadySerpTasks,
-    fetchSerpTaskResult: mocks.fetchSerpTaskResult,
-    fetchReadyVolumeTasks: mocks.fetchReadyVolumeTasks,
-    fetchVolumeTaskResult: mocks.fetchVolumeTaskResult,
-  })),
+  DataForSeoSerpProvider: vi.fn(function () {
+    return {
+      fetchReadySerpTasks: mocks.fetchReadySerpTasks,
+      fetchSerpTaskResult: mocks.fetchSerpTaskResult,
+      fetchReadyVolumeTasks: mocks.fetchReadyVolumeTasks,
+      fetchVolumeTaskResult: mocks.fetchVolumeTaskResult,
+    };
+  }),
 }));
 
 function selectChain(result: unknown[]) {

@@ -13,15 +13,17 @@ export default withNuxt(
     },
   },
   {
-    // Workers are a third adapter kind alongside REST (server/api) and MCP
-    // (server/utils/mcp): they parse a job, call services, and translate
-    // errors — they must not query the database directly either.
+    // Every adapter kind in the codebase, in one block: REST (server/api),
+    // MCP and the rest of server/utils, background jobs (server/workers),
+    // the two .well-known documents (server/routes) and mail rendering and
+    // dispatch (server/emails). An adapter parses input, calls a service and
+    // translates errors — none of them may query the database directly.
     //
     // `error`, repository-wide, with no ignore list beyond test files. This is
     // the terminal criterion of the five-sub-project service-layer programme:
-    // every file under server/api, server/utils/mcp and server/workers has been
-    // moved onto services and repositories, so the rule no longer needs a
-    // per-file allowlist. It had one until 2026-07-28; the flip removed it.
+    // every file under these roots has been moved onto services and
+    // repositories, so the rule no longer needs a per-file allowlist. It had
+    // one until 2026-07-28; the flip removed it.
     //
     // Note this block's `paths` and `patterns` are deliberately broader than a
     // naive db ban. `paths` matches EXACT specifier strings, so `#server/db`,
@@ -35,8 +37,25 @@ export default withNuxt(
     // block at `warn` while that backlog burned down: 15 -> 8 -> 4 -> 3 -> 0.
     // At zero the separate block was pure ceremony, and a rule that only warns
     // is enforced by whoever happens to read the log.
+    //
+    // server/routes/** and server/emails/** joined on 2026-07-30. Neither has
+    // ever held a database import, so this added no errors — the point is that
+    // they were the two server/ roots covered by no block at all, which meant
+    // the layering was enforced by which directories happened to exist when
+    // the rule was written. A new adapter added there would not have been
+    // caught. There is no automatic "everything under server/ except services,
+    // repositories and db" glob, so this list has to be maintained by hand:
+    // add any new adapter root here.
+    // server/plugins/** joined on 2026-07-30 with the first Nitro plugin
+    // (00-validate-env.ts). A Nitro plugin is an adapter in every sense that
+    // matters here — it is an entry point that runs at startup, so a database
+    // import there would be the layering hole with the widest blast radius of
+    // all: it executes on every boot, before any request.
     files: [
       "server/api/**/*.ts",
+      "server/emails/**/*.ts",
+      "server/plugins/**/*.ts",
+      "server/routes/**/*.ts",
       "server/utils/**/*.ts",
       "server/workers/**/*.ts",
     ],
@@ -85,8 +104,9 @@ export default withNuxt(
               // `paths` only matches exact specifier strings, so it cannot
               // see the relative forms (`../db`, `../../db`, `../../../db`,
               // and the same three depths for schema.postgres) that reach
-              // the identical module. Cover every depth actually used under
-              // server/api, server/utils/mcp and server/workers.
+              // the identical module. Three levels covers every depth the
+              // adapter roots above nest to, including server/routes'
+              // .well-known subdirectory and server/emails/templates.
               group: [
                 "../db",
                 "../../db",
@@ -113,10 +133,6 @@ export default withNuxt(
     // violations in server/services is zero -- so `error` costs nothing today
     // and is the only thing that stops the first one from merging. A rule
     // that only warns is enforced by whoever happens to read the log.
-    //
-    // The sibling server/utils block above stays at `warn` on purpose: it has
-    // a real, countable backlog of eight modules (5.1), and flipping it would
-    // break the build rather than prevent a regression.
     files: ["server/services/**/*.ts"],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
     rules: {
@@ -136,6 +152,21 @@ export default withNuxt(
               name: "#server/db",
               message:
                 "Services must not open database connections. Route persistence through #server/repositories instead.",
+            },
+            {
+              // Banning the client and the table objects still leaves the ORM
+              // itself reachable, and a service holding `sql` can build query
+              // fragments that only the repository layer knows how to type.
+              // server/services/annotations/mcp.ts did exactly that until
+              // 2026-07-30: it assembled `updatedAt: sql`now()`` into an
+              // update patch and needed an `as unknown as Date` cast to get
+              // the fragment past `$inferInsert`. The fix moved the stamp into
+              // annotation.repo.ts's updateByCuidAndUser; this ban is what
+              // stops the next one. Repositories are unaffected — they are not
+              // in this block's `files`.
+              name: "drizzle-orm",
+              message:
+                "Services must not build SQL. Move the fragment into the repository that owns the table (#server/repositories).",
             },
           ],
         },
@@ -160,17 +191,16 @@ export default withNuxt(
     // Splitting the unsafe lookup into its own single-export module lets a
     // whole-module ban be both correct and precise.
     //
-    // This is a distinct rule instance (not folded into the
-    // "server/services/**/*.ts" block below) because that block sets
-    // no-restricted-imports to "warn" for unrelated db-import restrictions,
-    // and a single no-restricted-imports rule instance can only carry one
-    // severity — "error" here would have silently downgraded to "warn" if
-    // merged into that block, or (as a later block targeting the same
-    // files) have replaced it outright and dropped the db-import warning
-    // for every non-ownership service file. That's why this uses the
-    // `@typescript-eslint/no-restricted-imports` rule name instead of the
-    // core `no-restricted-imports` one — a distinct rule name, so it layers
-    // instead of colliding.
+    // This cannot be folded into the "server/services/**/*.ts" block above,
+    // and it cannot use the same rule name either. ESLint flat config merges
+    // by rule name: a second block configuring `no-restricted-imports` over
+    // overlapping files REPLACES the first block's options rather than adding
+    // to them, so this ban would silently drop the db-import restrictions for
+    // every service file it matches. The two also need different `ignores`
+    // (ownership.ts is exempt here and not there), which one shared block
+    // cannot express. Using the `@typescript-eslint/no-restricted-imports`
+    // rule name sidesteps both problems: a distinct name is a distinct rule
+    // instance, so the two configurations layer instead of colliding.
     //
     // "paths" only matches the exact `#server/repositories/project-unsafe.repo`
     // subpath-import specifier; "patterns" additionally catches a relative
@@ -203,6 +233,79 @@ export default withNuxt(
           ],
         },
       ],
+    },
+  },
+  {
+    // server/infra/** is a fifth root, added 2026-07-30, and it sits BELOW
+    // every layer in ADR-009 rather than inside the adapter -> service ->
+    // repository chain. It holds process-wide resources with no business
+    // meaning: the environment schema (env.ts) and the lazy Redis clients
+    // (redis.ts). Adapters, services and repositories may all import it.
+    //
+    // That position is only true if the arrows never point back out. If an
+    // infra module imported a service, the bottom of the stack would depend on
+    // the top and every layer would be in one cycle — services already import
+    // #server/infra/redis, so this is a cycle waiting to be written, not a
+    // hypothetical. Repositories and db are banned for the same reason:
+    // anything in infra runs during boot and connection setup, well before
+    // there is a request, a user or a transaction to reason about.
+    //
+    // Note db/ is exempt from this and stays a peer at the bottom — it reads
+    // process.env.DATABASE_URL directly rather than through env.ts, on purpose
+    // (see the comment in server/infra/env.ts and AGENTS.md).
+    files: ["server/infra/**/*.ts"],
+    ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              // See the "#" escaping note in the repositories block below.
+              group: [
+                "\\#server/services/**",
+                "\\#server/repositories/**",
+                "\\#server/db",
+                "\\#server/db/**",
+                "../services/**",
+                "../repositories/**",
+                "../db",
+                "../db/**",
+              ],
+              message:
+                "server/infra holds process-wide resources that every other layer depends on. It must not depend on them back.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Server code logs through server/infra/logger.ts, not `console`.
+    //
+    // Enforced rather than documented because the thing being prevented is
+    // regression, not ignorance: 196 `console.*` calls were migrated to pino
+    // in one pass, and one new `console.log` in a processor is invisible in
+    // review and produces a line that carries no correlation id, bypasses
+    // redaction and cannot be filtered by level. `error`, because a rule that
+    // only warns is enforced by whoever happens to read the log.
+    //
+    // Two exemptions, both deliberate:
+    //  - server/db/migrate.ts and server/test/** are standalone CLI entry
+    //    points. Their output IS the user interface — a migration runner that
+    //    emits JSON to a terminal is worse, not better.
+    //  - Tests, per AGENTS.md's blanket test exemption. A test asserting on
+    //    log output should use server/test/log-capture.ts.
+    files: ["server/**/*.ts"],
+    ignores: [
+      "**/__tests__/**",
+      "**/*.test.ts",
+      "**/*.itest.ts",
+      "server/db/migrate.ts",
+      "server/test/**/*.ts",
+    ],
+    rules: {
+      "no-console": "error",
     },
   },
   {

@@ -1,4 +1,9 @@
-import { Redis } from "ioredis";
+import type { Redis } from "ioredis";
+
+import { getRedis } from "#server/infra/redis";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("rateLimiter");
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -71,12 +76,10 @@ export class RateLimiter {
     try {
       const sha = await this.redis.script("LOAD", RATE_LIMIT_SCRIPT);
       this.scriptSha = String(sha);
-      console.log(
-        `[RateLimiter] Lua script loaded with SHA: ${this.scriptSha}`,
-      );
+      log.debug({ sha: this.scriptSha }, "rate limiter Lua script loaded");
     } catch (error) {
-      console.error("[RateLimiter] Failed to load Lua script:", error);
-      throw new Error("Failed to initialize rate limiter");
+      log.error({ err: error }, "failed to load the rate limiter Lua script");
+      throw new Error("Failed to initialize rate limiter", { cause: error });
     }
   }
 
@@ -189,7 +192,7 @@ export class RateLimiter {
         resetAt: now + window,
       };
     } catch (error) {
-      console.error(`[RateLimiter] Failed to get status for ${userId}:`, error);
+      log.error({ err: error, userId }, "failed to read rate limit status");
       throw error;
     }
   }
@@ -203,12 +206,9 @@ export class RateLimiter {
     const key = `gsc:rate-limit:${userId}`;
     try {
       await this.redis.del(key);
-      console.log(`[RateLimiter] Reset rate limit for ${userId}`);
+      log.info({ userId }, "rate limit reset");
     } catch (error) {
-      console.error(
-        `[RateLimiter] Failed to reset rate limit for ${userId}:`,
-        error,
-      );
+      log.error({ err: error, userId }, "failed to reset the rate limit");
       throw error;
     }
   }
@@ -221,8 +221,7 @@ let rateLimiterInstance: RateLimiter | null = null;
 
 export async function getRateLimiter(): Promise<RateLimiter> {
   if (!rateLimiterInstance) {
-    const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
-    rateLimiterInstance = new RateLimiter(redis);
+    rateLimiterInstance = new RateLimiter(getRedis());
     await rateLimiterInstance.initialize();
   }
   return rateLimiterInstance;

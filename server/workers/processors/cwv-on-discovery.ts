@@ -8,6 +8,9 @@ import {
   publishProjectEvent,
 } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
+import { componentLogger } from "#server/infra/logger";
+import { jobLogger } from "../lib/job-logger";
+
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
   createBrowserlessPerformancePayload,
@@ -15,6 +18,8 @@ import {
   getBrowserlessMissingConfigMessage,
   isBrowserlessConfigured,
 } from "../lib/browserless";
+/** Module-level for the Browserless helper; rebound per job in the processor. */
+const log = componentLogger("cwvOnDiscovery");
 
 interface BrowserlessPerformanceResponse {
   data?: {
@@ -114,9 +119,7 @@ async function fetchBrowserlessPerformance(
       await validateUrl(pageUrl);
     } catch (error) {
       if (error instanceof UrlValidationError) {
-        console.error(
-          `[cwvOnDiscovery] URL validation failed for ${pageUrl}: ${error.message}`,
-        );
+        log.warn({ pageUrl, reason: error.message }, "URL failed validation");
         throw error;
       }
       throw error;
@@ -144,10 +147,10 @@ async function fetchBrowserlessPerformance(
     return data;
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
-    console.error(`[cwvOnDiscovery] Browserless error:`, error);
+    log.warn({ err: error }, "Browserless /performance failed");
 
     if (err.name === "AbortError") {
-      throw new Error("Browserless request timeout (30s)");
+      throw new Error("Browserless request timeout (30s)", { cause: error });
     }
 
     throw error;
@@ -159,7 +162,7 @@ async function fetchBrowserlessPerformance(
 export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
   const { pageId, pageUrl } = job.data;
 
-  console.log(`[cwvOnDiscovery] Processing CWV for page ${pageId}: ${pageUrl}`);
+  const log = jobLogger(job).child({ pageId, pageUrl });
 
   // Captured as soon as the page resolves so the failure path below can write
   // a `cwv_runs` row: the projectId is a NOT NULL column there, and the only
@@ -181,7 +184,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     effectiveProjectId = projectId;
 
     // Call Browserless /performance endpoint
-    console.log(`[cwvOnDiscovery] Calling Browserless for ${pageUrl}`);
+    log.debug("calling Browserless");
     const browserlessResponse = await fetchBrowserlessPerformance(pageUrl);
 
     // Extract metrics and scores
@@ -204,13 +207,17 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       seoScore: scores.seoScore,
     });
 
-    console.log(
-      `[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.cuid} for page ${pageId}`,
-    );
-
-    // Emit progress event with metrics
-    console.log(
-      `[cwvOnDiscovery] CWV metrics: LCP=${metrics.lcp}, FID=${metrics.fid}, CLS=${metrics.cls}, INP=${metrics.inp}, Performance=${scores.performanceScore}`,
+    log.info(
+      {
+        projectId,
+        cwvRunCuid: cwvRun[0]?.cuid,
+        lcp: metrics.lcp,
+        fid: metrics.fid,
+        cls: metrics.cls,
+        inp: metrics.inp,
+        performanceScore: scores.performanceScore,
+      },
+      "stored CWV run",
     );
 
     // Publish CwvRunEvent
@@ -239,15 +246,13 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       scores,
     };
   } catch (error) {
-    console.error(
-      `[cwvOnDiscovery] Error processing CWV for page ${pageId}:`,
-      error,
-    );
+    log.error({ err: error }, "CWV run failed");
 
     // Return error with details for retry logic
     if (error instanceof Error && error.message.includes("timeout")) {
-      console.warn(
-        `[cwvOnDiscovery] Browserless timeout - will retry with exponential backoff`,
+      log.warn(
+        { retry: "exponential-backoff" },
+        "Browserless timed out; the job will be retried",
       );
     }
 
@@ -272,10 +277,7 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
           errorMessage,
         });
       } catch (writeError) {
-        console.error(
-          `[cwvOnDiscovery] Failed to record the failed run for page ${pageId}:`,
-          writeError,
-        );
+        log.error({ err: writeError }, "failed to record the failed CWV run");
       }
 
       try {
@@ -284,9 +286,9 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
           createErrorEvent(`CWV run failed for ${pageUrl}: ${errorMessage}`),
         );
       } catch (publishError) {
-        console.error(
-          `[cwvOnDiscovery] Failed to publish the CWV failure event:`,
-          publishError,
+        log.error(
+          { err: publishError },
+          "failed to publish the CWV failure event",
         );
       }
     }

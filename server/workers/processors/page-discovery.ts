@@ -9,6 +9,9 @@ import {
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
 import { missingRow, toJobError } from "../lib/job-failures";
+import { componentLogger } from "#server/infra/logger";
+import { jobLogger } from "../lib/job-logger";
+
 import {
   validateUrl,
   UrlValidationError,
@@ -19,6 +22,14 @@ import {
   publishProjectEvent,
   createPageDiscoveryEvent,
 } from "#server/services/events/project-events";
+/**
+ * The sitemap helpers below are module-level functions with no access to the
+ * job, so they log through a component logger. The processor itself uses
+ * `jobLogger(job)` and therefore carries the job correlation fields; only the
+ * recursive sitemap crawl loses them, which is the trade for not threading a
+ * logger through four helper signatures.
+ */
+const log = componentLogger("pageDiscovery");
 
 /**
  * Extract registrable domain from URL using Public Suffix List
@@ -157,7 +168,7 @@ async function parseSitemapXml(xmlContent: string): Promise<string[]> {
 
     return urls;
   } catch (error) {
-    console.error("[pageDiscovery] Error parsing sitemap XML:", error);
+    log.warn({ err: error }, "sitemap XML did not parse");
     return [];
   }
 }
@@ -182,20 +193,27 @@ async function fetchAllSitemapUrls(
     if (allowedDomain) {
       const sitemapDomain = extractRegistrableDomain(sitemapUrl);
       if (!sitemapDomain) {
-        console.warn(
-          `[pageDiscovery] Rejecting sitemap URL: invalid domain extraction`,
+        log.debug(
+          { sitemapUrl, reason: "invalid-domain" },
+          "rejected sitemap URL",
         );
         return [];
       }
       if (sitemapDomain !== allowedDomain) {
-        console.warn(`[pageDiscovery] Rejecting sitemap URL: domain mismatch`);
+        log.debug(
+          {
+            sitemapUrl,
+            allowedDomain,
+            sitemapDomain,
+            reason: "domain-mismatch",
+          },
+          "rejected sitemap URL",
+        );
         return [];
       }
     }
 
-    console.log(
-      `[pageDiscovery] Fetching sitemap at depth ${currentDepth}: ${sitemapUrl}`,
-    );
+    log.debug({ sitemapUrl, depth: currentDepth }, "fetching sitemap");
     const xmlContent = await fetchUrl(sitemapUrl);
     const urls = await parseSitemapXml(xmlContent);
 
@@ -205,8 +223,9 @@ async function fetchAllSitemapUrls(
     );
 
     if (allSitemaps && currentDepth < maxDepth - 1) {
-      console.log(
-        `[pageDiscovery] Found ${urls.length} sub-sitemaps, recursing...`,
+      log.debug(
+        { sitemapUrl, subSitemaps: urls.length, depth: currentDepth },
+        "recursing into sitemap index",
       );
       const allUrls: string[] = [];
       for (const url of urls) {
@@ -225,14 +244,12 @@ async function fetchAllSitemapUrls(
     return urls;
   } catch (error) {
     if (error instanceof UrlValidationError) {
-      console.warn(
-        `[pageDiscovery] URL validation failed for ${sitemapUrl}: ${error.message}`,
+      log.warn(
+        { sitemapUrl, reason: error.message },
+        "sitemap URL failed validation",
       );
     } else {
-      console.error(
-        `[pageDiscovery] Error fetching sitemap ${sitemapUrl}:`,
-        error,
-      );
+      log.warn({ err: error, sitemapUrl }, "sitemap fetch failed");
     }
     return [];
   }
@@ -249,9 +266,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
   const { projectGscPropertyId, discoverySources = ["gsc", "sitemap"] } =
     job.data;
 
-  console.log(
-    `[pageDiscovery] Processing discovery for property ${projectGscPropertyId}`,
-  );
+  const log = jobLogger(job).child({ projectGscPropertyId });
 
   try {
     // Load property and related project
@@ -286,33 +301,33 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     // Source 1: Extract URLs from GSC daily page data
     if (discoverySources.includes("gsc")) {
-      console.log(
-        `[pageDiscovery] Extracting URLs from GSC daily page data...`,
-      );
       const gscUrls = await extractUrlsFromGscDailyPage(projectGscPropertyId);
-      console.log(
-        `[pageDiscovery] Found ${gscUrls.length} unique pages in GSC data`,
-      );
+      log.debug({ urls: gscUrls.length }, "extracted URLs from GSC page data");
 
       // Validate GSC URLs against same registrable domain
       for (const url of gscUrls) {
         try {
           const urlDomain = extractRegistrableDomain(url);
           if (!urlDomain) {
-            console.warn(
-              `[pageDiscovery] Rejecting GSC URL: invalid domain extraction`,
-            );
+            log.debug({ reason: "invalid-domain" }, "rejected GSC URL");
             urlsRejected++;
             continue;
           }
           if (urlDomain === allowedRegistrableDomain) {
             allDiscoveredUrls.add(url);
           } else {
-            console.warn(`[pageDiscovery] Rejecting GSC URL: domain mismatch`);
+            log.debug(
+              {
+                reason: "domain-mismatch",
+                urlDomain,
+                allowedRegistrableDomain,
+              },
+              "rejected GSC URL",
+            );
             urlsRejected++;
           }
         } catch (error) {
-          console.error(`[pageDiscovery] Error validating GSC URL:`, error);
+          log.warn({ err: error }, "GSC URL validation threw");
           urlsRejected++;
         }
       }
@@ -321,7 +336,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     // Source 2: Fetch and parse sitemaps
     if (discoverySources.includes("sitemap")) {
-      console.log(`[pageDiscovery] Fetching sitemaps for property...`);
+      log.debug("fetching sitemaps");
 
       const sitemapBaseUrl = buildSitemapBaseUrl(
         property.propertyUrl,
@@ -346,8 +361,9 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             0,
             allowedRegistrableDomain,
           );
-          console.log(
-            `[pageDiscovery] Found ${fetchedSitemapUrls.length} URLs from ${sitemapUrl}`,
+          log.debug(
+            { sitemapUrl, urls: fetchedSitemapUrls.length },
+            "read sitemap",
           );
 
           // Validate discovered URLs against same registrable domain
@@ -355,8 +371,9 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             try {
               const urlDomain = extractRegistrableDomain(discoveredUrl);
               if (!urlDomain) {
-                console.warn(
-                  `[pageDiscovery] Rejecting discovered URL: invalid domain extraction`,
+                log.debug(
+                  { reason: "invalid-domain" },
+                  "rejected discovered URL",
                 );
                 urlsRejected++;
                 continue;
@@ -364,28 +381,29 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
               if (urlDomain === allowedRegistrableDomain) {
                 allDiscoveredUrls.add(discoveredUrl);
               } else {
-                console.warn(
-                  `[pageDiscovery] Rejecting discovered URL: domain mismatch`,
+                log.debug(
+                  {
+                    reason: "domain-mismatch",
+                    urlDomain,
+                    allowedRegistrableDomain,
+                  },
+                  "rejected discovered URL",
                 );
                 urlsRejected++;
               }
             } catch (error) {
-              console.error(
-                `[pageDiscovery] Error validating discovered URL:`,
-                error,
-              );
+              log.warn({ err: error }, "discovered URL validation threw");
               urlsRejected++;
             }
           }
         } catch (error) {
           if (error instanceof UrlValidationError) {
-            console.log(
-              `[pageDiscovery] Sitemap validation failed at ${sitemapUrl}: ${error.message}`,
+            log.debug(
+              { sitemapUrl, reason: error.message },
+              "sitemap candidate failed validation",
             );
           } else {
-            console.log(
-              `[pageDiscovery] Sitemap not found at ${sitemapUrl}, continuing...`,
-            );
+            log.debug({ sitemapUrl }, "no sitemap at candidate URL");
           }
         }
       }
@@ -394,9 +412,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     }
 
     const urlsToProcess = Array.from(allDiscoveredUrls);
-    console.log(
-      `[pageDiscovery] Total unique URLs discovered: ${urlsToProcess.length}`,
-    );
+    log.debug({ urls: urlsToProcess.length }, "deduplicated discovered URLs");
 
     // Insert or update pages in database
     let newPagesCreated = 0;
@@ -426,12 +442,13 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           newPagesCreated++;
         }
       } catch (error) {
-        console.error(`[pageDiscovery] Error processing URL ${url}:`, error);
+        log.warn({ err: error, url }, "failed to upsert discovered page");
       }
     }
 
-    console.log(
-      `[pageDiscovery] Created ${newPagesCreated} new pages, updated ${existingPagesUpdated} existing`,
+    log.debug(
+      { newPagesCreated, existingPagesUpdated },
+      "persisted discovered pages",
     );
 
     // Link discovered pages back into GSC page-level tables for downstream
@@ -449,8 +466,9 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     await linkDiscoveredPagesToGscRows(projectGscPropertyId, urlToPageId);
 
     // Emit page:status-check job for each discovered page
-    console.log(
-      `[pageDiscovery] Emitting page-status-check jobs for ${urlsToProcess.length} pages`,
+    log.debug(
+      { pages: urlsToProcess.length },
+      "emitting per-page follow-up jobs",
     );
 
     for (const url of urlsToProcess) {
@@ -458,34 +476,20 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         const page = await findPageByUrl(projectId, url);
 
         if (page) {
-          await queues.pageStatusCheck.add(
-            `page-status-check-${page.id}`,
-            { pageId: page.id },
-            {
-              attempts: 3,
-              backoff: { type: "exponential", delay: 2000 },
-              removeOnComplete: true,
-            },
-          );
+          await queues.pageStatusCheck.add(`page-status-check-${page.id}`, {
+            pageId: page.id,
+          });
 
           // Emit cwv-on-discovery job if CWV is enabled for project
           if (cwvEnabled) {
-            await queues.cwvOnDiscovery.add(
-              `cwv-on-discovery-${page.id}`,
-              { pageId: page.id, pageUrl: url },
-              {
-                attempts: 3,
-                backoff: { type: "exponential", delay: 2000 },
-                removeOnComplete: true,
-              },
-            );
+            await queues.cwvOnDiscovery.add(`cwv-on-discovery-${page.id}`, {
+              pageId: page.id,
+              pageUrl: url,
+            });
           }
         }
       } catch (error) {
-        console.error(
-          `[pageDiscovery] Error emitting status check/cwv for ${url}:`,
-          error,
-        );
+        log.warn({ err: error, url }, "failed to emit per-page follow-up job");
       }
     }
 
@@ -497,18 +501,21 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         existingPagesUpdated,
       );
       await publishProjectEvent(projectId, discoveryEvent);
-      console.log(
-        `[pageDiscovery] Published discovery event for project ${projectId}`,
-      );
+      log.debug({ projectId }, "published discovery event");
     } catch (error) {
-      console.error(
-        `[pageDiscovery] Failed to publish discovery event:`,
-        error,
-      );
+      log.warn({ err: error, projectId }, "failed to publish discovery event");
     }
 
-    console.log(
-      `[pageDiscovery] Completed discovery for property ${projectGscPropertyId}`,
+    log.info(
+      {
+        projectId,
+        urlsDiscovered: urlsToProcess.length,
+        urlsRejected,
+        newPagesCreated,
+        existingPagesUpdated,
+        sourcesProcessed,
+      },
+      "page discovery completed",
     );
 
     return {
@@ -521,10 +528,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       sourcesProcessed,
     };
   } catch (error) {
-    console.error(
-      `[pageDiscovery] Error processing property ${projectGscPropertyId}:`,
-      error,
-    );
+    log.error({ err: error }, "page discovery failed");
     throw toJobError(error);
   }
 }

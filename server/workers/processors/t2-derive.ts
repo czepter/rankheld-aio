@@ -3,6 +3,7 @@ import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { toJobError } from "../lib/job-failures";
 import { queues } from "../queues";
+import { jobLogger } from "../lib/job-logger";
 
 interface T2DeriveJob {
   data: {
@@ -18,7 +19,7 @@ interface T2DeriveJob {
 export async function processT2Derive(job: T2DeriveJob) {
   const { projectId } = job.data;
 
-  console.log(`[t2Derive] Processing T2 derivation for project ${projectId}`);
+  const log = jobLogger(job).child({ projectId });
 
   try {
     const result = await runT2Derive(
@@ -27,8 +28,9 @@ export async function processT2Derive(job: T2DeriveJob) {
       new Date(),
     );
 
-    console.log(
-      `[t2Derive] Upserted project_snapshot for project ${result.projectSnapshotProjectId}`,
+    log.debug(
+      { projectSnapshotProjectId: result.projectSnapshotProjectId },
+      "upserted project_snapshot",
     );
 
     await publishProjectEvent(projectId, {
@@ -41,9 +43,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       },
     });
 
-    console.log(
-      `[t2Derive] Upserted ${result.querySnapshotsCount} query_snapshots`,
-    );
+    log.debug({ rows: result.querySnapshotsCount }, "upserted query_snapshots");
 
     await publishProjectEvent(projectId, {
       type: "progress",
@@ -55,9 +55,7 @@ export async function processT2Derive(job: T2DeriveJob) {
       },
     });
 
-    console.log(
-      `[t2Derive] Upserted ${result.pageSnapshotsCount} page_snapshots`,
-    );
+    log.debug({ rows: result.pageSnapshotsCount }, "upserted page_snapshots");
 
     await publishProjectEvent(projectId, {
       type: "progress",
@@ -69,8 +67,9 @@ export async function processT2Derive(job: T2DeriveJob) {
       },
     });
 
-    console.log(
-      `[t2Derive] Upserted ${result.queryVolatilitiesCount} query_volatilities`,
+    log.debug(
+      { rows: result.queryVolatilitiesCount },
+      "upserted query_volatilities",
     );
 
     await publishProjectEvent(projectId, {
@@ -93,9 +92,14 @@ export async function processT2Derive(job: T2DeriveJob) {
       },
     });
 
-    console.log(`[t2Derive] T2 derivation complete for project ${projectId}`);
-
-    console.log(`[t2Derive] Emitting cache-warm job for project ${projectId}`);
+    log.info(
+      {
+        querySnapshots: result.querySnapshotsCount,
+        pageSnapshots: result.pageSnapshotsCount,
+        queryVolatilities: result.queryVolatilitiesCount,
+      },
+      "T2 derivation completed",
+    );
     await queues.cacheWarm.add(`cache-warm-${projectId}`, {
       projectId,
       triggeredBy: "t2-derive",
@@ -103,10 +107,7 @@ export async function processT2Derive(job: T2DeriveJob) {
 
     return result;
   } catch (error) {
-    console.error(
-      `[t2Derive] Error processing T2 derivation for project ${projectId}:`,
-      error,
-    );
+    log.error({ err: error }, "T2 derivation failed");
 
     throw toJobError(error);
   }
