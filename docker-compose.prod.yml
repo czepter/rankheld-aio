@@ -69,6 +69,28 @@ services:
       NUXT_SMTP_PASS: ${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
       NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
       NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
+    # Readiness, not liveness: /api/health is 503 unless Postgres and Redis are
+    # both reachable, which is what makes "deployed but cannot reach the
+    # database" report as a failed deploy instead of a successful one. See the
+    # header of server/api/health.get.ts.
+    #
+    # start_period is 120s because this container's command is
+    # `pnpm run db:migrate && node .output/server/index.mjs` — migrations, then
+    # a Nuxt boot. Failures during start_period do not count against `retries`,
+    # so a value shorter than the real startup produces a restart loop that
+    # looks like a crash. 15s/5s/3 then declares a running container unhealthy
+    # after ~45s of genuine unreachability, which is slow enough to ride out a
+    # Postgres failover and fast enough to notice.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://127.0.0.1:3000/api/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
     # Expose with a reverse proxy in front; keep off by default in production networks.
     # ports:
     #   - "3000:3000"
@@ -98,6 +120,25 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:?OAUTH_STATE_SECRET is required}
       GSC_TOKEN_ENC_KEY: ${GSC_TOKEN_ENC_KEY:?GSC_TOKEN_ENC_KEY is required}
+    # The worker serves no HTTP, so it checks its own heartbeat file, written
+    # every 15s by the same timer that publishes worker liveness to Redis
+    # (server/services/health/worker-heartbeat.ts). Deliberately local: a
+    # container that asks another container whether it is alive reports itself
+    # unhealthy during an app outage or a network partition.
+    #
+    # 90s of tolerance is six missed beats. Combined with interval 30s and
+    # retries 3, a wedged worker is unhealthy ~90-180s after it stops beating —
+    # long enough that a slow job holding the loop is not mistaken for a death.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"const s=require('node:fs').statSync('/tmp/rankheld-worker-heartbeat');process.exit(Date.now()-s.mtimeMs<90000?0:1)\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   cloudflared:
     image: cloudflare/cloudflared:latest

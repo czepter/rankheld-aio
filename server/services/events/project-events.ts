@@ -1,12 +1,10 @@
-import { Redis } from "ioredis";
-
+import { getRedis } from "#server/infra/redis";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
 
 import type { ProjectEvent } from "#shared/types/events";
+import { componentLogger } from "#server/infra/logger";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
+const log = componentLogger("projectEvents");
 
 export type PublishProjectEventOptions = {
   projectGscPropertyId?: number;
@@ -98,14 +96,17 @@ export async function publishProjectEvent(
     try {
       await recordProjectSyncEvent(projectId, event, options);
     } catch (err) {
-      console.error(`Failed to persist event for ${channel}:`, err);
+      log.error(
+        { err, channel, projectId },
+        "failed to persist a project event",
+      );
     }
   }
 
   try {
-    await redis.publish(channel, JSON.stringify(event));
+    await getRedis().publish(channel, JSON.stringify(event));
   } catch (err) {
-    console.error(`Failed to publish event to ${channel}:`, err);
+    log.error({ err, channel, projectId }, "failed to publish a project event");
   }
 }
 

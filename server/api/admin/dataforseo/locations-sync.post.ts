@@ -8,15 +8,9 @@ export default defineEventHandler(async (event) => {
   await requireAdmin(event);
 
   const jobId = `dataforseo-locations-sync-manual-${Date.now()}`;
-  await queues.dataforseoLocationsSync.add(
-    jobId,
-    { triggeredBy: "admin-manual" },
-    {
-      attempts: 2,
-      backoff: { type: "exponential", delay: 5000 },
-      removeOnComplete: true,
-    },
-  );
+  await queues.dataforseoLocationsSync.add(jobId, {
+    triggeredBy: "admin-manual",
+  });
 
   return { queued: true, jobId };
 });

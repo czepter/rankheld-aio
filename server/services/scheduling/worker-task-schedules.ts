@@ -7,7 +7,7 @@ import {
 } from "#server/services/scheduling/fanout";
 
 type QueueAddOnly = {
-  add: (name: string, data: unknown, options: unknown) => Promise<unknown>;
+  add: (name: string, data: unknown, options?: unknown) => Promise<unknown>;
 };
 
 type RecordWorkerTaskEvent =
@@ -24,12 +24,6 @@ type WorkerQueues = {
   dataforseoLocationsSync: QueueAddOnly;
   serpVolume: QueueAddOnly;
 };
-
-const jobOptions = {
-  attempts: 2,
-  backoff: { type: "exponential", delay: 5000 },
-  removeOnComplete: true,
-} as const;
 
 export const workerTaskScheduleDefinitions = [
   {
@@ -468,15 +462,11 @@ export async function triggerWorkerTaskSchedule(
         }
 
         const jobId = `page-discovery-manual-${property.id}-${now()}`;
-        await taskQueues.pageDiscovery.add(
-          jobId,
-          {
-            projectGscPropertyId: property.id,
-            discoverySources: ["gsc", "sitemap"],
-            triggeredBy,
-          },
-          jobOptions,
-        );
+        await taskQueues.pageDiscovery.add(jobId, {
+          projectGscPropertyId: property.id,
+          discoverySources: ["gsc", "sitemap"],
+          triggeredBy,
+        });
         queued++;
         await recordRequiredAuditEvent(recordAuditEvent, {
           source: "admin",
@@ -507,11 +497,10 @@ export async function triggerWorkerTaskSchedule(
             projectId: property.projectId,
             triggeredBy,
           },
-          {
-            attempts: 3,
-            backoff: { type: "exponential", delay: 2000 },
-            priority: 5,
-          },
+          // Deliberate override. Retry/retention come from the
+          // gsc-freshness-probe queue's defaultJobOptions; `priority` is
+          // ordering, kept from the original call site.
+          { priority: 5 },
         );
         queued++;
         await recordRequiredAuditEvent(recordAuditEvent, {
@@ -552,7 +541,7 @@ export async function triggerWorkerTaskSchedule(
               };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
-      await fanOutConfig.queue.add(jobId, { triggeredBy }, jobOptions);
+      await fanOutConfig.queue.add(jobId, { triggeredBy });
       queued++;
       await recordRequiredAuditEvent(recordAuditEvent, {
         source: "admin",
@@ -587,11 +576,10 @@ export async function triggerWorkerTaskSchedule(
 
       for (const project of projects) {
         const jobId = `${queueConfig.jobPrefix}-${project.id}-${now()}`;
-        await queueConfig.queue.add(
-          jobId,
-          { projectId: project.id, triggeredBy },
-          jobOptions,
-        );
+        await queueConfig.queue.add(jobId, {
+          projectId: project.id,
+          triggeredBy,
+        });
         queued++;
         await recordRequiredAuditEvent(recordAuditEvent, {
           source: "admin",

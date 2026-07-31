@@ -12,6 +12,9 @@ import { createEmailVerificationToken } from "better-auth/api";
 import * as userRepo from "#server/repositories/user.repo";
 import { sendEmail } from "#server/emails/send";
 import { ServiceError } from "#server/services/errors";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("resendVerification");
 
 const VERIFY_EMAIL_EXPIRES_IN_HOURS = 24;
 
@@ -46,18 +49,14 @@ export async function resendVerification(
 ): Promise<ResendVerificationResult> {
   const email =
     typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
-  console.info(
-    `[resend-verification] request received email=${email || "(none)"}`,
-  );
+  log.debug({ email: email || null }, "resend-verification request received");
   if (!email) {
-    console.warn("[resend-verification] rejected: missing email in body");
+    log.warn("rejected: no email in the request body");
     throw new ServiceError(400, "Missing email");
   }
 
   if (!secret) {
-    console.error(
-      "[resend-verification] rejected: BETTER_AUTH_SECRET is not set",
-    );
+    log.error("rejected: BETTER_AUTH_SECRET is not set");
     throw new ServiceError(500, "Auth secret not configured");
   }
 
@@ -67,14 +66,16 @@ export async function resendVerification(
   // send. Only a real, still-unverified account triggers an actual delivery —
   // and that delivery's failure is the one we deliberately surface below.
   if (!account) {
-    console.info(
-      `[resend-verification] no account for email=${email} — returning ok without sending`,
+    log.info(
+      { email, sent: false, reason: "no-account" },
+      "returning ok without sending",
     );
     return { ok: true, sent: false };
   }
   if (account.emailVerified) {
-    console.info(
-      `[resend-verification] account email=${email} already verified — returning ok without sending`,
+    log.info(
+      { email, sent: false, reason: "already-verified" },
+      "returning ok without sending",
     );
     return { ok: true, sent: false };
   }
@@ -91,8 +92,9 @@ export async function resendVerification(
     callbackURL,
   )}`;
 
-  console.info(
-    `[resend-verification] sending verification email to=${account.email} locale=${account.locale ?? "en"} callbackURL=${callbackURL}`,
+  log.debug(
+    { email: account.email, locale: account.locale ?? "en", callbackURL },
+    "sending the verification email",
   );
   try {
     await sendEmail({
@@ -110,12 +112,13 @@ export async function resendVerification(
     // to the client would disclose mail-relay hostnames/config — the rest
     // of the codebase already suppresses `error.message` for statusCode >=
     // 500, so this ServiceError carries a fixed, client-safe message instead.
-    console.error("[resend-verification] SMTP delivery failed:", error);
+    log.error({ err: error, email: account.email }, "SMTP delivery failed");
     throw new ServiceError(502, "Email delivery failed");
   }
 
-  console.info(
-    `[resend-verification] verification email delivered to=${account.email}`,
+  log.info(
+    { email: account.email, sent: true },
+    "verification email delivered",
   );
   return { ok: true, sent: true };
 }

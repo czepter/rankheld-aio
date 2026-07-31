@@ -23,11 +23,11 @@ export async function enqueueGscBackfill(args: {
         projectId: args.projectId,
         level,
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        priority: 10,
-      },
+      // Deliberate override. Retry and retention come from the gsc-backfill
+      // queue's defaultJobOptions (server/workers/queues.ts). `priority` is
+      // ordering, not policy: onboarding a new property outranks the routine
+      // incremental syncs, so it is kept here.
+      { priority: 10 },
     );
   }
 }
@@ -42,11 +42,8 @@ export async function enqueueGscIncremental(args: {
       projectGscPropertyId: args.projectGscPropertyId,
       projectId: args.projectId,
     },
-    {
-      attempts: 3,
-      backoff: { type: "exponential", delay: 2000 },
-      priority: 5,
-    },
+    // Deliberate override, as above: policy from the queue, ordering here.
+    { priority: 5 },
   );
 }
 

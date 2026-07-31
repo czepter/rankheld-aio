@@ -46,9 +46,15 @@ export default withNuxt(
     // caught. There is no automatic "everything under server/ except services,
     // repositories and db" glob, so this list has to be maintained by hand:
     // add any new adapter root here.
+    // server/plugins/** joined on 2026-07-30 with the first Nitro plugin
+    // (00-validate-env.ts). A Nitro plugin is an adapter in every sense that
+    // matters here — it is an entry point that runs at startup, so a database
+    // import there would be the layering hole with the widest blast radius of
+    // all: it executes on every boot, before any request.
     files: [
       "server/api/**/*.ts",
       "server/emails/**/*.ts",
+      "server/plugins/**/*.ts",
       "server/routes/**/*.ts",
       "server/utils/**/*.ts",
       "server/workers/**/*.ts",
@@ -227,6 +233,79 @@ export default withNuxt(
           ],
         },
       ],
+    },
+  },
+  {
+    // server/infra/** is a fifth root, added 2026-07-30, and it sits BELOW
+    // every layer in ADR-009 rather than inside the adapter -> service ->
+    // repository chain. It holds process-wide resources with no business
+    // meaning: the environment schema (env.ts) and the lazy Redis clients
+    // (redis.ts). Adapters, services and repositories may all import it.
+    //
+    // That position is only true if the arrows never point back out. If an
+    // infra module imported a service, the bottom of the stack would depend on
+    // the top and every layer would be in one cycle — services already import
+    // #server/infra/redis, so this is a cycle waiting to be written, not a
+    // hypothetical. Repositories and db are banned for the same reason:
+    // anything in infra runs during boot and connection setup, well before
+    // there is a request, a user or a transaction to reason about.
+    //
+    // Note db/ is exempt from this and stays a peer at the bottom — it reads
+    // process.env.DATABASE_URL directly rather than through env.ts, on purpose
+    // (see the comment in server/infra/env.ts and AGENTS.md).
+    files: ["server/infra/**/*.ts"],
+    ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              // See the "#" escaping note in the repositories block below.
+              group: [
+                "\\#server/services/**",
+                "\\#server/repositories/**",
+                "\\#server/db",
+                "\\#server/db/**",
+                "../services/**",
+                "../repositories/**",
+                "../db",
+                "../db/**",
+              ],
+              message:
+                "server/infra holds process-wide resources that every other layer depends on. It must not depend on them back.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Server code logs through server/infra/logger.ts, not `console`.
+    //
+    // Enforced rather than documented because the thing being prevented is
+    // regression, not ignorance: 196 `console.*` calls were migrated to pino
+    // in one pass, and one new `console.log` in a processor is invisible in
+    // review and produces a line that carries no correlation id, bypasses
+    // redaction and cannot be filtered by level. `error`, because a rule that
+    // only warns is enforced by whoever happens to read the log.
+    //
+    // Two exemptions, both deliberate:
+    //  - server/db/migrate.ts and server/test/** are standalone CLI entry
+    //    points. Their output IS the user interface — a migration runner that
+    //    emits JSON to a terminal is worse, not better.
+    //  - Tests, per AGENTS.md's blanket test exemption. A test asserting on
+    //    log output should use server/test/log-capture.ts.
+    files: ["server/**/*.ts"],
+    ignores: [
+      "**/__tests__/**",
+      "**/*.test.ts",
+      "**/*.itest.ts",
+      "server/db/migrate.ts",
+      "server/test/**/*.ts",
+    ],
+    rules: {
+      "no-console": "error",
     },
   },
   {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { captureLogs } from "#server/test/log-capture";
 
 const publishMock = vi.fn(async () => 1);
 const insertEventMock = vi.fn(async () => undefined);
@@ -92,27 +93,33 @@ describe("worker task audit events", () => {
     // audit write that throws would fail the job it exists to describe.
     const error = new Error("database unavailable");
     insertEventMock.mockRejectedValueOnce(error);
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    // Was a console.error spy. The failure is now a structured line, so the
+    // assertion is on the fields an operator would filter by rather than on
+    // the prose that used to carry them.
+    const logs = captureLogs();
 
     const { recordWorkerTaskEvent } = await import("../worker-task-audit");
 
-    await expect(
-      recordWorkerTaskEvent({
-        source: "cron",
-        eventType: "scheduled",
-        taskName: "daily-page-discovery",
-        status: "failure",
-        errorMessage: "boom",
-      }),
-    ).resolves.toBe(false);
+    try {
+      await expect(
+        recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "scheduled",
+          taskName: "daily-page-discovery",
+          status: "failure",
+          errorMessage: "boom",
+        }),
+      ).resolves.toBe(false);
 
-    expect(consoleError).toHaveBeenCalledWith(
-      "[WorkerTaskAudit] Failed to persist audit event:",
-      error,
-    );
-
-    consoleError.mockRestore();
+      expect(logs.at("error")).toMatchObject([
+        {
+          component: "workerTaskAudit",
+          msg: "failed to persist a worker task audit event",
+          err: { message: "database unavailable" },
+        },
+      ]);
+    } finally {
+      logs.restore();
+    }
   });
 });

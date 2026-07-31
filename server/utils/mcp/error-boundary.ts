@@ -1,4 +1,7 @@
 import { ServiceError } from "#server/services/errors";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("mcp");
 
 /**
  * Client-safe messages for the `ServiceError` status codes services are
@@ -47,9 +50,9 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
     return { statusCode: error.statusCode, message };
   }
 
-  console.error(
-    `[mcp] ServiceError with unmapped status ${error.statusCode}, degrading to a generic client message:`,
-    error,
+  log.error(
+    { err: error, statusCode: error.statusCode },
+    "ServiceError with an unmapped status; degrading to a generic client message",
   );
   return { statusCode: 500, message: GENERIC_MESSAGE };
 }

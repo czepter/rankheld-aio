@@ -101,7 +101,12 @@ const unassignedKeywordDeriveAddMock = vi.hoisted(() =>
 );
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn(() => redisMocks),
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
 }));
 
 vi.mock("#server/utils/gsc-oauth", () => ({
@@ -112,9 +117,11 @@ vi.mock("../../lib/gsc-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/gsc-client")>();
   return {
     ...actual,
-    GscClient: vi.fn().mockImplementation(() => ({
-      query: gscQueryMock,
-    })),
+    GscClient: vi.fn(function () {
+      return {
+        query: gscQueryMock,
+      };
+    }),
   };
 });
 
@@ -457,11 +464,9 @@ describeIntegration("processGscIncremental", () => {
         endDate: EXPECTED_END_DATE,
         triggeredBy: "gsc-incremental",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        removeOnComplete: true,
-      },
+      // RE-RECORDED: the fan-out no longer restates retry/retention. Both are
+      // the target queue's defaultJobOptions now (server/workers/queues.ts),
+      // which is also where the fan-out's retry semantics are now asserted.
     );
 
     // Lock acquired and released.

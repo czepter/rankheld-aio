@@ -7,6 +7,9 @@ import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
 import type { SerpFetchInput } from "#server/workers/lib/serp/provider";
 import type { SerpKeywordRow } from "#server/repositories/serp-keyword.repo";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpEnqueue");
 
 // Default depth = 20 (spec): enough for own-rank tracking; 100 raises
 // per-SERP cost ~10x (needed for deeper competitor visibility). Configurable
@@ -138,8 +141,9 @@ export async function enqueueSerpTasks(
   }
 
   if (droppedIds.length > 0) {
-    console.warn(
-      `[serpEnqueue] ${droppedIds.length} unit(s) got no provider task id and were left un-stamped for re-enqueue: ${droppedIds.join(", ")}`,
+    log.warn(
+      { dropped: droppedIds.length, unitIds: droppedIds },
+      "units got no provider task id and were left un-stamped for re-enqueue",
     );
   }
 
