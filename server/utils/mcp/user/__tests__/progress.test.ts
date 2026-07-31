@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { rankheldAnalyzePerformanceDef } from "../tools/performance";
+import type { ToolRunContext } from "#server/utils/mcp/sdk/tool-wrapper";
+
 vi.mock("#server/utils/mcp/tools/handlers", () => ({
   createRankheldMcpToolHandlers: () => ({
     rankheld_analyze_performance: vi.fn().mockResolvedValue({ ok: true }),
   }),
 }));
-
-import { rankheldAnalyzePerformanceDef } from "../tools/performance";
-import type { ToolRunContext } from "#server/utils/mcp/sdk/tool-wrapper";
 
 describe("rankheld_analyze_performance progress notifications", () => {
   it("emits progress before and after the handler call when sendProgress is present", async () => {

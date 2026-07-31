@@ -1,8 +1,3 @@
-import { db } from "#server/db";
-import { adminMcpInvocations } from "#server/db/schema.postgres";
-import { hashToken } from "#server/utils/mcp/crypto";
-import { stableJson, summarizeOutput } from "#server/utils/mcp/audit";
-
 export type AdminMcpAuditStatus = "ok" | "error" | "dry_run" | "confirm_rejected";
 
 export type AdminMcpAuditInput = {
@@ -21,24 +16,10 @@ export type AdminMcpAuditRepository = {
   insert(input: AdminMcpAuditInput): Promise<void>;
 };
 
-export function createAdminMcpAuditRepository(): AdminMcpAuditRepository {
-  return {
-    async insert(input) {
-      // Never persist confirmToken; hash the rest of the input.
-      const { confirmToken: _drop, ...safeInput } =
-        (input.input as Record<string, unknown>) ?? {};
-      await db.insert(adminMcpInvocations).values({
-        principal: "admin",
-        sessionId: input.sessionId,
-        toolName: input.toolName,
-        requestId: input.requestId,
-        inputHash: hashToken(stableJson(safeInput) ?? ""),
-        outputSummary: summarizeOutput(input.output),
-        status: input.status,
-        wasConfirmed: input.wasConfirmed,
-        durationMs: input.durationMs ?? null,
-        errorMessage: input.errorMessage ?? null,
-      });
-    },
-  };
-}
+// Adapter re-export (sub-project 5, workers-onto-service-layer):
+// server/utils/mcp/** is an adapter layer by this codebase's architecture,
+// so it may not import a repository directly — the actual implementation
+// (which does call server/repositories/admin-mcp-audit.repo.ts) now lives in
+// server/services/admin/mcp-audit.ts. Re-exported here, unchanged, so every
+// existing `from "#server/utils/mcp/admin/audit"` import keeps working.
+export { createAdminMcpAuditRepository } from "#server/services/admin/mcp-audit";

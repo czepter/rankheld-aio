@@ -37,6 +37,13 @@ type SyncOverview = {
     backfillMonths: number;
     lastSyncStatus: string;
     googleAccountEmail: string | null;
+    /**
+     * ISO timestamp of when Google last refused this connection's refresh
+     * token, or null when healthy. Not the access-token expiry — that is an
+     * hour away at all times and refreshes itself, so it would be permanent
+     * noise. This is the one the user has to act on.
+     */
+    reauthRequiredAt: string | null;
   } | null;
   quota: {
     googleAccountEmail: string;
@@ -154,6 +161,13 @@ onBeforeUnmount(() => {
 });
 
 const connectedProperty = computed(() => data.value.property);
+
+const formatReauthDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("de-DE", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 const hasConnectedProperty = computed(() => connectedProperty.value !== null);
 const showConnectAction = computed(() =>
   shouldShowConnectAction(pending.value, connectedProperty.value),
@@ -378,6 +392,23 @@ const disconnectGsc = async () => {
         <div class="border-b border-border px-4 py-3">
           <h2 class="text-sm font-semibold">Search Console Property</h2>
         </div>
+        <div
+          v-if="connectedProperty?.reauthRequiredAt"
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/10 px-4 py-3"
+        >
+          <p class="text-sm text-amber-800 dark:text-amber-300">
+            Der Zugriff auf Google Search Console wurde widerrufen oder ist
+            abgelaufen&nbsp;&mdash; seit
+            {{ formatReauthDate(connectedProperty.reauthRequiredAt) }}. Die
+            Synchronisierung ist gestoppt, bis die Verbindung erneuert wird.
+          </p>
+          <a
+            :href="`/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-syncs`"
+            class="shrink-0 rounded-sm border border-amber-500/50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200"
+          >
+            Neu verbinden
+          </a>
+        </div>
         <div v-if="connectedProperty" class="grid gap-4 p-4 md:grid-cols-3">
           <div class="min-w-0 md:col-span-2">
             <p class="text-xs uppercase text-muted-foreground">Property</p>
@@ -432,10 +463,7 @@ const disconnectGsc = async () => {
             <p class="mt-1 text-sm font-medium">{{ currentTaskText }}</p>
           </div>
         </div>
-        <div
-          v-else-if="pending"
-          class="p-4 text-sm text-muted-foreground"
-        >
+        <div v-else-if="pending" class="p-4 text-sm text-muted-foreground">
           Search-Console-Property wird geladen.
         </div>
         <div

@@ -1,0 +1,119 @@
+import * as userPropertyRepo from "#server/repositories/user-property.repo";
+import {
+  DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  normalizePerformanceChartScale,
+  normalizePerformanceMetrics,
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
+  PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+} from "~~/shared/utils/project-performance-chart";
+
+/**
+ * Split out of server/utils/user-properties.ts (spec 5.1), which held raw
+ * Drizzle behind a name that read exactly like a service import at every call
+ * site — the blind spot the layering rule was extended to cover. The two
+ * queries moved to server/repositories/user-property.repo.ts; the key
+ * allow-list, per-key defaults and value normalization below are unchanged,
+ * because none of that is persistence.
+ */
+
+const allowedUserPropertyKeys = new Set([
+  PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY,
+  PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
+  PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+]);
+
+export type UserPropertyKey =
+  | typeof PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY
+  | typeof PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY
+  | typeof PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY
+  | typeof PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  | typeof PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY;
+
+export function parseUserPropertyKey(value: unknown): UserPropertyKey | null {
+  if (typeof value !== "string") return null;
+  return allowedUserPropertyKeys.has(value) ? (value as UserPropertyKey) : null;
+}
+
+export function defaultUserPropertyValue(key: UserPropertyKey) {
+  if (
+    key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  ) {
+    return [...DEFAULT_SELECTED_PERFORMANCE_METRICS];
+  }
+
+  if (key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY) {
+    return null;
+  }
+
+  if (key === PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY) {
+    return false;
+  }
+
+  return null;
+}
+
+export function normalizeUserPropertyValue(
+  key: UserPropertyKey,
+  value: unknown,
+) {
+  if (
+    key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  ) {
+    return normalizePerformanceMetrics(value);
+  }
+
+  if (key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY) {
+    return normalizePerformanceChartScale(value);
+  }
+
+  if (key === PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY) {
+    return value === true;
+  }
+
+  return value;
+}
+
+export async function getUserPropertyValue({
+  key,
+  userId,
+}: {
+  key: UserPropertyKey;
+  userId: string;
+}) {
+  const row = await userPropertyRepo.findByUserAndKey(userId, key);
+
+  // Absence of a row, not falsiness of the value: a stored `false` (the
+  // trend-line toggle) and a stored `null` (the chart scale) are both real
+  // settings, and falling back to the default for either would silently undo
+  // what the user chose.
+  if (!row) {
+    return defaultUserPropertyValue(key);
+  }
+
+  return normalizeUserPropertyValue(key, row.value);
+}
+
+export async function setUserPropertyValue({
+  key,
+  userId,
+  value,
+}: {
+  key: UserPropertyKey;
+  userId: string;
+  value: unknown;
+}) {
+  const normalizedValue = normalizeUserPropertyValue(key, value);
+
+  await userPropertyRepo.upsert(userId, key, normalizedValue);
+
+  return normalizedValue;
+}

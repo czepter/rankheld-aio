@@ -1,8 +1,14 @@
-import { db } from "#server/db";
-import { cwvRuns, pages } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import {
+  findPageForCwvOnDiscovery,
+  insertCwvRun,
+  insertFailedCwvRun,
+} from "#server/services/cwv/on-discovery";
+import {
+  createErrorEvent,
+  publishProjectEvent,
+} from "#server/services/events/project-events";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
-import { publishProjectEvent } from "#server/utils/events";
 import {
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
@@ -51,14 +57,17 @@ function extractMetrics(
 ): Record<string, number | null> {
   const metrics = response.data?.metrics || {};
 
+  // `?? null`, not `|| null`: a Core Web Vital of exactly 0 is a real
+  // measurement, and the falsy check discarded it — storing a genuine 0
+  // identically to "this page was never measured".
   return {
-    lcp: metrics.lcp || null,
-    fid: metrics.fid || null,
-    cls: metrics.cls || null,
-    inp: metrics.inp || null,
-    ttfb: metrics.ttfb || null,
-    fcp: metrics.fcp || null,
-    si: metrics.si || null,
+    lcp: metrics.lcp ?? null,
+    fid: metrics.fid ?? null,
+    cls: metrics.cls ?? null,
+    inp: metrics.inp ?? null,
+    ttfb: metrics.ttfb ?? null,
+    fcp: metrics.fcp ?? null,
+    si: metrics.si ?? null,
   };
 }
 
@@ -76,11 +85,11 @@ function extractLighthouseScores(response: BrowserlessPerformanceResponse): {
   const scores = response.data?.lighthouse?.scores || {};
 
   return {
-    performanceScore: scores.performance || null,
-    accessibilityScore: scores.accessibility || null,
-    bestPracticesScore: scores["best-practices"] || null,
-    seoScore: scores.seo || null,
-    pwaScore: scores.pwa || null,
+    performanceScore: scores.performance ?? null,
+    accessibilityScore: scores.accessibility ?? null,
+    bestPracticesScore: scores["best-practices"] ?? null,
+    seoScore: scores.seo ?? null,
+    pwaScore: scores.pwa ?? null,
   };
 }
 
@@ -152,18 +161,24 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
 
   console.log(`[cwvOnDiscovery] Processing CWV for page ${pageId}: ${pageUrl}`);
 
+  // Captured as soon as the page resolves so the failure path below can write
+  // a `cwv_runs` row: the projectId is a NOT NULL column there, and the only
+  // way to learn it is this lookup.
+  let effectiveProjectId: number | undefined;
+
   try {
     // Load page with project info
-    const page = await db.query.pages.findFirst({
-      where: eq(pages.id, pageId),
-      with: { project: true },
-    });
+    const page = await findPageForCwvOnDiscovery(pageId);
 
     if (!page) {
-      throw new Error(`Page ${pageId} not found`);
+      // Dead-letter: page-discovery enqueues one CWV job per discovered page,
+      // so a page deleted between discovery and this job is routine — and
+      // retrying it three times with backoff never finds it.
+      throw missingRow(`Page ${pageId} not found`);
     }
 
     const projectId = page.projectId;
+    effectiveProjectId = projectId;
 
     // Call Browserless /performance endpoint
     console.log(`[cwvOnDiscovery] Calling Browserless for ${pageUrl}`);
@@ -174,23 +189,20 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     const scores = extractLighthouseScores(browserlessResponse);
 
     // Upsert into cwv_runs
-    const cwvRun = await db
-      .insert(cwvRuns)
-      .values({
-        pageId,
-        projectId,
-        device: "mobile",
-        lcp: metrics.lcp ?? null,
-        fid: metrics.fid ?? null,
-        inp: metrics.inp ?? null,
-        cls: metrics.cls ?? null,
-        fcp: metrics.fcp ?? null,
-        performanceScore: scores.performanceScore,
-        accessibilityScore: scores.accessibilityScore,
-        bestPracticesScore: scores.bestPracticesScore,
-        seoScore: scores.seoScore,
-      })
-      .returning();
+    const cwvRun = await insertCwvRun({
+      pageId,
+      projectId,
+      device: "mobile",
+      lcp: metrics.lcp ?? null,
+      fid: metrics.fid ?? null,
+      inp: metrics.inp ?? null,
+      cls: metrics.cls ?? null,
+      fcp: metrics.fcp ?? null,
+      performanceScore: scores.performanceScore,
+      accessibilityScore: scores.accessibilityScore,
+      bestPracticesScore: scores.bestPracticesScore,
+      seoScore: scores.seoScore,
+    });
 
     console.log(
       `[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.cuid} for page ${pageId}`,
@@ -239,6 +251,46 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
       );
     }
 
-    throw error;
+    const errorMessage = error instanceof Error ? error.message : String(error);
+
+    // Leave a trace. Until now a failed run wrote nothing whatsoever — no
+    // row, no event — so "this page has never been measured" and "every
+    // measurement of this page has failed" looked identical in the database
+    // and no dashboard could tell them apart. The row carries null metrics
+    // and is filtered out of the CWV report by
+    // `listByProjectIdOrderedByCapturedAtDesc`, so it records the failure
+    // without letting an unmeasured page render as a perfect one.
+    //
+    // Both writes are best-effort: a failing audit write must not replace the
+    // real error with its own, which would hide the cause of the failure it
+    // exists to record.
+    if (effectiveProjectId !== undefined) {
+      try {
+        await insertFailedCwvRun({
+          pageId,
+          projectId: effectiveProjectId,
+          errorMessage,
+        });
+      } catch (writeError) {
+        console.error(
+          `[cwvOnDiscovery] Failed to record the failed run for page ${pageId}:`,
+          writeError,
+        );
+      }
+
+      try {
+        await publishProjectEvent(
+          effectiveProjectId,
+          createErrorEvent(`CWV run failed for ${pageUrl}: ${errorMessage}`),
+        );
+      } catch (publishError) {
+        console.error(
+          `[cwvOnDiscovery] Failed to publish the CWV failure event:`,
+          publishError,
+        );
+      }
+    }
+
+    throw toJobError(error);
   }
 }

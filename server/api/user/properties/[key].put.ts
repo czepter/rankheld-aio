@@ -4,7 +4,7 @@ import { auth } from "#server/utils/auth";
 import {
   parseUserPropertyKey,
   setUserPropertyValue,
-} from "#server/utils/user-properties";
+} from "#server/services/users/properties";
 
 const bodySchema = z
   .object({

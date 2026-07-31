@@ -1,0 +1,91 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/pages characterization > matches the committed response contract 1`] = `
+{
+  "pages": [
+    {
+      "change": 4,
+      "clicks": 30,
+      "ctr": 6.67,
+      "id": "test-page-alpha",
+      "impressions": 450,
+      "position": 5.78,
+      "statusCode": 200,
+      "title": "Alpha Page",
+      "url": "https://pages.example.com/alpha",
+    },
+    {
+      "change": 0,
+      "clicks": 5,
+      "ctr": 5,
+      "id": "test-page-beta",
+      "impressions": 100,
+      "position": 12,
+      "statusCode": 301,
+      "title": "Beta Page",
+      "url": "https://pages.example.com/beta",
+    },
+    {
+      "change": 0,
+      "clicks": 3,
+      "ctr": 3.33,
+      "id": "test-page-gamma",
+      "impressions": 90,
+      "position": 20,
+      "statusCode": 404,
+      "title": "Gamma Page",
+      "url": "https://pages.example.com/gamma",
+    },
+  ],
+  "summary": {
+    "httpStatusDistribution": {
+      "2xx": 1,
+      "3xx": 1,
+      "4xx": 1,
+      "5xx": 0,
+      "unknown": 0,
+    },
+    "top10Pages": 1,
+    "totalDiscoveredPages": 3,
+    "unattributed": {
+      "clicks": 42,
+      "impressions": 420,
+      "rows": 1,
+    },
+  },
+}
+`;
+
+exports[`GET /api/projects/:cuid/pages characterization > matches the committed response contract for a non-default country filter 1`] = `
+{
+  "pages": [
+    {
+      "change": 4,
+      "clicks": 14,
+      "ctr": 5.6,
+      "id": "test-page-country-alpha",
+      "impressions": 250,
+      "position": 6.92,
+      "statusCode": 200,
+      "title": "Alpha Page",
+      "url": "https://pages-country.example.com/alpha",
+    },
+  ],
+  "summary": {
+    "httpStatusDistribution": {
+      "2xx": 1,
+      "3xx": 0,
+      "4xx": 0,
+      "5xx": 0,
+      "unknown": 0,
+    },
+    "top10Pages": 1,
+    "totalDiscoveredPages": 1,
+    "unattributed": {
+      "clicks": 0,
+      "impressions": 0,
+      "rows": 0,
+    },
+  },
+}
+`;

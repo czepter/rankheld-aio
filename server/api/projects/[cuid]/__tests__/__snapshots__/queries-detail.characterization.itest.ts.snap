@@ -1,0 +1,182 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/queries/:query characterization > matches the committed response contract 1`] = `
+{
+  "bestPage": {
+    "clicks": 25,
+    "ctr": 5.95,
+    "id": "test-page-detail-target",
+    "impressions": 420,
+    "position": 2.48,
+    "url": "https://query-detail.example.com/target-page",
+  },
+  "coverage": {
+    "bestPosition": 2.48,
+    "bestPositionDelta": -3.5,
+    "pageCount": 1,
+    "pageCountDelta": 0,
+    "top10Count": 1,
+    "top10CountDelta": 0,
+    "top3Count": 1,
+    "top3CountDelta": 1,
+  },
+  "deltas": {
+    "clicks": 400,
+    "ctr": 0.95,
+    "impressions": 320,
+    "position": -3.5,
+  },
+  "historicalPages": [
+    {
+      "clicks": 20,
+      "ctr": 6.67,
+      "id": "test-page-detail-old",
+      "impressions": 300,
+      "lastDate": "2026-05-01",
+      "position": 10,
+      "url": "https://query-detail.example.com/old-page",
+    },
+  ],
+  "keywordQuery": {
+    "firstSeenDate": "2026-06-01",
+    "id": "test-kq-detail-alpha",
+    "lastSeenDate": "2026-07-09",
+    "targetPage": {
+      "id": "test-page-detail-target",
+      "url": "https://query-detail.example.com/target-page",
+    },
+  },
+  "lastDate": "2026-07-09",
+  "pageAttributionCountryScope": "all",
+  "pages": [
+    {
+      "clicks": 25,
+      "ctr": 5.95,
+      "id": "test-page-detail-target",
+      "impressions": 420,
+      "position": 2.48,
+      "url": "https://query-detail.example.com/target-page",
+    },
+  ],
+  "query": "alpha keyword",
+  "requestedCountry": "all",
+  "targetStatus": "ok",
+  "trend": [
+    {
+      "clicks": 10,
+      "date": "2026-07-02",
+      "impressions": 200,
+      "position": 3,
+    },
+    {
+      "clicks": 15,
+      "date": "2026-07-09",
+      "impressions": 220,
+      "position": 2,
+    },
+  ],
+}
+`;
+
+exports[`GET /api/projects/:cuid/queries/:query characterization > matches the committed response contract for the synthetic unassigned keyword 1`] = `
+{
+  "bestPage": null,
+  "coverage": {
+    "bestPosition": null,
+    "bestPositionDelta": 0,
+    "pageCount": 1,
+    "pageCountDelta": 1,
+    "top10Count": 0,
+    "top10CountDelta": 0,
+    "top3Count": 0,
+    "top3CountDelta": 0,
+  },
+  "deltas": {
+    "clicks": null,
+    "ctr": 0,
+    "impressions": null,
+    "position": 0,
+  },
+  "historicalPages": [],
+  "keywordQuery": null,
+  "lastDate": "2026-07-09",
+  "pageAttributionCountryScope": "all",
+  "pages": [
+    {
+      "clicks": 8,
+      "ctr": 8.89,
+      "id": "test-page-unassigned-driver",
+      "impressions": 90,
+      "position": null,
+      "url": "https://query-detail-unassigned.example.com/page",
+    },
+  ],
+  "query": "Nicht zugeordnet",
+  "requestedCountry": "all",
+  "targetStatus": "unset",
+  "trend": [
+    {
+      "clicks": 8,
+      "date": "2026-07-02",
+    },
+    {
+      "clicks": 4,
+      "date": "2026-07-09",
+    },
+  ],
+}
+`;
+
+exports[`GET /api/projects/:cuid/queries/:query characterization > reports its ranking pages as all-country when a country filter is set 1`] = `
+{
+  "bestPage": {
+    "clicks": 506,
+    "ctr": 9.92,
+    "id": "test-page-detail-country",
+    "impressions": 5100,
+    "position": 1.03,
+    "url": "https://query-detail-country.example.com/page",
+  },
+  "coverage": {
+    "bestPosition": 1.03,
+    "bestPositionDelta": 0,
+    "pageCount": 1,
+    "pageCountDelta": 1,
+    "top10Count": 1,
+    "top10CountDelta": 1,
+    "top3Count": 1,
+    "top3CountDelta": 1,
+  },
+  "deltas": {
+    "clicks": null,
+    "ctr": 6,
+    "impressions": null,
+    "position": 0,
+  },
+  "historicalPages": [],
+  "keywordQuery": null,
+  "lastDate": "2026-07-02",
+  "pageAttributionCountryScope": "all",
+  "pages": [
+    {
+      "clicks": 506,
+      "ctr": 9.92,
+      "id": "test-page-detail-country",
+      "impressions": 5100,
+      "position": 1.03,
+      "url": "https://query-detail-country.example.com/page",
+    },
+  ],
+  "query": "alpha keyword",
+  "requestedCountry": "deu",
+  "targetStatus": "unset",
+  "trend": [
+    {
+      "clicks": 6,
+      "date": "2026-07-02",
+      "impressions": 100,
+      "position": 4,
+    },
+  ],
+}
+`;

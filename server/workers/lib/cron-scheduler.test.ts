@@ -46,7 +46,7 @@ vi.mock("../queues", () => ({
   },
 }));
 
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 
@@ -99,7 +99,11 @@ describe("cron scheduler audit events", () => {
         cronExpression: "0 2 * * *",
         triggeredBy: "daily-cron",
         status: "success",
-        summary: { properties: 2, queued: 1, skipped: 1 },
+        // RE-RECORDED (spec 3.3): the summary gained `failed`. An item that
+        // threw while enqueueing used to appear in neither `queued` nor
+        // `skipped` and the run still reported success, so a fan-out that
+        // dropped half its work was indistinguishable from one that did not.
+        summary: { properties: 2, queued: 1, skipped: 1, failed: 0 },
       }),
     );
   });
@@ -154,7 +158,80 @@ describe("cron scheduler audit events", () => {
         cronExpression: "0 */3 * * *",
         triggeredBy: "three-hour-cron",
         status: "success",
-        summary: { properties: 2, queued: 1, skipped: 1 },
+        // RE-RECORDED (spec 3.3): the summary gained `failed`. An item that
+        // threw while enqueueing used to appear in neither `queued` nor
+        // `skipped` and the run still reported success, so a fan-out that
+        // dropped half its work was indistinguishable from one that did not.
+        summary: { properties: 2, queued: 1, skipped: 1, failed: 0 },
+      }),
+    );
+  });
+});
+
+/**
+ * The fan-out loops' per-item failure path. Before this, a property whose
+ * enqueue threw produced only a `console.error`: it appeared in neither
+ * `queued` nor `skipped`, the run's completion event still said
+ * `status: "success"`, and the counts still added up — which is exactly what
+ * made a fan-out silently dropping half its work indistinguishable from a
+ * healthy one.
+ */
+describe("cron scheduler fan-out item failures", () => {
+  beforeEach(() => {
+    cronPattern = null;
+    cronCallback = null;
+    vi.clearAllMocks();
+    findPropertiesMock.mockResolvedValue([
+      { id: 10, projectId: 100, gscConnection: { id: 1 } },
+      { id: 11, projectId: 101, gscConnection: { id: 2 } },
+    ]);
+    gscFreshnessProbeAddMock.mockResolvedValue(undefined);
+    gscIncrementalAddMock.mockResolvedValue(undefined);
+  });
+
+  it("records a failed audit event per item and reports the run as failed", async () => {
+    // Property 10 enqueues; property 11 throws.
+    pageDiscoveryAddMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("redis connection lost"));
+
+    const { scheduleDailyPageDiscovery } = await import("./cron-scheduler");
+    await scheduleDailyPageDiscovery();
+    await cronCallback?.();
+
+    // One audit row naming the item that failed, with the reason on it.
+    expect(recordWorkerTaskEventMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "failed",
+        taskName: "page-discovery",
+        projectGscPropertyId: 11,
+        status: "failure",
+        errorMessage: "redis connection lost",
+      }),
+    );
+
+    // ...and the run itself does not claim success.
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "completed",
+        taskName: "daily-page-discovery",
+        status: "failure",
+        summary: { properties: 2, queued: 1, skipped: 0, failed: 1 },
+      }),
+    );
+  });
+
+  it("still reports success when every item enqueues", async () => {
+    pageDiscoveryAddMock.mockResolvedValue(undefined);
+
+    const { scheduleDailyPageDiscovery } = await import("./cron-scheduler");
+    await scheduleDailyPageDiscovery();
+    await cronCallback?.();
+
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        status: "success",
+        summary: { properties: 2, queued: 2, skipped: 0, failed: 0 },
       }),
     );
   });

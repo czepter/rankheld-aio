@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  RANKHELD_USER_TOOL_DEFS,
+  requireUserScope,
+  userAuthFromCtx,
+} from "../tool-defs";
+import type { ToolRunContext } from "#server/utils/mcp/sdk/tool-wrapper";
+import { MCP_SCOPES, type McpScope } from "#server/utils/mcp/metadata";
+
 // Stub the handler factory so the scope-gate table test below can never
 // reach the DB: every def's run() should reject on the missing-scope check
 // *before* touching a handler, and this mock makes that assumption
@@ -20,14 +28,6 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_set_keyword_target_page: vi.fn().mockResolvedValue({}),
   }),
 }));
-
-import {
-  RANKHELD_USER_TOOL_DEFS,
-  requireUserScope,
-  userAuthFromCtx,
-} from "../tool-defs";
-import type { ToolRunContext } from "#server/utils/mcp/sdk/tool-wrapper";
-import { MCP_SCOPES, type McpScope } from "#server/utils/mcp/metadata";
 
 function ctx(scopes: string[]): ToolRunContext {
   return {

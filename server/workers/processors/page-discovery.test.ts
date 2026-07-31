@@ -12,13 +12,13 @@ describe("processPageDiscovery", () => {
     expect(source).not.toContain(".insert(pageStateEvents)");
   });
 
-  it.skip("should discover pages from property sitemap", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should skip pages that fail validation", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
+  // Two `it.skip` stubs whose bodies were `expect(true).toBe(true)` used to
+  // sit here — "should discover pages from property sitemap" and "should skip
+  // pages that fail validation". Both subjects are covered for real, against
+  // a database, in
+  // server/workers/processors/__tests__/page-discovery.characterization.itest.ts
+  // (the sitemap/sitemap-index fetch paths and the SSRF-rejection branch on
+  // the sitemap boundary). Deleted rather than left standing: a stub that
+  // asserts nothing still counts as a passing test in every coverage tool,
+  // which is how this codebase came to believe five guards it did not have.
 });

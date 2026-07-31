@@ -67,6 +67,22 @@ const mocks = vi.hoisted(() => {
       inp: makeColumn("cwv_runs.inp"),
       performanceScore: makeColumn("cwv_runs.performance_score"),
     }),
+    // Reached transitively: ownership.ts imports #server/utils/auth, which
+    // now resolves its two database hooks through user.repo.ts (spec 5.1).
+    // A mock missing an export the module really has fails at module
+    // resolution, not with a useful assertion.
+    user: makeTable({
+      id: makeColumn("user.id"),
+      name: makeColumn("user.name"),
+      email: makeColumn("user.email"),
+      emailVerified: makeColumn("user.email_verified"),
+      role: makeColumn("user.role"),
+      bannedAt: makeColumn("user.banned_at", "timestamp"),
+      createdAt: makeColumn("user.created_at", "timestamp"),
+    }),
+    session: makeTable({ id: makeColumn("session.id") }),
+    account: makeTable({ id: makeColumn("account.id") }),
+    verification: makeTable({ id: makeColumn("verification.id") }),
     projectSnapshots: makeTable({
       projectId: makeColumn("project_snapshots.project_id"),
       validForDate: makeColumn("project_snapshots.valid_for_date", "date"),
@@ -184,11 +200,16 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("#server/db", () => ({
   db: mocks.db,
+  // #server/db re-exports `schema` alongside `db`, and a repository reached
+  // through this processor now imports it from there rather than from
+  // schema.postgres directly. A mock that omits an export the module really
+  // has fails at resolution time, not with a useful assertion.
+  schema: mocks.schema,
 }));
 
 vi.mock("#server/db/schema.postgres", () => mocks.schema);
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 
@@ -230,6 +251,14 @@ vi.mock("drizzle-orm", () => {
       mocks.assertDateColumnValue("lte", left, value);
       return { operator: "lte", left, value };
     }),
+    // `lt` joined the imports when the prior comparison window's upper bound
+    // was made exclusive, so the two windows stop sharing a boundary day. It
+    // gets the same driver-safe value assertion as its siblings — that is what
+    // this suite exists to check.
+    lt: vi.fn((left: unknown, value: unknown) => {
+      mocks.assertDateColumnValue("lt", left, value);
+      return { operator: "lt", left, value };
+    }),
     inArray: vi.fn((left: unknown, values: unknown[]) => {
       expect(values.every((value) => typeof value === "number")).toBe(true);
       return { operator: "inArray", left, values };
@@ -248,6 +277,14 @@ describe("processT2Derive", () => {
     mocks.selectResults.length = 0;
     mocks.snapshotDateValues.length = 0;
     mocks.selectResults.push(
+      // Project lookup: sub-project 5 moved this off `db.query.projects.findFirst`
+      // onto `findProjectByIdAsSystem` (server/services/projects/ownership.ts),
+      // which resolves the project via a plain `db.select(...).limit(1)` so the
+      // eslint rule restricting `project-unsafe.repo` to that one call site stays
+      // enforceable. That is one more `db.select()` in the sequence than before
+      // this refactor; `db.query.projects.findFirst` above is no longer read by
+      // the processor but is left in place as harmless unused mock surface.
+      [{ id: 17 }],
       [
         {
           totalClicks: 10,

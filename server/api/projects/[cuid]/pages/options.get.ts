@@ -1,8 +1,7 @@
-import { defineEventHandler } from "h3";
-import { and, asc, eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { pages, projects } from "#server/db/schema.postgres";
+import { listPageOptions } from "#server/services/pages/options";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
@@ -10,23 +9,10 @@ export default defineEventHandler(async (event) => {
   if (!session?.user?.id) throw createError({ statusCode: 401 });
 
   const { cuid } = getRouterParams(event);
-  const [project] = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(
-      and(
-        eq(projects.cuid, cuid as string),
-        eq(projects.userId, session.user.id),
-      ),
-    )
-    .limit(1);
-  if (!project) throw createError({ statusCode: 404 });
 
-  const rows = await db
-    .select({ id: pages.cuid, url: pages.url })
-    .from(pages)
-    .where(and(eq(pages.projectId, project.id)))
-    .orderBy(asc(pages.url));
-
-  return { pages: rows };
+  try {
+    return await listPageOptions(session.user.id, cuid as string);
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

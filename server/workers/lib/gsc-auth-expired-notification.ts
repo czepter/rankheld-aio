@@ -1,32 +1,18 @@
-import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 
-import { db } from "#server/db";
-import {
-  gscConnections,
-  projectGscProperties,
-  projects,
-  user,
-} from "#server/db/schema.postgres";
 import { sendEmail } from "#server/emails/send";
-import type { EmailLocale } from "#server/emails/i18n";
+import {
+  loadGscAuthExpiredNotificationContext as loadContextFromService,
+  markGscConnectionReauthRequired,
+} from "#server/services/gsc/auth-expired-notification";
+import type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
+
+export type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
 
 export type GscAuthExpiredNotificationTrigger =
   | "gsc-freshness-probe"
   | "gsc-incremental"
   | "gsc-backfill";
-
-export type GscAuthExpiredNotificationContext = {
-  projectCuid: string;
-  projectName: string;
-  propertyUrl: string;
-  ownerEmail: string;
-  ownerName: string;
-  ownerLocale: EmailLocale | null;
-  gscConnectionId: number;
-  googleAccountEmail: string;
-  connectionUpdatedAt: Date | string;
-};
 
 export type NotifyGscAuthExpiredArgs = {
   projectId: number;
@@ -36,6 +22,7 @@ export type NotifyGscAuthExpiredArgs = {
 
 type NotifyGscAuthExpiredDependencies = {
   baseUrl?: string;
+  markReauthRequired?: typeof markGscConnectionReauthRequired;
   loadContext?: (
     args: Pick<NotifyGscAuthExpiredArgs, "projectId" | "projectGscPropertyId">,
   ) => Promise<GscAuthExpiredNotificationContext | null>;
@@ -96,36 +83,11 @@ function notificationKey(
 export async function loadGscAuthExpiredNotificationContext({
   projectId,
   projectGscPropertyId,
-}: Pick<NotifyGscAuthExpiredArgs, "projectId" | "projectGscPropertyId">) {
-  const rows = await db
-    .select({
-      projectCuid: projects.cuid,
-      projectName: projects.name,
-      propertyUrl: projectGscProperties.propertyUrl,
-      ownerEmail: user.email,
-      ownerName: user.name,
-      ownerLocale: user.locale,
-      gscConnectionId: gscConnections.id,
-      googleAccountEmail: gscConnections.googleAccountEmail,
-      connectionUpdatedAt: gscConnections.updatedAt,
-    })
-    .from(projectGscProperties)
-    .innerJoin(projects, eq(projectGscProperties.projectId, projects.id))
-    .innerJoin(user, eq(projects.userId, user.id))
-    .innerJoin(
-      gscConnections,
-      eq(projectGscProperties.gscConnectionId, gscConnections.id),
-    )
-    .where(
-      and(
-        eq(projectGscProperties.id, projectGscPropertyId),
-        eq(projects.id, projectId),
-      ),
-    )
-    .limit(1)
-    .execute();
-
-  return rows[0] ?? null;
+}: Pick<
+  NotifyGscAuthExpiredArgs,
+  "projectId" | "projectGscPropertyId"
+>): Promise<GscAuthExpiredNotificationContext | null> {
+  return loadContextFromService({ projectId, projectGscPropertyId });
 }
 
 export async function notifyGscAuthExpired(
@@ -139,6 +101,25 @@ export async function notifyGscAuthExpired(
   const releaseNotification =
     dependencies.releaseNotification ?? defaultReleaseNotification;
   const send = dependencies.sendEmail ?? sendEmail;
+  const markReauthRequired =
+    dependencies.markReauthRequired ?? markGscConnectionReauthRequired;
+
+  // Persist the state BEFORE the dedupe check and before the mail. The dedupe
+  // exists so a user is emailed once a month, not once per failed job — but
+  // the settings page must reflect reality on every occurrence, and a mail
+  // that was deduped or failed to send must still leave the app able to say
+  // what is wrong. Best-effort: this must not stop the notification.
+  try {
+    await markReauthRequired({
+      projectId: args.projectId,
+      projectGscPropertyId: args.projectGscPropertyId,
+    });
+  } catch (error) {
+    console.error(
+      `[gscAuthExpired] failed to mark reauth required projectId=${args.projectId} propertyId=${args.projectGscPropertyId}:`,
+      error,
+    );
+  }
   const baseUrl =
     dependencies.baseUrl ??
     process.env.BETTER_AUTH_URL ??

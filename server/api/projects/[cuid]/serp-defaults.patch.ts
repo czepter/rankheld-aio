@@ -1,50 +1,63 @@
-import { and, eq } from "drizzle-orm";
+import {
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
+import { z } from "zod";
 
-import { db } from "~~/server/db";
-import { projects } from "~~/server/db/schema.postgres";
-import { auth } from "~~/server/utils/auth";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { updateSerpDefaults } from "#server/services/projects/serp-defaults";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
 
-type SerpDefaultsPatchBody = {
-  locationCode?: number | null;
-  languageCode?: string | null;
-};
+// A wrong-typed `locationCode` (e.g. the string "2840") used to silently
+// normalize to `null` and overwrite a project's valid existing defaults with
+// no error to the caller. Validate explicitly instead, matching the
+// admin/users/[id].patch.ts pattern: safeParse, 400 on failure. `languageCode:
+// ""` is still accepted here (the service layer normalizes it to `null`,
+// same as before) — only genuinely wrong-typed input is rejected.
+const bodySchema = z
+  .object({
+    locationCode: z.number().int().nullable().optional(),
+    languageCode: z.string().nullable().optional(),
+  })
+  .strict();
 
-export default defineEventHandler(async (event): Promise<{
-  defaultSerpLocationCode: number | null;
-  defaultSerpLanguageCode: string | null;
-}> => {
-  const session = await auth.api.getSession({ headers: event.headers });
-  if (!session?.user?.id) throw createError({ statusCode: 401 });
+export default defineEventHandler(
+  async (
+    event,
+  ): Promise<{
+    defaultSerpLocationCode: number | null;
+    defaultSerpLanguageCode: string | null;
+  }> => {
+    const session = await auth.api.getSession({ headers: event.headers });
+    if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-  const { cuid } = getRouterParams(event);
-  const [project] = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(
-      and(eq(projects.cuid, cuid as string), eq(projects.userId, session.user.id)),
-    )
-    .limit(1);
-  if (!project) throw createError({ statusCode: 404 });
+    const { cuid } = getRouterParams(event);
 
-  const body = (await readBody(event)) as SerpDefaultsPatchBody | null;
-  const locationCode =
-    typeof body?.locationCode === "number" ? body.locationCode : null;
-  const languageCode =
-    typeof body?.languageCode === "string" && body.languageCode.length > 0
-      ? body.languageCode
-      : null;
+    try {
+      // Preserve the existing order: auth -> ownership -> body validation.
+      const project = await requireOwnedProject(
+        session.user.id,
+        cuid as string,
+      );
 
-  const [updated] = await db
-    .update(projects)
-    .set({
-      defaultSerpLocationCode: locationCode,
-      defaultSerpLanguageCode: languageCode,
-    })
-    .where(eq(projects.id, project.id))
-    .returning({
-      defaultSerpLocationCode: projects.defaultSerpLocationCode,
-      defaultSerpLanguageCode: projects.defaultSerpLanguageCode,
-    });
+      const body = await readValidatedBody(event, bodySchema.safeParse);
+      if (!body.success) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: "Invalid body",
+          data: body.error.flatten(),
+        });
+      }
 
-  return updated!;
-});
+      return await updateSerpDefaults(project.id, {
+        locationCode: body.data.locationCode,
+        languageCode: body.data.languageCode,
+      });
+    } catch (error) {
+      handleServiceError(error);
+    }
+  },
+);

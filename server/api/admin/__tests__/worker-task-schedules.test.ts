@@ -36,7 +36,7 @@ vi.mock("~~/server/utils/require-admin", () => ({
   requireAdmin: requireAdminMock,
 }));
 
-vi.mock("~~/server/utils/worker-task-schedules", () => ({
+vi.mock("#server/services/scheduling/worker-task-schedules", () => ({
   listWorkerTaskSchedulesWithLastRuns: listWorkerTaskSchedulesWithLastRunsMock,
   triggerWorkerTaskSchedule: triggerWorkerTaskScheduleMock,
 }));

@@ -2,7 +2,7 @@ import { auth } from "#server/utils/auth";
 import {
   getUserPropertyValue,
   parseUserPropertyKey,
-} from "#server/utils/user-properties";
+} from "#server/services/users/properties";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });

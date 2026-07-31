@@ -21,11 +21,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
-vi.mock("#server/utils/serp-import", () => ({
+vi.mock("#server/services/serp/import", () => ({
   importSerpResult: mocks.importSerpResult,
   importVolumeResult: mocks.importVolumeResult,
 }));
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
 vi.mock("../../lib/serp/dataforseo", () => ({
@@ -154,10 +154,10 @@ describe("processSerpReconcile", () => {
     expect(lt).toHaveBeenCalled();
     expect(gt).toHaveBeenCalled();
 
-    const [ltColumn, ltCutoff] = (lt as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [unknown, Date];
-    const [gtColumn, gtCutoff] = (gt as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [unknown, Date];
+    const [ltColumn, ltCutoff] = (lt as unknown as ReturnType<typeof vi.fn>)
+      .mock.calls[0] as [unknown, Date];
+    const [gtColumn, gtCutoff] = (gt as unknown as ReturnType<typeof vi.fn>)
+      .mock.calls[0] as [unknown, Date];
 
     // Both bounds apply to enqueuedAt.
     expect(ltColumn).toBe(serpTaskLog.enqueuedAt);
@@ -172,9 +172,25 @@ describe("processSerpReconcile", () => {
     const staleMs = 30 * 60 * 1000;
     const giveUpMs = 3 * 24 * 60 * 60 * 1000;
     const slackMs = 5000;
-    expect(before - ltCutoff.getTime()).toBeGreaterThanOrEqual(staleMs);
+    // Direction matters here, and it was inverted: the cutoff is computed from
+    // a `new Date()` taken INSIDE the sweep, so before <= now <= after, and
+    //   before - cutoff = staleMs - (now - before)  <= staleMs
+    //   after  - cutoff = staleMs + (after - now)   >= staleMs
+    // The old assertions asserted the opposite of each, and passed only while
+    // the clock happened not to tick between `before` and the sweep's own
+    // `new Date()`. Under load it ticked and the test failed at 1799999 vs
+    // 1800000 — a one-millisecond flake, not a unit error.
+    expect(before - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs);
+    expect(before - ltCutoff.getTime()).toBeGreaterThanOrEqual(
+      staleMs - slackMs,
+    );
+    expect(after - ltCutoff.getTime()).toBeGreaterThanOrEqual(staleMs);
     expect(after - ltCutoff.getTime()).toBeLessThanOrEqual(staleMs + slackMs);
-    expect(before - gtCutoff.getTime()).toBeGreaterThanOrEqual(giveUpMs);
+    expect(before - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs);
+    expect(before - gtCutoff.getTime()).toBeGreaterThanOrEqual(
+      giveUpMs - slackMs,
+    );
+    expect(after - gtCutoff.getTime()).toBeGreaterThanOrEqual(giveUpMs);
     expect(after - gtCutoff.getTime()).toBeLessThanOrEqual(giveUpMs + slackMs);
 
     // The lower bound is strictly older than the upper bound (3 days > 30 min).

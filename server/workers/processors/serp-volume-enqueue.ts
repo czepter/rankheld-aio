@@ -1,8 +1,6 @@
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 import type { VolumeFetchInput } from "../lib/serp/provider";
-import {
-  selectPendingVolumeUnits as defaultSelectPending,
-} from "#server/utils/serp-volume-pending";
+import { selectPendingVolumeUnits as defaultSelectPending } from "#server/services/serp/volume-pending";
 
 // Keywords Data supports up to 1000 keywords per task. A flat 1000-input batch
 // guarantees no single loc+lang task exceeds the cap, since buildVolumeTaskPostBody

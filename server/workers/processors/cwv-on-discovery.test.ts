@@ -10,6 +10,22 @@ const mocks = vi.hoisted(() => {
   const publishProjectEvent = vi.fn(async () => undefined);
   const validateUrl = vi.fn(async () => undefined);
 
+  // sub-project 5 (workers-onto-service-layer): the processor no longer
+  // calls `db.query.pages.findFirst` itself — that moved to
+  // `page.repo.ts#findByIdWithProjectId`, a plain `db.select(...).where(...)
+  // .limit(1)` chain (the original's `with: { project: true }` join was
+  // fetched but never read, so it was dropped rather than ported — see that
+  // repo function's doc comment). This select-chain mock replaces the old
+  // `db.query.pages.findFirst` mock below, which no code path reads anymore.
+  const selectChain = {
+    from: vi.fn(() => selectChain),
+    where: vi.fn(() => selectChain),
+    limit: vi.fn(async () => [
+      { id: 42, url: "https://example.com/", projectId: 17 },
+    ]),
+  };
+  const select = vi.fn(() => selectChain);
+
   return {
     db: {
       query: {
@@ -21,11 +37,14 @@ const mocks = vi.hoisted(() => {
           })),
         },
       },
+      select,
       insert,
     },
     insert,
     publishProjectEvent,
     returning,
+    select,
+    selectChain,
     UrlValidationError: MockUrlValidationError,
     validateUrl,
     values,
@@ -43,7 +62,15 @@ vi.mock("#server/db/schema.postgres", () => ({
   },
 }));
 
-vi.mock("#server/utils/events", () => ({
+vi.mock("#server/services/events/project-events", () => ({
+  // `createErrorEvent` is a real export this processor now uses on its
+  // failure path; a mock missing it makes the call throw inside the
+  // best-effort try/catch and the event silently not happen.
+  createErrorEvent: (message: string) => ({
+    type: "error",
+    timestamp: "2026-07-29T00:00:00.000Z",
+    metadata: { message },
+  }),
   publishProjectEvent: mocks.publishProjectEvent,
 }));
 
@@ -130,7 +157,18 @@ describe("processCwvOnDiscovery", () => {
     ).not.toHaveProperty("rejectRequestPattern");
   });
 
-  it("rejects invalid CWV URLs without storing an empty run", async () => {
+  // RE-RECORDED (spec 3.2). This used to assert that a rejected URL wrote
+  // NOTHING — no row, no event — and that was the defect, not the contract: a
+  // page whose every CWV run has failed looked exactly like a page that had
+  // never been measured, so no dashboard could show the difference and the
+  // failures stayed invisible.
+  //
+  // What must still hold, and is what this test now pins: no *measurement* is
+  // stored. The row written carries `errorMessage` and no metrics at all, so
+  // it cannot be mistaken for a reading of zero — and the report query filters
+  // `error_message IS NOT NULL` out, so it never reaches the dashboard as a
+  // page scoring "good" on every vital.
+  it("records a failed run for an invalid CWV URL, with no metrics on it", async () => {
     mocks.validateUrl.mockRejectedValueOnce(
       new mocks.UrlValidationError("blocked"),
     );
@@ -145,27 +183,39 @@ describe("processCwvOnDiscovery", () => {
       }),
     ).rejects.toThrow("blocked");
 
-    expect(mocks.insert).not.toHaveBeenCalled();
-    expect(mocks.publishProjectEvent).not.toHaveBeenCalled();
+    expect(mocks.values).toHaveBeenCalledTimes(1);
+    const written = mocks.values.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(written).toMatchObject({
+      pageId: 42,
+      projectId: 17,
+      errorMessage: "blocked",
+    });
+    // Not "lcp: 0" — absent. A stored zero would render as a perfect score.
+    for (const metric of ["lcp", "fid", "inp", "cls", "fcp"]) {
+      expect(written).not.toHaveProperty(metric);
+    }
+
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      17,
+      expect.objectContaining({ type: "error" }),
+    );
   });
 
-  it.skip("should fetch Browserless performance metrics and store CWV run", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should extract Core Web Vitals and Lighthouse scores correctly", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should handle SSRF protection via URL validation", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
-
-  it.skip("should retry on Browserless timeout with exponential backoff", async () => {
-    // TODO: Implement test
-    expect(true).toBe(true);
-  });
+  // Four `it.skip` stubs whose bodies were `expect(true).toBe(true)` used to
+  // sit here. Each subject is covered for real elsewhere, so they are deleted
+  // rather than left reading as passing tests:
+  //
+  // - "fetch Browserless performance metrics and store CWV run" and "extract
+  //   Core Web Vitals and Lighthouse scores correctly" — the characterization
+  //   suite asserts the stored `cwv_runs` row's metric and score columns
+  //   against a database, which is the extraction's only observable effect.
+  // - "handle SSRF protection via URL validation" — the SSRF test directly
+  //   above, plus server/workers/lib/__tests__/url-validator.test.ts, which
+  //   covers rejection, TOCTOU pinning and per-hop redirect re-validation
+  //   without a real DNS lookup. This stub was the one the review singled
+  //   out: it claimed to cover the exact hole that was open in production.
+  // - "retry on Browserless timeout with exponential backoff" — the retry
+  //   policy is enqueue configuration, not processor logic, and
+  //   page-discovery.characterization.itest.ts pins it where it is actually
+  //   set (`attempts: 3`, `backoff: { type: "exponential", delay: 2000 }`).
 });

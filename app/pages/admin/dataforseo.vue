@@ -20,7 +20,7 @@ type KeywordRow = {
   device: string;
   active: boolean;
   lastMeasuredAt: string | null;
-  costToDate: number;
+  costRecent: number;
   trackedByCount: number;
 };
 
@@ -122,7 +122,7 @@ const { data: trackedKeywords, refresh: refreshTracked } = await useAsyncData(
   },
   { watch: [selectedUnitId] },
 );
-const { data: tasksData, refresh: refreshTasks } = await useAsyncData(
+const { data: tasksData } = await useAsyncData(
   "admin-dataforseo-tasks",
   async () => {
     if (!selectedUnitId.value) return { rows: [] as TaskRow[] };
@@ -243,7 +243,7 @@ async function toggleTracked(row: TrackedKeywordRow) {
             </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.device") }}</th>
             <th class="px-3 py-2">
-              {{ $t("admin.dataforseo.cols.costToDate") }}
+              {{ $t("admin.dataforseo.cols.costRecent") }}
             </th>
             <th class="px-3 py-2">
               {{ $t("admin.dataforseo.cols.lastMeasured") }}
@@ -266,7 +266,7 @@ async function toggleTracked(row: TrackedKeywordRow) {
               {{ row.locationCode }} · {{ row.languageCode }}
             </td>
             <td class="px-3 py-2">{{ row.device }}</td>
-            <td class="tnum px-3 py-2">${{ row.costToDate.toFixed(3) }}</td>
+            <td class="tnum px-3 py-2">${{ row.costRecent.toFixed(3) }}</td>
             <td class="px-3 py-2">{{ row.lastMeasuredAt ?? "—" }}</td>
             <td class="tnum px-3 py-2">{{ row.trackedByCount }}</td>
             <td class="px-3 py-2">

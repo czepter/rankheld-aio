@@ -1,8 +1,10 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { UnrecoverableError } from "bullmq";
 import { Redis } from "ioredis";
 
-import { db } from "#server/db";
-import { gscDaily, projectGscProperties } from "#server/db/schema.postgres";
+import {
+  loadGscPropertyWithConnection,
+  loadLocalDailyRows,
+} from "#server/services/gsc/freshness-probe";
 import { decryptToken } from "#server/utils/gsc-oauth";
 import type { GscQueryRow } from "~/shared/types/gsc";
 import {
@@ -180,10 +182,7 @@ function mapGscDailyRows(rows: GscQueryRow[]): DailyMetricRow[] {
 }
 
 async function defaultLoadProperty(projectGscPropertyId: number) {
-  return await db.query.projectGscProperties.findFirst({
-    where: eq(projectGscProperties.id, projectGscPropertyId),
-    with: { gscConnection: true },
-  });
+  return await loadGscPropertyWithConnection(projectGscPropertyId);
 }
 
 async function defaultQueryRemoteDailyRows(
@@ -222,23 +221,11 @@ async function defaultLoadLocalDailyRows(
   startDate: string,
   endDate: string,
 ) {
-  const rows = await db
-    .select({
-      date: gscDaily.date,
-      clicks: gscDaily.clicks,
-      impressions: gscDaily.impressions,
-      ctr: gscDaily.ctr,
-      position: gscDaily.position,
-    })
-    .from(gscDaily)
-    .where(
-      and(
-        eq(gscDaily.projectGscPropertyId, projectGscPropertyId),
-        gte(gscDaily.date, startDate),
-        lte(gscDaily.date, endDate),
-      ),
-    )
-    .execute();
+  const rows = await loadLocalDailyRows(
+    projectGscPropertyId,
+    startDate,
+    endDate,
+  );
 
   return rows.map((row) => ({
     ...row,
@@ -289,6 +276,16 @@ export async function processGscFreshnessProbe(
         projectGscPropertyId,
         trigger: "gsc-freshness-probe",
       });
+
+      // Dead-letter rather than retry. Expired credentials cannot be resolved
+      // by trying again — only the user reconnecting the account fixes it — so
+      // rethrowing the raw error had BullMQ retry a job that was guaranteed to
+      // fail identically every time, on a three-hourly cron, until someone
+      // noticed. gsc-incremental already converts this same condition to an
+      // UnrecoverableError; the probe was the outlier.
+      throw new UnrecoverableError(
+        error instanceof Error ? error.message : String(error),
+      );
     }
     throw error;
   }

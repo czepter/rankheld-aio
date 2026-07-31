@@ -1,16 +1,9 @@
-import { db } from "#server/db";
 import { UnrecoverableError } from "bullmq";
 import {
-  gscDaily,
-  gscDailyQuery,
-  gscDailyPage,
-  gscDailyQueryPage,
-  gscDailyCountry,
-  gscDailyQueryCountry,
-  gscDailyPageCountry,
-  projectGscProperties,
-} from "#server/db/schema.postgres";
-import { eq, sql } from "drizzle-orm";
+  loadGscPropertyForSync,
+  markGscPropertySynced,
+  persistGscLevelRows,
+} from "#server/services/gsc/incremental-sync";
 import {
   GscClient,
   GscClientError,
@@ -21,12 +14,12 @@ import {
   publishProjectEvent,
   createProgressEvent,
   createErrorEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
-import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
-import { updateLatestProjectSyncJobStatus } from "#server/utils/project-gsc-sync";
+import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
+import { updateLatestProjectSyncJobStatus } from "#server/services/gsc/sync-overview";
 import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
@@ -69,10 +62,17 @@ export async function processGscIncremental(job: GscIncrementalJob) {
   console.log(`[gscIncremental] Processing property ${projectGscPropertyId}`);
 
   const lockKey = `gsc-incremental-lock:${projectGscPropertyId}`;
+  // Whether THIS invocation is the one holding the lock. The finally block
+  // below releases the lock unconditionally, so without this flag the job that
+  // *failed* to acquire deleted the lock the running job still held — leaving
+  // the next arrival free to acquire and run concurrently. The dedup did not
+  // dedup.
+  let holdsLock = false;
 
   try {
     // Try to acquire lock with 15 minute expiration
     const lockAcquired = await redis.set(lockKey, job.id, "NX", "EX", 900);
+    holdsLock = Boolean(lockAcquired);
     if (!lockAcquired) {
       console.log(
         `[gscIncremental] Another sync in progress for property ${projectGscPropertyId}`,
@@ -87,10 +87,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     });
 
     // Load property and connection
-    const property = await db.query.projectGscProperties.findFirst({
-      where: eq(projectGscProperties.id, projectGscPropertyId),
-      with: { gscConnection: true },
-    });
+    const property = await loadGscPropertyForSync(projectGscPropertyId);
 
     if (!property)
       throw new Error(`Property ${projectGscPropertyId} not found`);
@@ -142,221 +139,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         if (rows.length === 0) break;
 
         // Upsert into appropriate hypertable
-        switch (level) {
-          case "daily":
-            await db
-              .insert(gscDaily)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [gscDaily.projectGscPropertyId, gscDaily.date],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-
-          case "daily_query":
-            await db
-              .insert(gscDailyQuery)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  query: row.keys?.[1] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyQuery.projectGscPropertyId,
-                  gscDailyQuery.date,
-                  gscDailyQuery.query,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-
-          case "daily_page":
-            await db
-              .insert(gscDailyPage)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  pageUrl: row.keys?.[1] || "",
-                  pageId: null,
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyPage.projectGscPropertyId,
-                  gscDailyPage.date,
-                  gscDailyPage.pageUrl,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-
-          case "daily_query_page":
-            await db
-              .insert(gscDailyQueryPage)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  query: row.keys?.[1] || "",
-                  pageUrl: row.keys?.[2] || "",
-                  pageId: null,
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyQueryPage.projectGscPropertyId,
-                  gscDailyQueryPage.date,
-                  gscDailyQueryPage.query,
-                  gscDailyQueryPage.pageUrl,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-
-          case "daily_country":
-            await db
-              .insert(gscDailyCountry)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  country: row.keys?.[1] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyCountry.projectGscPropertyId,
-                  gscDailyCountry.date,
-                  gscDailyCountry.country,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-
-          case "daily_query_country":
-            await db
-              .insert(gscDailyQueryCountry)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  query: row.keys?.[1] || "",
-                  country: row.keys?.[2] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyQueryCountry.projectGscPropertyId,
-                  gscDailyQueryCountry.date,
-                  gscDailyQueryCountry.query,
-                  gscDailyQueryCountry.country,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-
-          case "daily_page_country":
-            await db
-              .insert(gscDailyPageCountry)
-              .values(
-                rows.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  pageUrl: row.keys?.[1] || "",
-                  pageId: null,
-                  country: row.keys?.[2] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyPageCountry.projectGscPropertyId,
-                  gscDailyPageCountry.date,
-                  gscDailyPageCountry.pageUrl,
-                  gscDailyPageCountry.country,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-            break;
-        }
+        await persistGscLevelRows(level, property.id, rows);
 
         levelRowsWritten += rows.length;
         startRow += rows.length;
@@ -393,14 +176,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     );
     await refreshProjectKeywordQueriesForProject(projectId);
     const syncCompletedAt = new Date();
-    await db
-      .update(projectGscProperties)
-      .set({
-        lastSyncAt: syncCompletedAt,
-        lastSyncStatus: "completed",
-      })
-      .where(eq(projectGscProperties.id, projectGscPropertyId))
-      .execute();
+    await markGscPropertySynced(projectGscPropertyId, syncCompletedAt);
     await updateIncrementalJobStatus(projectGscPropertyId, {
       status: "completed",
       completedAt: syncCompletedAt,
@@ -530,7 +306,10 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     // Retry with exponential backoff
     throw error;
   } finally {
-    // Release lock
-    await redis.del(lockKey);
+    // Release the lock only if this invocation actually took it. Releasing
+    // unconditionally meant the skip path deleted another job's live lock.
+    if (holdsLock) {
+      await redis.del(lockKey);
+    }
   }
 }

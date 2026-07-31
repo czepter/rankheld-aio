@@ -1,0 +1,633 @@
+import { Cron } from "croner";
+
+import * as workerTaskEventRepo from "#server/repositories/worker-task-event.repo";
+import {
+  listAllProjects,
+  listGscPropertiesWithConnection,
+} from "#server/services/scheduling/fanout";
+
+type QueueAddOnly = {
+  add: (name: string, data: unknown, options: unknown) => Promise<unknown>;
+};
+
+type RecordWorkerTaskEvent =
+  typeof import("#server/services/observability/worker-task-audit").recordWorkerTaskEvent;
+
+type WorkerQueues = {
+  gscFreshnessProbe: QueueAddOnly;
+  gscIncremental: QueueAddOnly;
+  pageDiscovery: QueueAddOnly;
+  renderingDetect: QueueAddOnly;
+  cwvScheduled: QueueAddOnly;
+  t2Derive: QueueAddOnly;
+  serpEnqueue: QueueAddOnly;
+  dataforseoLocationsSync: QueueAddOnly;
+  serpVolume: QueueAddOnly;
+};
+
+const jobOptions = {
+  attempts: 2,
+  backoff: { type: "exponential", delay: 5000 },
+  removeOnComplete: true,
+} as const;
+
+export const workerTaskScheduleDefinitions = [
+  {
+    id: "daily-page-discovery",
+    label: "Daily page discovery",
+    taskName: "daily-page-discovery",
+    cronExpression: "0 2 * * *",
+  },
+  {
+    id: "gsc-freshness-probe",
+    label: "GSC freshness probe",
+    taskName: "gsc-freshness-probe",
+    cronExpression: "0 */3 * * *",
+  },
+  {
+    id: "weekly-rendering-detection",
+    label: "Weekly rendering detection",
+    taskName: "weekly-rendering-detection",
+    cronExpression: "0 3 * * 0",
+  },
+  {
+    id: "monthly-cloud-cwv",
+    label: "Monthly Cloud CWV",
+    taskName: "monthly-cloud-cwv",
+    cronExpression: "0 3 1 * *",
+  },
+  {
+    id: "monthly-t2-derivation",
+    label: "Monthly T2 derivation",
+    taskName: "monthly-t2-derivation",
+    cronExpression: "0 0 1 * *",
+  },
+  {
+    id: "daily-serp-tracking",
+    label: "Daily SERP tracking",
+    taskName: "daily-serp-tracking",
+    cronExpression: "0 4 * * *",
+  },
+  {
+    id: "monthly-dataforseo-locations-sync",
+    label: "Monthly DataForSEO locations/languages sync",
+    taskName: "monthly-dataforseo-locations-sync",
+    cronExpression: "0 5 1 * *",
+  },
+  {
+    id: "daily-search-volume",
+    label: "Daily search volume",
+    taskName: "daily-search-volume",
+    cronExpression: "0 6 * * *",
+  },
+] as const;
+
+export type WorkerTaskScheduleId =
+  (typeof workerTaskScheduleDefinitions)[number]["id"];
+
+export type WorkerTaskScheduleLastRunStatus =
+  | "success"
+  | "partial"
+  | "failure"
+  | "running";
+
+type WorkerTaskSchedule = ReturnType<typeof listWorkerTaskSchedules>[number];
+
+export type WorkerTaskScheduleAuditEvent = {
+  createdAt: Date | string | number | null;
+  taskName: string;
+  queueName: string | null;
+  jobId?: string | null;
+  eventType: string;
+  status: string;
+  cronExpression: string | null;
+  triggeredBy: string | null;
+  projectId?: number | null;
+  projectGscPropertyId?: number | null;
+  pageId?: number | null;
+  durationMs: number | null;
+  summary: unknown;
+  errorMessage: string | null;
+};
+
+export type WorkerTaskScheduleLastRun = {
+  status: WorkerTaskScheduleLastRunStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  eventType: string;
+  triggeredBy: string | null;
+  durationMs: number | null;
+  errorMessage: string | null;
+  summary: {
+    queued: number | null;
+    skipped: number | null;
+    succeeded: number;
+    failed: number;
+    running: number;
+  };
+};
+
+const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
+  "daily-page-discovery": ["page-discovery"],
+  "gsc-freshness-probe": ["gsc-freshness-probe", "gsc-incremental"],
+  "weekly-rendering-detection": ["rendering-detect"],
+  "monthly-cloud-cwv": ["cwv-scheduled", "cwv-on-discovery"],
+  "monthly-t2-derivation": ["t2-derive"],
+  "daily-serp-tracking": ["serp-enqueue"],
+  "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
+  "daily-search-volume": ["serp-volume"],
+};
+
+/**
+ * The `db` dependency this used to accept — a hand-rolled
+ * `{ query: { projectGscProperties: { findMany }, projects: { findMany } } }`
+ * shape — is gone (spec 5.1). It was a second, private path to the same two
+ * fan-out reads server/services/scheduling/fanout.ts already owns and
+ * server/workers/lib/cron-scheduler.ts already uses, reimplementing part of
+ * Drizzle's query API in a type so a test could stub it. Two seams for one
+ * read is how they drift.
+ *
+ * The reads are now injectable as themselves, which is what the tests
+ * actually needed, and which cannot drift from the production call because
+ * it is the same function.
+ */
+type TriggerDependencies = {
+  listProperties?: typeof listGscPropertiesWithConnection;
+  listProjects?: typeof listAllProjects;
+  queues?: WorkerQueues;
+  recordAuditEvent?: RecordWorkerTaskEvent;
+  now?: () => number;
+};
+
+function nextRunIso(cronExpression: string, from: Date) {
+  const cron = new Cron(cronExpression, { paused: true });
+  return cron.nextRun(from)?.toISOString() ?? null;
+}
+
+export function listWorkerTaskSchedules(from: Date = new Date()) {
+  return workerTaskScheduleDefinitions.map((schedule) => ({
+    ...schedule,
+    nextRunAt: nextRunIso(schedule.cronExpression, from),
+  }));
+}
+
+function toEventTime(value: WorkerTaskScheduleAuditEvent["createdAt"]) {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return value;
+  if (typeof value === "string") {
+    const time = new Date(value).getTime();
+    return Number.isNaN(time) ? null : time;
+  }
+
+  return null;
+}
+
+function toEventIso(value: WorkerTaskScheduleAuditEvent["createdAt"]) {
+  const time = toEventTime(value);
+  return time === null ? null : new Date(time).toISOString();
+}
+
+function readSummaryNumber(summary: unknown, key: string) {
+  if (!summary || typeof summary !== "object" || Array.isArray(summary)) {
+    return null;
+  }
+
+  const value = (summary as Record<string, unknown>)[key];
+  return typeof value === "number" ? value : null;
+}
+
+function hasSameRunIdentity(
+  event: WorkerTaskScheduleAuditEvent,
+  runEvent: WorkerTaskScheduleAuditEvent,
+) {
+  return (
+    event.triggeredBy === runEvent.triggeredBy &&
+    event.cronExpression === runEvent.cronExpression
+  );
+}
+
+function childEventIdentity(
+  event: WorkerTaskScheduleAuditEvent,
+  queueName: string,
+  fallback: number,
+) {
+  if (event.jobId) return `${queueName}:job:${event.jobId}`;
+  if (typeof event.projectGscPropertyId === "number") {
+    return `${queueName}:property:${event.projectGscPropertyId}`;
+  }
+  if (typeof event.projectId === "number") {
+    return `${queueName}:project:${event.projectId}`;
+  }
+  if (typeof event.pageId === "number")
+    return `${queueName}:page:${event.pageId}`;
+
+  return `${queueName}:event:${fallback}`;
+}
+
+function deriveRunStatus(args: {
+  runEvent: WorkerTaskScheduleAuditEvent;
+  succeeded: number;
+  failed: number;
+  running: number;
+  queued: number | null;
+}) {
+  if (
+    args.runEvent.status === "failure" ||
+    args.runEvent.eventType === "failed"
+  ) {
+    return "failure" satisfies WorkerTaskScheduleLastRunStatus;
+  }
+
+  if (args.failed > 0 && (args.succeeded > 0 || args.running > 0)) {
+    return "partial" satisfies WorkerTaskScheduleLastRunStatus;
+  }
+
+  if (args.failed > 0) {
+    return args.queued !== null && args.queued > args.failed
+      ? ("partial" satisfies WorkerTaskScheduleLastRunStatus)
+      : ("failure" satisfies WorkerTaskScheduleLastRunStatus);
+  }
+
+  if (args.running > 0 || args.runEvent.status === "running") {
+    return "running" satisfies WorkerTaskScheduleLastRunStatus;
+  }
+
+  return "success" satisfies WorkerTaskScheduleLastRunStatus;
+}
+
+function deriveScheduleLastRun(
+  schedule: WorkerTaskSchedule,
+  events: WorkerTaskScheduleAuditEvent[],
+): WorkerTaskScheduleLastRun | null {
+  const sortedEvents = events
+    .map((event) => ({ event, time: toEventTime(event.createdAt) }))
+    .filter(
+      (entry): entry is { event: WorkerTaskScheduleAuditEvent; time: number } =>
+        entry.time !== null,
+    )
+    .sort((a, b) => b.time - a.time);
+
+  const directQueueNames =
+    scheduleDirectQueueNames[schedule.id as WorkerTaskScheduleId] ?? [];
+  const scheduleEvents = sortedEvents.filter(
+    ({ event }) =>
+      event.queueName === null &&
+      event.taskName === schedule.taskName &&
+      ["scheduled", "completed", "failed"].includes(event.eventType),
+  );
+  const directWorkerEvents = sortedEvents.filter(({ event }) => {
+    if (event.queueName === null) return false;
+    const queueName = event.queueName ?? event.taskName;
+
+    return directQueueNames.includes(queueName);
+  });
+  const runEntry = scheduleEvents[0] ?? directWorkerEvents[0];
+
+  if (!runEntry) return null;
+
+  const startEntry =
+    scheduleEvents.find(
+      ({ event, time }) =>
+        event.eventType === "scheduled" &&
+        time <= runEntry.time &&
+        hasSameRunIdentity(event, runEntry.event),
+    ) ?? runEntry;
+  const nextStartEntry = [...scheduleEvents]
+    .reverse()
+    .find(
+      ({ event, time }) =>
+        event.eventType === "scheduled" &&
+        time > startEntry.time &&
+        hasSameRunIdentity(event, runEntry.event),
+    );
+  const latestChildEventsByIdentity = new Map<
+    string,
+    WorkerTaskScheduleAuditEvent
+  >();
+  const hasScheduleEventRun = scheduleEvents.length > 0;
+  sortedEvents.forEach(({ event, time }, index) => {
+    if (event.queueName === null) return;
+
+    const queueName = event.queueName ?? event.taskName;
+    const matchesDirectWorkerFallback =
+      !hasScheduleEventRun &&
+      directQueueNames.includes(queueName) &&
+      event.triggeredBy === startEntry.event.triggeredBy;
+    const matchesScheduleWindow =
+      hasScheduleEventRun &&
+      directQueueNames.includes(queueName) &&
+      event.triggeredBy === startEntry.event.triggeredBy &&
+      time >= startEntry.time &&
+      (!nextStartEntry || time < nextStartEntry.time);
+
+    if (matchesDirectWorkerFallback || matchesScheduleWindow) {
+      const identity = childEventIdentity(event, queueName, index);
+      if (!latestChildEventsByIdentity.has(identity)) {
+        latestChildEventsByIdentity.set(identity, event);
+      }
+    }
+  });
+  const childEvents = Array.from(latestChildEventsByIdentity.values()).filter(
+    (event) => {
+      const queueName = event.queueName ?? event.taskName;
+
+      return directQueueNames.includes(queueName);
+    },
+  );
+  const succeeded = childEvents.filter(
+    (event) => event.eventType === "completed" || event.status === "success",
+  ).length;
+  const failed = childEvents.filter(
+    (event) => event.eventType === "failed" || event.status === "failure",
+  ).length;
+  const running = childEvents.filter(
+    (event) =>
+      event.status === "running" ||
+      event.status === "pending" ||
+      ["queued", "started"].includes(event.eventType),
+  ).length;
+  const queued = readSummaryNumber(runEntry.event.summary, "queued");
+  const skipped = readSummaryNumber(runEntry.event.summary, "skipped");
+  const startedAt = toEventIso(startEntry.event.createdAt);
+
+  if (!startedAt) return null;
+
+  return {
+    status: deriveRunStatus({
+      runEvent: hasScheduleEventRun
+        ? runEntry.event
+        : { ...runEntry.event, eventType: "completed", status: "success" },
+      succeeded,
+      failed,
+      running,
+      queued,
+    }),
+    startedAt,
+    finishedAt:
+      runEntry.event.eventType === "scheduled"
+        ? null
+        : toEventIso(runEntry.event.createdAt),
+    eventType: runEntry.event.eventType,
+    triggeredBy: runEntry.event.triggeredBy,
+    durationMs: runEntry.event.durationMs,
+    errorMessage: runEntry.event.errorMessage,
+    summary: {
+      queued,
+      skipped,
+      succeeded,
+      failed,
+      running,
+    },
+  };
+}
+
+export function attachLastRunsToWorkerTaskSchedules<
+  TSchedule extends WorkerTaskSchedule,
+>(schedules: TSchedule[], events: WorkerTaskScheduleAuditEvent[]) {
+  return schedules.map((schedule) => ({
+    ...schedule,
+    lastRun: deriveScheduleLastRun(schedule, events),
+  }));
+}
+
+export async function listWorkerTaskSchedulesWithLastRuns(
+  from: Date = new Date(),
+) {
+  const schedules = listWorkerTaskSchedules(from);
+  const events = await workerTaskEventRepo.listRecentForScheduleLastRuns();
+
+  return attachLastRunsToWorkerTaskSchedules(schedules, events);
+}
+
+function findSchedule(id: string) {
+  return workerTaskScheduleDefinitions.find((schedule) => schedule.id === id);
+}
+
+async function recordRequiredAuditEvent(
+  recordAuditEvent: RecordWorkerTaskEvent,
+  event: Parameters<RecordWorkerTaskEvent>[0],
+) {
+  const persisted = await recordAuditEvent(event);
+  if (!persisted) {
+    throw new Error("Worker task audit event could not be persisted");
+  }
+}
+
+async function getDefaultQueues() {
+  const { queues } = await import("#server/workers/queues");
+  return queues;
+}
+
+async function getDefaultRecordAuditEvent() {
+  const { recordWorkerTaskEvent } =
+    await import("#server/services/observability/worker-task-audit");
+  return recordWorkerTaskEvent;
+}
+
+export async function triggerWorkerTaskSchedule(
+  scheduleId: string,
+  dependencies: TriggerDependencies = {},
+) {
+  const schedule = findSchedule(scheduleId);
+  if (!schedule) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: "Unknown worker task schedule",
+    });
+  }
+
+  const listProperties =
+    dependencies.listProperties ?? listGscPropertiesWithConnection;
+  const listProjects = dependencies.listProjects ?? listAllProjects;
+  const taskQueues = dependencies.queues ?? (await getDefaultQueues());
+  const recordAuditEvent =
+    dependencies.recordAuditEvent ?? (await getDefaultRecordAuditEvent());
+  const now = dependencies.now ?? Date.now;
+  const triggeredBy = "admin-manual";
+
+  await recordRequiredAuditEvent(recordAuditEvent, {
+    source: "admin",
+    eventType: "scheduled",
+    taskName: schedule.taskName,
+    cronExpression: schedule.cronExpression,
+    triggeredBy,
+    status: "running",
+  });
+
+  let queued = 0;
+  let skipped = 0;
+
+  try {
+    if (schedule.id === "daily-page-discovery") {
+      const properties = await listProperties();
+
+      for (const property of properties) {
+        if (!property.gscConnection) {
+          skipped++;
+          continue;
+        }
+
+        const jobId = `page-discovery-manual-${property.id}-${now()}`;
+        await taskQueues.pageDiscovery.add(
+          jobId,
+          {
+            projectGscPropertyId: property.id,
+            discoverySources: ["gsc", "sitemap"],
+            triggeredBy,
+          },
+          jobOptions,
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: "page-discovery",
+          queueName: "page-discovery",
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectGscPropertyId: property.id,
+          status: "pending",
+        });
+      }
+    } else if (schedule.id === "gsc-freshness-probe") {
+      const properties = await listProperties();
+
+      for (const property of properties) {
+        if (!property.gscConnection) {
+          skipped++;
+          continue;
+        }
+
+        const jobId = `gsc-freshness-probe-manual-${property.id}-${now()}`;
+        await taskQueues.gscFreshnessProbe.add(
+          jobId,
+          {
+            projectGscPropertyId: property.id,
+            projectId: property.projectId,
+            triggeredBy,
+          },
+          {
+            attempts: 3,
+            backoff: { type: "exponential", delay: 2000 },
+            priority: 5,
+          },
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: "gsc-freshness-probe",
+          queueName: "gsc-freshness-probe",
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectId: property.projectId,
+          projectGscPropertyId: property.id,
+          status: "pending",
+        });
+      }
+    } else if (
+      schedule.id === "daily-serp-tracking" ||
+      schedule.id === "monthly-dataforseo-locations-sync" ||
+      schedule.id === "daily-search-volume"
+    ) {
+      const fanOutConfig =
+        schedule.id === "daily-serp-tracking"
+          ? {
+              queue: taskQueues.serpEnqueue,
+              queueName: "serp-enqueue",
+              jobPrefix: "serp-enqueue-manual",
+            }
+          : schedule.id === "monthly-dataforseo-locations-sync"
+            ? {
+                queue: taskQueues.dataforseoLocationsSync,
+                queueName: "dataforseo-locations-sync",
+                jobPrefix: "dataforseo-locations-sync-manual",
+              }
+            : {
+                queue: taskQueues.serpVolume,
+                queueName: "serp-volume",
+                jobPrefix: "serp-volume-manual",
+              };
+
+      const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
+      await fanOutConfig.queue.add(jobId, { triggeredBy }, jobOptions);
+      queued++;
+      await recordRequiredAuditEvent(recordAuditEvent, {
+        source: "admin",
+        eventType: "queued",
+        taskName: fanOutConfig.queueName,
+        queueName: fanOutConfig.queueName,
+        jobId,
+        cronExpression: schedule.cronExpression,
+        triggeredBy,
+        status: "pending",
+      });
+    } else {
+      const projects = await listProjects();
+      const queueConfig =
+        schedule.id === "weekly-rendering-detection"
+          ? {
+              queue: taskQueues.renderingDetect,
+              queueName: "rendering-detect",
+              jobPrefix: "rendering-detect-manual",
+            }
+          : schedule.id === "monthly-cloud-cwv"
+            ? {
+                queue: taskQueues.cwvScheduled,
+                queueName: "cwv-scheduled",
+                jobPrefix: "cwv-scheduled-manual",
+              }
+            : {
+                queue: taskQueues.t2Derive,
+                queueName: "t2-derive",
+                jobPrefix: "t2-derive-manual",
+              };
+
+      for (const project of projects) {
+        const jobId = `${queueConfig.jobPrefix}-${project.id}-${now()}`;
+        await queueConfig.queue.add(
+          jobId,
+          { projectId: project.id, triggeredBy },
+          jobOptions,
+        );
+        queued++;
+        await recordRequiredAuditEvent(recordAuditEvent, {
+          source: "admin",
+          eventType: "queued",
+          taskName: queueConfig.queueName,
+          queueName: queueConfig.queueName,
+          jobId,
+          cronExpression: schedule.cronExpression,
+          triggeredBy,
+          projectId: project.id,
+          status: "pending",
+        });
+      }
+    }
+
+    await recordRequiredAuditEvent(recordAuditEvent, {
+      source: "admin",
+      eventType: "completed",
+      taskName: schedule.taskName,
+      cronExpression: schedule.cronExpression,
+      triggeredBy,
+      status: "success",
+      summary: { queued, skipped },
+    });
+
+    return { scheduleId: schedule.id, queued, skipped };
+  } catch (error) {
+    await recordAuditEvent({
+      source: "admin",
+      eventType: "failed",
+      taskName: schedule.taskName,
+      cronExpression: schedule.cronExpression,
+      triggeredBy,
+      status: "failure",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+}

@@ -1,9 +1,16 @@
+import {
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
 import { z } from "zod";
 
-import { db } from "#server/db";
-import { trackedCompetitors } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { normalizeDomain } from "#server/utils/tracked-competitors";
+import { isUniqueViolation } from "#server/services/errors";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { addCompetitor } from "#server/services/serp/competitors";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
 
 const bodySchema = z.object({
   domain: z.string().trim().min(1).max(255),
@@ -11,24 +18,43 @@ const bodySchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-  const body = await readValidatedBody(event, bodySchema.safeParse);
-  if (!body.success) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
-  }
-
-  const domain = normalizeDomain(body.data.domain);
+  const { cuid } = getRouterParams(event);
 
   try {
-    const rows = await db
-      .insert(trackedCompetitors)
-      .values({ projectId: project.id, domain, label: body.data.label ?? null })
-      .returning({ id: trackedCompetitors.cuid, domain: trackedCompetitors.domain, label: trackedCompetitors.label });
-    return { competitor: rows[0] };
+    const project = await requireOwnedProject(session.user.id, cuid as string);
+
+    const body = await readValidatedBody(event, bodySchema.safeParse);
+    if (!body.success) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: "Invalid body",
+        data: body.error.flatten(),
+      });
+    }
+
+    try {
+      const competitor = await addCompetitor(
+        project.id,
+        body.data.domain,
+        body.data.label ?? null,
+      );
+      return { competitor };
+    } catch (error) {
+      // Same dead check as the three group-writes services had (spec 6.3
+      // finding 5): drizzle wraps the driver error, so the `23505` is on
+      // `error.cause.code` and a bare `error.code` test never matched. A
+      // duplicate domain answered with an uncaught 500.
+      if (isUniqueViolation(error))
+        throw createError({
+          statusCode: 409,
+          statusMessage: "Domain wird bereits getrackt",
+        });
+      throw error;
+    }
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
-    if (code === "23505") throw createError({ statusCode: 409, statusMessage: "Domain wird bereits getrackt" });
-    throw error;
+    handleServiceError(error);
   }
 });

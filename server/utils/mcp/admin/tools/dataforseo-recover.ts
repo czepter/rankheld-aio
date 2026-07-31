@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { recoverSerpTasksByProviderId } from "#server/utils/serp-import";
+import { recoverSerpTasksByProviderId } from "#server/services/serp/import";
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 
 const recoverInput = z.object({

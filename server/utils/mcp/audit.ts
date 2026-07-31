@@ -1,6 +1,3 @@
-import { db } from "#server/db";
-import { mcpToolInvocations } from "#server/db/schema.postgres";
-
 import { hashToken } from "./crypto";
 
 export type McpToolInvocationAudit = {
@@ -72,22 +69,10 @@ export async function recordMcpToolInvocation(
   await repository.insertToolInvocationAudit(audit);
 }
 
-export function createPostgresMcpAuditRepository(): McpToolInvocationAuditRepository {
-  return {
-    async insertToolInvocationAudit(input) {
-      await db.insert(mcpToolInvocations).values({
-        userId: input.userId,
-        clientId: input.clientId,
-        toolName: input.toolName,
-        projectId: input.projectId,
-        requestId: input.requestId,
-        scopes: input.scopes,
-        status: input.status,
-        durationMs: input.durationMs,
-        inputHash: input.inputHash,
-        outputSummary: input.outputSummary,
-        errorMessage: input.errorMessage,
-      });
-    },
-  };
-}
+// Adapter re-export (sub-project 5, workers-onto-service-layer):
+// server/utils/mcp/** is an adapter layer by this codebase's architecture,
+// so it may not import a repository directly — the actual implementation
+// (which does call server/repositories/mcp-audit.repo.ts) now lives in
+// server/services/mcp/audit.ts. Re-exported here, unchanged, so every
+// existing `from "#server/utils/mcp/audit"` import keeps working.
+export { createPostgresMcpAuditRepository } from "#server/services/mcp/audit";

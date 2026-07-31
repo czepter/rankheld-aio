@@ -94,13 +94,20 @@ export class RateLimiter {
     tokensRequested: number = 1,
     rate: number = 1000,
     window: number = 3600,
+    // Unix seconds. The Lua script already took `now` as ARGV[4] and computed
+    // the refill from it; only the caller's ability to supply it was missing,
+    // so the refill test had to sleep for a real 1.5 seconds to advance the
+    // clock. A test that measures elapsed wall time is a test that gets
+    // slower and flakier under load for no added coverage. Production never
+    // passes this.
+    nowSeconds: number = Math.floor(Date.now() / 1000),
   ): Promise<RateLimitResult> {
     if (!this.scriptSha) {
       throw new Error("Rate limiter not initialized");
     }
 
     const key = `gsc:rate-limit:${userId}`;
-    const now = Math.floor(Date.now() / 1000);
+    const now = nowSeconds;
 
     try {
       const result = await this.redis.evalsha(
@@ -127,7 +134,13 @@ export class RateLimiter {
       // If script not found, reload and retry once
       if (error instanceof Error && error.message.includes("NOSCRIPT")) {
         await this.initialize();
-        return this.checkRateLimit(userId, tokensRequested, rate, window);
+        return this.checkRateLimit(
+          userId,
+          tokensRequested,
+          rate,
+          window,
+          nowSeconds,
+        );
       }
       throw error;
     }

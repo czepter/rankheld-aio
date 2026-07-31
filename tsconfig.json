@@ -1,3 +1,15 @@
 {
+  // This file deliberately carries no compiler options of its own: every
+  // setting comes from .nuxt/tsconfig.json, which `nuxt prepare` GENERATES.
+  //
+  // That makes typechecking depend on a build artifact, and the dependency is
+  // invisible from here. `postinstall` runs `nuxt prepare`, so a normal
+  // `pnpm install && npx tsc --noEmit` is correct and CI is safe as it stands.
+  // A workflow that skipped install, or cached `.nuxt` across branches, would
+  // typecheck against stale generated types and report zero errors on code
+  // that does not compile — which is how seven real type errors hid for weeks.
+  //
+  // If you change how CI installs or caches, check that `.nuxt` is still
+  // regenerated for the branch under test.
   "extends": "./.nuxt/tsconfig.json"
 }

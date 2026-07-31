@@ -1,0 +1,120 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/page-groups/:groupId characterization > matches the committed response contract 1`] = `
+{
+  "bestPage": {
+    "change": 0,
+    "clicks": 7,
+    "ctr": 10,
+    "id": "pgget-page-boots",
+    "impressions": 70,
+    "position": 0,
+    "title": null,
+    "url": "/boots/hiking",
+  },
+  "capped": false,
+  "coverage": {
+    "bestPosition": 0,
+    "bestPositionDelta": 0,
+    "pageCount": 1,
+    "pageCountDelta": 1,
+    "top10Count": 1,
+    "top10CountDelta": 1,
+    "top3Count": 1,
+    "top3CountDelta": 1,
+  },
+  "deltas": {
+    "clicks": null,
+    "ctr": 10,
+    "impressions": null,
+    "position": 0,
+  },
+  "group": {
+    "bestPage": {
+      "change": 0,
+      "clicks": 7,
+      "ctr": 10,
+      "id": "pgget-page-boots",
+      "impressions": 70,
+      "position": 0,
+      "title": null,
+      "url": "/boots/hiking",
+    },
+    "capped": false,
+    "change": 0,
+    "clicks": 7,
+    "coverage": {
+      "bestPosition": 0,
+      "bestPositionDelta": 0,
+      "pageCount": 1,
+      "pageCountDelta": 1,
+      "top10Count": 1,
+      "top10CountDelta": 1,
+      "top3Count": 1,
+      "top3CountDelta": 1,
+    },
+    "ctr": 10,
+    "deltas": {
+      "clicks": null,
+      "ctr": 10,
+      "impressions": null,
+      "position": 0,
+    },
+    "id": "<generated-cuid>",
+    "impressions": 70,
+    "lastDate": "2026-07-14",
+    "matchedPageCount": 1,
+    "name": "Footwear",
+    "position": 0,
+    "ruleCount": 1,
+    "ruleTree": [
+      {
+        "field": "url",
+        "id": "<generated-id>",
+        "kind": "rule",
+        "mode": "contains",
+        "not": false,
+        "term": "/boots/",
+      },
+    ],
+    "rules": [
+      {
+        "field": "url",
+        "id": "<generated-id>",
+        "mode": "contains",
+        "not": undefined,
+        "term": "/boots/",
+      },
+    ],
+    "trend": [
+      {
+        "clicks": 7,
+        "date": "2026-07-14",
+        "impressions": 70,
+        "position": 0,
+      },
+    ],
+  },
+  "lastDate": "2026-07-14",
+  "pages": [
+    {
+      "change": 0,
+      "clicks": 7,
+      "ctr": 10,
+      "id": "pgget-page-boots",
+      "impressions": 70,
+      "position": 0,
+      "title": null,
+      "url": "/boots/hiking",
+    },
+  ],
+  "trend": [
+    {
+      "clicks": 7,
+      "date": "2026-07-14",
+      "impressions": 70,
+      "position": 0,
+    },
+  ],
+}
+`;

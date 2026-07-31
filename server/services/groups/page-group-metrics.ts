@@ -1,0 +1,211 @@
+import * as pageGroupRepo from "#server/repositories/page-group.repo";
+import * as pageRepo from "#server/repositories/page.repo";
+import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import {
+  aggregateProjectPages,
+  resolveEquivalentProjectPageIdentities,
+  type DailyProjectPagePerformanceRow,
+  type ProjectPageIdentity,
+} from "#server/utils/project-pages";
+import type { PageGroupTrendPoint } from "~~/shared/types/page-groups";
+import type { PageGroupMatchCandidate } from "~~/shared/utils/page-group-match";
+
+/**
+ * Read-side data access for the page-groups service, relocated from
+ * server/utils/page-groups.ts (Task 4 of the sub-project 4 plan, and — for
+ * `loadPageGroupsWithRules` / `fetchPageGroupTrendRows` — the follow-up
+ * migration that finished moving the remaining GET /page-groups/[groupId]
+ * and GET /page-groups reads off server/utils/page-groups.ts) with database
+ * calls routed through server/repositories/page-group.repo.ts and
+ * server/repositories/page.repo.ts. DTO/summary building lives in
+ * page-group-presentation.ts (split out to stay under ~300 lines per file).
+ */
+
+export type PageGroupRuleRecord = pageGroupRepo.PageGroupRuleRow;
+
+export type PageGroupRecord = {
+  id: number;
+  cuid: string;
+  name: string;
+  rules: PageGroupRuleRecord[];
+};
+
+export type PageGroupPageMetricRow = PageGroupMatchCandidate & {
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number | null;
+  change?: number | null;
+};
+
+/**
+ * The recent (last 7 days) / previous (days 7-14) change-window boundaries.
+ * Moved from the module-level `calculateTrendWindows()` closure in
+ * server/utils/page-groups.ts, which derived `new Date()` directly — now
+ * threaded through the single `now` clock passed down from the endpoint's
+ * service call, per the service-layer convention (see
+ * server/services/performance/overview.ts).
+ */
+function calculateTrendWindows(now: Date) {
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setDate(now.getDate() - 7);
+
+  const fourteenDaysAgo = new Date(now);
+  fourteenDaysAgo.setDate(now.getDate() - 14);
+
+  return {
+    recentSince: sevenDaysAgo.toISOString().split("T")[0] as string,
+    previousSince: fourteenDaysAgo.toISOString().split("T")[0] as string,
+  };
+}
+
+/** Load every page group for a project together with its rules. */
+export async function loadPageGroupsWithRules(
+  projectId: number,
+): Promise<PageGroupRecord[]> {
+  const groupRows = await pageGroupRepo.listGroupsByProject(projectId);
+  if (groupRows.length === 0) return [];
+
+  const ruleRows = await pageGroupRepo.listRulesByGroupIds(
+    groupRows.map((group) => group.id),
+  );
+
+  const rulesByGroup = new Map<number, PageGroupRuleRecord[]>();
+  for (const rule of ruleRows) {
+    const list = rulesByGroup.get(rule.groupId) ?? [];
+    list.push(rule);
+    rulesByGroup.set(rule.groupId, list);
+  }
+
+  return groupRows.map((group) => ({
+    id: group.id,
+    cuid: group.cuid,
+    name: group.name,
+    rules: rulesByGroup.get(group.id) ?? [],
+  }));
+}
+
+/** Load a single page group (by cuid, scoped to the project) with its rules. */
+export async function loadPageGroupByCuid(
+  projectId: number,
+  cuid: string,
+): Promise<PageGroupRecord | null> {
+  const group = await pageGroupRepo.findGroupByProjectAndCuid(projectId, cuid);
+  if (!group) return null;
+
+  const rules = await pageGroupRepo.listRulesByGroupId(group.id);
+
+  return {
+    id: group.id,
+    cuid: group.cuid,
+    name: group.name,
+    rules,
+  };
+}
+
+export async function fetchCanonicalPageGroupMetricRows(args: {
+  projectId: number;
+  filters: ProjectPerformanceRequestFilters;
+  now?: Date;
+}): Promise<PageGroupPageMetricRow[]> {
+  const { projectId, filters, now = new Date() } = args;
+
+  const [propertyIds, pageIdentityRows] = await Promise.all([
+    pageGroupRepo.listProjectGscPropertyIds(projectId),
+    pageRepo.listByProjectId(projectId),
+  ]);
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map((page) => ({
+    id: page.id,
+    cuid: page.cuid,
+    url: page.url,
+    title: page.title,
+    canonicalUrl: page.canonicalUrl,
+    statusCode: page.statusCode,
+  }));
+
+  if (propertyIds.length === 0) return [];
+
+  const { recentSince, previousSince } = calculateTrendWindows(now);
+  const rows = await pageGroupRepo.canonicalPageMetricRows(
+    propertyIds,
+    filters.country,
+    filters.startDate,
+    filters.endDate,
+    recentSince,
+    previousSince,
+  );
+
+  return aggregateProjectPages(
+    rows as DailyProjectPagePerformanceRow[],
+    pageIdentities,
+  ).map((page) => ({ ...page, change: 0 }));
+}
+
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function toNullableNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined) return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
+/**
+ * Daily trend for a page group's matched pages. Relocated from
+ * server/utils/page-groups.ts's `fetchPageGroupTrendRows`. Equivalent-URL
+ * resolution (redirects/canonicalization) stays a service-layer concern —
+ * done here, before `pageGroupRepo.pageTrendRowsByPages` (which only takes
+ * the already-resolved id/URL sets) is invoked.
+ */
+export async function fetchPageGroupTrendRows(args: {
+  projectId: number;
+  filters: ProjectPerformanceRequestFilters;
+  pages: readonly PageGroupPageMetricRow[];
+}): Promise<PageGroupTrendPoint[]> {
+  if (args.pages.length === 0) return [];
+
+  const [propertyIds, pageIdentityRows] = await Promise.all([
+    pageGroupRepo.listProjectGscPropertyIds(args.projectId),
+    pageRepo.listByProjectId(args.projectId),
+  ]);
+  if (propertyIds.length === 0) return [];
+
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map((page) => ({
+    id: page.id,
+    cuid: page.cuid,
+    url: page.url,
+    title: page.title,
+    canonicalUrl: page.canonicalUrl,
+    statusCode: page.statusCode,
+  }));
+  const pageIdentityByCuid = new Map(
+    pageIdentities.map((page) => [page.cuid, page]),
+  );
+  const equivalentPages = args.pages.flatMap((page) => {
+    const identity = pageIdentityByCuid.get(page.id);
+    return identity
+      ? resolveEquivalentProjectPageIdentities(identity, pageIdentities)
+      : [];
+  });
+  const pageIds = [...new Set(equivalentPages.map((page) => page.id))];
+  const pageUrls = [...new Set(equivalentPages.map((page) => page.url))];
+  if (pageIds.length === 0 && pageUrls.length === 0) return [];
+
+  const rows = await pageGroupRepo.pageTrendRowsByPages(
+    propertyIds,
+    args.filters.country,
+    args.filters.startDate,
+    args.filters.endDate,
+    pageIds,
+    pageUrls,
+  );
+
+  return rows.map((row) => ({
+    date: row.date,
+    clicks: toNumber(row.clicks),
+    impressions: toNumber(row.impressions),
+    position: toNullableNumber(row.position),
+  }));
+}

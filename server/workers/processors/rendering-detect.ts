@@ -1,13 +1,21 @@
-import { db } from "#server/db";
-import { projects, pages } from "#server/db/schema.postgres";
-import { eq } from "drizzle-orm";
+import { asSystem } from "#server/services/context";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import {
+  persistDetectedRenderingMode,
+  sampleProjectUrls as sampleProjectUrlsService,
+} from "#server/services/rendering/detect";
 // import { Redis } from "ioredis";
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import { missingRow, toJobError } from "../lib/job-failures";
+import {
+  validateUrl,
+  UrlValidationError,
+  fetchWithRedirectValidation,
+} from "../lib/url-validator";
 import {
   publishProjectEvent,
   createRenderingDetectProgressEvent,
   createRenderingDetectCompleteEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import {
   createBrowserlessContentPayload,
   createBrowserlessRequest,
@@ -16,7 +24,7 @@ import {
 
 // const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 
-interface RenderingSignals {
+export interface RenderingSignals {
   staticDomSize: number;
   dynamicDomSize: number;
   domChangePercentage: number;
@@ -91,7 +99,15 @@ async function fetchUrl(
       );
     }
 
-    const response = await fetch(fetchUrl, requestInit);
+    // Browserless requests go to our own configured Browserless endpoint
+    // (not user-controlled), so a plain `fetch` is fine there. The direct
+    // crawl fetches the project's own URL, so it goes through
+    // `fetchWithRedirectValidation`: SSRF-checked and pinned-IP-verified at
+    // every hop, so a validated public URL that redirects to a private/
+    // metadata IP is rejected instead of silently followed.
+    const response = shouldUseBrowserless
+      ? await fetch(fetchUrl, requestInit)
+      : await fetchWithRedirectValidation(fetchUrl, requestInit);
 
     const executionTime = performance.now() - startTime;
 
@@ -212,29 +228,25 @@ async function sampleProjectUrls(
   projectId: number,
   sampleSize: number = 4,
 ): Promise<string[]> {
-  try {
-    // Get random sample of pages, preferring pages with recent GSC activity
-    const sampledPages = await db
-      .selectDistinct({ url: pages.url })
-      .from(pages)
-      .where(eq(pages.projectId, projectId))
-      .orderBy(() => Math.random())
-      .limit(sampleSize);
-
-    return sampledPages.map((p) => p.url).filter((url) => url);
-  } catch (error) {
-    console.error(
-      `[renderingDetect] Error sampling URLs for project ${projectId}:`,
-      error,
-    );
-    return [];
-  }
+  // Random sample of this project's distinct page URLs. See
+  // server/repositories/page.repo.ts's `randomDistinctUrlSample` for why the
+  // DISTINCT has to be resolved in a subquery before `ORDER BY random()` is
+  // applied over it (a naive `.selectDistinct(...).orderBy(() =>
+  // Math.random())` throws Postgres 42P10 on every call).
+  return sampleProjectUrlsService(projectId, sampleSize);
 }
 
 /**
- * Detect rendering mode based on collected signals
+ * Detect rendering mode based on collected signals.
+ *
+ * Exported for testing: this is the scoring the whole processor exists to
+ * produce, and it is pure — signals in, mode + confidence out. The
+ * characterization suite mocks `fetch`, so it exercises sampling and
+ * persistence but never these thresholds; a stubbed-out
+ * `it.skip("should calculate rendering confidence score")` stood in for them
+ * and asserted `expect(true).toBe(true)`.
  */
-function detectRenderingMode(signals: RenderingSignals[]): {
+export function detectRenderingMode(signals: RenderingSignals[]): {
   mode: "static" | "dynamic" | "auto";
   confidence: number;
 } {
@@ -299,12 +311,18 @@ export async function processRenderingDetection(job: {
 
   try {
     // Load project
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
+    // Workers act with no user, so the ownership check is bypassed
+    // explicitly and greppably via asSystem — `rg "asSystem\("` is meant to
+    // be a complete inventory of every bypass, and a one-line pass-through
+    // wrapper in the service put this one a hop away from that grep.
+    const project = await findProjectByIdAsSystem(
+      asSystem("rendering-detect"),
+      projectId,
+    );
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Sample representative URLs
@@ -373,15 +391,7 @@ export async function processRenderingDetection(job: {
     // Update project with detected rendering mode
     const detectionTimestamp = new Date();
 
-    await db
-      .update(projects)
-      .set({
-        renderingMode: mode,
-        renderingDetectedAt: detectionTimestamp,
-        updatedAt: detectionTimestamp,
-      })
-      .where(eq(projects.id, projectId))
-      .execute();
+    await persistDetectedRenderingMode(projectId, mode, detectionTimestamp);
 
     console.log(
       `[renderingDetect] Detected rendering mode '${mode}' (confidence: ${(confidence * 100).toFixed(1)}%) for project ${projectId}`,
@@ -407,6 +417,6 @@ export async function processRenderingDetection(job: {
       `[renderingDetect] Error processing project ${projectId}:`,
       error,
     );
-    throw error;
+    throw toJobError(error);
   }
 }

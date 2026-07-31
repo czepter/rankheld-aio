@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/count characterization > matches the committed response contract 1`] = `
+{
+  "count": 2,
+}
+`;

@@ -28,7 +28,7 @@ describe("MCP project read tools", () => {
     };
 
     await expect(
-      rankheldListProjects({ limit: 500, cursor: "abc" }, auth, repo),
+      rankheldListProjects({ limit: 500, cursor: "42" }, auth, repo),
     ).resolves.toMatchObject({
       projects: [{ cuid: "project_1", name: "Rankheld" }],
       nextCursor: null,
@@ -36,7 +36,41 @@ describe("MCP project read tools", () => {
     expect(repo.listProjectsForUser).toHaveBeenCalledWith({
       userId: "user_1",
       limit: 100,
-      cursor: "abc",
+      cursor: 42,
+    });
+  });
+
+  it("treats a non-numeric cursor as the first page instead of erroring", async () => {
+    const repo = {
+      listProjectsForUser: vi.fn(async () => ({
+        items: [
+          {
+            cuid: "project_1",
+            name: "Rankheld",
+            rootUrl: "https://rankheld.com",
+            syncStatus: "ok",
+          },
+        ],
+        nextCursor: null,
+      })),
+      getProjectContextForUser: vi.fn(),
+    };
+
+    await expect(
+      rankheldListProjects({ cursor: "abc" }, auth, repo),
+    ).resolves.toMatchObject({
+      projects: [{ cuid: "project_1", name: "Rankheld" }],
+      nextCursor: null,
+    });
+    // A non-finite cursor must reach the repository as `null` (page one),
+    // never as `NaN` — the old code guarded with
+    // `cursorId && Number.isFinite(cursorId)`; the service-layer rewrite
+    // dropped that guard and turned `cursor: "abc"` into a reachable 500
+    // (`gt(projects.id, NaN)` -> Postgres "invalid input syntax for bigint").
+    expect(repo.listProjectsForUser).toHaveBeenCalledWith({
+      userId: "user_1",
+      limit: 25,
+      cursor: null,
     });
   });
 

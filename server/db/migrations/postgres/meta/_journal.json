@@ -232,6 +232,27 @@
       "when": 1787400001000,
       "tag": "0032_serp_task_log_abandoned",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1788000000000,
+      "tag": "0033_projects_user_id_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1788100000000,
+      "tag": "0034_worker_task_events_serp_keyword_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1788200000000,
+      "tag": "0035_gsc_connections_reauth_required",
+      "breakpoints": true
     }
   ]
 }

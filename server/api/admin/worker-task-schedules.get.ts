@@ -1,4 +1,4 @@
-import { listWorkerTaskSchedulesWithLastRuns } from "~~/server/utils/worker-task-schedules";
+import { listWorkerTaskSchedulesWithLastRuns } from "#server/services/scheduling/worker-task-schedules";
 import { requireAdmin } from "~~/server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {

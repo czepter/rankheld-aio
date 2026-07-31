@@ -29,7 +29,11 @@ export function isPrivateIP(ip: string): boolean {
   // IPv4 checks
   const ipv4Parts = ip.split(".");
   if (ipv4Parts.length === 4) {
-    const [a, b, c, d] = ipv4Parts.map(Number);
+    // Tuple destructuring of a .map() result is `number | undefined` under
+    // noUncheckedIndexedAccess. Length is already checked above, so default to
+    // -1 — a value no octet can hold, so every range test below stays false
+    // rather than accidentally matching on undefined.
+    const [a = -1, b = -1, c = -1, d = -1] = ipv4Parts.map(Number);
 
     // 0.0.0.0/8 - Current network
     if (a === 0) return true;
@@ -160,9 +164,20 @@ export async function validateUrl(urlString: string): Promise<ValidatedUrl> {
     }
   }
 
-  // Return first valid IP as the pinned IP (primary address)
-  // Multiple IPs should all be public and non-private, but we pin to the first
+  // Pin the first resolved address. Every address was checked above, so any of
+  // them is safe; the first is the one the connection will use.
+  //
+  // The explicit guard is not decorative: `addresses[0]` is `string | undefined`
+  // under noUncheckedIndexedAccess, and returning an undefined pinnedIp would
+  // silently disable the post-connect peer-address verification that is the
+  // entire point of pinning.
   const pinnedIp = addresses[0];
+  if (!pinnedIp) {
+    throw new UrlValidationError(
+      "DNS resolution returned no addresses",
+      "DNS_RESOLUTION_FAILED",
+    );
+  }
 
   return { valid: true, pinnedIp };
 }
@@ -232,4 +247,63 @@ export async function validateAndFetchUrl(
   }
 
   return response;
+}
+
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Fetches a user-controlled URL with SSRF protection applied at EVERY hop of
+ * a redirect chain, not just the first request.
+ *
+ * `validateAndFetchUrl` alone is not enough for a redirect chain: called with
+ * default `redirect: "follow"`, the underlying `fetch` would silently follow
+ * a 3xx to whatever `Location` says — including a private/metadata IP — with
+ * no re-validation, since only the *first* hostname was ever pinned/checked.
+ * This function instead calls `validateAndFetchUrl` with `redirect: "manual"`
+ * so it can inspect each `Location` header itself and re-run full validation
+ * (DNS + private-range check + pinned-IP verification) before following it,
+ * exactly the per-hop pattern
+ * `server/workers/processors/page-status-check.ts`'s
+ * `fetchUrlWithRedirectTracking` already uses (there via `validateUrl`; here
+ * via the stronger `validateAndFetchUrl` since this helper's call sites don't
+ * need to keep their own redirect-chain bookkeeping).
+ *
+ * Real call sites: `server/workers/processors/rendering-detect.ts` (static
+ * crawl) and `server/workers/processors/page-discovery.ts` (sitemap fetch).
+ *
+ * @throws UrlValidationError - if any hop fails validation, or the chain
+ *   exceeds `maxRedirects`
+ */
+export async function fetchWithRedirectValidation(
+  urlString: string,
+  fetchOptions: RequestInit = {},
+  maxRedirects = 10,
+): Promise<Response> {
+  let currentUrl = urlString;
+
+  for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
+    const response = await validateAndFetchUrl(currentUrl, {
+      ...fetchOptions,
+      redirect: "manual",
+    });
+
+    if (!REDIRECT_STATUS_CODES.has(response.status)) {
+      return response;
+    }
+
+    const location = response.headers.get("location");
+    if (!location) {
+      // No Location header on a redirect status — nothing to follow, treat
+      // the redirect response itself as final (matches `fetch`'s own
+      // behavior when a 3xx omits Location).
+      return response;
+    }
+
+    currentUrl = new URL(location, currentUrl).toString();
+  }
+
+  throw new UrlValidationError(
+    `Too many redirects (>${maxRedirects}) while fetching ${urlString}`,
+    "TOO_MANY_REDIRECTS",
+  );
 }

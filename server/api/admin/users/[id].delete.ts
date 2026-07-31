@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParam } from "h3";
 
-import { db, schema } from "~~/server/db";
-import { requireAdmin } from "~~/server/utils/require-admin";
+import { deleteUser } from "#server/services/admin/users";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { requireAdmin } from "#server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {
   const adminSession = await requireAdmin(event);
@@ -9,22 +10,10 @@ export default defineEventHandler(async (event) => {
   if (!id) {
     throw createError({ statusCode: 400, statusMessage: "Missing id" });
   }
-  if (id === adminSession.user.id) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: "Cannot delete yourself",
-    });
+
+  try {
+    return await deleteUser(id, adminSession.user.id);
+  } catch (error) {
+    handleServiceError(error);
   }
-
-  // FK cascades from session/account on delete.
-  const rows = await db
-    .delete(schema.user)
-    .where(eq(schema.user.id, id))
-    .returning({ id: schema.user.id });
-
-  if (rows.length === 0) {
-    throw createError({ statusCode: 404, statusMessage: "Not found" });
-  }
-
-  return { ok: true };
 });

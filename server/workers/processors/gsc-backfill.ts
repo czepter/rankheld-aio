@@ -1,17 +1,14 @@
-import { db } from "#server/db";
 import { UnrecoverableError } from "bullmq";
 import {
-  gscDaily,
-  gscDailyQuery,
-  gscDailyPage,
-  gscDailyQueryPage,
-  gscDailyCountry,
-  gscDailyQueryCountry,
-  gscDailyPageCountry,
-  projectGscProperties,
-  syncJobs,
-} from "#server/db/schema.postgres";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+  loadCompletedUnassignedBackfillLevels as loadCompletedUnassignedBackfillLevelsForKinds,
+  updateBackfillJobStatus as updateBackfillJobStatusService,
+} from "#server/services/gsc/backfill-sync";
+import {
+  loadGscPropertyForSync,
+  markGscPropertySynced,
+  persistGscLevelRows,
+} from "#server/services/gsc/incremental-sync";
+import { parametersPerRowForLevel } from "#server/services/gsc/level-upsert";
 import {
   GscClient,
   GscClientError,
@@ -24,11 +21,11 @@ import {
   createProgressEvent,
   createGscBackfillCompleteEvent,
   createErrorEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 import { Redis } from "ioredis";
 import type { GscLevel } from "~/shared/types/gsc";
 import { queues } from "../queues";
-import { refreshProjectKeywordQueriesForProject } from "#server/utils/project-keyword-queries";
+import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
 const GSC_LEVELS = new Set<GscLevel>([
@@ -92,62 +89,18 @@ export function chunkRowsForInsert<T>(
 async function updateBackfillJobStatus(
   projectGscPropertyId: number,
   level: GscLevel,
-  values: Partial<typeof syncJobs.$inferInsert>,
+  values: Parameters<typeof updateBackfillJobStatusService>[2],
 ) {
-  await db
-    .update(syncJobs)
-    .set(values)
-    .where(
-      sql`${syncJobs.id} = (
-        select max(${syncJobs.id})
-        from ${syncJobs}
-        where ${syncJobs.projectGscPropertyId} = ${projectGscPropertyId}
-          and ${syncJobs.kind} = ${`gsc-backfill:${level}`}
-      )`,
-    )
-    .execute();
+  await updateBackfillJobStatusService(projectGscPropertyId, level, values);
 }
 
 async function loadCompletedUnassignedBackfillLevels(
   projectGscPropertyId: number,
 ) {
-  const relevantKinds = Array.from(UNASSIGNED_BACKFILL_RELEVANT_LEVELS).map(
-    (level) => `gsc-backfill:${level}`,
+  return loadCompletedUnassignedBackfillLevelsForKinds(
+    projectGscPropertyId,
+    Array.from(UNASSIGNED_BACKFILL_RELEVANT_LEVELS),
   );
-  const latestRows = await db
-    .select({
-      kind: syncJobs.kind,
-      status: syncJobs.status,
-    })
-    .from(syncJobs)
-    .where(
-      and(
-        eq(syncJobs.projectGscPropertyId, projectGscPropertyId),
-        inArray(syncJobs.kind, relevantKinds),
-      ),
-    )
-    .orderBy(desc(syncJobs.id))
-    .execute();
-  const latestStatusByKind = new Map<string, string>();
-
-  for (const row of latestRows) {
-    if (!latestStatusByKind.has(row.kind)) {
-      latestStatusByKind.set(row.kind, row.status);
-    }
-  }
-
-  const completedLevels = new Set<GscLevel>();
-
-  for (const [kind, status] of latestStatusByKind) {
-    if (status !== "completed") continue;
-
-    const level = kind.replace("gsc-backfill:", "") as GscLevel;
-    if (UNASSIGNED_BACKFILL_RELEVANT_LEVELS.has(level)) {
-      completedLevels.add(level);
-    }
-  }
-
-  return completedLevels;
 }
 
 interface GscBackfillJob {
@@ -184,10 +137,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
     });
 
     // Load property and connection
-    const property = await db.query.projectGscProperties.findFirst({
-      where: eq(projectGscProperties.id, projectGscPropertyId),
-      with: { gscConnection: true },
-    });
+    const property = await loadGscPropertyForSync(projectGscPropertyId);
 
     if (!property)
       throw new Error(`Property ${projectGscPropertyId} not found`);
@@ -241,228 +191,11 @@ export async function processGscBackfill(job: GscBackfillJob) {
       if (rows.length === 0) break;
 
       // Upsert into appropriate hypertable
-      switch (level) {
-        case "daily":
-          for (const rowChunk of chunkRowsForInsert(rows, 6)) {
-            await db
-              .insert(gscDaily)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [gscDaily.projectGscPropertyId, gscDaily.date],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
-        case "daily_query":
-          for (const rowChunk of chunkRowsForInsert(rows, 7)) {
-            await db
-              .insert(gscDailyQuery)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  query: row.keys?.[1] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyQuery.projectGscPropertyId,
-                  gscDailyQuery.date,
-                  gscDailyQuery.query,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
-        case "daily_page":
-          for (const rowChunk of chunkRowsForInsert(rows, 8)) {
-            await db
-              .insert(gscDailyPage)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  pageUrl: row.keys?.[1] || "",
-                  pageId: null,
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyPage.projectGscPropertyId,
-                  gscDailyPage.date,
-                  gscDailyPage.pageUrl,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
-        case "daily_query_page":
-          for (const rowChunk of chunkRowsForInsert(rows, 9)) {
-            await db
-              .insert(gscDailyQueryPage)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  query: row.keys?.[1] || "",
-                  pageUrl: row.keys?.[2] || "",
-                  pageId: null,
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyQueryPage.projectGscPropertyId,
-                  gscDailyQueryPage.date,
-                  gscDailyQueryPage.query,
-                  gscDailyQueryPage.pageUrl,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
-        case "daily_country":
-          for (const rowChunk of chunkRowsForInsert(rows, 7)) {
-            await db
-              .insert(gscDailyCountry)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  country: row.keys?.[1] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyCountry.projectGscPropertyId,
-                  gscDailyCountry.date,
-                  gscDailyCountry.country,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
-        case "daily_query_country":
-          for (const rowChunk of chunkRowsForInsert(rows, 8)) {
-            await db
-              .insert(gscDailyQueryCountry)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  query: row.keys?.[1] || "",
-                  country: row.keys?.[2] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyQueryCountry.projectGscPropertyId,
-                  gscDailyQueryCountry.date,
-                  gscDailyQueryCountry.query,
-                  gscDailyQueryCountry.country,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
-        case "daily_page_country":
-          for (const rowChunk of chunkRowsForInsert(rows, 9)) {
-            await db
-              .insert(gscDailyPageCountry)
-              .values(
-                rowChunk.map((row) => ({
-                  projectGscPropertyId: property.id,
-                  date: row.keys?.[0] || "",
-                  pageUrl: row.keys?.[1] || "",
-                  pageId: null,
-                  country: row.keys?.[2] || "",
-                  clicks: row.clicks,
-                  impressions: row.impressions,
-                  ctr: row.ctr,
-                  position: row.position,
-                })),
-              )
-              .onConflictDoUpdate({
-                target: [
-                  gscDailyPageCountry.projectGscPropertyId,
-                  gscDailyPageCountry.date,
-                  gscDailyPageCountry.pageUrl,
-                  gscDailyPageCountry.country,
-                ],
-                set: {
-                  clicks: sql.raw(`EXCLUDED.clicks`),
-                  impressions: sql.raw(`EXCLUDED.impressions`),
-                  ctr: sql.raw(`EXCLUDED.ctr`),
-                  position: sql.raw(`EXCLUDED.position`),
-                },
-              })
-              .execute();
-          }
-          break;
+      for (const rowChunk of chunkRowsForInsert(
+        rows,
+        parametersPerRowForLevel(level),
+      )) {
+        await persistGscLevelRows(level, property.id, rowChunk);
       }
 
       allRows += rows.length;
@@ -516,14 +249,7 @@ export async function processGscBackfill(job: GscBackfillJob) {
       completedAt: syncCompletedAt,
       payload: { level, percentComplete: 100, totalRowsWritten: allRows },
     });
-    await db
-      .update(projectGscProperties)
-      .set({
-        lastSyncAt: syncCompletedAt,
-        lastSyncStatus: "completed",
-      })
-      .where(eq(projectGscProperties.id, projectGscPropertyId))
-      .execute();
+    await markGscPropertySynced(projectGscPropertyId, syncCompletedAt);
     await publishProjectEvent(projectId, completionEvent, {
       projectGscPropertyId,
     });

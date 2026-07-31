@@ -1,16 +1,14 @@
 import {
   buildKeywordGroupDetail,
+  fetchActiveQueries,
   fetchKeywordGroupQueryMetrics,
+  fetchKeywordGroupQueryPagePairs,
   loadKeywordGroupsWithRules,
   loadKeywordQueryCandidates,
   loadProjectPropertyIds,
   matchGroupQueries,
-  resolveOwnedProject,
-} from "#server/utils/keyword-groups";
-import {
-  fetchActiveQueries,
-  fetchKeywordGroupQueryPagePairs,
-} from "#server/utils/keyword-group-list-metrics";
+} from "#server/services/groups/keyword-group-shared";
+import { resolveOwnedProject } from "#server/services/projects/ownership";
 import { previousWindow } from "#server/utils/date-window";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";

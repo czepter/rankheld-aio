@@ -1,0 +1,110 @@
+import { and, desc, eq, inArray, isNotNull, like, lt, or } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { syncEvents } from "#server/db/schema.postgres";
+
+export type SyncEventRow = typeof syncEvents.$inferSelect;
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): the event types the GSC
+ * sync log's `type IN (...)` predicate matches, alongside the
+ * `projectGscPropertyId`/`syncJobId` not-null and title-prefix predicates.
+ * Kept here (not in the service) because it is part of the WHERE clause,
+ * copied verbatim from `listProjectSyncEvents` in
+ * server/utils/project-gsc-sync.ts.
+ */
+const GSC_SYNC_EVENT_TYPES = [
+  "gsc-backfill-complete",
+  "gsc-incremental-complete",
+] as const;
+
+/**
+ * A project's sync events newest-id-first, optionally starting strictly
+ * older than `cursorId`. Consumed by the MCP
+ * `syncEventRepository.listSyncEventsForUser`
+ * (`rankheld_list_sync_events`). The caller decides how many rows to
+ * over-fetch to detect a next page (the original code passes `limit + 1`
+ * and slices) — this repository fetches exactly `limit` rows.
+ *
+ * `cursorId` is filtered with `lt`, not `gt`: rows are ordered
+ * `desc(id)` (newest first), so "the next page, older than what was already
+ * returned" means a *smaller* id, not a larger one. This mirrors the
+ * projects-list cursor defect fixed in commit 586c50d — see
+ * server/services/sync-events/mcp.ts for the matching `nextCursor` half of
+ * the fix (it must be the last id ON the page, not the first excluded row).
+ */
+export async function listByProjectPaged(
+  projectId: number,
+  options: { cursorId?: number | null; limit: number },
+): Promise<SyncEventRow[]> {
+  const where =
+    options.cursorId && Number.isFinite(options.cursorId)
+      ? and(
+          eq(syncEvents.projectId, projectId),
+          lt(syncEvents.id, options.cursorId),
+        )
+      : eq(syncEvents.projectId, projectId);
+
+  return db
+    .select()
+    .from(syncEvents)
+    .where(where)
+    .orderBy(desc(syncEvents.id))
+    .limit(options.limit);
+}
+
+/**
+ * ADDITIVE (server/utils/project-gsc-sync split): a project's GSC-scoped
+ * sync events (backfill/incremental progress + completion), newest-id-first,
+ * optionally starting strictly older than `cursor`. Moved verbatim (query
+ * shape, including the `limit` the caller passes) from `listProjectSyncEvents`
+ * in server/utils/project-gsc-sync.ts — the caller decides how many rows to
+ * over-fetch to compute a next-page cursor, same as `listByProjectPaged`
+ * above.
+ */
+export async function listGscScopedByProjectPaged(
+  projectId: number,
+  options: { cursor?: number | null; limit: number },
+): Promise<SyncEventRow[]> {
+  const whereParts = [
+    eq(syncEvents.projectId, projectId),
+    or(
+      isNotNull(syncEvents.projectGscPropertyId),
+      isNotNull(syncEvents.syncJobId),
+      inArray(syncEvents.type, [...GSC_SYNC_EVENT_TYPES]),
+      like(syncEvents.title, "gsc-%"),
+      like(syncEvents.title, "Backfill %"),
+    )!,
+  ];
+  if (options.cursor) {
+    whereParts.push(lt(syncEvents.id, options.cursor));
+  }
+
+  return db
+    .select()
+    .from(syncEvents)
+    .where(and(...whereParts))
+    .orderBy(desc(syncEvents.id))
+    .limit(options.limit)
+    .execute();
+}
+
+export type SyncEventInsert = typeof syncEvents.$inferInsert;
+
+/**
+ * Append one `sync_events` row and return it. Split out of
+ * server/utils/events.ts's `recordProjectSyncEvent` (spec 5.1) — that module's
+ * only database call, in 328 lines that are otherwise pure event
+ * constructors.
+ *
+ * `createdAt` is supplied by the caller rather than defaulted, because the
+ * event's own `timestamp` is the moment the thing happened and the row's
+ * insert time is not. A worker that publishes late must not backdate itself
+ * into the wrong position in a project's log.
+ */
+export async function insertEvent(
+  values: SyncEventInsert,
+): Promise<SyncEventRow | undefined> {
+  const rows = await db.insert(syncEvents).values(values).returning();
+  return rows[0];
+}

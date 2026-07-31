@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { updateProjectAnnotation } from "#server/services/annotations/writes";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-import { updateProjectAnnotationForUser } from "#server/utils/project-performance-annotations";
 
 const bodySchema = z
   .object({
@@ -31,15 +32,21 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const annotation = await updateProjectAnnotationForUser({
-    annotationCuid,
-    projectCuid,
-    userId: session.user.id,
-    date: body.data.date,
-    note: body.data.note,
-    keywords: body.data.keywords,
-    pages: body.data.pages,
-  });
+  try {
+    const annotation = await updateProjectAnnotation(
+      session.user.id,
+      projectCuid,
+      annotationCuid,
+      {
+        date: body.data.date,
+        note: body.data.note,
+        keywords: body.data.keywords,
+        pages: body.data.pages,
+      },
+    );
 
-  return { annotation };
+    return { annotation };
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

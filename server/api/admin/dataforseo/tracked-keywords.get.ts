@@ -1,7 +1,4 @@
-import { eq } from "drizzle-orm";
-
-import { db } from "~~/server/db";
-import { projects, trackedKeywords } from "~~/server/db/schema.postgres";
+import { listTrackedKeywordsBySerpKeywordId } from "~~/server/services/admin/tracked-keywords";
 import { requireAdmin } from "~~/server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {
@@ -13,18 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "serpKeywordId required" });
   }
 
-  const rows = await db
-    .select({
-      id: trackedKeywords.id,
-      cuid: trackedKeywords.cuid,
-      projectId: trackedKeywords.projectId,
-      projectName: projects.rootUrl,
-      keyword: trackedKeywords.keyword,
-      active: trackedKeywords.active,
-    })
-    .from(trackedKeywords)
-    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
-    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+  const rows = await listTrackedKeywordsBySerpKeywordId(serpKeywordId);
 
   return { trackedKeywords: rows };
 });
