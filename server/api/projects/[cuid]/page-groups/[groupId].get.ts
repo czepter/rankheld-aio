@@ -1,12 +1,14 @@
 import {
-  buildPageGroupDetail,
   fetchCanonicalPageGroupMetricRows,
   fetchPageGroupTrendRows,
-  findMatchingPageGroupPages,
   loadPageGroupByCuid,
+} from "#server/services/groups/page-group-metrics";
+import {
+  buildPageGroupDetail,
+  findMatchingPageGroupPages,
   toPageGroupPageRows,
-} from "#server/utils/page-groups";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
+} from "#server/services/groups/page-group-presentation";
+import { resolveOwnedProject } from "#server/services/projects/ownership";
 import {
   getProjectPerformanceComparisonDateRange,
   getProjectPerformanceRequestFilters,
@@ -25,25 +27,18 @@ export default defineEventHandler(
 
     const group = await loadPageGroupByCuid(project.id, groupId);
     if (!group) {
-      return {
-        group: null,
-        pages: [],
-        capped: false,
-        bestPage: null,
-        trend: [],
-        deltas: { clicks: null, impressions: null, ctr: 0, position: 0 },
-        coverage: {
-          pageCount: 0,
-          pageCountDelta: 0,
-          bestPosition: null,
-          bestPositionDelta: 0,
-          top3Count: 0,
-          top3CountDelta: 0,
-          top10Count: 0,
-          top10CountDelta: 0,
-        },
-        lastDate: null,
-      };
+      // RE-RECORDED (spec 6.3 finding 6). This used to answer 200 with a
+      // fully-populated zero body and `group: null` for a group that does not
+      // exist. Two things were wrong with that. The sibling
+      // groups/[groupId].get.ts throws 404 for the identical condition, so the
+      // same question about two group kinds got two answers; and PUT and
+      // DELETE on THIS resource already 404 for an unknown groupId, so the
+      // divergence was inside one resource, not just across two.
+      //
+      // A 200 also asserts the group exists and has no traffic, which is a
+      // real state and not this one — any client distinguishing "empty group"
+      // from "no such group" could not, and caches treat the two identically.
+      throw createError({ statusCode: 404, statusMessage: "Page group not found" });
     }
 
     const [pages, comparisonPages] = await Promise.all([

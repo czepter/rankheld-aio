@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { requireMcpBearerAuth } from "#server/utils/mcp/auth";
+import { handleUserMcpRequest, __setUserMcpManagerForTests } from "../session";
+
 vi.mock("#server/utils/mcp/auth", () => ({ requireMcpBearerAuth: vi.fn() }));
 vi.mock("#server/utils/mcp/oauth-store", () => ({
   createPostgresMcpOAuthStore: vi.fn(() => ({ kind: "store" })),
@@ -7,9 +10,6 @@ vi.mock("#server/utils/mcp/oauth-store", () => ({
 vi.mock("#server/utils/mcp/oauth-runtime", () => ({
   getMcpTokenIssuerOptions: vi.fn(() => ({ kind: "token-options" })),
 }));
-
-import { requireMcpBearerAuth } from "#server/utils/mcp/auth";
-import { handleUserMcpRequest, __setUserMcpManagerForTests } from "../session";
 
 function ev(method: string, headers: Record<string, string>, body?: unknown) {
   return {

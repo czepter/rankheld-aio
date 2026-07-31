@@ -13,7 +13,7 @@ vi.mock("#server/utils/auth", () => ({
   },
 }));
 
-vi.mock("#server/utils/project-delete", () => ({
+vi.mock("#server/services/projects/delete", () => ({
   deleteProjectForUser: mocks.deleteProjectForUser,
 }));
 

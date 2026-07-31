@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParams } from "h3";
 import { auth } from "#server/utils/auth";
-import { queueProjectGscBackfillForProject } from "#server/utils/project-gsc-sync";
+import { queueProjectGscBackfillForProject } from "#server/services/gsc/sync-overview";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });

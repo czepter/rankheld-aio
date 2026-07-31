@@ -1,8 +1,24 @@
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { suggestCompetitorDomains } from "#server/utils/tracked-competitors";
+import { createError, defineEventHandler, getRouterParams } from "h3";
+
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { suggestCompetitorDomains } from "#server/services/serp/competitors";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
-  const suggestions = await suggestCompetitorDomains(project.id);
-  return { suggestions };
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const { cuid } = getRouterParams(event);
+
+  try {
+    const project = await requireOwnedProject(session.user.id, cuid as string);
+    const suggestions = await suggestCompetitorDomains(
+      project.id,
+      project.rootUrl,
+    );
+    return { suggestions };
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

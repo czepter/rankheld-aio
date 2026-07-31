@@ -1,0 +1,25 @@
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import * as projectRepo from "#server/repositories/project.repo";
+
+export type { GscPropertyWithConnection } from "#server/repositories/gsc-property.repo";
+export type { ProjectRow } from "#server/repositories/project.repo";
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the two bulk-fan-out
+ * reads server/workers/lib/cron-scheduler.ts's schedulers used to run inline
+ * against `#server/db` — moved verbatim (same query shape) into the
+ * repository layer, exposed here so the scheduler stops importing
+ * `#server/db` directly. Both are unscoped, system-level table scans (a cron
+ * job has no per-request user to filter by), matching the original
+ * `db.query.*.findMany()` calls exactly.
+ */
+
+/** Every GSC property joined with its OAuth connection (or `null` per-row if it has none). */
+export async function listGscPropertiesWithConnection() {
+  return gscPropertyRepo.findAllWithConnection();
+}
+
+/** Every project, unscoped by user. */
+export async function listAllProjects() {
+  return projectRepo.findAllForSystemFanout();
+}

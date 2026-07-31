@@ -1,30 +1,20 @@
-import { and, eq } from "drizzle-orm";
-
-import { db } from "#server/db";
-import { keywordGroups } from "#server/db/schema.postgres";
-import {
-  loadKeywordGroupByCuid,
-  resolveOwnedProject,
-} from "#server/utils/keyword-groups";
-
-const groupDb = db as any;
+import { deleteKeywordGroup } from "#server/services/groups/keyword-group-writes";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const projectCuid = getRouterParam(event, "cuid");
+  if (!projectCuid) throw createError({ statusCode: 404 });
+
   const groupId = getRouterParam(event, "groupId") as string;
 
-  const existing = await loadKeywordGroupByCuid(project.id, groupId);
-  if (!existing) throw createError({ statusCode: 404 });
-
-  // FK ON DELETE cascade removes the group's rules.
-  await groupDb
-    .delete(keywordGroups)
-    .where(
-      and(
-        eq(keywordGroups.id, existing.id),
-        eq(keywordGroups.projectId, project.id),
-      ),
-    );
-
-  return { ok: true };
+  try {
+    await deleteKeywordGroup(session.user.id, projectCuid, groupId);
+    return { ok: true };
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

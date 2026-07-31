@@ -52,7 +52,17 @@ export type ProjectPagesSummary = {
   top10Pages: number;
   totalDiscoveredPages: number;
   httpStatusDistribution: ProjectPageHttpStatusDistribution;
+  /**
+   * ADDITIVE (spec 6.3 finding 2). GSC rows this response could not attribute
+   * to any page, and therefore left out of `pages` entirely. Zero is the
+   * normal case; anything else means the numbers above are lower than the
+   * property's real traffic. See `summarizeUnattributedProjectPageRows`.
+   */
+  unattributed: UnattributedProjectPageRows;
 };
+
+export const emptyUnattributedProjectPageRows =
+  (): UnattributedProjectPageRows => ({ rows: 0, clicks: 0, impressions: 0 });
 
 const emptyHttpStatusDistribution = (): ProjectPageHttpStatusDistribution => ({
   "2xx": 0,
@@ -273,27 +283,110 @@ export function canonicalProjectPageIdentities(
   return canonicalPages;
 }
 
-export function aggregateProjectPages(
-  rows: DailyProjectPageRow[],
+/**
+ * The identity lookup `aggregateProjectPages` resolves each GSC row through,
+ * and the reason it is a named function rather than three inline Maps: a row
+ * that resolves to nothing is DROPPED (`if (!page) continue` below), so
+ * anything that wants to report how much traffic that costs has to make the
+ * identical decision. `summarizeUnattributedProjectPageRows` calls this same
+ * function — one copy, so the count cannot drift away from the drop.
+ */
+type ProjectPageIdentityIndex = {
+  byUrl: Map<string, ProjectPageIdentity>;
+  byId: Map<number, ProjectPageIdentity>;
+  canonicalByKey: Map<string, ProjectPageIdentity>;
+};
+
+function indexProjectPageIdentities(
   pageIdentities: ProjectPageIdentity[],
-): ProjectPageRow[] {
-  const pageIdentityByUrl = new Map(
-    pageIdentities.map((page) => [page.url, page]),
-  );
-  const pageIdentityById = new Map(
-    pageIdentities.map((page) => [page.id, page]),
-  );
-  const canonicalPageIdentityByKey = new Map<string, ProjectPageIdentity>();
+): ProjectPageIdentityIndex {
+  const canonicalByKey = new Map<string, ProjectPageIdentity>();
 
   for (const page of pageIdentities) {
     const key = canonicalPageIdentityKey(page);
     if (!key) continue;
 
-    canonicalPageIdentityByKey.set(
+    canonicalByKey.set(
       key,
-      preferredPageIdentity(canonicalPageIdentityByKey.get(key), page),
+      preferredPageIdentity(canonicalByKey.get(key), page),
     );
   }
+
+  return {
+    byUrl: new Map(pageIdentities.map((page) => [page.url, page])),
+    byId: new Map(pageIdentities.map((page) => [page.id, page])),
+    canonicalByKey,
+  };
+}
+
+/** The page a GSC row is attributed to, or `undefined` when it is attributed to none — in which case the row's clicks and impressions are dropped. */
+function matchProjectPageIdentity(
+  row: DailyProjectPageRow,
+  index: ProjectPageIdentityIndex,
+): ProjectPageIdentity | undefined {
+  const matchedIdentity =
+    typeof row.pageId === "number"
+      ? (index.byId.get(row.pageId) ?? index.byUrl.get(row.pageUrl))
+      : index.byUrl.get(row.pageUrl);
+  const canonicalKey =
+    matchedIdentity !== undefined
+      ? canonicalPageIdentityKey(matchedIdentity)
+      : pageIdentityKey(row.pageUrl);
+
+  return index.canonicalByKey.get(canonicalKey ?? "") ?? matchedIdentity;
+}
+
+export type UnattributedProjectPageRows = {
+  rows: number;
+  clicks: number;
+  impressions: number;
+};
+
+/**
+ * ADDITIVE (spec 6.3 finding 2). `aggregateProjectPages` drops every GSC row
+ * it cannot attribute to a `pages` identity, silently — the clicks do not move
+ * to an "other" bucket, they leave the response, so the pages screen's totals
+ * are lower than the property's real traffic with nothing saying why.
+ *
+ * The honest fix is not to invent a page for the row (the URL may be one this
+ * project genuinely does not own — a wrong-property sync, a URL normalized
+ * differently, a page discovered after the window) and not to fold it into
+ * per-page numbers (there is no page to attribute it to). It is to say how
+ * much was dropped, which is what this returns. Headline per-page numbers are
+ * unchanged; the response just stops implying that what it shows is
+ * everything.
+ *
+ * `rows` is included alongside the totals because a large `rows` with zero
+ * `clicks` is a different problem from a small `rows` with many — the first is
+ * discovery lagging behind GSC, the second is real traffic going unreported.
+ */
+export function summarizeUnattributedProjectPageRows(
+  rows: DailyProjectPageRow[],
+  pageIdentities: ProjectPageIdentity[],
+): UnattributedProjectPageRows {
+  const index = indexProjectPageIdentities(pageIdentities);
+  const unattributed: UnattributedProjectPageRows = {
+    rows: 0,
+    clicks: 0,
+    impressions: 0,
+  };
+
+  for (const row of rows) {
+    if (matchProjectPageIdentity(row, index)) continue;
+
+    unattributed.rows += 1;
+    unattributed.clicks += toNumber(row.clicks);
+    unattributed.impressions += toNumber(row.impressions);
+  }
+
+  return unattributed;
+}
+
+export function aggregateProjectPages(
+  rows: DailyProjectPageRow[],
+  pageIdentities: ProjectPageIdentity[],
+): ProjectPageRow[] {
+  const index = indexProjectPageIdentities(pageIdentities);
   const pageMap = new Map<
     string,
     {
@@ -309,20 +402,13 @@ export function aggregateProjectPages(
   >();
 
   for (const row of rows) {
-    const matchedIdentity =
-      typeof row.pageId === "number"
-        ? (pageIdentityById.get(row.pageId) ??
-          pageIdentityByUrl.get(row.pageUrl))
-        : pageIdentityByUrl.get(row.pageUrl);
-    const canonicalKey =
-      matchedIdentity !== undefined
-        ? canonicalPageIdentityKey(matchedIdentity)
-        : pageIdentityKey(row.pageUrl);
-    const canonicalIdentity = canonicalPageIdentityByKey.get(
-      canonicalKey ?? "",
-    );
-    const page = canonicalIdentity ?? matchedIdentity;
+    const page = matchProjectPageIdentity(row, index);
 
+    // The drop spec 6.3 finding 2 is about. It stays a drop: there is no page
+    // to attribute the row to, and inventing one would put traffic on a URL
+    // this project may not own. What changed is that it is no longer silent —
+    // `summarizeUnattributedProjectPageRows` counts exactly the rows this
+    // line discards, through the same `matchProjectPageIdentity` call.
     if (!page) continue;
 
     if (!pageMap.has(page.url)) {
@@ -449,9 +535,16 @@ export function aggregateProjectPagePerformanceRows(
   });
 }
 
+/**
+ * `unattributed` is passed in rather than derived here because this function
+ * receives the already-AGGREGATED pages, which by construction no longer
+ * contain the dropped rows — the count has to come from the raw GSC rows, and
+ * only the caller still has them.
+ */
 export function summarizeProjectPages(
   pages: ProjectPageRow[],
   pageIdentities: ProjectPageIdentity[],
+  unattributed: UnattributedProjectPageRows = emptyUnattributedProjectPageRows(),
 ): ProjectPagesSummary {
   const httpStatusDistribution = emptyHttpStatusDistribution();
 
@@ -465,6 +558,7 @@ export function summarizeProjectPages(
     ).length,
     totalDiscoveredPages: pageIdentities.length,
     httpStatusDistribution,
+    unattributed,
   };
 }
 

@@ -1,20 +1,19 @@
-import { and, eq } from "drizzle-orm";
-
-import { db } from "#server/db";
-import { trackedKeywordGroups } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
+import { deleteTrackedKeywordGroup } from "#server/services/serp/group-writes";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
 
 export default defineEventHandler(async (event) => {
-  const { project } = await resolveOwnedProject(event);
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const cuid = getRouterParam(event, "cuid");
+  if (!cuid) throw createError({ statusCode: 404 });
+
   const groupId = getRouterParam(event, "groupId") as string;
 
-  const [group] = await db
-    .select({ id: trackedKeywordGroups.id })
-    .from(trackedKeywordGroups)
-    .where(and(eq(trackedKeywordGroups.cuid, groupId), eq(trackedKeywordGroups.projectId, project.id)))
-    .limit(1);
-  if (!group) throw createError({ statusCode: 404 });
-
-  await db.delete(trackedKeywordGroups).where(eq(trackedKeywordGroups.id, group.id));
-  return { ok: true };
+  try {
+    return await deleteTrackedKeywordGroup(session.user.id, cuid, groupId);
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

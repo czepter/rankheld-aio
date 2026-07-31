@@ -1,32 +1,20 @@
-import { defineEventHandler } from "h3";
-import { and, eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { getTrackedKeywordSnapshot } from "#server/services/serp/snapshot";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-import {
-  getTrackedKeywordSnapshot,
-  projectDomain,
-} from "#server/utils/serp-keywords";
 import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
 
-export default defineEventHandler(
-  async (event): Promise<SerpSnapshot> => {
-    const session = await auth.api.getSession({ headers: event.headers });
-    if (!session?.user?.id) throw createError({ statusCode: 401 });
+export default defineEventHandler(async (event): Promise<SerpSnapshot> => {
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-    const { cuid, id } = getRouterParams(event);
-    const [project] = await db
-      .select({ id: projects.id, rootUrl: projects.rootUrl })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.cuid, cuid as string),
-          eq(projects.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-    if (!project) throw createError({ statusCode: 404 });
+  const { cuid, id } = getRouterParams(event);
+
+  try {
+    const project = await requireOwnedProject(session.user.id, cuid as string);
 
     const snapshot = await getTrackedKeywordSnapshot(
       project.id,
@@ -36,5 +24,7 @@ export default defineEventHandler(
     if (!snapshot) throw createError({ statusCode: 404 });
 
     return snapshot;
-  },
-);
+  } catch (error) {
+    handleServiceError(error);
+  }
+});

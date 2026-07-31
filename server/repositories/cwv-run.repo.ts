@@ -1,0 +1,159 @@
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { cwvRuns } from "#server/db/schema.postgres";
+import { subtractDaysIso } from "#server/utils/date-window";
+
+/**
+ * New repository (sub-project 5, workers-onto-service-layer): backs
+ * server/workers/processors/cwv-scheduled.ts, cwv-on-discovery.ts and
+ * t2-derive.ts, none of which had a `cwv_runs`-owning repository before this
+ * sub-project. There was no existing `cwv*.repo.ts` to extend.
+ */
+
+export type CwvRunInsert = typeof cwvRuns.$inferInsert;
+export type CwvRunRow = typeof cwvRuns.$inferSelect;
+
+/**
+ * Insert one `cwv_runs` row. Always an append — no conflict target exists on
+ * this table, and none of this repository's callers ever upsert.
+ */
+export async function insertRun(values: CwvRunInsert): Promise<CwvRunRow[]> {
+  return db.insert(cwvRuns).values(values).returning();
+}
+
+/**
+ * How far back `listByProjectIdOrderedByCapturedAtDesc` looks. The only
+ * caller (server/services/cwv/report.ts's `getCwvReport`) reduces this to
+ * the single latest run per `pageId` in JS, so it never needed the full
+ * history — just enough of it to be sure every page's most recent run is
+ * present. CWV runs land monthly on cron (`scheduleMonthlyCloudCwv`) or
+ * once on page discovery, so 90 days is a 3x margin over the slowest
+ * regular cadence, matching the convention used elsewhere in this codebase.
+ * A page with no CWV run in 90 days simply drops out of the report, which
+ * is the correct signal (no recent data) rather than a bug.
+ */
+const RECENT_RUNS_LOOKBACK_DAYS = 90;
+
+function recentRunsLowerBound(): Date {
+  const isoDate = subtractDaysIso(
+    new Date().toISOString().slice(0, 10),
+    RECENT_RUNS_LOOKBACK_DAYS,
+  );
+  return new Date(`${isoDate}T00:00:00.000Z`);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): every `cwv_runs` row
+ * for a project captured in the last 90 days, newest `capturedAt` first —
+ * see `recentRunsLowerBound` above for why. Moved from the identical
+ * `db.select().from(cwvRuns).where(eq(cwvRuns.projectId,
+ * projectId)).orderBy(desc(cwvRuns.capturedAt))` call in
+ * server/api/projects/[cuid]/cwv.get.ts, which had no date bound at all.
+ *
+ * Failed runs (`error_message IS NOT NULL`) are excluded. cwv-on-discovery
+ * now writes a row when a measurement fails instead of vanishing silently,
+ * and that row necessarily has null metrics. The report's only caller
+ * (`getCwvReport`) keeps the newest row per page and reads `row.lcp ?? 0`,
+ * so an included failure row would take over as "latest" and render a page
+ * that has never been measured successfully as 0/0/0 — which scores "good"
+ * on all three vitals. Excluding them keeps the report meaning "the most
+ * recent successful measurement", which is what it always meant back when a
+ * failure wrote nothing.
+ */
+export async function listByProjectIdOrderedByCapturedAtDesc(
+  projectId: number,
+): Promise<CwvRunRow[]> {
+  return db
+    .select()
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        gte(cwvRuns.capturedAt, recentRunsLowerBound()),
+        isNull(cwvRuns.errorMessage),
+      ),
+    )
+    .orderBy(desc(cwvRuns.capturedAt))
+    .execute();
+}
+
+/**
+ * Normalize a nullable SQL aggregate into `number | undefined`.
+ *
+ * Moved verbatim from `server/workers/processors/t2-derive.ts`. Two traps
+ * this avoids, both of which were live bugs there:
+ *
+ * 1. A falsy check (`val ? parse(val) : undefined`) throws away a genuine 0,
+ *    so a real measurement of zero became indistinguishable from "no data".
+ * 2. Drizzle does NOT invoke a `.mapWith()` mapper when the column comes
+ *    back NULL — the null passes straight through. Every consumer must test
+ *    absence with `== null`, never `=== undefined`.
+ */
+export function toOptionalFloat(val: unknown): number | undefined {
+  if (val === null || val === undefined) return undefined;
+  const parsed = parseFloat(String(val));
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+/**
+ * Exported (not just used internally) because
+ * `gsc-daily.repo.ts#priorWindowClicksAndCtrWithCwvPerformance` needs the
+ * exact same mapper for the `cwv_runs.performance_score` column in its
+ * `leftJoin` — see the doc comment there for why that query lives in
+ * gsc-daily.repo.ts rather than here.
+ */
+export function toOptionalInt(val: unknown): number | undefined {
+  if (val === null || val === undefined) return undefined;
+  const parsed = parseInt(String(val), 10);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+export type CwvAverages = {
+  avgLcp?: number;
+  avgFid?: number;
+  avgCls?: number;
+  avgInp?: number;
+  avgPerformanceScore?: number;
+};
+
+/**
+ * Average CWV scores for a project's `cwv_runs` rows captured in
+ * `[startDate, endDate]` (both inclusive) — moved verbatim from
+ * `calculateProjectCwvAverages` in t2-derive.ts.
+ */
+export async function averagesByProjectAndWindow(
+  projectId: number,
+  startDate: Date,
+  endDate: Date,
+): Promise<CwvAverages> {
+  const result = await db
+    .select({
+      avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith(
+        toOptionalFloat,
+      ),
+      avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith(
+        toOptionalFloat,
+      ),
+      avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith(
+        toOptionalFloat,
+      ),
+      avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith(
+        toOptionalFloat,
+      ),
+      avgPerformanceScore:
+        sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
+          toOptionalInt,
+        ),
+    })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        gte(cwvRuns.capturedAt, startDate),
+        lte(cwvRuns.capturedAt, endDate),
+      ),
+    );
+
+  return result[0] || {};
+}

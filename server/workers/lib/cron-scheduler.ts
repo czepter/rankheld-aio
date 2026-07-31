@@ -1,8 +1,11 @@
 import type { Cron as CronSchedule } from "croner";
 import { Cron } from "croner";
-import { db } from "#server/db";
+import {
+  listAllProjects,
+  listGscPropertiesWithConnection,
+} from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
-import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
+import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -77,9 +80,7 @@ export async function scheduleDailySerpTracking() {
  * successfully postbacked. Every 30 minutes.
  */
 export async function scheduleSerpReconcile() {
-  console.log(
-    "[Cron] Setting up SERP reconcile schedule (every 30 minutes)",
-  );
+  console.log("[Cron] Setting up SERP reconcile schedule (every 30 minutes)");
 
   const cron = new Cron(SERP_RECONCILE_CRON, async () => {
     console.log("[Cron] SERP reconcile trigger fired");
@@ -136,7 +137,9 @@ export async function scheduleSerpReconcile() {
  * month-guard bounds cost).
  */
 export async function scheduleDailySearchVolume() {
-  console.log("[Cron] Setting up daily search volume schedule (6 AM UTC daily)");
+  console.log(
+    "[Cron] Setting up daily search volume schedule (6 AM UTC daily)",
+  );
 
   const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, async () => {
     console.log("[Cron] Daily search volume trigger fired");
@@ -272,11 +275,10 @@ export async function scheduleDailyPageDiscovery() {
 
       try {
         // Get all active GSC properties
-        const properties = await db.query.projectGscProperties.findMany({
-          with: { gscConnection: true },
-        });
+        const properties = await listGscPropertiesWithConnection();
         let queued = 0;
         let skipped = 0;
+        let failed = 0;
 
         console.log(
           `[Cron] Triggering page discovery for ${properties.length} properties`,
@@ -328,6 +330,23 @@ export async function scheduleDailyPageDiscovery() {
               `[Cron] Failed to queue discovery for property ${property.id}:`,
               error,
             );
+            // A fan-out item that fails to enqueue used to leave only this
+            // console line: it appeared in neither `queued` nor `skipped`,
+            // and the run still reported success. One audit row per failed
+            // item is what makes it countable at all.
+            failed++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "failed",
+              taskName: "page-discovery",
+              queueName: "page-discovery",
+              cronExpression: DAILY_PAGE_DISCOVERY_CRON,
+              triggeredBy: "daily-cron",
+              projectGscPropertyId: property.id,
+              status: "failure",
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
+            });
           }
         }
         await recordWorkerTaskEvent({
@@ -336,8 +355,11 @@ export async function scheduleDailyPageDiscovery() {
           taskName: "daily-page-discovery",
           cronExpression: DAILY_PAGE_DISCOVERY_CRON,
           triggeredBy: "daily-cron",
-          status: "success",
-          summary: { properties: properties.length, queued, skipped },
+          // A run where some items failed to enqueue is not a success. The
+          // counts add up either way, which is exactly why the old
+          // unconditional "success" was invisible.
+          status: failed > 0 ? "failure" : "success",
+          summary: { properties: properties.length, queued, skipped, failed },
         });
       } catch (error) {
         console.error("[Cron] Error in daily page discovery trigger:", error);
@@ -382,11 +404,10 @@ export async function scheduleGscFreshnessProbe() {
       });
 
       try {
-        const properties = await db.query.projectGscProperties.findMany({
-          with: { gscConnection: true },
-        });
+        const properties = await listGscPropertiesWithConnection();
         let queued = 0;
         let skipped = 0;
+        let failed = 0;
 
         console.log(
           `[Cron] Triggering GSC freshness probes for ${properties.length} properties`,
@@ -439,6 +460,23 @@ export async function scheduleGscFreshnessProbe() {
               `[Cron] Failed to queue incremental GSC sync for property ${property.id}:`,
               error,
             );
+            // A fan-out item that fails to enqueue used to leave only this
+            // console line: it appeared in neither `queued` nor `skipped`,
+            // and the run still reported success. One audit row per failed
+            // item is what makes it countable at all.
+            failed++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "failed",
+              taskName: "gsc-incremental",
+              queueName: "gsc-incremental",
+              cronExpression: GSC_FRESHNESS_PROBE_CRON,
+              triggeredBy: "three-hour-cron",
+              projectGscPropertyId: property.id,
+              status: "failure",
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
+            });
           }
         }
 
@@ -448,8 +486,8 @@ export async function scheduleGscFreshnessProbe() {
           taskName: "gsc-freshness-probe",
           cronExpression: GSC_FRESHNESS_PROBE_CRON,
           triggeredBy: "three-hour-cron",
-          status: "success",
-          summary: { properties: properties.length, queued, skipped },
+          status: failed > 0 ? "failure" : "success",
+          summary: { properties: properties.length, queued, skipped, failed },
         });
       } catch (error) {
         console.error("[Cron] Error in GSC freshness probe trigger:", error);
@@ -496,8 +534,9 @@ export async function scheduleWeeklyRenderingDetection() {
 
       try {
         // Get all projects
-        const allProjects = await db.query.projects.findMany();
+        const allProjects = await listAllProjects();
         let queued = 0;
+        let failed = 0;
 
         console.log(
           `[Cron] Triggering rendering detection for ${allProjects.length} projects`,
@@ -540,6 +579,23 @@ export async function scheduleWeeklyRenderingDetection() {
               `[Cron] Failed to queue rendering detection for project ${project.id}:`,
               error,
             );
+            // A fan-out item that fails to enqueue used to leave only this
+            // console line: it appeared in neither `queued` nor `skipped`,
+            // and the run still reported success. One audit row per failed
+            // item is what makes it countable at all.
+            failed++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "failed",
+              taskName: "rendering-detect",
+              queueName: "rendering-detect",
+              cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+              triggeredBy: "weekly-cron",
+              projectId: project.id,
+              status: "failure",
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
+            });
           }
         }
         await recordWorkerTaskEvent({
@@ -548,8 +604,8 @@ export async function scheduleWeeklyRenderingDetection() {
           taskName: "weekly-rendering-detection",
           cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
           triggeredBy: "weekly-cron",
-          status: "success",
-          summary: { projects: allProjects.length, queued },
+          status: failed > 0 ? "failure" : "success",
+          summary: { projects: allProjects.length, queued, failed },
         });
       } catch (error) {
         console.error(
@@ -602,8 +658,9 @@ export async function scheduleMonthlyCloudCwv() {
 
       try {
         // Get all projects
-        const allProjects = await db.query.projects.findMany();
+        const allProjects = await listAllProjects();
         let queued = 0;
+        let failed = 0;
 
         console.log(
           `[Cron] Triggering monthly CWV runs for ${allProjects.length} projects`,
@@ -646,6 +703,23 @@ export async function scheduleMonthlyCloudCwv() {
               `[Cron] Failed to queue monthly CWV for project ${project.id}:`,
               error,
             );
+            // A fan-out item that fails to enqueue used to leave only this
+            // console line: it appeared in neither `queued` nor `skipped`,
+            // and the run still reported success. One audit row per failed
+            // item is what makes it countable at all.
+            failed++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "failed",
+              taskName: "cwv-scheduled",
+              queueName: "cwv-scheduled",
+              cronExpression: MONTHLY_CWV_CRON,
+              triggeredBy: "monthly-cron",
+              projectId: project.id,
+              status: "failure",
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
+            });
           }
         }
         await recordWorkerTaskEvent({
@@ -654,8 +728,8 @@ export async function scheduleMonthlyCloudCwv() {
           taskName: "monthly-cloud-cwv",
           cronExpression: MONTHLY_CWV_CRON,
           triggeredBy: "monthly-cron",
-          status: "success",
-          summary: { projects: allProjects.length, queued },
+          status: failed > 0 ? "failure" : "success",
+          summary: { projects: allProjects.length, queued, failed },
         });
       } catch (error) {
         console.error("[Cron] Error in monthly Cloud CWV trigger:", error);
@@ -702,8 +776,9 @@ export async function scheduleMonthlyT2Derivation() {
 
       try {
         // Get all projects
-        const allProjects = await db.query.projects.findMany();
+        const allProjects = await listAllProjects();
         let queued = 0;
+        let failed = 0;
 
         console.log(
           `[Cron] Triggering T2 derivation for ${allProjects.length} projects`,
@@ -746,6 +821,19 @@ export async function scheduleMonthlyT2Derivation() {
               `[Cron] Failed to queue T2 derivation for project ${project.id}:`,
               error,
             );
+            failed++;
+            await recordWorkerTaskEvent({
+              source: "cron",
+              eventType: "failed",
+              taskName: "t2-derive",
+              queueName: "t2-derive",
+              cronExpression: MONTHLY_T2_DERIVATION_CRON,
+              triggeredBy: "monthly-cron",
+              projectId: project.id,
+              status: "failure",
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
+            });
           }
         }
         await recordWorkerTaskEvent({
@@ -754,8 +842,8 @@ export async function scheduleMonthlyT2Derivation() {
           taskName: "monthly-t2-derivation",
           cronExpression: MONTHLY_T2_DERIVATION_CRON,
           triggeredBy: "monthly-cron",
-          status: "success",
-          summary: { projects: allProjects.length, queued },
+          status: failed > 0 ? "failure" : "success",
+          summary: { projects: allProjects.length, queued, failed },
         });
       } catch (error) {
         console.error("[Cron] Error in monthly T2 derivation trigger:", error);

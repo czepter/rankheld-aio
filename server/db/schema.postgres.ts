@@ -150,27 +150,52 @@ export const workerTaskEvents = pgTable(
       table.status,
       table.createdAt.desc(),
     ),
+    // worker_task_event.repo.ts#listBySerpKeywordId filters on this JSONB
+    // extraction cast to int; none of the indexes above can serve it, so the
+    // DataForSEO admin keyword-tasks panel sequentially scanned the whole
+    // table. Partial because only SERP events carry the key at all -- the
+    // planner proves the predicate from the strict `= ?` on the same
+    // expression, verified with EXPLAIN before this was written.
+    serpKeywordIdIdx: index("worker_task_events_serp_keyword_id_idx")
+      .on(
+        sql`((${table.summary}->>'serpKeywordId')::int)`,
+        table.createdAt.desc(),
+        table.id.desc(),
+      )
+      .where(sql`${table.summary}->>'serpKeywordId' IS NOT NULL`),
   }),
 );
 
 // Projects
-export const projects = pgTable("projects", {
-  ...idColumns("projects"),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id),
-  name: text("name").notNull(),
-  rootUrl: text("root_url").notNull(),
-  cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
-  cwvEnabled: boolean("cwv_enabled").notNull().default(true),
-  renderingMode: text("rendering_mode").notNull().default("auto"),
-  renderingDetectedAt: timestamp("rendering_detected_at"),
-  // Optional per-project defaults for new tracked keywords; null falls back to
-  // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
-  defaultSerpLocationCode: integer("default_serp_location_code"),
-  defaultSerpLanguageCode: text("default_serp_language_code"),
-  ...timestamps,
-});
+export const projects = pgTable(
+  "projects",
+  {
+    ...idColumns("projects"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    name: text("name").notNull(),
+    rootUrl: text("root_url").notNull(),
+    cwvDeviceProfile: text("cwv_device_profile").notNull().default("mobile"),
+    cwvEnabled: boolean("cwv_enabled").notNull().default(true),
+    renderingMode: text("rendering_mode").notNull().default("auto"),
+    renderingDetectedAt: timestamp("rendering_detected_at"),
+    // Optional per-project defaults for new tracked keywords; null falls back to
+    // DEFAULT_SERP_LOCATION_CODE/DEFAULT_SERP_LANGUAGE (server/utils/serp-keywords.ts).
+    defaultSerpLocationCode: integer("default_serp_location_code"),
+    defaultSerpLanguageCode: text("default_serp_language_code"),
+    ...timestamps,
+  },
+  (table) => ({
+    // Only the FK constraint existed before -- no index -- so
+    // project.repo.ts#listByUser and #listByUserAfterId (both filtered on
+    // userId, the latter also ordered by id) full-scanned `projects` on
+    // every call. `(user_id, id)` covers the equality filter and, for
+    // listByUserAfterId, lets the planner satisfy `WHERE user_id = ? AND id
+    // > ?  ORDER BY id` directly from the index.
+    userIdIdx: index("projects_user_id_idx").on(table.userId, table.id),
+  }),
+);
 
 export const performanceAnnotations = pgTable(
   "performance_annotations",
@@ -247,7 +272,23 @@ export const gscConnections = pgTable("gsc_connections", {
   accessTokenEncrypted: text("access_token_encrypted").notNull(),
   refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
   scopes: text("scopes").array().notNull(),
+  /**
+   * ACCESS token expiry — roughly an hour out at all times, refreshed
+   * automatically. Deliberately not surfaced to users: a credential that is
+   * always about to expire is not a signal, it is noise. See
+   * `reauthRequiredAt` for the one that is.
+   */
   expiresAt: timestamp("expires_at").notNull(),
+  /**
+   * Set when a worker sees Google answer AUTH_ERROR — i.e. the REFRESH token
+   * is revoked or invalid and only the user reconnecting can fix it. Cleared
+   * when they do. Null means healthy.
+   *
+   * This exists because that condition was already detected and emailed about,
+   * but never persisted, so the app's own UI had no way to say a word about
+   * it: the email was the entire interface (spec 1.4).
+   */
+  reauthRequiredAt: timestamp("reauth_required_at", { withTimezone: true }),
   ...timestamps,
 });
 
@@ -1271,7 +1312,9 @@ export const serpTaskLog = pgTable(
     ).on(table.providerTaskId),
     openIdx: index("serp_task_log_open_idx")
       .on(table.enqueuedAt)
-      .where(sql`${table.retrievedAt} IS NULL AND ${table.abandonedAt} IS NULL`),
+      .where(
+        sql`${table.retrievedAt} IS NULL AND ${table.abandonedAt} IS NULL`,
+      ),
   }),
 );
 
@@ -1329,9 +1372,7 @@ export const trackedKeywordGroups = pgTable(
     projectNameUnique: uniqueIndex(
       "tracked_keyword_groups_project_name_unique",
     ).on(table.projectId, table.name),
-    projectIdx: index("tracked_keyword_groups_project_idx").on(
-      table.projectId,
-    ),
+    projectIdx: index("tracked_keyword_groups_project_idx").on(table.projectId),
   }),
 );
 
@@ -1351,9 +1392,7 @@ export const trackedKeywordGroupRules = pgTable(
     groupModeTermUnique: uniqueIndex(
       "tracked_keyword_group_rules_group_mode_term_unique",
     ).on(table.groupId, table.mode, table.normalizedTerm),
-    groupIdx: index("tracked_keyword_group_rules_group_idx").on(
-      table.groupId,
-    ),
+    groupIdx: index("tracked_keyword_group_rules_group_idx").on(table.groupId),
   }),
 );
 

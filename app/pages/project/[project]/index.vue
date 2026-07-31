@@ -207,6 +207,19 @@ const anonymizedQueryClickText = computed(
     `${formatInt(anonymizedQueryClicks.value)} Klicks sind von Google anonymisiert und keiner Suchanfrage zugeordnet.`,
 );
 
+// Spec 6.3 finding 2. The counterpart for pages: clicks on Search-Console rows
+// whose URL matches no page of this project, which are counted in the total
+// but belong to no row of the table below. They used to be dropped without a
+// word, so the table silently added up to less than the headline number.
+const unattributedPageClicks = computed(
+  () => overview.value?.unattributedPageClicks ?? 0,
+);
+
+const unattributedPageClickText = computed(
+  () =>
+    `${formatInt(unattributedPageClicks.value)} Klicks entfallen auf URLs, die keiner erfassten Seite zugeordnet sind.`,
+);
+
 const performancePath = (path: string) =>
   localePath(`${path}?${filterQueryString.value}`);
 
@@ -888,6 +901,12 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
             :empty-text="pageTrendEmptyText"
             :row-to="rowDestination"
           />
+          <div
+            v-if="unattributedPageClicks > 0"
+            class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
+          >
+            {{ unattributedPageClickText }}
+          </div>
         </div>
       </div>
 

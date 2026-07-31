@@ -2,7 +2,6 @@
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { computed, ref } from "vue";
 
-import { projectPagePath } from "~/utils/project-page-paths";
 import {
   formatInt,
   formatOptionalPosition,

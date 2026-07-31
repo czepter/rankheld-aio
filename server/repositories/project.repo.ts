@@ -1,0 +1,157 @@
+import { and, eq, gt } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { projects } from "#server/db/schema.postgres";
+
+export type ProjectRow = typeof projects.$inferSelect;
+
+export async function findByCuidAndUser(
+  projectCuid: string,
+  userId: string,
+): Promise<ProjectRow | null> {
+  const rows = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.userId, userId), eq(projects.cuid, projectCuid)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * The unscoped-by-cuid lookup (no ownership check at all) that backs the
+ * system-context path lives in `project-unsafe.repo.ts`, not here — it needs
+ * to be its own module so an eslint `no-restricted-imports` rule can ban the
+ * whole module for every service except ownership.ts. See that file's doc
+ * comment for why.
+ */
+
+export async function listByUser(userId: string): Promise<ProjectRow[]> {
+  return db.select().from(projects).where(eq(projects.userId, userId));
+}
+
+/**
+ * Keyset pagination by ascending id. `afterId` null starts from the beginning.
+ * Returns at most `limit` rows; callers asking for limit+1 detect "more".
+ */
+export async function listByUserAfterId(
+  userId: string,
+  afterId: number | null,
+  limit: number,
+): Promise<ProjectRow[]> {
+  const where =
+    afterId === null
+      ? eq(projects.userId, userId)
+      : and(eq(projects.userId, userId), gt(projects.id, afterId));
+
+  return db
+    .select()
+    .from(projects)
+    .where(where)
+    .orderBy(projects.id)
+    .limit(limit);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): stamps `updatedAt`
+ * to the current time for a project addressed by its internal numeric id.
+ * Moved verbatim from the identical
+ * `db.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id,
+ * projectId))` call inlined in
+ * server/workers/processors/cwv-scheduled.ts — that processor already
+ * resolved the project via `findProjectByIdAsSystem` (system context, no
+ * user), so this taking a bare numeric id (not a userId-scoped lookup)
+ * matches its only caller.
+ */
+export async function touchUpdatedAtById(projectId: number): Promise<void> {
+  await db
+    .update(projects)
+    .set({ updatedAt: new Date() })
+    .where(eq(projects.id, projectId));
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): every project,
+ * unscoped by user — moved verbatim from `db.query.projects.findMany()`,
+ * duplicated identically in server/workers/lib/cron-scheduler.ts's
+ * `scheduleWeeklyRenderingDetection`, `scheduleMonthlyCloudCwv` and
+ * `scheduleMonthlyT2Derivation`. These are system cron fan-outs with no
+ * per-request user to scope by — the equivalent of `asSystem(...)` at table
+ * scope rather than single-row scope, so this is a plain `project.repo.ts`
+ * method rather than routed through `project-unsafe.repo.ts` (which exists
+ * only to back the single-row `findProjectByIdAsSystem` ownership-bypass
+ * path, not table scans).
+ */
+export async function findAllForSystemFanout(): Promise<ProjectRow[]> {
+  return db.select().from(projects);
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): persists a detected
+ * rendering mode for a project addressed by its internal numeric id. Moved
+ * verbatim from the identical `db.update(projects).set({ renderingMode,
+ * renderingDetectedAt, updatedAt }).where(eq(projects.id, projectId))` call
+ * in server/workers/processors/rendering-detect.ts.
+ */
+export type RenderingModeUpdate = {
+  renderingMode: string;
+  renderingDetectedAt: Date;
+  updatedAt: Date;
+};
+
+export async function updateRenderingModeById(
+  projectId: number,
+  values: RenderingModeUpdate,
+): Promise<void> {
+  await db
+    .update(projects)
+    .set(values)
+    .where(eq(projects.id, projectId))
+    .execute();
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): the two per-project
+ * SERP defaults, updated by their internal numeric id. Moved verbatim from
+ * the identical `db.update(projects).set({ defaultSerpLocationCode,
+ * defaultSerpLanguageCode }).where(eq(projects.id, project.id)).returning({
+ * defaultSerpLocationCode: ..., defaultSerpLanguageCode: ... })` call in
+ * server/api/projects/[cuid]/serp-defaults.patch.ts.
+ */
+export type SerpDefaultsRow = {
+  defaultSerpLocationCode: number | null;
+  defaultSerpLanguageCode: string | null;
+};
+
+export async function updateSerpDefaultsById(
+  projectId: number,
+  values: SerpDefaultsRow,
+): Promise<SerpDefaultsRow | undefined> {
+  const [updated] = await db
+    .update(projects)
+    .set(values)
+    .where(eq(projects.id, projectId))
+    .returning({
+      defaultSerpLocationCode: projects.defaultSerpLocationCode,
+      defaultSerpLanguageCode: projects.defaultSerpLanguageCode,
+    });
+  return updated;
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): inserts a new
+ * project row. Moved verbatim from the identical `db.insert(projects)
+ * .values({ cuid, userId, name, rootUrl }).returning()` call in
+ * server/api/projects/index.post.ts.
+ */
+export type NewProjectInsert = {
+  cuid: string;
+  userId: string;
+  name: string;
+  rootUrl: string;
+};
+
+export async function insertProject(
+  values: NewProjectInsert,
+): Promise<ProjectRow[]> {
+  return db.insert(projects).values(values).returning();
+}

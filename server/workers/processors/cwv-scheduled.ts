@@ -1,8 +1,14 @@
-import { db } from "#server/db";
-import { cwvRuns, pages, projects } from "#server/db/schema.postgres";
-import { desc, eq } from "drizzle-orm";
+import { asSystem } from "#server/services/context";
+import {
+  insertCwvRun,
+  insertFailedCwvRun,
+  sampleProjectPages,
+  touchProjectUpdatedAt,
+} from "#server/services/cwv/scheduled";
+import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
+import { publishProjectEvent } from "#server/services/events/project-events";
+import { missingRow, toJobError } from "../lib/job-failures";
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
-import { publishProjectEvent } from "#server/utils/events";
 import {
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
@@ -43,32 +49,6 @@ interface CwvScheduledJob {
 }
 
 /**
- * Sample 5-10 representative pages from a project
- * Orders by most recent GSC activity (via lastSeenDate) to get relevant pages
- */
-async function sampleProjectPages(
-  projectId: number,
-  sampleSize: number = 5,
-): Promise<Array<{ id: number; url: string }>> {
-  try {
-    const sampledPages = await db
-      .select({ id: pages.id, url: pages.url })
-      .from(pages)
-      .where(eq(pages.projectId, projectId))
-      .orderBy(desc(pages.lastSeenDate))
-      .limit(sampleSize);
-
-    return sampledPages;
-  } catch (error) {
-    console.error(
-      `[cwvScheduled] Error sampling pages for project ${projectId}:`,
-      error,
-    );
-    throw error;
-  }
-}
-
-/**
  * Extract Core Web Vitals metrics from Browserless /performance response
  */
 function extractMetrics(
@@ -76,14 +56,17 @@ function extractMetrics(
 ): Record<string, number | null> {
   const metrics = response.data?.metrics || {};
 
+  // `?? null`, not `|| null`: a Core Web Vital of exactly 0 is a real
+  // measurement, and the falsy check discarded it — storing a genuine 0
+  // identically to "this page was never measured".
   return {
-    lcp: metrics.lcp || null,
-    fid: metrics.fid || null,
-    cls: metrics.cls || null,
-    inp: metrics.inp || null,
-    ttfb: metrics.ttfb || null,
-    fcp: metrics.fcp || null,
-    si: metrics.si || null,
+    lcp: metrics.lcp ?? null,
+    fid: metrics.fid ?? null,
+    cls: metrics.cls ?? null,
+    inp: metrics.inp ?? null,
+    ttfb: metrics.ttfb ?? null,
+    fcp: metrics.fcp ?? null,
+    si: metrics.si ?? null,
   };
 }
 
@@ -100,11 +83,11 @@ function extractLighthouseScores(response: BrowserlessPerformanceResponse): {
   const scores = response.data?.lighthouse?.scores || {};
 
   return {
-    performanceScore: scores.performance || null,
-    accessibilityScore: scores.accessibility || null,
-    bestPracticesScore: scores["best-practices"] || null,
-    seoScore: scores.seo || null,
-    pwaScore: scores.pwa || null,
+    performanceScore: scores.performance ?? null,
+    accessibilityScore: scores.accessibility ?? null,
+    bestPracticesScore: scores["best-practices"] ?? null,
+    seoScore: scores.seo ?? null,
+    pwaScore: scores.pwa ?? null,
   };
 }
 
@@ -179,24 +162,35 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
   console.log(`[cwvScheduled] Processing monthly CWV for project ${projectId}`);
 
   try {
-    // Load project
-    const project = await db.query.projects.findFirst({
-      where: eq(projects.id, projectId),
-    });
+    // Load project. Workers act with no user, so the ownership check is
+    // bypassed explicitly and greppably via asSystem rather than implicitly.
+    const project = await findProjectByIdAsSystem(
+      asSystem("cwv-scheduled"),
+      projectId,
+    );
 
     if (!project) {
-      throw new Error(`Project ${projectId} not found`);
+      // Dead-letter: a deleted project never comes back, and this runs on a
+      // monthly cron -- a retrying job would outlive the project itself.
+      throw missingRow(`Project ${projectId} not found`);
     }
 
     // Sample pages from this project
-    const sampledPages = await sampleProjectPages(projectId, 5);
+    const sampledPages = await sampleProjectPages(projectId);
 
     if (sampledPages.length === 0) {
       console.log(`[cwvScheduled] No pages found for project ${projectId}`);
+      // "skipped", not "success": there was nothing to measure. Reporting a
+      // no-op as a success is what made a project with no pages
+      // indistinguishable in monitoring from one whose monthly CWV run
+      // actually worked. The name matches the third outcome
+      // unassigned-keyword-derive already returns.
       return {
-        status: "success",
+        status: "skipped",
+        reason: "no-pages",
         projectId,
         pagesProcessed: 0,
+        pagesFailed: 0,
         cwvRuns: [],
       };
     }
@@ -222,23 +216,20 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
         const scores = extractLighthouseScores(browserlessResponse);
 
         // Upsert into cwv_runs
-        const cwvRun = await db
-          .insert(cwvRuns)
-          .values({
-            pageId: page.id,
-            projectId,
-            device: "mobile",
-            lcp: metrics.lcp ?? null,
-            fid: metrics.fid ?? null,
-            inp: metrics.inp ?? null,
-            cls: metrics.cls ?? null,
-            fcp: metrics.fcp ?? null,
-            performanceScore: scores.performanceScore,
-            accessibilityScore: scores.accessibilityScore,
-            bestPracticesScore: scores.bestPracticesScore,
-            seoScore: scores.seoScore,
-          })
-          .returning();
+        const cwvRun = await insertCwvRun({
+          pageId: page.id,
+          projectId,
+          device: "mobile",
+          lcp: metrics.lcp ?? null,
+          fid: metrics.fid ?? null,
+          inp: metrics.inp ?? null,
+          cls: metrics.cls ?? null,
+          fcp: metrics.fcp ?? null,
+          performanceScore: scores.performanceScore,
+          accessibilityScore: scores.accessibilityScore,
+          bestPracticesScore: scores.bestPracticesScore,
+          seoScore: scores.seoScore,
+        });
 
         console.log(
           `[cwvScheduled] Stored CWV run ${cwvRun[0]?.cuid} for page ${page.id}`,
@@ -279,21 +270,39 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
           error,
         );
 
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+
+        // Leave a trace for this page. Before this, a page that failed here
+        // was dropped into the in-memory result array and nowhere else, so
+        // a project whose every page fails every month wrote no `cwv_runs`
+        // row ever and looked identical to a project nobody had measured.
+        // The row has null metrics and is filtered out of the CWV report.
+        try {
+          await insertFailedCwvRun({
+            pageId: page.id,
+            projectId,
+            errorMessage,
+          });
+        } catch (writeError) {
+          console.error(
+            `[cwvScheduled] Failed to record the failed run for page ${page.id}:`,
+            writeError,
+          );
+        }
+
         // Continue processing other pages on error
         cwvRunResults.push({
           pageId: page.id,
           pageUrl: page.url,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage,
         });
       }
     }
 
     // Update project's lastCwvScheduledAt timestamp
     try {
-      await db
-        .update(projects)
-        .set({ updatedAt: new Date() })
-        .where(eq(projects.id, projectId));
+      await touchProjectUpdatedAt(projectId);
 
       console.log(
         `[cwvScheduled] Updated project ${projectId} lastCwvScheduledAt`,
@@ -331,10 +340,25 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       },
     });
 
+    // Three outcomes, not two. `successfulRuns` is already computed above for
+    // the average; the count of failures was thrown away, and "every page
+    // failed" was reported as `status: "success"` — internally consistent,
+    // and invisible to anything watching. `worker_task_events.summary`
+    // records whatever is returned here, so this is the field a dashboard
+    // can actually filter on.
+    const pagesFailed = cwvRunResults.length - successfulRuns.length;
+    const status =
+      pagesFailed === 0
+        ? "success"
+        : successfulRuns.length === 0
+          ? "failed"
+          : "degraded";
+
     return {
-      status: "success",
+      status,
       projectId,
       pagesProcessed: cwvRunResults.length,
+      pagesFailed,
       cwvRuns: cwvRunResults,
     };
   } catch (error) {
@@ -343,6 +367,6 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       error,
     );
 
-    throw error;
+    throw toJobError(error);
   }
 }

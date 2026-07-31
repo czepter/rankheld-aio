@@ -1,6 +1,6 @@
-import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "#server/db";
+
+import { queryTaskEvents } from "#server/services/admin/mcp-task-events";
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
 
 const input = z.object({
@@ -21,22 +21,16 @@ export const adminQueryTaskEventsDef: ToolDef<z.infer<typeof input>> = {
   destructive: false,
   annotations: { readOnlyHint: true },
   async run({ input }) {
-    const filters = [
-      input.taskName ? eq(schema.workerTaskEvents.taskName, input.taskName) : undefined,
-      input.eventType ? eq(schema.workerTaskEvents.eventType, input.eventType) : undefined,
-      input.status ? eq(schema.workerTaskEvents.status, input.status) : undefined,
-      input.source ? eq(schema.workerTaskEvents.source, input.source) : undefined,
-    ].filter(Boolean);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle's and(...) spread-arg typing friction (prior review); filters is SQL-condition[]
-    const whereClause = filters.length ? and(...(filters as any)) : undefined;
-    const events = await db
-      .select()
-      .from(schema.workerTaskEvents)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle's .where() typing friction (prior review)
-      .where(whereClause as any)
-      .orderBy(desc(schema.workerTaskEvents.createdAt))
-      .limit(input.pageSize)
-      .offset((input.page - 1) * input.pageSize);
+    const events = await queryTaskEvents(
+      {
+        taskName: input.taskName,
+        eventType: input.eventType,
+        status: input.status,
+        source: input.source,
+      },
+      input.page,
+      input.pageSize,
+    );
     return { events };
   },
 };

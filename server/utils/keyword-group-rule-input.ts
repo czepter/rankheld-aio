@@ -6,7 +6,10 @@ import {
   KEYWORD_GROUP_RULE_MODES,
   type KeywordGroupRuleMode,
 } from "~~/shared/utils/keyword-group-match";
-import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
+import type {
+  KeywordGroupRuleInput,
+  KeywordGroupRuleInputGroup,
+} from "~~/shared/types/keyword-groups";
 
 const keywordGroupRuleLeafSchema = z.object({
   kind: z.literal("rule").optional(),
@@ -15,7 +18,7 @@ const keywordGroupRuleLeafSchema = z.object({
   not: z.boolean().optional(),
 });
 
-const keywordGroupRuleGroupSchema: z.ZodType<any> = z.lazy(() =>
+const keywordGroupRuleGroupSchema: z.ZodType<KeywordGroupRuleInputGroup> = z.lazy(() =>
   z
     .object({
       kind: z.literal("group"),

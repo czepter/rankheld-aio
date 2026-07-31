@@ -1,0 +1,255 @@
+import { and, count, desc, eq, inArray } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { projects, trackedKeywords } from "#server/db/schema.postgres";
+
+export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
+export type NewTrackedKeywordRow = typeof trackedKeywords.$inferInsert;
+
+/**
+ * A project's tracked keyword by its own cuid. Consumed by
+ * `getTrackedKeywordSnapshot`, `getTrackedKeywordDetail`,
+ * `getTrackedKeywordHistory` and `updateTrackedKeyword` in
+ * server/utils/serp-keywords.ts.
+ */
+export async function findByProjectAndCuid(
+  projectId: number,
+  cuid: string,
+): Promise<TrackedKeywordRow | undefined> {
+  const rows = await db
+    .select()
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.cuid, cuid),
+      ),
+    )
+    .limit(1);
+
+  return rows[0];
+}
+
+/**
+ * Every tracked keyword for a project, unordered. Consumed by
+ * `latestSerpItemsByKeyword` (server/utils/tracked-competitors.ts, filters
+ * `active` in JS) and `listTrackedKeywordGroupDtos`
+ * (server/utils/tracked-keyword-groups.ts, needs `groupId`/`normalizedKeyword`
+ * for every row regardless of `active`).
+ */
+export async function listByProject(
+  projectId: number,
+): Promise<TrackedKeywordRow[]> {
+  return db
+    .select()
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.projectId, projectId));
+}
+
+/** Every tracked keyword for a project, newest first. Consumed by `listTrackedKeywordDtos`. */
+export async function listByProjectOrderedByCreatedAtDesc(
+  projectId: number,
+): Promise<TrackedKeywordRow[]> {
+  return db
+    .select()
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.projectId, projectId))
+    .orderBy(desc(trackedKeywords.createdAt));
+}
+
+/**
+ * `serpKeywordId`s of a project's *active* tracked keywords. Consumed by
+ * `getProjectSerpTrend`, which only aggregates active keywords into the
+ * project-wide trend (unlike `listByProject`, which is unfiltered).
+ */
+export async function listActiveSerpKeywordIdsByProject(
+  projectId: number,
+): Promise<{ serpKeywordId: number }[]> {
+  return db
+    .select({ serpKeywordId: trackedKeywords.serpKeywordId })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/**
+ * `fetchFrequency` of every *active* tracked keyword referencing a technical
+ * unit. Consumed by `recomputeSerpKeywordFrequency`, which resolves the
+ * unit's cadence as `MAX(fetchFrequency)` across these rows.
+ */
+export async function listActiveFetchFrequenciesBySerpKeywordId(
+  serpKeywordId: number,
+): Promise<{ fetchFrequency: string }[]> {
+  return db
+    .select({ fetchFrequency: trackedKeywords.fetchFrequency })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.serpKeywordId, serpKeywordId),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/**
+ * Insert-or-ignore keyed on the `(projectId, serpKeywordId)` unique index.
+ * Returns `undefined` when the project already tracks this technical unit —
+ * matches `createTrackedKeywords`'s per-keyword dedup in
+ * server/utils/serp-keywords.ts.
+ */
+export async function insertIgnoringDuplicate(
+  values: NewTrackedKeywordRow,
+): Promise<{ id: number } | undefined> {
+  const rows = await db
+    .insert(trackedKeywords)
+    .values(values)
+    .onConflictDoNothing({
+      target: [trackedKeywords.projectId, trackedKeywords.serpKeywordId],
+    })
+    .returning({ id: trackedKeywords.id });
+
+  return rows[0];
+}
+
+export type TrackedKeywordPatch = Partial<{
+  active: boolean;
+  targetPageId: number | null;
+  targetPageUrl: string | null;
+  groupId: number | null;
+  fetchFrequency: string;
+}>;
+
+/**
+ * Partial update by id. `patch` is the exact column set the caller wants
+ * changed (already assembled — this repository does not infer which fields
+ * to touch, matching `updateTrackedKeyword`'s validation-then-assemble
+ * shape). No-ops without querying when `patch` is empty.
+ */
+export async function update(
+  id: number,
+  patch: TrackedKeywordPatch,
+): Promise<void> {
+  if (Object.keys(patch).length === 0) return;
+  await db.update(trackedKeywords).set(patch).where(eq(trackedKeywords.id, id));
+}
+
+/**
+ * Bulk `fetchFrequency` update scoped to a project's own tracked keywords
+ * (`cuid IN ids AND projectId = projectId`, so unowned/foreign cuids in the
+ * list are silently excluded rather than erroring). Returns the affected
+ * technical units so the caller can recompute their resolved cadence.
+ * Consumed by `bulk-frequency.post.ts`.
+ */
+export async function updateFetchFrequencyByProjectAndCuids(
+  projectId: number,
+  cuids: readonly string[],
+  fetchFrequency: string,
+): Promise<{ serpKeywordId: number }[]> {
+  return db
+    .update(trackedKeywords)
+    .set({ fetchFrequency })
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.cuid, [...cuids]),
+      ),
+    )
+    .returning({ serpKeywordId: trackedKeywords.serpKeywordId });
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): `update`'s sibling
+ * with `.returning({id, serpKeywordId})`, for
+ * server/api/admin/dataforseo/tracked-keywords/[id].patch.ts — the one
+ * endpoint that addresses a tracked keyword by its raw numeric id (no
+ * project cuid, no `requireOwnedProject`) and needs the affected
+ * `serpKeywordId` back to recompute the technical unit's resolved cadence.
+ * Moved verbatim from that adapter's inline `db.update(trackedKeywords)
+ * .set({active}).where(eq(trackedKeywords.id, id)).returning({id,
+ * serpKeywordId})` call.
+ */
+export async function updateReturningIdAndSerpKeywordId(
+  id: number,
+  patch: TrackedKeywordPatch,
+): Promise<{ id: number; serpKeywordId: number }[]> {
+  return db
+    .update(trackedKeywords)
+    .set(patch)
+    .where(eq(trackedKeywords.id, id))
+    .returning({
+      id: trackedKeywords.id,
+      serpKeywordId: trackedKeywords.serpKeywordId,
+    });
+}
+
+/**
+ * ADDITIVE (sub-project 5, workers-onto-service-layer): tracked keywords for
+ * a technical unit joined with their project's `rootUrl`, for
+ * server/api/admin/dataforseo/tracked-keywords.get.ts. Moved verbatim from
+ * that adapter's inline `db.select({...}).from(trackedKeywords)
+ * .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+ * .where(eq(trackedKeywords.serpKeywordId, serpKeywordId))` call.
+ */
+export type TrackedKeywordWithProjectRow = {
+  id: number;
+  cuid: string;
+  projectId: number;
+  projectName: string;
+  keyword: string;
+  active: boolean;
+};
+
+/**
+ * ADDITIVE (server/utils/serp-import split): every project id tracking a
+ * technical unit, unfiltered by `active` — moved verbatim from
+ * `importSerpResult`'s project fan-out select in server/utils/serp-import.ts
+ * (`db.select({ projectId }).from(trackedKeywords).where(eq(serpKeywordId))`,
+ * no `active` predicate, unlike `listActiveSerpKeywordIdsByProject` above).
+ */
+export async function listProjectIdsBySerpKeywordId(
+  serpKeywordId: number,
+): Promise<{ projectId: number }[]> {
+  return db
+    .select({ projectId: trackedKeywords.projectId })
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+}
+
+export async function listWithProjectBySerpKeywordId(
+  serpKeywordId: number,
+): Promise<TrackedKeywordWithProjectRow[]> {
+  return db
+    .select({
+      id: trackedKeywords.id,
+      cuid: trackedKeywords.cuid,
+      projectId: trackedKeywords.projectId,
+      projectName: projects.rootUrl,
+      keyword: trackedKeywords.keyword,
+      active: trackedKeywords.active,
+    })
+    .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+}
+
+/**
+ * How many projects track each technical unit, keyed by `serpKeywordId`.
+ * Split out of server/utils/dataforseo-admin.ts (spec 5.1). Units nobody
+ * tracks are absent from the result rather than present with 0 — the caller
+ * defaults them, same as the original.
+ */
+export async function countBySerpKeywordId(): Promise<
+  Array<{ serpKeywordId: number; trackedByCount: number }>
+> {
+  return db
+    .select({
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      trackedByCount: count(trackedKeywords.id),
+    })
+    .from(trackedKeywords)
+    .groupBy(trackedKeywords.serpKeywordId);
+}

@@ -235,7 +235,10 @@ describe("processGscFreshnessProbe", () => {
           notifyAuthExpired,
         },
       ),
-    ).rejects.toBe(authError);
+      // An expired-credentials failure now dead-letters instead of retrying
+      // forever: the probe throws UnrecoverableError, preserving the original
+      // message. It used to rethrow the raw GscClientError.
+    ).rejects.toMatchObject({ message: authError.message });
 
     expect(notifyAuthExpired).toHaveBeenCalledWith({
       projectId: 17,

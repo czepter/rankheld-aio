@@ -37,7 +37,7 @@ async function onSubmit(payload: { name: string; rules: KeywordGroupRuleInput[] 
     });
     showForm.value = false;
     await refresh();
-  } catch (error) {
+  } catch {
     errorMessage.value = "Erstellen fehlgeschlagen.";
   } finally {
     submitting.value = false;

@@ -1,20 +1,24 @@
-import { db } from "#server/db";
 import {
-  pages,
-  gscDailyPage,
-  gscDailyQueryPage,
-  gscDailyPageCountry,
-  projectGscProperties,
-} from "#server/db/schema.postgres";
-import { eq, and } from "drizzle-orm";
+  createPage,
+  extractUrlsFromGscDailyPage,
+  findPageByUrl,
+  linkDiscoveredPagesToGscRows,
+  loadPropertyForDiscovery,
+  touchPageLastSeen,
+} from "#server/services/pages/discovery";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import { missingRow, toJobError } from "../lib/job-failures";
+import {
+  validateUrl,
+  UrlValidationError,
+  fetchWithRedirectValidation,
+} from "../lib/url-validator";
 import { getDomain } from "tldts";
 import {
   publishProjectEvent,
   createPageDiscoveryEvent,
-} from "#server/utils/events";
+} from "#server/services/events/project-events";
 
 /**
  * Extract registrable domain from URL using Public Suffix List
@@ -93,7 +97,11 @@ async function fetchUrl(
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url, {
+    // Validated + pinned-IP-verified at every redirect hop — a validated
+    // public sitemap URL that 302s to a private/metadata IP is rejected
+    // instead of silently followed (this is a user-controlled URL: the
+    // sitemap location is derived from the project's own rootUrl/property).
+    const response = await fetchWithRedirectValidation(url, {
       signal: controller.signal,
       headers: {
         "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
@@ -230,30 +238,6 @@ async function fetchAllSitemapUrls(
   }
 }
 
-/**
- * Extract URLs from gsc_daily_page results (pages that have appeared in GSC)
- */
-async function extractUrlsFromGscDailyPage(
-  projectGscPropertyId: number,
-): Promise<string[]> {
-  try {
-    const gscPages = await db
-      .selectDistinct({ pageUrl: gscDailyPage.pageUrl })
-      .from(gscDailyPage)
-      .where(eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId));
-
-    return gscPages
-      .map((row) => row.pageUrl)
-      .filter((url) => url && typeof url === "string");
-  } catch (error) {
-    console.error(
-      `[pageDiscovery] Error extracting URLs from GSC daily page:`,
-      error,
-    );
-    return [];
-  }
-}
-
 interface PageDiscoveryJob {
   data: {
     projectGscPropertyId: number;
@@ -271,26 +255,31 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
   try {
     // Load property and related project
-    const property = await db.query.projectGscProperties.findFirst({
-      where: eq(projectGscProperties.id, projectGscPropertyId),
-      with: { project: true },
-    });
+    const property = await loadPropertyForDiscovery(projectGscPropertyId);
 
     if (!property) {
-      throw new Error(`Property ${projectGscPropertyId} not found`);
+      // Dead-letter: a deleted GSC property never comes back.
+      throw missingRow(`Property ${projectGscPropertyId} not found`);
     }
 
     const projectId = property.projectId;
     const cwvEnabled = property.project?.cwvEnabled ?? true;
     const allDiscoveredUrls: Set<string> = new Set();
     const sourcesProcessed: string[] = [];
+    // URLs found but not kept, because their registrable domain did not match
+    // the property's. They used to leave only a console.warn, so a property
+    // configured against the wrong domain discovered nothing and reported
+    // `urlsDiscovered: 0` — identical to a site with no pages.
+    let urlsRejected = 0;
     const allowedRegistrableDomain = extractRegistrableDomain(
       property.propertyUrl,
     );
 
     // Reject property if domain extraction fails
     if (!allowedRegistrableDomain) {
-      throw new Error(
+      // Dead-letter: the stored property URL is malformed. Only an edit to
+      // the property fixes that, and an edit re-enqueues discovery anyway.
+      throw missingRow(
         `Invalid property URL: cannot extract registrable domain from ${property.propertyUrl}`,
       );
     }
@@ -313,15 +302,18 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             console.warn(
               `[pageDiscovery] Rejecting GSC URL: invalid domain extraction`,
             );
+            urlsRejected++;
             continue;
           }
           if (urlDomain === allowedRegistrableDomain) {
             allDiscoveredUrls.add(url);
           } else {
             console.warn(`[pageDiscovery] Rejecting GSC URL: domain mismatch`);
+            urlsRejected++;
           }
         } catch (error) {
           console.error(`[pageDiscovery] Error validating GSC URL:`, error);
+          urlsRejected++;
         }
       }
       sourcesProcessed.push("gsc");
@@ -366,6 +358,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
                 console.warn(
                   `[pageDiscovery] Rejecting discovered URL: invalid domain extraction`,
                 );
+                urlsRejected++;
                 continue;
               }
               if (urlDomain === allowedRegistrableDomain) {
@@ -374,12 +367,14 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
                 console.warn(
                   `[pageDiscovery] Rejecting discovered URL: domain mismatch`,
                 );
+                urlsRejected++;
               }
             } catch (error) {
               console.error(
                 `[pageDiscovery] Error validating discovered URL:`,
                 error,
               );
+              urlsRejected++;
             }
           }
         } catch (error) {
@@ -410,32 +405,23 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     for (const url of urlsToProcess) {
       try {
         // Check if page already exists
-        const existingPage = await db.query.pages.findFirst({
-          where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
-        });
+        const existingPage = await findPageByUrl(projectId, url);
 
         const today = new Date().toISOString().split("T")[0];
 
         if (existingPage) {
           // Update lastSeenDate
-          await db
-            .update(pages)
-            .set({ lastSeenDate: today })
-            .where(eq(pages.id, existingPage.id))
-            .execute();
+          await touchPageLastSeen(existingPage.id, today);
 
           existingPagesUpdated++;
         } else {
           // Insert new page
-          await db
-            .insert(pages)
-            .values({
-              projectId,
-              url,
-              firstSeenDate: today,
-              lastSeenDate: today,
-            })
-            .execute();
+          await createPage({
+            projectId,
+            url,
+            firstSeenDate: today,
+            lastSeenDate: today,
+          });
 
           newPagesCreated++;
         }
@@ -448,47 +434,19 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       `[pageDiscovery] Created ${newPagesCreated} new pages, updated ${existingPagesUpdated} existing`,
     );
 
-    // Link discovered pages back into GSC page-level tables for downstream analysis.
+    // Link discovered pages back into GSC page-level tables for downstream
+    // analysis. Resolve every url -> pageId first, then link in one batched
+    // UPDATE per table (see linkDiscoveredPagesToGscRows) instead of one
+    // per URL -- same result, far fewer hypertable Append-scans.
+    const urlToPageId = new Map<string, number>();
     for (const url of urlsToProcess) {
-      const page = await db.query.pages.findFirst({
-        where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
-      });
+      const page = await findPageByUrl(projectId, url);
 
       if (!page) continue;
 
-      await db
-        .update(gscDailyPage)
-        .set({ pageId: page.id })
-        .where(
-          and(
-            eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
-            eq(gscDailyPage.pageUrl, url),
-          ),
-        )
-        .execute();
-
-      await db
-        .update(gscDailyQueryPage)
-        .set({ pageId: page.id })
-        .where(
-          and(
-            eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
-            eq(gscDailyQueryPage.pageUrl, url),
-          ),
-        )
-        .execute();
-
-      await db
-        .update(gscDailyPageCountry)
-        .set({ pageId: page.id })
-        .where(
-          and(
-            eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
-            eq(gscDailyPageCountry.pageUrl, url),
-          ),
-        )
-        .execute();
+      urlToPageId.set(url, page.id);
     }
+    await linkDiscoveredPagesToGscRows(projectGscPropertyId, urlToPageId);
 
     // Emit page:status-check job for each discovered page
     console.log(
@@ -497,9 +455,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
     for (const url of urlsToProcess) {
       try {
-        const page = await db.query.pages.findFirst({
-          where: and(eq(pages.projectId, projectId), eq(pages.url, url)),
-        });
+        const page = await findPageByUrl(projectId, url);
 
         if (page) {
           await queues.pageStatusCheck.add(
@@ -559,6 +515,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       success: true,
       projectGscPropertyId,
       urlsDiscovered: urlsToProcess.length,
+      urlsRejected,
       newPagesCreated,
       existingPagesUpdated,
       sourcesProcessed,
@@ -568,6 +525,6 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       `[pageDiscovery] Error processing property ${projectGscPropertyId}:`,
       error,
     );
-    throw error;
+    throw toJobError(error);
   }
 }

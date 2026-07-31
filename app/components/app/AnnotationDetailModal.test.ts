@@ -43,6 +43,9 @@ async function loadAnnotationDetailModal() {
 
   return import(
     `data:text/javascript;charset=utf-8,${encodeURIComponent(transformed.code)}`
+    // The component is compiled at runtime from a data: URL, so there is no
+    // static module to derive `setup`'s real signature/return shape from.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   ) as Promise<{ default: { setup: Function } }>;
 }
 

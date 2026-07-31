@@ -1,18 +1,15 @@
-import { defineEventHandler, getRouterParams, readBody } from "h3";
-import { db } from "~~/server/db";
 import {
-  projects,
-  projectGscProperties,
-  gscConnections,
-} from "~~/server/db/schema.postgres";
-import { eq, and } from "drizzle-orm";
-import { createId } from "@paralleldrive/cuid2";
-import { auth } from "~~/server/utils/auth";
-import {
-  enqueueGscBackfill,
-  GSC_BACKFILL_LEVELS,
-} from "~~/server/utils/gsc-sync";
-import { assertProjectHasNoGscAccount } from "#server/utils/project-gsc-sync";
+  createError,
+  defineEventHandler,
+  getRouterParams,
+  readValidatedBody,
+} from "h3";
+
+import { connectGscProperty } from "#server/services/gsc/connect";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { auth } from "#server/utils/auth";
+import { gscConnectBodySchema } from "#server/utils/gsc-connect-input";
+import { handleServiceError } from "#server/utils/service-error-http";
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -21,107 +18,32 @@ export default defineEventHandler(async (event) => {
   if (!session) throw createError({ statusCode: 401 });
 
   const { cuid } = getRouterParams(event) as { cuid: string };
-  const body = await readBody(event);
 
-  const {
-    gscConnectionId,
-    propertyUrl,
-    propertyType,
-    backfillMonths,
-    reconnect,
-  } =
-    body as {
-      gscConnectionId: number;
-      propertyUrl: string;
-      propertyType: string;
-      backfillMonths: number;
-      reconnect?: boolean;
-    };
+  // Resolve/authorize the project BEFORE validating the body, preserving the
+  // ordering this endpoint has always had (and the ordering
+  // page-groups/index.post.ts documents for the same reason): a request
+  // carrying both a bad body and a nonexistent/foreign project cuid must
+  // still 404, so a 400 never tells an attacker that the cuid was real.
+  // `connectGscProperty` resolves ownership again — one extra single-row
+  // indexed lookup on an operation that already enqueues seven backfill jobs.
+  try {
+    await requireOwnedProject(session.user!.id, cuid);
+  } catch (error) {
+    handleServiceError(error);
+  }
 
-  // Verify user owns the project
-  const projectRows = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.cuid, cuid), eq(projects.userId, session.user!.id)))
-    .limit(1);
-
-  const project = projectRows[0];
-  if (!project)
-    throw createError({ statusCode: 404, message: "Project not found" });
-  await assertProjectHasNoGscAccount(project.id, {
-    allowExisting: reconnect === true,
-  });
-
-  // Verify GSC connection belongs to this user
-  const connectionRows = await db
-    .select()
-    .from(gscConnections)
-    .where(
-      and(
-        eq(gscConnections.id, gscConnectionId),
-        eq(gscConnections.userId, session.user!.id),
-      ),
-    )
-    .limit(1);
-
-  const connection = connectionRows[0];
-  if (!connection)
-    throw createError({ statusCode: 404, message: "GSC connection not found" });
-
-  const existingRows = await db
-    .select()
-    .from(projectGscProperties)
-    .where(
-      reconnect === true
-        ? eq(projectGscProperties.projectId, project.id)
-        : and(
-            eq(projectGscProperties.projectId, project.id),
-            eq(projectGscProperties.propertyUrl, propertyUrl),
-          ),
-    )
-    .limit(1);
-
-  const insertResult = existingRows[0]
-    ? await db
-        .update(projectGscProperties)
-        .set({
-          gscConnectionId: connection.id,
-          propertyUrl,
-          propertyType,
-          backfillMonths: backfillMonths || existingRows[0].backfillMonths || 3,
-          lastSyncStatus: "queued",
-        })
-        .where(eq(projectGscProperties.id, existingRows[0].id))
-        .returning()
-    : await db
-        .insert(projectGscProperties)
-        .values({
-          cuid: createId(),
-          projectId: project.id,
-          gscConnectionId: connection.id,
-          propertyUrl,
-          propertyType,
-          backfillMonths: backfillMonths || 3,
-          lastSyncStatus: "queued",
-        })
-        .returning();
-
-  const gscProperty = insertResult[0];
-  if (!gscProperty) {
+  const body = await readValidatedBody(event, gscConnectBodySchema.safeParse);
+  if (!body.success) {
     throw createError({
-      statusCode: 500,
-      message: "Failed to create GSC property",
+      statusCode: 400,
+      statusMessage: "Invalid body",
+      data: body.error.flatten(),
     });
   }
 
-  await enqueueGscBackfill({
-    projectGscPropertyId: gscProperty.id,
-    projectId: project.id,
-  });
-
-  return {
-    gscPropertyId: gscProperty.id,
-    gscPropertyCuid: gscProperty.cuid,
-    message: `Backfill queued for ${GSC_BACKFILL_LEVELS.length} levels`,
-  };
+  try {
+    return await connectGscProperty(session.user!.id, cuid, body.data);
+  } catch (error) {
+    handleServiceError(error);
+  }
 });

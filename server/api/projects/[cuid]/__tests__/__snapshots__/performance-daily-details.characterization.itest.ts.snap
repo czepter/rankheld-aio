@@ -1,0 +1,81 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/performance/daily-details characterization > matches the committed response contract 1`] = `
+{
+  "date": "2026-07-10",
+  "rows": [
+    {
+      "clicks": 8,
+      "clicksDelta7d": 4.5,
+      "ctr": 0.08,
+      "impressions": 100,
+      "impressionsDelta7d": 52.5,
+      "isAnonymized": false,
+      "pageId": null,
+      "pageUrl": "https://daily-details.example.com/alpha",
+      "position": 2,
+      "query": "alpha keyword",
+    },
+    {
+      "clicks": 6,
+      "clicksDelta7d": 3.5,
+      "ctr": 0.0857,
+      "impressions": 70,
+      "impressionsDelta7d": 47.5,
+      "isAnonymized": true,
+      "pageId": null,
+      "pageUrl": null,
+      "position": null,
+      "query": "Anonymisierte Queries",
+    },
+    {
+      "clicks": 5,
+      "clicksDelta7d": 5,
+      "ctr": 0.0625,
+      "impressions": 80,
+      "impressionsDelta7d": 80,
+      "isAnonymized": false,
+      "pageId": null,
+      "pageUrl": "https://daily-details.example.com/beta",
+      "position": 6,
+      "query": "beta keyword",
+    },
+  ],
+  "summary": {
+    "clicks": 20,
+    "clicksDelta7d": 8,
+    "ctr": 0.0667,
+    "impressions": 300,
+    "impressionsDelta7d": 135,
+    "position": 4,
+  },
+}
+`;
+
+exports[`GET /api/projects/:cuid/performance/daily-details characterization > matches the committed response contract for a non-default country filter 1`] = `
+{
+  "date": "2026-07-10",
+  "rows": [
+    {
+      "clicks": 6,
+      "clicksDelta7d": 6,
+      "ctr": 0.06,
+      "impressions": 100,
+      "impressionsDelta7d": 100,
+      "isAnonymized": false,
+      "pageId": null,
+      "pageUrl": null,
+      "position": 4,
+      "query": "alpha keyword",
+    },
+  ],
+  "summary": {
+    "clicks": 6,
+    "clicksDelta7d": 6,
+    "ctr": 0.06,
+    "impressions": 100,
+    "impressionsDelta7d": 100,
+    "position": 4,
+  },
+}
+`;

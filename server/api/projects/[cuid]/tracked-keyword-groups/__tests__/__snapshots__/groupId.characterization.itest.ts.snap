@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterization > matches the committed response contract 1`] = `
+{
+  "id": "test-tracked-keyword-group-0003",
+  "keywords": [
+    {
+      "active": true,
+      "change": null,
+      "device": "desktop",
+      "features": [],
+      "fetchFrequency": "medium",
+      "groupId": "test-tracked-keyword-group-0003",
+      "groupIsManual": false,
+      "groupName": "Generic",
+      "id": "test-tracked-keyword-0005",
+      "keyword": "running shoes",
+      "languageCode": "de",
+      "lastMeasuredAt": "2026-07-15T12:00:00.000Z",
+      "locationCode": 2276,
+      "pending": false,
+      "position": 10,
+      "rankingUrl": "https://group-detail.example.com/running",
+      "searchVolume": null,
+      "source": "manual",
+      "targetPageUrl": null,
+    },
+  ],
+  "name": "Generic",
+}
+`;

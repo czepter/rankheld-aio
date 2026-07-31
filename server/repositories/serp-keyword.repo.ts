@@ -1,0 +1,289 @@
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+
+import { db } from "#server/db";
+import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
+
+export type SerpKeywordRow = typeof serpKeywords.$inferSelect;
+export type NewSerpKeywordRow = typeof serpKeywords.$inferInsert;
+export type KeywordSearchVolumeRow = typeof keywordSearchVolume.$inferSelect;
+
+/**
+ * Insert-or-ignore for the shared technical unit, keyed on the
+ * `(normalizedKeyword, locationCode, languageCode, device)` unique index.
+ * Returns `undefined` when a unit already exists (caller falls back to
+ * `findByUnit`) — matches `findOrCreateSerpKeyword` in
+ * server/utils/serp-keywords.ts.
+ */
+export async function insertIgnoringDuplicate(
+  values: NewSerpKeywordRow,
+): Promise<{ id: number } | undefined> {
+  const rows = await db
+    .insert(serpKeywords)
+    .values(values)
+    .onConflictDoNothing({
+      target: [
+        serpKeywords.normalizedKeyword,
+        serpKeywords.locationCode,
+        serpKeywords.languageCode,
+        serpKeywords.device,
+      ],
+    })
+    .returning({ id: serpKeywords.id });
+
+  return rows[0];
+}
+
+/**
+ * The existing technical unit for a `(normalizedKeyword, locationCode,
+ * languageCode, device)` triple — the fallback lookup after
+ * `insertIgnoringDuplicate` no-ops on a pre-existing row.
+ */
+export async function findByUnit(
+  normalizedKeyword: string,
+  locationCode: number,
+  languageCode: string,
+  device: string,
+): Promise<{ id: number } | undefined> {
+  const rows = await db
+    .select({ id: serpKeywords.id })
+    .from(serpKeywords)
+    .where(
+      and(
+        eq(serpKeywords.normalizedKeyword, normalizedKeyword),
+        eq(serpKeywords.locationCode, locationCode),
+        eq(serpKeywords.languageCode, languageCode),
+        eq(serpKeywords.device, device),
+      ),
+    )
+    .limit(1);
+
+  return rows[0];
+}
+
+/**
+ * A single technical unit by id. Consumed by
+ * `getTrackedKeywordDetail`/`getTrackedKeywordHistory`.
+ *
+ * Returns `null`, not `undefined`, for not-found — matching
+ * gsc-connection.repo.ts and page.repo.ts, which is the majority idiom.
+ * Two `findById`s with the same name and two different absence sentinels
+ * meant the next repository author had to open each file to know which to
+ * expect, and `?? null` at the boundary is cheaper than that.
+ */
+export async function findById(id: number): Promise<SerpKeywordRow | null> {
+  const rows = await db
+    .select()
+    .from(serpKeywords)
+    .where(eq(serpKeywords.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Technical units for a fixed id set. Consumed by `listTrackedKeywordDtos`. Returns `[]` without querying when `ids` is empty. */
+export async function findByIds(ids: number[]): Promise<SerpKeywordRow[]> {
+  if (ids.length === 0) return [];
+  return db.select().from(serpKeywords).where(inArray(serpKeywords.id, ids));
+}
+
+/**
+ * Recomputes and persists a technical unit's resolved cadence. Consumed by
+ * `recomputeSerpKeywordFrequency`, which computes `fetchFrequency` from the
+ * unit's active `tracked_keywords` rows (see tracked-keyword.repo.ts's
+ * `listActiveFetchFrequenciesBySerpKeywordId`) and passes the resolved value
+ * in here.
+ */
+export async function updateFetchFrequency(
+  id: number,
+  fetchFrequency: string,
+): Promise<void> {
+  await db
+    .update(serpKeywords)
+    .set({ fetchFrequency })
+    .where(eq(serpKeywords.id, id));
+}
+
+/** Search-volume row for a single `(normalizedKeyword, locationCode, languageCode)` unit. Consumed by `getTrackedKeywordDetail`. */
+export async function findVolumeByUnit(
+  normalizedKeyword: string,
+  locationCode: number,
+  languageCode: string,
+): Promise<KeywordSearchVolumeRow | undefined> {
+  const rows = await db
+    .select()
+    .from(keywordSearchVolume)
+    .where(
+      and(
+        eq(keywordSearchVolume.normalizedKeyword, normalizedKeyword),
+        eq(keywordSearchVolume.locationCode, locationCode),
+        eq(keywordSearchVolume.languageCode, languageCode),
+      ),
+    )
+    .limit(1);
+
+  return rows[0];
+}
+
+/** Search-volume rows for a fixed normalized-keyword set. Consumed by `listTrackedKeywordDtos`. Returns `[]` without querying when `normalizedKeywords` is empty. */
+export async function findVolumesByNormalizedKeywords(
+  normalizedKeywords: string[],
+): Promise<KeywordSearchVolumeRow[]> {
+  if (normalizedKeywords.length === 0) return [];
+  return db
+    .select()
+    .from(keywordSearchVolume)
+    .where(inArray(keywordSearchVolume.normalizedKeyword, normalizedKeywords));
+}
+
+export type PendingVolumeUnitRow = {
+  normalizedKeyword: string;
+  locationCode: number;
+  languageCode: string;
+};
+
+/**
+ * Distinct active technical units with no `keyword_search_volume` row for the
+ * current calendar month, optionally restricted to a set of serp_keyword ids
+ * (the on-add first-fetch path). Moved as-is from
+ * server/utils/serp-volume-pending.ts's `selectPendingVolumeUnits` — consumed
+ * by the volume-refresh worker (sub-project 5's scope), which this task does
+ * not touch.
+ */
+export async function selectPendingVolumeUnits(
+  serpKeywordIds?: number[],
+): Promise<PendingVolumeUnitRow[]> {
+  const monthStart = sql`date_trunc('month', now())`;
+
+  return db
+    .selectDistinct({
+      normalizedKeyword: serpKeywords.normalizedKeyword,
+      locationCode: serpKeywords.locationCode,
+      languageCode: serpKeywords.languageCode,
+    })
+    .from(serpKeywords)
+    .leftJoin(
+      keywordSearchVolume,
+      and(
+        eq(
+          keywordSearchVolume.normalizedKeyword,
+          serpKeywords.normalizedKeyword,
+        ),
+        eq(keywordSearchVolume.locationCode, serpKeywords.locationCode),
+        eq(keywordSearchVolume.languageCode, serpKeywords.languageCode),
+        sql`${keywordSearchVolume.fetchedAt} >= ${monthStart}`,
+      ),
+    )
+    .where(
+      and(
+        eq(serpKeywords.active, true),
+        isNull(keywordSearchVolume.normalizedKeyword),
+        serpKeywordIds && serpKeywordIds.length > 0
+          ? inArray(serpKeywords.id, serpKeywordIds)
+          : undefined,
+      ),
+    );
+}
+
+/**
+ * All active technical units — the daily-cron branch of the enqueue sweep
+ * (no explicit id set), filtered further in the service by cadence
+ * (`isSerpKeywordDue`).
+ */
+export async function findAllActive(): Promise<SerpKeywordRow[]> {
+  return db.select().from(serpKeywords).where(eq(serpKeywords.active, true));
+}
+
+/**
+ * Stamps `last_enqueued_at` on a batch of units after a successful post —
+ * unconditional on whether the post actually produced a logged task row
+ * (see `serp-task-log.repo.ts`'s `insertLogRowsIgnoringDuplicates`; a null
+ * `providerTaskId` still stamps this).
+ */
+export async function updateLastEnqueuedAtByIds(
+  ids: number[],
+  timestamp: Date,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await db
+    .update(serpKeywords)
+    .set({ lastEnqueuedAt: timestamp })
+    .where(inArray(serpKeywords.id, ids));
+}
+
+/** Stamps `last_measured_at` after a SERP result is imported for a unit. */
+export async function updateLastMeasuredAt(
+  id: number,
+  timestamp: Date,
+): Promise<void> {
+  await db
+    .update(serpKeywords)
+    .set({ lastMeasuredAt: timestamp })
+    .where(eq(serpKeywords.id, id));
+}
+
+export type UpsertSearchVolumeInput = {
+  normalizedKeyword: string;
+  locationCode: number;
+  languageCode: string;
+  searchVolume: number | null;
+  cpc: number | null;
+  competitionIndex: number | null;
+  monthlySearches: unknown;
+  fetchedAt: Date;
+};
+
+/**
+ * Upsert a `keyword_search_volume` row, keyed on the
+ * `(normalizedKeyword, locationCode, languageCode)` unique index. Consumed
+ * by `importVolumeResult`.
+ */
+export async function upsertSearchVolume(
+  row: UpsertSearchVolumeInput,
+): Promise<void> {
+  await db
+    .insert(keywordSearchVolume)
+    .values(row)
+    .onConflictDoUpdate({
+      target: [
+        keywordSearchVolume.normalizedKeyword,
+        keywordSearchVolume.locationCode,
+        keywordSearchVolume.languageCode,
+      ],
+      set: {
+        searchVolume: row.searchVolume,
+        cpc: row.cpc,
+        competitionIndex: row.competitionIndex,
+        monthlySearches: row.monthlySearches,
+        fetchedAt: row.fetchedAt,
+      },
+    });
+}
+
+/**
+ * Every technical unit, newest-measured first. Split out of
+ * server/utils/dataforseo-admin.ts (spec 5.1). Unbounded by design: this
+ * backs the DataForSEO admin page, whose entire purpose is to show the full
+ * inventory of units being paid for, and `serp_keywords` is a
+ * one-row-per-unit table rather than a time series.
+ */
+export async function listAllOrderedByLastMeasured(): Promise<
+  SerpKeywordRow[]
+> {
+  return db
+    .select()
+    .from(serpKeywords)
+    .orderBy(desc(serpKeywords.lastMeasuredAt));
+}
+
+/**
+ * Sets a technical unit's `active` (pause/resume) flag. Returns whether a row
+ * matched — the caller turns that into a 404. Split out of
+ * server/utils/dataforseo-admin.ts.
+ */
+export async function setActive(id: number, active: boolean): Promise<boolean> {
+  const rows = await db
+    .update(serpKeywords)
+    .set({ active })
+    .where(eq(serpKeywords.id, id))
+    .returning({ id: serpKeywords.id });
+  return rows.length > 0;
+}

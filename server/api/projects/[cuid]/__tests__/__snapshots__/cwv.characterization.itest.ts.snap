@@ -1,0 +1,26 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/cwv characterization > matches the committed response contract 1`] = `
+{
+  "cwvData": [
+    {
+      "cls": 0.2,
+      "clsStatus": "needs-improvement",
+      "inp": 300,
+      "inpStatus": "needs-improvement",
+      "lcp": 3,
+      "lcpStatus": "needs-improvement",
+      "url": "https://cwv.example.com/alpha",
+    },
+    {
+      "cls": 0.05,
+      "clsStatus": "good",
+      "inp": 151,
+      "inpStatus": "good",
+      "lcp": 2.11,
+      "lcpStatus": "good",
+      "url": "https://cwv.example.com/zeta",
+    },
+  ],
+}
+`;

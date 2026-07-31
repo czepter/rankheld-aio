@@ -35,6 +35,10 @@ describe("normalizePagesSummary", () => {
         "5xx": 1,
         unknown: 0,
       },
+      // Non-zero on purpose: this case asserts the API summary is passed
+      // through untouched, so the field spec 6.3 finding 2 added has to be
+      // one the fallback branch would NOT have produced.
+      unattributed: { rows: 4, clicks: 42, impressions: 420 },
     };
 
     expect(normalizePagesSummary(summary, pages)).toEqual(summary);
@@ -51,6 +55,10 @@ describe("normalizePagesSummary", () => {
         "5xx": 0,
         unknown: 2,
       },
+      // The fallback reconstructs a summary from page rows alone, so it cannot
+      // know what the server dropped. Zero here is "not measured", which is the
+      // only honest value — not a claim that nothing was dropped.
+      unattributed: { rows: 0, clicks: 0, impressions: 0 },
     });
   });
 });

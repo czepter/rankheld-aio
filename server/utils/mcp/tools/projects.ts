@@ -29,13 +29,25 @@ export type McpProjectRepository = {
   listProjectsForUser(input: {
     userId: string;
     limit: number;
-    cursor?: string;
+    cursor: number | null;
   }): Promise<{ items: McpProjectSummary[]; nextCursor: string | null }>;
   getProjectContextForUser(input: {
     userId: string;
     projectCuid: string;
   }): Promise<McpProjectContext | null>;
 };
+
+/**
+ * A non-finite or missing cursor means "start from the beginning" — the same
+ * treatment the sync-events cursor gets. Without this, a client-supplied
+ * `cursor: "abc"` becomes `NaN`, which reaches Postgres as `gt(id, NaN)` and
+ * 500s with "invalid input syntax for type bigint".
+ */
+function parseCursor(value: string | undefined): number | null {
+  if (!value) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
 function clampLimit(value: unknown) {
   return Math.min(
@@ -63,7 +75,7 @@ export async function rankheldListProjects(
   const result = await repository.listProjectsForUser({
     userId: auth.userId,
     limit: clampLimit(input.limit),
-    cursor: input.cursor,
+    cursor: parseCursor(input.cursor),
   });
 
   return {

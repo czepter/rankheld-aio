@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/sitemaps characterization > matches the committed response contract 1`] = `
+{
+  "sitemaps": [
+    {
+      "cuid": "sitemap-fb55d8b32738cb37",
+      "discovered": 10,
+      "indexed": 2,
+      "isIndex": false,
+      "lastRead": "2026-07-10",
+      "source": "Eingetragen",
+      "status": "warn",
+      "submitted": "2026-07-10",
+      "url": "https://sitemaps.example.com/sitemap-a.xml",
+    },
+    {
+      "cuid": "sitemap-ea23adaf5fd32886",
+      "discovered": 0,
+      "indexed": 0,
+      "isIndex": false,
+      "lastRead": "2026-07-10",
+      "source": "Eingetragen",
+      "status": "error",
+      "submitted": "2026-07-10",
+      "url": "https://sitemaps.example.com/sitemap-b.xml",
+    },
+  ],
+}
+`;

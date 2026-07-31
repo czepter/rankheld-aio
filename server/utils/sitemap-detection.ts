@@ -1,4 +1,5 @@
 import { parseStringPromise } from "xml2js";
+import { validateAndFetchUrl } from "#server/workers/lib/url-validator";
 
 export const COMMON_SITEMAP_PATHS = [
   "/sitemap_index.xml",
@@ -74,6 +75,22 @@ export function parseRobotsSitemapUrls(
   return urls;
 }
 
+/**
+ * Default fetcher for every real (non-test) call in this module. Every URL
+ * fetched here — robots.txt, common sitemap candidates, sitemap-index
+ * children — is derived from a project's user-supplied `rootUrl`, so it goes
+ * through `validateAndFetchUrl`'s SSRF guard (rejects private/reserved-range
+ * targets, e.g. cloud metadata or the app's own Redis) and its TOCTOU pinned-IP
+ * check (rejects DNS-rebinding) rather than a bare `fetch`. Tests inject their
+ * own `fetcher` and never exercise this path against the network.
+ */
+async function ssrfSafeFetch(
+  url: string,
+  init?: RequestInit,
+): Promise<FetchResult> {
+  return validateAndFetchUrl(url, init);
+}
+
 function commonPathSource(path: string): string {
   return path.replace(/^\/+/, "") || "sitemap.xml";
 }
@@ -130,7 +147,7 @@ export async function detectSitemapUrls(
   const baseUrl = normalizeBaseUrl(rootUrl);
   const base = baseUrl.toString().replace(/\/$/, "");
   const fallbackUrl = `${base}/sitemap.xml`;
-  const fetcher = options.fetcher ?? fetch;
+  const fetcher = options.fetcher ?? ssrfSafeFetch;
   const timeoutMs = options.timeoutMs ?? 5000;
   const detected = new Map<string, Set<string>>();
   const order: string[] = [];
@@ -288,7 +305,7 @@ export async function inspectSitemapUrl(
   sitemapUrl: string,
   options: SitemapDetectionOptions = {},
 ): Promise<SitemapInspection> {
-  const fetcher = options.fetcher ?? fetch;
+  const fetcher = options.fetcher ?? ssrfSafeFetch;
   const timeoutMs = options.timeoutMs ?? 5000;
 
   try {
@@ -313,7 +330,7 @@ export async function detectInitialSitemapUrl(
   const baseUrl = normalizeBaseUrl(rootUrl);
   const base = baseUrl.toString().replace(/\/$/, "");
   const fallbackUrl = `${base}/sitemap.xml`;
-  const fetcher = options.fetcher ?? fetch;
+  const fetcher = options.fetcher ?? ssrfSafeFetch;
   const timeoutMs = options.timeoutMs ?? 5000;
 
   try {

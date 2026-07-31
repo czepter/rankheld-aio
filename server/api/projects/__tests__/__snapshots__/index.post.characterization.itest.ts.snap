@@ -1,0 +1,11 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects characterization > matches the committed response contract, normalizing the rootUrl and defaulting name to hostname 1`] = `
+{
+  "project": {
+    "domain": "https://example.com",
+    "id": Any<String>,
+    "name": "example.com",
+  },
+}
+`;

@@ -1,0 +1,38 @@
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { createOAuthState, getOAuthClient } from "#server/utils/gsc-oauth";
+import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
+
+/**
+ * Moved from server/api/gsc/oauth-start.get.ts (sub-project 5,
+ * workers-onto-service-layer). Same logic, same order of checks:
+ * ownership/existence (404) before "already connected" (409, via
+ * assertProjectHasNoGscAccount), before building the OAuth URL. Do not
+ * change the token lifecycle here — this only generates the initial
+ * authorization URL, it never touches a token value.
+ */
+export async function startGscOauth(
+  userId: string,
+  projectCuid: string,
+  options: { onboarding: boolean; returnTo?: "settings-syncs" },
+): Promise<string> {
+  const project = await requireOwnedProject(userId, projectCuid);
+  await assertProjectHasNoGscAccount(project.id, {
+    allowExisting: options.returnTo === "settings-syncs",
+  });
+
+  const client = await getOAuthClient();
+  const state = createOAuthState(projectCuid, {
+    onboarding: options.onboarding,
+    returnTo: options.returnTo,
+  });
+
+  return client.generateAuthUrl({
+    access_type: "offline",
+    prompt: "consent",
+    state,
+    scope: [
+      "https://www.googleapis.com/auth/webmasters.readonly",
+      "https://www.googleapis.com/auth/userinfo.email",
+    ],
+  });
+}

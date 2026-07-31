@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { createError, defineEventHandler, getRouterParam, readValidatedBody } from "h3";
 import { z } from "zod";
 
-import { db, schema } from "~~/server/db";
-import { requireAdmin } from "~~/server/utils/require-admin";
+import { updateUser } from "#server/services/admin/users";
+import { requireAdmin } from "#server/utils/require-admin";
 
 const bodySchema = z
   .object({
@@ -30,19 +30,5 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (body.data.name !== undefined) updates.name = body.data.name;
-  if (body.data.email !== undefined) updates.email = body.data.email;
-  if (body.data.role !== undefined) updates.role = body.data.role;
-  if (body.data.ban) updates.bannedAt = new Date();
-  if (body.data.unban) updates.bannedAt = null;
-
-  if (Object.keys(updates).length === 1) {
-    // only updatedAt — nothing meaningful changed
-    return { ok: true };
-  }
-
-  await db.update(schema.user).set(updates).where(eq(schema.user.id, id));
-
-  return { ok: true };
+  return updateUser(id, body.data);
 });

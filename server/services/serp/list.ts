@@ -1,0 +1,127 @@
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import { ownItemForDomain, ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
+import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
+import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
+import { toFeatures, toItems } from "./ranking-shapes";
+import { loadTrackedKeywordGroupsWithRules, resolveTrackedKeywordGroup } from "./group-resolve";
+
+/**
+ * Build tracked-keyword DTOs for a project: the shared SERP is joined per
+ * project by matching the project's own domain against the top-100. Position &
+ * change are derived from the latest two measured days. Relocated from
+ * server/utils/serp-keywords.ts's `listTrackedKeywordDtos` (Task 5 of the
+ * sub-project 4 plan), database calls routed through repositories.
+ */
+export async function listTrackedKeywordDtos(
+  projectId: number,
+  domain: string,
+): Promise<TrackedKeywordDto[]> {
+  const [tracked, groups] = await Promise.all([
+    trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
+    loadTrackedKeywordGroupsWithRules(projectId),
+  ]);
+
+  if (tracked.length === 0) return [];
+
+  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+
+  const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
+  const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
+
+  // Latest measured days per unit (fetch a small window, reduce in JS).
+  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
+    serpKeywordIds,
+    serpRankingRepo.recentRankingsLowerBound(),
+  );
+
+  const latestByKeyword = new Map<
+    number,
+    {
+      current: (typeof rankingRows)[number] | null;
+      previous: (typeof rankingRows)[number] | null;
+    }
+  >();
+  for (const row of rankingRows) {
+    const entry = latestByKeyword.get(row.serpKeywordId) ?? {
+      current: null,
+      previous: null,
+    };
+    if (!entry.current) entry.current = row;
+    else if (!entry.previous) entry.previous = row;
+    latestByKeyword.set(row.serpKeywordId, entry);
+  }
+
+  const normalizedKeywords = [
+    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
+  ];
+  const volumeRows =
+    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
+  const volumeByKey = new Map(
+    volumeRows.map((v) => [
+      `${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`,
+      v,
+    ]),
+  );
+
+  return tracked.map((row) => {
+    const unit = keywordById.get(row.serpKeywordId);
+    const ranking = latestByKeyword.get(row.serpKeywordId);
+    const currentItem = ranking?.current
+      ? ownItemForDomain(toItems(ranking.current.items), domain)
+      : null;
+    const currentRank = currentItem?.rank ?? null;
+    const previousRank = ranking?.previous
+      ? ownRankForDomain(toItems(ranking.previous.items), domain)
+      : null;
+    const change =
+      currentRank !== null && previousRank !== null
+        ? previousRank - currentRank
+        : null;
+    const volume = unit
+      ? volumeByKey.get(
+          `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
+        )
+      : undefined;
+    const resolvedGroup = resolveTrackedKeywordGroup(
+      row.normalizedKeyword,
+      row.groupId,
+      groups,
+    );
+
+    return {
+      id: row.cuid,
+      keyword: row.keyword,
+      device: (unit?.device === "mobile"
+        ? "mobile"
+        : "desktop") as SerpKeywordDevice,
+      locationCode: unit?.locationCode ?? DEFAULT_SERP_LOCATION_CODE,
+      languageCode: unit?.languageCode ?? DEFAULT_SERP_LANGUAGE,
+      source: row.source === "gsc" ? "gsc" : "manual",
+      targetPageUrl: row.targetPageUrl ?? null,
+      active: row.active,
+      fetchFrequency: isSerpFetchFrequency(row.fetchFrequency)
+        ? row.fetchFrequency
+        : "medium",
+      position: currentRank,
+      change,
+      features: ranking?.current ? toFeatures(ranking.current.features) : [],
+      searchVolume: volume?.searchVolume ?? null,
+      lastMeasuredAt: ranking?.current
+        ? ranking.current.fetchedAt.toISOString()
+        : null,
+      pending: !ranking?.current,
+      rankingUrl: currentItem?.url ?? null,
+      groupId: resolvedGroup?.cuid ?? null,
+      groupName: resolvedGroup?.name ?? null,
+      // Manual pin takes priority in resolveTrackedKeywordGroup, so a non-null
+      // resolvedGroup while row.groupId is set is always the pinned group (not
+      // a rule match) — unless the pinned group itself was deleted, in which
+      // case resolvedGroup is null and this correctly reports "not manual".
+      groupIsManual: row.groupId !== null && resolvedGroup !== null,
+    };
+  });
+}

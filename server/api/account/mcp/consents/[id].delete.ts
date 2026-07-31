@@ -1,7 +1,4 @@
-import { eq } from "drizzle-orm";
-
-import { db } from "#server/db";
-import { mcpOauthConsents } from "#server/db/schema.postgres";
+import { findConsentOwnerById } from "#server/services/mcp/consents";
 import { auth } from "#server/utils/auth";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 
@@ -22,15 +19,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "Invalid consent id" });
   }
 
-  const rows = await db
-    .select({
-      clientId: mcpOauthConsents.clientId,
-      userId: mcpOauthConsents.userId,
-    })
-    .from(mcpOauthConsents)
-    .where(eq(mcpOauthConsents.id, id))
-    .limit(1);
-  const consent = rows[0] ?? null;
+  const consent = await findConsentOwnerById(id);
 
   if (!consentBelongsToUser(consent, session.user.id)) {
     throw createError({ statusCode: 404 });

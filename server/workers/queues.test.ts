@@ -30,7 +30,7 @@ vi.mock("bullmq", () => ({
 }));
 
 vi.mock("ioredis", () => ({
-  Redis: class {},
+  Redis: function Redis() {},
 }));
 
 vi.mock("#server/utils/metrics", () => ({
@@ -40,7 +40,7 @@ vi.mock("#server/utils/metrics", () => ({
   logWorkerEvent: vi.fn(),
 }));
 
-vi.mock("#server/utils/worker-task-audit", () => ({
+vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: recordWorkerTaskEventMock,
 }));
 

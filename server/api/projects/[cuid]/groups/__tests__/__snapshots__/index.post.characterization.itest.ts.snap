@@ -1,0 +1,42 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`POST /api/projects/[cuid]/groups characterization > creates a group, matches candidate queries by rule, and returns the group detail (metrics zeroed with no GSC property) 1`] = `
+{
+  "group": {
+    "capped": false,
+    "change": null,
+    "clicks": 0,
+    "ctr": 0,
+    "id": "<generated-cuid>",
+    "impressions": 0,
+    "matchedQueryCount": 1,
+    "name": "Footwear",
+    "position": null,
+    "ruleCount": 1,
+    "ruleTree": [
+      {
+        "id": "<generated-id>",
+        "kind": "group",
+        "not": false,
+        "operator": "or",
+        "rules": [
+          {
+            "id": "<generated-id>",
+            "mode": "contains",
+            "not": false,
+            "term": "shoe",
+          },
+        ],
+      },
+    ],
+    "rules": [
+      {
+        "id": "<generated-id>",
+        "mode": "contains",
+        "not": false,
+        "term": "shoe",
+      },
+    ],
+  },
+}
+`;

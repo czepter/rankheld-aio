@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getProjectByCuidForUser: vi.fn(async () => ({ id: 17 })),
+  requireOwnedProject: vi.fn(async () => ({ id: 17 })),
   getSession: vi.fn(async () => ({ user: { id: "test-user" } })),
   listProjectSyncEvents: vi.fn(async () => ({
     items: [],
@@ -17,8 +17,11 @@ vi.mock("#server/utils/auth", () => ({
   },
 }));
 
-vi.mock("#server/utils/project-gsc-sync", () => ({
-  getProjectByCuidForUser: mocks.getProjectByCuidForUser,
+vi.mock("#server/services/projects/ownership", () => ({
+  requireOwnedProject: mocks.requireOwnedProject,
+}));
+
+vi.mock("#server/services/gsc/sync-overview", () => ({
   listProjectSyncEvents: mocks.listProjectSyncEvents,
 }));
 
@@ -60,10 +63,10 @@ describe("GET /api/projects/[cuid]/syncs/events handler", () => {
     const result = await handler(createEvent() as never);
 
     expect(result).toEqual({ items: [], nextCursor: null });
-    expect(mocks.getProjectByCuidForUser).toHaveBeenCalledWith({
-      projectCuid: "project-cuid",
-      userId: "test-user",
-    });
+    expect(mocks.requireOwnedProject).toHaveBeenCalledWith(
+      "test-user",
+      "project-cuid",
+    );
     expect(mocks.listProjectSyncEvents).toHaveBeenCalledWith({
       projectId: 17,
       cursor: 42,

@@ -1,28 +1,31 @@
-import { eq } from "drizzle-orm";
+import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
-import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { getProjectSerpTrend, projectDomain } from "#server/utils/serp-keywords";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { getProjectSerpTrend } from "#server/services/serp/trend";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { auth } from "#server/utils/auth";
 import type { SerpTrendResponse } from "~~/shared/types/serp-rankings";
 
-export default defineEventHandler(
-  async (event): Promise<SerpTrendResponse> => {
-    const { project } = await resolveOwnedProject(event);
-    const [row] = await db
-      .select({ rootUrl: projects.rootUrl })
-      .from(projects)
-      .where(eq(projects.id, project.id))
-      .limit(1);
+export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
+  const session = await auth.api.getSession({ headers: event.headers });
+  if (!session?.user?.id) throw createError({ statusCode: 401 });
+
+  const { cuid } = getRouterParams(event);
+
+  try {
+    const project = await requireOwnedProject(session.user.id, cuid as string);
 
     const query = getQuery(event);
     const days = Number(query.days) > 0 ? Number(query.days) : 90;
 
     const trend = await getProjectSerpTrend(
       project.id,
-      projectDomain(row?.rootUrl ?? ""),
+      projectDomain(project.rootUrl ?? ""),
       days,
     );
     return { trend };
-  },
-);
+  } catch (error) {
+    handleServiceError(error);
+  }
+});

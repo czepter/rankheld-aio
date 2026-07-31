@@ -1,12 +1,27 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { aggregateRankHistory } from "../serp-keywords";
+// Repointed (sub-project 5, workers-onto-service-layer): serp-keywords.ts is
+// retired — aggregateRankHistory moved unchanged to
+// server/services/serp/ranking-shapes.ts as part of sub-project 4.
+import { aggregateRankHistory } from "../../services/serp/ranking-shapes";
 
-const SERP_KEYWORDS_SOURCE = readFileSync(
-  join(__dirname, "..", "serp-keywords.ts"),
-  "utf-8",
-);
+// The former "getTrackedKeywordDetail GSC overlay scoping (source regression
+// guard)" describe block that used to sit here was a source-grep asserting
+// two literal `inArray(gscDailyQuery.projectGscPropertyId, propertyIds)`
+// occurrences inside serp-keywords.ts's getTrackedKeywordDetail body. That
+// shape stopped existing when sub-project 4 moved the function to
+// server/services/serp/detail.ts and replaced the inlined pair with two
+// `gscDailyQueryRepo.queryDetailTrendRows` calls, and the repository it would
+// have been repointed at holds eighteen structurally identical
+// `inArray(...projectGscPropertyId, propertyIds)` calls in unrelated
+// functions — so a mechanical repoint would have matched one of those and
+// passed regardless of the regression it was named for. It was dropped and
+// flagged rather than faked.
+//
+// It has since been replaced, not repointed:
+// server/services/serp/__tests__/detail-gsc-overlay-scoping.test.ts. The new
+// guard runs the real service against mocked repositories and asserts on the
+// property ids it actually passes, and was watched failing against three
+// separate perturbations before it was kept.
 
 describe("aggregateRankHistory", () => {
   it("computes best/worst/avg/current/change from ranked days, ignoring unranked days", () => {
@@ -30,31 +45,5 @@ describe("aggregateRankHistory", () => {
     expect(result.avgPosition).toBeNull();
     expect(result.current).toBeNull();
     expect(result.change).toBeNull();
-  });
-});
-
-describe("getTrackedKeywordDetail GSC overlay scoping (source regression guard)", () => {
-  it("scopes the GSC overlay to the project's own properties on both the recent and prior queries (regression guard for cross-tenant leak)", () => {
-    const scopingCall = "inArray(gscDailyQuery.projectGscPropertyId, propertyIds)";
-
-    // Scope the guard to getTrackedKeywordDetail's own function body (from its
-    // declaration to the next top-level export) so this assertion stays
-    // meaningful and doesn't need bumping every time another function elsewhere
-    // in the file legitimately reuses the same scoping pattern (e.g. Task 5's
-    // getTrackedKeywordHistory, which brought the file-wide total to 3).
-    const startMarker = "export async function getTrackedKeywordDetail(";
-    const startIndex = SERP_KEYWORDS_SOURCE.indexOf(startMarker);
-    expect(startIndex).toBeGreaterThan(-1);
-
-    const nextExportIndex = SERP_KEYWORDS_SOURCE.indexOf(
-      "\nexport ",
-      startIndex + startMarker.length,
-    );
-    expect(nextExportIndex).toBeGreaterThan(-1);
-
-    const functionBody = SERP_KEYWORDS_SOURCE.slice(startIndex, nextExportIndex);
-    const occurrences = functionBody.split(scopingCall).length - 1;
-
-    expect(occurrences).toBe(2);
   });
 });

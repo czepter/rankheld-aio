@@ -8,7 +8,10 @@ import {
   type PageGroupRuleField,
   type PageGroupRuleMode,
 } from "~~/shared/utils/page-group-match";
-import type { PageGroupRuleInput } from "~~/shared/types/page-groups";
+import type {
+  PageGroupRuleInput,
+  PageGroupRuleInputGroup,
+} from "~~/shared/types/page-groups";
 
 const pageGroupRuleLeafSchema = z.object({
   kind: z.literal("rule").optional(),
@@ -18,7 +21,7 @@ const pageGroupRuleLeafSchema = z.object({
   not: z.boolean().optional(),
 });
 
-const pageGroupRuleGroupSchema: z.ZodType<any> = z.lazy(() =>
+const pageGroupRuleGroupSchema: z.ZodType<PageGroupRuleInputGroup> = z.lazy(() =>
   z
     .object({
       kind: z.literal("group"),

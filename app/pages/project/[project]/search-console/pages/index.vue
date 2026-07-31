@@ -207,6 +207,17 @@ const statusDistribution = computed(
   () => pagesSummary.value.httpStatusDistribution,
 );
 
+// Spec 6.3 finding 2. Search-Console rows whose URL matches no page of this
+// project are left out of the table entirely, so its clicks used to add up to
+// less than the property's without anything on screen saying so. They are not
+// folded into a page — there is no page to fold them into — they are declared.
+const unattributedPageRows = computed(() => pagesSummary.value.unattributed);
+
+const unattributedPageText = computed(
+  () =>
+    `${formatInt(unattributedPageRows.value.clicks)} Klicks aus ${formatInt(unattributedPageRows.value.rows)} Search-Console-Zeilen sind keiner erfassten Seite zugeordnet und fehlen in dieser Tabelle.`,
+);
+
 const httpStatusCardClass = (value: HttpStatusFilter) => [
   "block text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
   activeHttpStatusFilter.value === value
@@ -400,6 +411,12 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
           :row-to="rowDestination"
           :empty-text="'Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.'"
         />
+        <div
+          v-if="unattributedPageRows.rows > 0"
+          class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
+        >
+          {{ unattributedPageText }}
+        </div>
       </div>
     </section>
   </div>

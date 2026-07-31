@@ -13,7 +13,7 @@ describe("GSC OAuth dependency loading", () => {
     process.env.OAUTH_STATE_SECRET = "test-secret";
     vi.resetModules();
     const googleAuthImport = vi.fn(() => ({
-      OAuth2Client: class OAuth2Client {},
+      OAuth2Client: function OAuth2Client() {},
     }));
     vi.doMock("google-auth-library", googleAuthImport);
 
@@ -29,7 +29,7 @@ describe("GSC OAuth dependency loading", () => {
   it("creates OAuth clients with google-auth-library", async () => {
     vi.resetModules();
     const googleAuthImport = vi.fn(() => ({
-      OAuth2Client: class OAuth2Client {},
+      OAuth2Client: function OAuth2Client() {},
     }));
     vi.doMock("google-auth-library", googleAuthImport);
 

@@ -18,6 +18,7 @@ describe("notifyGscAuthExpired", () => {
   it("sends one reconnect email to the project owner", async () => {
     const sendEmail = vi.fn(async () => undefined);
     const reserveNotification = vi.fn(async () => true);
+    const markReauthRequired = vi.fn(async () => undefined);
 
     const result = await notifyGscAuthExpired(
       {
@@ -29,6 +30,7 @@ describe("notifyGscAuthExpired", () => {
         baseUrl: "https://aio.rankheld.de",
         loadContext: vi.fn(async () => context),
         reserveNotification,
+        markReauthRequired,
         sendEmail,
       },
     );
@@ -64,6 +66,7 @@ describe("notifyGscAuthExpired", () => {
       {
         loadContext: vi.fn(async () => context),
         reserveNotification: vi.fn(async () => false),
+        markReauthRequired: vi.fn(async () => undefined),
         sendEmail,
       },
     );
@@ -85,6 +88,7 @@ describe("notifyGscAuthExpired", () => {
       {
         loadContext: vi.fn(async () => null),
         reserveNotification,
+        markReauthRequired: vi.fn(async () => undefined),
         sendEmail,
       },
     );
@@ -107,6 +111,7 @@ describe("notifyGscAuthExpired", () => {
         loadContext: vi.fn(async () => context),
         reserveNotification: vi.fn(async () => true),
         releaseNotification,
+        markReauthRequired: vi.fn(async () => undefined),
         sendEmail: vi.fn(async () => {
           throw new Error("SMTP unavailable");
         }),
@@ -134,6 +139,7 @@ describe("notifyGscAuthExpired", () => {
           throw new Error("database unavailable");
         }),
         reserveNotification,
+        markReauthRequired: vi.fn(async () => undefined),
         sendEmail,
       },
     );

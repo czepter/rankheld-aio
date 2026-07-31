@@ -1,13 +1,10 @@
-import { defineEventHandler, getQuery } from "h3";
-import { and, eq } from "drizzle-orm";
+import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { getTrackedKeywordHistory } from "#server/services/serp/history";
+import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-import {
-  getTrackedKeywordHistory,
-  projectDomain,
-} from "#server/utils/serp-keywords";
 import type { RankHistoryResponse } from "~~/shared/types/serp-rankings";
 
 export default defineEventHandler(
@@ -19,26 +16,23 @@ export default defineEventHandler(
     const { range } = getQuery(event);
     const days = range === "7d" ? 7 : range === "1y" ? 365 : 90;
 
-    const [project] = await db
-      .select({ id: projects.id, rootUrl: projects.rootUrl })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.cuid, cuid as string),
-          eq(projects.userId, session.user.id),
-        ),
-      )
-      .limit(1);
-    if (!project) throw createError({ statusCode: 404 });
+    try {
+      const project = await requireOwnedProject(
+        session.user.id,
+        cuid as string,
+      );
 
-    const history = await getTrackedKeywordHistory(
-      project.id,
-      projectDomain(project.rootUrl),
-      id as string,
-      days,
-    );
-    if (!history) throw createError({ statusCode: 404 });
+      const history = await getTrackedKeywordHistory(
+        project.id,
+        projectDomain(project.rootUrl),
+        id as string,
+        days,
+      );
+      if (!history) throw createError({ statusCode: 404 });
 
-    return { history };
+      return { history };
+    } catch (error) {
+      handleServiceError(error);
+    }
   },
 );

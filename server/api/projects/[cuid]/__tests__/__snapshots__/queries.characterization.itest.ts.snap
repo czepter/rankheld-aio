@@ -1,0 +1,87 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GET /api/projects/:cuid/queries characterization > matches the committed response contract 1`] = `
+{
+  "queries": [
+    {
+      "change": -0.2,
+      "clicks": 16,
+      "ctr": 6.4,
+      "firstSeenDate": "2026-06-01",
+      "id": "test-kq-alpha",
+      "impressions": 250,
+      "lastSeenDate": "2026-07-09",
+      "position": 1.12,
+      "query": "alpha keyword",
+      "targetPage": {
+        "id": "test-page-alpha-target",
+        "url": "https://queries.example.com/alpha-page",
+      },
+      "targetStatus": "ok",
+    },
+    {
+      "change": 0.5,
+      "clicks": 9,
+      "ctr": 5.29,
+      "firstSeenDate": "2026-06-05",
+      "id": "test-kq-beta",
+      "impressions": 170,
+      "lastSeenDate": "2026-07-08",
+      "position": 2.24,
+      "query": "beta keyword",
+      "targetPage": {
+        "id": null,
+        "url": "https://queries.example.com/beta-target-untracked",
+      },
+      "targetStatus": "mismatch",
+    },
+    {
+      "change": 0,
+      "clicks": 3,
+      "ctr": 4.29,
+      "firstSeenDate": null,
+      "id": "gamma keyword",
+      "impressions": 70,
+      "lastSeenDate": null,
+      "position": 8,
+      "query": "gamma keyword",
+      "targetPage": null,
+      "targetStatus": "unset",
+    },
+    {
+      "change": null,
+      "clicks": 10,
+      "ctr": 10,
+      "firstSeenDate": "2026-07-03",
+      "id": "Nicht zugeordnet",
+      "impressions": 100,
+      "isSynthetic": true,
+      "lastSeenDate": "2026-07-09",
+      "position": null,
+      "query": "Nicht zugeordnet",
+      "targetPage": null,
+      "targetStatus": "unset",
+    },
+  ],
+}
+`;
+
+exports[`GET /api/projects/:cuid/queries characterization > matches the committed response contract for a non-default country filter 1`] = `
+{
+  "queries": [
+    {
+      "change": 1,
+      "clicks": 16,
+      "ctr": 6.4,
+      "firstSeenDate": null,
+      "id": "alpha keyword",
+      "impressions": 250,
+      "lastSeenDate": null,
+      "position": 2.4,
+      "query": "alpha keyword",
+      "targetPage": null,
+      "targetStatus": "unset",
+    },
+  ],
+}
+`;

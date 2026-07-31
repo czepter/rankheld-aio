@@ -2,7 +2,7 @@ import { createError, createEventStream, defineEventHandler } from "h3";
 import { Redis } from "ioredis";
 
 import { requireAdmin } from "~~/server/utils/require-admin";
-import { WORKER_TASK_EVENTS_CHANNEL } from "~~/server/utils/worker-task-audit";
+import { WORKER_TASK_EVENTS_CHANNEL } from "#server/services/observability/worker-task-audit";
 
 const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
   maxRetriesPerRequest: null,

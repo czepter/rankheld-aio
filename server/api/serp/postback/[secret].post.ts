@@ -2,13 +2,13 @@ import { defineEventHandler, getRouterParam, readRawBody } from "h3";
 import { gunzipSync } from "node:zlib";
 
 import { isVolumePostback } from "#server/workers/lib/serp/dataforseo";
-import { importSerpResult, importVolumeResult } from "#server/utils/serp-import";
+import { importSerpResult, importVolumeResult } from "#server/services/serp/import";
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path
  * segment). Standard queue delivers each finished task here as gzip JSON.
- * Parsing/upsert logic lives in server/utils/serp-import.ts, shared with the
- * reconcile sweep (server/workers/processors/serp-reconcile.ts) so both
+ * Parsing/upsert logic lives in server/services/serp/import.ts, shared with
+ * the reconcile sweep (server/workers/processors/serp-reconcile.ts) so both
  * delivery paths write through one code path.
  */
 export default defineEventHandler(async (event) => {
