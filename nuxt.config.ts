@@ -62,7 +62,6 @@ export default defineNuxtConfig({
     "@nuxtjs/tailwindcss",
     "@nuxtjs/color-mode",
     "@vee-validate/nuxt",
-    "@nuxtjs/fontaine",
     "vue-sonner/nuxt",
     "nuxt-vitalizer",
     "nuxt-security",
