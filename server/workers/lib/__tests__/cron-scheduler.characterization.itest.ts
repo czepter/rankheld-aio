@@ -100,12 +100,22 @@ const cronState = vi.hoisted(() => ({
   throwOnce: false,
 }));
 
-vi.mock("ioredis", () => ({ Redis: vi.fn(() => redisMocks) }));
+vi.mock("ioredis", () => ({
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
+}));
 
 vi.mock("../../queues", () => ({ queues: queueMocks }));
 
 vi.mock("croner", () => ({
-  Cron: vi.fn((pattern: string, callback: () => Promise<void>) => {
+  // A `function`, not an arrow: production code calls `new Cron(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Cron: vi.fn(function (pattern: string, callback: () => Promise<void>) {
     if (cronState.throwOnce) {
       cronState.throwOnce = false;
       throw new Error("croner setup failed");

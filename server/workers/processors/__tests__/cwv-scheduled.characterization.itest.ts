@@ -71,7 +71,12 @@ const validateUrlMock = vi.hoisted(() =>
 );
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn(() => redisMocks),
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
 }));
 
 vi.mock("../../lib/url-validator", () => ({

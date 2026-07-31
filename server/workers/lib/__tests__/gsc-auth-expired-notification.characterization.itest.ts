@@ -87,7 +87,14 @@ const redisMocks = vi.hoisted(() => ({
   del: vi.fn(async () => 1),
 }));
 
-vi.mock("ioredis", () => ({ Redis: vi.fn(() => redisMocks) }));
+vi.mock("ioredis", () => ({
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
+}));
 
 const { notifyGscAuthExpired, loadGscAuthExpiredNotificationContext } =
   await import("../gsc-auth-expired-notification");
