@@ -141,11 +141,9 @@ describe("processGscFreshnessProbe", () => {
         projectId: 17,
         triggeredBy: "three-hour-cron",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        priority: 5,
-      },
+      // RE-RECORDED: retry + retention are the gsc-incremental queue's
+      // defaultJobOptions now; `priority` is the only real override.
+      { priority: 5 },
     );
   });
 

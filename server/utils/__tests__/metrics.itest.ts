@@ -10,7 +10,6 @@ import {
   getMetricsSnapshot,
   resetMetricCounters,
   structuredLog,
-  logWorkerEvent,
   logSseEvent,
   logCacheOperation,
 } from "../metrics";
@@ -112,14 +111,6 @@ describe("Metrics System", () => {
         structuredLog("warn", "Warning message", { code: 500 });
         structuredLog("error", "Error message", { error: "test" });
         structuredLog("debug", "Debug message", { debug: true });
-      }).not.toThrow();
-    });
-
-    it("should log worker events without throwing", () => {
-      expect(() => {
-        logWorkerEvent("test-queue", "start", { jobId: "123" });
-        logWorkerEvent("test-queue", "complete", { durationMs: 1000 });
-        logWorkerEvent("test-queue", "failure", { error: "timeout" });
       }).not.toThrow();
     });
 

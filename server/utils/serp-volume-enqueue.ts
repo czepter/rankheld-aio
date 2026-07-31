@@ -1,4 +1,7 @@
 import { queues } from "#server/workers/queues";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpVolumeEnqueue");
 
 /**
  * Best-effort enqueue of a first search-volume fetch for freshly-created
@@ -13,16 +16,14 @@ export async function enqueueVolumeFirstMeasurement(
 ): Promise<void> {
   if (serpKeywordIds.length === 0) return;
   try {
-    await queues.serpVolume.add(
-      `volume-first-${Date.now()}`,
-      { serpKeywordIds: [...serpKeywordIds], triggeredBy },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    await queues.serpVolume.add(`volume-first-${Date.now()}`, {
+      serpKeywordIds: [...serpKeywordIds],
+      triggeredBy,
+    });
   } catch (error) {
-    console.error("[serp] Failed to enqueue first volume measurement:", error);
+    log.error(
+      { err: error },
+      "failed to enqueue the first search-volume measurement",
+    );
   }
 }

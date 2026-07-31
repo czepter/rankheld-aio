@@ -38,9 +38,11 @@ const FIXED_NOW = new Date("2026-07-15T12:00:00.000Z");
 const enqueueMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../../lib/serp/dataforseo", () => ({
-  DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
-    enqueue: enqueueMock,
-  })),
+  DataForSeoSerpProvider: vi.fn(function () {
+    return {
+      enqueue: enqueueMock,
+    };
+  }),
 }));
 
 const { processSerpEnqueue } = await import("../serp-enqueue");
@@ -75,7 +77,11 @@ describeIntegration("processSerpEnqueue", () => {
 
   it("returns {enqueued:0, skippedInFlight:0} without calling the provider when nothing matches", async () => {
     const result = await processSerpEnqueue({ data: {} });
-    expect(result).toEqual({ enqueued: 0, skippedInFlight: 0, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 0,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 
@@ -88,9 +94,15 @@ describeIntegration("processSerpEnqueue", () => {
     });
     enqueueMock.mockResolvedValueOnce([{ providerTaskId: "task-1" }]);
 
-    const result = await processSerpEnqueue({ data: { serpKeywordIds: [unit.id] } });
+    const result = await processSerpEnqueue({
+      data: { serpKeywordIds: [unit.id] },
+    });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
     expect(enqueueMock).toHaveBeenCalledTimes(1);
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toEqual([
@@ -109,10 +121,17 @@ describeIntegration("processSerpEnqueue", () => {
       .from(serpTaskLog)
       .where(eq(serpTaskLog.serpKeywordId, unit.id));
     expect(logRows).toEqual([
-      expect.objectContaining({ providerTaskId: "task-1", retrievedAt: null, abandonedAt: null }),
+      expect.objectContaining({
+        providerTaskId: "task-1",
+        retrievedAt: null,
+        abandonedAt: null,
+      }),
     ]);
 
-    const [row] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, unit.id));
+    const [row] = await db
+      .select()
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, unit.id));
     expect(row!.lastEnqueuedAt).toEqual(FIXED_NOW);
   });
 
@@ -140,16 +159,29 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
     expect(batch[0].keyword).toBe("due keyword");
 
-    const [dueRow] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, due.id));
+    const [dueRow] = await db
+      .select()
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, due.id));
     expect(dueRow!.lastEnqueuedAt).toEqual(FIXED_NOW);
-    const [notDueRow] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, notDue.id));
+    const [notDueRow] = await db
+      .select()
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, notDue.id));
     expect(notDueRow!.lastEnqueuedAt).not.toEqual(FIXED_NOW); // untouched
-    const [inactiveRow] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, inactive.id));
+    const [inactiveRow] = await db
+      .select()
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, inactive.id));
     expect(inactiveRow!.lastEnqueuedAt).toBeNull();
   });
 
@@ -203,7 +235,11 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 1, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 1,
+      droppedNoTaskId: 0,
+    });
     const [batch] = enqueueMock.mock.calls[0]!;
     expect(batch).toHaveLength(1);
     expect(batch[0].keyword).toBe("free");
@@ -229,7 +265,11 @@ describeIntegration("processSerpEnqueue", () => {
     enqueueMock.mockResolvedValueOnce([{ providerTaskId: "task-new" }]);
 
     const result = await processSerpEnqueue({ data: {} });
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
   });
 
   it("an ABANDONED task_log row does not count as in-flight — the unit is eligible again", async () => {
@@ -248,7 +288,11 @@ describeIntegration("processSerpEnqueue", () => {
     enqueueMock.mockResolvedValueOnce([{ providerTaskId: "task-new" }]);
 
     const result = await processSerpEnqueue({ data: {} });
-    expect(result).toEqual({ enqueued: 1, skippedInFlight: 0, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 1,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
   });
 
   it("returns {enqueued:0, skippedInFlight:N} without calling the provider when EVERY matched unit is in flight", async () => {
@@ -266,7 +310,11 @@ describeIntegration("processSerpEnqueue", () => {
 
     const result = await processSerpEnqueue({ data: {} });
 
-    expect(result).toEqual({ enqueued: 0, skippedInFlight: 1, droppedNoTaskId: 0 });
+    expect(result).toEqual({
+      enqueued: 0,
+      skippedInFlight: 1,
+      droppedNoTaskId: 0,
+    });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 
@@ -324,7 +372,10 @@ describeIntegration("processSerpEnqueue", () => {
       .from(serpTaskLog)
       .where(eq(serpTaskLog.serpKeywordId, unit.id));
     expect(logRows).toHaveLength(0);
-    const [row] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, unit.id));
+    const [row] = await db
+      .select()
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, unit.id));
     // Un-stamped: lastEnqueuedAt is the cadence gate, so leaving it null is
     // what makes the next run pick this unit up again.
     expect(row!.lastEnqueuedAt).toBeNull();
@@ -350,10 +401,19 @@ describeIntegration("processSerpEnqueue", () => {
       { providerTaskId: "same-id" },
     ]);
 
-    const result = await processSerpEnqueue({ data: { serpKeywordIds: [a.id, b.id] } });
+    const result = await processSerpEnqueue({
+      data: { serpKeywordIds: [a.id, b.id] },
+    });
 
-    expect(result).toEqual({ enqueued: 2, skippedInFlight: 0, droppedNoTaskId: 0 });
-    const rows = await db.select().from(serpTaskLog).where(eq(serpTaskLog.providerTaskId, "same-id"));
+    expect(result).toEqual({
+      enqueued: 2,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
+    const rows = await db
+      .select()
+      .from(serpTaskLog)
+      .where(eq(serpTaskLog.providerTaskId, "same-id"));
     // Only ONE of the two rows survives; the second insert conflicts on the
     // provider_task_id unique index and onConflictDoNothing swallows it.
     expect(rows).toHaveLength(1);
@@ -368,12 +428,15 @@ describeIntegration("processSerpEnqueue", () => {
     });
     enqueueMock.mockRejectedValueOnce(new Error("DataForSEO 500"));
 
-    await expect(processSerpEnqueue({ data: { serpKeywordIds: [unit.id] } })).rejects.toThrow(
-      "DataForSEO 500",
-    );
+    await expect(
+      processSerpEnqueue({ data: { serpKeywordIds: [unit.id] } }),
+    ).rejects.toThrow("DataForSEO 500");
 
     // Nothing was written — the throw happened before the update/insert step.
-    const [row] = await db.select().from(serpKeywords).where(eq(serpKeywords.id, unit.id));
+    const [row] = await db
+      .select()
+      .from(serpKeywords)
+      .where(eq(serpKeywords.id, unit.id));
     expect(row!.lastEnqueuedAt).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import {
   getRouterParams,
 } from "h3";
 import { auth } from "#server/utils/auth";
-import { Redis } from "ioredis";
+import { getRedis } from "#server/infra/redis";
 import type { ProjectEvent } from "#shared/types/events";
 import {
   recordSseConnection,
@@ -13,10 +13,9 @@ import {
   logSseEvent,
 } from "#server/utils/metrics";
 import { findOwnedProjectOrNull } from "#server/services/projects/ownership";
+import { componentLogger } from "#server/infra/logger";
 
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
-  maxRetriesPerRequest: null,
-});
+const log = componentLogger("projectEventStream");
 
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({
@@ -29,17 +28,14 @@ export default defineEventHandler(async (event) => {
 
   const { cuid } = getRouterParams(event);
 
-  const project = await findOwnedProjectOrNull(
-    session.user.id,
-    cuid as string,
-  );
+  const project = await findOwnedProjectOrNull(session.user.id, cuid as string);
 
   if (!project) {
     throw createError({ statusCode: 404 });
   }
 
   const eventStream = createEventStream(event);
-  const pubsub = redis.duplicate({
+  const pubsub = getRedis().duplicate({
     enableReadyCheck: false,
   });
   const channel = `projects:${project.id}:events`;
@@ -80,13 +76,16 @@ export default defineEventHandler(async (event) => {
   try {
     await pubsub.subscribe(channel, (err) => {
       if (err) {
-        console.error(`Failed to subscribe to ${channel}:`, err);
+        log.error(
+          { err, channel },
+          "failed to subscribe to the project channel",
+        );
         void eventStream.close();
       }
     });
   } catch (err) {
     pubsub.disconnect();
-    console.error(`Failed to subscribe to ${channel}:`, err);
+    log.error({ err, channel }, "failed to subscribe to the project channel");
     throw createError({
       statusCode: 503,
       statusMessage: "Event stream unavailable",
@@ -103,13 +102,13 @@ export default defineEventHandler(async (event) => {
         const eventData = JSON.parse(message) as ProjectEvent;
         sendEvent(eventData);
       } catch (err) {
-        console.error(`Failed to parse event message:`, err);
+        log.warn({ err, channel }, "dropped an unparseable event message");
       }
     }
   });
 
   pubsub.on("error", (err) => {
-    console.error(`Redis pub/sub error on ${channel}:`, err);
+    log.error({ err, channel }, "Redis pub/sub error; closing the stream");
     void eventStream.close();
   });
 

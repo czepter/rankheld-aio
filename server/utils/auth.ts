@@ -17,6 +17,9 @@ import {
 
 import { sendEmail } from "../emails/send";
 import { buildTrustedOrigins } from "./auth-origins";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("auth");
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 
@@ -79,9 +82,7 @@ export const auth = betterAuth({
     }) => {
       // Confirms Better Auth actually invoked the hook (it does not on sign-in
       // unless `sendOnSignIn` is set — the original "no mail" bug).
-      console.info(
-        `[auth] sendVerificationEmail hook fired for ${data.user.email}`,
-      );
+      log.debug({ email: data.user.email }, "sendVerificationEmail hook fired");
       await sendEmail({
         template: "VerifyEmail",
         to: data.user.email,

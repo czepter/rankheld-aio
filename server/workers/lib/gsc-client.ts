@@ -1,4 +1,5 @@
 import { OAuth2Client } from "google-auth-library";
+import { componentLogger } from "#server/infra/logger";
 import pLimit from "p-limit";
 import type { Redis } from "ioredis";
 import type { GscQueryRow } from "~/shared/types/gsc";
@@ -6,6 +7,8 @@ import {
   getRateLimiter,
   type RateLimitResult,
 } from "#server/utils/rate-limiter";
+
+const log = componentLogger("gscClient");
 
 export class GscClientError extends Error {
   constructor(
@@ -95,13 +98,11 @@ export class GscClient {
     const now = Math.floor(Date.now() / 1000);
     try {
       await this.redis.set(key, now.toString());
-      console.log(
-        `[GscClient] Recorded sync timestamp for property ${propertyId}`,
-      );
+      log.debug({ propertyId }, "recorded sync timestamp");
     } catch (error) {
-      console.error(
-        `[GscClient] Failed to record sync timestamp for property ${propertyId}:`,
-        error,
+      log.error(
+        { err: error, propertyId },
+        "failed to record the sync timestamp",
       );
       throw error;
     }
@@ -116,9 +117,9 @@ export class GscClient {
       const timestamp = await this.redis.get(key);
       return timestamp ? parseInt(timestamp, 10) : null;
     } catch (error) {
-      console.error(
-        `[GscClient] Failed to get sync timestamp for property ${propertyId}:`,
-        error,
+      log.error(
+        { err: error, propertyId },
+        "failed to read the sync timestamp",
       );
       return null;
     }
@@ -201,10 +202,9 @@ export class GscClient {
         3600, // 1 hour window
       );
     } catch (error) {
-      console.error(
-        `[GscClient] Rate limit check failed for ${this.userEmail}:`,
-        error,
-      );
+      // The account address is deliberately not a field: it is the customer's
+      // Google login, and it is not needed to act on this.
+      log.error({ err: error }, "GSC rate limit check failed");
       // On error, treat as rate-limited to avoid quota exhaustion
       throw new GscClientError(
         "Rate limit check failed: could not verify quota",

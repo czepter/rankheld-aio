@@ -7,9 +7,8 @@ import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { missingRow, toJobError } from "../lib/job-failures";
-import { Redis } from "ioredis";
-
-const redis = new Redis(process.env.REDIS_URL || "redis://localhost:6379");
+import { jobLogger } from "../lib/job-logger";
+import { getRedis } from "#server/infra/redis";
 
 interface CacheWarmJob {
   data: {
@@ -27,7 +26,7 @@ const CACHE_TTL_SECONDS = 86400; // 24 hours
 export async function processCacheWarm(job: CacheWarmJob) {
   const { projectId } = job.data;
 
-  console.log(`[cacheWarm] Processing cache warm for project ${projectId}`);
+  const log = jobLogger(job).child({ projectId });
 
   try {
     // Load project. Workers act with no user, so the ownership check is
@@ -46,7 +45,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
     const cacheOps: Record<string, string> = {};
 
     // Step 1: Cache project snapshots
-    console.log(`[cacheWarm] Step 1: Caching project snapshots`);
+    log.debug({ step: "project-snapshots" }, "warming cache");
     const projectSnaps = await loadLatestProjectSnapshots(projectId);
 
     if (projectSnaps.length > 0) {
@@ -66,7 +65,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
     });
 
     // Step 2: Cache top 10 queries
-    console.log(`[cacheWarm] Step 2: Caching top queries`);
+    log.debug({ step: "top-queries" }, "warming cache");
     const topQueries = await loadTopQueries(projectId, new Date());
 
     if (topQueries.length > 0) {
@@ -86,7 +85,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
     });
 
     // Step 3: Cache top 10 pages
-    console.log(`[cacheWarm] Step 3: Caching top pages`);
+    log.debug({ step: "top-pages" }, "warming cache");
     const topPages = await loadTopPages(projectId, new Date());
 
     if (topPages.length > 0) {
@@ -95,7 +94,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
     }
 
     // Step 4: Write all cache entries in batch using MSET
-    console.log(`[cacheWarm] Step 4: Writing to Redis`);
+    log.debug({ step: "write" }, "warming cache");
     const cacheKeys = Object.keys(cacheOps);
 
     if (cacheKeys.length > 0) {
@@ -107,16 +106,14 @@ export async function processCacheWarm(job: CacheWarmJob) {
       }
 
       // Use MSET to set all keys at once
-      await redis.mset(...msetArgs);
+      await getRedis().mset(...msetArgs);
 
       // Set expiration for each key
       for (const key of cacheKeys) {
-        await redis.expire(key, CACHE_TTL_SECONDS);
+        await getRedis().expire(key, CACHE_TTL_SECONDS);
       }
 
-      console.log(
-        `[cacheWarm] Wrote ${cacheKeys.length} cache entries to Redis`,
-      );
+      log.debug({ entries: cacheKeys.length }, "wrote cache entries");
     }
 
     // Emit completion event
@@ -130,7 +127,10 @@ export async function processCacheWarm(job: CacheWarmJob) {
       },
     });
 
-    console.log(`[cacheWarm] Cache warm complete for project ${projectId}`);
+    log.info(
+      { entries: cacheKeys.length, ttlSeconds: CACHE_TTL_SECONDS },
+      "cache warm completed",
+    );
 
     return {
       status: "success",
@@ -139,10 +139,7 @@ export async function processCacheWarm(job: CacheWarmJob) {
       ttlSeconds: CACHE_TTL_SECONDS,
     };
   } catch (error) {
-    console.error(
-      `[cacheWarm] Error processing cache warm for project ${projectId}:`,
-      error,
-    );
+    log.error({ err: error }, "cache warm failed");
 
     throw toJobError(error);
   }

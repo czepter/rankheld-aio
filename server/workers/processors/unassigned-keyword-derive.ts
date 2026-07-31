@@ -45,18 +45,10 @@ export async function processUnassignedKeywordDerive(
     return result;
   }
 
-  await queues.t2Derive.add(
-    `t2-derive-unassigned-${projectId}-${Date.now()}`,
-    {
-      projectId,
-      triggeredBy: "unassigned-keyword-derive",
-    },
-    {
-      attempts: 3,
-      backoff: { type: "exponential", delay: 2000 },
-      removeOnComplete: true,
-    },
-  );
+  await queues.t2Derive.add(`t2-derive-unassigned-${projectId}-${Date.now()}`, {
+    projectId,
+    triggeredBy: "unassigned-keyword-derive",
+  });
 
   return result;
 }

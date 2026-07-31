@@ -278,19 +278,11 @@ describe("worker task schedules", () => {
       queued: 1,
       skipped: 1,
     });
-    expect(add).toHaveBeenCalledWith(
-      "page-discovery-manual-1-1780783200000",
-      {
-        projectGscPropertyId: 1,
-        discoverySources: ["gsc", "sitemap"],
-        triggeredBy: "admin-manual",
-      },
-      {
-        attempts: 2,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    expect(add).toHaveBeenCalledWith("page-discovery-manual-1-1780783200000", {
+      projectGscPropertyId: 1,
+      discoverySources: ["gsc", "sitemap"],
+      triggeredBy: "admin-manual",
+    });
     expect(recordAuditEvent).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
@@ -364,11 +356,10 @@ describe("worker task schedules", () => {
         projectId: 100,
         triggeredBy: "admin-manual",
       },
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 2000 },
-        priority: 5,
-      },
+      // RE-RECORDED: retry + retention are now the gsc-freshness-probe
+      // queue's defaultJobOptions (server/workers/queues.ts). `priority` is
+      // ordering rather than durability policy, so it stays at the call site.
+      { priority: 5 },
     );
     expect(recordAuditEvent).toHaveBeenNthCalledWith(
       2,
@@ -414,15 +405,9 @@ describe("worker task schedules", () => {
       queued: 1,
       skipped: 0,
     });
-    expect(add).toHaveBeenCalledWith(
-      "serp-enqueue-manual-1780783200000",
-      { triggeredBy: "admin-manual" },
-      {
-        attempts: 2,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    expect(add).toHaveBeenCalledWith("serp-enqueue-manual-1780783200000", {
+      triggeredBy: "admin-manual",
+    });
     expect(recordAuditEvent).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
@@ -474,15 +459,9 @@ describe("worker task schedules", () => {
       queued: 1,
       skipped: 0,
     });
-    expect(add).toHaveBeenCalledWith(
-      "serp-volume-manual-1780783200000",
-      { triggeredBy: "admin-manual" },
-      {
-        attempts: 2,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    expect(add).toHaveBeenCalledWith("serp-volume-manual-1780783200000", {
+      triggeredBy: "admin-manual",
+    });
   });
 
   it("queues a manual DataForSEO locations/languages sync as a single fan-out job", async () => {
@@ -521,11 +500,6 @@ describe("worker task schedules", () => {
     expect(add).toHaveBeenCalledWith(
       "dataforseo-locations-sync-manual-1780783200000",
       { triggeredBy: "admin-manual" },
-      {
-        attempts: 2,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
     );
     expect(recordAuditEvent).toHaveBeenLastCalledWith(
       expect.objectContaining({

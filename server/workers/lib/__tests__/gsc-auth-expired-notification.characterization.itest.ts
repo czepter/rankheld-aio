@@ -1,10 +1,19 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { gscConnections } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
+import { captureLogs } from "#server/test/log-capture";
 
 /**
  * CHARACTERIZATION TEST — pins current observable behaviour of
@@ -78,7 +87,14 @@ const redisMocks = vi.hoisted(() => ({
   del: vi.fn(async () => 1),
 }));
 
-vi.mock("ioredis", () => ({ Redis: vi.fn(() => redisMocks) }));
+vi.mock("ioredis", () => ({
+  // A `function`, not an arrow: production code calls `new Redis(...)`, and
+  // vitest 4 invokes the mock implementation with `new` directly. Arrow
+  // functions have no [[Construct]], so an arrow throws "is not a constructor".
+  Redis: vi.fn(function () {
+    return redisMocks;
+  }),
+}));
 
 const { notifyGscAuthExpired, loadGscAuthExpiredNotificationContext } =
   await import("../gsc-auth-expired-notification");
@@ -219,13 +235,25 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
     const sendEmail = vi.fn(async () => undefined);
 
     await notifyGscAuthExpired(
-      { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-freshness-probe" },
+      {
+        projectId: project.id,
+        projectGscPropertyId: property.id,
+        trigger: "gsc-freshness-probe",
+      },
       { sendEmail },
     );
 
-    const emailCall = sendEmail.mock.calls[0]![0] as { props: Record<string, unknown> };
+    const emailCall = sendEmail.mock.calls[0]![0] as {
+      props: Record<string, unknown>;
+    };
     expect(Object.keys(emailCall.props).sort()).toEqual(
-      ["googleAccountEmail", "link", "name", "projectName", "propertyUrl"].sort(),
+      [
+        "googleAccountEmail",
+        "link",
+        "name",
+        "projectName",
+        "propertyUrl",
+      ].sort(),
     );
     expect(JSON.stringify(emailCall)).not.toMatch(/test-access/);
     expect(JSON.stringify(emailCall)).not.toMatch(/test-refresh/);
@@ -241,11 +269,19 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
       const sendEmail = vi.fn(async () => undefined);
 
       const first = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-freshness-probe" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-freshness-probe",
+        },
         { sendEmail },
       );
       const second = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-incremental" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-incremental",
+        },
         { sendEmail },
       );
 
@@ -253,15 +289,21 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
       expect(second).toEqual({ status: "skipped", reason: "deduped" });
       expect(sendEmail).toHaveBeenCalledTimes(1);
       // Same connection version -> byte-identical dedupe key both times.
-      expect(redisMocks.set.mock.calls[0]![0]).toBe(redisMocks.set.mock.calls[1]![0]);
+      expect(redisMocks.set.mock.calls[0]![0]).toBe(
+        redisMocks.set.mock.calls[1]![0],
+      );
     });
 
-    it("edge: a reconnect (gsc_connections.updated_at changes) mints a NEW dedupe key — a notification is sent again for the same property even though the old key is still \"reserved\"", async () => {
+    it('edge: a reconnect (gsc_connections.updated_at changes) mints a NEW dedupe key — a notification is sent again for the same property even though the old key is still "reserved"', async () => {
       const { project, property } = await seedConnectedProperty();
       const sendEmail = vi.fn(async () => undefined);
 
       const first = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-freshness-probe" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-freshness-probe",
+        },
         { sendEmail },
       );
       expect(first).toEqual({ status: "sent" });
@@ -276,55 +318,76 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
         .where(eq(gscConnections.id, context!.gscConnectionId));
 
       const second = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-incremental" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-incremental",
+        },
         { sendEmail },
       );
 
       expect(second).toEqual({ status: "sent" });
       expect(sendEmail).toHaveBeenCalledTimes(2);
-      expect(redisMocks.set.mock.calls[1]![0]).not.toBe(redisMocks.set.mock.calls[0]![0]);
+      expect(redisMocks.set.mock.calls[1]![0]).not.toBe(
+        redisMocks.set.mock.calls[0]![0],
+      );
     });
 
     it("reserve() throwing fails OPEN: treated as reserved=true, sends anyway, and logs the reservation error", async () => {
       const { project, property } = await seedConnectedProperty();
-      const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const logs = captureLogs();
       redisMocks.set.mockRejectedValueOnce(new Error("redis unreachable"));
       const sendEmail = vi.fn(async () => undefined);
 
       const result = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-backfill" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-backfill",
+        },
         { sendEmail },
       );
 
       expect(result).toEqual({ status: "sent" });
       expect(sendEmail).toHaveBeenCalledTimes(1);
-      expect(errSpy).toHaveBeenCalledWith(
-        expect.stringContaining("dedupe reservation failed; sending anyway"),
-        expect.any(Error),
-      );
+      expect(logs.at("error")).toMatchObject([
+        {
+          component: "gscAuthExpired",
+          msg: "dedupe reservation failed; sending the notification anyway",
+          err: { message: "redis unreachable" },
+        },
+      ]);
+      logs.restore();
     });
   });
 
   // -----------------------------------------------------------------------
   // Missing / failing context
   // -----------------------------------------------------------------------
-  it("missing context: no matching property for this project -> skipped, no reserve, no send, console.warn logged (Pattern A: no DB row either)", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("missing context: no matching property for this project -> skipped, no reserve, no send, a warn line logged (Pattern A: no DB row either)", async () => {
+    const logs = captureLogs();
     const sendEmail = vi.fn(async () => undefined);
 
     const result = await notifyGscAuthExpired(
-      { projectId: 999_999, projectGscPropertyId: 999_999, trigger: "gsc-freshness-probe" },
+      {
+        projectId: 999_999,
+        projectGscPropertyId: 999_999,
+        trigger: "gsc-freshness-probe",
+      },
       { sendEmail },
     );
 
     expect(result).toEqual({ status: "skipped", reason: "missing_context" });
     expect(sendEmail).not.toHaveBeenCalled();
     expect(redisMocks.set).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(logs.at("warn")).toMatchObject([
+      { component: "gscAuthExpired", msg: "skipped notification: no context" },
+    ]);
+    logs.restore();
   });
 
   it("context lookup throwing: caught, returns failed/context_failed, never reaches reserve or send", async () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const logs = captureLogs();
     const sendEmail = vi.fn(async () => undefined);
 
     const result = await notifyGscAuthExpired(
@@ -340,32 +403,51 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
     expect(result).toEqual({ status: "failed", reason: "context_failed" });
     expect(redisMocks.set).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
-    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(logs.at("error")).toMatchObject([
+      {
+        component: "gscAuthExpired",
+        msg: "notification context lookup failed",
+        err: { message: "connection pool exhausted" },
+      },
+    ]);
+    logs.restore();
   });
 
   // -----------------------------------------------------------------------
   // Send failure: is it recorded anywhere, or swallowed?
   // -----------------------------------------------------------------------
   describe("send failure", () => {
-    it("releases the reservation and returns failed/send_failed when sendEmail rejects — recorded ONLY via console.error, never in the database", async () => {
+    it("releases the reservation and returns failed/send_failed when sendEmail rejects — recorded ONLY in the log, never in the database", async () => {
       const { project, property } = await seedConnectedProperty();
-      const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const logs = captureLogs();
       const sendEmail = vi.fn(async () => {
         throw new Error("SMTP unavailable");
       });
 
       const result = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-freshness-probe" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-freshness-probe",
+        },
         { sendEmail },
       );
 
       expect(result).toEqual({ status: "failed", reason: "send_failed" });
       expect(redisMocks.del).toHaveBeenCalledTimes(1);
-      expect(redisMocks.del.mock.calls[0]![0]).toBe(redisMocks.set.mock.calls[0]![0]);
-      expect(errSpy).toHaveBeenCalledWith(
-        expect.stringContaining("email delivery failed"),
-        expect.any(Error),
+      expect(redisMocks.del.mock.calls[0]![0]).toBe(
+        redisMocks.set.mock.calls[0]![0],
       );
+      expect(logs.at("error")).toMatchObject([
+        {
+          component: "gscAuthExpired",
+          msg: "reconnect email delivery failed",
+          err: { message: "SMTP unavailable" },
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+        },
+      ]);
+      logs.restore();
 
       // Pattern A: releasing the Redis key means a retry of the SAME trigger
       // would be allowed to send again — but nothing anywhere records that
@@ -374,7 +456,7 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
 
     it("(pinned as-is) releaseNotification ALSO throwing is swallowed — still returns failed/send_failed, does not crash, and both errors are logged separately", async () => {
       const { project, property } = await seedConnectedProperty();
-      const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const logs = captureLogs();
       const sendEmail = vi.fn(async () => {
         throw new Error("SMTP unavailable");
       });
@@ -383,13 +465,21 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
       });
 
       const result = await notifyGscAuthExpired(
-        { projectId: project.id, projectGscPropertyId: property.id, trigger: "gsc-freshness-probe" },
+        {
+          projectId: project.id,
+          projectGscPropertyId: property.id,
+          trigger: "gsc-freshness-probe",
+        },
         { sendEmail, releaseNotification },
       );
 
       expect(result).toEqual({ status: "failed", reason: "send_failed" });
       expect(releaseNotification).toHaveBeenCalledTimes(1);
-      expect(errSpy).toHaveBeenCalledTimes(2);
+      expect(logs.at("error").map((line) => line.msg)).toEqual([
+        "reconnect email delivery failed",
+        "failed to release the notification reservation",
+      ]);
+      logs.restore();
     });
   });
 
@@ -397,14 +487,20 @@ describeIntegration("notifyGscAuthExpired characterization", () => {
   // Job-state semantics: this function NEVER throws
   // -----------------------------------------------------------------------
   it("never rejects: every branch (missing context, context error, dedupe, reserve error, send failure) resolves to a typed result — there is no retry-vs-return/UnrecoverableError distinction to make because the caller never observes a rejected promise", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // Silences the logger for a test that only cares that nothing rejects.
+    const logs = captureLogs();
 
     await expect(
       notifyGscAuthExpired(
-        { projectId: -1, projectGscPropertyId: -1, trigger: "gsc-freshness-probe" },
+        {
+          projectId: -1,
+          projectGscPropertyId: -1,
+          trigger: "gsc-freshness-probe",
+        },
         { sendEmail: vi.fn(async () => undefined) },
       ),
     ).resolves.toEqual({ status: "skipped", reason: "missing_context" });
+
+    logs.restore();
   });
 });
