@@ -154,10 +154,15 @@ jobs:
         with:
           version: 10.34.5
 
+      # No `cache: pnpm` here, unlike the test job. setup-node's post-job step
+      # saves the pnpm store, and this job never runs an install, so the store
+      # path does not exist — the post step then fails with "Path Validation
+      # Error: Path(s) specified in the action for caching do(es) not exist"
+      # and takes the whole job down with it, after the audit itself has
+      # already passed. Caching nothing costs nothing to skip.
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: pnpm
 
       # `pnpm audit` reads pnpm-lock.yaml and queries the registry's advisory
       # endpoint; it does not need node_modules. Skipping the install keeps
