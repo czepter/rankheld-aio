@@ -2,7 +2,9 @@
 
 import "dotenv/config";
 
-import { runMigrations } from "#server/db/run-migrations";
+// Relative, not `#server/...`: this file runs under tsx in the production
+// image, which has no tsconfig.json and no .nuxt/ to resolve the alias from.
+import { runMigrations } from "./run-migrations";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
