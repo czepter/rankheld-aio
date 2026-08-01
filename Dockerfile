@@ -36,6 +36,7 @@ COPY --from=build /app/.output ./.output
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/server/db/migrate.ts ./server/db/migrate.ts
+COPY --from=build /app/server/db/run-migrations.ts ./server/db/run-migrations.ts
 COPY --from=build /app/server/db/migrations/postgres ./server/db/migrations/postgres
 
 EXPOSE 3000
