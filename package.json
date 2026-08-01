@@ -17,7 +17,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "build": "nuxt build && pnpm build:worker",
-    "build:worker": "esbuild server/workers/index.ts --bundle --platform=node --format=esm --target=node20 --tsconfig=tsconfig.json --alias:#server=./server --alias:#shared=./shared --external:sharp --external:pino --external:pino-pretty --external:@sentry/node --banner:js=\"import { createRequire } from 'node:module';const require = createRequire(import.meta.url);\" --outfile=.output/server/workers/index.mjs",
+    "build:worker": "esbuild server/workers/index.ts --bundle --platform=node --format=esm --target=node20 --tsconfig=tsconfig.json --alias:#server=./server --alias:#shared=./shared --external:sharp --external:pino --external:pino-pretty --external:@sentry/node --external:bullmq --banner:js=\"import { createRequire } from 'node:module';const require = createRequire(import.meta.url);\" --outfile=.output/server/workers/index.mjs",
     "dev": "mkdir -p .tmp && LOG_FILE=.tmp/dev-$(date '+%Y%m%d-%H%M%S').log && nuxt dev --host 127.0.0.1 --port 9999 2>&1 | while IFS= read -r line; do printf '%s %s\\n' \"$(date '+%Y-%m-%dT%H:%M:%S%z')\" \"$line\"; done | tee -a \"$LOG_FILE\"",
     "dev:worker": "mkdir -p .tmp && LOG_FILE=.tmp/dev-worker-$(date '+%Y%m%d-%H%M%S').log && tsx watch --clear-screen=false server/workers/index.ts 2>&1 | while IFS= read -r line; do printf '%s %s\\n' \"$(date '+%Y-%m-%dT%H:%M:%S%z')\" \"$line\"; done | tee -a \"$LOG_FILE\"",
     "dev:all": "pnpm run --parallel \"/^dev$|^dev:worker$/\"",
