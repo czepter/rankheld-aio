@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   importSerpResult: vi.fn(async () => ({ ok: true }) as const),
   importVolumeResult: vi.fn(async () => ({ rows: 0, upserted: 0 })),
   recordWorkerTaskEvent: vi.fn(async () => true),
+  captureError: vi.fn(),
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
@@ -27,6 +28,9 @@ vi.mock("#server/services/serp/import", () => ({
 }));
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
+}));
+vi.mock("#server/infra/sentry", () => ({
+  captureError: mocks.captureError,
 }));
 vi.mock("../../lib/serp/dataforseo", () => ({
   DataForSeoSerpProvider: vi.fn(function () {
@@ -94,6 +98,16 @@ describe("processSerpReconcile", () => {
 
     expect(mocks.importSerpResult).toHaveBeenCalledTimes(1);
     expect(result.failures).toBe(1);
+    expect(mocks.captureError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          queue: "serp-reconcile",
+          taskName: "serp-reconcile-tasks-ready",
+          providerTaskId: "bad",
+        }),
+      }),
+    );
   });
 
   it("directly task_gets stale serp_task_log rows (sweep 2)", async () => {
