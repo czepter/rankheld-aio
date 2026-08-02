@@ -69,6 +69,7 @@ services:
       NUXT_SMTP_PASS: ${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
       NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
       NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
+      ADMIN_MCP_TOKEN: ${ADMIN_MCP_TOKEN:-}
     # Readiness, not liveness: /api/health is 503 unless Postgres and Redis are
     # both reachable, which is what makes "deployed but cannot reach the
     # database" report as a failed deploy instead of a successful one. See the
