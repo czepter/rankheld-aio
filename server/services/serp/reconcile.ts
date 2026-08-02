@@ -4,6 +4,7 @@ import {
   importVolumeResult,
 } from "#server/services/serp/import";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import { captureError } from "#server/infra/sentry";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 import { componentLogger } from "#server/infra/logger";
 
@@ -24,6 +25,9 @@ async function logFailure(
   providerTaskId: string,
   error: unknown,
 ): Promise<void> {
+  captureError(error, {
+    tags: { queue: "serp-reconcile", taskName, providerTaskId },
+  });
   log.error({ err: error, taskName, providerTaskId }, "reconcile task failed");
   await recordWorkerTaskEvent({
     source: "queue",

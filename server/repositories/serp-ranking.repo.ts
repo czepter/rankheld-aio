@@ -13,7 +13,7 @@ export type UpsertRankingInput = {
   features: string[];
   resultCount: number;
   providerTaskId: string | null;
-  rawStorageKey: string;
+  rawStorageKey: string | null;
 };
 
 /**
@@ -98,7 +98,10 @@ export async function listBySerpKeywordIdSinceDate(
     .select()
     .from(serpRankings)
     .where(
-      and(eq(serpRankings.serpKeywordId, serpKeywordId), gte(serpRankings.date, sinceDate)),
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        gte(serpRankings.date, sinceDate),
+      ),
     )
     .orderBy(serpRankings.date);
 }
