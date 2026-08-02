@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
@@ -234,4 +234,61 @@ export async function listDateItemsBySerpKeywordIdsSinceDate(
       ),
     )
     .orderBy(serpRankings.date);
+}
+
+export type RawStorageKeyRow = {
+  serpKeywordId: number;
+  date: string;
+  rawStorageKey: string;
+};
+
+/**
+ * Keyset-paginated sweep of every `serp_rankings` row with a raw payload on
+ * disk, ordered `(serpKeywordId, date)` ascending. Backs the one-time
+ * `scripts/serp-reprocess-raw.ts` backfill (server/services/serp/reprocess.ts)
+ * — not a request-path query, so an eventual full-table sweep is the intended
+ * behaviour, not the unbounded-scan pattern the rest of this file's date
+ * bounds guard against. `cursor: null` starts from the beginning; pass the
+ * last row's `(serpKeywordId, date)` back in to continue. `rawStorageKey` is
+ * always non-null in the return type since the WHERE clause requires it, but
+ * the underlying jsonb/text column is nullable so the SQL filter is what
+ * actually enforces that, not the type.
+ */
+export async function listWithRawStorageKeyAfter(
+  cursor: { serpKeywordId: number; date: string } | null,
+  limit: number,
+  sinceDate?: string,
+): Promise<RawStorageKeyRow[]> {
+  const rows = await db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      rawStorageKey: serpRankings.rawStorageKey,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        isNotNull(serpRankings.rawStorageKey),
+        sinceDate ? gte(serpRankings.date, sinceDate) : undefined,
+        cursor
+          ? or(
+              gt(serpRankings.serpKeywordId, cursor.serpKeywordId),
+              and(
+                eq(serpRankings.serpKeywordId, cursor.serpKeywordId),
+                gt(serpRankings.date, cursor.date),
+              ),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(asc(serpRankings.serpKeywordId), asc(serpRankings.date))
+    .limit(limit);
+
+  return rows
+    .filter((r): r is typeof r & { rawStorageKey: string } => r.rawStorageKey !== null)
+    .map((r) => ({
+      serpKeywordId: r.serpKeywordId,
+      date: r.date,
+      rawStorageKey: r.rawStorageKey,
+    }));
 }
