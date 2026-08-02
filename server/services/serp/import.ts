@@ -32,6 +32,20 @@ const log = componentLogger("serpImport");
 
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
+type RawStorage = {
+  setItem: (key: string, value: string) => Promise<void>;
+};
+
+function resolveRawStorage(): RawStorage | null {
+  const maybeUseStorage = (
+    globalThis as { useStorage?: (base: string) => RawStorage }
+  ).useStorage;
+  if (typeof maybeUseStorage !== "function") {
+    return null;
+  }
+  return maybeUseStorage("serpRaw");
+}
+
 /**
  * Resolve the target serp_keywords unit for a parsed task.
  *
@@ -117,7 +131,15 @@ export async function importSerpResult(
   const safeTaskId =
     parsed.providerTaskId?.replace(/[^A-Za-z0-9_-]/g, "") || "unknown";
   const rawStorageKey = `${serpKeywordId}/${date}/${safeTaskId}.json`;
-  await useStorage("serpRaw").setItem(rawStorageKey, rawText);
+  const rawStorage = resolveRawStorage();
+  if (rawStorage) {
+    await rawStorage.setItem(rawStorageKey, rawText);
+  } else {
+    log.warn(
+      { serpKeywordId, providerTaskId: parsed.providerTaskId },
+      "serp raw payload storage unavailable; skipping raw storage",
+    );
+  }
 
   await serpRankingRepo.upsertRanking({
     serpKeywordId,
@@ -126,7 +148,7 @@ export async function importSerpResult(
     features: parsed.features,
     resultCount: parsed.resultCount,
     providerTaskId: parsed.providerTaskId,
-    rawStorageKey,
+    rawStorageKey: rawStorage ? rawStorageKey : null,
   });
 
   await serpKeywordRepo.updateLastMeasuredAt(serpKeywordId, new Date());
