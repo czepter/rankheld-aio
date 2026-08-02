@@ -43,19 +43,24 @@ import {
  *    mocked) each construct their own `new Redis()` at module load; both
  *    resolve to this same mock object.
  *
- * 3. `globalThis.useStorage` — stubbed via `vi.stubGlobal`, NOT part of
- *    the processor under test. It is a Nitro runtime global
- *    (`#server/utils/serp-import.ts`'s `importSerpResult` calls
- *    `useStorage("serpRaw").setItem(...)` to persist the raw postback
- *    body) that simply does not exist under plain Node/Vitest — there is
- *    no lighter boundary to stub it at without reaching inside
- *    serp-import.ts itself, which is shared, real, and NOT mocked here
- *    (its DB writes are exercised for real, exactly like
- *    recordProjectSyncEvent in the gsc tests). `setItem` is a `vi.fn()`
- *    resolving `undefined`; tests assert on the storage KEY it was
- *    called with, not on any persisted content.
+ * 3. `#server/infra/serp-raw-storage` — module-mocked. `setItem` is a
+ *    `vi.fn()` resolving `undefined`; tests assert on the storage KEY it
+ *    was called with, not on any persisted content.
  *
- * `#server/utils/serp-import.ts` (importSerpResult/importVolumeResult)
+ *    RE-RECORDED 2026-08-02 (sanctioned). This was previously
+ *    `vi.stubGlobal("useStorage", ...)`, and the note here said there was
+ *    "no lighter boundary to stub it at". That was true of the old design
+ *    and was itself the bug: `importSerpResult` reached storage through the
+ *    Nitro `useStorage` auto-import, which does not exist in the worker
+ *    bundle, so under the real runtime `resolveRawStorage()` returned null
+ *    and every reconcile-imported payload was dropped with
+ *    `rawStorageKey: null`. Production had 11 serp_rankings rows and 0 raw
+ *    keys. Storage is now a real client in server/infra that both entry
+ *    points import, so a normal module mock is the boundary, and the
+ *    behaviour pinned below — the worker persisting the payload and
+ *    recording its key — is what the fix delivers.
+ *
+ * `#server/services/serp/import.ts` (importSerpResult/importVolumeResult)
  * and `#server/services/observability/worker-task-audit.ts` (recordWorkerTaskEvent) are
  * deliberately NOT mocked — same rationale as the gsc suite: this is what
  * lets the test assert on rows actually read back from the database
@@ -109,7 +114,9 @@ vi.mock("../../lib/serp/dataforseo", async (importOriginal) => {
   };
 });
 
-vi.stubGlobal("useStorage", () => ({ setItem: storageSetItemMock }));
+vi.mock("#server/infra/serp-raw-storage", () => ({
+  getSerpRawStorage: () => ({ setItem: storageSetItemMock }),
+}));
 
 const { processSerpReconcile } = await import("../serp-reconcile");
 
