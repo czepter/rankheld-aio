@@ -569,7 +569,7 @@ describeIntegration("processCwvOnDiscovery", () => {
         processCwvOnDiscovery({
           data: { pageId: page.id, pageUrl: "https://example.com/timeout" },
         }),
-      ).rejects.toThrow("Browserless request timeout (30s)");
+      ).rejects.toThrow("Browserless request timeout (150s)");
 
       const rows = await db
         .select()
