@@ -55,6 +55,41 @@ export default defineNuxtConfig({
         headers: { referrerPolicy: "strict-origin-when-cross-origin" as const },
       },
     },
+    // DataForSEO delivers finished tasks as gzip-compressed JSON: the request
+    // carries `content-type: application/json` AND `content-encoding: gzip`.
+    // nuxt-security's body-reading middleware (xssValidator, requestSizeLimiter)
+    // runs before the route and calls h3's `readBody()`, which trusts the
+    // content-type, never decompresses, and hands raw gzip bytes to the JSON
+    // parser — answering every real postback with 400 "Invalid JSON body"
+    // before the handler is reached. The handler itself gunzips correctly
+    // (server/api/serp/postback/[secret].post.ts); it just never ran.
+    //
+    // The route is unauthenticated by design and guarded by a secret path
+    // segment, so it is also excluded from the per-IP rate limiter: DataForSEO
+    // delivers in bursts from its own address range, and a throttled postback
+    // is a silently dropped SERP result.
+    "/api/serp/postback/**": {
+      security: {
+        xssValidator: false as const,
+        requestSizeLimiter: false as const,
+        rateLimiter: false as const,
+      },
+    },
+    // nuxt-security's default limiter is browser-oriented: 150 requests per
+    // 5 minutes per IP. The admin dashboard polls several endpoints and one
+    // operator on one IP exceeded it within seconds, so legitimate use was
+    // answered with 429 (and reported as an error). These routes carry their
+    // own authentication and authorization; the limiter here is a crude
+    // flood guard, not the access control, so give it a ceiling a real
+    // session cannot hit while still bounding an unauthenticated flood.
+    "/api/**": {
+      security: {
+        rateLimiter: {
+          tokensPerInterval: 1000,
+          interval: 300_000,
+        },
+      },
+    },
   },
   modules: [
     "@pinia/nuxt",
