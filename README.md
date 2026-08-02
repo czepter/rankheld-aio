@@ -158,6 +158,44 @@ pnpm db:generate
 pnpm db:migrate
 ```
 
+## Production state export / import
+
+Dev has no seed data and no seed script. To work against realistic data,
+`pnpm prod:export` pulls a gzipped snapshot of production (Postgres/
+TimescaleDB, serp-raw files, container logs) from the Coolify host over SSH,
+and `pnpm prod:import` restores it into the local dev stack.
+
+**Prerequisites:**
+
+- SSH key access to the Coolify host, with docker permissions there
+- `PROD_SSH_HOST` set in `.env` (an ssh alias or `user@host`)
+- The local dev stack running (`docker compose up -d timescaledb`)
+
+```bash
+pnpm prod:export --dry-run       # verify ssh + container discovery, writes nothing
+pnpm prod:export                 # -> backups/prod-export-<timestamp>.tar.gz
+
+# recommended: test the restore into a scratch database first
+pnpm prod:import backups/prod-export-<timestamp>.tar.gz --db app_import_test
+
+# then restore into dev proper (drops and recreates the "app" database)
+pnpm prod:import backups/prod-export-<timestamp>.tar.gz
+```
+
+What's included: full Postgres/TimescaleDB dump, `serp-raw` files (raw
+DataForSEO payloads; best-effort in the export — a fresh container with
+nothing written yet reports empty), and `docker logs` for
+app/worker/timescaledb (gzipped, extracted for inspection only).
+**Redis/BullMQ queue state is intentionally not exported**
+— it's ephemeral, and the worker re-registers its schedulers on boot.
+
+Data is restored unscrubbed. After importing, set `GSC_TOKEN_ENC_KEY` in
+`.env` to production's value, or encrypted GSC refresh tokens are unusable.
+The imported database also carries production's real tracked keywords and
+schedules — starting `pnpm dev:worker` with real `DATAFORSEO_*` credentials
+will post real, billed SERP tasks. Review schedules or blank those
+credentials in dev before starting the worker.
+
 ## Scripts
 
 - `pnpm dev` — start Nuxt/API dev server with HMR
@@ -170,6 +208,9 @@ pnpm db:migrate
 - `pnpm db:generate` — generate Drizzle migration from schema changes
 - `pnpm db:migrate` — apply migrations to the configured DB
 - `pnpm db:studio` — Drizzle Studio (browser-based DB inspector)
+- `pnpm db:dump` — dump the configured DB to `backups/`
+- `pnpm prod:export` — export production DB + files + logs to a gzipped archive (see above)
+- `pnpm prod:import` — restore a `prod:export` archive into local dev (see above)
 
 ## Project structure
 

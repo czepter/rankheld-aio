@@ -31,7 +31,9 @@
     "test:unit": "vitest run --project unit",
     "db:dump": "node scripts/db-dump.mjs",
     "db:agent-role": "node scripts/db-create-agent-role.mjs",
-    "db:test:reset": "node scripts/db-test-reset.mjs"
+    "db:test:reset": "node scripts/db-test-reset.mjs",
+    "prod:export": "node scripts/prod-export.mjs",
+    "prod:import": "node scripts/prod-import.mjs"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.2",
