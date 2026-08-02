@@ -36,11 +36,50 @@ const mcpRouteSecurity = {
   },
 };
 
+// Same JSON-RPC relaxations as `mcpRouteSecurity`, minus the wildcard CORS and
+// the loosened cross-origin headers — the admin transport is contacted by
+// server-side/CLI MCP clients holding ADMIN_MCP_TOKEN, never by a browser doing
+// cross-origin discovery.
+const adminMcpRouteSecurity = {
+  security: {
+    xssValidator: false as const,
+    requestSizeLimiter: false as const,
+    rateLimiter: false as const,
+  },
+};
+
 export default defineNuxtConfig({
+  // Tests live next to the code they cover, which puts them inside the
+  // directories Nitro scans for route handlers — so every `server/api/**`
+  // test file was registered as a real API route. 73 of them shipped in the
+  // production bundle (`/api/__tests__/health.itest`,
+  // `/api/admin/__tests__/worker-task-events.characterization.itest`, …),
+  // dragging `vitest` into `.output/server/node_modules` with them.
+  //
+  // The failure mode differs by build. In production each route is a lazy
+  // chunk, so only that route 500s when its module-scope `vi.mock()` throws.
+  // In dev everything is one module, so the same throw aborts the whole
+  // bundle and EVERY route dies with "Cannot access 'health_get$1' before
+  // initialization" — the dev server was unusable.
+  //
+  // Excluding them from the scan is what keeps test code out of the served
+  // surface. Vitest finds its own files through vitest.config.ts and is
+  // unaffected.
+  ignore: [
+    "**/__tests__/**",
+    "**/*.test.ts",
+    "**/*.itest.ts",
+    "**/*.characterization.itest.ts",
+  ],
   routeRules: {
     "/api/mcp": mcpRouteSecurity,
     "/api/mcp/**": mcpRouteSecurity,
     "/api/oauth/**": mcpRouteSecurity,
+    // The admin MCP transport needs the same JSON-RPC relaxations, but NOT the
+    // wildcard CORS above: it is operator-only, authenticated by a static
+    // bearer, and has no browser-based OAuth handshake to discover. Leaving
+    // `corsHandler` at the app default keeps it same-origin.
+    "/api/admin/mcp": adminMcpRouteSecurity,
     "/.well-known/oauth-protected-resource": mcpRouteSecurity,
     "/.well-known/oauth-authorization-server": mcpRouteSecurity,
     // The OAuth consent screen submits a top-level HTML form POST to
@@ -53,6 +92,41 @@ export default defineNuxtConfig({
     "/oauth-consent": {
       security: {
         headers: { referrerPolicy: "strict-origin-when-cross-origin" as const },
+      },
+    },
+    // DataForSEO delivers finished tasks as gzip-compressed JSON: the request
+    // carries `content-type: application/json` AND `content-encoding: gzip`.
+    // nuxt-security's body-reading middleware (xssValidator, requestSizeLimiter)
+    // runs before the route and calls h3's `readBody()`, which trusts the
+    // content-type, never decompresses, and hands raw gzip bytes to the JSON
+    // parser — answering every real postback with 400 "Invalid JSON body"
+    // before the handler is reached. The handler itself gunzips correctly
+    // (server/api/serp/postback/[secret].post.ts); it just never ran.
+    //
+    // The route is unauthenticated by design and guarded by a secret path
+    // segment, so it is also excluded from the per-IP rate limiter: DataForSEO
+    // delivers in bursts from its own address range, and a throttled postback
+    // is a silently dropped SERP result.
+    "/api/serp/postback/**": {
+      security: {
+        xssValidator: false as const,
+        requestSizeLimiter: false as const,
+        rateLimiter: false as const,
+      },
+    },
+    // nuxt-security's default limiter is browser-oriented: 150 requests per
+    // 5 minutes per IP. The admin dashboard polls several endpoints and one
+    // operator on one IP exceeded it within seconds, so legitimate use was
+    // answered with 429 (and reported as an error). These routes carry their
+    // own authentication and authorization; the limiter here is a crude
+    // flood guard, not the access control, so give it a ceiling a real
+    // session cannot hit while still bounding an unauthenticated flood.
+    "/api/**": {
+      security: {
+        rateLimiter: {
+          tokensPerInterval: 1000,
+          interval: 300_000,
+        },
       },
     },
   },

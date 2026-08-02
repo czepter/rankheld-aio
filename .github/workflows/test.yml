@@ -13,15 +13,155 @@ on:
   # Europe/Berlin), so an advisory and the PR that fixes it show up together.
   schedule:
     - cron: "0 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run the tests even if this exact tree already passed
+        type: boolean
+        default: false
 
+permissions:
+  contents: read
+  # The `dedupe` job reads the artifact list and cancels superseded runs.
+  actions: write
+
+# Keyed on the commit under test rather than on the ref it arrived by.
+#
+# A merge into dev produces two events at once — `push` on dev, and
+# `pull_request` for the already-open dev -> main PR — and both carry the same
+# head commit. Grouped by `github.ref` those are two different groups
+# (refs/heads/dev and refs/pull/N/merge) and both ran to completion; grouped by
+# head sha they collide and cancel-in-progress leaves exactly one alive.
+#
+# `github.sha` on a pull_request is the ephemeral merge commit, which differs
+# per event, so the PR branch tip is the value that actually matches the push.
+#
+# The cost of dropping the ref from the key: a second push to the same branch
+# no longer cancels the first run, because the two have different shas. The
+# "Cancel superseded runs" step in `dedupe` does that explicitly instead.
+#
+# Scheduled runs get their own group so a coincident push can never cancel the
+# weekly full run, which is the one run that deliberately ignores the cache.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name == 'schedule' && github.run_id || github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
+  # Answers one question for the `test` job: has this exact source tree already
+  # passed? Content is identified by `git rev-parse HEAD^{tree}`, not by commit
+  # sha, because the sha changes at every hop of feat -> dev -> main while the
+  # tree usually does not. A squash-merge into dev, and then a merge of dev into
+  # main that adds nothing of its own, both land on the tree the feature PR
+  # already tested.
+  #
+  # The record of "this tree passed" is a one-line artifact named after the tree
+  # hash, written by `test` as its last step. Artifacts, not actions/cache:
+  # cache entries are scoped to the branch that wrote them plus its descendants,
+  # so a marker written while testing a PR on feat/x would be invisible to the
+  # later push on dev. Artifacts are repo-wide and the REST API filters them by
+  # exact name, so the lookup is a single request.
+  #
+  # `audit` deliberately does not consult this. Its result depends on the
+  # registry's advisory data rather than on the tree, so the same tree can and
+  # should audit differently tomorrow.
+  dedupe:
+    name: duplicate check
+    runs-on: ubuntu-24.04
+
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      skip: ${{ steps.marker.outputs.skip }}
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+
+    steps:
+      # Replaces what `cancel-in-progress` on a ref-keyed group used to do.
+      # Same branch, older run, different commit — that run is testing something
+      # nobody is waiting on any more.
+      #
+      # Not fatal if it fails: a pull request from a fork gets a read-only token
+      # and cannot cancel anything, and a stale run left alive is cheaper than a
+      # red X on an otherwise fine PR.
+      - name: Cancel superseded runs on this branch
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          # `-f` rather than a hand-built query string: a branch name is allowed
+          # to contain `&`, and pasted into a URL that would append attacker-
+          # chosen query parameters to the run filter. gh url-encodes fields.
+          gh api --paginate --method GET \
+            "repos/$REPO/actions/workflows/test.yml/runs" \
+            -f branch="$BRANCH" -F per_page=100 \
+            --jq '.workflow_runs[]
+                  | select(.status == "in_progress" or .status == "queued")
+                  | select(.head_sha != env.HEAD_SHA)
+                  | select(.run_number < (env.RUN_NUMBER | tonumber))
+                  | .id' \
+          | while read -r id; do
+              echo "cancelling superseded run $id"
+              gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null || true
+            done
+
+      - uses: actions/checkout@v6
+
+      # On a pull_request this is the tree of refs/pull/N/merge — the result of
+      # the merge, which is exactly the tree that will appear on the base branch
+      # afterwards. That is what makes the marker written here match the push
+      # event that follows the merge.
+      - name: Compute tree hash
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - name: Look for an earlier passing run of this tree
+        id: marker
+        env:
+          TREE: ${{ steps.tree.outputs.tree }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          # Three ways to demand a real run regardless of the marker:
+          #
+          #   schedule       — the weekly run exists to catch drift that is not
+          #                    in the tree at all (floating service images, the
+          #                    advisory database), so caching it defeats it
+          #   run_attempt >1 — someone pressed "Re-run"; they want the tests,
+          #                    not a report that the tests once passed
+          #   workflow_dispatch with force
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_RUN_ATTEMPT" != "1" ] || [ "$FORCE" = "true" ]; then
+            echo "forced (event=$GITHUB_EVENT_NAME attempt=$GITHUB_RUN_ATTEMPT force=${FORCE:-false})"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          matches=$(gh api --method GET "repos/$REPO/actions/artifacts" \
+            -f name="tested-tree-$TREE" -F per_page=100 \
+            --jq '[.artifacts[] | select(.expired == false)] | length')
+
+          if [ "$matches" -gt 0 ]; then
+            echo "tree $TREE already passed in an earlier run — skipping the test job"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tree $TREE not seen before — running the test job"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+
   test:
     name: unit + integration
     runs-on: ubuntu-24.04
+
+    # A job skipped by its `if` reports the conclusion "skipped", which branch
+    # protection counts as passing — unlike a workflow skipped by a paths or
+    # branches filter, which never reports at all and leaves a required check
+    # pending forever. Gating the job rather than the workflow is what keeps
+    # this safe to make required later.
+    needs: dedupe
+    if: needs.dedupe.outputs.skip != 'true'
 
     services:
       postgres:
@@ -135,6 +275,30 @@ jobs:
 
       - name: Integration tests
         run: node scripts/test-integration-batched.mjs
+
+      # Last, and only reached when every step above passed — which is the whole
+      # meaning of the marker. `dedupe` reads it by name on the next event that
+      # produces this same tree and skips the job above.
+      #
+      # Written under RUNNER_TEMP so nothing lands in the working tree, and kept
+      # for 30 days: past that the marker expires, the tree tests again, and the
+      # result reflects whatever the service images and the toolchain have drifted
+      # to in the meantime.
+      - name: Record this tree as tested
+        env:
+          TREE: ${{ needs.dedupe.outputs.tree }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested-tree"
+          printf 'tree %s\nsha  %s\nrun  %s\n' \
+            "$TREE" "$GITHUB_SHA" "$GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/tested-tree/marker"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tested-tree-${{ needs.dedupe.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree/marker
+          retention-days: 30
+          if-no-files-found: error
 
   # Separate job on purpose. It shares nothing with `test` — no database, no
   # redis, no fake auth secrets — and running it alongside rather than inside

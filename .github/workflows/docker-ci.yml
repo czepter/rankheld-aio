@@ -77,6 +77,12 @@ jobs:
           target: runtime
           platforms: ${{ matrix.platform }}
           push: ${{ github.event_name == 'push' }}
+          # Full sha rather than the short one in the `type=sha` tag: error
+          # trackers link a release to a commit by full sha, and the tag's
+          # `sha-abc1234` remains a prefix of it, so an event still maps back
+          # to an image by eye.
+          build-args: |
+            SENTRY_RELEASE=${{ github.sha }}
           tags: ${{ steps.arch-meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.arch }}

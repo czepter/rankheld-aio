@@ -133,10 +133,13 @@ describe("processCwvOnDiscovery", () => {
     });
 
     expect(fetch).toHaveBeenCalledWith(
-      "http://browserless:3000/performance?stealth=true&blockAds=true&token=local-token",
+      "http://browserless:3000/performance?stealth=true&blockAds=true",
       expect.objectContaining({
         method: "POST",
         body: expect.any(String),
+        headers: expect.objectContaining({
+          Authorization: "Bearer local-token",
+        }),
       }),
     );
     expect(

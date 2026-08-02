@@ -384,6 +384,23 @@ export default {
           failed: "Could not start page checks",
         },
       },
+      mcp: {
+        heading: "Admin MCP",
+        body: "Operator MCP server for schedules, task logs, queues, and system stats. Reached with the static bearer token, not OAuth.",
+        status: {
+          configured: "Active",
+          notConfigured: "Not configured",
+        },
+        serverUrl: "Server URL",
+        copy: "Copy",
+        copied: "Copied",
+        copyFailed: "Copy failed",
+        authHint: "Authenticate with the header",
+        unconfiguredHint:
+          "ADMIN_MCP_TOKEN is unset. The endpoint answers 503 until the variable is configured in the deployment environment.",
+        toolsHeading: "Available tools ({count})",
+        destructive: "Needs confirmation",
+      },
     },
   },
   common: {
