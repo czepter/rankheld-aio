@@ -262,6 +262,22 @@ describe("importSerpResult", () => {
     expect(mocks.db.insert).not.toHaveBeenCalled();
     expect(mocks.db.update).not.toHaveBeenCalled();
   });
+
+  it("imports successfully when global useStorage is unavailable", async () => {
+    vi.stubGlobal("useStorage", undefined);
+    const chain = insertChain();
+    mocks.db.insert.mockReturnValue(chain);
+
+    const { importSerpResult } = await import("../import");
+    const result = await importSerpResult(buildSerpPayload(), "{}");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
+    expect(chain.values).toHaveBeenCalledWith(
+      expect.objectContaining({ rawStorageKey: null }),
+    );
+
+    vi.stubGlobal("useStorage", () => ({ setItem: mocks.storageSetItem }));
+  });
 });
 
 describe("importVolumeResult", () => {
