@@ -415,14 +415,19 @@ export default {
       searchPlaceholder: "Filter keyword",
       kpiTracked: "Tracked keywords",
       kpiRankingCount: "Ranking keywords",
-      kpiAvgPosition: "Avg. rank (exact)",
+      kpiAvgPosition: "Avg. position (ranking keywords)",
+      kpiAvgPositionCoverage: "{ranked} of {total} ranking keywords",
       kpiTop3: "Top 3",
       kpiTop10: "Top 10",
       kpiPagesTop3: "Pages Top 3",
       kpiPagesTop10: "Pages Top 10",
       kpiVisibility: "Visibility",
+      kpiVisibilityWeighted:
+        "weighted by search volume ({count} of {total} keywords)",
+      kpiVisibilityUnweighted: "unweighted — no volume data available",
       empty:
         'No tracked keywords yet. Add some in the "SERP tracking" tab to measure rank daily.',
+      emptyStateTitle: "No measurements yet",
       pendingStatus: "Measuring…",
       activeStatus: "Active",
       trend: {
@@ -459,6 +464,16 @@ export default {
         features: "SERP features",
         device: "Device",
         status: "Status",
+        rankingUrl: "Ranking URL",
+      },
+      cannibalizationBadge: "Cannibalization",
+      cannibalizationTooltip: "Also on: {url}",
+      positionBuckets: {
+        top3: "Top 3",
+        top4to10: "4–10",
+        top11to20: "11–20",
+        unranked: "Not in top 20",
+        pending: "Pending",
       },
     },
     keywordsPage: {
