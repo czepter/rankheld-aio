@@ -51,6 +51,16 @@ COPY --from=build /app/server/db/migrations/postgres ./server/db/migrations/post
 ARG SENTRY_RELEASE=""
 ENV SENTRY_RELEASE=${SENTRY_RELEASE}
 
+# Raw DataForSEO payloads land here (server/infra/serp-raw-storage.ts), and both
+# compose files mount the serp_raw_data volume at this path. WORKDIR creates
+# /app as root, the process runs as uid 1000, and this directory is not in the
+# build output — so without this line `node` cannot create it and every write
+# fails EACCES. Production ran that way: 11 serp_rankings rows, 0 raw keys.
+# Docker also seeds a named volume's ownership from the image path when that
+# path exists and uses root:root when it does not, so this fixes the mounted
+# case too.
+RUN mkdir -p /app/.data/serp-raw && chown -R node:node /app/.data
+
 EXPOSE 3000
 # Image-level default for `docker run` without compose. Both compose files
 # override it per service (the worker serves no HTTP and checks its heartbeat
