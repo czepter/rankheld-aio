@@ -15,18 +15,18 @@ services:
       - rankheld-network
 
   timescaledb:
-    image: 'timescale/timescaledb:latest-pg18'
+    image: "timescale/timescaledb:latest-pg18"
     restart: unless-stopped
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB:-app}
       POSTGRES_DB: app
     volumes:
-      - 'timescaledb_data:/var/lib/postgresql/data'
+      - "timescaledb_data:/var/lib/postgresql/data"
     healthcheck:
       test:
         - CMD-SHELL
-        - 'pg_isready -U app -d app'
+        - "pg_isready -U app -d app"
       interval: 5s
       timeout: 5s
       retries: 20
@@ -34,10 +34,10 @@ services:
       - rankheld-network
 
   redis:
-    image: 'redis:7-alpine'
+    image: "redis:7-alpine"
     restart: unless-stopped
     volumes:
-      - 'redis_data:/data'
+      - "redis_data:/data"
     healthcheck:
       test:
         - CMD
@@ -50,7 +50,7 @@ services:
       - rankheld-network
 
   browserless:
-    image: 'ghcr.io/browserless/chromium:latest'
+    image: "ghcr.io/browserless/chromium:latest"
     restart: unless-stopped
     shm_size: 2g
     environment:
@@ -68,8 +68,10 @@ services:
       - rankheld-network
 
   app:
-    image: 'ghcr.io/czepter/rankheld-aio:latest'
+    image: "ghcr.io/czepter/rankheld-aio:latest"
     restart: unless-stopped
+    volumes:
+      - "serp_raw_data:/app/.data/serp-raw"
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -112,9 +114,11 @@ services:
       - rankheld-network
 
   worker:
-    image: 'ghcr.io/czepter/rankheld-aio:latest'
+    image: "ghcr.io/czepter/rankheld-aio:latest"
     restart: unless-stopped
-    command: 'node .output/server/workers/index.mjs'
+    command: "node .output/server/workers/index.mjs"
+    volumes:
+      - "serp_raw_data:/app/.data/serp-raw"
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -146,6 +150,7 @@ volumes:
   mailpit_data:
   timescaledb_data:
   redis_data:
+  serp_raw_data:
 
 networks:
   rankheld-network:

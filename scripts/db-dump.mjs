@@ -12,15 +12,23 @@
 //
 // Restoring is NOT a plain pg_restore: this database uses TimescaleDB, whose
 // hypertable chunks must not be reconstructed by triggers during the load.
-// The supported sequence is:
+// `--clean` into a database that still has hypertables also fails outright
+// (pg_restore tries `DROP EXTENSION timescaledb` while hypertables still
+// reference it). The supported sequence is a FRESH database:
 //
+//   CREATE EXTENSION IF NOT EXISTS timescaledb;
 //   psql "<url>" -c "SELECT timescaledb_pre_restore();"
-//   pg_restore --clean --if-exists -d "<url>" backups/<file>.dump
+//   pg_restore -d "<url>" backups/<file>.dump          (no --clean)
 //   psql "<url>" -c "SELECT timescaledb_post_restore();"
 //
-// Skipping the pre/post calls can leave hypertables with duplicated or
-// missing chunk metadata, which looks like a successful restore until a
-// query returns wrong rows.
+// The dump's own CREATE EXTENSION statement will then fail with "extension
+// timescaledb already exists" — that single error is expected; anything
+// else pg_restore reports is not. Skipping the pre/post calls can leave
+// hypertables with duplicated or missing chunk metadata, which looks like a
+// successful restore until a query returns wrong rows.
+//
+// For restoring a full pnpm prod:export archive into local dev, use
+// `pnpm prod:import` instead, which automates this sequence.
 
 import "dotenv/config";
 
@@ -79,9 +87,14 @@ child.on("error", (error) => {
 child.on("exit", (code) => {
   if (code === 0) {
     console.log(`Dump complete: ${outFile}`);
-    console.log("\nRestore (TimescaleDB requires the pre/post calls):");
+    console.log(
+      "\nRestore into a FRESH database (TimescaleDB requires this exact sequence):",
+    );
+    console.log(
+      `  psql "<url>" -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"`,
+    );
     console.log(`  psql "<url>" -c "SELECT timescaledb_pre_restore();"`);
-    console.log(`  pg_restore --clean --if-exists -d "<url>" "${outFile}"`);
+    console.log(`  pg_restore -d "<url>" "${outFile}"`);
     console.log(`  psql "<url>" -c "SELECT timescaledb_post_restore();"`);
   }
   process.exit(code ?? 1);

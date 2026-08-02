@@ -24,7 +24,13 @@ vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
   createSerpMeasurementCompleteEvent: mocks.createSerpMeasurementCompleteEvent,
 }));
-vi.stubGlobal("useStorage", () => ({ setItem: mocks.storageSetItem }));
+// Was `vi.stubGlobal("useStorage", ...)`: raw payloads went through the Nitro
+// `useStorage` auto-import, which only exists in the server process, so the
+// worker silently stored nothing. import.ts now imports a real client from
+// server/infra/serp-raw-storage.ts, which is a normal module boundary.
+vi.mock("#server/infra/serp-raw-storage", () => ({
+  getSerpRawStorage: () => ({ setItem: mocks.storageSetItem }),
+}));
 
 const mocks_fetchSerpTaskResult = vi.fn();
 vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
@@ -263,8 +269,16 @@ describe("importSerpResult", () => {
     expect(mocks.db.update).not.toHaveBeenCalled();
   });
 
-  it("imports successfully when global useStorage is unavailable", async () => {
-    vi.stubGlobal("useStorage", undefined);
+  // Replaces "imports successfully when global useStorage is unavailable".
+  // Storage is no longer something that can be absent — it is a real client
+  // both processes import — so the failure worth pinning is the write itself
+  // rejecting (full disk, bad mount, EACCES on an unwritable directory, which
+  // is what production actually had). The ranking row must survive it: the raw
+  // copy is for reprocessing, and losing it must not cost us the measurement.
+  it("keeps the ranking row when the raw payload write fails", async () => {
+    mocks.storageSetItem.mockRejectedValueOnce(
+      Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }),
+    );
     const chain = insertChain();
     mocks.db.insert.mockReturnValue(chain);
 
@@ -275,8 +289,27 @@ describe("importSerpResult", () => {
     expect(chain.values).toHaveBeenCalledWith(
       expect.objectContaining({ rawStorageKey: null }),
     );
+  });
 
-    vi.stubGlobal("useStorage", () => ({ setItem: mocks.storageSetItem }));
+  it("records the storage key on the ranking row when the write succeeds", async () => {
+    const chain = insertChain();
+    mocks.db.insert.mockReturnValue(chain);
+
+    const { importSerpResult } = await import("../import");
+    const result = await importSerpResult(buildSerpPayload(), "{}");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
+    expect(mocks.storageSetItem).toHaveBeenCalledWith(
+      expect.stringMatching(/^42\/\d{4}-\d{2}-\d{2}\/.+\.json$/),
+      "{}",
+    );
+    expect(chain.values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rawStorageKey: expect.stringMatching(
+          /^42\/\d{4}-\d{2}-\d{2}\/.+\.json$/,
+        ),
+      }),
+    );
   });
 });
 
