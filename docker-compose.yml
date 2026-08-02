@@ -1,78 +1,152 @@
-# Local dev services for the boilerplate.
-#
-# Mailpit: catches all outbound email from Nodemailer when SMTP_HOST=localhost
-# and SMTP_PORT=1025. Visit http://localhost:8025 to inspect rendered emails.
-#
-# Postgres: local database for development when DATABASE_URL points at postgres://...
-
 services:
   mailpit:
     image: axllent/mailpit:latest
-    container_name: nuxt-boilerplate-mailpit
     restart: unless-stopped
     ports:
-      - "1025:1025" # SMTP
-      - "8025:8025" # Web UI
+      - "1025:1025"
+      - "8025:8025"
     environment:
       MP_MAX_MESSAGES: "5000"
       MP_DATA_FILE: "/data/mailpit.db"
       MP_SMTP_AUTH_ACCEPT_ANY: "true"
     volumes:
       - mailpit_data:/data
+    networks:
+      - rankheld-network
 
-  postgres:
-    image: timescale/timescaledb:latest-pg18
-    container_name: nuxt-boilerplate-postgres
+  timescaledb:
+    image: 'timescale/timescaledb:latest-pg18'
     restart: unless-stopped
     environment:
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_DB:-app}
       POSTGRES_DB: app
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - 'timescaledb_data:/var/lib/postgresql/data'
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U app -d app'
+      interval: 5s
+      timeout: 5s
+      retries: 20
     networks:
       - rankheld-network
 
   redis:
-    image: redis:7-alpine
-    container_name: nuxt-boilerplate-redis
+    image: 'redis:7-alpine'
     restart: unless-stopped
+    volumes:
+      - 'redis_data:/data'
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 5s
+      timeout: 3s
+      retries: 20
     networks:
       - rankheld-network
 
   browserless:
-    image: ghcr.io/browserless/chromium:latest
-    container_name: nuxt-boilerplate-browserless
+    image: 'ghcr.io/browserless/chromium:latest'
     restart: unless-stopped
+    shm_size: 2g
     environment:
-      - CONCURRENT=10
-      - TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
+      CONCURRENT: 3
+      TOKEN: ${SERVICE_PASSWORD_BROWSERLESS:?SERVICE_PASSWORD_BROWSERLESS is required}
+      MAX_MEMORY_PERCENT: 80
+      TIMEOUT: 120000
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
     networks:
       - rankheld-network
 
-  workers:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: node .output/server/workers/index.mjs
+  app:
+    image: 'ghcr.io/czepter/rankheld-aio:latest'
+    restart: unless-stopped
     depends_on:
-      - postgres
-      - redis
-      - browserless
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_started
     environment:
-      - REDIS_URL=redis://redis:6379
-      - DATABASE_URL=postgres://app:app@postgres:5432/app
-      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:9999}
-      - BROWSERLESS_URL=http://browserless:3000
-      - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
-      - BROWSERLESS_API_KEY=${BROWSERLESS_API_KEY:-}
-      - NODE_ENV=development
+      NODE_ENV: ${NODE_ENV:-development}
+      HOST: 0.0.0.0
+      PORT: 3000
+      APP_KEY: ${SERVICE_BASE64_APPKEY:-dev-key-32-chars-long-needed!!}
+      SERVICE_URL_APP_3000: ${SERVICE_URL_APP_3000:-http://localhost:3000}
+      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB:-app}@timescaledb:5432/app
+      DB_DIALECT: postgres
+      REDIS_URL: redis://redis:6379
+      BROWSERLESS_URL: http://browserless:3000
+      BROWSERLESS_TOKEN: ${SERVICE_PASSWORD_BROWSERLESS:?SERVICE_PASSWORD_BROWSERLESS is required}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
+      OAUTH_STATE_SECRET: ${SERVICE_BASE64_OAUTH:-dev-base64-oauth-secret}
+      GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-dev-base64-gsc-key}
+      BETTER_AUTH_SECRET: ${SERVICE_BASE64_BETTER_AUTH:-dev-base64-auth-secret}
+      BETTER_AUTH_URL: ${SERVICE_URL_APP:-http://localhost:3000}
+      OG_IMAGE_SECRET: ${SERVICE_BASE64_OGIMAGE:-dev-base64-ogimage-secret}
+      NUXT_SMTP_HOST: ${NUXT_SMTP_HOST:-localhost}
+      NUXT_SMTP_PORT: ${NUXT_SMTP_PORT:-1025}
+      NUXT_SMTP_USER: ${NUXT_SMTP_USER:-}
+      NUXT_SMTP_PASS: ${NUXT_SMTP_PASS:-}
+      NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:-false}
+      NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:-noreply@localhost}
+      DATAFORSEO_LOGIN: ${DATAFORSEO_LOGIN}
+      DATAFORSEO_PASSWORD: ${DATAFORSEO_PASSWORD}
+      DATAFORSEO_BASE_URL: ${DATAFORSEO_BASE_URL:-https://api.dataforseo.com}
+      DATAFORSEO_POSTBACK_SECRET: ${SERVICE_BASE64_POSTBACK:-dev-base64-postback-secret}
+      DATAFORSEO_SERP_DEPTH: ${DATAFORSEO_SERP_DEPTH:-20}
+    ports:
+      - "3000:3000"
+    networks:
+      - rankheld-network
+
+  worker:
+    image: 'ghcr.io/czepter/rankheld-aio:latest'
+    restart: unless-stopped
+    command: 'node .output/server/workers/index.mjs'
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      browserless:
+        condition: service_started
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      APP_KEY: ${SERVICE_BASE64_APPKEY:-dev-key-32-chars-long-needed!!}
+      DATABASE_URL: postgres://app:${SERVICE_PASSWORD_DB:-app}@timescaledb:5432/app
+      DB_DIALECT: postgres
+      REDIS_URL: redis://redis:6379
+      BROWSERLESS_URL: http://browserless:3000
+      BROWSERLESS_TOKEN: ${SERVICE_PASSWORD_BROWSERLESS:?SERVICE_PASSWORD_BROWSERLESS is required}
+      BROWSERLESS_API_KEY: ${BROWSERLESS_API_KEY:-rankheld-browserless-api-key}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
+      OAUTH_STATE_SECRET: ${SERVICE_BASE64_OAUTH:-dev-base64-oauth-secret}
+      GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-dev-base64-gsc-key}
+      DATAFORSEO_LOGIN: ${DATAFORSEO_LOGIN}
+      DATAFORSEO_PASSWORD: ${DATAFORSEO_PASSWORD}
+      DATAFORSEO_BASE_URL: ${DATAFORSEO_BASE_URL:-https://api.dataforseo.com}
+      DATAFORSEO_POSTBACK_SECRET: ${SERVICE_BASE64_POSTBACK:-dev-base64-postback-secret}
+      DATAFORSEO_SERP_DEPTH: ${DATAFORSEO_SERP_DEPTH:-20}
     networks:
       - rankheld-network
 
 volumes:
   mailpit_data:
-  postgres_data:
+  timescaledb_data:
+  redis_data:
 
 networks:
   rankheld-network:
