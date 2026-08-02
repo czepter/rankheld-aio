@@ -42,6 +42,11 @@ services:
   app:
     image: ghcr.io/rankheld/rankheld-aio:latest
     restart: unless-stopped
+    volumes:
+      # Raw DataForSEO postback payloads (unstorage `fs` driver, nuxt.config.ts).
+      # Only this service writes here; without this volume every redeploy
+      # silently wiped it and left `serp_keywords.raw_storage_key` dangling.
+      - serp_raw_data:/app/.data/serp-raw
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -101,6 +106,11 @@ services:
     image: ghcr.io/rankheld/rankheld-aio:latest
     restart: unless-stopped
     command: node .output/server/workers/index.mjs
+    volumes:
+      # Same volume as `app`: the reconcile sweeps import payloads the postback
+      # route never sees, and prod:export reads this directory out of the app
+      # container. Keys are disjoint, so both services writing here is safe.
+      - serp_raw_data:/app/.data/serp-raw
     depends_on:
       app:
         condition: service_started
@@ -134,7 +144,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "node -e \"const s=require('node:fs').statSync('/tmp/rankheld-worker-heartbeat');process.exit(Date.now()-s.mtimeMs<90000?0:1)\"",
+          'node -e "const s=require(''node:fs'').statSync(''/tmp/rankheld-worker-heartbeat'');process.exit(Date.now()-s.mtimeMs<90000?0:1)"',
         ]
       interval: 30s
       timeout: 5s
