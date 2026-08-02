@@ -103,6 +103,7 @@ OG_IMAGE_SECRET=…                            # signs OG image URLs (optional i
 
 DATABASE_URL=postgres://app:app@localhost:5432/app
 REDIS_URL=redis://localhost:6379             # queue/cache backend for workers
+SERP_RAW_BASE=                               # optional; raw DataForSEO payload dir, default ./.data/serp-raw
 BROWSERLESS_URL=http://localhost:3000        # local Browserless; use http://browserless:3000 inside docker
 BROWSERLESS_TOKEN=changeme-local-dev         # sent as ?token=... to self-hosted Browserless
 BROWSERLESS_API_KEY=                         # optional Cloud fallback when BROWSERLESS_TOKEN is unset
@@ -183,9 +184,10 @@ pnpm prod:import backups/prod-export-<timestamp>.tar.gz
 ```
 
 What's included: full Postgres/TimescaleDB dump, `serp-raw` files (raw
-DataForSEO payloads; best-effort in the export — a fresh container with
-nothing written yet reports empty), and `docker logs` for
-app/worker/timescaledb (gzipped, extracted for inspection only).
+DataForSEO payloads, persisted via the `serp_raw_data` volume mounted on both
+`app` and `worker`; best-effort in the export — a fresh container with nothing
+written yet reports empty), and `docker logs` for app/worker/timescaledb
+(gzipped, extracted for inspection only).
 **Redis/BullMQ queue state is intentionally not exported**
 — it's ephemeral, and the worker re-registers its schedulers on boot.
 

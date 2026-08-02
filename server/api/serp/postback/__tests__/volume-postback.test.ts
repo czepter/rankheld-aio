@@ -45,8 +45,12 @@ vi.mock("h3", () => ({
   readRawBody: async (event: { rawBody: unknown }) => event.rawBody,
 }));
 
+// Was a `vi.stubGlobal("useStorage", ...)`: raw payload storage moved off the
+// Nitro auto-import onto a real client both entry points import.
 const storageSetItemMock = vi.fn(async () => undefined);
-vi.stubGlobal("useStorage", () => ({ setItem: storageSetItemMock }));
+vi.mock("#server/infra/serp-raw-storage", () => ({
+  getSerpRawStorage: () => ({ setItem: storageSetItemMock }),
+}));
 
 function buildVolumePayload() {
   return {
