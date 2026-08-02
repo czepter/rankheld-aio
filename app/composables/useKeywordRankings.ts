@@ -34,6 +34,8 @@ export function useKeywordRankings(projectId: string) {
           pagesTop3: 0,
           pagesTop10: 0,
           visibilityScore: 0,
+          visibilityWeighted: false,
+          visibilityKeywordsWithVolume: 0,
         },
         keywords: [],
       }),
@@ -43,16 +45,19 @@ export function useKeywordRankings(projectId: string) {
   return { data, refresh };
 }
 
-export function useSerpTrend(projectId: string, days = 90) {
-  const key = `project-serp-trend:${projectId}:${days}`;
+export function useSerpTrend(
+  projectId: string,
+  days: MaybeRefOrGetter<number> = 90,
+) {
+  const key = computed(() => `project-serp-trend:${projectId}:${toValue(days)}`);
   const { data, refresh } = useAsyncData(
     key,
     () =>
       $fetch<SerpTrendResponse>(
         `/api/projects/${encodeURIComponent(projectId)}/serp-trend`,
-        { ...fetchOptionsForSsr(), query: { days } },
+        { ...fetchOptionsForSsr(), query: { days: toValue(days) } },
       ),
-    { default: () => ({ trend: [] }) },
+    { default: () => ({ trend: [] }), watch: [() => toValue(days)] },
   );
 
   return { data, refresh };

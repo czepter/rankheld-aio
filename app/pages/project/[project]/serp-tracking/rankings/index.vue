@@ -10,18 +10,30 @@ import {
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import {
+  normalizeSerpRange,
+  serpRangeToDateRange,
+  SERP_RANGE_DAYS,
+  type SerpRange,
+} from "~/utils/serp-performance-filters";
 
 type DataRow = Record<string, TableCellValue>;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Rankings" });
 
 const route = useRoute();
+const router = useRouter();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 
+const range = computed<SerpRange>(() => normalizeSerpRange(route.query.range));
+function setRange(next: SerpRange) {
+  router.replace({ query: { ...route.query, range: next } });
+}
+
 const { data, refresh } = useKeywordRankings(projectId);
-const { data: trendData } = useSerpTrend(projectId);
+const { data: trendData } = useSerpTrend(projectId, () => SERP_RANGE_DAYS[range.value]);
 
 type TrackedKeywordGroupDto = {
   id: string;
@@ -80,48 +92,64 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiTracked"),
       value: formatInt(s.trackedCount),
       metric: null as PerformanceChartMetric | null,
+      caption: undefined as string | undefined,
     },
     {
       key: "ranking" as const,
       label: t("serp.rankings.kpiRankingCount"),
       value: formatInt(s.rankingCount),
       metric: "rankingCount" as PerformanceChartMetric,
+      caption: undefined,
     },
     {
       key: "avg" as const,
       label: t("serp.rankings.kpiAvgPosition"),
       value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1),
       metric: "position" as PerformanceChartMetric,
+      caption: t("serp.rankings.kpiAvgPositionCoverage", {
+        ranked: s.rankingCount,
+        total: s.trackedCount,
+      }),
     },
     {
       key: "top3" as const,
       label: t("serp.rankings.kpiTop3"),
       value: formatInt(s.top3),
       metric: "keywordsTop3" as PerformanceChartMetric,
+      caption: undefined,
     },
     {
       key: "top10" as const,
       label: t("serp.rankings.kpiTop10"),
       value: formatInt(s.top10),
       metric: "keywordsTop10" as PerformanceChartMetric,
+      caption: undefined,
     },
     {
       key: "pagesTop3" as const,
       label: t("serp.rankings.kpiPagesTop3"),
       value: formatInt(s.pagesTop3),
       metric: "pagesTop3" as PerformanceChartMetric,
+      caption: undefined,
     },
     {
       key: "pagesTop10" as const,
       label: t("serp.rankings.kpiPagesTop10"),
       value: formatInt(s.pagesTop10),
       metric: "pagesTop10" as PerformanceChartMetric,
+      caption: undefined,
     },
     {
       key: "visibility" as const,
       label: t("serp.rankings.kpiVisibility"),
       value: `${s.visibilityScore.toFixed(1)}%`,
       metric: "visibilityScore" as PerformanceChartMetric,
+      caption: s.visibilityWeighted
+        ? t("serp.rankings.kpiVisibilityWeighted", {
+            count: s.visibilityKeywordsWithVolume,
+            total: s.trackedCount,
+          })
+        : t("serp.rankings.kpiVisibilityUnweighted"),
     },
   ];
 });
@@ -143,11 +171,26 @@ const chartTrend = computed<PerformanceTrendPoint[]>(() =>
 
 const chartDateRange = computed(() => {
   const points = trendData.value.trend;
-  const today = new Date().toISOString().slice(0, 10);
-  return {
-    start: points[0]?.date ?? today,
-    end: points[points.length - 1]?.date ?? today,
-  };
+  if (points.length > 0) {
+    return { start: points[0]!.date, end: points[points.length - 1]!.date };
+  }
+  return serpRangeToDateRange(range.value);
+});
+
+const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const chartDateRangeLabel = computed(() => {
+  const { start, end } = chartDateRange.value;
+  const startDate = new Date(`${start}T00:00:00.000Z`);
+  const endDate = new Date(`${end}T00:00:00.000Z`);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return "";
+  }
+  return `${dateLabelFormatter.format(startDate)} - ${dateLabelFormatter.format(endDate)}`;
 });
 
 type TrendTab = "top" | "up" | "down";
@@ -319,18 +362,33 @@ const groupTrendEmptyText = computed(() => {
   return t("serp.rankings.trend.groupsEmpty");
 });
 
-// Reuses the existing 3-segment distribution bar (good/needsImprovement/poor):
-// good = Top 3, needsImprovement = rank 4-10, poor = everything else tracked
-// (rank 11-100 folded together with unranked, since the component has no
-// fourth slot — see design doc §6 "Rang-Buckets fest").
-const distribution = computed(() => {
+// 5 buckets matching the real top-20 fetch depth (DATAFORSEO_SERP_DEPTH),
+// respecting `pending` — the old 3-slot version folded rank 11-100 AND
+// unranked AND pending keywords all into one "poor" bucket, so an early
+// project with nothing yet measured rendered a solid red bar.
+const positionBuckets = computed(() => {
   const rows = filtered.value;
-  const top3 = rows.filter((k) => typeof k.position === "number" && k.position <= 3).length;
-  const top10 = rows.filter(
-    (k) => typeof k.position === "number" && k.position > 3 && k.position <= 10,
-  ).length;
-  const rest = rows.length - top3 - top10;
-  return { good: top3, needsImprovement: top10, poor: rest };
+  let top3 = 0;
+  let top4to10 = 0;
+  let top11to20 = 0;
+  let unranked = 0;
+  let pending = 0;
+  for (const k of rows) {
+    if (k.pending) {
+      pending++;
+    } else if (typeof k.position !== "number") {
+      unranked++;
+    } else if (k.position <= 3) {
+      top3++;
+    } else if (k.position <= 10) {
+      top4to10++;
+    } else if (k.position <= 20) {
+      top11to20++;
+    } else {
+      unranked++;
+    }
+  }
+  return { top3, top4to10, top11to20, unranked, pending };
 });
 
 const rankingColumns = computed(() => [
@@ -338,6 +396,7 @@ const rankingColumns = computed(() => [
   { key: "position", label: t("serp.rankings.columns.position"), align: "right" as const },
   { key: "change", label: t("serp.rankings.columns.change"), align: "right" as const },
   { key: "volume", label: t("serp.rankings.columns.volume"), align: "right" as const },
+  { key: "rankingUrl", label: t("serp.rankings.columns.rankingUrl") },
   { key: "features", label: t("serp.rankings.columns.features") },
   { key: "device", label: t("serp.rankings.columns.device") },
   { key: "status", label: t("serp.rankings.columns.status") },
@@ -350,6 +409,8 @@ function rowFor(k: TrackedKeywordDto) {
     position: k.pending ? "—" : (k.position ?? "—"),
     change: k.change,
     volume: k.searchVolume,
+    rankingUrl: k.rankingUrl,
+    cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
     device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
     status: k.pending ? t("serp.rankings.pendingStatus") : t("serp.rankings.activeStatus"),
@@ -368,28 +429,38 @@ function rowTo(row: DataRow) {
   <div class="prototype-screen">
     <AppPrototypePageHeader :title="$t('serp.rankings.title')" :crumbs="crumbs">
       <template #actions>
+        <AppSerpRangeSwitcher :model-value="range" @update:model-value="setRange" />
         <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
-      <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
-        <AppMetricCard
-          v-for="card in summaryCards"
-          :key="card.key"
-          :label="card.label"
-          :value="card.value"
-          :selectable="card.metric !== null"
-          :selected="card.metric !== null && selectedChartMetrics.includes(card.metric)"
-          :accent-color="card.metric !== null ? metricColor(card.metric) : undefined"
-          @toggle="toggleChartMetric(card.metric)"
-        />
-      </div>
-
-      <AppPrototypeTrendChart
-        :trend="chartTrend"
-        :date-range="chartDateRange"
-        :selected-metrics="selectedChartMetrics"
+      <AppEmptyState
+        v-if="data.summary.trackedCount === 0"
+        icon="lucide:search"
+        :title="$t('serp.rankings.emptyStateTitle')"
+        :description="$t('serp.rankings.empty')"
       />
+      <template v-else>
+        <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
+          <AppMetricCard
+            v-for="card in summaryCards"
+            :key="card.key"
+            :label="card.label"
+            :value="card.value"
+            :change="card.caption"
+            :selectable="card.metric !== null"
+            :selected="card.metric !== null && selectedChartMetrics.includes(card.metric)"
+            :accent-color="card.metric !== null ? metricColor(card.metric) : undefined"
+            @toggle="toggleChartMetric(card.metric)"
+          />
+        </div>
+
+        <AppPrototypeTrendChart
+          :trend="chartTrend"
+          :date-range="chartDateRange"
+          :date-range-label="chartDateRangeLabel"
+          :selected-metrics="selectedChartMetrics"
+        />
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div class="prototype-card overflow-hidden">
@@ -480,10 +551,12 @@ function rowTo(row: DataRow) {
       </div>
 
       <div class="prototype-card p-4">
-        <AppPrototypeDistributionBar
-          :good="distribution.good"
-          :needs-improvement="distribution.needsImprovement"
-          :poor="distribution.poor"
+        <AppPositionBucketBar
+          :top3="positionBuckets.top3"
+          :top4to10="positionBuckets.top4to10"
+          :top11to20="positionBuckets.top11to20"
+          :unranked="positionBuckets.unranked"
+          :pending="positionBuckets.pending"
         />
       </div>
 
@@ -520,6 +593,25 @@ function rowTo(row: DataRow) {
           <template #cell-volume="{ row }">
             <AppSearchVolumeCell :volume="(row.volume as number | null)" />
           </template>
+          <template #cell-rankingUrl="{ row }">
+            <div v-if="row.rankingUrl" class="flex items-center gap-1.5 truncate">
+              <span class="truncate text-xs text-muted-foreground" :title="(row.rankingUrl as string)">
+                {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
+              </span>
+              <span
+                v-if="(row.cannibalizationUrls as string[]).length > 0"
+                class="shrink-0 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+                :title="
+                  $t('serp.rankings.cannibalizationTooltip', {
+                    url: (row.cannibalizationUrls as string[])[0],
+                  })
+                "
+              >
+                {{ $t("serp.rankings.cannibalizationBadge") }}
+              </span>
+            </div>
+            <span v-else class="text-xs text-muted-foreground">—</span>
+          </template>
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">
               <AppSerpFeatureBadge
@@ -532,6 +624,7 @@ function rowTo(row: DataRow) {
           </template>
         </AppPrototypeDataTable>
       </div>
+      </template>
     </section>
   </div>
 </template>
