@@ -34,8 +34,9 @@ services:
     image: "ghcr.io/browserless/chromium:latest"
     restart: unless-stopped
     environment:
-      - CONCURRENT=10
+      - CONCURRENT=3
       - TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - TIMEOUT=120000
     healthcheck:
       test:
         - CMD-SHELL

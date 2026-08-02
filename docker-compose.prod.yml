@@ -33,8 +33,9 @@ services:
     image: ghcr.io/browserless/chromium:latest
     restart: unless-stopped
     environment:
-      - CONCURRENT=10
+      - CONCURRENT=3
       - TOKEN=rankheld-browserless-token
+      - TIMEOUT=120000
     networks:
       - rankheld-network
 

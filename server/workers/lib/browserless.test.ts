@@ -21,9 +21,9 @@ describe("browserless config", () => {
     const request = createBrowserlessRequest("/performance");
 
     expect(request.url).toBe(
-      "http://browserless:3000/performance?stealth=true&blockAds=true&token=local-token",
+      "http://browserless:3000/performance?stealth=true&blockAds=true",
     );
-    expect(request.headers).toEqual({});
+    expect(request.headers).toEqual({ Authorization: "Bearer local-token" });
     expect(isBrowserlessConfigured()).toBe(true);
   });
 
@@ -35,8 +35,19 @@ describe("browserless config", () => {
     const request = createBrowserlessRequest("/content");
 
     expect(request.url).toBe(
-      "http://browserless:3000/content?stealth=true&blockAds=true&token=local-token",
+      "http://browserless:3000/content?stealth=true&blockAds=true",
     );
+  });
+
+  it("never puts the token in the URL, so it cannot leak via logs or breadcrumbs", () => {
+    process.env.BROWSERLESS_URL = "http://browserless:3000/";
+    process.env.BROWSERLESS_TOKEN = "local-token";
+    delete process.env.BROWSERLESS_API_KEY;
+
+    const request = createBrowserlessRequest("/performance");
+
+    expect(request.url).not.toContain("local-token");
+    expect(request.url).not.toContain("token=");
   });
 
   it("keeps Browserless Cloud API key compatibility", () => {
