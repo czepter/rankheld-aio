@@ -6,8 +6,9 @@ import type {
   SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import { avgPosition } from "~~/shared/utils/serp-position";
 import { toIsoDate } from "./clock";
-import { toItems, visibilityScore } from "./ranking-shapes";
+import { toItems, unweightedVisibilityScore, visibilityScore } from "./ranking-shapes";
 
 /**
  * Project-wide SERP trend for the rankings chart: one point per day that has
@@ -67,28 +68,24 @@ export async function getProjectSerpTrend(
         date,
         trackedCount: bucket.measured,
         rankingCount: rankedOnly.length,
-        avgPosition:
-          rankedOnly.length > 0
-            ? Math.round(
-                (rankedOnly.reduce((sum, r) => sum + r, 0) / rankedOnly.length) * 10,
-              ) / 10
-            : null,
+        avgPosition: avgPosition(rankedOnly).value,
         top1: rankedOnly.filter((r) => r <= 1).length,
         top3: rankedOnly.filter((r) => r <= 3).length,
         top10: rankedOnly.filter((r) => r <= 10).length,
         pagesTop3: bucket.pagesTop3.size,
         pagesTop10: bucket.pagesTop10.size,
-        visibilityScore: visibilityScore(bucket.ranks),
+        // Daily trend has no per-row keyword attribution to weight by volume
+        // (see unweightedVisibilityScore's doc comment) — the headline KPI
+        // in summarizeRankings below is the volume-weighted one.
+        visibilityScore: unweightedVisibilityScore(bucket.ranks),
       };
     });
 }
 
-/** Relocated UNCHANGED from server/utils/serp-keywords.ts — no database calls. */
+/** Relocated from server/utils/serp-keywords.ts; avgPosition/visibilityScore now route through the shared, volume-aware helpers (see ranking-shapes.ts). */
 export function summarizeRankings(
   keywords: readonly TrackedKeywordDto[],
 ): RankingsSummary {
-  let positionSum = 0;
-  let positionCount = 0;
   let top3 = 0;
   let top10 = 0;
   let improved = 0;
@@ -98,8 +95,6 @@ export function summarizeRankings(
 
   for (const k of keywords) {
     if (typeof k.position === "number") {
-      positionSum += k.position;
-      positionCount++;
       if (k.position <= 3) top3++;
       if (k.position <= 10) top10++;
       if (k.rankingUrl) {
@@ -113,19 +108,23 @@ export function summarizeRankings(
     }
   }
 
+  const position = avgPosition(keywords.map((k) => k.position));
+  const visibility = visibilityScore(
+    keywords.map((k) => ({ rank: k.position, volume: k.searchVolume })),
+  );
+
   return {
     trackedCount: keywords.length,
-    rankingCount: positionCount,
-    avgPosition:
-      positionCount > 0
-        ? Math.round((positionSum / positionCount) * 100) / 100
-        : null,
+    rankingCount: position.rankedCount,
+    avgPosition: position.value,
     top3,
     top10,
     improved,
     declined,
     pagesTop3: pagesTop3.size,
     pagesTop10: pagesTop10.size,
-    visibilityScore: visibilityScore(keywords.map((k) => k.position)),
+    visibilityScore: visibility.score,
+    visibilityWeighted: visibility.weighted,
+    visibilityKeywordsWithVolume: visibility.keywordsWithVolume,
   };
 }

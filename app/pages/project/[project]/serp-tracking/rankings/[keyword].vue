@@ -102,11 +102,11 @@ const detailFeatures = computed(() => detail.value?.features ?? []);
           <dl v-if="gscComparison" class="space-y-1 text-sm">
             <div class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("serp.detail.gscAvgPosition") }}</dt>
-              <dd class="tnum">{{ gscComparison.gscAvgPosition ?? "—" }}</dd>
+              <dd class="font-mono tabular-nums">{{ gscComparison.gscAvgPosition ?? "—" }}</dd>
             </div>
             <div class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("serp.detail.exactRankLabel") }}</dt>
-              <dd class="tnum">{{ gscComparison.exactRank ?? "—" }}</dd>
+              <dd class="font-mono tabular-nums">{{ gscComparison.exactRank ?? "—" }}</dd>
             </div>
           </dl>
         </div>

@@ -60,6 +60,7 @@ describe("serp-rankings detail DTOs", () => {
       lastMeasuredAt: "2026-07-18T06:00:00.000Z",
       pending: false,
       rankingUrl: "https://acme.de/tools",
+      cannibalizationUrls: [],
       groupId: "grp_brand",
       groupName: "Brand",
       groupIsManual: true,
