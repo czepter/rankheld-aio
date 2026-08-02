@@ -37,6 +37,28 @@ const mcpRouteSecurity = {
 };
 
 export default defineNuxtConfig({
+  // Tests live next to the code they cover, which puts them inside the
+  // directories Nitro scans for route handlers — so every `server/api/**`
+  // test file was registered as a real API route. 73 of them shipped in the
+  // production bundle (`/api/__tests__/health.itest`,
+  // `/api/admin/__tests__/worker-task-events.characterization.itest`, …),
+  // dragging `vitest` into `.output/server/node_modules` with them.
+  //
+  // The failure mode differs by build. In production each route is a lazy
+  // chunk, so only that route 500s when its module-scope `vi.mock()` throws.
+  // In dev everything is one module, so the same throw aborts the whole
+  // bundle and EVERY route dies with "Cannot access 'health_get$1' before
+  // initialization" — the dev server was unusable.
+  //
+  // Excluding them from the scan is what keeps test code out of the served
+  // surface. Vitest finds its own files through vitest.config.ts and is
+  // unaffected.
+  ignore: [
+    "**/__tests__/**",
+    "**/*.test.ts",
+    "**/*.itest.ts",
+    "**/*.characterization.itest.ts",
+  ],
   routeRules: {
     "/api/mcp": mcpRouteSecurity,
     "/api/mcp/**": mcpRouteSecurity,
