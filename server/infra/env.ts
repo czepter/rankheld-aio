@@ -194,6 +194,14 @@ export const serverEnvSchema = z.object({
   SERVICE_FQDN_APP: z.string().min(1).optional(),
   /** Signing secret for generated OG images. */
   OG_IMAGE_SECRET: z.string().min(1).optional(),
+  /**
+   * Filesystem base for raw DataForSEO payloads (server/infra/serp-raw-storage.ts).
+   * Defaults to ./.data/serp-raw, resolved against the process cwd — /app in the
+   * container, where both compose files mount the serp_raw_data volume. Optional
+   * because a deployment that never sets it still gets the default; present so a
+   * deployment that mounts the volume elsewhere can say so.
+   */
+  SERP_RAW_BASE: z.string().min(1).optional(),
   /** Test-only. Never read by production code; validated so a typo is visible. */
   TEST_DATABASE_URL: z.url().optional(),
 });

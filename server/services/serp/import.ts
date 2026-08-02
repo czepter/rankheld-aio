@@ -14,6 +14,7 @@ import {
 } from "#server/services/events/project-events";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
+import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
 
 const log = componentLogger("serpImport");
 
@@ -32,18 +33,32 @@ const log = componentLogger("serpImport");
 
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
-type RawStorage = {
-  setItem: (key: string, value: string) => Promise<void>;
-};
-
-function resolveRawStorage(): RawStorage | null {
-  const maybeUseStorage = (
-    globalThis as { useStorage?: (base: string) => RawStorage }
-  ).useStorage;
-  if (typeof maybeUseStorage !== "function") {
-    return null;
+/**
+ * Persist the untouched payload, reporting whether it landed.
+ *
+ * Best-effort on purpose. The raw copy exists so parsing logic can be re-run
+ * later; the serp_rankings row is the thing callers actually asked for. A
+ * rejection here used to propagate out of importSerpResult and fail the whole
+ * import — meaning a full disk or a bad mount would cost us the ranking too.
+ * Swallow it, say so in the log, and let the caller record `rawStorageKey:
+ * null`, which is the same observable outcome the old missing-storage branch
+ * produced.
+ */
+async function writeRawPayload(
+  key: string,
+  rawText: string,
+  context: { serpKeywordId: number; providerTaskId: string | null },
+): Promise<boolean> {
+  try {
+    await getSerpRawStorage().setItem(key, rawText);
+    return true;
+  } catch (error) {
+    log.warn(
+      { ...context, key, err: error },
+      "serp raw payload storage failed; keeping the ranking row without it",
+    );
+    return false;
   }
-  return maybeUseStorage("serpRaw");
 }
 
 /**
@@ -131,15 +146,10 @@ export async function importSerpResult(
   const safeTaskId =
     parsed.providerTaskId?.replace(/[^A-Za-z0-9_-]/g, "") || "unknown";
   const rawStorageKey = `${serpKeywordId}/${date}/${safeTaskId}.json`;
-  const rawStorage = resolveRawStorage();
-  if (rawStorage) {
-    await rawStorage.setItem(rawStorageKey, rawText);
-  } else {
-    log.warn(
-      { serpKeywordId, providerTaskId: parsed.providerTaskId },
-      "serp raw payload storage unavailable; skipping raw storage",
-    );
-  }
+  const rawStored = await writeRawPayload(rawStorageKey, rawText, {
+    serpKeywordId,
+    providerTaskId: parsed.providerTaskId,
+  });
 
   await serpRankingRepo.upsertRanking({
     serpKeywordId,
@@ -148,7 +158,7 @@ export async function importSerpResult(
     features: parsed.features,
     resultCount: parsed.resultCount,
     providerTaskId: parsed.providerTaskId,
-    rawStorageKey: rawStorage ? rawStorageKey : null,
+    rawStorageKey: rawStored ? rawStorageKey : null,
   });
 
   await serpKeywordRepo.updateLastMeasuredAt(serpKeywordId, new Date());

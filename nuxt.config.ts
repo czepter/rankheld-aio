@@ -22,10 +22,7 @@ const mcpRouteSecurity = {
       // newer h3 method union. A literal union keeps the check meaningful — a
       // typo here would still be caught, which `as string[]` would not do.
       methods: ["GET", "HEAD", "POST", "OPTIONS"] as (
-        | "GET"
-        | "HEAD"
-        | "POST"
-        | "OPTIONS"
+        "GET" | "HEAD" | "POST" | "OPTIONS"
       )[],
     },
     headers: {
@@ -240,15 +237,11 @@ export default defineNuxtConfig({
     externals: {
       inline: ["@modelcontextprotocol/sdk"],
     },
-    // Raw DataForSEO postback payloads, kept for reprocessing when parsing
-    // logic changes. `fs` locally; swap to the `s3` driver in prod (unstorage
-    // supports both without code changes).
-    storage: {
-      serpRaw: {
-        driver: "fs",
-        base: "./.data/serp-raw",
-      },
-    },
+    // Raw DataForSEO payloads used to be a `serpRaw` mount here, reached via the
+    // `useStorage` auto-import. Nitro inlines this config at build time, so the
+    // worker bundle (no Nitro runtime) never had it and silently dropped every
+    // payload it imported. The client now lives in
+    // server/infra/serp-raw-storage.ts, which both entry points import directly.
   },
   imports: {
     dirs: ["types"],
