@@ -16,6 +16,7 @@ import {
 } from "#server/services/events/project-events";
 import {
   createBrowserlessContentPayload,
+  BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   getBrowserlessMissingConfigMessage,
@@ -486,7 +487,7 @@ async function fetchRenderedHtmlSignals(
 
 async function fetchUrlWithBrowserless(
   url: string,
-  timeoutMs: number = 30000,
+  timeoutMs: number = BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
 ): Promise<{
   statusCode: number | null;
   finalUrl: string;

@@ -39,6 +39,18 @@ COPY --from=build /app/server/db/migrate.ts ./server/db/migrate.ts
 COPY --from=build /app/server/db/run-migrations.ts ./server/db/run-migrations.ts
 COPY --from=build /app/server/db/migrations/postgres ./server/db/migrations/postgres
 
+# The commit this image was built from, baked in because `:latest` is a moving
+# pointer and OCI labels are not readable from inside a running container — an
+# environment variable and a file are the only channels, and this is the one
+# server/infra/sentry.ts already reads. Rolling back to an older digest reports
+# the older sha for free, which a compose-level variable cannot do.
+#
+# Placed after every COPY on purpose: a new sha invalidates this layer and
+# nothing below it, so the node_modules copy stays cached across commits.
+# Empty for a local `docker build`, which is the unset state sentry.ts handles.
+ARG SENTRY_RELEASE=""
+ENV SENTRY_RELEASE=${SENTRY_RELEASE}
+
 EXPOSE 3000
 # Image-level default for `docker run` without compose. Both compose files
 # override it per service (the worker serves no HTTP and checks its heartbeat
