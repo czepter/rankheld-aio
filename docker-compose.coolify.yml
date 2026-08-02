@@ -34,8 +34,9 @@ services:
     image: "ghcr.io/browserless/chromium:latest"
     restart: unless-stopped
     environment:
-      - CONCURRENT=10
+      - CONCURRENT=3
       - TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
+      - TIMEOUT=120000
     healthcheck:
       test:
         - CMD-SHELL
@@ -98,6 +99,7 @@ services:
       - DATAFORSEO_BASE_URL=${DATAFORSEO_BASE_URL:-https://api.dataforseo.com}
       - DATAFORSEO_POSTBACK_SECRET=${DATAFORSEO_POSTBACK_SECRET:?DATAFORSEO_POSTBACK_SECRET is required}
       - DATAFORSEO_SERP_DEPTH=${DATAFORSEO_SERP_DEPTH:-20}
+      - ADMIN_MCP_TOKEN=${ADMIN_MCP_TOKEN:-}
 
   worker:
     image: "ghcr.io/czepter/rankheld-aio:latest"
@@ -120,7 +122,6 @@ services:
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:?BETTER_AUTH_URL is required (set to public canonical URL, e.g. https://aio.rankheld.de — no port)}
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
-      - BROWSERLESS_API_KEY=rankheld-browserless-api-key
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}

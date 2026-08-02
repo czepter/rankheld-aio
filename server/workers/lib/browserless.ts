@@ -1,5 +1,22 @@
 const DEFAULT_BROWSERLESS_URL = "https://api.browserless.io/v1";
 
+/**
+ * Client-side abort budget for Lighthouse `/performance` calls.
+ *
+ * This MUST stay above the Browserless container's own `TIMEOUT` (120000 in
+ * the compose files). When the two are equal — both were 30000 — the run
+ * races itself: whichever side fires first decides the error, so the same
+ * failure surfaced as either "Browserless request timeout" (client abort,
+ * no detail) or "Browserless error: 408" (server, with detail). Keeping the
+ * client slower means Browserless always answers first and we get the
+ * diagnosable form; the client abort is left as a backstop for a hung socket.
+ */
+export const BROWSERLESS_PERFORMANCE_TIMEOUT_MS = 150_000;
+
+export function browserlessTimeoutMessage(timeoutMs: number): string {
+  return `Browserless request timeout (${Math.round(timeoutMs / 1000)}s)`;
+}
+
 const ANALYTICS_REJECT_REQUEST_PATTERNS = [
   "/\\/api\\/send(?:[?#].*)?$",
   "/\\/api\\/collect(?:[?#].*)?$",
@@ -121,10 +138,14 @@ export function createBrowserlessRequest(
 
   const headers: Record<string, string> = {};
 
-  if (process.env.BROWSERLESS_TOKEN?.trim()) {
-    url.searchParams.set("token", process.env.BROWSERLESS_TOKEN.trim());
-  } else if (process.env.BROWSERLESS_API_KEY?.trim()) {
-    headers.Authorization = `Bearer ${process.env.BROWSERLESS_API_KEY.trim()}`;
+  // The token travels in the Authorization header, never as a `?token=` query
+  // param. Both browserless v2 (self-hosted) and Browserless Cloud accept the
+  // header form, and a token in the URL leaks: full request URLs end up in
+  // Sentry breadcrumbs, proxy access logs and error messages. This exact leak
+  // put a live self-hosted token into GlitchTip.
+  const token = getBrowserlessToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   return {
