@@ -11,7 +11,15 @@ export type UpsertRankingInput = {
   date: string;
   items: unknown;
   features: string[];
+  featureItems: unknown;
   resultCount: number;
+  seResultsCount: number | null;
+  checkUrl: string | null;
+  itemTypes: string[];
+  spellCorrection: string | null;
+  refinementChips: string[];
+  topDomain: string | null;
+  topDomainRank: number | null;
   providerTaskId: string | null;
   rawStorageKey: string | null;
 };
@@ -32,12 +40,71 @@ export async function upsertRanking(row: UpsertRankingInput): Promise<void> {
       set: {
         items: row.items,
         features: row.features,
+        featureItems: row.featureItems,
         resultCount: row.resultCount,
+        seResultsCount: row.seResultsCount,
+        checkUrl: row.checkUrl,
+        itemTypes: row.itemTypes,
+        spellCorrection: row.spellCorrection,
+        refinementChips: row.refinementChips,
+        topDomain: row.topDomain,
+        topDomainRank: row.topDomainRank,
         providerTaskId: row.providerTaskId,
         rawStorageKey: row.rawStorageKey,
         fetchedAt: new Date(),
       },
     });
+}
+
+export type RankingPayloadExtras = {
+  serpKeywordId: number;
+  date: string;
+  items: unknown;
+  features: string[];
+  featureItems: unknown;
+  resultCount: number;
+  seResultsCount: number | null;
+  checkUrl: string | null;
+  itemTypes: string[];
+  spellCorrection: string | null;
+  refinementChips: string[];
+  topDomain: string | null;
+  topDomainRank: number | null;
+};
+
+/**
+ * Backfill-only update of an existing `serp_rankings` row's parsed-payload
+ * columns, by `(serpKeywordId, date)`. Deliberately NOT `upsertRanking`:
+ * that function always bumps `fetchedAt` and rewrites `providerTaskId`/
+ * `rawStorageKey` on every call, which is correct for a live import but
+ * would corrupt `measuredAt` (SerpSnapshot reads `fetchedAt` as "when was
+ * this actually measured") on every historical row a backfill touches. This
+ * is a plain column UPDATE — no side columns, safe to run and re-run.
+ */
+export async function updateRankingPayloadExtras(
+  row: RankingPayloadExtras,
+): Promise<void> {
+  await db
+    .update(serpRankings)
+    .set({
+      items: row.items,
+      features: row.features,
+      featureItems: row.featureItems,
+      resultCount: row.resultCount,
+      seResultsCount: row.seResultsCount,
+      checkUrl: row.checkUrl,
+      itemTypes: row.itemTypes,
+      spellCorrection: row.spellCorrection,
+      refinementChips: row.refinementChips,
+      topDomain: row.topDomain,
+      topDomainRank: row.topDomainRank,
+    })
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, row.serpKeywordId),
+        eq(serpRankings.date, row.date),
+      ),
+    );
 }
 
 /**

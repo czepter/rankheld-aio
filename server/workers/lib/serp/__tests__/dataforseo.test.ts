@@ -189,6 +189,290 @@ describe("parseSerpPayload", () => {
     });
     expect(result.measuredDate).toBeNull();
   });
+
+  it("captures organic item extras (snippet, breadcrumb, rank_absolute, sitelinks)", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "organic",
+                  rank_group: 1,
+                  rank_absolute: 1,
+                  url: "https://example.com/",
+                  domain: "example.com",
+                  title: "Example",
+                  description: "A short snippet.",
+                  breadcrumb: "example.com › home",
+                  is_featured_snippet: true,
+                  highlighted: ["seo", "tool"],
+                  links: [{ title: "Pricing", url: "https://example.com/pricing" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.items[0]).toMatchObject({
+      description: "A short snippet.",
+      breadcrumb: "example.com › home",
+      rankAbsolute: 1,
+      isFeaturedSnippet: true,
+      highlighted: ["seo", "tool"],
+      links: [{ title: "Pricing", url: "https://example.com/pricing" }],
+    });
+    expect(result.features).toContain("sitelinks");
+  });
+
+  it("old-shape organic items parse without the new optional fields", () => {
+    const result = parseSerpPayload(serpPostback);
+    expect(result.items[0]).toMatchObject({
+      description: null,
+      breadcrumb: null,
+      // serpPostback's fixture item does carry rank_absolute (2); the
+      // remaining new fields it never set fall back to empty/false.
+      rankAbsolute: 2,
+      isFeaturedSnippet: false,
+      highlighted: [],
+      links: [],
+    });
+    expect(result.features).not.toContain("sitelinks");
+  });
+
+  it("extracts feature items with position + owner for local_pack, images, video, shopping, top_stories", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "local_pack",
+                  items: [
+                    { title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" },
+                    { title: "Other Pizza", domain: "otherpizza.de", url: "https://otherpizza.de" },
+                  ],
+                },
+                {
+                  type: "images",
+                  items: [{ title: "img1", domain: "imgs.com", url: "https://imgs.com/1" }],
+                },
+                {
+                  type: "video",
+                  items: [{ title: "vid1", domain: "video.com", url: "https://video.com/1" }],
+                },
+                {
+                  type: "shopping",
+                  items: [{ title: "buy it", domain: "shop.com", url: "https://shop.com/x" }],
+                },
+                {
+                  type: "top_stories",
+                  items: [{ title: "news", domain: "news.com", url: "https://news.com/a" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems).toEqual([
+      { type: "local_pack", rank: 1, domain: "pizzaplace.de", url: "https://pizzaplace.de", title: "Pizza Place" },
+      { type: "local_pack", rank: 2, domain: "otherpizza.de", url: "https://otherpizza.de", title: "Other Pizza" },
+      { type: "images", rank: 1, domain: "imgs.com", url: "https://imgs.com/1", title: "img1" },
+      { type: "video", rank: 1, domain: "video.com", url: "https://video.com/1", title: "vid1" },
+      { type: "shopping", rank: 1, domain: "shop.com", url: "https://shop.com/x", title: "buy it" },
+      { type: "top_stories", rank: 1, domain: "news.com", url: "https://news.com/a", title: "news" },
+    ]);
+  });
+
+  it("extracts knowledge_graph as a single-entry feature item", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                { type: "knowledge_graph", title: "Acme Inc", url: "https://acme.com", domain: "acme.com" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems).toEqual([
+      { type: "knowledge_graph", rank: 1, domain: "acme.com", url: "https://acme.com", title: "Acme Inc" },
+    ]);
+  });
+
+  it("extracts people_also_ask source pages from expanded_element", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "people_also_ask",
+                  items: [
+                    {
+                      title: "What is SEO?",
+                      expanded_element: [
+                        { url: "https://answer.com/seo", domain: "answer.com", title: "SEO explained" },
+                      ],
+                    },
+                    { title: "No source here" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems).toEqual([
+      { type: "people_also_ask", rank: 1, domain: "answer.com", url: "https://answer.com/seo", title: "SEO explained" },
+    ]);
+  });
+
+  it("extracts ai_overview citations from references or items, keyed by citation index", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "ai_overview",
+                  references: [
+                    { url: "https://source1.com/a", domain: "source1.com", title: "Source One" },
+                    { url: "https://source2.com/b", domain: "source2.com", title: "Source Two" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems).toEqual([
+      { type: "ai_overview", rank: 1, domain: "source1.com", url: "https://source1.com/a", title: "Source One" },
+      { type: "ai_overview", rank: 2, domain: "source2.com", url: "https://source2.com/b", title: "Source Two" },
+    ]);
+  });
+
+  it("produces no feature items for related_searches (no owner domain to attribute)", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                { type: "related_searches", items: ["seo tools", "best seo tools"] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.features).toEqual(["related_searches"]);
+    expect(result.featureItems).toEqual([]);
+  });
+
+  it("captures SERP-level metadata (se_results_count, check_url, item_types, spell, refinement_chips)", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              se_results_count: 123000,
+              check_url: "https://www.google.com/search?q=seo+tool",
+              item_types: ["organic", "people_also_ask"],
+              spell: { keyword: "seo tool" },
+              refinement_chips: [{ title: "free" }, { title: "paid" }],
+              items: [],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.seResultsCount).toBe(123000);
+    expect(result.checkUrl).toBe("https://www.google.com/search?q=seo+tool");
+    expect(result.itemTypes).toEqual(["organic", "people_also_ask"]);
+    expect(result.spellCorrection).toBe("seo tool");
+    expect(result.refinementChips).toEqual(["free", "paid"]);
+  });
+
+  it("SERP-level metadata defaults to null/empty when absent (old-shape payload)", () => {
+    const result = parseSerpPayload(serpPostback);
+    expect(result.seResultsCount).toBeNull();
+    expect(result.checkUrl).toBeNull();
+    expect(result.itemTypes).toEqual([]);
+    expect(result.spellCorrection).toBeNull();
+    expect(result.refinementChips).toEqual([]);
+    expect(result.featureItems).toEqual([]);
+  });
+});
+
+describe("parseVolumePayload extras", () => {
+  it("captures competition label and top-of-page bid range", () => {
+    const rows = parseVolumePayload({
+      tasks: [
+        {
+          id: "v1",
+          result: [
+            {
+              keyword: "seo tool",
+              search_volume: 12100,
+              cpc: 3.5,
+              competition_index: 42,
+              competition: "HIGH",
+              low_top_of_page_bid: 1.2,
+              high_top_of_page_bid: 4.8,
+              monthly_searches: [],
+            },
+          ],
+        },
+      ],
+    });
+    expect(rows[0]).toMatchObject({
+      competition: "HIGH",
+      lowTopOfPageBid: 1.2,
+      highTopOfPageBid: 4.8,
+    });
+  });
+
+  it("defaults competition/bid fields to null when absent", () => {
+    const rows = parseVolumePayload({
+      tasks: [
+        {
+          id: "v1",
+          result: [{ keyword: "seo tool", search_volume: 100, monthly_searches: [] }],
+        },
+      ],
+    });
+    expect(rows[0]).toMatchObject({
+      competition: null,
+      lowTopOfPageBid: null,
+      highTopOfPageBid: null,
+    });
+  });
 });
 
 describe("ownRankForDomain", () => {
