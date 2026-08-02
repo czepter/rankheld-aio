@@ -1,5 +1,6 @@
 import type {
   SerpFeatureFlag,
+  SerpFeatureItem,
   SerpResultItem,
 } from "~~/shared/types/serp-rankings";
 import type {
@@ -32,7 +33,15 @@ export type SerpResult = {
   tag: string;
   items: SerpResultItem[];
   features: SerpFeatureFlag[];
+  /** Non-organic feature-block entries with position + owner, see SerpFeatureItem. */
+  featureItems: SerpFeatureItem[];
   resultCount: number;
+  /** SERP-level metadata straight off the result row; null/empty when absent. */
+  seResultsCount: number | null;
+  checkUrl: string | null;
+  itemTypes: string[];
+  spellCorrection: string | null;
+  refinementChips: string[];
   providerTaskId: string | null;
   /** actual DataForSEO charge for this task, in USD; 0 if the field is absent. */
   cost: number;
@@ -65,6 +74,10 @@ export type VolumeResult = {
   searchVolume: number | null;
   cpc: number | null;
   competitionIndex: number | null;
+  /** DataForSEO's LOW|MEDIUM|HIGH label, null if absent. */
+  competition: string | null;
+  lowTopOfPageBid: number | null;
+  highTopOfPageBid: number | null;
   monthlySearches: { year: number; month: number; searchVolume: number }[];
 };
 

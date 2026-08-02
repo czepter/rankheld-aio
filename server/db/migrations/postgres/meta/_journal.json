@@ -253,6 +253,13 @@
       "when": 1788200000000,
       "tag": "0035_gsc_connections_reauth_required",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1788200000001,
+      "tag": "0036_serp_payload_extras",
+      "breakpoints": true
     }
   ]
 }

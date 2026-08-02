@@ -21,11 +21,41 @@ export type SerpFeatureFlag =
   | "ai_overview"
   | "sitelinks";
 
+export type SerpSitelink = {
+  title: string;
+  url: string;
+};
+
 export type SerpResultItem = {
   rank: number;
   url: string;
   domain: string;
   title: string;
+  /** Snippet text. Absent on rows fetched before this was captured. */
+  description?: string | null;
+  breadcrumb?: string | null;
+  /** Absolute position including non-organic blocks; `rank` is the organic-only rank_group. */
+  rankAbsolute?: number | null;
+  isFeaturedSnippet?: boolean;
+  highlighted?: string[];
+  /** Sitelinks under this result, if any — presence also drives the "sitelinks" feature flag. */
+  links?: SerpSitelink[];
+};
+
+/**
+ * One entry from a non-organic SERP feature block (local pack, images, PAA,
+ * AI overview citations, etc.), captured with position + owner where
+ * DataForSEO provides one. `rank` is the position within its own block (or
+ * citation index for `ai_overview`), not the page's organic rank. Rows
+ * fetched before this was added have an empty featureItems array — presence
+ * of the feature type is still available via `features`.
+ */
+export type SerpFeatureItem = {
+  type: SerpFeatureFlag;
+  rank: number | null;
+  domain: string | null;
+  url: string | null;
+  title: string | null;
 };
 
 export type TrackedKeywordDto = {
