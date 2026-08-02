@@ -138,6 +138,30 @@ describe("logger redaction", () => {
     expect(new Set(redactPaths).size).toBe(redactPaths.length);
   });
 
+  it("strips credentials carried in a URL query string", () => {
+    // The real leak: Browserless request URLs reached the error tracker with a
+    // live token in `?token=`, which neither the URL-credential nor the bearer
+    // pattern matches.
+    const scrubbed = scrubMessage(
+      `POST http://browserless:3000/performance?stealth=true&token=${SECRET}&blockAds=true failed`,
+    );
+
+    expect(scrubbed).not.toContain(SECRET);
+    expect(scrubbed).toContain("token=[REDACTED]");
+    // Non-secret params still survive — they are what makes the line useful.
+    expect(scrubbed).toContain("stealth=true");
+    expect(scrubbed).toContain("blockAds=true");
+  });
+
+  it("strips other credential-shaped query params", () => {
+    expect(
+      scrubMessage(`https://api.example.com/v1/run?api_key=${SECRET}`),
+    ).not.toContain(SECRET);
+    expect(
+      scrubMessage(`https://api.example.com/v1/run?access_token=${SECRET}`),
+    ).not.toContain(SECRET);
+  });
+
   it("scrubMessage is a no-op on text with nothing to hide", () => {
     expect(scrubMessage("discovered 412 pages")).toBe("discovered 412 pages");
     expect(scrubMessage("fetched https://example.com/sitemap.xml")).toBe(

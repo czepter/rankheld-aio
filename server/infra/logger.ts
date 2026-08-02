@@ -135,14 +135,28 @@ export const redactPaths: string[] = [
  */
 const CREDENTIAL_URL = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/:@]+)(:[^\s/@]*)?@/gi;
 const BEARER_TOKEN = /\b(bearer|token)\s+[\w.~+/-]{16,}={0,2}/gi;
+/**
+ * `?token=…` / `&api_key=…`. Credentials in a query string are not covered by
+ * the two patterns above — `user:pw@host` has no `@` here and there is no
+ * `bearer ` keyword — and they reach a collector through any field that holds
+ * a whole URL: an error message, a breadcrumb, a logged request. That is not
+ * hypothetical; a self-hosted Browserless token leaked exactly this way.
+ */
+const CREDENTIAL_QUERY_PARAM =
+  /([?&](?:token|api[-_]?key|access[-_]?token|secret|password|signature|sig)=)[^&\s#"']+/gi;
 
 /** Exported for the redaction test; not part of the logging API. */
 export function scrubMessage(message: string): string {
-  if (!message.includes("://") && !/\b(bearer|token)\s/i.test(message)) {
+  if (
+    !message.includes("://") &&
+    !/\b(bearer|token)\s/i.test(message) &&
+    !message.includes("=")
+  ) {
     return message;
   }
   return message
     .replace(CREDENTIAL_URL, "$1[REDACTED]@")
+    .replace(CREDENTIAL_QUERY_PARAM, "$1[REDACTED]")
     .replace(
       BEARER_TOKEN,
       (_match, keyword: string) => `${keyword} [REDACTED]`,

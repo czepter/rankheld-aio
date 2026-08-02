@@ -13,6 +13,8 @@ import { jobLogger } from "../lib/job-logger";
 
 import { validateUrl, UrlValidationError } from "../lib/url-validator";
 import {
+  BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
+  browserlessTimeoutMessage,
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
   getBrowserlessMissingConfigMessage,
@@ -101,7 +103,7 @@ function extractLighthouseScores(response: BrowserlessPerformanceResponse): {
  */
 async function fetchBrowserlessPerformance(
   pageUrl: string,
-  timeoutMs: number = 30000,
+  timeoutMs: number = BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
 ): Promise<BrowserlessPerformanceResponse> {
   if (!isBrowserlessConfigured()) {
     throw new Error(getBrowserlessMissingConfigMessage());
@@ -147,7 +149,7 @@ async function fetchBrowserlessPerformance(
     log.warn({ err: error }, "Browserless /performance failed");
 
     if (err.name === "AbortError") {
-      throw new Error("Browserless request timeout (30s)", { cause: error });
+      throw new Error(browserlessTimeoutMessage(timeoutMs), { cause: error });
     }
 
     throw error;
