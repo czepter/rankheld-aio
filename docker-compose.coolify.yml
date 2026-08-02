@@ -121,7 +121,6 @@ services:
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:?BETTER_AUTH_URL is required (set to public canonical URL, e.g. https://aio.rankheld.de — no port)}
       - BROWSERLESS_URL=http://browserless:3000
       - BROWSERLESS_TOKEN=${SERVICE_PASSWORD_BROWSERLESS}
-      - BROWSERLESS_API_KEY=rankheld-browserless-api-key
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
