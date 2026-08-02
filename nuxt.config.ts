@@ -36,6 +36,18 @@ const mcpRouteSecurity = {
   },
 };
 
+// Same JSON-RPC relaxations as `mcpRouteSecurity`, minus the wildcard CORS and
+// the loosened cross-origin headers — the admin transport is contacted by
+// server-side/CLI MCP clients holding ADMIN_MCP_TOKEN, never by a browser doing
+// cross-origin discovery.
+const adminMcpRouteSecurity = {
+  security: {
+    xssValidator: false as const,
+    requestSizeLimiter: false as const,
+    rateLimiter: false as const,
+  },
+};
+
 export default defineNuxtConfig({
   // Tests live next to the code they cover, which puts them inside the
   // directories Nitro scans for route handlers — so every `server/api/**`
@@ -63,6 +75,11 @@ export default defineNuxtConfig({
     "/api/mcp": mcpRouteSecurity,
     "/api/mcp/**": mcpRouteSecurity,
     "/api/oauth/**": mcpRouteSecurity,
+    // The admin MCP transport needs the same JSON-RPC relaxations, but NOT the
+    // wildcard CORS above: it is operator-only, authenticated by a static
+    // bearer, and has no browser-based OAuth handshake to discover. Leaving
+    // `corsHandler` at the app default keeps it same-origin.
+    "/api/admin/mcp": adminMcpRouteSecurity,
     "/.well-known/oauth-protected-resource": mcpRouteSecurity,
     "/.well-known/oauth-authorization-server": mcpRouteSecurity,
     // The OAuth consent screen submits a top-level HTML form POST to
