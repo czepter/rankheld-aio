@@ -99,6 +99,7 @@ services:
       - DATAFORSEO_BASE_URL=${DATAFORSEO_BASE_URL:-https://api.dataforseo.com}
       - DATAFORSEO_POSTBACK_SECRET=${DATAFORSEO_POSTBACK_SECRET:?DATAFORSEO_POSTBACK_SECRET is required}
       - DATAFORSEO_SERP_DEPTH=${DATAFORSEO_SERP_DEPTH:-20}
+      - ADMIN_MCP_TOKEN=${ADMIN_MCP_TOKEN:-}
 
   worker:
     image: "ghcr.io/czepter/rankheld-aio:latest"
