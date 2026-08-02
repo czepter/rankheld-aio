@@ -79,6 +79,8 @@ export type TrackedKeywordDto = {
   pending: boolean;
   /** URL of the page actually ranking today, null if unranked/pending. */
   rankingUrl: string | null;
+  /** Other own-domain URLs also present in today's SERP alongside rankingUrl — a cannibalization signal. Empty when there's no duplication. */
+  cannibalizationUrls: string[];
   /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
   groupId: string | null;
   /** resolved group name, mirrors groupId; null if ungrouped. */
@@ -121,6 +123,10 @@ export type RankingsSummary = {
   pagesTop10: number;
   /** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
   visibilityScore: number;
+  /** true when visibilityScore is search-volume-weighted; false = unweighted fallback (no tracked keyword has volume data). */
+  visibilityWeighted: boolean;
+  /** count of tracked keywords with known search-volume data (the weighted basis, subset of trackedCount). */
+  visibilityKeywordsWithVolume: number;
 };
 
 export type RankingsListResponse = {

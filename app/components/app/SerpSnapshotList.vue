@@ -15,7 +15,7 @@ defineProps<{ snapshot: SerpSnapshot }>();
         item.domain === snapshot.ownDomain ? 'bg-primary/5' : ''
       "
     >
-      <span class="tnum w-8 shrink-0 text-xs text-muted-foreground">{{
+      <span class="w-8 shrink-0 font-mono tabular-nums text-xs text-muted-foreground">{{
         item.rank
       }}</span>
       <span class="flex-1 truncate">{{ displayUrl(item.url) }}</span>
