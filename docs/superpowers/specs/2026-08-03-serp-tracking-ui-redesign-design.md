@@ -95,10 +95,18 @@ listing cannot show. Filtering is not editing, so the table stays a listing.
 bar: *n ausgewählt*, Gruppe zuweisen, Zielseite zuweisen, Frequenz setzen,
 Pausieren / Reaktivieren.
 
-The bar issues `Promise.all` over the existing per-keyword
-`PATCH /api/projects/{cuid}/tracked-keywords/{id}`. No new endpoint. Tracked
-keyword counts are in the low hundreds, so the request fan-out is acceptable; a
-dedicated bulk endpoint is the natural follow-up if that changes.
+The bar posts to dedicated bulk endpoints: `bulk-group`, `bulk-target-page`
+and `bulk-active`, alongside the `bulk-frequency` route that already exists.
+
+> Revised during planning. The original design called for `Promise.all` over
+> the per-keyword `PATCH` and no new endpoint. Planning found
+> `server/api/projects/[cuid]/tracked-keywords/bulk-frequency.post.ts` already
+> in the codebase — an established pattern for exactly this, backed by
+> `bulkUpdateTrackedKeywordFetchFrequency` in `writes.ts`. Fanning out N
+> requests from the client alongside an existing bulk route would have been
+> gratuitous divergence. The new endpoints delegate per-keyword to
+> `updateTrackedKeyword`, so ownership checks and group-pin semantics stay in
+> one place.
 
 ## 3. Keyword detail — `rankings/[keyword]`
 
@@ -170,13 +178,20 @@ aggregation that does not exist yet and neither is worth it for this pass.
 
 ## Backend changes
 
-The redesign is overwhelmingly frontend. Three server-side additions:
+The redesign is overwhelmingly frontend. Four server-side additions:
 
 1. `bestPositionDate` / `worstPositionDate` on the keyword detail response.
 2. Rules on `TrackedKeywordGroupDto` from `listTrackedKeywordGroupDtos`.
-3. Nothing else — `lastMeasuredAt`, `change`, `rankedCount`, `measuredAt`,
-   `previousMeasuredAt`, `featureItems` and `rankAbsolute` are all already
-   returned and merely unused by the current UI.
+3. `groupId` / `groupName` / `groupIsManual` on `KeywordRankingDetail`.
+   Found during planning: `TrackedKeywordDto` (the listing DTO) has carried
+   these all along, but `KeywordRankingDetail` never did — and the tracking
+   panel needs the keyword's group. `getTrackedKeywordDetail` resolves it via
+   `group-resolve.ts`, exactly as `listTrackedKeywordDtos` already does.
+4. Bulk endpoints for group, target page and active state (see above).
+
+Nothing else — `lastMeasuredAt`, `change`, `rankedCount`, `measuredAt`,
+`previousMeasuredAt`, `featureItems` and `rankAbsolute` are all already
+returned and merely unused by the current UI.
 
 ## Testing
 
