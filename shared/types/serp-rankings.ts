@@ -146,7 +146,11 @@ export type KeywordRankingDetail = {
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
   bestPosition: number | null;
+  /** ISO date (YYYY-MM-DD) the best position was first reached within the selected range. */
+  bestPositionDate: string | null;
   worstPosition: number | null;
+  /** ISO date (YYYY-MM-DD) the worst position was first reached within the selected range. */
+  worstPositionDate: string | null;
   /** mean over the selected date range (avgPosition/best/worst/avgPositionDelta all scope to it — position/features/lastMeasuredAt stay "true latest" regardless). */
   avgPosition: number | null;
   /** current window's avgPosition minus the comparison window's — same current-minus-previous convention as GSC's positionDelta; negative = improved. */
