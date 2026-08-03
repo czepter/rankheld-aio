@@ -80,7 +80,7 @@ export async function getSitemapsReport(
   for (const row of membershipRows) {
     const key = `${row.sitemapId}::${row.pageUrl}`;
     if (!latestMembershipByKey.has(key)) {
-      latestMembershipByKey.set(key, row.event === "remove" ? "remove" : "add");
+      latestMembershipByKey.set(key, row.event === "removed" ? "remove" : "add");
     }
   }
 

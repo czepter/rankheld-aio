@@ -99,12 +99,16 @@ describeIntegration(
           event: "added",
         });
         // "three" removed after the add above — later capturedAt wins.
+        // RE-RECORDED: fixture now uses "removed" (past tense), matching the
+        // fixed convention in report.ts (was "remove", a pre-existing bug —
+        // nothing in production ever wrote that string, so the exclusion
+        // this fixture exercises had never actually fired outside this test).
         await makeSitemapUrlMembershipEvent({
           projectId: project.id,
           sitemapId: "https://sitemaps.example.com/sitemap-a.xml",
           pageUrl: "https://sitemaps.example.com/three",
           capturedAt: new Date("2026-07-03T00:00:00.000Z"),
-          event: "remove",
+          event: "removed",
         });
 
         await mockSession(owner.id);

@@ -23,19 +23,19 @@ export type CwvDataRow = {
   clsStatus: CwvStatus;
 };
 
-function getLcpStatus(value: number): CwvStatus {
+export function getLcpStatus(value: number): CwvStatus {
   if (value <= 2.5) return "good";
   if (value <= 4) return "needs-improvement";
   return "poor";
 }
 
-function getInpStatus(value: number): CwvStatus {
+export function getInpStatus(value: number): CwvStatus {
   if (value <= 200) return "good";
   if (value <= 500) return "needs-improvement";
   return "poor";
 }
 
-function getClsStatus(value: number): CwvStatus {
+export function getClsStatus(value: number): CwvStatus {
   if (value <= 0.1) return "good";
   if (value <= 0.25) return "needs-improvement";
   return "poor";

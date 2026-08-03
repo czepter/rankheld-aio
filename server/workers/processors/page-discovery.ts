@@ -6,6 +6,7 @@ import {
   loadPropertyForDiscovery,
   touchPageLastSeen,
 } from "#server/services/pages/discovery";
+import { recordSuccessfulSitemapCrawl } from "#server/services/sitemaps/write";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
 import { missingRow, toJobError } from "../lib/job-failures";
@@ -367,6 +368,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           );
 
           // Validate discovered URLs against same registrable domain
+          const validatedUrlsForThisCandidate: string[] = [];
           for (const discoveredUrl of fetchedSitemapUrls) {
             try {
               const urlDomain = extractRegistrableDomain(discoveredUrl);
@@ -380,6 +382,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
               }
               if (urlDomain === allowedRegistrableDomain) {
                 allDiscoveredUrls.add(discoveredUrl);
+                validatedUrlsForThisCandidate.push(discoveredUrl);
               } else {
                 log.debug(
                   {
@@ -394,6 +397,26 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
             } catch (error) {
               log.warn({ err: error }, "discovered URL validation threw");
               urlsRejected++;
+            }
+          }
+
+          // Record real sitemap-membership tracking for this candidate.
+          // `fetchedSitemapUrls.length > 0` is the signal that this candidate
+          // is an actual sitemap, not a 404 miss on a guessed path (a fetch
+          // failure or empty response is swallowed inside
+          // `fetchAllSitemapUrls` and never throws out to this try/catch).
+          if (fetchedSitemapUrls.length > 0) {
+            try {
+              await recordSuccessfulSitemapCrawl(
+                projectId,
+                sitemapUrl,
+                validatedUrlsForThisCandidate,
+              );
+            } catch (error) {
+              log.warn(
+                { err: error, sitemapUrl },
+                "failed to record sitemap crawl",
+              );
             }
           }
         } catch (error) {

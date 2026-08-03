@@ -8,5 +8,5 @@ export function projectPagePath(projectId: string, page: ProjectPagePathRow) {
     throw new Error("Page CUID is required to build a project page path.");
   }
 
-  return `/project/${projectId}/search-console/pages/${encodeURIComponent(page.id)}`;
+  return `/project/${projectId}/onpage/pages/${encodeURIComponent(page.id)}`;
 }
