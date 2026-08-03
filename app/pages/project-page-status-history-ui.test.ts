@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const pageDetailSource = () =>
   readFileSync(
-    resolve(import.meta.dirname, "project/[project]/search-console/pages/[slug].vue"),
+    resolve(import.meta.dirname, "project/[project]/onpage/pages/[slug].vue"),
     "utf8",
   );
 

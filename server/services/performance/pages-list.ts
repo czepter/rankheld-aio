@@ -7,6 +7,7 @@ import {
   aggregateProjectPages,
   summarizeUnattributedProjectPageRows,
   canonicalProjectPageIdentities,
+  classifyProjectPageLifecycle,
   filterProjectPagesByHttpStatus,
   resolveCanonicalProjectPageIdentity,
   summarizeProjectPages,
@@ -138,8 +139,20 @@ export async function getProjectPages(
   );
 
   if (isAllMode) {
+    const liveSitemapUrls = await pageRepo.findLiveSitemapMembershipUrlSet(
+      project.id,
+      pageIdentities.map((page) => page.url),
+    );
+    const existingPages = canonicalProjectPageIdentities(pageIdentities).filter(
+      (page) =>
+        classifyProjectPageLifecycle(
+          page.statusCode,
+          liveSitemapUrls.has(page.url),
+        ) === "existing",
+    );
+
     return {
-      pages: canonicalProjectPageIdentities(pageIdentities).map((page) => ({
+      pages: existingPages.map((page) => ({
         id: page.cuid,
         title: page.title,
         url: page.url,

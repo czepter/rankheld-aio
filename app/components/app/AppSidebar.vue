@@ -69,29 +69,6 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         label: "Keyword-Gruppen",
         icon: "lucide:tags",
       },
-      {
-        to: localePath(`${projectBase.value}/search-console/pages`),
-        label: "Seiten",
-        icon: "lucide:file-text",
-        excludePrefixes: [
-          localePath(`${projectBase.value}/search-console/pages/groups`),
-        ],
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/pages/groups`),
-        label: "Seitengruppen",
-        icon: "lucide:folder-tree",
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/sitemaps`),
-        label: "Sitemaps",
-        icon: "lucide:map",
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/cwv`),
-        label: "Core Web Vitals",
-        icon: "lucide:gauge",
-      },
     ],
   },
   {
@@ -124,6 +101,34 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         to: localePath(`${projectBase.value}/serp-tracking/settings`),
         label: "Einstellungen",
         icon: "lucide:settings-2",
+      },
+    ],
+  },
+  {
+    label: "ONPAGE",
+    items: [
+      {
+        to: localePath(`${projectBase.value}/onpage/pages`),
+        label: "Seiten",
+        icon: "lucide:file-text",
+        excludePrefixes: [
+          localePath(`${projectBase.value}/onpage/pages/groups`),
+        ],
+      },
+      {
+        to: localePath(`${projectBase.value}/onpage/pages/groups`),
+        label: "Seitengruppen",
+        icon: "lucide:folder-tree",
+      },
+      {
+        to: localePath(`${projectBase.value}/onpage/sitemaps`),
+        label: "Sitemaps",
+        icon: "lucide:map",
+      },
+      {
+        to: localePath(`${projectBase.value}/onpage/cwv`),
+        label: "Core Web Vitals",
+        icon: "lucide:gauge",
       },
     ],
   },

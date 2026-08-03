@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import type { CwvStatus, PageRow } from "~/composables/useProjectData";
+import type { CwvStatus, ProjectPageListItem } from "~/composables/useProjectData";
 import { projectPagePath } from "~/utils/project-page-paths";
 import {
   displayUrl,
@@ -156,7 +156,7 @@ const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
   });
 };
 
-const pagePath = (page: PageRow) =>
+const pagePath = (page: ProjectPageListItem) =>
   localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
 
 const pageIndexByUrl = computed(
@@ -384,7 +384,7 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
             variant="outline"
             :href="
               localePath(
-                `/project/${projectId}/search-console/pages/groups?${filterQueryString}`,
+                `/project/${projectId}/onpage/pages/groups?${filterQueryString}`,
               )
             "
           >

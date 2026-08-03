@@ -1,11 +1,11 @@
 import { computed, ref, toValue } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MaybeRefOrGetter } from "vue";
-import type { PageRow, PagesSummary } from "./useProjectData";
+import type { ProjectPageListItem, PagesSummary } from "./useProjectData";
 import { normalizePagesSummary, useProjectData } from "./useProjectData";
 
 describe("normalizePagesSummary", () => {
-  const pages: PageRow[] = [
+  const pages: ProjectPageListItem[] = [
     {
       id: "page-home",
       url: "https://50mm-freunde.de/",

@@ -45,20 +45,27 @@ describe("project pages options endpoint", () => {
     expect(serviceSource).toContain("requireOwnedProject");
   });
 
-  it("selects only id (cuid) and url, ordered by url (page.repo.ts)", () => {
+  it("selects id (cuid), url, and statusCode, ordered by url (page.repo.ts)", () => {
     // All four assertions here were file-wide and none could fail:
     // page.repo.ts has fourteen exported functions, `orderBy` appears at six
     // unrelated call sites, `pages.cuid` also appears in a doc comment, and
     // `listOptionsByProjectId` matched its own `export async function` line.
     // Scope every one of them to the function that owns the guarantee — and
-    // pin the projection exactly, because "selects ONLY id and url" is the
+    // pin the projection exactly, because "selects id/url/statusCode" is the
     // claim, and a `toContain` pair cannot say "only".
     const body = extractFnBody(
       repoSource,
       "export async function listOptionsByProjectId",
     );
-    expect(body).toContain(".select({ id: pages.cuid, url: pages.url })");
+    expect(body).toContain(
+      ".select({ id: pages.cuid, url: pages.url, statusCode: pages.statusCode })",
+    );
     expect(body).toContain(".orderBy(asc(pages.url))");
     expect(body).toContain("eq(pages.projectId, projectId)");
+  });
+
+  it("filters to existing pages only before returning options (options.ts)", () => {
+    expect(serviceSource).toContain("classifyProjectPageLifecycle");
+    expect(serviceSource).toContain("findLiveSitemapMembershipUrlSet");
   });
 });

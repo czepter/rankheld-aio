@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import type { CwvRow, CwvStatus, QueryRow } from "~/composables/useProjectData";
+import type { QueryRow } from "~/composables/useProjectData";
 import {
   displayUrl,
   formatInt,
@@ -54,7 +54,7 @@ useHead({
         const baseUrl =
           process.env.BETTER_AUTH_URL ||
           (typeof window !== "undefined" ? window.location.origin : "");
-        const path = `/project/${encodeURIComponent(projectId)}/search-console/pages/${encodeURIComponent(pageCuid)}`;
+        const path = `/project/${encodeURIComponent(projectId)}/onpage/pages/${encodeURIComponent(pageCuid)}`;
         return `${baseUrl}${path}`;
       }).value,
     },
@@ -67,10 +67,7 @@ const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
-const { pages, cwvData } = await useProjectData(
-  projectId,
-  normalizedFilterQuery,
-);
+const { pages } = await useProjectData(projectId, normalizedFilterQuery);
 
 type PageDetailData = {
   page: {
@@ -125,6 +122,21 @@ type PageDetailData = {
   queryAttributionCountryScope: "all";
   requestedCountry: string;
   lastDate: string | null;
+  cwv: {
+    lcp: { value: number; status: "good" | "needs-improvement" | "poor" } | null;
+    inp: { value: number; status: "good" | "needs-improvement" | "poor" } | null;
+    cls: { value: number; status: "good" | "needs-improvement" | "poor" } | null;
+    capturedAt: string;
+    device: string;
+  } | null;
+  serpKeywords: Array<{
+    id: string;
+    keyword: string;
+    position: number | null;
+    change: number | null;
+    rankingUrl: string | null;
+    targetPageUrl: string | null;
+  }>;
 };
 
 const emptyPageDetail = (): PageDetailData => ({
@@ -151,6 +163,8 @@ const emptyPageDetail = (): PageDetailData => ({
   queryAttributionCountryScope: "all",
   requestedCountry: "all",
   lastDate: null,
+  cwv: null,
+  serpKeywords: [],
 });
 
 const fetchOptions = import.meta.server
@@ -240,7 +254,7 @@ const crumbs = computed(() => [
   {
     label: "Seiten",
     to: localePath(
-      `/project/${projectId}/search-console/pages?${filterQueryString.value}`,
+      `/project/${projectId}/onpage/pages?${filterQueryString.value}`,
     ),
   },
   { label: pageTitle.value },
@@ -248,7 +262,7 @@ const crumbs = computed(() => [
 
 const backPath = computed(() =>
   localePath(
-    `/project/${projectId}/search-console/pages?${filterQueryString.value}`,
+    `/project/${projectId}/onpage/pages?${filterQueryString.value}`,
   ),
 );
 
@@ -474,50 +488,26 @@ const normalizeUrl = (url: string) =>
     .replace(/^https?:\/\//i, "")
     .replace(/\/+$/, "");
 
-const selectedCwv = computed<CwvRow | null>(() => {
-  const selected = page.value?.url ?? pageCuid;
-  const normalizedSelected = normalizeUrl(selected);
-
-  return (
-    cwvData.value.find(
-      (entry) => normalizeUrl(entry.url) === normalizedSelected,
-    ) ??
-    cwvData.value.find((entry) =>
-      normalizeUrl(entry.url).endsWith(normalizedSelected),
-    ) ??
-    null
-  );
+const cwvCapturedAtLabel = computed(() => {
+  const cwv = pageDetail.value.cwv;
+  if (!cwv) return null;
+  return `${new Date(cwv.capturedAt).toLocaleDateString("de-DE")} · ${cwv.device}`;
 });
 
-const cwvSummaryStatus = computed<CwvStatus | null>(() => {
-  const row = selectedCwv.value;
-  if (!row) return null;
+const serpKeywordColumns = [
+  { key: "keyword", label: "Keyword" },
+  { key: "position", label: "Pos.", align: "right" as const },
+  { key: "change", label: "Trend", align: "right" as const },
+];
 
-  if (
-    row.lcpStatus === "poor" ||
-    row.inpStatus === "poor" ||
-    row.clsStatus === "poor"
-  ) {
-    return "poor";
-  }
-
-  if (
-    row.lcpStatus === "needs-improvement" ||
-    row.inpStatus === "needs-improvement" ||
-    row.clsStatus === "needs-improvement"
-  ) {
-    return "needs-improvement";
-  }
-
-  return "good";
-});
-
-const cwvStatusText = (status: CwvStatus | null) => {
-  if (status === "good") return "Gut";
-  if (status === "needs-improvement") return "Verbesserung nötig";
-  if (status === "poor") return "Schlecht";
-  return "Nicht verfügbar";
-};
+const serpKeywordRows = computed(() =>
+  pageDetail.value.serpKeywords.map((keyword) => ({
+    id: keyword.id,
+    keyword: keyword.keyword,
+    position: formatOptionalPosition(keyword.position),
+    change: keyword.change,
+  })),
+);
 
 const queryPath = (query: ProjectKeywordQueryPathRow) =>
   localePath(
@@ -829,16 +819,6 @@ const redirectTargets = computed(() => {
                 class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
               >
                 <h2 class="text-sm font-semibold">Core Web Vitals</h2>
-                <AppCwvBadge
-                  v-if="cwvSummaryStatus"
-                  :status="cwvSummaryStatus"
-                />
-                <span
-                  v-else
-                  class="inline-flex rounded-sm border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                >
-                  Nicht verfügbar
-                </span>
               </div>
               <div class="grid gap-0 md:grid-cols-3">
                 <div
@@ -849,12 +829,12 @@ const redirectTargets = computed(() => {
                   >
                     <span>LCP</span>
                     <AppCwvBadge
-                      v-if="selectedCwv"
-                      :status="selectedCwv.lcpStatus"
+                      v-if="pageDetail.cwv?.lcp"
+                      :status="pageDetail.cwv.lcp.status"
                     />
                   </div>
                   <p class="mt-3 font-mono text-2xl font-bold">
-                    {{ selectedCwv ? `${selectedCwv.lcp}s` : "—" }}
+                    {{ pageDetail.cwv?.lcp ? `${pageDetail.cwv.lcp.value}s` : "—" }}
                   </p>
                   <p class="mt-1 text-xs text-muted-foreground">
                     Largest Contentful Paint
@@ -868,12 +848,12 @@ const redirectTargets = computed(() => {
                   >
                     <span>INP</span>
                     <AppCwvBadge
-                      v-if="selectedCwv"
-                      :status="selectedCwv.inpStatus"
+                      v-if="pageDetail.cwv?.inp"
+                      :status="pageDetail.cwv.inp.status"
                     />
                   </div>
                   <p class="mt-3 font-mono text-2xl font-bold">
-                    {{ selectedCwv ? `${selectedCwv.inp}ms` : "—" }}
+                    {{ pageDetail.cwv?.inp ? `${pageDetail.cwv.inp.value}ms` : "—" }}
                   </p>
                   <p class="mt-1 text-xs text-muted-foreground">
                     Interaction to Next Paint
@@ -885,12 +865,12 @@ const redirectTargets = computed(() => {
                   >
                     <span>CLS</span>
                     <AppCwvBadge
-                      v-if="selectedCwv"
-                      :status="selectedCwv.clsStatus"
+                      v-if="pageDetail.cwv?.cls"
+                      :status="pageDetail.cwv.cls.status"
                     />
                   </div>
                   <p class="mt-3 font-mono text-2xl font-bold">
-                    {{ selectedCwv ? selectedCwv.cls : "—" }}
+                    {{ pageDetail.cwv?.cls ? pageDetail.cwv.cls.value : "—" }}
                   </p>
                   <p class="mt-1 text-xs text-muted-foreground">
                     Cumulative Layout Shift
@@ -900,8 +880,11 @@ const redirectTargets = computed(() => {
               <div
                 class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
               >
-                Status: {{ cwvStatusText(cwvSummaryStatus) }} · Quelle: Nicht
-                verfügbar
+                {{
+                  cwvCapturedAtLabel
+                    ? `Gemessen: ${cwvCapturedAtLabel}`
+                    : "Keine Messung verfügbar"
+                }}
               </div>
             </div>
 
@@ -930,6 +913,28 @@ const redirectTargets = computed(() => {
                   :row-to="rowDestination"
                   empty-text="Keine seitenspezifischen Suchanfragen verfügbar."
                 />
+              </div>
+            </div>
+
+            <div class="prototype-card overflow-hidden">
+              <div
+                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
+              >
+                <h2 class="text-sm font-semibold">SERP-Rankings</h2>
+                <span class="text-xs text-muted-foreground">
+                  {{ formatInt(serpKeywordRows.length) }} Keywords
+                </span>
+              </div>
+              <div class="overflow-x-auto">
+                <AppPrototypeDataTable
+                  :columns="serpKeywordColumns"
+                  :rows="serpKeywordRows"
+                  empty-text="Keine SERP-Trackings für diese Seite."
+                >
+                  <template #cell-change="{ row }">
+                    <AppRankDeltaCell :change="(row.change as number | null)" />
+                  </template>
+                </AppPrototypeDataTable>
               </div>
             </div>
           </div>

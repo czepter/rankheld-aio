@@ -12,6 +12,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > matches the comm
     "top3Count": 0,
     "top3CountDelta": 0,
   },
+  "cwv": null,
   "deltas": {
     "clicks": 450,
     "ctr": 0.93,
@@ -85,6 +86,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > matches the comm
   ],
   "queryAttributionCountryScope": "all",
   "requestedCountry": "all",
+  "serpKeywords": [],
   "topQuery": {
     "change": 4,
     "clicks": 22,
@@ -150,6 +152,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > reports its quer
     "top3Count": 1,
     "top3CountDelta": 1,
   },
+  "cwv": null,
   "deltas": {
     "clicks": null,
     "ctr": 6,
@@ -187,6 +190,7 @@ exports[`GET /api/projects/:cuid/pages/:slug characterization > reports its quer
   ],
   "queryAttributionCountryScope": "all",
   "requestedCountry": "deu",
+  "serpKeywords": [],
   "topQuery": {
     "change": 0,
     "clicks": 506,

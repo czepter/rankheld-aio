@@ -12,6 +12,7 @@ import {
 } from "#server/test/endpoint";
 import {
   FIXED_NOW,
+  makeCwvRun,
   makeDailyPage,
   makeDailyPageCountry,
   makeDailyQueryPage,
@@ -20,7 +21,10 @@ import {
   makePage,
   makePageStateEvent,
   makeProject,
+  makeSerpKeyword,
+  makeSerpRanking,
   makeSitemapUrlMembershipEvent,
+  makeTrackedKeyword,
   makeUnassignedKeywordPageDaily,
   makeUser,
 } from "#server/test/factories";
@@ -315,6 +319,158 @@ describeIntegration(
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it("includes the page's latest successful CWV run, or null when none exists", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "page-detail-cwv-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-page-detail-cwv",
+          rootUrl: "https://page-detail-cwv.example.com",
+        });
+        const pageWithCwv = await makePage({
+          projectId: project.id,
+          cuid: "test-page-detail-cwv-with",
+          url: "https://page-detail-cwv.example.com/with-cwv",
+          firstSeenDate: "2026-01-01",
+          statusCode: 200,
+        });
+        const pageWithoutCwv = await makePage({
+          projectId: project.id,
+          cuid: "test-page-detail-cwv-without",
+          url: "https://page-detail-cwv.example.com/without-cwv",
+          firstSeenDate: "2026-01-01",
+          statusCode: 200,
+        });
+
+        // Older run, then the latest — the endpoint must pick the newest.
+        await makeCwvRun({
+          pageId: pageWithCwv.id,
+          projectId: project.id,
+          capturedAt: new Date("2026-06-01T00:00:00.000Z"),
+          lcp: 5,
+          inp: 600,
+          cls: 0.4,
+        });
+        await makeCwvRun({
+          pageId: pageWithCwv.id,
+          projectId: project.id,
+          capturedAt: new Date("2026-07-01T00:00:00.000Z"),
+          lcp: 1.8,
+          inp: 150,
+          cls: 0.05,
+        });
+
+        await mockSession(owner.id);
+
+        const withCwv = await callEndpoint<{ cwv: unknown }>(handler, {
+          params: { cuid: project.cuid, slug: pageWithCwv.cuid },
+          query: { startDate: START_DATE, endDate: END_DATE },
+        });
+        expect(withCwv.cwv).toEqual({
+          lcp: { value: 1.8, status: "good" },
+          inp: { value: 150, status: "good" },
+          cls: { value: 0.05, status: "good" },
+          capturedAt: "2026-07-01T00:00:00.000Z",
+          device: "mobile",
+        });
+
+        const withoutCwv = await callEndpoint<{ cwv: unknown }>(handler, {
+          params: { cuid: project.cuid, slug: pageWithoutCwv.cuid },
+          query: { startDate: START_DATE, endDate: END_DATE },
+        });
+        expect(withoutCwv.cwv).toBeNull();
+      });
+    });
+
+    it("includes tracked keywords whose target or ranking URL matches this page, excluding other pages'", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "page-detail-serp-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-page-detail-serp",
+          rootUrl: "https://page-detail-serp.example.com",
+        });
+        const page = await makePage({
+          projectId: project.id,
+          cuid: "test-page-detail-serp-target",
+          url: "https://page-detail-serp.example.com/target",
+          firstSeenDate: "2026-01-01",
+          statusCode: 200,
+        });
+        const otherPage = await makePage({
+          projectId: project.id,
+          cuid: "test-page-detail-serp-other",
+          url: "https://page-detail-serp.example.com/other",
+          firstSeenDate: "2026-01-01",
+          statusCode: 200,
+        });
+
+        // Matches via targetPageUrl, no live ranking data.
+        const targetSerpKeyword = await makeSerpKeyword({
+          keyword: "target keyword",
+          normalizedKeyword: "target keyword",
+        });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: targetSerpKeyword.id,
+          keyword: "target keyword",
+          normalizedKeyword: "target keyword",
+          cuid: "test-tk-target",
+          targetPageUrl: page.url,
+        });
+
+        // Matches via rankingUrl (own-domain top-100 item), no targetPageUrl set.
+        const rankingSerpKeyword = await makeSerpKeyword({
+          keyword: "ranking keyword",
+          normalizedKeyword: "ranking keyword",
+        });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: rankingSerpKeyword.id,
+          keyword: "ranking keyword",
+          normalizedKeyword: "ranking keyword",
+          cuid: "test-tk-ranking",
+        });
+        await makeSerpRanking({
+          serpKeywordId: rankingSerpKeyword.id,
+          date: "2026-07-09",
+          items: [
+            {
+              rank: 4,
+              url: page.url,
+              domain: "page-detail-serp.example.com",
+              title: "Target page",
+            },
+          ],
+        });
+
+        // Targets a different page entirely — must not leak into this page's list.
+        const otherSerpKeyword = await makeSerpKeyword({
+          keyword: "other keyword",
+          normalizedKeyword: "other keyword",
+        });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: otherSerpKeyword.id,
+          keyword: "other keyword",
+          normalizedKeyword: "other keyword",
+          cuid: "test-tk-other",
+          targetPageUrl: otherPage.url,
+        });
+
+        await mockSession(owner.id);
+        const result = await callEndpoint<{
+          serpKeywords: Array<{ keyword: string }>;
+        }>(handler, {
+          params: { cuid: project.cuid, slug: page.cuid },
+          query: { startDate: START_DATE, endDate: END_DATE },
+        });
+
+        const keywords = result.serpKeywords.map((k) => k.keyword).sort();
+        expect(keywords).toEqual(["ranking keyword", "target keyword"]);
+      });
     });
 
     it("returns 404 for a slug that does not belong to the project", async () => {
