@@ -1,6 +1,8 @@
+import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
+import { getClsStatus, getInpStatus, getLcpStatus } from "#server/services/cwv/report";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
@@ -10,10 +12,13 @@ import {
   classifyProjectPageLifecycle,
   filterProjectPagesByHttpStatus,
   resolveCanonicalProjectPageIdentity,
+  statusBucket,
   summarizeProjectPages,
   type ProjectPageIdentity,
   type normalizeProjectPageHttpStatusFilter,
 } from "#server/utils/project-pages";
+
+import type { CwvStatus } from "#server/services/cwv/report";
 
 type DailyPageRow = {
   pageId?: number | null;
@@ -264,4 +269,115 @@ export async function getProjectPages(
       unattributed,
     ),
   };
+}
+
+export type ProjectPageTechnicalRow = {
+  id: string;
+  url: string;
+  title: string | null;
+  statusCode: number | null;
+  lifecycleState: ReturnType<typeof classifyProjectPageLifecycle>;
+  cwvStatus: CwvStatus | null;
+  inSitemap: boolean;
+};
+
+export type ProjectPagesTechnicalResult = {
+  pages: ProjectPageTechnicalRow[];
+  summary: {
+    existing: number;
+    pending: number;
+    virtual: number;
+    httpStatusDistribution: Record<
+      "2xx" | "3xx" | "4xx" | "5xx" | "unknown",
+      number
+    >;
+  };
+};
+
+function worstCwvStatus(
+  statuses: Array<CwvStatus | null>,
+): CwvStatus | null {
+  const present = statuses.filter((status): status is CwvStatus => status !== null);
+  if (present.length === 0) return null;
+  if (present.includes("poor")) return "poor";
+  if (present.includes("needs-improvement")) return "needs-improvement";
+  return "good";
+}
+
+/**
+ * Technical/onpage overview: CWV status, HTTP status/lifecycle state, and
+ * sitemap membership per page — independent of GSC connection, date range,
+ * or country (unlike `getProjectPages` above, which is GSC-click-driven and
+ * silently returns nothing for a project with no connected property). The
+ * `pages` table is the bridge entity this reads directly off of.
+ */
+export async function getProjectPagesTechnicalOverview(
+  userId: string,
+  projectCuid: string,
+): Promise<ProjectPagesTechnicalResult> {
+  const project = await requireOwnedProject(userId, projectCuid);
+
+  const pageRows = await pageRepo.listByProjectId(project.id);
+  const liveSitemapUrls = await pageRepo.findLiveSitemapMembershipUrlSet(
+    project.id,
+    pageRows.map((page) => page.url),
+  );
+
+  const cwvRuns = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
+    project.id,
+  );
+  const latestCwvRunByPageId = new Map<number, (typeof cwvRuns)[number]>();
+  for (const run of cwvRuns) {
+    if (!latestCwvRunByPageId.has(run.pageId)) {
+      latestCwvRunByPageId.set(run.pageId, run);
+    }
+  }
+  const cwvStatusByPageId = new Map<number, CwvStatus | null>();
+  for (const [pageId, run] of latestCwvRunByPageId) {
+    cwvStatusByPageId.set(
+      pageId,
+      worstCwvStatus([
+        run.lcp != null ? getLcpStatus(run.lcp) : null,
+        run.inp != null ? getInpStatus(run.inp) : null,
+        run.cls != null ? getClsStatus(run.cls) : null,
+      ]),
+    );
+  }
+
+  const summary = {
+    existing: 0,
+    pending: 0,
+    virtual: 0,
+    httpStatusDistribution: {
+      "2xx": 0,
+      "3xx": 0,
+      "4xx": 0,
+      "5xx": 0,
+      unknown: 0,
+    },
+  };
+
+  const pages = pageRows
+    .map((page) => {
+      const inSitemap = liveSitemapUrls.has(page.url);
+      const lifecycleState = classifyProjectPageLifecycle(
+        page.statusCode,
+        inSitemap,
+      );
+      summary[lifecycleState]++;
+      summary.httpStatusDistribution[statusBucket(page.statusCode)]++;
+
+      return {
+        id: page.cuid,
+        url: page.url,
+        title: page.title,
+        statusCode: page.statusCode,
+        lifecycleState,
+        cwvStatus: cwvStatusByPageId.get(page.id) ?? null,
+        inSitemap,
+      };
+    })
+    .sort((a, b) => a.url.localeCompare(b.url));
+
+  return { pages, summary };
 }

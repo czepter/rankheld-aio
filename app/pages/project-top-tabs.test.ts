@@ -5,6 +5,7 @@ const projectPages = [
   "app/pages/project/[project]/index.vue",
   "app/pages/project/[project]/search-console/queries.vue",
   "app/pages/project/[project]/search-console/groups/index.vue",
+  "app/pages/project/[project]/search-console/pages/index.vue",
   "app/pages/project/[project]/onpage/pages/index.vue",
   "app/pages/project/[project]/onpage/pages/groups/index.vue",
   "app/pages/project/[project]/onpage/cwv.vue",
