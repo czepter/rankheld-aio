@@ -209,7 +209,9 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   if (ranked.length === 0) {
     return {
       bestPosition: null,
+      bestPositionDate: null,
       worstPosition: null,
+      worstPositionDate: null,
       avgPosition: null,
       current: null,
       change: null,
@@ -220,9 +222,20 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   const current = sorted[sorted.length - 1]!.rank;
   const previous = sorted.length > 1 ? sorted[sorted.length - 2]!.rank : null;
 
+  // Scan the date-sorted list so a repeated extreme reports the first day it
+  // was reached, not an arbitrary one.
+  let best = sorted[0]!;
+  let worst = sorted[0]!;
+  for (const row of sorted) {
+    if (row.rank < best.rank) best = row;
+    if (row.rank > worst.rank) worst = row;
+  }
+
   return {
-    bestPosition: Math.min(...ranked.map((r) => r.rank)),
-    worstPosition: Math.max(...ranked.map((r) => r.rank)),
+    bestPosition: best.rank,
+    bestPositionDate: best.date,
+    worstPosition: worst.rank,
+    worstPositionDate: worst.date,
     avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
     current,
     change: previous !== null ? previous - current : null,
