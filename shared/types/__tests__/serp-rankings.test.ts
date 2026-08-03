@@ -76,6 +76,10 @@ describe("serp-rankings detail DTOs", () => {
       ownRank: 4,
       items: [{ rank: 1, url: "https://x.de", domain: "x.de", title: "X" }],
       features: ["people_also_ask"],
+      featureItems: [],
+      featureOwnership: {},
+      previousMeasuredAt: null,
+      previousItems: [],
     };
     expect(snapshot.items[0]!.rank).toBe(1);
   });

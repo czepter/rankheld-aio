@@ -200,4 +200,11 @@ export type SerpSnapshot = {
   ownRank: number | null;
   items: SerpResultItem[];
   features: SerpFeatureFlag[];
+  /** Non-organic feature-block entries with position + owner, see SerpFeatureItem. */
+  featureItems: SerpFeatureItem[];
+  /** Per-feature ownership derived from featureItems; a flag absent here just means no item-level data (older row or an itemless feature type), not "not owned". */
+  featureOwnership: Partial<Record<SerpFeatureFlag, "owned" | "present">>;
+  /** null when there's no earlier measured day to diff against. */
+  previousMeasuredAt: string | null;
+  previousItems: SerpResultItem[];
 };

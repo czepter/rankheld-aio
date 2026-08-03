@@ -64,4 +64,9 @@ describe("keywords management page", () => {
     expect(source).toContain("SERP_FETCH_FREQUENCIES");
     expect(source).toContain("fetchFrequency");
   });
+
+  it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
+    expect(source).toContain("cell-rankingUrl");
+    expect(source).toContain("cannibalizationUrls");
+  });
 });

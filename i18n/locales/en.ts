@@ -483,6 +483,7 @@ export default {
         position: "Position",
         change: "Δ",
         volume: "Volume",
+        rankingUrl: "Ranking URL",
         features: "SERP Features",
         device: "Device",
         targetPage: "Target Page",
@@ -516,13 +517,24 @@ export default {
       gscAvgPosition: "GSC avg. position",
       gscClicks: "GSC clicks (28d)",
       exactRankLabel: "SERP rank (exact)",
-      snapshotTitle: "Current SERP · Top 100",
+      gscComparisonNoMatch: "No GSC match for this keyword.",
+      gscComparisonDeltaBetter:
+        "GSC measures {delta} positions better — GSC averages over 28 days, devices, and locations, SERP tracking measures the exact daily rank.",
+      gscComparisonDeltaWorse:
+        "GSC measures {delta} positions worse — GSC averages over 28 days, devices, and locations, SERP tracking measures the exact daily rank.",
+      gscComparisonDeltaSame: "GSC and SERP tracking agree.",
+      snapshotTitle: "Current SERP · Top 20",
       noSnapshot: "No SERP snapshot yet.",
       ownDomainTag: "your domain",
       featuresTitle: "SERP features",
+      ownedFeaturesLabel: "You're present in",
+      ownedFeatureRank: "Rank {rank}",
       rangeSeven: "7 days",
       rangeNinety: "90 days",
       rangeYear: "1 year",
+      snapshot: {
+        newBadge: "New",
+      },
     },
     trackDialog: {
       title: "Track keyword",

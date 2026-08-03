@@ -2,6 +2,7 @@ import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type {
   RankHistoryPoint,
   SerpFeatureFlag,
+  SerpFeatureItem,
   SerpResultItem,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
@@ -140,17 +141,62 @@ export function ownDuplicateUrls(
   return urls.size > 1 ? [...urls] : [];
 }
 
-export function buildSnapshotFromRanking(
-  ranking: { items: unknown; features: unknown; fetchedAt: Date },
+export function toFeatureItems(value: unknown): SerpFeatureItem[] {
+  return Array.isArray(value) ? (value as SerpFeatureItem[]) : [];
+}
+
+/**
+ * Per-feature ownership from the feature-item extraction added alongside
+ * the payload-persistence work: "owned" when an entry in that feature's
+ * block matches the project's own domain, "present" when the feature
+ * exists but not with the own domain (or feature_items is empty — e.g. a
+ * row measured before feature-item extraction existed, or a feature type
+ * like related_searches that never gets item rows). Absent entirely = the
+ * feature flag itself wasn't in that day's SERP.
+ */
+export type FeatureOwnershipMap = Partial<
+  Record<SerpFeatureFlag, "owned" | "present">
+>;
+
+export function buildFeatureOwnership(
+  featureItems: readonly SerpFeatureItem[],
   domain: string,
+): FeatureOwnershipMap {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const map: FeatureOwnershipMap = {};
+  for (const item of featureItems) {
+    if (map[item.type] === "owned") continue;
+    const itemDomain = item.domain?.replace(/^www\./, "").toLowerCase() ?? "";
+    map[item.type] =
+      itemDomain === needle || itemDomain.endsWith(`.${needle}`)
+        ? "owned"
+        : "present";
+  }
+  return map;
+}
+
+export function buildSnapshotFromRanking(
+  ranking: {
+    items: unknown;
+    features: unknown;
+    featureItems?: unknown;
+    fetchedAt: Date;
+  },
+  domain: string,
+  previous?: { items: unknown; fetchedAt: Date } | null,
 ): SerpSnapshot {
   const items = toItems(ranking.items);
+  const featureItems = toFeatureItems(ranking.featureItems);
   return {
     measuredAt: ranking.fetchedAt.toISOString(),
     ownDomain: domain,
     ownRank: ownRankForDomain(items, domain),
     items,
     features: toFeatures(ranking.features),
+    featureItems,
+    featureOwnership: buildFeatureOwnership(featureItems, domain),
+    previousMeasuredAt: previous?.fetchedAt.toISOString() ?? null,
+    previousItems: previous ? toItems(previous.items) : [],
   };
 }
 

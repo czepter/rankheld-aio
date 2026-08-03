@@ -21,10 +21,12 @@ export async function getTrackedKeywordSnapshot(
   );
   if (!tracked) return null;
 
-  const latest = await serpRankingRepo.findLatestBySerpKeywordId(
+  const recent = await serpRankingRepo.listRecentBySerpKeywordId(
     tracked.serpKeywordId,
+    2,
   );
+  const [latest, previous] = recent;
   if (!latest) return null;
 
-  return buildSnapshotFromRanking(latest, domain);
+  return buildSnapshotFromRanking(latest, domain, previous ?? null);
 }

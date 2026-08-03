@@ -97,6 +97,7 @@ const keywordColumns = computed(() => [
   { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
   { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
   { key: "volume", label: t("serp.keywordsPage.columns.volume"), align: "right" as const },
+  { key: "rankingUrl", label: t("serp.keywordsPage.columns.rankingUrl") },
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
   { key: "frequency", label: t("serp.keywordsPage.columns.frequency") },
@@ -113,6 +114,8 @@ function rowFor(k: TrackedKeywordDto) {
     position: k.pending ? "—" : (k.position ?? "—"),
     change: k.change,
     volume: k.searchVolume,
+    rankingUrl: k.rankingUrl,
+    cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
     device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
     frequency: k.fetchFrequency,
@@ -200,6 +203,24 @@ async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequenc
           </template>
           <template #cell-volume="{ row }">
             <AppSearchVolumeCell :volume="(row.volume as number | null)" />
+          </template>
+          <template #cell-rankingUrl="{ row }">
+            <div v-if="row.rankingUrl" class="flex items-center gap-1.5 truncate">
+              <span class="truncate text-xs text-muted-foreground" :title="(row.rankingUrl as string)">
+                {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
+              </span>
+              <Icon
+                v-if="(row.cannibalizationUrls as string[]).length > 0"
+                name="lucide:triangle-alert"
+                class="size-3 shrink-0 text-warning"
+                :title="
+                  $t('serp.rankings.cannibalizationTooltip', {
+                    url: (row.cannibalizationUrls as string[])[0],
+                  })
+                "
+              />
+            </div>
+            <span v-else class="text-xs text-muted-foreground">—</span>
           </template>
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">

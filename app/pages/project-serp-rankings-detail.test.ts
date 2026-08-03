@@ -19,4 +19,16 @@ describe("SERP keyword detail page", () => {
     const source = readFileSync(pagePath, "utf8");
     expect(source).toContain("useKeywordRankingDetail(");
   });
+
+  it("wires the range switcher instead of leaving range dead", () => {
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("AppSerpRangeSwitcher");
+    expect(source).toContain("normalizeSerpRange(route.query.range)");
+  });
+
+  it("shows feature ownership, not just presence", () => {
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain(":ownership=");
+    expect(source).toContain("featureOwnership");
+  });
 });
