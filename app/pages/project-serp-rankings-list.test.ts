@@ -10,16 +10,6 @@ describe("SERP rankings list upgrade", () => {
     expect(source).toContain("/rankings/");
   });
 
-  it("maps rank buckets onto the five-segment position bucket bar, respecting pending", () => {
-    const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("AppPositionBucketBar");
-    expect(source).toContain(":top3=");
-    expect(source).toContain(":top4to10=");
-    expect(source).toContain(":top11to20=");
-    expect(source).toContain(":unranked=");
-    expect(source).toContain(":pending=");
-  });
-
   it("reuses the exact GSC date-range/compare mechanism instead of a second, SERP-only picker", () => {
     const source = readFileSync(pagePath, "utf8");
     expect(source).toContain("AppPrototypeDateRangeFilter");

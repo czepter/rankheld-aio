@@ -17,7 +17,10 @@ describe("project performance KPI borders", () => {
     for (const path of pagePaths) {
       const source = readFileSync(path, "utf8");
       const metricCardIndex = source.indexOf("<AppMetricCard");
-      const gridStartIndex = source.lastIndexOf('class="', metricCardIndex);
+      // ' class="' (space-prefixed) so a `:class="..."` binding on an
+      // intervening element (e.g. a clickable filter button wrapping the
+      // card) isn't mistaken for the parent grid's own static class.
+      const gridStartIndex = source.lastIndexOf(' class="', metricCardIndex);
       const gridClass = source
         .slice(gridStartIndex)
         .match(/class="([^"]+)"/s)?.[1];

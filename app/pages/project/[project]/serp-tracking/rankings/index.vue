@@ -416,35 +416,6 @@ const groupTrendEmptyText = computed(() => {
   return t("serp.rankings.trend.groupsEmpty");
 });
 
-// 5 buckets matching the real top-20 fetch depth (DATAFORSEO_SERP_DEPTH),
-// respecting `pending` — the old 3-slot version folded rank 11-100 AND
-// unranked AND pending keywords all into one "poor" bucket, so an early
-// project with nothing yet measured rendered a solid red bar.
-const positionBuckets = computed(() => {
-  const rows = filtered.value;
-  let top3 = 0;
-  let top4to10 = 0;
-  let top11to20 = 0;
-  let unranked = 0;
-  let pending = 0;
-  for (const k of rows) {
-    if (k.pending) {
-      pending++;
-    } else if (typeof k.position !== "number") {
-      unranked++;
-    } else if (k.position <= 3) {
-      top3++;
-    } else if (k.position <= 10) {
-      top4to10++;
-    } else if (k.position <= 20) {
-      top11to20++;
-    } else {
-      unranked++;
-    }
-  }
-  return { top3, top4to10, top11to20, unranked, pending };
-});
-
 const rankingColumns = computed(() => [
   { key: "keyword", label: t("serp.rankings.columns.keyword") },
   { key: "position", label: t("serp.rankings.columns.position"), align: "right" as const },
@@ -609,16 +580,6 @@ function rowTo(row: DataRow) {
           :rows="groupTrendRows"
           :row-to="rowDestination"
           :empty-text="groupTrendEmptyText"
-        />
-      </div>
-
-      <div class="prototype-card p-4">
-        <AppPositionBucketBar
-          :top3="positionBuckets.top3"
-          :top4to10="positionBuckets.top4to10"
-          :top11to20="positionBuckets.top11to20"
-          :unranked="positionBuckets.unranked"
-          :pending="positionBuckets.pending"
         />
       </div>
 

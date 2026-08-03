@@ -24,7 +24,11 @@ describe("AppSidebar five-section nav", () => {
   });
 
   it("links search console items under the search-console folder", () => {
-    for (const path of ["/search-console/queries", "/search-console/groups"]) {
+    for (const path of [
+      "/search-console/queries",
+      "/search-console/pages",
+      "/search-console/groups",
+    ]) {
       expect(source).toContain(path);
     }
   });
