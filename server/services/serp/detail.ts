@@ -11,6 +11,10 @@ import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso, toIsoDate } from "./clock";
 import {
+  loadTrackedKeywordGroupsWithRules,
+  resolveTrackedKeywordGroup,
+} from "./group-resolve";
+import {
   aggregateRankHistory,
   toFeatures,
   toItems,
@@ -54,7 +58,7 @@ export async function getTrackedKeywordDetail(
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
-  const [latest, windowRows, comparisonRows] = await Promise.all([
+  const [latest, windowRows, comparisonRows, groups] = await Promise.all([
     serpRankingRepo.findLatestBySerpKeywordId(unit.id),
     serpRankingRepo.listBySerpKeywordIdInRange(unit.id, filters.startDate, filters.endDate),
     serpRankingRepo.listBySerpKeywordIdInRange(
@@ -62,7 +66,17 @@ export async function getTrackedKeywordDetail(
       comparisonRange.startDate,
       comparisonRange.endDate,
     ),
+    loadTrackedKeywordGroupsWithRules(projectId),
   ]);
+
+  // Same resolution `listTrackedKeywordDtos` (./list.ts) uses for the listing
+  // DTO's groupId/groupName/groupIsManual — kept in ./group-resolve to avoid a
+  // cycle between this module and ./list.ts.
+  const resolvedGroup = resolveTrackedKeywordGroup(
+    tracked.normalizedKeyword,
+    tracked.groupId,
+    groups,
+  );
 
   const toHistoryRows = (rows: typeof windowRows): RankHistoryRow[] =>
     rows.map((row) => ({
@@ -154,6 +168,14 @@ export async function getTrackedKeywordDetail(
     languageCode: unit.languageCode,
     targetPageUrl: tracked.targetPageUrl ?? null,
     active: tracked.active,
+    groupId: resolvedGroup?.cuid ?? null,
+    groupName: resolvedGroup?.name ?? null,
+    // Manual pin takes priority in resolveTrackedKeywordGroup, so a non-null
+    // resolvedGroup while tracked.groupId is set is always the pinned group
+    // (not a rule match) — unless the pinned group itself was deleted, in
+    // which case resolvedGroup is null and this correctly reports "not
+    // manual". Mirrors list.ts's listTrackedKeywordDtos exactly.
+    groupIsManual: tracked.groupId !== null && resolvedGroup !== null,
     fetchFrequency: isSerpFetchFrequency(tracked.fetchFrequency)
       ? tracked.fetchFrequency
       : "medium",

@@ -6,12 +6,16 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches
   "avgPosition": 3.3,
   "avgPositionDelta": null,
   "bestPosition": 2,
+  "bestPositionDate": "2026-07-15",
   "change": 1,
   "device": "desktop",
   "features": [
     "featured_snippet",
   ],
   "fetchFrequency": "medium",
+  "groupId": null,
+  "groupIsManual": false,
+  "groupName": null,
   "gscAvgPosition": 2.67,
   "gscClicks": 15,
   "gscClicksChangePercent": 50,
@@ -25,5 +29,6 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches
   "searchVolume": 800,
   "targetPageUrl": null,
   "worstPosition": 5,
+  "worstPositionDate": "2026-07-13",
 }
 `;

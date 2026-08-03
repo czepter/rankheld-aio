@@ -142,6 +142,12 @@ export type KeywordRankingDetail = {
   languageCode: string;
   targetPageUrl: string | null;
   active: boolean;
+  /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
+  groupId: string | null;
+  /** resolved group name, mirrors groupId; null if ungrouped. */
+  groupName: string | null;
+  /** true if groupId comes from a manual pin rather than a rule match. */
+  groupIsManual: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
