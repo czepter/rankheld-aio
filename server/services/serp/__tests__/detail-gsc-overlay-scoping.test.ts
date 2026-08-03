@@ -43,10 +43,16 @@ const mocks = vi.hoisted(() => ({
   findKeywordQueryByProjectAndNormalizedQuery: vi.fn(),
   findByProjectIds: vi.fn(),
   queryDetailTrendRows: vi.fn(),
+  listByProject: vi.fn(),
+  listRulesByGroupIds: vi.fn(),
 }));
 
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   findByProjectAndCuid: mocks.findByProjectAndCuid,
+}));
+vi.mock("#server/repositories/tracked-keyword-group.repo", () => ({
+  listByProject: mocks.listByProject,
+  listRulesByGroupIds: mocks.listRulesByGroupIds,
 }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findById: mocks.findById,
@@ -85,6 +91,8 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       cuid: "tk_1",
       serpKeywordId: 7,
       fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
     });
     mocks.findById.mockResolvedValue({
       id: 7,
@@ -105,6 +113,8 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       OWN_PROPERTY_IDS.map((id) => ({ id, projectId: PROJECT_ID })),
     );
     mocks.queryDetailTrendRows.mockResolvedValue([]);
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
   });
 
   it("resolves the property ids from this project and no other", async () => {
@@ -159,5 +169,93 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       "inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds)",
     );
     expect(body).toContain("if (propertyIds.length === 0) return [];");
+  });
+});
+
+describe("getTrackedKeywordDetail — group resolution", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: 55,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.findById.mockResolvedValue({
+      id: 7,
+      normalizedKeyword: "seo tool",
+      locationCode: 2276,
+      languageCode: "de",
+      device: "desktop" as const,
+      keyword: "seo tool",
+    });
+    mocks.findLatestBySerpKeywordId.mockResolvedValue(undefined);
+    mocks.listBySerpKeywordIdInRange.mockResolvedValue([]);
+    mocks.findVolumeByUnit.mockResolvedValue(null);
+    mocks.findKeywordQueryByProjectAndNormalizedQuery.mockResolvedValue(null);
+    mocks.findByProjectIds.mockResolvedValue([]);
+    mocks.queryDetailTrendRows.mockResolvedValue([]);
+  });
+
+  it("resolves the keyword's group the same way the listing does", async () => {
+    mocks.listByProject.mockResolvedValue([
+      { id: 55, cuid: "grp_shoes", name: "Schuhe", createdAt: new Date("2026-01-01") },
+    ]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).toBe("grp_shoes");
+    expect(detail?.groupName).toBe("Schuhe");
+    expect(detail?.groupIsManual).toBe(true);
+  });
+
+  it("reports groupId: null, groupName: null, groupIsManual: false for an ungrouped keyword", async () => {
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).toBeNull();
+    expect(detail?.groupName).toBeNull();
+    expect(detail?.groupIsManual).toBe(false);
+  });
+
+  it("reports groupIsManual: false when the pinned group no longer exists", async () => {
+    // Manual pin priority means resolveTrackedKeywordGroup returns null when the
+    // pinned group was deleted (groups list won't contain id 55) — groupIsManual
+    // must follow resolvedGroup, not just the raw groupId, mirroring list.ts.
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).toBeNull();
+    expect(detail?.groupIsManual).toBe(false);
   });
 });
