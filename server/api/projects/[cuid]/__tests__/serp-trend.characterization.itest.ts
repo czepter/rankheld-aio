@@ -182,7 +182,7 @@ describeIntegration("GET /api/projects/:cuid/serp-trend characterization", () =>
     }
   });
 
-  it("matches the committed response contract for a non-default days window", async () => {
+  it("matches the committed response contract for an explicit 7-day window", async () => {
     vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
 
     try {
@@ -206,8 +206,9 @@ describeIntegration("GET /api/projects/:cuid/serp-trend characterization", () =>
           active: true,
         });
 
-        // days=7 -> since = 2026-07-08. One row just inside (07-08), one row
-        // just outside (07-07).
+        // Explicit [2026-07-08, 2026-07-15] window (bounded both sides, unlike
+        // the old open-ended-above "since" query). One row just inside
+        // (07-08), one row just outside/before it (07-07).
         await makeSerpRanking({
           serpKeywordId: unit.id,
           date: "2026-07-07",
@@ -226,7 +227,7 @@ describeIntegration("GET /api/projects/:cuid/serp-trend characterization", () =>
         await mockSession(owner.id);
         const result = await callEndpoint<Record<string, unknown>>(handler, {
           params: { cuid: project.cuid },
-          query: { days: "7" },
+          query: { startDate: "2026-07-08", endDate: "2026-07-15" },
         });
 
         const trend = (result as { trend: Array<Record<string, unknown>> })

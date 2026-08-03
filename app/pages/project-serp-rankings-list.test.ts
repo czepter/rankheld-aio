@@ -20,10 +20,23 @@ describe("SERP rankings list upgrade", () => {
     expect(source).toContain(":pending=");
   });
 
-  it("wires a range switcher into a reactive useSerpTrend call", () => {
+  it("reuses the exact GSC date-range/compare mechanism instead of a second, SERP-only picker", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("AppSerpRangeSwitcher");
-    expect(source).toContain("useSerpTrend(projectId, () => SERP_RANGE_DAYS[range.value])");
+    expect(source).toContain("AppPrototypeDateRangeFilter");
+    expect(source).toContain("PROJECT_PERFORMANCE_PERIOD_OPTIONS");
+    expect(source).toContain("normalizeProjectPerformanceFilters(");
+    expect(source).not.toContain("AppSerpRangeSwitcher");
+  });
+
+  it("feeds useSerpTrend the shared filters reactively", () => {
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("useSerpTrend(projectId, serpDateFilters)");
+  });
+
+  it("shows compare-window deltas and a volatility stat on the avg/visibility KPIs", () => {
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("trendData.value.deltas");
+    expect(source).toContain("kpiVolatility");
   });
 
   it("passes a real date-range-label to the chart instead of the hardcoded default", () => {

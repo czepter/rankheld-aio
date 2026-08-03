@@ -5,6 +5,11 @@
 // now takes `rootUrl` as an explicit argument (the caller resolves the
 // project) instead of querying it itself, so its test mocks the
 // repositories the service now depends on instead of `#server/db` directly.
+//
+// SERP UI overhaul: latestSerpItemsByKeyword now also joins search-volume
+// data (server/repositories/serp-keyword.repo.ts) so summarizeCompetitor can
+// compute a volume-weighted visibilityScore comparable to the project's own
+// KPI — mocked here alongside the repos this file already stubbed.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +27,18 @@ const mocks = vi.hoisted(() => ({
       serpKeywordId: number;
       items: unknown;
       date: string;
+    }[],
+    serpKeywords: [] as {
+      id: number;
+      normalizedKeyword: string;
+      locationCode: number;
+      languageCode: string;
+    }[],
+    volumes: [] as {
+      normalizedKeyword: string;
+      locationCode: number;
+      languageCode: string;
+      searchVolume: number | null;
     }[],
   },
 }));
@@ -44,35 +61,60 @@ vi.mock("#server/repositories/serp-ranking.repo", () => ({
   recentRankingsLowerBound: vi.fn(() => "2020-01-01"),
 }));
 
+vi.mock("#server/repositories/serp-keyword.repo", () => ({
+  findByIds: vi.fn(async (ids: number[]) =>
+    mocks.dbResults.serpKeywords.filter((k) => ids.includes(k.id)),
+  ),
+  findVolumesByNormalizedKeywords: vi.fn(async () => mocks.dbResults.volumes),
+}));
+
 const { summarizeCompetitor, resolveCompetitorRanking, suggestCompetitorDomains } =
   await import("../competitors");
 
 describe("summarizeCompetitor", () => {
   it("averages position only over keywords where the competitor ranked", () => {
     const result = summarizeCompetitor([
-      { trackedKeywordCuid: "a", keyword: "a", rank: 4 },
-      { trackedKeywordCuid: "b", keyword: "b", rank: 10 },
-      { trackedKeywordCuid: "c", keyword: "c", rank: null },
+      { trackedKeywordCuid: "a", keyword: "a", rank: 4, volume: null },
+      { trackedKeywordCuid: "b", keyword: "b", rank: 10, volume: null },
+      { trackedKeywordCuid: "c", keyword: "c", rank: null, volume: null },
     ]);
     expect(result.avgPosition).toBe(7);
-    expect(result.visibilityPct).toBeCloseTo(66.7, 1);
+    expect(result.coveragePct).toBeCloseTo(66.7, 1);
     expect(result.overlapCount).toBe(2);
   });
 
-  it("returns null avgPosition and 0 visibility when the competitor never ranks", () => {
+  it("returns null avgPosition and 0 coverage when the competitor never ranks", () => {
     const result = summarizeCompetitor([
-      { trackedKeywordCuid: "a", keyword: "a", rank: null },
+      { trackedKeywordCuid: "a", keyword: "a", rank: null, volume: null },
     ]);
     expect(result.avgPosition).toBeNull();
-    expect(result.visibilityPct).toBe(0);
+    expect(result.coveragePct).toBe(0);
     expect(result.overlapCount).toBe(0);
   });
 
   it("handles an empty keyword set without dividing by zero", () => {
     const result = summarizeCompetitor([]);
     expect(result.avgPosition).toBeNull();
-    expect(result.visibilityPct).toBe(0);
+    expect(result.coveragePct).toBe(0);
     expect(result.overlapCount).toBe(0);
+  });
+
+  it("volume-weights visibilityScore the same way as the project's own KPI", () => {
+    const result = summarizeCompetitor([
+      { trackedKeywordCuid: "a", keyword: "a", rank: 1, volume: 100 },
+      { trackedKeywordCuid: "b", keyword: "b", rank: null, volume: 10 },
+    ]);
+    expect(result.visibilityWeighted).toBe(true);
+    // rank1 weight=100, volume-weighted over (100+10) total volume, rank-null weight=0
+    expect(result.visibilityScore).toBeCloseTo((100 * 100) / 110, 1);
+  });
+
+  it("falls back to unweighted visibility when no keyword has volume data", () => {
+    const result = summarizeCompetitor([
+      { trackedKeywordCuid: "a", keyword: "a", rank: 1, volume: null },
+    ]);
+    expect(result.visibilityWeighted).toBe(false);
+    expect(result.visibilityScore).toBe(100);
   });
 });
 
@@ -88,6 +130,7 @@ describe("resolveCompetitorRanking", () => {
             { rank: 2, url: "https://example.com/page", domain: "example.com", title: "Example" },
             { rank: 5, url: "https://other.com/page", domain: "other.com", title: "Other" },
           ],
+          volume: null,
         },
       ],
       [
@@ -96,6 +139,7 @@ describe("resolveCompetitorRanking", () => {
           keyword: "top software",
           cuid: "kw2",
           items: [{ rank: 1, url: "https://other.com/page", domain: "other.com", title: "Other" }],
+          volume: null,
         },
       ],
     ]);
@@ -106,8 +150,8 @@ describe("resolveCompetitorRanking", () => {
     const result = resolveCompetitorRanking(byKeyword, "example.com");
 
     expect(result).toEqual([
-      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2 },
-      { trackedKeywordCuid: "kw2", keyword: "top software", rank: null },
+      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: null },
+      { trackedKeywordCuid: "kw2", keyword: "top software", rank: null, volume: null },
     ]);
   });
 
@@ -122,6 +166,7 @@ describe("resolveCompetitorRanking", () => {
             { rank: 1, url: "https://a.com/page", domain: "a.com", title: "A" },
             { rank: 2, url: "https://b.com/page", domain: "b.com", title: "B" },
           ],
+          volume: 50,
         },
       ],
     ]);
@@ -129,8 +174,8 @@ describe("resolveCompetitorRanking", () => {
     const resultA = resolveCompetitorRanking(byKeyword, "a.com");
     const resultB = resolveCompetitorRanking(byKeyword, "b.com");
 
-    expect(resultA).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1 }]);
-    expect(resultB).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2 }]);
+    expect(resultA).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1, volume: 50 }]);
+    expect(resultB).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: 50 }]);
   });
 });
 
@@ -142,6 +187,8 @@ describe("suggestCompetitorDomains", () => {
       declined: [],
       tracked: [],
       rankings: [],
+      serpKeywords: [],
+      volumes: [],
     };
   });
 
@@ -217,5 +264,7 @@ describe("suggestCompetitorDomains", () => {
     );
     expect(otherDomainSuggestion).toBeDefined();
     expect(otherDomainSuggestion?.occurrenceCount).toBe(3);
+    // other.com ranks 2, 3, 4 across the three keywords -> avg 3.
+    expect(otherDomainSuggestion?.avgPosition).toBe(3);
   });
 });

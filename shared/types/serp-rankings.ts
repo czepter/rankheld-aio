@@ -147,7 +147,10 @@ export type KeywordRankingDetail = {
   position: number | null;
   bestPosition: number | null;
   worstPosition: number | null;
+  /** mean over the selected date range (avgPosition/best/worst/avgPositionDelta all scope to it — position/features/lastMeasuredAt stay "true latest" regardless). */
   avgPosition: number | null;
+  /** current window's avgPosition minus the comparison window's — same current-minus-previous convention as GSC's positionDelta; negative = improved. */
+  avgPositionDelta: number | null;
   change: number | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
@@ -190,8 +193,29 @@ export type SerpTrendPoint = {
   visibilityScore: number;
 };
 
+export type SerpWindowSummary = {
+  trackedCount: number;
+  rankedCount: number;
+  avgPosition: number | null;
+  visibilityScore: number;
+  visibilityWeighted: boolean;
+  visibilityKeywordsWithVolume: number;
+  /** population stddev of the window's daily avgPosition series; null with fewer than 2 measured days. */
+  volatility: number | null;
+};
+
+export type SerpComparisonDeltas = {
+  /** current - previous; negative = improved (lower rank number is better). */
+  avgPositionDelta: number | null;
+  /** current - previous; positive = improved (higher visibility is better). */
+  visibilityScoreDelta: number | null;
+};
+
 export type SerpTrendResponse = {
   trend: SerpTrendPoint[];
+  summary: SerpWindowSummary;
+  comparisonSummary: SerpWindowSummary;
+  deltas: SerpComparisonDeltas;
 };
 
 export type SerpSnapshot = {

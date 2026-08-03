@@ -157,6 +157,11 @@ describeIntegration(
           });
 
           await mockSession(owner.id);
+          // No startDate/endDate query -> the endpoint falls back to
+          // getProjectPerformanceDefaultDateRange(), which under the pinned
+          // FIXED_NOW resolves to [2026-04-16, 2026-07-15] — wide enough to
+          // include all 3 ranking rows below, same set the old fixed
+          // "last 90 rows" fetch would have returned.
           const result = await callEndpoint<Record<string, unknown>>(
             handler,
             { params: { cuid: project.cuid, id: tracked.cuid } },
@@ -171,12 +176,19 @@ describeIntegration(
           // change% = round(((15-10)/10)*1000)/10 = 50.
           expect(result.gscClicksChangePercent).toBe(50);
 
-          // Rank aggregation hand-check.
+          // Rank aggregation hand-check. avgPosition now rounds to 1 decimal
+          // (shared/utils/serp-position.ts avgPosition()) — was 2 decimals
+          // (3.33) before the SERP UI overhaul standardized every "average of
+          // ranked keywords" call site on 1dp.
           expect(result.position).toBe(2);
           expect(result.bestPosition).toBe(2);
           expect(result.worstPosition).toBe(5);
-          expect(result.avgPosition).toBe(3.33);
+          expect(result.avgPosition).toBe(3.3);
           expect(result.change).toBe(1);
+          // Comparison window (previous ~91 days ending 2026-04-15) has no
+          // ranking rows at all -> comparisonAgg.avgPosition is null -> delta
+          // is null rather than a misleading number.
+          expect(result.avgPositionDelta).toBeNull();
 
           expect(result).toMatchSnapshot();
         });

@@ -21,6 +21,7 @@ describe("serp-rankings detail DTOs", () => {
       bestPosition: 3,
       worstPosition: 9,
       avgPosition: 5.2,
+      avgPositionDelta: -1.1,
       change: 2,
       features: ["featured_snippet"],
       searchVolume: 1200,

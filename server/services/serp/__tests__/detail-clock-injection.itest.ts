@@ -56,6 +56,7 @@ describeIntegration("getTrackedKeywordDetail clock injection", () => {
         project.id,
         "clock.example.com",
         tracked.cuid,
+        { startDate: "2020-05-01", endDate: "2020-06-15", compare: "previous" },
         injectedNow,
       );
 

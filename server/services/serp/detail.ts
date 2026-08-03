@@ -5,6 +5,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
+import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
@@ -17,30 +18,29 @@ import {
 } from "./ranking-shapes";
 
 /**
- * Detail aggregate for one tracked keyword: rank stats over the last 90 days
- * plus a best-effort GSC overlay (matched by normalized keyword text — no join
- * table, since GSC coverage of a tracked keyword is incidental, not
- * guaranteed). Relocated from server/utils/serp-keywords.ts's
- * `getTrackedKeywordDetail` (Task 5 of the sub-project 4 plan).
+ * Detail aggregate for one tracked keyword: best/worst/avg rank over the
+ * caller-selected `[startDate, endDate]` window (same date-range contract as
+ * the rankings page — server/services/serp/trend.ts), a period-over-period
+ * avgPositionDelta (same compare mechanism as GSC's KPI deltas —
+ * server/utils/project-performance-kpi-deltas.ts's current-minus-previous
+ * convention), plus a best-effort GSC overlay (matched by normalized keyword
+ * text — no join table, since GSC coverage of a tracked keyword is
+ * incidental, not guaranteed).
  *
- * The GSC-overlay reads reuse gsc-daily-query.repo.ts's `queryDetailTrendRows`
- * and keyword-target-page.repo.ts's
- * `findKeywordQueryByProjectAndNormalizedQuery` (both already built for
- * server/services/performance) rather than adding near-duplicate repository
- * methods — see Task 3's plan note. `queryDetailTrendRows` takes an inclusive
- * `[startDate, endDate]`, so the original's unbounded `gte(since28)` becomes
- * `[since28, today]` and the original's exclusive `< since28` becomes
- * `[since56, since28 - 1 day]`; both are equivalent at day-granularity string
- * comparison since no data exists beyond `now`.
+ * `position`/`features`/`lastMeasuredAt` intentionally reflect the TRUE
+ * latest measurement regardless of the selected window — "what's my rank
+ * right now" shouldn't disappear because someone is looking at last month.
  *
- * The `now` clock is threaded through (default `new Date()`) because the
- * GSC-overlay windows (`since28`/`since56`) are derived from it — the
- * original computed them from a bare `new Date()` inline.
+ * The GSC "Realitäts-Check" overlay (gscAvgPosition/gscClicks) is a fixed
+ * rolling 28-day comparison, deliberately independent of the page's own
+ * date-range filter — it answers "how does GSC's own rolling view compare to
+ * today's exact rank", not "GSC over the selected period".
  */
 export async function getTrackedKeywordDetail(
   projectId: number,
   domain: string,
   trackedKeywordCuid: string,
+  filters: { startDate: string; endDate: string; compare: "previous" | "year" },
   now: Date = new Date(),
 ): Promise<KeywordRankingDetail | null> {
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
@@ -52,17 +52,30 @@ export async function getTrackedKeywordDetail(
   const unit = await serpKeywordRepo.findById(tracked.serpKeywordId);
   if (!unit) return null;
 
-  const rankingRows = await serpRankingRepo.listRecentBySerpKeywordId(
-    unit.id,
-    90,
-  );
+  const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
-  const historyRows: RankHistoryRow[] = rankingRows.map((row) => ({
-    date: row.date,
-    rank: ownRankForDomain(toItems(row.items), domain),
-  }));
-  const agg = aggregateRankHistory(historyRows);
-  const latest = rankingRows[0];
+  const [latest, windowRows, comparisonRows] = await Promise.all([
+    serpRankingRepo.findLatestBySerpKeywordId(unit.id),
+    serpRankingRepo.listBySerpKeywordIdInRange(unit.id, filters.startDate, filters.endDate),
+    serpRankingRepo.listBySerpKeywordIdInRange(
+      unit.id,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+    ),
+  ]);
+
+  const toHistoryRows = (rows: typeof windowRows): RankHistoryRow[] =>
+    rows.map((row) => ({
+      date: row.date,
+      rank: ownRankForDomain(toItems(row.items), domain),
+    }));
+
+  const agg = aggregateRankHistory(toHistoryRows(windowRows));
+  const comparisonAgg = aggregateRankHistory(toHistoryRows(comparisonRows));
+  const avgPositionDelta =
+    agg.avgPosition !== null && comparisonAgg.avgPosition !== null
+      ? Math.round((agg.avgPosition - comparisonAgg.avgPosition) * 10) / 10
+      : null;
 
   const volume = await serpKeywordRepo.findVolumeByUnit(
     unit.normalizedKeyword,
@@ -144,10 +157,11 @@ export async function getTrackedKeywordDetail(
     fetchFrequency: isSerpFetchFrequency(tracked.fetchFrequency)
       ? tracked.fetchFrequency
       : "medium",
-    position: agg.current,
+    position: latest ? ownRankForDomain(toItems(latest.items), domain) : null,
     bestPosition: agg.bestPosition,
     worstPosition: agg.worstPosition,
     avgPosition: agg.avgPosition,
+    avgPositionDelta,
     change: agg.change,
     features: latest ? toFeatures(latest.features) : [],
     searchVolume: volume?.searchVolume ?? null,

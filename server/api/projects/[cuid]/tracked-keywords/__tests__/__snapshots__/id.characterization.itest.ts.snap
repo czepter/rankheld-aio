@@ -3,7 +3,8 @@
 exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches the committed response contract 1`] = `
 {
   "active": true,
-  "avgPosition": 3.33,
+  "avgPosition": 3.3,
+  "avgPositionDelta": null,
   "bestPosition": 2,
   "change": 1,
   "device": "desktop",

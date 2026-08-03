@@ -4,6 +4,7 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
 {
   "active": true,
   "avgPosition": null,
+  "avgPositionDelta": null,
   "bestPosition": null,
   "change": null,
   "device": "desktop",
