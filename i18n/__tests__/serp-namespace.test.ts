@@ -25,5 +25,8 @@ describe("serp i18n namespace", () => {
     expect(Object.keys(de.serp.rankings.positionBuckets).sort()).toEqual(
       Object.keys(en.serp.rankings.positionBuckets).sort(),
     );
+    expect(Object.keys(de.serp.detail.snapshot).sort()).toEqual(
+      Object.keys(en.serp.detail.snapshot).sort(),
+    );
   });
 });

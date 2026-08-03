@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
+import { normalizeSerpRange, type SerpRange } from "~/utils/serp-performance-filters";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Detail" });
 
 const route = useRoute();
+const router = useRouter();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 const keywordId = route.params.keyword as string;
 
-const range = ref<"7d" | "90d" | "1y">("90d");
+const range = computed<SerpRange>(() => normalizeSerpRange(route.query.range));
+function setRange(next: SerpRange) {
+  router.replace({ query: { ...route.query, range: next } });
+}
+
 const { detail, history, snapshot } = useKeywordRankingDetail(
   projectId,
   keywordId,
@@ -51,6 +57,10 @@ const dateRange = computed(() => {
   };
 });
 
+// GSC "Realitäts-Check": GSC averages over 28d/devices/locations, SERP
+// tracking measures the exact daily rank — they're expected to differ.
+// Explains the direction/size of that gap instead of showing two bare
+// numbers with no context.
 const gscComparison = computed(() => {
   const d = detail.value;
   if (!d) return null;
@@ -60,6 +70,17 @@ const gscComparison = computed(() => {
   };
 });
 
+const gscComparisonMessage = computed(() => {
+  const c = gscComparison.value;
+  if (!c || c.gscAvgPosition === null) return t("serp.detail.gscComparisonNoMatch");
+  if (c.exactRank === null) return t("serp.detail.gscComparisonNoMatch");
+  const delta = Math.round((c.gscAvgPosition - c.exactRank) * 10) / 10;
+  if (delta === 0) return t("serp.detail.gscComparisonDeltaSame");
+  return delta > 0
+    ? t("serp.detail.gscComparisonDeltaBetter", { delta: Math.abs(delta) })
+    : t("serp.detail.gscComparisonDeltaWorse", { delta: Math.abs(delta) });
+});
+
 const serpFeatureFlags: SerpFeatureFlag[] = [
   "featured_snippet",
   "people_also_ask",
@@ -67,14 +88,47 @@ const serpFeatureFlags: SerpFeatureFlag[] = [
   "map",
   "knowledge_graph",
   "images",
+  "video",
+  "shopping",
+  "top_stories",
+  "ai_overview",
+  "sitelinks",
 ];
 
 const detailFeatures = computed(() => detail.value?.features ?? []);
+
+// Ownership comes from the snapshot's per-feature-item breakdown when
+// available (feature_items — rows measured before that extraction existed
+// have no ownership data, so a present-but-unowned feature there just means
+// "unknown", not "not owned"). Falls back to plain presence.
+function featureState(flag: SerpFeatureFlag): "owned" | "present" | "absent" {
+  if (!detailFeatures.value.includes(flag)) return "absent";
+  return snapshot.value?.featureOwnership[flag] ?? "present";
+}
+
+const ownedFeatures = computed(() => {
+  const s = snapshot.value;
+  if (!s) return [];
+  const byType = new Map<SerpFeatureFlag, number | null>();
+  const needle = s.ownDomain.replace(/^www\./, "").toLowerCase();
+  for (const item of s.featureItems) {
+    if (s.featureOwnership[item.type] !== "owned") continue;
+    const itemDomain = item.domain?.replace(/^www\./, "").toLowerCase() ?? "";
+    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+      byType.set(item.type, item.rank);
+    }
+  }
+  return [...byType.entries()];
+});
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="detail?.keyword ?? keywordId" :crumbs="crumbs" />
+    <AppPrototypePageHeader :title="detail?.keyword ?? keywordId" :crumbs="crumbs">
+      <template #actions>
+        <AppSerpRangeSwitcher :model-value="range" @update:model-value="setRange" />
+      </template>
+    </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
       <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
         <AppMetricCard
@@ -109,6 +163,9 @@ const detailFeatures = computed(() => detail.value?.features ?? []);
               <dd class="font-mono tabular-nums">{{ gscComparison.exactRank ?? "—" }}</dd>
             </div>
           </dl>
+          <p class="border-t border-border pt-2 text-xs text-muted-foreground">
+            {{ gscComparisonMessage }}
+          </p>
         </div>
 
         <div class="prototype-card space-y-2 p-4 md:col-span-2">
@@ -127,9 +184,20 @@ const detailFeatures = computed(() => detail.value?.features ?? []);
             v-for="flag in serpFeatureFlags"
             :key="flag"
             :feature="flag"
-            :present="detailFeatures.includes(flag)"
+            :ownership="featureState(flag)"
           />
         </div>
+        <p v-if="ownedFeatures.length > 0" class="pt-1 text-xs text-muted-foreground">
+          {{ $t("serp.detail.ownedFeaturesLabel") }}:
+          <span
+            v-for="([flag, rank], index) in ownedFeatures"
+            :key="flag"
+            class="text-foreground"
+          >
+            <template v-if="index > 0">, </template>
+            {{ flag }}<template v-if="rank !== null"> ({{ $t("serp.detail.ownedFeatureRank", { rank }) }})</template>
+          </span>
+        </p>
       </div>
     </section>
   </div>

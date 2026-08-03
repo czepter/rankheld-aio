@@ -2,6 +2,8 @@
 
 exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization > matches the committed response contract 1`] = `
 {
+  "featureItems": [],
+  "featureOwnership": {},
   "features": [
     "featured_snippet",
   ],
@@ -22,5 +24,14 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization 
   "measuredAt": "2026-07-15T04:00:00.000Z",
   "ownDomain": "snap.example.com",
   "ownRank": 3,
+  "previousItems": [
+    {
+      "domain": "snap.example.com",
+      "rank": 5,
+      "title": "Alpha",
+      "url": "https://snap.example.com/alpha",
+    },
+  ],
+  "previousMeasuredAt": "2026-07-15T12:00:00.000Z",
 }
 `;
