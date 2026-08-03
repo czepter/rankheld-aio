@@ -40,10 +40,21 @@ describe("SERP rankings list upgrade", () => {
     expect(source).toContain("data.summary.trackedCount === 0");
   });
 
-  it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
+  it("aggregates rather than repeating the keyword list — no bottom table, no second search", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("rankingUrl");
-    expect(source).toContain("cannibalizationUrls");
+    expect(source).not.toContain("AppPrototypeToolbar");
+    expect(source).not.toContain("rankingColumns");
+    expect(source).not.toContain("rankingRows");
+    expect(source).not.toContain("ranking-search");
+  });
+
+  it("keeps the KPI strip, trend chart and the three aggregate cards", () => {
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("AppMetricCard");
+    expect(source).toContain("AppPrototypeTrendChart");
+    expect(source).toContain("trend.pagesTitle");
+    expect(source).toContain("trend.keywordsTitle");
+    expect(source).toContain("trend.groupsTitle");
   });
 
   it("uses useKeywordRankings instead of a page-local useAsyncData fetch", () => {

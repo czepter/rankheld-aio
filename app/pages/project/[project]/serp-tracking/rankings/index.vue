@@ -4,7 +4,7 @@ import {
   formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
-import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   getPerformanceMetricDefinition,
@@ -83,16 +83,6 @@ const { data: groupsData } = await useAsyncData(
     ),
   { default: () => ({ groups: [] }) },
 );
-
-const search = ref("");
-
-const filtered = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  const rows = data.value.keywords;
-  return term
-    ? rows.filter((k) => k.keyword.toLowerCase().includes(term))
-    : rows;
-});
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -416,38 +406,6 @@ const groupTrendEmptyText = computed(() => {
   return t("serp.rankings.trend.groupsEmpty");
 });
 
-const rankingColumns = computed(() => [
-  { key: "keyword", label: t("serp.rankings.columns.keyword") },
-  { key: "position", label: t("serp.rankings.columns.position"), align: "right" as const },
-  { key: "change", label: t("serp.rankings.columns.change"), align: "right" as const },
-  { key: "volume", label: t("serp.rankings.columns.volume"), align: "right" as const },
-  { key: "rankingUrl", label: t("serp.rankings.columns.rankingUrl") },
-  { key: "features", label: t("serp.rankings.columns.features") },
-  { key: "device", label: t("serp.rankings.columns.device") },
-  { key: "status", label: t("serp.rankings.columns.status") },
-]);
-
-function rowFor(k: TrackedKeywordDto) {
-  return {
-    id: k.id,
-    keyword: k.keyword,
-    position: k.pending ? "—" : (k.position ?? "—"),
-    change: k.change,
-    volume: k.searchVolume,
-    rankingUrl: k.rankingUrl,
-    cannibalizationUrls: k.cannibalizationUrls,
-    features: k.features,
-    device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
-    status: k.pending ? t("serp.rankings.pendingStatus") : t("serp.rankings.activeStatus"),
-  };
-}
-
-const rankingRows = computed(() => filtered.value.map(rowFor));
-
-function rowTo(row: DataRow) {
-  return localePath(`/project/${projectId}/serp-tracking/rankings/${row.id as string}`);
-}
-
 </script>
 
 <template>
@@ -581,71 +539,6 @@ function rowTo(row: DataRow) {
           :row-to="rowDestination"
           :empty-text="groupTrendEmptyText"
         />
-      </div>
-
-      <AppPrototypeToolbar>
-        <template #filters>
-          <div class="relative">
-            <label for="ranking-search" class="sr-only">{{ $t("serp.rankings.searchPlaceholder") }}</label>
-            <Icon
-              name="lucide:search"
-              class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              id="ranking-search"
-              v-model="search"
-              type="search"
-              :placeholder="$t('serp.rankings.searchPlaceholder')"
-              class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-        </template>
-      </AppPrototypeToolbar>
-
-      <div class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="rankingColumns"
-          :rows="rankingRows"
-          :row-to="rowTo"
-          :empty-text="$t('serp.rankings.empty')"
-        >
-          <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="(row.change as number | null)" />
-          </template>
-          <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="(row.volume as number | null)" />
-          </template>
-          <template #cell-rankingUrl="{ row }">
-            <div v-if="row.rankingUrl" class="flex items-center gap-1.5 truncate">
-              <span class="truncate text-xs text-muted-foreground" :title="(row.rankingUrl as string)">
-                {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
-              </span>
-              <span
-                v-if="(row.cannibalizationUrls as string[]).length > 0"
-                class="shrink-0 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
-                :title="
-                  $t('serp.rankings.cannibalizationTooltip', {
-                    url: (row.cannibalizationUrls as string[])[0],
-                  })
-                "
-              >
-                {{ $t("serp.rankings.cannibalizationBadge") }}
-              </span>
-            </div>
-            <span v-else class="text-xs text-muted-foreground">—</span>
-          </template>
-          <template #cell-features="{ row }">
-            <div class="flex flex-wrap gap-1">
-              <AppSerpFeatureBadge
-                v-for="feature in (row.features as SerpFeatureFlag[])"
-                :key="feature"
-                :feature="feature"
-              />
-              <span v-if="(row.features as SerpFeatureFlag[]).length === 0" class="text-xs text-muted-foreground">—</span>
-            </div>
-          </template>
-        </AppPrototypeDataTable>
       </div>
       </template>
     </section>
