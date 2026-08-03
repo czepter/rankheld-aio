@@ -20,10 +20,16 @@ describe("SERP keyword detail page", () => {
     expect(source).toContain("useKeywordRankingDetail(");
   });
 
-  it("wires the range switcher instead of leaving range dead", () => {
+  it("reuses the exact GSC date-range/compare mechanism instead of a second, SERP-only picker", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("AppSerpRangeSwitcher");
-    expect(source).toContain("normalizeSerpRange(route.query.range)");
+    expect(source).toContain("AppPrototypeDateRangeFilter");
+    expect(source).toContain("normalizeProjectPerformanceFilters(");
+    expect(source).not.toContain("AppSerpRangeSwitcher");
+  });
+
+  it("shows a period-over-period avgPosition delta on the avg KPI", () => {
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("avgPositionDelta");
   });
 
   it("shows feature ownership, not just presence", () => {

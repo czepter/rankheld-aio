@@ -2,6 +2,7 @@
 import {
   formatInt,
   formatTrendChange,
+  metricChangeTone,
 } from "~/utils/prototype-format";
 import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
@@ -10,12 +11,16 @@ import {
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import type {
+  ProjectPerformanceFilterQuery,
+  ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
 import {
-  normalizeSerpRange,
-  serpRangeToDateRange,
-  SERP_RANGE_DAYS,
-  type SerpRange,
-} from "~/utils/serp-performance-filters";
+  DEFAULT_PROJECT_PERFORMANCE_FILTERS,
+  normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  projectPerformanceFiltersToQuery,
+} from "~/utils/project-performance-filters";
 
 type DataRow = Record<string, TableCellValue>;
 
@@ -27,13 +32,35 @@ const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 
-const range = computed<SerpRange>(() => normalizeSerpRange(route.query.range));
-function setRange(next: SerpRange) {
-  router.replace({ query: { ...route.query, range: next } });
+// Same date-range/compare mechanism as every GSC page (AppPrototypeDateRangeFilter
+// + project-performance-filters.ts) — SERP is a daily snapshot rather than a
+// summed metric, but that only changes which reducer runs inside the window,
+// not how the window is chosen. searchType/country/device are part of the
+// shared filter shape but meaningless for SERP, so they're normalized to
+// defaults and kept out of this page's visible URL query.
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(route.query as ProjectPerformanceFilterQuery),
+);
+function updateFilters(partial: Partial<ProjectPerformanceFilters>) {
+  const query = projectPerformanceFiltersToQuery({
+    ...performanceFilters.value,
+    ...partial,
+    searchType: DEFAULT_PROJECT_PERFORMANCE_FILTERS.searchType,
+    country: DEFAULT_PROJECT_PERFORMANCE_FILTERS.country,
+    device: DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
+  });
+  router.replace({
+    query: { startDate: query.startDate, endDate: query.endDate, compare: query.compare },
+  });
 }
+const serpDateFilters = computed(() => ({
+  startDate: performanceFilters.value.startDate,
+  endDate: performanceFilters.value.endDate,
+  compare: performanceFilters.value.compare,
+}));
 
 const { data, refresh } = useKeywordRankings(projectId);
-const { data: trendData } = useSerpTrend(projectId, () => SERP_RANGE_DAYS[range.value]);
+const { data: trendData } = useSerpTrend(projectId, serpDateFilters);
 
 type TrackedKeywordGroupDto = {
   id: string;
@@ -86,12 +113,16 @@ const metricColor = (metric: PerformanceChartMetric) =>
 
 const summaryCards = computed(() => {
   const s = data.value.summary;
+  const w = trendData.value.summary;
+  const d = trendData.value.deltas;
   return [
     {
       key: "tracked" as const,
       label: t("serp.rankings.kpiTracked"),
       value: formatInt(s.trackedCount),
       metric: null as PerformanceChartMetric | null,
+      change: undefined as string | undefined,
+      tone: undefined as "default" | "success" | "danger" | "warning" | undefined,
       caption: undefined as string | undefined,
     },
     {
@@ -99,16 +130,20 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiRankingCount"),
       value: formatInt(s.rankingCount),
       metric: "rankingCount" as PerformanceChartMetric,
+      change: undefined,
+      tone: undefined,
       caption: undefined,
     },
     {
       key: "avg" as const,
       label: t("serp.rankings.kpiAvgPosition"),
-      value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1),
+      value: w.avgPosition === null ? "—" : w.avgPosition.toFixed(1),
       metric: "position" as PerformanceChartMetric,
+      change: formatTrendChange(d.avgPositionDelta),
+      tone: metricChangeTone(d.avgPositionDelta ?? undefined, { lowerIsBetter: true }),
       caption: t("serp.rankings.kpiAvgPositionCoverage", {
-        ranked: s.rankingCount,
-        total: s.trackedCount,
+        ranked: w.rankedCount,
+        total: w.trackedCount,
       }),
     },
     {
@@ -116,6 +151,8 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiTop3"),
       value: formatInt(s.top3),
       metric: "keywordsTop3" as PerformanceChartMetric,
+      change: undefined,
+      tone: undefined,
       caption: undefined,
     },
     {
@@ -123,6 +160,8 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiTop10"),
       value: formatInt(s.top10),
       metric: "keywordsTop10" as PerformanceChartMetric,
+      change: undefined,
+      tone: undefined,
       caption: undefined,
     },
     {
@@ -130,6 +169,8 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiPagesTop3"),
       value: formatInt(s.pagesTop3),
       metric: "pagesTop3" as PerformanceChartMetric,
+      change: undefined,
+      tone: undefined,
       caption: undefined,
     },
     {
@@ -137,19 +178,32 @@ const summaryCards = computed(() => {
       label: t("serp.rankings.kpiPagesTop10"),
       value: formatInt(s.pagesTop10),
       metric: "pagesTop10" as PerformanceChartMetric,
+      change: undefined,
+      tone: undefined,
       caption: undefined,
     },
     {
       key: "visibility" as const,
       label: t("serp.rankings.kpiVisibility"),
-      value: `${s.visibilityScore.toFixed(1)}%`,
+      value: `${w.visibilityScore.toFixed(1)}%`,
       metric: "visibilityScore" as PerformanceChartMetric,
-      caption: s.visibilityWeighted
+      change: formatTrendChange(d.visibilityScoreDelta),
+      tone: metricChangeTone(d.visibilityScoreDelta ?? undefined),
+      caption: w.visibilityWeighted
         ? t("serp.rankings.kpiVisibilityWeighted", {
-            count: s.visibilityKeywordsWithVolume,
-            total: s.trackedCount,
+            count: w.visibilityKeywordsWithVolume,
+            total: w.trackedCount,
           })
         : t("serp.rankings.kpiVisibilityUnweighted"),
+    },
+    {
+      key: "volatility" as const,
+      label: t("serp.rankings.kpiVolatility"),
+      value: w.volatility === null ? "—" : w.volatility.toFixed(1),
+      metric: null,
+      change: undefined,
+      tone: undefined,
+      caption: t("serp.rankings.kpiVolatilityCaption"),
     },
   ];
 });
@@ -169,13 +223,13 @@ const chartTrend = computed<PerformanceTrendPoint[]>(() =>
   })),
 );
 
-const chartDateRange = computed(() => {
-  const points = trendData.value.trend;
-  if (points.length > 0) {
-    return { start: points[0]!.date, end: points[points.length - 1]!.date };
-  }
-  return serpRangeToDateRange(range.value);
-});
+// The selected filter range IS the chart's date range now — no more
+// deriving it from whatever data happened to come back (that's what caused
+// the chart header to disagree with its own axis).
+const chartDateRange = computed(() => ({
+  start: performanceFilters.value.startDate,
+  end: performanceFilters.value.endDate,
+}));
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -429,7 +483,13 @@ function rowTo(row: DataRow) {
   <div class="prototype-screen">
     <AppPrototypePageHeader :title="$t('serp.rankings.title')" :crumbs="crumbs">
       <template #actions>
-        <AppSerpRangeSwitcher :model-value="range" @update:model-value="setRange" />
+        <AppPrototypeDateRangeFilter
+          :compare="performanceFilters.compare"
+          :date-range="{ start: performanceFilters.startDate, end: performanceFilters.endDate }"
+          :label="$t('serp.rankings.dateRangeLabel')"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:filters="updateFilters"
+        />
         <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
     </AppPrototypePageHeader>
@@ -447,7 +507,9 @@ function rowTo(row: DataRow) {
             :key="card.key"
             :label="card.label"
             :value="card.value"
-            :change="card.caption"
+            :change="card.change"
+            :tone="card.tone"
+            :caption="card.caption"
             :selectable="card.metric !== null"
             :selected="card.metric !== null && selectedChartMetrics.includes(card.metric)"
             :accent-color="card.metric !== null ? metricColor(card.metric) : undefined"

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization > matches the committed response contract for range=7d 1`] = `
+exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization > matches the committed response contract for an explicit 7-day range 1`] = `
 {
   "history": [
     {

@@ -9,6 +9,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups characterization > match
       "id": "test-tracked-keyword-group-0003",
       "keywordCount": 1,
       "name": "Brand",
+      "rankedCount": 1,
     },
     {
       "avgPosition": 10,
@@ -16,6 +17,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups characterization > match
       "id": "test-tracked-keyword-group-0004",
       "keywordCount": 1,
       "name": "Generic",
+      "rankedCount": 1,
     },
   ],
 }

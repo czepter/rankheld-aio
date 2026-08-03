@@ -4,6 +4,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTrackedKeywordDetail } from "#server/services/serp/detail";
 import { updateTrackedKeyword } from "#server/services/serp/writes";
+import { getProjectPerformanceDefaultDateRange } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -34,10 +35,15 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: result.reason });
     }
 
+    // A PATCH request carries no date-range query — the refreshed detail it
+    // returns uses the same default window a GET with no filters would (see
+    // server/utils/project-performance-filters.ts's default: last 3 months,
+    // compare to the previous period).
     const detail = await getTrackedKeywordDetail(
       project.id,
       projectDomain(project.rootUrl),
       id as string,
+      { ...getProjectPerformanceDefaultDateRange(), compare: "previous" },
     );
     if (!detail)
       throw createError({ statusCode: 404, statusMessage: "not_found" });

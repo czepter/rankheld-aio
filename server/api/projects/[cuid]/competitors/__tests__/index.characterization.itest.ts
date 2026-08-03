@@ -132,12 +132,17 @@ describeIntegration(
 
           // Hand-check: rival.com ranks in both active keywords (3, 8), never
           // the inactive one's rank 1. avgPosition = (3+8)/2 = 5.5,
-          // visibilityPct = 2/2*100 = 100, overlapCount = 2.
+          // coveragePct (renamed from visibilityPct) = 2/2*100 = 100,
+          // overlapCount = 2. No search volume was seeded for either
+          // keyword, so visibilityScore falls back to the unweighted CTR
+          // mean: (ctrWeight(3)=40 + ctrWeight(8)=9) / 2 = 24.5.
           expect(sorted.find((c) => c.id === rival.cuid)).toMatchObject({
             domain: "rival.com",
             label: "Rival Co",
             avgPosition: 5.5,
-            visibilityPct: 100,
+            coveragePct: 100,
+            visibilityScore: 24.5,
+            visibilityWeighted: false,
             overlapCount: 2,
           });
           // absent.com never appears in any active keyword's SERP.
@@ -145,7 +150,9 @@ describeIntegration(
             domain: "absent.com",
             label: null,
             avgPosition: null,
-            visibilityPct: 0,
+            coveragePct: 0,
+            visibilityScore: 0,
+            visibilityWeighted: false,
             overlapCount: 0,
           });
 

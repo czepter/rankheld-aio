@@ -5,6 +5,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
   "keywords": [
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": 2,
       "device": "desktop",
       "features": [],

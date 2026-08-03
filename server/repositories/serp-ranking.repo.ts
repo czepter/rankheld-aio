@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
@@ -174,6 +174,29 @@ export async function listBySerpKeywordIdSinceDate(
 }
 
 /**
+ * Same as listBySerpKeywordIdSinceDate but bounded on both sides — needed
+ * for a comparison window (ends before "today") and for a custom date range
+ * that doesn't end today. Consumed by getTrackedKeywordHistory/Detail.
+ */
+export async function listBySerpKeywordIdInRange(
+  serpKeywordId: number,
+  startDate: string,
+  endDate: string,
+): Promise<SerpRankingRow[]> {
+  return db
+    .select()
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
+/**
  * Every measured day on/after `sinceDate` for a fixed set of technical
  * units, newest first. Consumed by `listTrackedKeywordDtos` (reduced in JS
  * to the latest two days per unit) and by `latestSerpItemsByKeyword` in
@@ -231,6 +254,42 @@ export async function listDateItemsBySerpKeywordIdsSinceDate(
       and(
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, sinceDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
+export type DateItemsWithKeywordRow = {
+  serpKeywordId: number;
+  date: string;
+  items: unknown;
+};
+
+/**
+ * Same shape as listDateItemsBySerpKeywordIdsSinceDate but bounded on BOTH
+ * sides (needed for a comparison window, which ends before "today") and
+ * keyed with serpKeywordId so callers can aggregate per-keyword within the
+ * window (avgPosition/visibility over a period, not just "the latest day").
+ * Consumed by getProjectSerpWindowSummary.
+ */
+export async function listDateItemsBySerpKeywordIdsInRange(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<DateItemsWithKeywordRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      items: serpRankings.items,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
       ),
     )
     .orderBy(serpRankings.date);

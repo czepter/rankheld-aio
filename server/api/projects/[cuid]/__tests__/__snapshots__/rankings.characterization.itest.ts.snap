@@ -5,6 +5,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
   "keywords": [
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": 3,
       "device": "desktop",
       "features": [
@@ -28,6 +29,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     },
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
       "device": "desktop",
       "features": [],
@@ -49,6 +51,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     },
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
       "device": "desktop",
       "features": [],
@@ -79,7 +82,9 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     "top10": 1,
     "top3": 1,
     "trackedCount": 3,
-    "visibilityScore": 20,
+    "visibilityKeywordsWithVolume": 1,
+    "visibilityScore": 60,
+    "visibilityWeighted": true,
   },
 }
 `;

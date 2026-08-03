@@ -5,6 +5,7 @@ import type {
   SerpSnapshot,
   SerpTrendResponse,
 } from "~~/shared/types/serp-rankings";
+import type { ProjectPerformanceFilters } from "~/utils/project-performance-filters";
 
 function fetchOptionsForSsr() {
   return import.meta.server
@@ -45,36 +46,77 @@ export function useKeywordRankings(projectId: string) {
   return { data, refresh };
 }
 
+/** The subset of GSC's performance filters SERP's date-range/compare needs — no searchType/device/country. */
+export type SerpDateFilters = Pick<
+  ProjectPerformanceFilters,
+  "startDate" | "endDate" | "compare"
+>;
+
+const EMPTY_SERP_TREND: SerpTrendResponse = {
+  trend: [],
+  summary: {
+    trackedCount: 0,
+    rankedCount: 0,
+    avgPosition: null,
+    visibilityScore: 0,
+    visibilityWeighted: false,
+    visibilityKeywordsWithVolume: 0,
+    volatility: null,
+  },
+  comparisonSummary: {
+    trackedCount: 0,
+    rankedCount: 0,
+    avgPosition: null,
+    visibilityScore: 0,
+    visibilityWeighted: false,
+    visibilityKeywordsWithVolume: 0,
+    volatility: null,
+  },
+  deltas: { avgPositionDelta: null, visibilityScoreDelta: null },
+};
+
+/**
+ * Same date-range/compare contract as GSC's performance filters
+ * (AppPrototypeDateRangeFilter + app/utils/project-performance-filters.ts) —
+ * SERP reuses that exact mechanism rather than a second, SERP-only time
+ * picker. What differs is only the reducer applied inside the window
+ * (volume-weighted CTR mean / avg rank vs GSC's summed clicks), not how the
+ * window itself is chosen.
+ */
 export function useSerpTrend(
   projectId: string,
-  days: MaybeRefOrGetter<number> = 90,
+  filters: MaybeRefOrGetter<SerpDateFilters>,
 ) {
-  const key = computed(() => `project-serp-trend:${projectId}:${toValue(days)}`);
+  const key = computed(() => {
+    const f = toValue(filters);
+    return `project-serp-trend:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
+  });
   const { data, refresh } = useAsyncData(
     key,
-    () =>
-      $fetch<SerpTrendResponse>(
+    () => {
+      const f = toValue(filters);
+      return $fetch<SerpTrendResponse>(
         `/api/projects/${encodeURIComponent(projectId)}/serp-trend`,
-        { ...fetchOptionsForSsr(), query: { days: toValue(days) } },
-      ),
-    { default: () => ({ trend: [] }), watch: [() => toValue(days)] },
+        { ...fetchOptionsForSsr(), query: f },
+      );
+    },
+    { default: () => EMPTY_SERP_TREND, watch: [() => toValue(filters)] },
   );
 
   return { data, refresh };
 }
 
-export type KeywordDetailRange = "7d" | "90d" | "1y";
-
 export function useKeywordRankingDetail(
   projectId: string,
   keywordId: MaybeRefOrGetter<string>,
-  range: MaybeRefOrGetter<KeywordDetailRange>,
+  filters: MaybeRefOrGetter<SerpDateFilters>,
 ) {
   const encodedProjectId = encodeURIComponent(projectId);
 
-  const detailKey = computed(
-    () => `keyword-detail:${projectId}:${toValue(keywordId)}`,
-  );
+  const detailKey = computed(() => {
+    const f = toValue(filters);
+    return `keyword-detail:${projectId}:${toValue(keywordId)}:${f.startDate}:${f.endDate}:${f.compare}`;
+  });
   const { data: detail, refresh: refreshDetail } = useAsyncData(
     detailKey,
     () =>
@@ -82,30 +124,32 @@ export function useKeywordRankingDetail(
         `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
           toValue(keywordId),
         )}`,
-        fetchOptionsForSsr(),
+        { ...fetchOptionsForSsr(), query: toValue(filters) },
       ),
-    { default: () => null, watch: [() => toValue(keywordId)] },
+    { default: () => null, watch: [() => toValue(keywordId), () => toValue(filters)] },
   );
 
-  // Range MUST be in the key: switching 7d/90d/1y must not serve a cached
-  // response fetched for a different range (the useProjectData "query-filter
-  // trap", useProjectData.ts:363-368).
-  const historyKey = computed(
-    () =>
-      `history:${projectId}:${toValue(keywordId)}:${toValue(range)}`,
-  );
+  // The date range MUST be in the key: switching periods must not serve a
+  // cached response fetched for a different range (the useProjectData
+  // "query-filter trap", useProjectData.ts:363-368).
+  const historyKey = computed(() => {
+    const f = toValue(filters);
+    return `history:${projectId}:${toValue(keywordId)}:${f.startDate}:${f.endDate}`;
+  });
   const { data: history, refresh: refreshHistory } = useAsyncData(
     historyKey,
-    () =>
-      $fetch<RankHistoryResponse>(
+    () => {
+      const f = toValue(filters);
+      return $fetch<RankHistoryResponse>(
         `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
           toValue(keywordId),
         )}/history`,
-        { ...fetchOptionsForSsr(), query: { range: toValue(range) } },
-      ),
+        { ...fetchOptionsForSsr(), query: { startDate: f.startDate, endDate: f.endDate } },
+      );
+    },
     {
       default: () => ({ history: [] }),
-      watch: [() => toValue(keywordId), () => toValue(range)],
+      watch: [() => toValue(keywordId), () => toValue(filters)],
     },
   );
 

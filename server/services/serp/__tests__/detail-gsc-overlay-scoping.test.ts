@@ -37,7 +37,8 @@ import { extractFnBody } from "#server/test/source-scope";
 const mocks = vi.hoisted(() => ({
   findByProjectAndCuid: vi.fn(),
   findById: vi.fn(),
-  listRecentBySerpKeywordId: vi.fn(),
+  findLatestBySerpKeywordId: vi.fn(),
+  listBySerpKeywordIdInRange: vi.fn(),
   findVolumeByUnit: vi.fn(),
   findKeywordQueryByProjectAndNormalizedQuery: vi.fn(),
   findByProjectIds: vi.fn(),
@@ -52,7 +53,8 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findVolumeByUnit: mocks.findVolumeByUnit,
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
-  listRecentBySerpKeywordId: mocks.listRecentBySerpKeywordId,
+  findLatestBySerpKeywordId: mocks.findLatestBySerpKeywordId,
+  listBySerpKeywordIdInRange: mocks.listBySerpKeywordIdInRange,
 }));
 vi.mock("#server/repositories/keyword-target-page.repo", () => ({
   findKeywordQueryByProjectAndNormalizedQuery:
@@ -69,6 +71,7 @@ const { getTrackedKeywordDetail } = await import("../detail");
 
 const PROJECT_ID = 11;
 const OWN_PROPERTY_IDS = [101, 102];
+const FILTERS = { startDate: "2026-06-01", endDate: "2026-06-30", compare: "previous" as const };
 
 function read(rel: string) {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -91,7 +94,8 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       device: "desktop" as const,
       keyword: "seo tool",
     });
-    mocks.listRecentBySerpKeywordId.mockResolvedValue([]);
+    mocks.findLatestBySerpKeywordId.mockResolvedValue(undefined);
+    mocks.listBySerpKeywordIdInRange.mockResolvedValue([]);
     mocks.findVolumeByUnit.mockResolvedValue(null);
     mocks.findKeywordQueryByProjectAndNormalizedQuery.mockResolvedValue({
       id: 3,
@@ -104,13 +108,13 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
   });
 
   it("resolves the property ids from this project and no other", async () => {
-    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1");
+    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1", FILTERS);
 
     expect(mocks.findByProjectIds).toHaveBeenCalledWith([PROJECT_ID]);
   });
 
   it("passes only this project's property ids into every GSC overlay read", async () => {
-    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1");
+    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1", FILTERS);
 
     // Both windows — the recent one and the comparison one. If either lost
     // its scoping the overlay would silently mix in another tenant's data,
@@ -128,6 +132,7 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       PROJECT_ID,
       "example.com",
       "tk_1",
+      FILTERS,
     );
 
     // An empty id list must short-circuit rather than reach the query: an
