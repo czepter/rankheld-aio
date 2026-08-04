@@ -568,6 +568,20 @@ export default {
       snapshot: {
         newBadge: "Neu",
       },
+      tracking: {
+        title: "Tracking",
+        targetPage: "Zielseite",
+        targetPageNone: "Keine Zielseite",
+        group: "Gruppe",
+        groupNone: "Ohne Gruppe",
+        frequency: "Abfrage-Frequenz",
+        device: "Gerät",
+        location: "Standort",
+        active: "Aktiv",
+        paused: "Pausiert",
+        pause: "Pausieren",
+        reactivate: "Reaktivieren",
+      },
     },
     trackDialog: {
       title: "Keyword verfolgen",
