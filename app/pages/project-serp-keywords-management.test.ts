@@ -38,35 +38,49 @@ describe("keywords management page", () => {
     expect(source).toContain("active");
   });
 
-  it("separates active and inactive keywords into distinct sections", () => {
-    expect(source).toContain("inactiveSectionTitle");
-  });
-
   it("uses i18n for all page copy, not hardcoded German", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });
 
-  it("fetches available groups and offers a group-assignment column", () => {
+  it("fetches available groups for the group filter", () => {
     expect(source).toContain("/tracked-keyword-groups");
-    expect(source).toContain("columns.group");
-  });
-
-  it("binds the group dropdown's value to the keyword's resolved group so it reflects state after refresh", () => {
-    expect(source).toContain(':value="keywordById(row.id as string)?.groupId ?? \'\'"');
-  });
-
-  it("distinguishes rule-matched groups from manual pins in the dropdown", () => {
-    expect(source).toContain("groupIsManual");
-  });
-
-  it("offers a fetch-frequency selector per keyword", () => {
-    expect(source).toContain("setFrequency");
-    expect(source).toContain("SERP_FETCH_FREQUENCIES");
-    expect(source).toContain("fetchFrequency");
   });
 
   it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
     expect(source).toContain("cell-rankingUrl");
     expect(source).toContain("cannibalizationUrls");
+  });
+
+  it("is a listing, not a settings form — no in-cell editors", () => {
+    // Scoped to cell slots on purpose: the toolbar keeps two filter <select>s,
+    // which are not in-cell editing.
+    expect(source).not.toContain("cell-targetPage");
+    expect(source).not.toContain("cell-group");
+    expect(source).not.toContain("cell-frequency");
+    expect(source).not.toContain("cell-actions");
+    expect(source).not.toContain("setFrequency");
+    expect(source).not.toContain("setTargetPage");
+    expect(source).not.toContain("inactiveSectionTitle");
+  });
+
+  it("makes rows clickable through to the keyword detail route", () => {
+    expect(source).toContain(":row-to=");
+    expect(source).toContain("/serp-tracking/rankings/");
+  });
+
+  it("shows when each keyword was last measured", () => {
+    expect(source).toContain("lastMeasuredAt");
+    expect(source).toContain("columns.lastMeasured");
+  });
+
+  it("filters by tracking status instead of a separate dimmed inactive list", () => {
+    expect(source).toContain("statusFilter");
+    expect(source).toContain("statusFilterActive");
+    expect(source).toContain("statusFilterPaused");
+    expect(source).toContain("statusFilterAll");
+  });
+
+  it("offers a group filter even though group is not a column", () => {
+    expect(source).toContain("groupFilter");
   });
 });
