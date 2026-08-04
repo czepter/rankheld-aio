@@ -48,11 +48,43 @@ const serpDateFilters = computed(() => ({
   compare: performanceFilters.value.compare,
 }));
 
-const { detail, history, snapshot } = useKeywordRankingDetail(
+const { detail, history, snapshot, refresh } = useKeywordRankingDetail(
   projectId,
   keywordId,
   serpDateFilters,
 );
+
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+const { data: pageOptions } = await useAsyncData(
+  `project-pages-options:${projectId}`,
+  () =>
+    $fetch<{ pages: { id: string; url: string }[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/pages/options`,
+      fetchOptions,
+    ),
+  { default: () => ({ pages: [] }) },
+);
+
+const { data: groupsData } = await useAsyncData(
+  `tracked-keyword-groups-options:${projectId}`,
+  () =>
+    $fetch<{ groups: { id: string; name: string }[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+      fetchOptions,
+    ),
+  { default: () => ({ groups: [] }) },
+);
+
+async function onTrackingPatch(patch: Record<string, unknown>) {
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
+    { method: "PATCH", body: patch },
+  );
+  await refresh();
+}
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -192,6 +224,14 @@ const ownedFeatures = computed(() => {
       </div>
 
       <div class="grid gap-4 md:grid-cols-3">
+        <AppKeywordTrackingPanel
+          v-if="detail"
+          :detail="detail"
+          :groups="groupsData.groups"
+          :pages="pageOptions.pages"
+          @patch="onTrackingPatch"
+        />
+
         <div class="prototype-card space-y-2 p-4">
           <h2 class="text-sm font-semibold">{{ $t("serp.detail.gscComparisonTitle") }}</h2>
           <p class="text-xs text-muted-foreground">
@@ -212,7 +252,7 @@ const ownedFeatures = computed(() => {
           </p>
         </div>
 
-        <div class="prototype-card space-y-2 p-4 md:col-span-2">
+        <div class="prototype-card space-y-2 p-4">
           <h2 class="text-sm font-semibold">{{ $t("serp.detail.snapshotTitle") }}</h2>
           <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
           <p v-else class="text-xs text-muted-foreground">

@@ -556,6 +556,20 @@ export default {
       snapshot: {
         newBadge: "New",
       },
+      tracking: {
+        title: "Tracking",
+        targetPage: "Target page",
+        targetPageNone: "No target page",
+        group: "Group",
+        groupNone: "Ungrouped",
+        frequency: "Fetch frequency",
+        device: "Device",
+        location: "Location",
+        active: "Active",
+        paused: "Paused",
+        pause: "Pause",
+        reactivate: "Reactivate",
+      },
     },
     trackDialog: {
       title: "Track keyword",
