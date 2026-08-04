@@ -1,7 +1,10 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { requireOwnedProject } from "#server/services/projects/ownership";
-import { bulkUpdateTrackedKeywords } from "#server/services/serp/writes";
+import {
+  bulkUpdateTrackedKeywords,
+  MAX_BULK_TRACKED_KEYWORD_IDS,
+} from "#server/services/serp/writes";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
@@ -22,6 +25,9 @@ export default defineEventHandler(async (event) => {
       : [];
     if (ids.length === 0) {
       throw createError({ statusCode: 400, statusMessage: "No ids provided" });
+    }
+    if (ids.length > MAX_BULK_TRACKED_KEYWORD_IDS) {
+      throw createError({ statusCode: 400, statusMessage: "Too many ids" });
     }
     const groupId = typeof body?.groupId === "string" ? body.groupId : null;
 

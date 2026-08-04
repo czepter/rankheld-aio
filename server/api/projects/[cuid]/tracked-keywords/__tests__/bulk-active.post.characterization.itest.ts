@@ -180,6 +180,70 @@ describeIntegration(
       });
     });
 
+    it("rejects more ids than MAX_BULK_TRACKED_KEYWORD_IDS with 400", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "bulkactive-toomany-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-bulkactive-toomany",
+        });
+
+        const { MAX_BULK_TRACKED_KEYWORD_IDS } = await import(
+          "#server/services/serp/writes"
+        );
+        const ids = Array.from(
+          { length: MAX_BULK_TRACKED_KEYWORD_IDS + 1 },
+          (_, i) => `fake-id-${i}`,
+        );
+
+        await mockSession(owner.id);
+        await expect(
+          callEndpoint(handler, {
+            method: "POST",
+            params: { cuid: project.cuid },
+            body: { ids, active: false },
+          }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+      });
+    });
+
+    it("deduplicates repeated ids instead of counting the same write twice", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "bulkactive-dedup-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-bulkactive-dedup",
+        });
+        const unit = await makeSerpKeyword({
+          keyword: "dedup keyword",
+          normalizedKeyword: "dedup keyword",
+        });
+        const tracked = await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: unit.id,
+          keyword: "dedup keyword",
+          normalizedKeyword: "dedup keyword",
+          cuid: "bulkactive-dedup-a",
+          active: true,
+        });
+
+        await mockSession(owner.id);
+        const result = await callEndpoint<{ ok: boolean; updated: number }>(
+          handler,
+          {
+            method: "POST",
+            params: { cuid: project.cuid },
+            body: {
+              ids: [tracked.cuid, tracked.cuid, tracked.cuid],
+              active: false,
+            },
+          },
+        );
+
+        expect(result).toEqual({ ok: true, updated: 1 });
+      });
+    });
+
     it("refuses a project owned by someone else with 404", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "bulkactive-404-owner" });
