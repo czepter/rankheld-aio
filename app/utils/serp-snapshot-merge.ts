@@ -1,8 +1,8 @@
 import type { SerpFeatureItem, SerpResultItem } from "~~/shared/types/serp-rankings";
 
 export type MergedRow =
-  | { kind: "organic"; sort: number; item: SerpResultItem }
-  | { kind: "feature"; sort: number; feature: SerpFeatureItem };
+  | { kind: "organic"; sort: number; key: string; item: SerpResultItem }
+  | { kind: "feature"; sort: number; key: string; feature: SerpFeatureItem };
 
 /**
  * Interleave organic results with SERP feature blocks in real page order.
@@ -20,27 +20,37 @@ export type MergedRow =
  * falling back to the block-internal `rank` (a citation/listing index, not a
  * page position) is the point, so they're grouped above the entire list
  * instead of claiming a position they don't have.
+ *
+ * Every row also gets a `key`, unique regardless of how many rows tie on
+ * `sort` — the null-`blockRankAbsolute` sentinel above puts every such
+ * feature row at the same sort value (currently the common case: it's null
+ * on all data captured before that field existed), so the sort value alone
+ * cannot double as a Vue `:key`. `key` is namespaced by kind + the row's
+ * index within its own source array (`items`/`featureItems`), which is
+ * unique by construction; the url/domain suffix is for readability only.
  */
 export function mergeSnapshotRows(snapshot: {
   items: readonly SerpResultItem[];
   featureItems: readonly SerpFeatureItem[];
 }): MergedRow[] {
-  const rows: MergedRow[] = snapshot.items.map((item) => ({
+  const rows: MergedRow[] = snapshot.items.map((item, index) => ({
     kind: "organic",
     sort: (item.rankAbsolute ?? item.rank) * 2 + 1,
+    key: `organic-${index}-${item.url}`,
     item,
   }));
 
-  for (const feature of snapshot.featureItems) {
+  snapshot.featureItems.forEach((feature, index) => {
     rows.push({
       kind: "feature",
       sort:
         typeof feature.blockRankAbsolute === "number"
           ? feature.blockRankAbsolute * 2
           : -1,
+      key: `feature-${index}-${feature.url ?? feature.domain ?? "unknown"}`,
       feature,
     });
-  }
+  });
 
   return rows.sort((a, b) => a.sort - b.sort);
 }

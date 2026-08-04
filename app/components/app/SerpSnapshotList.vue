@@ -132,7 +132,7 @@ function jumpToOwnResult() {
     <ul v-if="mergedRows.length > 0" class="divide-y divide-border">
       <li
         v-for="row in visibleRows"
-        :key="`${row.kind}-${row.sort}`"
+        :key="row.key"
         class="flex gap-3 px-3 py-2 text-sm"
         :class="
           row.kind === 'feature'

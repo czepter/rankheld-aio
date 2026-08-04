@@ -67,6 +67,42 @@ describe("mergeSnapshotRows", () => {
     });
     expect(rows.map((r) => (r.kind === "organic" ? r.item.rank : null))).toEqual([1, 2]);
   });
+
+  it("gives every row a distinct key even when several feature rows share the null-blockRankAbsolute sentinel sort value", () => {
+    // This is the common case, not an edge case: blockRankAbsolute is null
+    // on ALL data captured before it existed, so every feature row sorts at
+    // the same sentinel value. A key derived from `sort` alone (e.g.
+    // `${kind}-${sort}`) would collide across every one of these rows.
+    const rows = mergeSnapshotRows({
+      items: [organic(1, 1)],
+      featureItems: [
+        feature("ai_overview", 1, null, "https://ai.example/1"),
+        feature("people_also_ask", 1, null, "https://paa.example/q1"),
+        feature("people_also_ask", 2, null, "https://paa.example/q2"),
+        feature("people_also_ask", 3, null, "https://paa.example/q3"),
+        feature("people_also_ask", 4, null, "https://paa.example/q4"),
+      ],
+    });
+
+    // Confirm the premise: all five feature rows do tie on `sort`.
+    const featureSorts = new Set(rows.filter((r) => r.kind === "feature").map((r) => r.sort));
+    expect(featureSorts.size).toBe(1);
+
+    const keys = rows.map((r) => r.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("keeps keys distinct even when two feature rows share the exact same url", () => {
+    const rows = mergeSnapshotRows({
+      items: [],
+      featureItems: [
+        feature("ai_overview", 1, null, "https://same.example/a"),
+        feature("ai_overview", 2, null, "https://same.example/a"),
+      ],
+    });
+    const keys = rows.map((r) => r.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
 });
 
 describe("ownRowIndex", () => {
