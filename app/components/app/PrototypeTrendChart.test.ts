@@ -18,3 +18,10 @@ describe("PrototypeTrendChart exactRank handling", () => {
     expect(source).toMatch(/exactRank[\s\S]{0,120}maxValue:\s*100/);
   });
 });
+
+describe("PrototypeTrendChart dateRangeLabel default", () => {
+  it("has no fabricated default date range — an omitted label must not render a fake date", () => {
+    const source = readFileSync(componentPath, "utf8");
+    expect(source).not.toContain("1. Mrz - 28. Mai 2025");
+  });
+});

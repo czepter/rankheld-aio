@@ -46,4 +46,9 @@ describe("SERP keyword detail", () => {
     expect(source).toContain("gscComparison");
     expect(source).toContain("formatSignedNumber(gscComparison");
   });
+
+  it("passes a real date-range-label to the chart instead of the hardcoded default", () => {
+    expect(source).toContain(":date-range-label=");
+    expect(source).toContain("chartDateRangeLabel");
+  });
 });

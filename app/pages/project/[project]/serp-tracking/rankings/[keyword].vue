@@ -169,6 +169,19 @@ const dateRange = computed(() => ({
   end: performanceFilters.value.endDate,
 }));
 
+const chartDateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const chartDateRangeLabel = computed(() => {
+  const start = new Date(`${performanceFilters.value.startDate}T00:00:00.000Z`);
+  const end = new Date(`${performanceFilters.value.endDate}T00:00:00.000Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+  return `${chartDateLabelFormatter.format(start)} - ${chartDateLabelFormatter.format(end)}`;
+});
+
 // GSC "Realitäts-Check": GSC averages over a fixed rolling 28 days/devices/
 // locations, SERP tracking measures the exact daily rank — the two are
 // expected to differ. Deliberately independent of the page's own
@@ -275,6 +288,7 @@ const ownedFeatures = computed(() => {
         <AppPrototypeTrendChart
           :trend="chartTrend"
           :date-range="dateRange"
+          :date-range-label="chartDateRangeLabel"
           :selected-metrics="['exactRank']"
         />
       </div>
