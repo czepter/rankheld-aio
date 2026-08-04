@@ -100,6 +100,34 @@ export async function updateTrackedKeyword(
 }
 
 /**
+ * Applies one patch across many tracked keywords. Delegates per-keyword to
+ * updateTrackedKeyword so ownership checks, group-pin semantics and any
+ * re-enqueue side effects stay in exactly one place — bulk is a loop with a
+ * count, not a second write path. Keywords the project doesn't own are
+ * skipped, not fatal: a stale client selection must not fail the whole
+ * batch.
+ *
+ * Sequential, not Promise.all: these writes touch shared group-resolution
+ * state and the batch is at most a few hundred rows.
+ */
+export async function bulkUpdateTrackedKeywords(
+  projectId: number,
+  cuids: readonly string[],
+  patch: {
+    active?: boolean;
+    targetPageId?: string | null;
+    groupId?: string | null;
+  },
+): Promise<{ updated: number }> {
+  let updated = 0;
+  for (const cuid of cuids) {
+    const result = await updateTrackedKeyword(projectId, cuid, patch);
+    if (result.ok) updated += 1;
+  }
+  return { updated };
+}
+
+/**
  * Relocated from `bulk-frequency.post.ts` (Task 6 of the sub-project 4
  * plan). `isSerpFetchFrequency` validation stays the adapter's job (it needs
  * to 400 before any DB write) — this service assumes `fetchFrequency` is
