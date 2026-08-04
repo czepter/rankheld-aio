@@ -284,14 +284,12 @@ const ownedFeatures = computed(() => {
         />
       </div>
 
-      <div class="prototype-card p-4">
-        <AppPrototypeTrendChart
-          :trend="chartTrend"
-          :date-range="dateRange"
-          :date-range-label="chartDateRangeLabel"
-          :selected-metrics="['exactRank']"
-        />
-      </div>
+      <AppPrototypeTrendChart
+        :trend="chartTrend"
+        :date-range="dateRange"
+        :date-range-label="chartDateRangeLabel"
+        :selected-metrics="['exactRank']"
+      />
 
       <div class="grid gap-4 md:grid-cols-3">
         <AppKeywordTrackingPanel
