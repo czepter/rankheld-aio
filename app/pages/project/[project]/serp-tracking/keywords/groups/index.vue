@@ -3,6 +3,8 @@ import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppen" });
 
+type NullableNumber = number | null;
+
 const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
@@ -41,14 +43,20 @@ const showForm = ref(false);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-async function onSubmit(payload: { name: string; rules: KeywordGroupRuleInput[] }) {
+async function onSubmit(payload: {
+  name: string;
+  rules: KeywordGroupRuleInput[];
+}) {
   submitting.value = true;
   errorMessage.value = null;
   try {
-    await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`, {
-      method: "POST",
-      body: payload,
-    });
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+      {
+        method: "POST",
+        body: payload,
+      },
+    );
     showForm.value = false;
     await refresh();
   } catch {
@@ -65,10 +73,26 @@ const crumbs = computed(() => [
 
 const groupColumns = computed(() => [
   { key: "name", label: t("serp.groups.columns.name") },
-  { key: "keywordCount", label: t("serp.groups.columns.keywordCount"), align: "right" as const },
-  { key: "avgPosition", label: t("serp.groups.columns.avgPosition"), align: "right" as const },
-  { key: "change", label: t("serp.groups.columns.change"), align: "right" as const },
-  { key: "coverage", label: t("serp.groups.columns.coverage"), align: "right" as const },
+  {
+    key: "keywordCount",
+    label: t("serp.groups.columns.keywordCount"),
+    align: "right" as const,
+  },
+  {
+    key: "avgPosition",
+    label: t("serp.groups.columns.avgPosition"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.groups.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "coverage",
+    label: t("serp.groups.columns.coverage"),
+    align: "right" as const,
+  },
   { key: "rules", label: t("serp.groups.columns.rules") },
   { key: "actions", label: t("serp.groups.columns.actions") },
 ]);
@@ -95,7 +119,9 @@ const groupRows = computed(() =>
 );
 
 function rowTo(row: Record<string, unknown>) {
-  return localePath(`/project/${projectId}/serp-tracking/keywords/groups/${row.id as string}`);
+  return localePath(
+    `/project/${projectId}/serp-tracking/keywords/groups/${row.id as string}`,
+  );
 }
 
 async function onDelete(groupId: string, name: string) {
@@ -117,7 +143,9 @@ async function onDelete(groupId: string, name: string) {
   <div class="prototype-screen">
     <AppPrototypePageHeader :title="$t('serp.groups.title')" :crumbs="crumbs">
       <template #actions>
-        <Button @click="showForm = true">{{ $t("serp.groups.newGroupButton") }}</Button>
+        <Button @click="showForm = true">{{
+          $t("serp.groups.newGroupButton")
+        }}</Button>
       </template>
     </AppPrototypePageHeader>
     <Dialog v-model:open="showForm">
@@ -145,7 +173,11 @@ async function onDelete(groupId: string, name: string) {
         :description="$t('serp.groups.empty')"
       />
       <template v-else>
-        <p v-if="errorMessage && !showForm" role="alert" class="text-xs text-destructive">
+        <p
+          v-if="errorMessage && !showForm"
+          role="alert"
+          class="text-xs text-destructive"
+        >
           {{ errorMessage }}
         </p>
         <div class="prototype-card overflow-hidden">
@@ -156,7 +188,7 @@ async function onDelete(groupId: string, name: string) {
             :empty-text="$t('serp.groups.empty')"
           >
             <template #cell-change="{ row }">
-              <AppRankDeltaCell :change="(row.change as number | null)" />
+              <AppRankDeltaCell :change="row.change as NullableNumber" />
             </template>
             <template #cell-actions="{ row }">
               <Button

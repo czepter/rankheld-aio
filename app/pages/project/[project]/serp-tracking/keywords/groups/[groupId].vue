@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import type {
+  SerpFeatureFlag,
+  TrackedKeywordDto,
+} from "~~/shared/types/serp-rankings";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppe" });
+
+type NullableNumber = number | null;
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -56,15 +64,30 @@ async function removeFromGroup(keywordId: string) {
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.groups.title"), to: localePath(`/project/${projectId}/serp-tracking/keywords/groups`) },
+  {
+    label: t("serp.groups.title"),
+    to: localePath(`/project/${projectId}/serp-tracking/keywords/groups`),
+  },
   { label: data.value.name },
 ]);
 
 const columns = computed(() => [
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
-  { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
-  { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
-  { key: "volume", label: t("serp.keywordsPage.columns.volume"), align: "right" as const },
+  {
+    key: "position",
+    label: t("serp.keywordsPage.columns.position"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.keywordsPage.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "volume",
+    label: t("serp.keywordsPage.columns.volume"),
+    align: "right" as const,
+  },
   { key: "rankingUrl", label: t("serp.keywordsPage.columns.rankingUrl") },
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
@@ -81,7 +104,10 @@ function rowFor(k: TrackedKeywordDto) {
     rankingUrl: k.rankingUrl,
     cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
-    device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
+    device:
+      k.device === "mobile"
+        ? t("serp.device.mobile")
+        : t("serp.device.desktop"),
     // TableCellValue has no boolean variant — encode as a string sentinel.
     groupIsManual: k.groupIsManual ? "manual" : "rule",
   };
@@ -99,7 +125,11 @@ const rows = computed(() => data.value.keywords.map(rowFor));
           v-model="bulkFrequency"
           class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
         >
-          <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+          <option
+            v-for="tier in SERP_FETCH_FREQUENCIES"
+            :key="tier"
+            :value="tier"
+          >
             {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
           </option>
         </select>
@@ -116,14 +146,20 @@ const rows = computed(() => data.value.keywords.map(rowFor));
       <div v-else class="prototype-card overflow-hidden">
         <AppPrototypeDataTable :columns="columns" :rows="rows">
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="(row.change as number | null)" />
+            <AppRankDeltaCell :change="row.change as NullableNumber" />
           </template>
           <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="(row.volume as number | null)" />
+            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
           </template>
           <template #cell-rankingUrl="{ row }">
-            <div v-if="row.rankingUrl" class="flex items-center gap-1.5 truncate">
-              <span class="truncate text-xs text-muted-foreground" :title="(row.rankingUrl as string)">
+            <div
+              v-if="row.rankingUrl"
+              class="flex items-center gap-1.5 truncate"
+            >
+              <span
+                class="truncate text-xs text-muted-foreground"
+                :title="row.rankingUrl as string"
+              >
                 {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
               </span>
               <Icon
@@ -142,11 +178,15 @@ const rows = computed(() => data.value.keywords.map(rowFor));
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">
               <AppSerpFeatureBadge
-                v-for="feature in (row.features as SerpFeatureFlag[])"
+                v-for="feature in row.features as SerpFeatureFlag[]"
                 :key="feature"
                 :feature="feature"
               />
-              <span v-if="(row.features as SerpFeatureFlag[]).length === 0" class="text-xs text-muted-foreground">—</span>
+              <span
+                v-if="(row.features as SerpFeatureFlag[]).length === 0"
+                class="text-xs text-muted-foreground"
+                >—</span
+              >
             </div>
           </template>
           <template #cell-membership="{ row }">
@@ -158,7 +198,9 @@ const rows = computed(() => data.value.keywords.map(rowFor));
             >
               {{ $t("serp.groups.detail.removeFromGroup") }}
             </Button>
-            <span v-else class="text-xs italic text-muted-foreground">{{ $t("serp.groups.detail.ruleBasedLabel") }}</span>
+            <span v-else class="text-xs italic text-muted-foreground">{{
+              $t("serp.groups.detail.ruleBasedLabel")
+            }}</span>
           </template>
         </AppPrototypeDataTable>
       </div>

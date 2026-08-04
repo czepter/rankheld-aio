@@ -34,6 +34,8 @@ import {
 } from "~/utils/project-performance-chart";
 import { buildPageStatusTimeline } from "~/utils/project-page-status";
 
+type NullableNumber = number | null;
+
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
@@ -123,9 +125,18 @@ type PageDetailData = {
   requestedCountry: string;
   lastDate: string | null;
   cwv: {
-    lcp: { value: number; status: "good" | "needs-improvement" | "poor" } | null;
-    inp: { value: number; status: "good" | "needs-improvement" | "poor" } | null;
-    cls: { value: number; status: "good" | "needs-improvement" | "poor" } | null;
+    lcp: {
+      value: number;
+      status: "good" | "needs-improvement" | "poor";
+    } | null;
+    inp: {
+      value: number;
+      status: "good" | "needs-improvement" | "poor";
+    } | null;
+    cls: {
+      value: number;
+      status: "good" | "needs-improvement" | "poor";
+    } | null;
     capturedAt: string;
     device: string;
   } | null;
@@ -261,9 +272,7 @@ const crumbs = computed(() => [
 ]);
 
 const backPath = computed(() =>
-  localePath(
-    `/project/${projectId}/onpage/pages?${filterQueryString.value}`,
-  ),
+  localePath(`/project/${projectId}/onpage/pages?${filterQueryString.value}`),
 );
 
 const topQueries = computed(() => pageDetail.value.queries);
@@ -834,7 +843,9 @@ const redirectTargets = computed(() => {
                     />
                   </div>
                   <p class="mt-3 font-mono text-2xl font-bold">
-                    {{ pageDetail.cwv?.lcp ? `${pageDetail.cwv.lcp.value}s` : "—" }}
+                    {{
+                      pageDetail.cwv?.lcp ? `${pageDetail.cwv.lcp.value}s` : "—"
+                    }}
                   </p>
                   <p class="mt-1 text-xs text-muted-foreground">
                     Largest Contentful Paint
@@ -853,7 +864,11 @@ const redirectTargets = computed(() => {
                     />
                   </div>
                   <p class="mt-3 font-mono text-2xl font-bold">
-                    {{ pageDetail.cwv?.inp ? `${pageDetail.cwv.inp.value}ms` : "—" }}
+                    {{
+                      pageDetail.cwv?.inp
+                        ? `${pageDetail.cwv.inp.value}ms`
+                        : "—"
+                    }}
                   </p>
                   <p class="mt-1 text-xs text-muted-foreground">
                     Interaction to Next Paint
@@ -932,7 +947,7 @@ const redirectTargets = computed(() => {
                   empty-text="Keine SERP-Trackings für diese Seite."
                 >
                   <template #cell-change="{ row }">
-                    <AppRankDeltaCell :change="(row.change as number | null)" />
+                    <AppRankDeltaCell :change="row.change as NullableNumber" />
                   </template>
                 </AppPrototypeDataTable>
               </div>
