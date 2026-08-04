@@ -37,4 +37,23 @@ describe("SERP keyword detail page", () => {
     expect(source).toContain(":ownership=");
     expect(source).toContain("featureOwnership");
   });
+
+  it("renders the GSC delta as a signed number, not the arrow-prefixed trend format", () => {
+    // formatTrendChange's ↑/↓ means improved/worsened elsewhere in this UI;
+    // a bare arithmetic difference labelled "Differenz" doesn't carry that
+    // meaning and shouldn't borrow the glyph.
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("formatSignedNumber(gscComparison.delta)");
+    expect(source).not.toContain("formatTrendChange(gscComparison.delta)");
+  });
+
+  it("uses the feature block's page position for ownedFeatures, not the block-internal item rank", () => {
+    // item.rank is a citation/listing index inside its own block, not a SERP
+    // position — the same false-position claim serp-snapshot-merge.ts
+    // refuses to make. blockRankAbsolute is the real page position (or null
+    // when unknown, in which case no position claim is shown at all).
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("byType.set(item.type, item.blockRankAbsolute)");
+    expect(source).not.toContain("byType.set(item.type, item.rank)");
+  });
 });

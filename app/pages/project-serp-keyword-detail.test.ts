@@ -38,8 +38,12 @@ describe("SERP keyword detail", () => {
     expect(source).not.toContain("gscComparisonMessage");
   });
 
-  it("still shows the GSC delta, as a number rather than a sentence", () => {
+  it("still shows the GSC delta, as a signed number rather than a sentence", () => {
+    // formatTrendChange's ↑/↓ means improved/worsened elsewhere in this UI —
+    // a bare arithmetic difference labelled "Differenz" doesn't carry that
+    // meaning, so this uses formatSignedNumber instead (see
+    // project-serp-rankings-detail.test.ts for the dedicated coverage).
     expect(source).toContain("gscComparison");
-    expect(source).toContain("formatTrendChange(gscComparison");
+    expect(source).toContain("formatSignedNumber(gscComparison");
   });
 });

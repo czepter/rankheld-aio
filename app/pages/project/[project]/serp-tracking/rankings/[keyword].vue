@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  formatSignedNumber,
   formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
@@ -232,7 +233,12 @@ const ownedFeatures = computed(() => {
     if (s.featureOwnership[item.type] !== "owned") continue;
     const itemDomain = item.domain?.replace(/^www\./, "").toLowerCase() ?? "";
     if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
-      byType.set(item.type, item.rank);
+      // blockRankAbsolute is the block's page position; `rank` is only the
+      // item's index within its own block (a citation/listing index, not a
+      // SERP position) — same false-position claim serp-snapshot-merge.ts
+      // now refuses to make. Null when unknown, in which case no position is
+      // shown at all rather than inventing one.
+      byType.set(item.type, item.blockRankAbsolute);
     }
   }
   return [...byType.entries()];
@@ -295,7 +301,7 @@ const ownedFeatures = computed(() => {
             </div>
             <div class="flex justify-between border-t border-border pt-1">
               <dt class="text-muted-foreground">{{ $t("serp.detail.gscDeltaLabel") }}</dt>
-              <dd class="font-mono tabular-nums">{{ formatTrendChange(gscComparison.delta) }}</dd>
+              <dd class="font-mono tabular-nums">{{ formatSignedNumber(gscComparison.delta) }}</dd>
             </div>
           </dl>
         </div>
