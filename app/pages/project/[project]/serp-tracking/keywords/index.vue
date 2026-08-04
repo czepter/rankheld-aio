@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
 
@@ -124,6 +125,7 @@ function formatLastMeasured(iso: string | null): string {
 }
 
 const keywordColumns = computed(() => [
+  { key: "select", label: "" },
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
   { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
   { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
@@ -139,6 +141,7 @@ const keywordColumns = computed(() => [
 function rowFor(k: TrackedKeywordDto) {
   return {
     id: k.id,
+    select: "",
     keyword: k.keyword,
     position: k.pending ? "—" : (k.position ?? "—"),
     change: k.change,
@@ -163,17 +166,52 @@ function keywordById(id: string) {
   return data.value.keywords.find((k) => k.id === id);
 }
 
-async function setActive(keywordId: string, active: boolean) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
-    { method: "PATCH", body: { active } },
-  );
-  await refresh();
-}
-
 function rowTo(row: Record<string, unknown>) {
   return localePath(`/project/${projectId}/serp-tracking/rankings/${row.id as string}`);
 }
+
+const selectedIds = ref<string[]>([]);
+
+const allVisibleSelected = computed(
+  () =>
+    visibleKeywords.value.length > 0 &&
+    selectedIds.value.length === visibleKeywords.value.length,
+);
+
+function toggleRow(id: string) {
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((x) => x !== id)
+    : [...selectedIds.value, id];
+}
+
+function toggleAllVisible() {
+  selectedIds.value = allVisibleSelected.value
+    ? []
+    : visibleKeywords.value.map((k) => k.id);
+}
+
+// Rows can leave the visible set when a filter changes; a selection the user
+// can no longer see must not silently receive a bulk write.
+watch(visibleKeywords, (rows) => {
+  const visible = new Set(rows.map((k) => k.id));
+  selectedIds.value = selectedIds.value.filter((id) => visible.has(id));
+});
+
+async function bulkPost(path: string, body: Record<string, unknown>) {
+  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`, {
+    method: "POST",
+    body: { ids: selectedIds.value, ...body },
+  });
+  selectedIds.value = [];
+  await refresh();
+}
+
+const onBulkGroup = (groupId: string | null) => bulkPost("bulk-group", { groupId });
+const onBulkTargetPage = (targetPageId: string | null) =>
+  bulkPost("bulk-target-page", { targetPageId });
+const onBulkFrequency = (fetchFrequency: SerpFetchFrequency) =>
+  bulkPost("bulk-frequency", { fetchFrequency });
+const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
 </script>
 
 <template>
@@ -221,8 +259,30 @@ function rowTo(row: Record<string, unknown>) {
             <option value="ungrouped">{{ $t("serp.keywordsPage.groupFilterUngrouped") }}</option>
             <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
           </select>
+
+          <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              :checked="allVisibleSelected"
+              class="size-4 rounded border-border"
+              @change="toggleAllVisible"
+            />
+            {{ $t("serp.keywordsPage.statusFilterAll") }}
+          </label>
         </template>
       </AppPrototypeToolbar>
+
+      <AppKeywordBulkActionBar
+        v-if="selectedIds.length > 0"
+        :count="selectedIds.length"
+        :groups="groupsData.groups"
+        :pages="pageOptions.pages"
+        @assign-group="onBulkGroup"
+        @assign-target-page="onBulkTargetPage"
+        @set-frequency="onBulkFrequency"
+        @set-active="onBulkActive"
+        @clear="selectedIds = []"
+      />
 
       <div class="prototype-card overflow-hidden">
         <AppPrototypeDataTable
@@ -231,6 +291,16 @@ function rowTo(row: Record<string, unknown>) {
           :row-to="rowTo"
           :empty-text="$t('serp.keywordsPage.empty')"
         >
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :checked="selectedIds.includes(row.id as string)"
+              :aria-label="row.keyword as string"
+              class="size-4 rounded border-border"
+              @click.stop
+              @change="toggleRow(row.id as string)"
+            />
+          </template>
           <template #cell-change="{ row }">
             <AppRankDeltaCell :change="(row.change as number | null)" />
           </template>

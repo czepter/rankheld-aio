@@ -516,6 +516,17 @@ export default {
       groupFilterAll: "All groups",
       groupFilterUngrouped: "Ungrouped",
       neverMeasured: "Never",
+      bulkBar: {
+        selectedCount: "{count} selected",
+        assignGroup: "Assign group",
+        assignTargetPage: "Assign target page",
+        setFrequency: "Set frequency",
+        pause: "Pause",
+        reactivate: "Reactivate",
+        clear: "Clear selection",
+        removeGroup: "Remove group",
+        removeTargetPage: "Remove target page",
+      },
     },
     detail: {
       back: "Back",

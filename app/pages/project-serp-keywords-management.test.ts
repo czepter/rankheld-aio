@@ -33,9 +33,18 @@ describe("keywords management page", () => {
     expect(source).toContain("sort");
   });
 
-  it("wires deactivate/reactivate via the PATCH endpoint", () => {
-    expect(source).toContain("PATCH");
-    expect(source).toContain("active");
+  it("wires deactivate/reactivate via the bulk-active endpoint", () => {
+    expect(source).toContain("bulk-active");
+    expect(source).toContain("onBulkActive");
+  });
+
+  it("supports bulk selection and wires the bulk endpoints", () => {
+    expect(source).toContain("AppKeywordBulkActionBar");
+    expect(source).toContain("selectedIds");
+    expect(source).toContain("bulk-group");
+    expect(source).toContain("bulk-target-page");
+    expect(source).toContain("bulk-active");
+    expect(source).toContain("bulk-frequency");
   });
 
   it("uses i18n for all page copy, not hardcoded German", () => {
