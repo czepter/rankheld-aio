@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { displayUrl } from "~/utils/prototype-format";
-import { mergeSnapshotRows, ownRowIndex, type MergedRow } from "~/utils/serp-snapshot-merge";
+import {
+  mergeSnapshotRows,
+  ownRowIndex,
+  windowByOrganicCount,
+  type MergedRow,
+} from "~/utils/serp-snapshot-merge";
 import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
@@ -82,13 +87,31 @@ const comparisonCaption = computed(() => {
 // app/utils/__tests__/serp-snapshot-merge.test.ts).
 const mergedRows = computed<MergedRow[]>(() => mergeSnapshotRows(props.snapshot));
 
+// Counts actual results, not feature blocks — see windowByOrganicCount's doc
+// comment. Used both for windowing and for the "show all N" count below, so
+// that count never claims feature blocks as results either.
+const organicCount = computed(
+  () => mergedRows.value.filter((row) => row.kind === "organic").length,
+);
+
 const VISIBLE_LIMIT = 10;
 
 const showAll = ref(false);
 
-const visibleRows = computed(() =>
-  showAll.value ? mergedRows.value : mergedRows.value.slice(0, VISIBLE_LIMIT),
-);
+// The collapsed window, independent of the current showAll toggle — used to
+// decide whether there's anything to expand at all (canShowMore) and
+// whether the own row falls outside it (ownRowIsHidden), neither of which
+// should flip just because the user is currently looking at the expanded
+// view.
+const collapsedWindow = computed(() => windowByOrganicCount(mergedRows.value, VISIBLE_LIMIT));
+
+// Windowed by organic-row count, not merged-row count: a plain
+// slice(0, VISIBLE_LIMIT) can fill the entire default window with
+// unpositioned SERP feature blocks and show zero organic results (see
+// windowByOrganicCount's doc comment in ~/utils/serp-snapshot-merge).
+const visibleRows = computed(() => (showAll.value ? mergedRows.value : collapsedWindow.value));
+
+const canShowMore = computed(() => collapsedWindow.value.length < mergedRows.value.length);
 
 // Deliberately not a direct comparison of the organic-only ownRank against
 // the window size — ownRank desyncs from the row's real position once any
@@ -96,10 +119,28 @@ const visibleRows = computed(() =>
 // the own row's actual index within mergedRows instead.
 const ownRowIsHidden = computed(() => {
   const index = ownRowIndex(mergedRows.value, isOwnDomain);
-  return index !== -1 && index >= VISIBLE_LIMIT;
+  return index !== -1 && index >= collapsedWindow.value.length;
 });
 
 const ownRowId = "serp-snapshot-own-result";
+
+// Stamped on the FIRST organic row matching the own domain only — a
+// cannibalizing keyword can have several, and `id` must be unique per
+// document.
+const firstOwnRowKey = computed(() => {
+  const row = mergedRows.value.find(
+    (r) => r.kind === "organic" && isOwnDomain(r.item.domain),
+  );
+  return row?.key ?? null;
+});
+
+const showFooter = computed(
+  () =>
+    mergedRows.value.length > 0 &&
+    ((ownRowIsHidden.value && !showAll.value) ||
+      props.snapshot.ownRank === null ||
+      canShowMore.value),
+);
 
 function jumpToOwnResult() {
   showAll.value = true;
@@ -132,6 +173,7 @@ function jumpToOwnResult() {
     <ul v-if="mergedRows.length > 0" class="divide-y divide-border">
       <li
         v-for="row in visibleRows"
+        :id="row.key === firstOwnRowKey ? ownRowId : undefined"
         :key="row.key"
         class="flex gap-3 px-3 py-2 text-sm"
         :class="
@@ -141,7 +183,6 @@ function jumpToOwnResult() {
               ? 'bg-primary/5'
               : ''
         "
-        :id="row.kind === 'organic' && isOwnDomain(row.item.domain) ? ownRowId : undefined"
       >
         <template v-if="row.kind === 'feature'">
           <span class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground">—</span>
@@ -191,7 +232,7 @@ function jumpToOwnResult() {
       {{ t("serp.detail.noSnapshot") }}
     </p>
 
-    <div class="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+    <div v-if="showFooter" class="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
       <button
         v-if="ownRowIsHidden && !showAll"
         type="button"
@@ -204,12 +245,12 @@ function jumpToOwnResult() {
         {{ $t("serp.detail.snapshot.ownNotRanking") }}
       </span>
       <button
-        v-if="mergedRows.length > VISIBLE_LIMIT"
+        v-if="canShowMore"
         type="button"
         class="ml-auto text-xs font-medium text-primary transition-colors hover:text-primary/80"
         @click="showAll = !showAll"
       >
-        {{ showAll ? $t("serp.detail.snapshot.showLess") : $t("serp.detail.snapshot.showAll", { count: mergedRows.length }) }}
+        {{ showAll ? $t("serp.detail.snapshot.showLess") : $t("serp.detail.snapshot.showAll", { count: organicCount }) }}
       </button>
     </div>
   </div>

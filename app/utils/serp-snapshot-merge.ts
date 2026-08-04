@@ -70,3 +70,32 @@ export function ownRowIndex(
     (row) => row.kind === "organic" && isOwnDomain(row.item.domain),
   );
 }
+
+/**
+ * Windows `mergedRows` down to the first `organicLimit` organic rows, plus
+ * whatever feature rows sort in among them.
+ *
+ * A plain `mergedRows.slice(0, limit)` counts feature blocks as if they were
+ * results: `blockRankAbsolute` is null on every row measured before it was
+ * captured (see mergeSnapshotRows's doc comment), which sorts those features
+ * ahead of the entire organic list. On a keyword with several such
+ * unpositioned features (an AI overview, a PAA block, a local pack — easily
+ * 8+ rows), a fixed-count slice can fill the whole default window with
+ * feature blocks and show zero organic results, even though organic data
+ * exists. Counting organic rows instead guarantees the window always shows
+ * up to `organicLimit` actual results, however many unpositioned feature
+ * rows precede them.
+ */
+export function windowByOrganicCount(
+  mergedRows: readonly MergedRow[],
+  organicLimit: number,
+): MergedRow[] {
+  const windowed: MergedRow[] = [];
+  let organicSeen = 0;
+  for (const row of mergedRows) {
+    if (organicSeen >= organicLimit) break;
+    windowed.push(row);
+    if (row.kind === "organic") organicSeen += 1;
+  }
+  return windowed;
+}
