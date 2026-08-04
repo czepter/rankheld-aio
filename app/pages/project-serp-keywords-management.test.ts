@@ -101,4 +101,33 @@ describe("keywords management page", () => {
     // would fail this line, since it would drop the still-visible ids too.
     expect(source).toContain("selectedIds.value.filter((id) => visible.has(id))");
   });
+
+  it("labels select-all with its own key, not the status filter's 'Alle' two controls away", () => {
+    expect(source).toContain("serp.keywordsPage.selectAllVisible");
+  });
+
+  it("surfaces bulk write failures instead of swallowing a rejected fetch", () => {
+    // A rejected $fetch used to skip both the selection clear and refresh(),
+    // leaving the bar up and the table unchanged with nothing shown to the
+    // user. bulkPost must catch and surface that, same pattern as the groups
+    // table's errorMessage/role="alert".
+    const bulkPostBody = source.slice(
+      source.indexOf("async function bulkPost"),
+      source.indexOf("const onBulkGroup"),
+    );
+    expect(bulkPostBody).toContain("try {");
+    expect(bulkPostBody).toContain("} catch {");
+    expect(bulkPostBody).toContain('bulkStatus.value = { kind: "error" }');
+    expect(source).toContain("bulkStatus?.kind === 'error' ? 'alert' : 'status'");
+  });
+
+  it("distinguishes a successful no-op (updated: 0) from a thrown error", () => {
+    expect(source).toContain("result.updated === 0");
+    expect(source).toContain('kind: "none-updated"');
+  });
+
+  it("surfaces when a bulk group-removal reverts via a matching rule instead of clearing silently", () => {
+    expect(source).toContain('body.groupId === null');
+    expect(source).toContain('kind: "group-rule-matched"');
+  });
 });
