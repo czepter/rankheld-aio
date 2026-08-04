@@ -94,7 +94,11 @@ const groupColumns = computed(() => [
     align: "right" as const,
   },
   { key: "rules", label: t("serp.groups.columns.rules") },
-  { key: "actions", label: t("serp.groups.columns.actions") },
+  {
+    key: "actions",
+    label: t("serp.groups.columns.actions"),
+    ariaLabel: t("serp.groups.actionsColumnAriaLabel"),
+  },
 ]);
 
 function ruleSummary(rules: { mode: string; term: string }[]): string {

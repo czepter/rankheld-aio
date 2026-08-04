@@ -68,4 +68,12 @@ describe("tracked keyword groups index page", () => {
   it("shows an empty state instead of a bare paragraph", () => {
     expect(source).toContain("AppEmptyState");
   });
+
+  it("gives the label-less actions column an accessible sort-button name", () => {
+    // label is deliberately "" (a header reading "Aktion" over a delete
+    // button reads oddly), but PrototypeDataTable's sort button then has no
+    // accessible name at all unless ariaLabel is set — same fix Task 7 made
+    // for the keywords page's select column.
+    expect(source).toContain("ariaLabel: t(\"serp.groups.actionsColumnAriaLabel\")");
+  });
 });
