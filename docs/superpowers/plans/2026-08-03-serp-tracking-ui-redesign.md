@@ -1485,6 +1485,29 @@ now the single-keyword config home."
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/pages/project-serp-keyword-detail.test.ts` (create if absent; check with `ls app/pages/ | grep serp-keyword-detail`)
 
+**ADDED MID-EXECUTION (user directive, 2026-08-04): strip the Realitäts-Check prose.**
+
+The GSC comparison card explains its own methodology twice, verbatim:
+`gscComparisonSubtitle` says "GSC mittelt über Geräte, Standorte und Zeit — SERP-Tracking
+misst den exakten Tagesrang", and `gscComparisonDeltaBetter`/`Worse` repeat
+"GSC mittelt über 28 Tage, Geräte und Standorte, SERP-Tracking misst den exakten Tagesrang"
+underneath it. Three lines of explanation for two numbers.
+
+User verdict: the methodology explanation helps nobody. Remove it — **no tooltip, no
+collapsed variant, no replacement copy.** Keep the data, delete the prose.
+
+Concretely:
+- Delete the `gscComparisonMessage` computed and the `<p>` that renders it.
+- Delete the subtitle `<p>` and its key.
+- Delete these i18n keys from BOTH locales: `gscComparisonSubtitle`,
+  `gscComparisonDeltaBetter`, `gscComparisonDeltaWorse`, `gscComparisonDeltaSame`.
+- Keep `gscAvgPosition` and `exactRankLabel` as row labels; keep
+  `gscComparisonNoMatch` only if a no-GSC-match state still needs a dash.
+- The card keeps its two numbers and gains the delta **as a number**, not a sentence.
+- Do not add explanatory copy anywhere else on the page to compensate.
+
+This is a copy deletion, not a redesign — the card's position and structure stay.
+
 **Interfaces:**
 - Consumes: `KeywordRankingDetail.bestPositionDate`/`.worstPositionDate` (Task 2); `RankHistoryPoint.gscClicks`.
 - Produces: nothing later tasks rely on.
