@@ -23,22 +23,32 @@ describe("tracked keyword groups index page", () => {
     expect(source).toContain('useRequestHeaders(["cookie"])');
   });
 
-  it("renders a card grid, not a table", () => {
-    expect(source).toContain("grid");
-    expect(source).not.toContain("<table");
+  it("renders a sortable aggregate table, not a card grid", () => {
+    expect(source).toContain("AppPrototypeDataTable");
+    expect(source).not.toContain("sm:grid-cols-2");
+  });
+
+  it("shows the trend and coverage the DTO already carried", () => {
+    expect(source).toContain("AppRankDeltaCell");
+    expect(source).toContain("rankedCount");
+  });
+
+  it("summarises each group's rules so rule-driven groups are distinguishable", () => {
+    expect(source).toContain("ruleSummary");
+    expect(source).toContain("rules");
+  });
+
+  it("offers edit and delete per row", () => {
+    expect(source).toContain("onDelete");
+    expect(source).toContain("DELETE");
   });
 
   it("opens TrackedKeywordGroupForm to create a group", () => {
     expect(source).toContain("TrackedKeywordGroupForm");
   });
 
-  it("links each card to the group detail route", () => {
+  it("links each row to the group detail route", () => {
     expect(source).toContain("keywords/groups/");
-  });
-
-  it("shows an avg-position coverage caption per card", () => {
-    expect(source).toContain("kpiAvgPositionCoverage");
-    expect(source).toContain("rankedCount");
   });
 
   it("uses i18n for all page copy, not hardcoded German", () => {
