@@ -227,16 +227,55 @@ watch(visibleKeywords, (rows) => {
   selectedIds.value = selectedIds.value.filter((id) => visible.has(id));
 });
 
+type BulkStatus =
+  | { kind: "error" }
+  | { kind: "none-updated" }
+  | { kind: "group-rule-matched"; count: number };
+
+const bulkStatus = ref<BulkStatus | null>(null);
+
+const bulkStatusMessage = computed(() => {
+  const status = bulkStatus.value;
+  if (!status) return null;
+  if (status.kind === "error") return t("serp.keywordsPage.bulkBar.errorUpdate");
+  if (status.kind === "none-updated") return t("serp.keywordsPage.bulkBar.noneUpdated");
+  return t("serp.keywordsPage.bulkBar.groupStillAssigned", { count: status.count });
+});
+
 async function bulkPost(path: string, body: Record<string, unknown>) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`,
-    {
-      method: "POST",
-      body: { ids: selectedIds.value, ...body },
-    },
-  );
-  selectedIds.value = [];
-  await refresh();
+  const ids = selectedIds.value;
+  bulkStatus.value = null;
+  try {
+    const result = await $fetch<{ ok: boolean; updated: number }>(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`,
+      {
+        method: "POST",
+        body: { ids, ...body },
+      },
+    );
+    selectedIds.value = [];
+    await refresh();
+
+    if (result.updated === 0) {
+      bulkStatus.value = { kind: "none-updated" };
+      return;
+    }
+
+    // "Remove group" only clears a manual pin — a keyword whose group is
+    // resolved by a matching rule (see resolveTrackedKeywordGroup) reverts to
+    // that same group right after refresh(). Surface how many of the
+    // targeted keywords that happened to, distinct from a plain success.
+    if (path === "bulk-group" && body.groupId === null) {
+      const stillGrouped = data.value.keywords.filter(
+        (k) => ids.includes(k.id) && k.groupId !== null,
+      ).length;
+      if (stillGrouped > 0) {
+        bulkStatus.value = { kind: "group-rule-matched", count: stillGrouped };
+      }
+    }
+  } catch {
+    bulkStatus.value = { kind: "error" };
+  }
 }
 
 const onBulkGroup = (groupId: string | null) =>
@@ -318,10 +357,18 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
               class="size-4 rounded border-border"
               @change="toggleAllVisible"
             />
-            {{ $t("serp.keywordsPage.statusFilterAll") }}
+            {{ $t("serp.keywordsPage.selectAllVisible") }}
           </label>
         </template>
       </AppPrototypeToolbar>
+
+      <p
+        v-if="bulkStatusMessage"
+        :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
+        :class="bulkStatus?.kind === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'"
+      >
+        {{ bulkStatusMessage }}
+      </p>
 
       <AppKeywordBulkActionBar
         v-if="selectedIds.length > 0"
