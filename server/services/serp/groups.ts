@@ -21,6 +21,8 @@ export type TrackedKeywordGroupDto = {
   /** subset of keywordCount actually ranking — pairs with avgPosition for a coverage caption. */
   rankedCount: number;
   change: number | null;
+  /** the group's matching rules; empty for a hand-curated group. `normalizedTerm` is deliberately not exposed — it's a matching detail, not display copy. */
+  rules: { mode: string; term: string }[];
 };
 
 export async function listTrackedKeywordGroupDtos(
@@ -58,6 +60,7 @@ export async function listTrackedKeywordGroupDtos(
       avgPosition: position.value,
       rankedCount: position.rankedCount,
       change,
+      rules: group.rules.map((r) => ({ mode: r.mode, term: r.term })),
     };
   });
 }
