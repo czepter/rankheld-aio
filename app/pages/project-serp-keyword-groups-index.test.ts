@@ -43,6 +43,15 @@ describe("tracked keyword groups index page", () => {
     expect(source).toContain("DELETE");
   });
 
+  it("confirms before deleting a group", () => {
+    expect(source).toContain("confirm(");
+    expect(source).toMatch(/if \(!confirm\(.*\)\)\s*return;/);
+  });
+
+  it("stops the delete click from also navigating the row", () => {
+    expect(source).toMatch(/@click\.stop="onDelete\(/);
+  });
+
   it("opens TrackedKeywordGroupForm to create a group", () => {
     expect(source).toContain("TrackedKeywordGroupForm");
   });
