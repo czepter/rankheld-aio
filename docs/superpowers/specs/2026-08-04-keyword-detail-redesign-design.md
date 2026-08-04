@@ -24,11 +24,27 @@ passes the real label, so the header shows a fabricated range while the axis
 below shows real dates a year apart. The previous plan fixed exactly this on
 the rankings page and asserted it in a test; nobody checked the sibling page.
 
-**The snapshot compares a day against itself.** `snapshot.ts:24` fetches
-`listRecentBySerpKeywordId(id, 2)` — the last two *rows*, not the last two
-*days*. When a keyword is measured twice in one day, the header renders
-"SERP am 2. Aug. · Veränderung ggü. 2. Aug." and every result is flagged
-"Neu".
+**The snapshot dates itself by when it was fetched, not which day it
+represents.** The header renders "SERP am 2. Aug. · Veränderung ggü. 2. Aug."
+— the same date twice.
+
+`buildSnapshotFromRanking` sets `measuredAt` and `previousMeasuredAt` from
+`fetchedAt`. But `upsertRanking` conflicts on `(serpKeywordId, date)` and its
+`set:` block includes `fetchedAt: new Date()`, so **any re-measurement or
+reprocess of an older day stamps that row with today**. Two rows for two
+different days can therefore carry the same `fetchedAt` and render as the
+same date. `serp-ranking.repo.ts:45-47` already warns that bumping
+`fetchedAt` "would corrupt `measuredAt`".
+
+`date` is unique per keyword per day by construction and is the semantic
+answer to "SERP am …". The fix is to render `date`, not `fetchedAt`.
+
+> Corrected during planning. The first draft of this spec blamed
+> `listRecentBySerpKeywordId(id, 2)` for returning the last two *rows*
+> instead of the last two *days*. That diagnosis was wrong: the unique
+> constraint on `(serpKeywordId, date)` makes one row per day impossible to
+> violate, so the two rows always are two distinct days. The dates shown
+> were wrong, not the rows selected.
 
 **The Realitäts-Check card has no job.** Its title promises an
 interpretation that was deleted for being methodology narration. What remains
@@ -152,10 +168,11 @@ These are defects, not design changes, and are fixed regardless of the rest:
    from `PrototypeTrendChart.vue:86` so the next omission fails loudly
    instead of rendering a fake date.
 2. **Double card border.** Drop the wrapping `prototype-card p-4`.
-3. **Snapshot previous-day selection.** `getTrackedKeywordSnapshot` must
-   diff against the most recent measurement from an *earlier day*, not the
-   previous row. Two measurements on one day currently produce a
-   self-comparison and flag every result "Neu".
+3. **Snapshot dates.** `buildSnapshotFromRanking` must source `measuredAt`
+   and `previousMeasuredAt` from the row's `date` column rather than
+   `fetchedAt`. `date` is unique per day; `fetchedAt` is rewritten to `now`
+   by every upsert, so a reprocessed row reports today's date for an older
+   SERP.
 
 ## Backend changes
 
