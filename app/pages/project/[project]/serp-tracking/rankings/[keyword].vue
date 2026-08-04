@@ -92,27 +92,71 @@ const crumbs = computed(() => [
   { label: detail.value?.keyword ?? keywordId },
 ]);
 
+const extremeDateFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+});
+
+function extremeCaption(isoDate: string | null): string | undefined {
+  if (!isoDate) return undefined;
+  const parsed = new Date(`${isoDate}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return t("serp.detail.extremeOnDate", { date: extremeDateFormatter.format(parsed) });
+}
+
 const kpiCards = computed(() => {
   const d = detail.value;
   if (!d) return [];
   return [
-    { key: "current", label: t("serp.detail.currentPosition"), value: d.position ?? "—", change: undefined, tone: undefined },
-    { key: "best", label: t("serp.detail.bestPosition"), value: d.bestPosition ?? "—", change: undefined, tone: undefined },
-    { key: "worst", label: t("serp.detail.worstPosition"), value: d.worstPosition ?? "—", change: undefined, tone: undefined },
+    {
+      key: "current",
+      label: t("serp.detail.currentPosition"),
+      value: d.position ?? "—",
+      change: undefined,
+      tone: undefined,
+      caption: undefined,
+    },
+    {
+      key: "best",
+      label: t("serp.detail.bestPosition"),
+      value: d.bestPosition ?? "—",
+      change: undefined,
+      tone: undefined,
+      caption: extremeCaption(d.bestPositionDate),
+    },
+    {
+      key: "worst",
+      label: t("serp.detail.worstPosition"),
+      value: d.worstPosition ?? "—",
+      change: undefined,
+      tone: undefined,
+      caption: extremeCaption(d.worstPositionDate),
+    },
     {
       key: "avg",
       label: t("serp.detail.avgPosition"),
       value: d.avgPosition ?? "—",
       change: formatTrendChange(d.avgPositionDelta),
       tone: metricChangeTone(d.avgPositionDelta ?? undefined, { lowerIsBetter: true }),
+      caption: undefined,
     },
   ];
 });
 
+// GSC clicks are not charted here: RankHistoryPoint's per-day GSC-clicks
+// field is `number | null` (null on days with no GSC data, never 0 — see
+// its doc comment), but PerformanceTrendPoint.clicks is a required
+// `number` shared across every GSC chart consumer, including
+// search-console/keywords/[query].vue's `point.clicks / point.impressions`,
+// which assumes it's always a number. Coercing null to 0 would draw a false
+// zero line; widening the shared type would break that consumer's
+// typecheck. Neither is safe, so no clicks series is rendered — "clicks" is
+// deliberately absent from :selected-metrics below, and the placeholder `0`
+// here is never read by the chart because of that.
 const chartTrend = computed<PerformanceTrendPoint[]>(() =>
   (history.value?.history ?? []).map((point) => ({
     date: point.date,
-    clicks: point.gscClicks ?? 0,
+    clicks: 0,
     exactRank: point.exactRank ?? undefined,
   })),
 );
@@ -125,31 +169,24 @@ const dateRange = computed(() => ({
 }));
 
 // GSC "Realitäts-Check": GSC averages over a fixed rolling 28 days/devices/
-// locations, SERP tracking measures the exact daily rank — they're expected
-// to differ. Explains the direction/size of that gap instead of showing two
-// bare numbers with no context. Deliberately independent of the page's own
+// locations, SERP tracking measures the exact daily rank — the two are
+// expected to differ. Deliberately independent of the page's own
 // date-range filter (see detail.ts's getTrackedKeywordDetail doc comment).
+// Card shows the two source numbers plus their delta only — no methodology
+// explainer text (per 2026-08-04 user directive).
 const gscComparison = computed(() => {
   const d = detail.value;
   if (!d) return null;
-  return {
-    gscAvgPosition: d.gscAvgPosition,
-    exactRank: d.position,
-  };
+  const gscAvgPosition = d.gscAvgPosition;
+  const exactRank = d.position;
+  const delta =
+    gscAvgPosition === null || exactRank === null
+      ? null
+      : Math.round((gscAvgPosition - exactRank) * 10) / 10;
+  return { gscAvgPosition, exactRank, delta };
 });
 
-const gscComparisonMessage = computed(() => {
-  const c = gscComparison.value;
-  if (!c || c.gscAvgPosition === null) return t("serp.detail.gscComparisonNoMatch");
-  if (c.exactRank === null) return t("serp.detail.gscComparisonNoMatch");
-  const delta = Math.round((c.gscAvgPosition - c.exactRank) * 10) / 10;
-  if (delta === 0) return t("serp.detail.gscComparisonDeltaSame");
-  return delta > 0
-    ? t("serp.detail.gscComparisonDeltaBetter", { delta: Math.abs(delta) })
-    : t("serp.detail.gscComparisonDeltaWorse", { delta: Math.abs(delta) });
-});
-
-const serpFeatureFlags: SerpFeatureFlag[] = [
+const SERP_FEATURE_FLAGS: SerpFeatureFlag[] = [
   "featured_snippet",
   "people_also_ask",
   "local_pack",
@@ -163,7 +200,19 @@ const serpFeatureFlags: SerpFeatureFlag[] = [
   "sitelinks",
 ];
 
+const showAbsentFeatures = ref(false);
+
 const detailFeatures = computed(() => detail.value?.features ?? []);
+
+const presentFeatures = computed(() =>
+  SERP_FEATURE_FLAGS.filter((flag) => detailFeatures.value.includes(flag)),
+);
+
+const absentFeatures = computed(() =>
+  SERP_FEATURE_FLAGS.filter((flag) => !detailFeatures.value.includes(flag)),
+);
+
+const absentFeatureCount = computed(() => absentFeatures.value.length);
 
 // Ownership comes from the snapshot's per-feature-item breakdown when
 // available (feature_items — rows measured before that extraction existed
@@ -212,6 +261,7 @@ const ownedFeatures = computed(() => {
           :value="String(card.value)"
           :change="card.change"
           :tone="card.tone"
+          :caption="card.caption"
         />
       </div>
 
@@ -234,9 +284,6 @@ const ownedFeatures = computed(() => {
 
         <div class="prototype-card space-y-2 p-4">
           <h2 class="text-sm font-semibold">{{ $t("serp.detail.gscComparisonTitle") }}</h2>
-          <p class="text-xs text-muted-foreground">
-            {{ $t("serp.detail.gscComparisonSubtitle") }}
-          </p>
           <dl v-if="gscComparison" class="space-y-1 text-sm">
             <div class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("serp.detail.gscAvgPosition") }}</dt>
@@ -246,10 +293,11 @@ const ownedFeatures = computed(() => {
               <dt class="text-muted-foreground">{{ $t("serp.detail.exactRankLabel") }}</dt>
               <dd class="font-mono tabular-nums">{{ gscComparison.exactRank ?? "—" }}</dd>
             </div>
+            <div class="flex justify-between border-t border-border pt-1">
+              <dt class="text-muted-foreground">{{ $t("serp.detail.gscDeltaLabel") }}</dt>
+              <dd class="font-mono tabular-nums">{{ formatTrendChange(gscComparison.delta) }}</dd>
+            </div>
           </dl>
-          <p class="border-t border-border pt-2 text-xs text-muted-foreground">
-            {{ gscComparisonMessage }}
-          </p>
         </div>
 
         <div class="prototype-card space-y-2 p-4">
@@ -265,10 +313,25 @@ const ownedFeatures = computed(() => {
         <h2 class="text-sm font-semibold">{{ $t("serp.detail.featuresTitle") }}</h2>
         <div class="flex flex-wrap gap-1">
           <AppSerpFeatureBadge
-            v-for="flag in serpFeatureFlags"
+            v-for="flag in presentFeatures"
             :key="flag"
             :feature="flag"
             :ownership="featureState(flag)"
+          />
+          <button
+            v-if="absentFeatureCount > 0 && !showAbsentFeatures"
+            type="button"
+            class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            :aria-label="$t('serp.detail.showAbsentFeatures')"
+            @click="showAbsentFeatures = true"
+          >
+            {{ $t("serp.detail.absentFeatures", { count: absentFeatureCount }) }}
+          </button>
+          <AppSerpFeatureBadge
+            v-for="flag in (showAbsentFeatures ? absentFeatures : [])"
+            :key="`absent-${flag}`"
+            :feature="flag"
+            ownership="absent"
           />
         </div>
         <p v-if="ownedFeatures.length > 0" class="pt-1 text-xs text-muted-foreground">

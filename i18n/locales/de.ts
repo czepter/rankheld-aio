@@ -548,23 +548,19 @@ export default {
       avgPosition: "Ø Position",
       currentPosition: "Aktueller Rang",
       gscComparisonTitle: "Realitäts-Check",
-      gscComparisonSubtitle:
-        "GSC mittelt über Geräte, Standorte und Zeit — SERP-Tracking misst den exakten Tagesrang.",
       gscAvgPosition: "GSC Ø-Position",
       gscClicks: "GSC-Klicks (28T)",
       exactRankLabel: "SERP-Rang (exakt)",
-      gscComparisonNoMatch: "Keine GSC-Übereinstimmung für dieses Keyword.",
-      gscComparisonDeltaBetter:
-        "GSC misst {delta} Positionen besser — GSC mittelt über 28 Tage, Geräte und Standorte, SERP-Tracking misst den exakten Tagesrang.",
-      gscComparisonDeltaWorse:
-        "GSC misst {delta} Positionen schlechter — GSC mittelt über 28 Tage, Geräte und Standorte, SERP-Tracking misst den exakten Tagesrang.",
-      gscComparisonDeltaSame: "GSC und SERP-Tracking stimmen überein.",
+      gscDeltaLabel: "Differenz",
       snapshotTitle: "Aktuelle SERP · Top 20",
       noSnapshot: "Noch kein SERP-Snapshot vorhanden.",
       ownDomainTag: "deine Domain",
       featuresTitle: "SERP-Features",
       ownedFeaturesLabel: "Du bist präsent in",
       ownedFeatureRank: "Platz {rank}",
+      extremeOnDate: "am {date}",
+      absentFeatures: "+{count} nicht vorhanden",
+      showAbsentFeatures: "Alle Features anzeigen",
       snapshot: {
         newBadge: "Neu",
       },
