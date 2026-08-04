@@ -14,6 +14,8 @@ type TrackedKeywordGroupDto = {
   keywordCount: number;
   avgPosition: number | null;
   rankedCount: number;
+  change: number | null;
+  rules: { mode: string; term: string }[];
 };
 
 // SSR cookie forwarding — without this, a direct/refresh load of this page
@@ -60,6 +62,54 @@ const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
   { label: t("serp.groups.title") },
 ]);
+
+const groupColumns = computed(() => [
+  { key: "name", label: t("serp.groups.columns.name") },
+  { key: "keywordCount", label: t("serp.groups.columns.keywordCount"), align: "right" as const },
+  { key: "avgPosition", label: t("serp.groups.columns.avgPosition"), align: "right" as const },
+  { key: "change", label: t("serp.groups.columns.change"), align: "right" as const },
+  { key: "coverage", label: t("serp.groups.columns.coverage"), align: "right" as const },
+  { key: "rules", label: t("serp.groups.columns.rules") },
+  { key: "actions", label: t("serp.groups.columns.actions") },
+]);
+
+function ruleSummary(rules: { mode: string; term: string }[]): string {
+  if (rules.length === 0) return t("serp.groups.ruleSummaryNone");
+  const first = `„${rules[0]!.term}"`;
+  return rules.length === 1
+    ? first
+    : `${first} ${t("serp.groups.ruleSummaryMore", { count: rules.length - 1 })}`;
+}
+
+const groupRows = computed(() =>
+  data.value.groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    keywordCount: g.keywordCount,
+    avgPosition: g.avgPosition ?? "—",
+    change: g.change,
+    coverage: `${g.rankedCount}/${g.keywordCount}`,
+    rules: ruleSummary(g.rules),
+    actions: "",
+  })),
+);
+
+function rowTo(row: Record<string, unknown>) {
+  return localePath(`/project/${projectId}/serp-tracking/keywords/groups/${row.id as string}`);
+}
+
+async function onDelete(groupId: string, name: string) {
+  if (!confirm(t("serp.groups.deleteConfirm", { name }))) return;
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups/${encodeURIComponent(groupId)}`,
+      { method: "DELETE" },
+    );
+    await refresh();
+  } catch {
+    errorMessage.value = t("serp.groups.errorDelete");
+  }
+}
 </script>
 
 <template>
@@ -93,24 +143,26 @@ const crumbs = computed(() => [
         :title="$t('serp.groups.emptyStateTitle')"
         :description="$t('serp.groups.empty')"
       />
-      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <NuxtLink
-          v-for="group in data.groups"
-          :key="group.id"
-          :to="localePath(`/project/${projectId}/serp-tracking/keywords/groups/${group.id}`)"
-          class="prototype-card block p-4 hover:border-primary"
+      <div v-else class="prototype-card overflow-hidden">
+        <AppPrototypeDataTable
+          :columns="groupColumns"
+          :rows="groupRows"
+          :row-to="rowTo"
+          :empty-text="$t('serp.groups.empty')"
         >
-          <h3 class="text-sm font-semibold">{{ group.name }}</h3>
-          <p class="mt-2 text-xs text-muted-foreground">
-            {{ $t("serp.groups.keywordCount", { count: group.keywordCount }) }}
-          </p>
-          <p class="text-xs text-muted-foreground">
-            {{ $t("serp.detail.avgPosition") }}: {{ group.avgPosition ?? "—" }}
-            <span v-if="group.keywordCount > 0" class="text-muted-foreground/70">
-              ({{ $t("serp.rankings.kpiAvgPositionCoverage", { ranked: group.rankedCount, total: group.keywordCount }) }})
-            </span>
-          </p>
-        </NuxtLink>
+          <template #cell-change="{ row }">
+            <AppRankDeltaCell :change="(row.change as number | null)" />
+          </template>
+          <template #cell-actions="{ row }">
+            <Button
+              variant="outline"
+              size="sm"
+              @click.stop="onDelete(row.id as string, row.name as string)"
+            >
+              {{ $t("serp.groups.deleteButton") }}
+            </Button>
+          </template>
+        </AppPrototypeDataTable>
       </div>
     </section>
   </div>
