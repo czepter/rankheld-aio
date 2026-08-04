@@ -105,6 +105,7 @@ async function onDelete(groupId: string, name: string) {
       `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups/${encodeURIComponent(groupId)}`,
       { method: "DELETE" },
     );
+    errorMessage.value = null;
     await refresh();
   } catch {
     errorMessage.value = t("serp.groups.errorDelete");
@@ -143,27 +144,32 @@ async function onDelete(groupId: string, name: string) {
         :title="$t('serp.groups.emptyStateTitle')"
         :description="$t('serp.groups.empty')"
       />
-      <div v-else class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="groupColumns"
-          :rows="groupRows"
-          :row-to="rowTo"
-          :empty-text="$t('serp.groups.empty')"
-        >
-          <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="(row.change as number | null)" />
-          </template>
-          <template #cell-actions="{ row }">
-            <Button
-              variant="outline"
-              size="sm"
-              @click.stop="onDelete(row.id as string, row.name as string)"
-            >
-              {{ $t("serp.groups.deleteButton") }}
-            </Button>
-          </template>
-        </AppPrototypeDataTable>
-      </div>
+      <template v-else>
+        <p v-if="errorMessage && !showForm" role="alert" class="text-xs text-destructive">
+          {{ errorMessage }}
+        </p>
+        <div class="prototype-card overflow-hidden">
+          <AppPrototypeDataTable
+            :columns="groupColumns"
+            :rows="groupRows"
+            :row-to="rowTo"
+            :empty-text="$t('serp.groups.empty')"
+          >
+            <template #cell-change="{ row }">
+              <AppRankDeltaCell :change="(row.change as number | null)" />
+            </template>
+            <template #cell-actions="{ row }">
+              <Button
+                variant="outline"
+                size="sm"
+                @click.stop="onDelete(row.id as string, row.name as string)"
+              >
+                {{ $t("serp.groups.deleteButton") }}
+              </Button>
+            </template>
+          </AppPrototypeDataTable>
+        </div>
+      </template>
     </section>
   </div>
 </template>

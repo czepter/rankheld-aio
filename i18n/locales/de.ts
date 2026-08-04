@@ -625,7 +625,7 @@ export default {
       ruleSummaryNone: "Manuell",
       ruleSummaryMore: "+{count} Regeln",
       deleteButton: "Löschen",
-      deleteConfirm: "Gruppe „{name}\" wirklich löschen?",
+      deleteConfirm: "Gruppe „{name}“ wirklich löschen?",
       errorDelete: "Gruppe konnte nicht gelöscht werden.",
       detail: {
         removeFromGroup: "Aus Gruppe entfernen",
