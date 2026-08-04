@@ -177,6 +177,33 @@ describeIntegration(
       });
     });
 
+    it("rejects more ids than MAX_BULK_TRACKED_KEYWORD_IDS with 400", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "bulktp-toomany-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-bulktp-toomany",
+        });
+
+        const { MAX_BULK_TRACKED_KEYWORD_IDS } = await import(
+          "#server/services/serp/writes"
+        );
+        const ids = Array.from(
+          { length: MAX_BULK_TRACKED_KEYWORD_IDS + 1 },
+          (_, i) => `fake-id-${i}`,
+        );
+
+        await mockSession(owner.id);
+        await expect(
+          callEndpoint(handler, {
+            method: "POST",
+            params: { cuid: project.cuid },
+            body: { ids, targetPageId: null },
+          }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+      });
+    });
+
     it("refuses a project owned by someone else with 404", async () => {
       await withCleanDb(async () => {
         const owner = await makeUser({ id: "bulktp-404-owner" });
