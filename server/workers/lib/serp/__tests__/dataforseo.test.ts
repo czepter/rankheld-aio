@@ -255,6 +255,7 @@ describe("parseSerpPayload", () => {
               items: [
                 {
                   type: "local_pack",
+                  rank_absolute: 3,
                   items: [
                     { title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" },
                     { title: "Other Pizza", domain: "otherpizza.de", url: "https://otherpizza.de" },
@@ -283,13 +284,40 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "local_pack", rank: 1, domain: "pizzaplace.de", url: "https://pizzaplace.de", title: "Pizza Place" },
-      { type: "local_pack", rank: 2, domain: "otherpizza.de", url: "https://otherpizza.de", title: "Other Pizza" },
-      { type: "images", rank: 1, domain: "imgs.com", url: "https://imgs.com/1", title: "img1" },
-      { type: "video", rank: 1, domain: "video.com", url: "https://video.com/1", title: "vid1" },
-      { type: "shopping", rank: 1, domain: "shop.com", url: "https://shop.com/x", title: "buy it" },
-      { type: "top_stories", rank: 1, domain: "news.com", url: "https://news.com/a", title: "news" },
+      { type: "local_pack", rank: 1, domain: "pizzaplace.de", url: "https://pizzaplace.de", title: "Pizza Place", blockRankAbsolute: 3 },
+      { type: "local_pack", rank: 2, domain: "otherpizza.de", url: "https://otherpizza.de", title: "Other Pizza", blockRankAbsolute: 3 },
+      { type: "images", rank: 1, domain: "imgs.com", url: "https://imgs.com/1", title: "img1", blockRankAbsolute: null },
+      { type: "video", rank: 1, domain: "video.com", url: "https://video.com/1", title: "vid1", blockRankAbsolute: null },
+      { type: "shopping", rank: 1, domain: "shop.com", url: "https://shop.com/x", title: "buy it", blockRankAbsolute: null },
+      { type: "top_stories", rank: 1, domain: "news.com", url: "https://news.com/a", title: "news", blockRankAbsolute: null },
     ]);
+  });
+
+  it("stamps the block's rank_absolute onto every item the block produces, not just the first", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "local_pack",
+                  rank_absolute: 3,
+                  items: [
+                    { title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" },
+                    { title: "Other Pizza", domain: "otherpizza.de", url: "https://otherpizza.de" },
+                    { title: "Third Pizza", domain: "thirdpizza.de", url: "https://thirdpizza.de" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems.map((i) => i.blockRankAbsolute)).toEqual([3, 3, 3]);
   });
 
   it("extracts knowledge_graph as a single-entry feature item", () => {
@@ -301,7 +329,13 @@ describe("parseSerpPayload", () => {
           result: [
             {
               items: [
-                { type: "knowledge_graph", title: "Acme Inc", url: "https://acme.com", domain: "acme.com" },
+                {
+                  type: "knowledge_graph",
+                  rank_absolute: 1,
+                  title: "Acme Inc",
+                  url: "https://acme.com",
+                  domain: "acme.com",
+                },
               ],
             },
           ],
@@ -309,7 +343,7 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "knowledge_graph", rank: 1, domain: "acme.com", url: "https://acme.com", title: "Acme Inc" },
+      { type: "knowledge_graph", rank: 1, domain: "acme.com", url: "https://acme.com", title: "Acme Inc", blockRankAbsolute: 1 },
     ]);
   });
 
@@ -324,6 +358,7 @@ describe("parseSerpPayload", () => {
               items: [
                 {
                   type: "people_also_ask",
+                  rank_absolute: 4,
                   items: [
                     {
                       title: "What is SEO?",
@@ -341,7 +376,7 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "people_also_ask", rank: 1, domain: "answer.com", url: "https://answer.com/seo", title: "SEO explained" },
+      { type: "people_also_ask", rank: 1, domain: "answer.com", url: "https://answer.com/seo", title: "SEO explained", blockRankAbsolute: 4 },
     ]);
   });
 
@@ -356,6 +391,7 @@ describe("parseSerpPayload", () => {
               items: [
                 {
                   type: "ai_overview",
+                  rank_absolute: 1,
                   references: [
                     { url: "https://source1.com/a", domain: "source1.com", title: "Source One" },
                     { url: "https://source2.com/b", domain: "source2.com", title: "Source Two" },
@@ -368,9 +404,31 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "ai_overview", rank: 1, domain: "source1.com", url: "https://source1.com/a", title: "Source One" },
-      { type: "ai_overview", rank: 2, domain: "source2.com", url: "https://source2.com/b", title: "Source Two" },
+      { type: "ai_overview", rank: 1, domain: "source1.com", url: "https://source1.com/a", title: "Source One", blockRankAbsolute: 1 },
+      { type: "ai_overview", rank: 2, domain: "source2.com", url: "https://source2.com/b", title: "Source Two", blockRankAbsolute: 1 },
     ]);
+  });
+
+  it("defaults blockRankAbsolute to null rather than inventing a value when the block carries no rank_absolute", () => {
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "local_pack",
+                  items: [{ title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.featureItems[0]!.blockRankAbsolute).toBeNull();
   });
 
   it("produces no feature items for related_searches (no owner domain to attribute)", () => {

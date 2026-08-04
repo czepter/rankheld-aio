@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { displayUrl } from "~/utils/prototype-format";
-import type {
-  SerpFeatureItem,
-  SerpResultItem,
-  SerpSnapshot,
-} from "~~/shared/types/serp-rankings";
+import { mergeSnapshotRows, ownRowIndex, type MergedRow } from "~/utils/serp-snapshot-merge";
+import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
 const { t } = useI18n();
@@ -80,31 +77,10 @@ const comparisonCaption = computed(() => {
     : t("serp.detail.snapshot.noComparison");
 });
 
-type MergedRow =
-  | { kind: "organic"; sort: number; item: SerpResultItem }
-  | { kind: "feature"; sort: number; feature: SerpFeatureItem };
-
-// featureItems carry a rank within their own block, not a page position, so
-// organic rows sort by rankAbsolute where DataForSEO gave us one. Feature
-// blocks sort just above the organic result they precede; ties break toward
-// the feature so an AI overview lands above result 1 rather than below it.
-const mergedRows = computed<MergedRow[]>(() => {
-  const rows: MergedRow[] = props.snapshot.items.map((item) => ({
-    kind: "organic",
-    sort: (item.rankAbsolute ?? item.rank) * 2 + 1,
-    item,
-  }));
-
-  for (const feature of props.snapshot.featureItems) {
-    rows.push({
-      kind: "feature",
-      sort: (feature.rank ?? 0) * 2,
-      feature,
-    });
-  }
-
-  return rows.sort((a, b) => a.sort - b.sort);
-});
+// Merge + own-row-index logic lives in ~/utils/serp-snapshot-merge so it's
+// behaviorally unit-testable without mounting this component (see
+// app/utils/__tests__/serp-snapshot-merge.test.ts).
+const mergedRows = computed<MergedRow[]>(() => mergeSnapshotRows(props.snapshot));
 
 const VISIBLE_LIMIT = 10;
 
@@ -114,9 +90,14 @@ const visibleRows = computed(() =>
   showAll.value ? mergedRows.value : mergedRows.value.slice(0, VISIBLE_LIMIT),
 );
 
-const ownRowIsHidden = computed(
-  () => props.snapshot.ownRank !== null && props.snapshot.ownRank > VISIBLE_LIMIT,
-);
+// Deliberately not a direct comparison of the organic-only ownRank against
+// the window size — ownRank desyncs from the row's real position once any
+// SERP feature block sorts ahead of it in the interleaved list. Must check
+// the own row's actual index within mergedRows instead.
+const ownRowIsHidden = computed(() => {
+  const index = ownRowIndex(mergedRows.value, isOwnDomain);
+  return index !== -1 && index >= VISIBLE_LIMIT;
+});
 
 const ownRowId = "serp-snapshot-own-result";
 
@@ -148,7 +129,7 @@ function jumpToOwnResult() {
       </span>
     </div>
 
-    <ul class="divide-y divide-border">
+    <ul v-if="mergedRows.length > 0" class="divide-y divide-border">
       <li
         v-for="row in visibleRows"
         :key="`${row.kind}-${row.sort}`"
@@ -204,7 +185,7 @@ function jumpToOwnResult() {
     </ul>
 
     <p
-      v-if="snapshot.items.length === 0"
+      v-if="mergedRows.length === 0"
       class="px-3 py-6 text-center text-xs text-muted-foreground"
     >
       {{ t("serp.detail.noSnapshot") }}

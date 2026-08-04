@@ -555,7 +555,7 @@ export default {
         comparedTo: "Change vs. {date}",
         noComparison: "No earlier measurement to compare against",
         jumpToOwn: "Your result → pos. {rank}",
-        ownNotRanking: "Your domain doesn't rank in the top 100 here",
+        ownNotRanking: "Your domain doesn't rank here",
         showAll: "Show all {count} results",
         showLess: "Show less",
         featureBlock: "SERP feature",

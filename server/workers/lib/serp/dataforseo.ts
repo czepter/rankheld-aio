@@ -97,6 +97,7 @@ function toFeatureItem(
   type: SerpFeatureFlag,
   rank: number | null,
   entry: Record<string, unknown>,
+  blockRankAbsolute: number | null,
 ): SerpFeatureItem | null {
   const url = asString(entry.url) || asString(entry.website) || null;
   const domain = asString(entry.domain) || null;
@@ -107,6 +108,7 @@ function toFeatureItem(
     domain,
     url,
     title: asString(entry.title) || null,
+    blockRankAbsolute,
   };
 }
 
@@ -116,13 +118,20 @@ function toFeatureItem(
  * access is guarded (isRecord/Array.isArray) so an unexpected shape yields
  * an empty array rather than throwing — validate against a real captured
  * payload (raw_storage_key) before depending on ownership data in the UI.
+ *
+ * Like organic items, every block in `items[]` carries its own
+ * `rank_absolute` (page position including all SERP blocks) — read once per
+ * block and stamped onto every item the block produces, since `rank` here is
+ * only the item's index within its own block, not a page position.
  */
 function parseFeatureItems(
   type: SerpFeatureFlag,
   rawItem: Record<string, unknown>,
 ): SerpFeatureItem[] {
+  const blockRankAbsolute = asNumberOrNull(rawItem.rank_absolute);
+
   if (type === "knowledge_graph") {
-    const item = toFeatureItem(type, 1, rawItem);
+    const item = toFeatureItem(type, 1, rawItem, blockRankAbsolute);
     return item ? [item] : [];
   }
 
@@ -136,7 +145,7 @@ function parseFeatureItems(
         : [];
       const source = expanded.find(isRecord);
       if (!source) return;
-      const item = toFeatureItem(type, index + 1, source);
+      const item = toFeatureItem(type, index + 1, source, blockRankAbsolute);
       if (item) out.push(item);
     });
     return out;
@@ -150,7 +159,7 @@ function parseFeatureItems(
     const out: SerpFeatureItem[] = [];
     citations.forEach((citation, index) => {
       if (!isRecord(citation)) return;
-      const item = toFeatureItem(type, index + 1, citation);
+      const item = toFeatureItem(type, index + 1, citation, blockRankAbsolute);
       if (item) out.push(item);
     });
     return out;
@@ -162,7 +171,7 @@ function parseFeatureItems(
   const out: SerpFeatureItem[] = [];
   rawItem.items.forEach((entry, index) => {
     if (!isRecord(entry)) return;
-    const item = toFeatureItem(type, index + 1, entry);
+    const item = toFeatureItem(type, index + 1, entry, blockRankAbsolute);
     if (item) out.push(item);
   });
   return out;

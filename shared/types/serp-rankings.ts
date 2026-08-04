@@ -56,6 +56,10 @@ export type SerpFeatureItem = {
   domain: string | null;
   url: string | null;
   title: string | null;
+  /** The block's absolute position on the page, distinct from `rank` which is
+   * the item's index inside its own block. Null on rows measured before this
+   * was captured. */
+  blockRankAbsolute: number | null;
 };
 
 export type TrackedKeywordDto = {
