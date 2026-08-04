@@ -452,7 +452,7 @@ export default {
         pagesTitle: "Seiten mit Trend",
         keywordsTitle: "Keywords mit Trend",
         groupsTitle: "Keyword-Gruppen mit Trend",
-        pagesEmpty: "Keine Seiten mit Ziel-Zuordnung.",
+        pagesEmpty: "Noch keine rankenden Seiten.",
         pagesEmptyUp: "Keine Seiten im Aufwärtstrend.",
         pagesEmptyDown: "Keine Seiten im Abwärtstrend.",
         keywordsEmpty: "Noch keine getrackten Keywords.",
