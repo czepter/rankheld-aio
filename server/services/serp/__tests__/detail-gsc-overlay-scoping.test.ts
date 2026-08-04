@@ -258,4 +258,38 @@ describe("getTrackedKeywordDetail — group resolution", () => {
     expect(detail?.groupId).toBeNull();
     expect(detail?.groupIsManual).toBe(false);
   });
+
+  it("resolves a rule-matched (not pinned) group with groupIsManual: false", async () => {
+    // tracked.groupId stays null — no manual pin — so resolveTrackedKeywordGroup
+    // must fall through to its rule-matching loop (group-resolve.ts:68-71) to find
+    // this group at all. A rule that fails to match would leave resolvedGroup
+    // null and groupId would assert null too, so asserting groupId is non-null
+    // here rules out "matched by accident/didn't match" as a false pass.
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.listByProject.mockResolvedValue([
+      { id: 77, cuid: "grp_rule", name: "Tools", createdAt: new Date("2026-01-01") },
+    ]);
+    mocks.listRulesByGroupIds.mockResolvedValue([
+      { groupId: 77, mode: "contains", term: "tool", normalizedTerm: "tool" },
+    ]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).not.toBeNull();
+    expect(detail?.groupId).toBe("grp_rule");
+    expect(detail?.groupName).toBe("Tools");
+    expect(detail?.groupIsManual).toBe(false);
+  });
 });
