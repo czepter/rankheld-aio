@@ -9,6 +9,10 @@ type Column = {
   key: string;
   label: string;
   align?: "left" | "right" | "center";
+  // Overrides the sort button's accessible name. Needed when `label` is
+  // empty (e.g. a checkbox-select column) — an empty label leaves the
+  // button with no accessible name at all.
+  ariaLabel?: string;
 };
 
 type DataRow = Record<string, TableCellValue>;
@@ -181,6 +185,7 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
                 ? 'text-foreground'
                 : 'text-muted-foreground',
             ]"
+            :aria-label="column.ariaLabel"
             @click="handleSort(column.key)"
           >
             <span>{{ column.label }}</span>

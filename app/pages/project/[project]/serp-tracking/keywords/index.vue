@@ -125,7 +125,7 @@ function formatLastMeasured(iso: string | null): string {
 }
 
 const keywordColumns = computed(() => [
-  { key: "select", label: "" },
+  { key: "select", label: "", ariaLabel: t("serp.keywordsPage.columns.select") },
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
   { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
   { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
@@ -161,10 +161,6 @@ function rowFor(k: TrackedKeywordDto) {
 }
 
 const keywordRows = computed(() => visibleKeywords.value.map(rowFor));
-
-function keywordById(id: string) {
-  return data.value.keywords.find((k) => k.id === id);
-}
 
 function rowTo(row: Record<string, unknown>) {
   return localePath(`/project/${projectId}/serp-tracking/rankings/${row.id as string}`);

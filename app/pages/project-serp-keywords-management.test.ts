@@ -92,4 +92,13 @@ describe("keywords management page", () => {
   it("offers a group filter even though group is not a column", () => {
     expect(source).toContain("groupFilter");
   });
+
+  it("prunes the selection when a filter hides rows, rather than clearing it wholesale", () => {
+    expect(source).toContain("watch(visibleKeywords");
+    // Pinned to the actual filter expression, not just "watch" existing: a
+    // regression that replaced pruning with `selectedIds.value = []` on every
+    // visibleKeywords change would still contain "watch(visibleKeywords" but
+    // would fail this line, since it would drop the still-visible ids too.
+    expect(source).toContain("selectedIds.value.filter((id) => visible.has(id))");
+  });
 });

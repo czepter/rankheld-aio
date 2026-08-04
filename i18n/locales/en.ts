@@ -482,6 +482,7 @@ export default {
     keywordsPage: {
       title: "Keywords",
       columns: {
+        select: "Select",
         keyword: "Keyword",
         position: "Position",
         change: "Δ",
