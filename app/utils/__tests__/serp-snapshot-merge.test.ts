@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeSnapshotRows, ownRowIndex } from "../serp-snapshot-merge";
+import { mergeSnapshotRows, ownRowIndex, windowByOrganicCount } from "../serp-snapshot-merge";
 import type { SerpFeatureItem, SerpResultItem } from "~~/shared/types/serp-rankings";
 
 function organic(rank: number, rankAbsolute: number | null, url = `https://x.example/${rank}`): SerpResultItem {
@@ -159,5 +159,73 @@ describe("ownRowIndex", () => {
     // The bug this replaces: ownRank alone says "within the first 10", so a
     // check of `ownRank > VISIBLE_LIMIT` would (wrongly) report NOT hidden.
     expect(own.rank > VISIBLE_LIMIT).toBe(false);
+  });
+});
+
+describe("windowByOrganicCount", () => {
+  it("keeps slicing by count when there are no feature rows", () => {
+    const rows = mergeSnapshotRows({
+      items: [organic(1, 1), organic(2, 2), organic(3, 3)],
+      featureItems: [],
+    });
+    const windowed = windowByOrganicCount(rows, 2);
+    expect(windowed.map((r) => (r.kind === "organic" ? r.item.rank : "feature"))).toEqual([1, 2]);
+  });
+
+  it("still shows the requested number of organic rows when unpositioned features would otherwise fill the whole window", () => {
+    // The exact regression: null blockRankAbsolute sorts every feature row
+    // ahead of the organic list (see mergeSnapshotRows). 10 unpositioned
+    // feature rows is exactly VISIBLE_LIMIT — enough to leave zero room for
+    // organic results under a plain slice(0, 10).
+    const rows = mergeSnapshotRows({
+      items: [organic(1, 1), organic(2, 2), organic(3, 3)],
+      featureItems: [
+        feature("ai_overview", 1, null, "https://ai.example/1"),
+        feature("people_also_ask", 1, null, "https://paa.example/1"),
+        feature("people_also_ask", 2, null, "https://paa.example/2"),
+        feature("people_also_ask", 3, null, "https://paa.example/3"),
+        feature("people_also_ask", 4, null, "https://paa.example/4"),
+        feature("local_pack", 1, null, "https://lp.example/1"),
+        feature("local_pack", 2, null, "https://lp.example/2"),
+        feature("local_pack", 3, null, "https://lp.example/3"),
+        feature("images", 1, null, "https://img.example/1"),
+        feature("video", 1, null, "https://video.example/1"),
+      ],
+    });
+
+    // Confirm the premise: a plain slice(0, 10) would be all feature rows,
+    // zero organic — exactly the bug being fixed.
+    expect(rows.slice(0, 10).every((r) => r.kind === "feature")).toBe(true);
+
+    const windowed = windowByOrganicCount(rows, 3);
+    const organicRanks = windowed.filter((r) => r.kind === "organic").map((r) => (r.kind === "organic" ? r.item.rank : null));
+    expect(organicRanks).toEqual([1, 2, 3]);
+    // All 10 feature rows precede organic result 1, so they're all included —
+    // windowing by organic count doesn't hide unpositioned features, it just
+    // guarantees organic results are never crowded out entirely.
+    expect(windowed.filter((r) => r.kind === "feature").length).toBe(10);
+  });
+
+  it("includes feature rows interleaved between organic rows within the window, but not ones after it", () => {
+    const rows = mergeSnapshotRows({
+      items: [organic(1, 1), organic(2, 2), organic(3, 5)],
+      featureItems: [
+        feature("local_pack", 1, 3, "https://lp.example/1"),
+        feature("shopping", 1, 6, "https://shop.example/1"),
+      ],
+    });
+    const windowed = windowByOrganicCount(rows, 2);
+    expect(windowed.map((r) => (r.kind === "organic" ? `organic:${r.item.rank}` : `feature:${r.feature.type}`))).toEqual(
+      ["organic:1", "organic:2"],
+    );
+  });
+
+  it("returns everything when the limit exceeds the available organic rows", () => {
+    const rows = mergeSnapshotRows({
+      items: [organic(1, 1)],
+      featureItems: [feature("images", 1, null)],
+    });
+    const windowed = windowByOrganicCount(rows, 10);
+    expect(windowed).toHaveLength(rows.length);
   });
 });

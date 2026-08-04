@@ -49,6 +49,39 @@ describe("SerpSnapshotList", () => {
     expect(source).toContain('v-if="mergedRows.length === 0"');
   });
 
+  it("windows by organic-row count, not raw merged-row count, so unpositioned feature blocks can't crowd out every organic result", () => {
+    // A plain mergedRows.slice(0, VISIBLE_LIMIT) can fill the whole default
+    // window with feature blocks that have no known page position — see
+    // windowByOrganicCount's doc comment in ~/utils/serp-snapshot-merge.
+    expect(source).toContain("windowByOrganicCount");
+    expect(source).not.toMatch(/mergedRows\.value\.slice\(0,\s*VISIBLE_LIMIT\)/);
+  });
+
+  it("counts organic results, not feature blocks, in the show-all label", () => {
+    expect(source).toContain("organicCount");
+    expect(source).toContain('$t("serp.detail.snapshot.showAll", { count: organicCount })');
+  });
+
+  it("guards the footer against rendering an empty or stray bordered strip", () => {
+    expect(source).toContain("showFooter");
+    expect(source).toContain('v-if="showFooter"');
+  });
+
+  it("stamps the own-result id on only the first matching row, so a cannibalizing keyword doesn't duplicate DOM ids", () => {
+    expect(source).toContain("firstOwnRowKey");
+    expect(source).toContain('row.key === firstOwnRowKey ? ownRowId : undefined');
+  });
+
+  it("orders :id before :class on the row (vue/attributes-order)", () => {
+    const idIndex = source.indexOf(':id="row.key === firstOwnRowKey');
+    const rowLiIndex = source.indexOf("<li");
+    const rowClassIndex = source.indexOf(':class="', rowLiIndex);
+    expect(idIndex).toBeGreaterThan(-1);
+    expect(rowClassIndex).toBeGreaterThan(-1);
+    // :id must appear before the row's :class binding in source order.
+    expect(idIndex).toBeLessThan(rowClassIndex);
+  });
+
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });
