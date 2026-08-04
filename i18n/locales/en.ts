@@ -551,6 +551,14 @@ export default {
       showAbsentFeatures: "Show all features",
       snapshot: {
         newBadge: "New",
+        measuredHeading: "SERP on {date}",
+        comparedTo: "Change vs. {date}",
+        noComparison: "No earlier measurement to compare against",
+        jumpToOwn: "Your result → pos. {rank}",
+        ownNotRanking: "Your domain doesn't rank in the top 100 here",
+        showAll: "Show all {count} results",
+        showLess: "Show less",
+        featureBlock: "SERP feature",
       },
       tracking: {
         title: "Tracking",
