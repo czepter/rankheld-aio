@@ -69,8 +69,17 @@ function onFrequency(event: Event) {
         :value="detail.groupId ?? ''"
         @change="onGroup"
       >
-        <option value="">{{ $t("serp.detail.tracking.groupNone") }}</option>
-        <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+        <option value="" :disabled="detail.groupId !== null && !detail.groupIsManual">
+          {{ $t("serp.detail.tracking.groupNone") }}
+        </option>
+        <option v-for="g in groups" :key="g.id" :value="g.id">
+          {{ g.name
+          }}{{
+            g.id === detail.groupId && !detail.groupIsManual
+              ? ` (${$t("serp.keywordsPage.groupRuleMatched")})`
+              : ""
+          }}
+        </option>
       </select>
     </div>
 
