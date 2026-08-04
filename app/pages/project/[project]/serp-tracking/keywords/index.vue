@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import type {
+  SerpFeatureFlag,
+  TrackedKeywordDto,
+} from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
+
+type NullableNumber = number | null;
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -74,7 +79,9 @@ const crumbs = computed(() => [
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase();
   const rows = data.value.keywords;
-  return term ? rows.filter((k) => k.keyword.toLowerCase().includes(term)) : rows;
+  return term
+    ? rows.filter((k) => k.keyword.toLowerCase().includes(term))
+    : rows;
 });
 
 // Keeps pending (not-yet-measured) keywords at the end regardless of the
@@ -93,8 +100,14 @@ const statusFilter = ref<StatusFilter>("active");
 const groupFilter = ref<string>("all");
 
 const statusFilterOptions = computed(() => [
-  { value: "active" as const, label: t("serp.keywordsPage.statusFilterActive") },
-  { value: "paused" as const, label: t("serp.keywordsPage.statusFilterPaused") },
+  {
+    value: "active" as const,
+    label: t("serp.keywordsPage.statusFilterActive"),
+  },
+  {
+    value: "paused" as const,
+    label: t("serp.keywordsPage.statusFilterPaused"),
+  },
   { value: "all" as const, label: t("serp.keywordsPage.statusFilterAll") },
 ]);
 
@@ -125,11 +138,27 @@ function formatLastMeasured(iso: string | null): string {
 }
 
 const keywordColumns = computed(() => [
-  { key: "select", label: "", ariaLabel: t("serp.keywordsPage.columns.select") },
+  {
+    key: "select",
+    label: "",
+    ariaLabel: t("serp.keywordsPage.columns.select"),
+  },
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
-  { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
-  { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
-  { key: "volume", label: t("serp.keywordsPage.columns.volume"), align: "right" as const },
+  {
+    key: "position",
+    label: t("serp.keywordsPage.columns.position"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.keywordsPage.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "volume",
+    label: t("serp.keywordsPage.columns.volume"),
+    align: "right" as const,
+  },
   { key: "rankingUrl", label: t("serp.keywordsPage.columns.rankingUrl") },
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
@@ -149,7 +178,10 @@ function rowFor(k: TrackedKeywordDto) {
     rankingUrl: k.rankingUrl,
     cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
-    device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
+    device:
+      k.device === "mobile"
+        ? t("serp.device.mobile")
+        : t("serp.device.desktop"),
     frequency: t(`serp.keywordsPage.frequencyLabels.${k.fetchFrequency}`),
     status: k.pending
       ? t("serp.rankings.pendingStatus")
@@ -163,7 +195,9 @@ function rowFor(k: TrackedKeywordDto) {
 const keywordRows = computed(() => visibleKeywords.value.map(rowFor));
 
 function rowTo(row: Record<string, unknown>) {
-  return localePath(`/project/${projectId}/serp-tracking/rankings/${row.id as string}`);
+  return localePath(
+    `/project/${projectId}/serp-tracking/rankings/${row.id as string}`,
+  );
 }
 
 const selectedIds = ref<string[]>([]);
@@ -194,15 +228,19 @@ watch(visibleKeywords, (rows) => {
 });
 
 async function bulkPost(path: string, body: Record<string, unknown>) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`, {
-    method: "POST",
-    body: { ids: selectedIds.value, ...body },
-  });
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`,
+    {
+      method: "POST",
+      body: { ids: selectedIds.value, ...body },
+    },
+  );
   selectedIds.value = [];
   await refresh();
 }
 
-const onBulkGroup = (groupId: string | null) => bulkPost("bulk-group", { groupId });
+const onBulkGroup = (groupId: string | null) =>
+  bulkPost("bulk-group", { groupId });
 const onBulkTargetPage = (targetPageId: string | null) =>
   bulkPost("bulk-target-page", { targetPageId });
 const onBulkFrequency = (fetchFrequency: SerpFetchFrequency) =>
@@ -212,7 +250,10 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="$t('serp.keywordsPage.title')" :crumbs="crumbs">
+    <AppPrototypePageHeader
+      :title="$t('serp.keywordsPage.title')"
+      :crumbs="crumbs"
+    >
       <template #actions>
         <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
@@ -221,7 +262,9 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
       <AppPrototypeToolbar>
         <template #filters>
           <div class="relative">
-            <label for="keywords-search" class="sr-only">{{ $t("serp.keywordsPage.searchPlaceholder") }}</label>
+            <label for="keywords-search" class="sr-only">{{
+              $t("serp.keywordsPage.searchPlaceholder")
+            }}</label>
             <Icon
               name="lucide:search"
               class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -241,7 +284,11 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
             :aria-label="$t('serp.keywordsPage.statusFilterLabel')"
             class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
           >
-            <option v-for="option in statusFilterOptions" :key="option.value" :value="option.value">
+            <option
+              v-for="option in statusFilterOptions"
+              :key="option.value"
+              :value="option.value"
+            >
               {{ option.label }}
             </option>
           </select>
@@ -251,12 +298,20 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
             :aria-label="$t('serp.keywordsPage.groupFilterLabel')"
             class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
           >
-            <option value="all">{{ $t("serp.keywordsPage.groupFilterAll") }}</option>
-            <option value="ungrouped">{{ $t("serp.keywordsPage.groupFilterUngrouped") }}</option>
-            <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+            <option value="all">
+              {{ $t("serp.keywordsPage.groupFilterAll") }}
+            </option>
+            <option value="ungrouped">
+              {{ $t("serp.keywordsPage.groupFilterUngrouped") }}
+            </option>
+            <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">
+              {{ g.name }}
+            </option>
           </select>
 
-          <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <label
+            class="flex items-center gap-1.5 text-xs text-muted-foreground"
+          >
             <input
               type="checkbox"
               :checked="allVisibleSelected"
@@ -298,14 +353,20 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
             />
           </template>
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="(row.change as number | null)" />
+            <AppRankDeltaCell :change="row.change as NullableNumber" />
           </template>
           <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="(row.volume as number | null)" />
+            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
           </template>
           <template #cell-rankingUrl="{ row }">
-            <div v-if="row.rankingUrl" class="flex items-center gap-1.5 truncate">
-              <span class="truncate text-xs text-muted-foreground" :title="(row.rankingUrl as string)">
+            <div
+              v-if="row.rankingUrl"
+              class="flex items-center gap-1.5 truncate"
+            >
+              <span
+                class="truncate text-xs text-muted-foreground"
+                :title="row.rankingUrl as string"
+              >
                 {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
               </span>
               <Icon
@@ -324,11 +385,15 @@ const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">
               <AppSerpFeatureBadge
-                v-for="feature in (row.features as SerpFeatureFlag[])"
+                v-for="feature in row.features as SerpFeatureFlag[]"
                 :key="feature"
                 :feature="feature"
               />
-              <span v-if="(row.features as SerpFeatureFlag[]).length === 0" class="text-xs text-muted-foreground">—</span>
+              <span
+                v-if="(row.features as SerpFeatureFlag[]).length === 0"
+                class="text-xs text-muted-foreground"
+                >—</span
+              >
             </div>
           </template>
         </AppPrototypeDataTable>
