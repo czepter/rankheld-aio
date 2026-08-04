@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import {
+  displayUrl,
   formatInt,
   formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
+import { projectPagePath } from "~/utils/project-page-paths";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
@@ -61,6 +63,11 @@ const serpDateFilters = computed(() => ({
 
 const { data, refresh } = useKeywordRankings(projectId);
 const { data: trendData } = useSerpTrend(projectId, serpDateFilters);
+// Same page entity the GSC pages trend renders (project overview): title with a
+// URL fallback, linked to /onpage/pages/:cuid. Shares useProjectData's cache key
+// with the overview, so this is a join against already-fetched rows, not a new
+// page model.
+const { pages } = await useProjectData(projectId, serpDateFilters);
 
 type TrackedKeywordGroupDto = {
   id: string;
@@ -314,20 +321,32 @@ const keywordTrendEmptyText = computed(() => {
   return t("serp.rankings.trend.keywordsEmpty");
 });
 
-// Pages with trend (rolled up client-side from tracked keywords by target page)
+// Pages with trend, rolled up client-side from tracked keywords by the URL that
+// actually ranks today. Not the configured target page: that field is intent
+// ("this page should rank") and is usually unset, while rankingUrl is what the
+// SERP measured — the same basis trend.ts uses for the pagesTop3/pagesTop10 KPIs.
+// Rows resolve to the shared project page entity so this card renders and links
+// pages exactly like the GSC pages trend on the project overview.
+const normalizePageUrl = (url: string) => url.trim().replace(/\/+$/, "");
 type PageTrendAgg = {
+  id: string | null;
   url: string;
+  title: string | null;
   keywordCount: number;
   position: number | null;
   change: number | null;
 };
+const pageByUrl = computed(
+  () => new Map(pages.value.map((p) => [normalizePageUrl(p.url), p])),
+);
 const pageTrendAggregates = computed<PageTrendAgg[]>(() => {
   const byUrl = new Map<string, TrackedKeywordDto[]>();
   for (const k of data.value.keywords) {
-    if (!k.targetPageUrl) continue;
-    const list = byUrl.get(k.targetPageUrl) ?? [];
+    if (!k.rankingUrl) continue;
+    const key = normalizePageUrl(k.rankingUrl);
+    const list = byUrl.get(key) ?? [];
     list.push(k);
-    byUrl.set(k.targetPageUrl, list);
+    byUrl.set(key, list);
   }
   return [...byUrl.entries()].map(([url, members]) => {
     const positions = members
@@ -336,8 +355,14 @@ const pageTrendAggregates = computed<PageTrendAgg[]>(() => {
     const changes = members
       .map((m) => m.change)
       .filter((c): c is number => typeof c === "number");
+    // A ranking URL with no page row (never crawled, or no GSC impressions in
+    // the window) still belongs in the trend — it just has no title and no
+    // detail page to link to.
+    const page = pageByUrl.value.get(url);
     return {
-      url,
+      id: page?.id ?? null,
+      url: page?.url ?? url,
+      title: page?.title ?? null,
       keywordCount: members.length,
       position:
         positions.length > 0
@@ -359,10 +384,13 @@ const pageTrendColumns = [
 ];
 const pageTrendRows = computed(() =>
   pickTrendRows(pageTrendAggregates.value, activePageTrendTab.value, 5).map((row) => ({
-    page: row.url.replace(/^https?:\/\//i, ""),
+    page: row.title ?? displayUrl(row.url),
     change: formatTrendChange(row.change),
     position: row.position ?? "—",
     keywordCount: formatInt(row.keywordCount),
+    ...(row.id
+      ? { to: localePath(projectPagePath(projectId, { id: row.id, url: row.url })) }
+      : {}),
   })),
 );
 const pageTrendEmptyText = computed(() => {
@@ -479,6 +507,7 @@ const groupTrendEmptyText = computed(() => {
             :columns="pageTrendColumns"
             :rows="pageTrendRows"
             :empty-text="pageTrendEmptyText"
+            :row-to="rowDestination"
           />
         </div>
 
