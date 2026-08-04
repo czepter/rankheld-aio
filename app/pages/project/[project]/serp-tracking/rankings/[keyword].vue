@@ -299,14 +299,13 @@ const ownedFeatures = computed(() => {
             </div>
           </dl>
         </div>
+      </div>
 
-        <div class="prototype-card space-y-2 p-4">
-          <h2 class="text-sm font-semibold">{{ $t("serp.detail.snapshotTitle") }}</h2>
-          <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
-          <p v-else class="text-xs text-muted-foreground">
-            {{ $t("serp.detail.noSnapshot") }}
-          </p>
-        </div>
+      <div class="prototype-card space-y-2 p-4">
+        <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
+        <p v-else class="text-xs text-muted-foreground">
+          {{ $t("serp.detail.noSnapshot") }}
+        </p>
       </div>
 
       <div class="prototype-card space-y-2 p-4">
