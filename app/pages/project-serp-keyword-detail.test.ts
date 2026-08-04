@@ -51,4 +51,8 @@ describe("SERP keyword detail", () => {
     expect(source).toContain(":date-range-label=");
     expect(source).toContain("chartDateRangeLabel");
   });
+
+  it("does not wrap the chart in a second card — the chart is already one", () => {
+    expect(source).not.toMatch(/<div class="prototype-card p-4">\s*<AppPrototypeTrendChart/);
+  });
 });
