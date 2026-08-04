@@ -494,6 +494,7 @@ export default {
     keywordsPage: {
       title: "Keywords",
       columns: {
+        select: "Auswahl",
         keyword: "Keyword",
         position: "Rang",
         change: "Δ",
