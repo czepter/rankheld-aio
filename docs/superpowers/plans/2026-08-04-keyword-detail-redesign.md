@@ -1237,8 +1237,12 @@ With the dev server on port 9999, open a keyword detail page and confirm:
 
 - [ ] **Step 5: Commit any fixes**
 
+Stage only the files you actually changed — `git add -A` is forbidden by the
+Global Constraints, and `npx eslint .` never rewrites files, so an unexpected
+modification is a signal to investigate rather than to stage.
+
 ```bash
-git add -A
+git add <the specific files you fixed>
 git commit -m "fix(serp): resolve regressions surfaced by the full suite"
 ```
 
