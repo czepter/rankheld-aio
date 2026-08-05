@@ -125,6 +125,12 @@ export async function listCompetitorsWithSummary(
   projectId: number,
 ): Promise<({ id: string; domain: string; label: string | null } & CompetitorSummary)[]> {
   const rows = await trackedCompetitorRepo.listByProject(projectId);
+  // Skip the 90-day fan-out (latestSerpItemsByKeyword selects every active
+  // tracked keyword's full items JSON) when there's nothing to summarize —
+  // this now runs on every keyword-detail page load via snapshot.ts, not
+  // just the dedicated competitors page.
+  if (rows.length === 0) return [];
+
   const byKeyword = await latestSerpItemsByKeyword(projectId);
 
   return rows.map((row) => {
