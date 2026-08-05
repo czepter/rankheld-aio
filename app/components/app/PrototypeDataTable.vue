@@ -25,6 +25,10 @@ const props = withDefaults(
     rows: DataRow[];
     emptyText?: string;
     rowTo?: (row: DataRow) => RouteLocationRaw | undefined;
+    /** Row destination as a plain href. Enables anchor mode: a real link replaces the row click handler. */
+    rowHref?: (row: DataRow) => string | undefined;
+    /** Which column hosts the anchor in anchor mode. Defaults to the first non-empty-labelled column. */
+    linkColumnKey?: string;
     cellContentClass?: (row: DataRow, column: Column) => string | undefined;
     /** Sort key for a cell, independent of what the cell renders. `undefined` falls back to the displayed value. */
     sortValueFor?: (
@@ -163,6 +167,14 @@ const isUrlLike = (value: TableCellValue | undefined) =>
 
 const destinationForRow = (row: DataRow) => props.rowTo?.(row);
 
+const anchorMode = computed(() => Boolean(props.rowHref));
+
+const hrefForRow = (row: DataRow) => props.rowHref?.(row);
+
+const anchorColumnKey = computed(
+  () => props.linkColumnKey ?? props.columns.find((column) => column.label)?.key,
+);
+
 const navigateToRow = async (row: DataRow) => {
   const destination = destinationForRow(row);
 
@@ -244,12 +256,12 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
         :key="rowIndex"
         :class="[
           'border-b border-border last:border-0 hover:bg-secondary/40',
-          destinationForRow(row) ? 'cursor-pointer' : '',
+          anchorMode || destinationForRow(row) ? 'cursor-pointer' : '',
         ]"
-        :role="destinationForRow(row) ? 'link' : undefined"
-        :tabindex="destinationForRow(row) ? 0 : undefined"
-        @click="navigateToRow(row)"
-        @keydown="handleRowKeydown($event, row)"
+        :role="anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined"
+        :tabindex="anchorMode ? undefined : destinationForRow(row) ? 0 : undefined"
+        @click="anchorMode ? undefined : navigateToRow(row)"
+        @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
       >
         <td
           v-for="column in columns"
@@ -260,8 +272,15 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             valueColumnClass(column.align),
             typeof row[column.key] === 'number' ? 'font-mono' : '',
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
+            anchorMode && column.key === anchorColumnKey ? 'relative' : '',
           ]"
         >
+          <NuxtLink
+            v-if="anchorMode && column.key === anchorColumnKey && hrefForRow(row)"
+            :to="hrefForRow(row)"
+            class="absolute inset-0"
+            :aria-label="String(row[column.key] ?? '')"
+          />
           <slot :name="`cell-${column.key}`" :row="row" :column="column">
             <span :class="props.cellContentClass?.(row, column)">
               {{ row[column.key] }}

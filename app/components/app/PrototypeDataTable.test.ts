@@ -51,3 +51,33 @@ describe("PrototypeDataTable sorting hooks", () => {
     expect(component()).toContain("initialSort?:");
   });
 });
+
+describe("PrototypeDataTable row links", () => {
+  const component = () =>
+    readFileSync("app/components/app/PrototypeDataTable.vue", "utf8");
+
+  it("offers an href-based row link mode", () => {
+    expect(component()).toContain("rowHref?:");
+    expect(component()).toContain("linkColumnKey?:");
+  });
+
+  it("renders a real anchor filling its own cell in link mode", () => {
+    // inset-0 resolves against the positioned <td>, so the target is the link
+    // column's cell — a <tr> cannot be a positioning context in a table.
+    const source = component();
+    expect(source).toContain("<NuxtLink");
+    expect(source).toContain("absolute inset-0");
+    expect(source).toContain("column.key === anchorColumnKey ? 'relative'");
+  });
+
+  it("drops the tr link role when the anchor carries the navigation", () => {
+    // role="link" on a <tr> costs the row/column semantics screen readers
+    // rely on; an anchor inside a cell keeps them.
+    expect(component()).toContain("anchorMode ? undefined :");
+  });
+
+  it("keeps the legacy click-to-navigate mode for callers passing row-to", () => {
+    expect(component()).toContain("rowTo?:");
+    expect(component()).toContain("navigateToRow");
+  });
+});
