@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
+import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
 
 const props = defineProps<{ features: SerpFeatureFlag[] }>();
 
@@ -11,21 +12,6 @@ const { t } = useI18n();
 const HIDDEN_FEATURES: SerpFeatureFlag[] = ["related_searches"];
 
 const VISIBLE_LIMIT = 3;
-
-const FEATURE_LABELS: Record<SerpFeatureFlag, string> = {
-  featured_snippet: "Snippet",
-  people_also_ask: "PAA",
-  local_pack: "Local",
-  map: "Map",
-  knowledge_graph: "Knowledge",
-  images: "Bilder",
-  video: "Video",
-  shopping: "Shopping",
-  top_stories: "News",
-  related_searches: "Related",
-  ai_overview: "AI",
-  sitelinks: "Sitelinks",
-};
 
 const relevant = computed(() =>
   props.features.filter((feature) => !HIDDEN_FEATURES.includes(feature)),
@@ -39,7 +25,9 @@ const overflow = computed(() =>
 
 const allTitle = computed(() =>
   t("serp.keywordsPage.serpFeatures.allTitle", {
-    list: relevant.value.map((feature) => FEATURE_LABELS[feature]).join(", "),
+    list: relevant.value
+      .map((feature) => SERP_FEATURE_LABELS[feature])
+      .join(", "),
   }),
 );
 </script>
@@ -51,7 +39,7 @@ const allTitle = computed(() =>
     :title="allTitle"
   >
     <span v-for="feature in visible" :key="feature">{{
-      FEATURE_LABELS[feature]
+      SERP_FEATURE_LABELS[feature]
     }}</span>
     <span v-if="overflow > 0" class="text-muted-foreground/70">{{
       t("serp.keywordsPage.serpFeatures.more", { count: overflow })
