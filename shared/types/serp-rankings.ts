@@ -62,6 +62,19 @@ export type SerpFeatureItem = {
   blockRankAbsolute: number | null;
 };
 
+/** Per-keyword competitor rollup carried on the tracked-keywords listing. */
+export type TrackedKeywordCompetitorSummary = {
+  top: {
+    domain: string;
+    label: string | null;
+    rank: number;
+    placesAhead: number | null;
+  } | null;
+  ahead: number;
+  onSerp: number;
+  tracked: number;
+};
+
 export type TrackedKeywordDto = {
   id: string;
   keyword: string;
@@ -85,6 +98,8 @@ export type TrackedKeywordDto = {
   rankingUrl: string | null;
   /** Title of the own result that ranks today; null when unranked or pending. */
   rankingTitle: string | null;
+  /** Tracked competitors on this keyword's SERP. `top` is null whenever none is listed — the normal case below ~50% competitor coverage. */
+  competitors: TrackedKeywordCompetitorSummary;
   /** Other own-domain URLs also present in today's SERP alongside rankingUrl — a cannibalization signal. Empty when there's no duplication. */
   cannibalizationUrls: string[];
   /** resolved group cuid (manual pin OR rule match), null if ungrouped. */

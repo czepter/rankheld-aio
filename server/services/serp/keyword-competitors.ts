@@ -2,10 +2,11 @@ import type {
   KeywordCompetitor,
   SerpMovement,
   SerpResultItem,
+  TrackedKeywordCompetitorSummary,
 } from "~~/shared/types/serp-rankings";
 import { normalizeDomain } from "./competitors";
 
-export type { KeywordCompetitor, SerpMovement };
+export type { KeywordCompetitor, SerpMovement, TrackedKeywordCompetitorSummary };
 
 /**
  * Pairs the project's tracked competitors with their position on one SERP.
@@ -58,23 +59,6 @@ export function computeSerpMovement(
 
   return { entered, left };
 }
-
-/** Per-keyword competitor rollup for the tracked-keywords listing. */
-export type TrackedKeywordCompetitorSummary = {
-  /** Best-ranking tracked competitor on this SERP; null when none is listed. */
-  top: {
-    domain: string;
-    label: string | null;
-    rank: number;
-    placesAhead: number | null;
-  } | null;
-  /** Tracked competitors ranking above the own result. An unranked own result puts every listed competitor ahead. */
-  ahead: number;
-  /** Tracked competitors listed on this SERP at all. */
-  onSerp: number;
-  /** Competitors the project tracks, listed here or not. Distinguishes "tracks none" from "none ranks here". */
-  tracked: number;
-};
 
 export function summarizeKeywordCompetitors(
   competitors: readonly KeywordCompetitor[],

@@ -67,6 +67,17 @@ describe("serp-rankings detail DTOs", () => {
       pending: false,
       rankingUrl: "https://acme.de/tools",
       rankingTitle: "Hochzeitsfotograf Jena — 50mm freunde",
+      competitors: {
+        top: {
+          domain: "sophie-zahn.com",
+          label: null,
+          rank: 4,
+          placesAhead: 14,
+        },
+        ahead: 3,
+        onSerp: 5,
+        tracked: 5,
+      },
       cannibalizationUrls: [],
       groupId: "grp_brand",
       groupName: "Brand",
@@ -75,6 +86,8 @@ describe("serp-rankings detail DTOs", () => {
     expect(dto.groupId).toBe("grp_brand");
     expect(dto.groupIsManual).toBe(true);
     expect(dto.rankingTitle).toBe("Hochzeitsfotograf Jena — 50mm freunde");
+    expect(dto.competitors.top?.rank).toBe(4);
+    expect(dto.competitors.ahead).toBe(3);
   });
 
   it("shapes a SerpSnapshot with an ownRank marker", () => {

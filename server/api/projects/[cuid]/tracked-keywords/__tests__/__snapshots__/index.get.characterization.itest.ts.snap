@@ -7,6 +7,12 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "active": true,
       "cannibalizationUrls": [],
       "change": 2,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [],
       "fetchFrequency": "medium",

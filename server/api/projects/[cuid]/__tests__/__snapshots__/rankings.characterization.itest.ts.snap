@@ -7,6 +7,12 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "active": true,
       "cannibalizationUrls": [],
       "change": 3,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [
         "featured_snippet",
@@ -32,6 +38,12 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "active": true,
       "cannibalizationUrls": [],
       "change": null,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [],
       "fetchFrequency": "medium",
@@ -55,6 +67,12 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "active": true,
       "cannibalizationUrls": [],
       "change": null,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [],
       "fetchFrequency": "medium",
