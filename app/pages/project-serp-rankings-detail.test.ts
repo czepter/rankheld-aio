@@ -14,7 +14,10 @@ describe("SERP keyword detail page", () => {
     expect(source).toMatch(/:selected-metrics="selectedChartMetrics"/);
   });
 
-  it("renders the GSC reality-check comparison and the SERP snapshot", () => {
+  // The Realitäts-Check card is gone (see project-serp-keyword-detail.test.ts),
+  // but the GSC average itself still surfaces — as a caption line beside the
+  // real rank, via detail.gscAvgPosition.
+  it("still surfaces the GSC average position, and the SERP snapshot", () => {
     const source = readFileSync(pagePath, "utf8");
     expect(source).toContain("gscAvgPosition");
     expect(source).toContain("AppSerpSnapshotList");
@@ -41,15 +44,6 @@ describe("SERP keyword detail page", () => {
     const source = readFileSync(pagePath, "utf8");
     expect(source).toContain(":ownership=");
     expect(source).toContain("featureOwnership");
-  });
-
-  it("renders the GSC delta as a signed number, not the arrow-prefixed trend format", () => {
-    // formatTrendChange's ↑/↓ means improved/worsened elsewhere in this UI;
-    // a bare arithmetic difference labelled "Differenz" doesn't carry that
-    // meaning and shouldn't borrow the glyph.
-    const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("formatSignedNumber(gscComparison.delta)");
-    expect(source).not.toContain("formatTrendChange(gscComparison.delta)");
   });
 
   it("uses the feature block's page position for ownedFeatures, not the block-internal item rank", () => {

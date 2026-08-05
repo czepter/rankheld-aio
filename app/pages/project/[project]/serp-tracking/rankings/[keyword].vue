@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import {
-  formatSignedNumber,
-  formatTrendChange,
-  metricChangeTone,
-} from "~/utils/prototype-format";
+import { formatTrendChange, metricChangeTone } from "~/utils/prototype-format";
 import type {
   PerformanceChartMetric,
   PerformanceTrendPoint,
@@ -89,6 +85,8 @@ async function onTrackingPatch(patch: Record<string, unknown>) {
   );
   await refresh();
 }
+
+const trackingDialogOpen = ref(false);
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -267,24 +265,6 @@ const chartDateRangeLabel = computed(() => {
   return `${chartDateLabelFormatter.format(start)} - ${chartDateLabelFormatter.format(end)}`;
 });
 
-// GSC "Realitäts-Check": GSC averages over a fixed rolling 28 days/devices/
-// locations, SERP tracking measures the exact daily rank — the two are
-// expected to differ. Deliberately independent of the page's own
-// date-range filter (see detail.ts's getTrackedKeywordDetail doc comment).
-// Card shows the two source numbers plus their delta only — no methodology
-// explainer text (per 2026-08-04 user directive).
-const gscComparison = computed(() => {
-  const d = detail.value;
-  if (!d) return null;
-  const gscAvgPosition = d.gscAvgPosition;
-  const exactRank = d.position;
-  const delta =
-    gscAvgPosition === null || exactRank === null
-      ? null
-      : Math.round((gscAvgPosition - exactRank) * 10) / 10;
-  return { gscAvgPosition, exactRank, delta };
-});
-
 const SERP_FEATURE_FLAGS: SerpFeatureFlag[] = [
   "featured_snippet",
   "people_also_ask",
@@ -347,6 +327,9 @@ const ownedFeatures = computed(() => {
   <div class="prototype-screen">
     <AppPrototypePageHeader :title="detail?.keyword ?? keywordId" :crumbs="crumbs">
       <template #actions>
+        <Button variant="outline" size="sm" @click="trackingDialogOpen = true">
+          {{ $t("serp.detail.trackingButton") }}
+        </Button>
         <AppPrototypeDateRangeFilter
           :compare="performanceFilters.compare"
           :date-range="{ start: performanceFilters.startDate, end: performanceFilters.endDate }"
@@ -356,6 +339,21 @@ const ownedFeatures = computed(() => {
         />
       </template>
     </AppPrototypePageHeader>
+    <Dialog v-model:open="trackingDialogOpen">
+      <DialogContent class="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ $t("serp.detail.trackingDialogTitle") }}</DialogTitle>
+        </DialogHeader>
+        <AppKeywordTrackingPanel
+          v-if="detail"
+          :detail="detail"
+          :groups="groupsData.groups"
+          :pages="pageOptions.pages"
+          @patch="onTrackingPatch"
+        />
+      </DialogContent>
+    </Dialog>
+
     <section class="prototype-content space-y-4">
       <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
         <AppMetricCard
@@ -373,84 +371,66 @@ const ownedFeatures = computed(() => {
         />
       </div>
 
-      <AppPrototypeTrendChart
-        :trend="chartTrend"
-        :date-range="dateRange"
-        :date-range-label="chartDateRangeLabel"
-        :selected-metrics="selectedChartMetrics"
-      />
-
-      <div class="grid gap-4 md:grid-cols-3">
-        <AppKeywordTrackingPanel
-          v-if="detail"
-          :detail="detail"
-          :groups="groupsData.groups"
-          :pages="pageOptions.pages"
-          @patch="onTrackingPatch"
+      <div class="grid gap-4 md:grid-cols-[210px_1fr]">
+        <div class="prototype-card p-4">
+          <div class="text-3xl font-bold tabular-nums">{{ detail?.position ?? "—" }}</div>
+          <AppRankDeltaCell :change="detail?.change ?? null" />
+          <p class="mt-2 text-xs text-muted-foreground">
+            {{ $t("serp.detail.gscAvgInline", { value: detail?.gscAvgPosition ?? "—" }) }}
+          </p>
+        </div>
+        <AppPrototypeTrendChart
+          :trend="chartTrend"
+          :date-range="dateRange"
+          :date-range-label="chartDateRangeLabel"
+          :selected-metrics="selectedChartMetrics"
         />
+      </div>
 
+      <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
+        <div class="prototype-card p-4">
+          <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
+          <p v-else class="text-xs text-muted-foreground">
+            {{ $t("serp.detail.noSnapshot") }}
+          </p>
+        </div>
         <div class="prototype-card space-y-2 p-4">
-          <h2 class="text-sm font-semibold">{{ $t("serp.detail.gscComparisonTitle") }}</h2>
-          <dl v-if="gscComparison" class="space-y-1 text-sm">
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{{ $t("serp.detail.gscAvgPosition") }}</dt>
-              <dd class="font-mono tabular-nums">{{ gscComparison.gscAvgPosition ?? "—" }}</dd>
-            </div>
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{{ $t("serp.detail.exactRankLabel") }}</dt>
-              <dd class="font-mono tabular-nums">{{ gscComparison.exactRank ?? "—" }}</dd>
-            </div>
-            <div class="flex justify-between border-t border-border pt-1">
-              <dt class="text-muted-foreground">{{ $t("serp.detail.gscDeltaLabel") }}</dt>
-              <dd class="font-mono tabular-nums">{{ formatSignedNumber(gscComparison.delta) }}</dd>
-            </div>
-          </dl>
+          <h2 class="text-sm font-semibold">{{ $t("serp.detail.featuresTitle") }}</h2>
+          <div class="flex flex-wrap gap-1">
+            <AppSerpFeatureBadge
+              v-for="flag in presentFeatures"
+              :key="flag"
+              :feature="flag"
+              :ownership="featureState(flag)"
+            />
+            <button
+              v-if="absentFeatureCount > 0 && !showAbsentFeatures"
+              type="button"
+              class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+              :aria-label="$t('serp.detail.showAbsentFeatures')"
+              @click="showAbsentFeatures = true"
+            >
+              {{ $t("serp.detail.absentFeatures", { count: absentFeatureCount }) }}
+            </button>
+            <AppSerpFeatureBadge
+              v-for="flag in (showAbsentFeatures ? absentFeatures : [])"
+              :key="`absent-${flag}`"
+              :feature="flag"
+              ownership="absent"
+            />
+          </div>
+          <p v-if="ownedFeatures.length > 0" class="pt-1 text-xs text-muted-foreground">
+            {{ $t("serp.detail.ownedFeaturesLabel") }}:
+            <span
+              v-for="([flag, rank], index) in ownedFeatures"
+              :key="flag"
+              class="text-foreground"
+            >
+              <template v-if="index > 0">, </template>
+              {{ flag }}<template v-if="rank !== null"> ({{ $t("serp.detail.ownedFeatureRank", { rank }) }})</template>
+            </span>
+          </p>
         </div>
-      </div>
-
-      <div class="prototype-card space-y-2 p-4">
-        <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
-        <p v-else class="text-xs text-muted-foreground">
-          {{ $t("serp.detail.noSnapshot") }}
-        </p>
-      </div>
-
-      <div class="prototype-card space-y-2 p-4">
-        <h2 class="text-sm font-semibold">{{ $t("serp.detail.featuresTitle") }}</h2>
-        <div class="flex flex-wrap gap-1">
-          <AppSerpFeatureBadge
-            v-for="flag in presentFeatures"
-            :key="flag"
-            :feature="flag"
-            :ownership="featureState(flag)"
-          />
-          <button
-            v-if="absentFeatureCount > 0 && !showAbsentFeatures"
-            type="button"
-            class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-            :aria-label="$t('serp.detail.showAbsentFeatures')"
-            @click="showAbsentFeatures = true"
-          >
-            {{ $t("serp.detail.absentFeatures", { count: absentFeatureCount }) }}
-          </button>
-          <AppSerpFeatureBadge
-            v-for="flag in (showAbsentFeatures ? absentFeatures : [])"
-            :key="`absent-${flag}`"
-            :feature="flag"
-            ownership="absent"
-          />
-        </div>
-        <p v-if="ownedFeatures.length > 0" class="pt-1 text-xs text-muted-foreground">
-          {{ $t("serp.detail.ownedFeaturesLabel") }}:
-          <span
-            v-for="([flag, rank], index) in ownedFeatures"
-            :key="flag"
-            class="text-foreground"
-          >
-            <template v-if="index > 0">, </template>
-            {{ flag }}<template v-if="rank !== null"> ({{ $t("serp.detail.ownedFeatureRank", { rank }) }})</template>
-          </span>
-        </p>
       </div>
     </section>
   </div>
