@@ -29,10 +29,6 @@ describe("keywords management page", () => {
     expect(source).toContain("search");
   });
 
-  it("supports sorting by position", () => {
-    expect(source).toContain("sort");
-  });
-
   it("wires deactivate/reactivate via the bulk-active endpoint", () => {
     expect(source).toContain("bulk-active");
     expect(source).toContain("onBulkActive");
@@ -55,9 +51,78 @@ describe("keywords management page", () => {
     expect(source).toContain("/tracked-keyword-groups");
   });
 
-  it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
-    expect(source).toContain("cell-rankingUrl");
+  it("renders the ranking page title alongside its path", () => {
+    expect(source).toContain("AppRankingPageCell");
+    expect(source).toContain("rankingTitle");
     expect(source).toContain("cannibalizationUrls");
+  });
+
+  it("distinguishes not-listed from not-measured in the rank column", () => {
+    expect(source).toContain("AppKeywordRankCell");
+    expect(source).toContain(":pending=");
+  });
+
+  it("shows the leading tracked competitor per keyword", () => {
+    expect(source).toContain("AppKeywordCompetitorCell");
+    expect(source).toContain("competitors");
+  });
+
+  it("drops the four columns that carry the same value on every row", () => {
+    expect(source).not.toContain('key: "device"');
+    expect(source).not.toContain('key: "frequency"');
+    expect(source).not.toContain('key: "status"');
+    expect(source).not.toContain('key: "lastMeasured"');
+  });
+
+  it("hides the delta column until a second measurement exists", () => {
+    // change needs two measured days; until then the column can only render
+    // dashes. Evaluated across all loaded keywords, not the filtered subset,
+    // so filtering does not reflow every column width.
+    expect(source).toContain("hasAnyChange");
+    expect(source).toContain("data.value.keywords.some");
+  });
+
+  it("defaults to rank ascending with volume descending as the tiebreak", () => {
+    expect(source).toContain("initialSort");
+    expect(source).toContain('columnKey: "position"');
+    expect(source).toContain("byVolumeDesc");
+  });
+
+  it("keeps never-measured keywords out of the ranking entirely", () => {
+    expect(source).toContain("row-sorts-last");
+  });
+
+  it("sorts the rank column on a numeric key, not on its label", () => {
+    expect(source).toContain("sort-value-for");
+    expect(source).toContain("UNRANKED_SORT_VALUE");
+  });
+
+  it("navigates via a real anchor instead of a row click handler", () => {
+    expect(source).toContain("row-href");
+    expect(source).not.toContain(":row-to");
+  });
+
+  it("marks mobile keywords so device duplicates stay distinguishable", () => {
+    // serp_keywords is unique on (keyword, location, language, device), so the
+    // same keyword can appear twice in one project.
+    expect(source).toContain('device === "mobile"');
+  });
+
+  it("badges paused keywords only when the status filter can show them", () => {
+    expect(source).toContain("showsPausedBadge");
+  });
+
+  it("confirms a bulk frequency write by switching to that frequency filter", () => {
+    expect(source).toContain("frequencyFilter.value = fetchFrequency");
+  });
+
+  it("uses the rebuilt filter bar", () => {
+    expect(source).toContain("AppKeywordFilterBar");
+    expect(source).not.toContain("AppPrototypeToolbar");
+  });
+
+  it("explains the absent delta column instead of hiding it silently", () => {
+    expect(source).toContain("deltaColumn.pendingSecondMeasurement");
   });
 
   it("is a listing, not a settings form — no in-cell editors", () => {
@@ -73,20 +138,16 @@ describe("keywords management page", () => {
   });
 
   it("makes rows clickable through to the keyword detail route", () => {
-    expect(source).toContain(":row-to=");
+    expect(source).toContain("row-href");
     expect(source).toContain("/serp-tracking/rankings/");
   });
 
-  it("shows when each keyword was last measured", () => {
-    expect(source).toContain("lastMeasuredAt");
-    expect(source).toContain("columns.lastMeasured");
-  });
-
   it("filters by tracking status instead of a separate dimmed inactive list", () => {
+    // The status option labels themselves now live in AppKeywordFilterBar
+    // (see KeywordFilterBar.test.ts) — this page only needs to wire the ref
+    // through as the filter bar's v-model.
     expect(source).toContain("statusFilter");
-    expect(source).toContain("statusFilterActive");
-    expect(source).toContain("statusFilterPaused");
-    expect(source).toContain("statusFilterAll");
+    expect(source).toContain("v-model:status");
   });
 
   it("offers a group filter even though group is not a column", () => {

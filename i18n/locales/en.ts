@@ -496,6 +496,9 @@ export default {
         group: "Group",
         frequency: "Frequency",
         lastMeasured: "Last measured",
+        rankingPage: "Ranking page",
+        competitor: "Competitor",
+        serpFeatures: "SERP",
       },
       rank: {
         notListed: "not listed",
@@ -556,6 +559,9 @@ export default {
       groupFilterAll: "All groups",
       groupFilterUngrouped: "Ungrouped",
       neverMeasured: "Never",
+      deltaColumn: {
+        pendingSecondMeasurement: "Change available from the second measurement",
+      },
       bulkBar: {
         selectedCount: "{count} selected",
         assignGroup: "Assign group",
