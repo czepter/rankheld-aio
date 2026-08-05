@@ -22,8 +22,8 @@ describe("RankingPageCell", () => {
     expect(source()).toContain("@click.stop");
   });
 
-  it("strips the protocol from the displayed path", () => {
-    expect(source()).toContain("replace(/^https?:\\/\\//i");
+  it("strips the protocol from the displayed path via the shared helper", () => {
+    expect(source()).toContain("displayUrl(props.url)");
   });
 
   it("keeps the cannibalization warning", () => {
