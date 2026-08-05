@@ -17,6 +17,8 @@ type Column = {
 
 type DataRow = Record<string, TableCellValue>;
 
+type SortDirection = "asc" | "desc";
+
 const props = withDefaults(
   defineProps<{
     columns: Column[];
@@ -24,13 +26,20 @@ const props = withDefaults(
     emptyText?: string;
     rowTo?: (row: DataRow) => RouteLocationRaw | undefined;
     cellContentClass?: (row: DataRow, column: Column) => string | undefined;
+    /** Sort key for a cell, independent of what the cell renders. `undefined` falls back to the displayed value. */
+    sortValueFor?: (
+      row: DataRow,
+      columnKey: string,
+    ) => TableCellValue | null | undefined;
+    /** Rows answering true sort to the end in every sort state — for "no result yet", which is not a rank. */
+    rowSortsLast?: (row: DataRow) => boolean;
+    /** Sort applied on first render. */
+    initialSort?: { columnKey: string; direction: SortDirection };
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",
   },
 );
-
-type SortDirection = "asc" | "desc";
 
 type SortState = {
   columnKey: string | null;
@@ -38,8 +47,8 @@ type SortState = {
 };
 
 const sortState = ref<SortState>({
-  columnKey: null,
-  direction: "asc",
+  columnKey: props.initialSort?.columnKey ?? null,
+  direction: props.initialSort?.direction ?? "asc",
 });
 
 const sortDirectionLabel = (direction: SortDirection) =>
@@ -63,22 +72,40 @@ const toSortable = (
   return String(value);
 };
 
+const sortValueFor = (row: DataRow, columnKey: string) => {
+  const custom = props.sortValueFor?.(row, columnKey);
+  return custom === undefined ? toSortable(row[columnKey]) : custom;
+};
+
 const sortedRows = computed(() => {
-  if (!sortState.value.columnKey) {
+  const hasPinned = Boolean(props.rowSortsLast);
+  if (!sortState.value.columnKey && !hasPinned) {
     return props.rows;
   }
 
   const rowsWithIndex = props.rows.map((row, index) => ({ row, index }));
 
   rowsWithIndex.sort((left, right) => {
-    const leftValue = toSortable(left.row[sortState.value.columnKey!]);
-    const rightValue = toSortable(right.row[sortState.value.columnKey!]);
-    const baseOrder = compareTableCellValues(leftValue, rightValue);
+    // Pinned rows leave the ranking entirely: "not measured yet" is a missing
+    // result, not a bad one, so it stays last in both directions.
+    const leftLast = props.rowSortsLast?.(left.row) ?? false;
+    const rightLast = props.rowSortsLast?.(right.row) ?? false;
+    if (leftLast !== rightLast) return leftLast ? 1 : -1;
 
-    if (baseOrder !== 0) {
-      return sortState.value.direction === "asc" ? baseOrder : -baseOrder;
+    const columnKey = sortState.value.columnKey;
+    if (columnKey) {
+      const baseOrder = compareTableCellValues(
+        sortValueFor(left.row, columnKey),
+        sortValueFor(right.row, columnKey),
+      );
+
+      if (baseOrder !== 0) {
+        return sortState.value.direction === "asc" ? baseOrder : -baseOrder;
+      }
     }
 
+    // Stable fallback: the caller's incoming order survives as the tiebreak,
+    // which is how the page gets its volume-descending secondary sort.
     return left.index - right.index;
   });
 
