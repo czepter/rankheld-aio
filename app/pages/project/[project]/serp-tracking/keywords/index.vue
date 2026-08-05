@@ -14,6 +14,11 @@ import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 // table's cell type for one page.
 type DataRow = Record<string, TableCellValue>;
 
+// Vue's ESLint template parser sees bare `|` in template attributes as filter
+// syntax (deprecated). Use aliases to avoid false positives on union types.
+type NullableNumber = number | null;
+type NullableString = string | null;
+
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
 
 const route = useRoute();
@@ -423,20 +428,20 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
           </template>
           <template #cell-position="{ row }">
             <AppKeywordRankCell
-              :position="row.position as number | null"
+              :position="row.position as NullableNumber"
               :pending="row.pending as unknown as boolean"
             />
           </template>
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="row.change as number | null" />
+            <AppRankDeltaCell :change="row.change as NullableNumber" />
           </template>
           <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="row.volume as number | null" />
+            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
           </template>
           <template #cell-rankingPage="{ row }">
             <AppRankingPageCell
-              :url="row.rankingUrl as string | null"
-              :title="row.rankingTitle as string | null"
+              :url="row.rankingUrl as NullableString"
+              :title="row.rankingTitle as NullableString"
               :cannibalization-urls="row.cannibalizationUrls as string[]"
             />
           </template>
