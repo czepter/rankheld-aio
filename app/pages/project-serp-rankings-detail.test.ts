@@ -15,11 +15,12 @@ describe("SERP keyword detail page", () => {
   });
 
   // The Realitäts-Check card is gone (see project-serp-keyword-detail.test.ts),
-  // but the GSC average itself still surfaces — as a caption line beside the
-  // real rank, via detail.gscAvgPosition.
-  it("still surfaces the GSC average position, and the SERP snapshot", () => {
+  // and the rank-number card that briefly carried a gscAvgPosition caption
+  // beside it was itself dropped as a duplicate of the "current" KPI card
+  // (see 076a6deb) — the SERP snapshot is what remains as the page's detail
+  // view.
+  it("still surfaces the SERP snapshot", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("gscAvgPosition");
     expect(source).toContain("AppSerpSnapshotList");
   });
 
