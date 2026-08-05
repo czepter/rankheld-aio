@@ -1,6 +1,7 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import { ownItemForDomain, ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
@@ -8,6 +9,7 @@ import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
 import { ownDuplicateUrls, toFeatures, toItems } from "./ranking-shapes";
 import { loadTrackedKeywordGroupsWithRules, resolveTrackedKeywordGroup } from "./group-resolve";
+import { matchKeywordCompetitors, summarizeKeywordCompetitors } from "./keyword-competitors";
 
 /**
  * Build tracked-keyword DTOs for a project: the shared SERP is joined per
@@ -20,9 +22,10 @@ export async function listTrackedKeywordDtos(
   projectId: number,
   domain: string,
 ): Promise<TrackedKeywordDto[]> {
-  const [tracked, groups] = await Promise.all([
+  const [tracked, groups, trackedCompetitors] = await Promise.all([
     trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
     loadTrackedKeywordGroupsWithRules(projectId),
+    trackedCompetitorRepo.listByProject(projectId),
   ]);
 
   if (tracked.length === 0) return [];
@@ -67,6 +70,12 @@ export async function listTrackedKeywordDtos(
     ]),
   );
 
+  // matchKeywordCompetitors also resolves each competitor's project-wide
+  // average position. The listing does not render that, so an empty map is
+  // passed rather than paying for listCompetitorsWithSummary, which walks
+  // every tracked keyword's latest SERP.
+  const noAvgPositions = new Map<string, number | null>();
+
   return tracked.map((row) => {
     const unit = keywordById.get(row.serpKeywordId);
     const ranking = latestByKeyword.get(row.serpKeywordId);
@@ -75,6 +84,18 @@ export async function listTrackedKeywordDtos(
       ? ownItemForDomain(currentItems, domain)
       : null;
     const currentRank = currentItem?.rank ?? null;
+    const competitors =
+      trackedCompetitors.length === 0
+        ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
+        : summarizeKeywordCompetitors(
+            matchKeywordCompetitors(
+              trackedCompetitors,
+              currentItems,
+              currentRank,
+              noAvgPositions,
+            ),
+            currentRank,
+          );
     const previousRank = ranking?.previous
       ? ownRankForDomain(toItems(ranking.previous.items), domain)
       : null;
@@ -117,6 +138,7 @@ export async function listTrackedKeywordDtos(
       pending: !ranking?.current,
       rankingUrl: currentItem?.url ?? null,
       rankingTitle: currentItem?.title ?? null,
+      competitors,
       cannibalizationUrls: ownDuplicateUrls(currentItems, domain),
       groupId: resolvedGroup?.cuid ?? null,
       groupName: resolvedGroup?.name ?? null,
