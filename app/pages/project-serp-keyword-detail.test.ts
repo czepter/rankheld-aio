@@ -48,11 +48,23 @@ describe("SERP keyword detail", () => {
   });
 
   it("renders eight KPI cards, each answering a different question", () => {
-    expect(source).toContain("kpi.range");
-    expect(source).toContain("kpi.competitorsOnSerp");
-    expect(source).toContain("kpi.serpMovement");
-    expect(source).toContain("kpi.searchVolume");
-    expect(source).toContain("kpi.serpFeatures");
+    // Pin the actual count and identity of kpiCards' entries, not just that
+    // some of their translation keys appear somewhere in the file — a
+    // substring-only check stays green even if two cards (e.g. current/avg)
+    // are dropped, as long as the other five keys remain.
+    const cardKeys = [...source.matchAll(/key: "(\w+)"/g)].map((m) => m[1]);
+    expect(cardKeys).toEqual([
+      "current",
+      "avg",
+      "bestWorst",
+      "range",
+      "competitors",
+      "movement",
+      "volume",
+      "features",
+    ]);
+    expect(source).toContain("kpi.current");
+    expect(source).toContain("kpi.avg");
   });
 
   it("merges best and worst onto one card — it is one span, not two values", () => {
@@ -66,9 +78,16 @@ describe("SERP keyword detail", () => {
   });
 
   it("moves tracking configuration into a dialog, out of the page body", () => {
-    expect(source).toContain("trackingDialogOpen");
-    expect(source).toContain("<Dialog");
-    expect(source).toContain("AppKeywordTrackingPanel");
+    // Pin actual nesting, not three independent substring checks — those
+    // stayed green even if AppKeywordTrackingPanel was left inline in the
+    // page body while an unrelated empty <Dialog> existed elsewhere.
+    expect(source).toContain('v-model:open="trackingDialogOpen"');
+    const dialogOpenIndex = source.indexOf("<Dialog ");
+    const panelIndex = source.indexOf("<AppKeywordTrackingPanel");
+    const dialogCloseIndex = source.indexOf("</Dialog>");
+    expect(dialogOpenIndex).toBeGreaterThan(-1);
+    expect(panelIndex).toBeGreaterThan(dialogOpenIndex);
+    expect(dialogCloseIndex).toBeGreaterThan(panelIndex);
   });
 
   it("drops the Realitäts-Check card — GSC average becomes a line beside the rank", () => {
@@ -76,8 +95,22 @@ describe("SERP keyword detail", () => {
     expect(source).not.toContain("gscComparison");
   });
 
+  it("surfaces a failed track-competitor POST instead of failing silently", () => {
+    // Same try/catch + errorMessage + role="alert" pattern as
+    // serp-tracking/keywords/groups/index.vue — pin that the POST is
+    // actually wrapped, not just that the words exist somewhere.
+    expect(source).toMatch(/try\s*{\s*await \$fetch\(`\/api\/projects\/\$\{encodeURIComponent\(projectId\)\}\/competitors`/);
+    expect(source).toContain("trackCompetitorError.value = t(\"serp.detail.snapshot.trackCompetitorError\")");
+    expect(source).toContain('role="alert"');
+    expect(source).toContain("@track-competitor=\"onTrackCompetitor\"");
+  });
+
   it("lays the page out in two stages", () => {
-    expect(source).toContain("md:grid-cols-[210px_1fr]");
+    // Stage 1 (chart) lost its 210px rank-number column when the duplicate
+    // rank card was dropped (see 076a6deb) — "current" already surfaces
+    // that value as a KPI card. Stage 1 is now full-width; stage 2 (SERP +
+    // competitor rail) is unchanged.
+    expect(source).toContain('<div class="grid gap-4">');
     expect(source).toContain("xl:grid-cols-[1fr_290px]");
   });
 });
