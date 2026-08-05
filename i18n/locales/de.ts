@@ -508,6 +508,9 @@ export default {
         group: "Gruppe",
         frequency: "Häufigkeit",
         lastMeasured: "Zuletzt gemessen",
+        rankingPage: "Rankende Seite",
+        competitor: "Competitor",
+        serpFeatures: "SERP",
       },
       rank: {
         notListed: "nicht gelistet",
@@ -568,6 +571,10 @@ export default {
       groupFilterAll: "Alle Gruppen",
       groupFilterUngrouped: "Ohne Gruppe",
       neverMeasured: "Noch nie",
+      deltaColumn: {
+        pendingSecondMeasurement:
+          "Veränderung ab der zweiten Messung verfügbar",
+      },
       bulkBar: {
         selectedCount: "{count} ausgewählt",
         assignGroup: "Gruppe zuweisen",
