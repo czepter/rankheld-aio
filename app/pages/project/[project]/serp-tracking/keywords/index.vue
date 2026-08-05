@@ -392,7 +392,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
           link-column-key="keyword"
           :sort-value-for="sortValueFor"
           :row-sorts-last="rowSortsLast"
-          :initialSort='{ columnKey: "position", direction: "asc" }'
+          :initial-sort="{ columnKey: 'position', direction: 'asc' }"
           :empty-text="$t('serp.keywordsPage.empty')"
         >
           <template #cell-select="{ row }">
@@ -409,7 +409,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
             <span class="flex items-center gap-1.5">
               <span class="font-medium text-foreground">{{ row.keyword }}</span>
               <Icon
-                v-if='row.device === "mobile"'
+                v-if="row.device === 'mobile'"
                 name="lucide:smartphone"
                 class="size-3 shrink-0 text-muted-foreground"
                 :title="$t('serp.device.mobile')"
@@ -442,7 +442,9 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
           </template>
           <template #cell-competitor="{ row }">
             <AppKeywordCompetitorCell
-              :summary="row.competitors as unknown as TrackedKeywordCompetitorSummary"
+              :summary="
+                row.competitors as unknown as TrackedKeywordCompetitorSummary
+              "
             />
           </template>
           <template #cell-features="{ row }">

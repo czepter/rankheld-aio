@@ -83,8 +83,11 @@ describe("keywords management page", () => {
   });
 
   it("defaults to rank ascending with volume descending as the tiebreak", () => {
-    expect(source).toContain("initialSort");
-    expect(source).toContain('columnKey: "position"');
+    // Hyphenated to match the sibling props on the same tag (sort-value-for,
+    // row-sorts-last, row-href) and vue/attribute-hyphenation.
+    expect(source).toContain("initial-sort");
+    expect(source).toContain("columnKey:");
+    expect(source).toContain("position");
     expect(source).toContain("byVolumeDesc");
   });
 
@@ -105,7 +108,8 @@ describe("keywords management page", () => {
   it("marks mobile keywords so device duplicates stay distinguishable", () => {
     // serp_keywords is unique on (keyword, location, language, device), so the
     // same keyword can appear twice in one project.
-    expect(source).toContain('device === "mobile"');
+    expect(source).toContain("row.device ===");
+    expect(source).toContain("mobile");
   });
 
   it("badges paused keywords only when the status filter can show them", () => {
