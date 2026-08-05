@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import type { CwvStatus, PageRow } from "~/composables/useProjectData";
+import type { ProjectPageListItem } from "~/composables/useProjectData";
 import { projectPagePath } from "~/utils/project-page-paths";
 import {
   displayUrl,
@@ -94,9 +94,7 @@ const pageRows = computed(() =>
     impressions: formatInt(p.impressions),
     ctr: formatPct(p.ctr),
     position: formatOptionalPosition(p.position),
-    cwv: cwvStatusLabel(cwvStatusForUrl(p.url)),
     trend: formatTrend(p.change ?? 0),
-    keywords: "Kontext",
     to: pagePath(p),
   })),
 );
@@ -107,9 +105,7 @@ const pageColumns = [
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },
   { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "cwv", label: "Core Web Vitals", align: "center" as const },
   { key: "trend", label: "Trend", align: "right" as const },
-  { key: "keywords", label: "Keywords", align: "right" as const },
 ];
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
@@ -156,35 +152,8 @@ const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
   });
 };
 
-const pagePath = (page: PageRow) =>
+const pagePath = (page: ProjectPageListItem) =>
   localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
-
-const pageIndexByUrl = computed(
-  () => new Map(pages.value.map((page, index) => [page.url, index])),
-);
-
-const stablePageIndex = (url: string) => pageIndexByUrl.value.get(url) ?? 0;
-
-function cwvStatusForIndex(index: number): CwvStatus {
-  return index % 7 === 0
-    ? "poor"
-    : index % 3 === 0
-      ? "needs-improvement"
-      : "good";
-}
-
-const cwvStatusForUrl = (url: string) =>
-  cwvStatusForIndex(stablePageIndex(url));
-
-const cwvStatusLabel = (status: CwvStatus) => {
-  const labels = {
-    good: "Gut",
-    "needs-improvement": "Verbesserung nötig",
-    poor: "Schlecht",
-  };
-
-  return labels[status];
-};
 
 const formatTrend = (change: number) =>
   change > 0 ? `↑ +${change}` : change < 0 ? `↓ ${change}` : "0";
@@ -384,7 +353,7 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
             variant="outline"
             :href="
               localePath(
-                `/project/${projectId}/search-console/pages/groups?${filterQueryString}`,
+                `/project/${projectId}/onpage/pages/groups?${filterQueryString}`,
               )
             "
           >

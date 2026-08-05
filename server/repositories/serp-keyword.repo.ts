@@ -227,6 +227,9 @@ export type UpsertSearchVolumeInput = {
   searchVolume: number | null;
   cpc: number | null;
   competitionIndex: number | null;
+  competition: string | null;
+  lowTopOfPageBid: number | null;
+  highTopOfPageBid: number | null;
   monthlySearches: unknown;
   fetchedAt: Date;
 };
@@ -252,6 +255,9 @@ export async function upsertSearchVolume(
         searchVolume: row.searchVolume,
         cpc: row.cpc,
         competitionIndex: row.competitionIndex,
+        competition: row.competition,
+        lowTopOfPageBid: row.lowTopOfPageBid,
+        highTopOfPageBid: row.highTopOfPageBid,
         monthlySearches: row.monthlySearches,
         fetchedAt: row.fetchedAt,
       },

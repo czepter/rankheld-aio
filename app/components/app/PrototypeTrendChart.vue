@@ -83,7 +83,7 @@ const props = withDefaults(
   }>(),
   {
     trend: () => [],
-    dateRangeLabel: "1. Mrz - 28. Mai 2025",
+    dateRangeLabel: "",
     showTrendLine: false,
     selectedMetrics: () => [...DEFAULT_SELECTED_PERFORMANCE_METRICS],
     annotationContext: () => ({ keywords: [], pages: [] }),

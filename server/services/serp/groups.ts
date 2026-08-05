@@ -1,4 +1,5 @@
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import { avgPosition } from "~~/shared/utils/serp-position";
 import { listTrackedKeywordDtos } from "./list";
 import {
   loadTrackedKeywordGroupsWithRules,
@@ -17,7 +18,11 @@ export type TrackedKeywordGroupDto = {
   name: string;
   keywordCount: number;
   avgPosition: number | null;
+  /** subset of keywordCount actually ranking — pairs with avgPosition for a coverage caption. */
+  rankedCount: number;
   change: number | null;
+  /** the group's matching rules; empty for a hand-curated group. `normalizedTerm` is deliberately not exposed — it's a matching detail, not display copy. */
+  rules: { mode: string; term: string }[];
 };
 
 export async function listTrackedKeywordGroupDtos(
@@ -40,13 +45,7 @@ export async function listTrackedKeywordGroupDtos(
       (row) =>
         resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups)?.id === group.id,
     );
-    const positions = members
-      .map((m) => positionByCuid.get(m.cuid))
-      .filter((p): p is number => typeof p === "number");
-    const avgPosition =
-      positions.length > 0
-        ? Math.round((positions.reduce((sum, p) => sum + p, 0) / positions.length) * 10) / 10
-        : null;
+    const position = avgPosition(members.map((m) => positionByCuid.get(m.cuid) ?? null));
     const changes = members
       .map((m) => changeByCuid.get(m.cuid))
       .filter((c): c is number => typeof c === "number");
@@ -58,8 +57,10 @@ export async function listTrackedKeywordGroupDtos(
       id: group.cuid,
       name: group.name,
       keywordCount: members.length,
-      avgPosition,
+      avgPosition: position.value,
+      rankedCount: position.rankedCount,
       change,
+      rules: group.rules.map((r) => ({ mode: r.mode, term: r.term })),
     };
   });
 }

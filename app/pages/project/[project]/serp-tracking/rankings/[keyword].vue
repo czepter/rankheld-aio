@@ -1,134 +1,529 @@
 <script setup lang="ts">
-import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
-import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
+  import {
+    formatTrendChange,
+    metricChangeTone,
+  } from "~/utils/prototype-format";
+  import {
+    togglePerformanceMetric,
+    type PerformanceChartMetric,
+    type PerformanceTrendPoint,
+  } from "~/utils/project-performance-chart";
+  import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
+  import type {
+    ProjectPerformanceFilterQuery,
+    ProjectPerformanceFilters,
+  } from "~/utils/project-performance-filters";
+  import {
+    DEFAULT_PROJECT_PERFORMANCE_FILTERS,
+    normalizeProjectPerformanceFilters,
+    PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+    projectPerformanceFiltersToQuery,
+  } from "~/utils/project-performance-filters";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Detail" });
+  definePageMeta({
+    middleware: "auth",
+    layout: "app",
+    title: "Keyword-Detail",
+  });
 
-const route = useRoute();
-const localePath = useLocalePath();
-const { t } = useI18n();
-const projectId = route.params.project as string;
-const keywordId = route.params.keyword as string;
+  const route = useRoute();
+  const router = useRouter();
+  const localePath = useLocalePath();
+  const { t } = useI18n();
+  const projectId = route.params.project as string;
+  const keywordId = route.params.keyword as string;
 
-const range = ref<"7d" | "90d" | "1y">("90d");
-const { detail, history, snapshot } = useKeywordRankingDetail(
-  projectId,
-  keywordId,
-  range,
-);
+  // Same date-range/compare mechanism as the rankings page and every GSC page
+  // — see rankings/index.vue's comment. Not a second, keyword-only picker.
+  const performanceFilters = computed(() =>
+    normalizeProjectPerformanceFilters(
+      route.query as ProjectPerformanceFilterQuery,
+    ),
+  );
+  function updateFilters(partial: Partial<ProjectPerformanceFilters>) {
+    const query = projectPerformanceFiltersToQuery({
+      ...performanceFilters.value,
+      ...partial,
+      searchType: DEFAULT_PROJECT_PERFORMANCE_FILTERS.searchType,
+      country: DEFAULT_PROJECT_PERFORMANCE_FILTERS.country,
+      device: DEFAULT_PROJECT_PERFORMANCE_FILTERS.device,
+    });
+    router.replace({
+      query: {
+        startDate: query.startDate,
+        endDate: query.endDate,
+        compare: query.compare,
+      },
+    });
+  }
+  const serpDateFilters = computed(() => ({
+    startDate: performanceFilters.value.startDate,
+    endDate: performanceFilters.value.endDate,
+    compare: performanceFilters.value.compare,
+  }));
 
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.rankings.title"), to: localePath(`/project/${projectId}/serp-tracking/rankings`) },
-  { label: detail.value?.keyword ?? keywordId },
-]);
+  const { detail, history, snapshot, refresh } = useKeywordRankingDetail(
+    projectId,
+    keywordId,
+    serpDateFilters,
+  );
 
-const kpiCards = computed(() => {
-  const d = detail.value;
-  if (!d) return [];
-  return [
-    { key: "current", label: t("serp.detail.currentPosition"), value: d.position ?? "—" },
-    { key: "best", label: t("serp.detail.bestPosition"), value: d.bestPosition ?? "—" },
-    { key: "worst", label: t("serp.detail.worstPosition"), value: d.worstPosition ?? "—" },
-    { key: "avg", label: t("serp.detail.avgPosition"), value: d.avgPosition ?? "—" },
+  const fetchOptions = import.meta.server
+    ? { headers: useRequestHeaders(["cookie"]) }
+    : undefined;
+
+  const { data: pageOptions } = await useAsyncData(
+    `project-pages-options:${projectId}`,
+    () =>
+      $fetch<{ pages: { id: string; url: string }[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/pages/options`,
+        fetchOptions,
+      ),
+    { default: () => ({ pages: [] }) },
+  );
+
+  const { data: groupsData } = await useAsyncData(
+    `tracked-keyword-groups-options:${projectId}`,
+    () =>
+      $fetch<{ groups: { id: string; name: string }[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+        fetchOptions,
+      ),
+    { default: () => ({ groups: [] }) },
+  );
+
+  async function onTrackingPatch(patch: Record<string, unknown>) {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
+      { method: "PATCH", body: patch },
+    );
+    await refresh();
+  }
+
+  const trackingDialogOpen = ref(false);
+
+  // Same try/catch + errorMessage + role="alert" pattern as
+  // serp-tracking/keywords/groups/index.vue — a write that fails here must
+  // not fail silently.
+  const trackCompetitorError = ref<string | null>(null);
+
+  async function onTrackCompetitor(domain: string) {
+    trackCompetitorError.value = null;
+    try {
+      await $fetch(`/api/projects/${encodeURIComponent(projectId)}/competitors`, {
+        method: "POST",
+        body: { domain },
+      });
+      await refresh();
+    } catch {
+      trackCompetitorError.value = t("serp.detail.snapshot.trackCompetitorError");
+    }
+  }
+
+  const crumbs = computed(() => [
+    { label: "Performance", to: localePath(`/project/${projectId}`) },
+    {
+      label: t("serp.rankings.title"),
+      to: localePath(`/project/${projectId}/serp-tracking/rankings`),
+    },
+    { label: detail.value?.keyword ?? keywordId },
+  ]);
+
+  const extremeDateFormatter = new Intl.DateTimeFormat("de-DE", {
+    day: "numeric",
+    month: "short",
+  });
+
+  function extremeCaption(isoDate: string | null): string | undefined {
+    if (!isoDate) return undefined;
+    const parsed = new Date(`${isoDate}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.getTime())) return undefined;
+    return t("serp.detail.extremeOnDate", {
+      date: extremeDateFormatter.format(parsed),
+    });
+  }
+
+  const kpiCards = computed(() => {
+    const d = detail.value;
+    if (!d) return [];
+    const s = snapshot.value;
+
+    const range =
+      d.bestPosition !== null && d.worstPosition !== null
+        ? d.worstPosition - d.bestPosition
+        : null;
+
+    const competitors = s?.competitors ?? [];
+    const present = competitors.filter((c) => c.rank !== null);
+    const ahead = present.filter((c) => (c.placesAhead ?? 0) > 0);
+
+    const ownedFeatureCount = s
+      ? Object.values(s.featureOwnership).filter((v) => v === "owned").length
+      : 0;
+
+    return [
+      {
+        key: "current",
+        label: t("serp.detail.kpi.current"),
+        value: d.position ?? "—",
+        change: formatTrendChange(d.change),
+        tone: metricChangeTone(d.change ?? undefined, { lowerIsBetter: true }),
+        caption:
+          d.gscAvgPosition !== null
+            ? t("serp.detail.gscAvgInline", { value: d.gscAvgPosition })
+            : undefined,
+        metric: "exactRank" as PerformanceChartMetric | null,
+      },
+      {
+        key: "avg",
+        label: t("serp.detail.kpi.avg"),
+        value: d.avgPosition ?? "—",
+        change: formatTrendChange(d.avgPositionDelta),
+        tone: metricChangeTone(d.avgPositionDelta ?? undefined, {
+          lowerIsBetter: true,
+        }),
+        caption: undefined,
+        metric: null,
+      },
+      {
+        key: "bestWorst",
+        label: t("serp.detail.kpi.bestWorst"),
+        value: `${d.bestPosition ?? "—"} / ${d.worstPosition ?? "—"}`,
+        change: undefined,
+        tone: undefined,
+        caption:
+          [
+            extremeCaption(d.bestPositionDate),
+            extremeCaption(d.worstPositionDate),
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined,
+        metric: null,
+      },
+      {
+        key: "range",
+        label: t("serp.detail.kpi.range"),
+        value: range ?? "—",
+        unit: range !== null ? t("serp.detail.kpi.rangePlaces") : undefined,
+        change: undefined,
+        tone: undefined,
+        caption: undefined,
+        metric: null,
+      },
+      {
+        key: "competitors",
+        label: t("serp.detail.kpi.competitorsOnSerp"),
+        value: present.length,
+        unit: t("serp.detail.kpi.competitorsTracked", {
+          total: competitors.length,
+        }),
+        change: undefined,
+        tone: undefined,
+        caption:
+          ahead.length > 0
+            ? t("serp.detail.kpi.competitorsAhead", { count: ahead.length })
+            : undefined,
+        metric: null,
+      },
+      {
+        key: "movement",
+        label: t("serp.detail.kpi.serpMovement"),
+        value:
+          s && s.previousMeasuredAt !== null
+            ? s.movement.entered + s.movement.left
+            : "—",
+        unit:
+          s && s.previousMeasuredAt !== null
+            ? t("serp.detail.kpi.movementChanges")
+            : undefined,
+        change: undefined,
+        tone: undefined,
+        caption:
+          s && s.previousMeasuredAt !== null
+            ? t("serp.detail.kpi.movementDetail", {
+                entered: s.movement.entered,
+                left: s.movement.left,
+              })
+            : undefined,
+        metric: null,
+      },
+      {
+        key: "volume",
+        label: t("serp.detail.kpi.searchVolume"),
+        value: d.searchVolume ?? "—",
+        unit: t("serp.detail.kpi.searchVolumeUnit"),
+        change: undefined,
+        tone: undefined,
+        caption:
+          d.gscClicks !== null
+            ? t("serp.detail.kpi.gscClicks", { clicks: d.gscClicks })
+            : undefined,
+        metric: null,
+      },
+      {
+        key: "features",
+        label: t("serp.detail.kpi.serpFeatures"),
+        value: d.features.length,
+        unit: t("serp.detail.kpi.featuresPresent"),
+        change: undefined,
+        tone: undefined,
+        caption:
+          ownedFeatureCount > 0
+            ? t("serp.detail.kpi.featuresOwned", { count: ownedFeatureCount })
+            : undefined,
+        metric: null,
+      },
+    ];
+  });
+
+  const selectedChartMetrics = ref<PerformanceChartMetric[]>(["exactRank"]);
+
+  function toggleChartMetric(metric: PerformanceChartMetric | null) {
+    if (metric === null) return;
+    // Reuse the shared guard rather than reimplementing it: only one card
+    // (exactRank) is selectable here, so a naive toggle can empty the
+    // selection on a single click. togglePerformanceMetric refuses to
+    // deselect the last remaining metric.
+    selectedChartMetrics.value = togglePerformanceMetric(
+      selectedChartMetrics.value,
+      metric,
+    );
+  }
+
+  // GSC clicks are not charted here: RankHistoryPoint's per-day GSC-clicks
+  // field is `number | null` (null on days with no GSC data, never 0 — see
+  // its doc comment), but PerformanceTrendPoint.clicks is a required
+  // `number` shared across every GSC chart consumer, including
+  // search-console/keywords/[query].vue's `point.clicks / point.impressions`,
+  // which assumes it's always a number. Coercing null to 0 would draw a false
+  // zero line; widening the shared type would break that consumer's
+  // typecheck. Neither is safe, so no clicks series is rendered — "clicks" is
+  // deliberately absent from :selected-metrics below. That placeholder `0`
+  // would still leak into view if selectedChartMetrics ever became empty
+  // (normalizePerformanceMetrics falls back to ["clicks","impressions"] for
+  // an empty selection) — toggleChartMetric prevents that by routing through
+  // togglePerformanceMetric, which refuses to deselect the last remaining
+  // metric, so selectedChartMetrics can never reach [].
+  const chartTrend = computed<PerformanceTrendPoint[]>(() =>
+    (history.value?.history ?? []).map((point) => ({
+      date: point.date,
+      clicks: 0,
+      exactRank: point.exactRank ?? undefined,
+    })),
+  );
+
+  // The selected filter range IS the chart's date range — same fix as the
+  // rankings page, no more deriving it from whatever data came back.
+  const dateRange = computed(() => ({
+    start: performanceFilters.value.startDate,
+    end: performanceFilters.value.endDate,
+  }));
+
+  const chartDateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  const chartDateRangeLabel = computed(() => {
+    const start = new Date(
+      `${performanceFilters.value.startDate}T00:00:00.000Z`,
+    );
+    const end = new Date(`${performanceFilters.value.endDate}T00:00:00.000Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+    return `${chartDateLabelFormatter.format(start)} - ${chartDateLabelFormatter.format(end)}`;
+  });
+
+  const SERP_FEATURE_FLAGS: SerpFeatureFlag[] = [
+    "featured_snippet",
+    "people_also_ask",
+    "local_pack",
+    "map",
+    "knowledge_graph",
+    "images",
+    "video",
+    "shopping",
+    "top_stories",
+    "ai_overview",
+    "sitelinks",
   ];
-});
 
-const chartTrend = computed<PerformanceTrendPoint[]>(() =>
-  (history.value?.history ?? []).map((point) => ({
-    date: point.date,
-    clicks: point.gscClicks ?? 0,
-    exactRank: point.exactRank ?? undefined,
-  })),
-);
+  const showAbsentFeatures = ref(false);
 
-const dateRange = computed(() => {
-  const points = history.value?.history ?? [];
-  const today = new Date().toISOString().slice(0, 10);
-  return {
-    start: points[0]?.date ?? today,
-    end: points[points.length - 1]?.date ?? today,
-  };
-});
+  const detailFeatures = computed(() => detail.value?.features ?? []);
 
-const gscComparison = computed(() => {
-  const d = detail.value;
-  if (!d) return null;
-  return {
-    gscAvgPosition: d.gscAvgPosition,
-    exactRank: d.position,
-  };
-});
+  const presentFeatures = computed(() =>
+    SERP_FEATURE_FLAGS.filter((flag) => detailFeatures.value.includes(flag)),
+  );
 
-const serpFeatureFlags: SerpFeatureFlag[] = [
-  "featured_snippet",
-  "people_also_ask",
-  "local_pack",
-  "map",
-  "knowledge_graph",
-  "images",
-];
+  const absentFeatures = computed(() =>
+    SERP_FEATURE_FLAGS.filter((flag) => !detailFeatures.value.includes(flag)),
+  );
 
-const detailFeatures = computed(() => detail.value?.features ?? []);
+  const absentFeatureCount = computed(() => absentFeatures.value.length);
+
+  // Ownership comes from the snapshot's per-feature-item breakdown when
+  // available (feature_items — rows measured before that extraction existed
+  // have no ownership data, so a present-but-unowned feature there just means
+  // "unknown", not "not owned"). Falls back to plain presence.
+  function featureState(flag: SerpFeatureFlag): "owned" | "present" | "absent" {
+    if (!detailFeatures.value.includes(flag)) return "absent";
+    return snapshot.value?.featureOwnership[flag] ?? "present";
+  }
+
+  const ownedFeatures = computed(() => {
+    const s = snapshot.value;
+    if (!s) return [];
+    const byType = new Map<SerpFeatureFlag, number | null>();
+    const needle = s.ownDomain.replace(/^www\./, "").toLowerCase();
+    for (const item of s.featureItems) {
+      if (s.featureOwnership[item.type] !== "owned") continue;
+      const itemDomain = item.domain?.replace(/^www\./, "").toLowerCase() ?? "";
+      if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+        // blockRankAbsolute is the block's page position; `rank` is only the
+        // item's index within its own block (a citation/listing index, not a
+        // SERP position) — same false-position claim serp-snapshot-merge.ts
+        // now refuses to make. Null when unknown, in which case no position is
+        // shown at all rather than inventing one.
+        byType.set(item.type, item.blockRankAbsolute);
+      }
+    }
+    return [...byType.entries()];
+  });
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="detail?.keyword ?? keywordId" :crumbs="crumbs" />
+    <AppPrototypePageHeader
+      :title="detail?.keyword ?? keywordId"
+      :crumbs="crumbs">
+      <template #actions>
+        <Button
+          variant="outline"
+          size="sm"
+          @click="trackingDialogOpen = true">
+          {{ $t("serp.detail.trackingButton") }}
+        </Button>
+        <AppPrototypeDateRangeFilter
+          :compare="performanceFilters.compare"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
+          :label="$t('serp.rankings.dateRangeLabel')"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:filters="updateFilters" />
+      </template>
+    </AppPrototypePageHeader>
+    <Dialog v-model:open="trackingDialogOpen">
+      <DialogContent class="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ $t("serp.detail.trackingDialogTitle") }}</DialogTitle>
+        </DialogHeader>
+        <AppKeywordTrackingPanel
+          v-if="detail"
+          :detail="detail"
+          :groups="groupsData.groups"
+          :pages="pageOptions.pages"
+          @patch="onTrackingPatch" />
+      </DialogContent>
+    </Dialog>
+
     <section class="prototype-content space-y-4">
-      <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
+      <div
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
         <AppMetricCard
           v-for="card in kpiCards"
           :key="card.key"
           :label="card.label"
           :value="String(card.value)"
-        />
+          :unit="card.unit"
+          :change="card.change"
+          :tone="card.tone"
+          :caption="card.caption"
+          :selectable="card.metric !== null"
+          :selected="
+            card.metric !== null && selectedChartMetrics.includes(card.metric)
+          "
+          @toggle="toggleChartMetric(card.metric)" />
       </div>
 
-      <div class="prototype-card p-4">
-        <AppPrototypeTrendChart
-          :trend="chartTrend"
-          :date-range="dateRange"
-          :selected-metrics="['exactRank']"
-        />
-      </div>
+      <AppPrototypeTrendChart
+        :trend="chartTrend"
+        :date-range="dateRange"
+        :date-range-label="chartDateRangeLabel"
+        :selected-metrics="selectedChartMetrics" />
 
-      <div class="grid gap-4 md:grid-cols-3">
-        <div class="prototype-card space-y-2 p-4">
-          <h2 class="text-sm font-semibold">{{ $t("serp.detail.gscComparisonTitle") }}</h2>
-          <p class="text-xs text-muted-foreground">
-            {{ $t("serp.detail.gscComparisonSubtitle") }}
+      <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
+        <div class="prototype-card p-4">
+          <p
+            v-if="trackCompetitorError"
+            role="alert"
+            class="mb-2 text-xs text-destructive">
+            {{ trackCompetitorError }}
           </p>
-          <dl v-if="gscComparison" class="space-y-1 text-sm">
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{{ $t("serp.detail.gscAvgPosition") }}</dt>
-              <dd class="tnum">{{ gscComparison.gscAvgPosition ?? "—" }}</dd>
-            </div>
-            <div class="flex justify-between">
-              <dt class="text-muted-foreground">{{ $t("serp.detail.exactRankLabel") }}</dt>
-              <dd class="tnum">{{ gscComparison.exactRank ?? "—" }}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="prototype-card space-y-2 p-4 md:col-span-2">
-          <h2 class="text-sm font-semibold">{{ $t("serp.detail.snapshotTitle") }}</h2>
-          <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
-          <p v-else class="text-xs text-muted-foreground">
+          <AppSerpSnapshotList
+            v-if="snapshot"
+            :snapshot="snapshot"
+            @track-competitor="onTrackCompetitor" />
+          <p
+            v-else
+            class="text-xs text-muted-foreground">
             {{ $t("serp.detail.noSnapshot") }}
           </p>
         </div>
-      </div>
-
-      <div class="prototype-card space-y-2 p-4">
-        <h2 class="text-sm font-semibold">{{ $t("serp.detail.featuresTitle") }}</h2>
-        <div class="flex flex-wrap gap-1">
-          <AppSerpFeatureBadge
-            v-for="flag in serpFeatureFlags"
-            :key="flag"
-            :feature="flag"
-            :present="detailFeatures.includes(flag)"
-          />
+        <div class="space-y-4">
+          <div
+            v-if="snapshot && snapshot.competitors.length > 0"
+            class="prototype-card p-4">
+            <AppKeywordCompetitorRail
+              :competitors="snapshot.competitors"
+              :own-rank="snapshot.ownRank" />
+          </div>
+          <div class="prototype-card space-y-2 p-4">
+            <h2 class="text-sm font-semibold">
+              {{ $t("serp.detail.featuresTitle") }}
+            </h2>
+            <div class="flex flex-wrap gap-1">
+              <AppSerpFeatureBadge
+                v-for="flag in presentFeatures"
+                :key="flag"
+                :feature="flag"
+                :ownership="featureState(flag)" />
+              <button
+                v-if="absentFeatureCount > 0 && !showAbsentFeatures"
+                type="button"
+                class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                :aria-label="$t('serp.detail.showAbsentFeatures')"
+                @click="showAbsentFeatures = true">
+                {{
+                  $t("serp.detail.absentFeatures", {
+                    count: absentFeatureCount,
+                  })
+                }}
+              </button>
+              <AppSerpFeatureBadge
+                v-for="flag in showAbsentFeatures ? absentFeatures : []"
+                :key="`absent-${flag}`"
+                :feature="flag"
+                ownership="absent" />
+            </div>
+            <p
+              v-if="ownedFeatures.length > 0"
+              class="pt-1 text-xs text-muted-foreground">
+              {{ $t("serp.detail.ownedFeaturesLabel") }}:
+              <span
+                v-for="([flag, rank], index) in ownedFeatures"
+                :key="flag"
+                class="text-foreground">
+                <template v-if="index > 0">, </template>
+                {{ flag
+                }}<template v-if="rank !== null">
+                  ({{ $t("serp.detail.ownedFeatureRank", { rank }) }})</template
+                >
+              </span>
+            </p>
+          </div>
         </div>
       </div>
     </section>

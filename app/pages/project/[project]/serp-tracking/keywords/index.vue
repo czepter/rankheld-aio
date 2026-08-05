@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import type {
+  SerpFeatureFlag,
+  TrackedKeywordDto,
+} from "~~/shared/types/serp-rankings";
+import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
+
+type NullableNumber = number | null;
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -74,7 +79,9 @@ const crumbs = computed(() => [
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase();
   const rows = data.value.keywords;
-  return term ? rows.filter((k) => k.keyword.toLowerCase().includes(term)) : rows;
+  return term
+    ? rows.filter((k) => k.keyword.toLowerCase().includes(term))
+    : rows;
 });
 
 // Keeps pending (not-yet-measured) keywords at the end regardless of the
@@ -87,83 +94,205 @@ function sortedByPosition(rows: TrackedKeywordDto[]) {
   return [...withPosition, ...withoutPosition];
 }
 
-const activeKeywords = computed(() =>
-  sortedByPosition(filtered.value.filter((k) => k.active)),
-);
-const inactiveKeywords = computed(() => filtered.value.filter((k) => !k.active));
+type StatusFilter = "active" | "paused" | "all";
+
+const statusFilter = ref<StatusFilter>("active");
+const groupFilter = ref<string>("all");
+
+const statusFilterOptions = computed(() => [
+  {
+    value: "active" as const,
+    label: t("serp.keywordsPage.statusFilterActive"),
+  },
+  {
+    value: "paused" as const,
+    label: t("serp.keywordsPage.statusFilterPaused"),
+  },
+  { value: "all" as const, label: t("serp.keywordsPage.statusFilterAll") },
+]);
+
+const visibleKeywords = computed(() => {
+  let rows = filtered.value;
+  if (statusFilter.value === "active") rows = rows.filter((k) => k.active);
+  if (statusFilter.value === "paused") rows = rows.filter((k) => !k.active);
+  if (groupFilter.value === "ungrouped") {
+    rows = rows.filter((k) => k.groupId === null);
+  } else if (groupFilter.value !== "all") {
+    rows = rows.filter((k) => k.groupId === groupFilter.value);
+  }
+  return sortedByPosition(rows);
+});
+
+// Hardcoded "de-DE" matches the rest of the codebase's Intl formatters
+// (see app/utils/project-last-updated.ts, app/utils/prototype-format.ts) —
+// not locale-aware yet, but consistent with existing convention rather than
+// a one-off fix here.
+const relativeTime = new Intl.RelativeTimeFormat("de-DE", { numeric: "auto" });
+
+function formatLastMeasured(iso: string | null): string {
+  if (!iso) return t("serp.keywordsPage.neverMeasured");
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return t("serp.keywordsPage.neverMeasured");
+  const days = Math.round((then - Date.now()) / 86_400_000);
+  return relativeTime.format(days, "day");
+}
 
 const keywordColumns = computed(() => [
+  {
+    key: "select",
+    label: "",
+    ariaLabel: t("serp.keywordsPage.columns.select"),
+  },
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
-  { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
-  { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
-  { key: "volume", label: t("serp.keywordsPage.columns.volume"), align: "right" as const },
+  {
+    key: "position",
+    label: t("serp.keywordsPage.columns.position"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.keywordsPage.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "volume",
+    label: t("serp.keywordsPage.columns.volume"),
+    align: "right" as const,
+  },
+  { key: "rankingUrl", label: t("serp.keywordsPage.columns.rankingUrl") },
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
   { key: "frequency", label: t("serp.keywordsPage.columns.frequency") },
-  { key: "targetPage", label: t("serp.keywordsPage.columns.targetPage") },
-  { key: "group", label: t("serp.keywordsPage.columns.group") },
   { key: "status", label: t("serp.keywordsPage.columns.status") },
-  { key: "actions", label: t("serp.keywordsPage.columns.actions") },
+  { key: "lastMeasured", label: t("serp.keywordsPage.columns.lastMeasured") },
 ]);
 
 function rowFor(k: TrackedKeywordDto) {
   return {
     id: k.id,
+    select: "",
     keyword: k.keyword,
     position: k.pending ? "—" : (k.position ?? "—"),
     change: k.change,
     volume: k.searchVolume,
+    rankingUrl: k.rankingUrl,
+    cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
-    device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
-    frequency: k.fetchFrequency,
-    targetPage: k.targetPageUrl ?? "",
-    status: k.pending ? t("serp.rankings.pendingStatus") : t("serp.rankings.activeStatus"),
-    actions: "",
+    device:
+      k.device === "mobile"
+        ? t("serp.device.mobile")
+        : t("serp.device.desktop"),
+    frequency: t(`serp.keywordsPage.frequencyLabels.${k.fetchFrequency}`),
+    status: k.pending
+      ? t("serp.rankings.pendingStatus")
+      : k.active
+        ? t("serp.rankings.activeStatus")
+        : t("serp.keywordsPage.statusFilterPaused"),
+    lastMeasured: formatLastMeasured(k.lastMeasuredAt),
   };
 }
 
-const keywordRows = computed(() => activeKeywords.value.map(rowFor));
+const keywordRows = computed(() => visibleKeywords.value.map(rowFor));
 
-function keywordById(id: string) {
-  return data.value.keywords.find((k) => k.id === id);
-}
-
-async function setActive(keywordId: string, active: boolean) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
-    { method: "PATCH", body: { active } },
+function rowTo(row: Record<string, unknown>) {
+  return localePath(
+    `/project/${projectId}/serp-tracking/rankings/${row.id as string}`,
   );
-  await refresh();
 }
 
-async function setTargetPage(keywordId: string, targetPageId: string | null) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
-    { method: "PATCH", body: { targetPageId } },
-  );
-  await refresh();
+const selectedIds = ref<string[]>([]);
+
+const allVisibleSelected = computed(
+  () =>
+    visibleKeywords.value.length > 0 &&
+    selectedIds.value.length === visibleKeywords.value.length,
+);
+
+function toggleRow(id: string) {
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((x) => x !== id)
+    : [...selectedIds.value, id];
 }
 
-async function setGroup(keyword: TrackedKeywordDto, groupId: string | null) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keyword.id)}`,
-    { method: "PATCH", body: { groupId } },
-  );
-  await refresh();
+function toggleAllVisible() {
+  selectedIds.value = allVisibleSelected.value
+    ? []
+    : visibleKeywords.value.map((k) => k.id);
 }
 
-async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequency) {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
-    { method: "PATCH", body: { fetchFrequency } },
-  );
-  await refresh();
+// Rows can leave the visible set when a filter changes; a selection the user
+// can no longer see must not silently receive a bulk write.
+watch(visibleKeywords, (rows) => {
+  const visible = new Set(rows.map((k) => k.id));
+  selectedIds.value = selectedIds.value.filter((id) => visible.has(id));
+});
+
+type BulkStatus =
+  | { kind: "error" }
+  | { kind: "none-updated" }
+  | { kind: "group-rule-matched"; count: number };
+
+const bulkStatus = ref<BulkStatus | null>(null);
+
+const bulkStatusMessage = computed(() => {
+  const status = bulkStatus.value;
+  if (!status) return null;
+  if (status.kind === "error") return t("serp.keywordsPage.bulkBar.errorUpdate");
+  if (status.kind === "none-updated") return t("serp.keywordsPage.bulkBar.noneUpdated");
+  return t("serp.keywordsPage.bulkBar.groupStillAssigned", { count: status.count });
+});
+
+async function bulkPost(path: string, body: Record<string, unknown>) {
+  const ids = selectedIds.value;
+  bulkStatus.value = null;
+  try {
+    const result = await $fetch<{ ok: boolean; updated: number }>(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`,
+      {
+        method: "POST",
+        body: { ids, ...body },
+      },
+    );
+    selectedIds.value = [];
+    await refresh();
+
+    if (result.updated === 0) {
+      bulkStatus.value = { kind: "none-updated" };
+      return;
+    }
+
+    // "Remove group" only clears a manual pin — a keyword whose group is
+    // resolved by a matching rule (see resolveTrackedKeywordGroup) reverts to
+    // that same group right after refresh(). Surface how many of the
+    // targeted keywords that happened to, distinct from a plain success.
+    if (path === "bulk-group" && body.groupId === null) {
+      const stillGrouped = data.value.keywords.filter(
+        (k) => ids.includes(k.id) && k.groupId !== null,
+      ).length;
+      if (stillGrouped > 0) {
+        bulkStatus.value = { kind: "group-rule-matched", count: stillGrouped };
+      }
+    }
+  } catch {
+    bulkStatus.value = { kind: "error" };
+  }
 }
+
+const onBulkGroup = (groupId: string | null) =>
+  bulkPost("bulk-group", { groupId });
+const onBulkTargetPage = (targetPageId: string | null) =>
+  bulkPost("bulk-target-page", { targetPageId });
+const onBulkFrequency = (fetchFrequency: SerpFetchFrequency) =>
+  bulkPost("bulk-frequency", { fetchFrequency });
+const onBulkActive = (active: boolean) => bulkPost("bulk-active", { active });
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="$t('serp.keywordsPage.title')" :crumbs="crumbs">
+    <AppPrototypePageHeader
+      :title="$t('serp.keywordsPage.title')"
+      :crumbs="crumbs"
+    >
       <template #actions>
         <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
@@ -172,7 +301,9 @@ async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequenc
       <AppPrototypeToolbar>
         <template #filters>
           <div class="relative">
-            <label for="keywords-search" class="sr-only">{{ $t("serp.keywordsPage.searchPlaceholder") }}</label>
+            <label for="keywords-search" class="sr-only">{{
+              $t("serp.keywordsPage.searchPlaceholder")
+            }}</label>
             <Icon
               name="lucide:search"
               class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -186,93 +317,133 @@ async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequenc
               class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
           </div>
+
+          <select
+            v-model="statusFilter"
+            :aria-label="$t('serp.keywordsPage.statusFilterLabel')"
+            class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
+          >
+            <option
+              v-for="option in statusFilterOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+
+          <select
+            v-model="groupFilter"
+            :aria-label="$t('serp.keywordsPage.groupFilterLabel')"
+            class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
+          >
+            <option value="all">
+              {{ $t("serp.keywordsPage.groupFilterAll") }}
+            </option>
+            <option value="ungrouped">
+              {{ $t("serp.keywordsPage.groupFilterUngrouped") }}
+            </option>
+            <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">
+              {{ g.name }}
+            </option>
+          </select>
+
+          <label
+            class="flex items-center gap-1.5 text-xs text-muted-foreground"
+          >
+            <input
+              type="checkbox"
+              :checked="allVisibleSelected"
+              class="size-4 rounded border-border"
+              @change="toggleAllVisible"
+            />
+            {{ $t("serp.keywordsPage.selectAllVisible") }}
+          </label>
         </template>
       </AppPrototypeToolbar>
+
+      <p
+        v-if="bulkStatusMessage"
+        :role="bulkStatus?.kind === 'error' ? 'alert' : 'status'"
+        :class="bulkStatus?.kind === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'"
+      >
+        {{ bulkStatusMessage }}
+      </p>
+
+      <AppKeywordBulkActionBar
+        v-if="selectedIds.length > 0"
+        :count="selectedIds.length"
+        :groups="groupsData.groups"
+        :pages="pageOptions.pages"
+        @assign-group="onBulkGroup"
+        @assign-target-page="onBulkTargetPage"
+        @set-frequency="onBulkFrequency"
+        @set-active="onBulkActive"
+        @clear="selectedIds = []"
+      />
 
       <div class="prototype-card overflow-hidden">
         <AppPrototypeDataTable
           :columns="keywordColumns"
           :rows="keywordRows"
+          :row-to="rowTo"
           :empty-text="$t('serp.keywordsPage.empty')"
         >
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :checked="selectedIds.includes(row.id as string)"
+              :aria-label="row.keyword as string"
+              class="size-4 rounded border-border"
+              @click.stop
+              @change="toggleRow(row.id as string)"
+            />
+          </template>
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="(row.change as number | null)" />
+            <AppRankDeltaCell :change="row.change as NullableNumber" />
           </template>
           <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="(row.volume as number | null)" />
+            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
+          </template>
+          <template #cell-rankingUrl="{ row }">
+            <div
+              v-if="row.rankingUrl"
+              class="flex items-center gap-1.5 truncate"
+            >
+              <span
+                class="truncate text-xs text-muted-foreground"
+                :title="row.rankingUrl as string"
+              >
+                {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
+              </span>
+              <Icon
+                v-if="(row.cannibalizationUrls as string[]).length > 0"
+                name="lucide:triangle-alert"
+                class="size-3 shrink-0 text-warning"
+                :title="
+                  $t('serp.rankings.cannibalizationTooltip', {
+                    url: (row.cannibalizationUrls as string[])[0],
+                  })
+                "
+              />
+            </div>
+            <span v-else class="text-xs text-muted-foreground">—</span>
           </template>
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">
               <AppSerpFeatureBadge
-                v-for="feature in (row.features as SerpFeatureFlag[])"
+                v-for="feature in row.features as SerpFeatureFlag[]"
                 :key="feature"
                 :feature="feature"
               />
-              <span v-if="(row.features as SerpFeatureFlag[]).length === 0" class="text-xs text-muted-foreground">—</span>
+              <span
+                v-if="(row.features as SerpFeatureFlag[]).length === 0"
+                class="text-xs text-muted-foreground"
+                >—</span
+              >
             </div>
           </template>
-          <template #cell-targetPage="{ row }">
-            <select
-              class="h-7 w-full max-w-48 rounded-sm border border-border bg-secondary px-2 text-xs"
-              :value="pageOptions.pages.find((p) => p.url === keywordById(row.id as string)?.targetPageUrl)?.id ?? ''"
-              @click.stop
-              @change="setTargetPage(row.id as string, ($event.target as HTMLSelectElement).value || null)"
-            >
-              <option value="">{{ $t("serp.keywordsPage.targetPagePlaceholder") }}</option>
-              <option v-for="p in pageOptions.pages" :key="p.id" :value="p.id">{{ p.url }}</option>
-            </select>
-          </template>
-          <template #cell-group="{ row }">
-            <select
-              class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
-              :value="keywordById(row.id as string)?.groupId ?? ''"
-              @click.stop
-              @change="setGroup(keywordById(row.id as string)!, ($event.target as HTMLSelectElement).value || null)"
-            >
-              <option value="">—</option>
-              <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">
-                {{ g.name }}{{ keywordById(row.id as string)?.groupId === g.id && !keywordById(row.id as string)?.groupIsManual ? ` (${$t("serp.keywordsPage.groupRuleMatched")})` : "" }}
-              </option>
-            </select>
-          </template>
-          <template #cell-frequency="{ row }">
-            <select
-              class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
-              :value="row.frequency"
-              @click.stop
-              @change="setFrequency(row.id as string, ($event.target as HTMLSelectElement).value as SerpFetchFrequency)"
-            >
-              <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
-                {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
-              </option>
-            </select>
-          </template>
-          <template #cell-actions="{ row }">
-            <Button variant="outline" size="sm" @click.stop="setActive(row.id as string, false)">
-              {{ $t("serp.keywordsPage.deactivate") }}
-            </Button>
-          </template>
         </AppPrototypeDataTable>
-      </div>
-
-      <div v-if="inactiveKeywords.length > 0" class="prototype-card overflow-hidden opacity-60">
-        <div class="border-b border-border px-4 py-3">
-          <h2 class="text-sm font-semibold">
-            {{ $t("serp.keywordsPage.inactiveSectionTitle") }} ({{ inactiveKeywords.length }})
-          </h2>
-        </div>
-        <ul class="divide-y divide-border">
-          <li
-            v-for="k in inactiveKeywords"
-            :key="k.id"
-            class="flex items-center justify-between px-4 py-2.5 text-sm"
-          >
-            <span>{{ k.keyword }}</span>
-            <Button variant="outline" size="sm" @click="setActive(k.id, true)">
-              {{ $t("serp.keywordsPage.reactivate") }}
-            </Button>
-          </li>
-        </ul>
       </div>
     </section>
   </div>

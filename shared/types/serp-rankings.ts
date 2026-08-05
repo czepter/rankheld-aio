@@ -21,11 +21,45 @@ export type SerpFeatureFlag =
   | "ai_overview"
   | "sitelinks";
 
+export type SerpSitelink = {
+  title: string;
+  url: string;
+};
+
 export type SerpResultItem = {
   rank: number;
   url: string;
   domain: string;
   title: string;
+  /** Snippet text. Absent on rows fetched before this was captured. */
+  description?: string | null;
+  breadcrumb?: string | null;
+  /** Absolute position including non-organic blocks; `rank` is the organic-only rank_group. */
+  rankAbsolute?: number | null;
+  isFeaturedSnippet?: boolean;
+  highlighted?: string[];
+  /** Sitelinks under this result, if any — presence also drives the "sitelinks" feature flag. */
+  links?: SerpSitelink[];
+};
+
+/**
+ * One entry from a non-organic SERP feature block (local pack, images, PAA,
+ * AI overview citations, etc.), captured with position + owner where
+ * DataForSEO provides one. `rank` is the position within its own block (or
+ * citation index for `ai_overview`), not the page's organic rank. Rows
+ * fetched before this was added have an empty featureItems array — presence
+ * of the feature type is still available via `features`.
+ */
+export type SerpFeatureItem = {
+  type: SerpFeatureFlag;
+  rank: number | null;
+  domain: string | null;
+  url: string | null;
+  title: string | null;
+  /** The block's absolute position on the page, distinct from `rank` which is
+   * the item's index inside its own block. Null on rows measured before this
+   * was captured. */
+  blockRankAbsolute: number | null;
 };
 
 export type TrackedKeywordDto = {
@@ -49,6 +83,8 @@ export type TrackedKeywordDto = {
   pending: boolean;
   /** URL of the page actually ranking today, null if unranked/pending. */
   rankingUrl: string | null;
+  /** Other own-domain URLs also present in today's SERP alongside rankingUrl — a cannibalization signal. Empty when there's no duplication. */
+  cannibalizationUrls: string[];
   /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
   groupId: string | null;
   /** resolved group name, mirrors groupId; null if ungrouped. */
@@ -91,6 +127,10 @@ export type RankingsSummary = {
   pagesTop10: number;
   /** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
   visibilityScore: number;
+  /** true when visibilityScore is search-volume-weighted; false = unweighted fallback (no tracked keyword has volume data). */
+  visibilityWeighted: boolean;
+  /** count of tracked keywords with known search-volume data (the weighted basis, subset of trackedCount). */
+  visibilityKeywordsWithVolume: number;
 };
 
 export type RankingsListResponse = {
@@ -106,12 +146,25 @@ export type KeywordRankingDetail = {
   languageCode: string;
   targetPageUrl: string | null;
   active: boolean;
+  /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
+  groupId: string | null;
+  /** resolved group name, mirrors groupId; null if ungrouped. */
+  groupName: string | null;
+  /** true if groupId comes from a manual pin rather than a rule match. */
+  groupIsManual: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** current exact rank, null if not in top-100 or not yet measured. */
   position: number | null;
   bestPosition: number | null;
+  /** ISO date (YYYY-MM-DD) the best position was first reached within the selected range. */
+  bestPositionDate: string | null;
   worstPosition: number | null;
+  /** ISO date (YYYY-MM-DD) the worst position was first reached within the selected range. */
+  worstPositionDate: string | null;
+  /** mean over the selected date range (avgPosition/best/worst/avgPositionDelta all scope to it — position/features/lastMeasuredAt stay "true latest" regardless). */
   avgPosition: number | null;
+  /** current window's avgPosition minus the comparison window's — same current-minus-previous convention as GSC's positionDelta; negative = improved. */
+  avgPositionDelta: number | null;
   change: number | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
@@ -154,9 +207,45 @@ export type SerpTrendPoint = {
   visibilityScore: number;
 };
 
+export type SerpWindowSummary = {
+  trackedCount: number;
+  rankedCount: number;
+  avgPosition: number | null;
+  visibilityScore: number;
+  visibilityWeighted: boolean;
+  visibilityKeywordsWithVolume: number;
+  /** population stddev of the window's daily avgPosition series; null with fewer than 2 measured days. */
+  volatility: number | null;
+};
+
+export type SerpComparisonDeltas = {
+  /** current - previous; negative = improved (lower rank number is better). */
+  avgPositionDelta: number | null;
+  /** current - previous; positive = improved (higher visibility is better). */
+  visibilityScoreDelta: number | null;
+};
+
 export type SerpTrendResponse = {
   trend: SerpTrendPoint[];
+  summary: SerpWindowSummary;
+  comparisonSummary: SerpWindowSummary;
+  deltas: SerpComparisonDeltas;
 };
+
+/** One tracked competitor paired with its position on a single keyword's SERP. */
+export type KeywordCompetitor = {
+  domain: string;
+  label: string | null;
+  /** position on this SERP, null when the competitor doesn't rank here */
+  rank: number | null;
+  /** project-wide average from the competitors summary, null when unknown */
+  avgPosition: number | null;
+  /** positive = this many places ahead of the own result; null when either side is unranked */
+  placesAhead: number | null;
+};
+
+/** URLs that entered/left a SERP since the previous measured day. */
+export type SerpMovement = { entered: number; left: number };
 
 export type SerpSnapshot = {
   measuredAt: string;
@@ -164,4 +253,15 @@ export type SerpSnapshot = {
   ownRank: number | null;
   items: SerpResultItem[];
   features: SerpFeatureFlag[];
+  /** Non-organic feature-block entries with position + owner, see SerpFeatureItem. */
+  featureItems: SerpFeatureItem[];
+  /** Per-feature ownership derived from featureItems; a flag absent here just means no item-level data (older row or an itemless feature type), not "not owned". */
+  featureOwnership: Partial<Record<SerpFeatureFlag, "owned" | "present">>;
+  /** null when there's no earlier measured day to diff against. */
+  previousMeasuredAt: string | null;
+  previousItems: SerpResultItem[];
+  /** Tracked competitors paired with their position on this SERP; entries with a null rank don't rank here. */
+  competitors: KeywordCompetitor[];
+  /** URLs that entered/left since previousMeasuredAt. Both 0 when there is no previous day. */
+  movement: SerpMovement;
 };

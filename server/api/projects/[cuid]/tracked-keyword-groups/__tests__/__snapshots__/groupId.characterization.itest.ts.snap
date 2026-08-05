@@ -6,6 +6,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
   "keywords": [
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
       "device": "desktop",
       "features": [],

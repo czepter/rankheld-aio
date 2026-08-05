@@ -1444,16 +1444,31 @@ export const serpRankings = pgTable(
       .notNull()
       .references(() => serpKeywords.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
-    // Best organic rank_group of the project's own domain, null = not in top-100.
-    // Stored per-domain in `items`; this column is a convenience for the shared
-    // "did anyone rank" question and stays null at the technical layer.
+    // Domain/rank of the #1 organic result that day (items[0]), null only for
+    // a day with zero organic items. Convenience for "who holds #1" rollups —
+    // the full per-domain breakdown still lives in `items`. Rows written
+    // before this was populated have both columns null.
     topDomain: text("top_domain"),
     topDomainRank: integer("top_domain_rank"),
-    // Full parsed organic top-100 for the day: [{ rank, url, domain, title }].
+    // Full parsed organic top-100 for the day: [{ rank, url, domain, title }],
+    // plus optional per-item extras (description/breadcrumb/rankAbsolute/
+    // isFeaturedSnippet/highlighted/links) added later — historical rows
+    // predate these keys, so every reader must treat them as possibly absent.
     items: jsonb("items").notNull(),
     // SERP feature flags present that day: ["featured_snippet","people_also_ask"].
     features: text("features").array().notNull().default([]),
+    // Non-organic feature-block entries with position + owner where DataForSEO
+    // provides one: [{ type, rank, domain, url, title }]. Empty for rows
+    // fetched before this was added. See parseSerpPayload for what's captured
+    // per feature type.
+    featureItems: jsonb("feature_items").notNull().default([]),
     resultCount: integer("result_count").notNull().default(0),
+    // SERP-level metadata straight off the task result row.
+    seResultsCount: integer("se_results_count"),
+    checkUrl: text("check_url"),
+    itemTypes: text("item_types").array().notNull().default([]),
+    spellCorrection: text("spell_correction"),
+    refinementChips: text("refinement_chips").array().notNull().default([]),
     providerTaskId: text("provider_task_id"),
     // Key into the `serpRaw` unstorage mount holding the untouched postback
     // JSON, for reprocessing if parsing logic changes later. Null for
@@ -1486,6 +1501,9 @@ export const keywordSearchVolume = pgTable(
     searchVolume: integer("search_volume"),
     cpc: real("cpc"),
     competitionIndex: integer("competition_index"),
+    competition: text("competition"), // DataForSEO's LOW|MEDIUM|HIGH label
+    lowTopOfPageBid: real("low_top_of_page_bid"),
+    highTopOfPageBid: real("high_top_of_page_bid"),
     monthlySearches: jsonb("monthly_searches"), // [{ year, month, searchVolume }]
     fetchedAt: timestamp("fetched_at", { withTimezone: true })
       .notNull()

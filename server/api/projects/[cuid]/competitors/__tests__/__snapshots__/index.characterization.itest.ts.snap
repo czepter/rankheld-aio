@@ -5,19 +5,23 @@ exports[`GET /api/projects/:cuid/competitors characterization > matches the comm
   "competitors": [
     {
       "avgPosition": null,
+      "coveragePct": 0,
       "domain": "absent.com",
       "id": "test-tracked-competitor-0010",
       "label": null,
       "overlapCount": 0,
-      "visibilityPct": 0,
+      "visibilityScore": 0,
+      "visibilityWeighted": false,
     },
     {
       "avgPosition": 5.5,
+      "coveragePct": 100,
       "domain": "rival.com",
       "id": "test-tracked-competitor-0009",
       "label": "Rival Co",
       "overlapCount": 2,
-      "visibilityPct": 100,
+      "visibilityScore": 24.5,
+      "visibilityWeighted": false,
     },
   ],
 }

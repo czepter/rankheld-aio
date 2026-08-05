@@ -6,7 +6,7 @@ import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
-import { toFeatures, toItems } from "./ranking-shapes";
+import { ownDuplicateUrls, toFeatures, toItems } from "./ranking-shapes";
 import { loadTrackedKeywordGroupsWithRules, resolveTrackedKeywordGroup } from "./group-resolve";
 
 /**
@@ -70,8 +70,9 @@ export async function listTrackedKeywordDtos(
   return tracked.map((row) => {
     const unit = keywordById.get(row.serpKeywordId);
     const ranking = latestByKeyword.get(row.serpKeywordId);
+    const currentItems = ranking?.current ? toItems(ranking.current.items) : [];
     const currentItem = ranking?.current
-      ? ownItemForDomain(toItems(ranking.current.items), domain)
+      ? ownItemForDomain(currentItems, domain)
       : null;
     const currentRank = currentItem?.rank ?? null;
     const previousRank = ranking?.previous
@@ -115,6 +116,7 @@ export async function listTrackedKeywordDtos(
         : null,
       pending: !ranking?.current,
       rankingUrl: currentItem?.url ?? null,
+      cannibalizationUrls: ownDuplicateUrls(currentItems, domain),
       groupId: resolvedGroup?.cuid ?? null,
       groupName: resolvedGroup?.name ?? null,
       // Manual pin takes priority in resolveTrackedKeywordGroup, so a non-null

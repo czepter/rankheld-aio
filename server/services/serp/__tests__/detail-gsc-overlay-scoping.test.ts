@@ -37,22 +37,30 @@ import { extractFnBody } from "#server/test/source-scope";
 const mocks = vi.hoisted(() => ({
   findByProjectAndCuid: vi.fn(),
   findById: vi.fn(),
-  listRecentBySerpKeywordId: vi.fn(),
+  findLatestBySerpKeywordId: vi.fn(),
+  listBySerpKeywordIdInRange: vi.fn(),
   findVolumeByUnit: vi.fn(),
   findKeywordQueryByProjectAndNormalizedQuery: vi.fn(),
   findByProjectIds: vi.fn(),
   queryDetailTrendRows: vi.fn(),
+  listByProject: vi.fn(),
+  listRulesByGroupIds: vi.fn(),
 }));
 
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   findByProjectAndCuid: mocks.findByProjectAndCuid,
+}));
+vi.mock("#server/repositories/tracked-keyword-group.repo", () => ({
+  listByProject: mocks.listByProject,
+  listRulesByGroupIds: mocks.listRulesByGroupIds,
 }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findById: mocks.findById,
   findVolumeByUnit: mocks.findVolumeByUnit,
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
-  listRecentBySerpKeywordId: mocks.listRecentBySerpKeywordId,
+  findLatestBySerpKeywordId: mocks.findLatestBySerpKeywordId,
+  listBySerpKeywordIdInRange: mocks.listBySerpKeywordIdInRange,
 }));
 vi.mock("#server/repositories/keyword-target-page.repo", () => ({
   findKeywordQueryByProjectAndNormalizedQuery:
@@ -69,6 +77,7 @@ const { getTrackedKeywordDetail } = await import("../detail");
 
 const PROJECT_ID = 11;
 const OWN_PROPERTY_IDS = [101, 102];
+const FILTERS = { startDate: "2026-06-01", endDate: "2026-06-30", compare: "previous" as const };
 
 function read(rel: string) {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -82,6 +91,8 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       cuid: "tk_1",
       serpKeywordId: 7,
       fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
     });
     mocks.findById.mockResolvedValue({
       id: 7,
@@ -91,7 +102,8 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       device: "desktop" as const,
       keyword: "seo tool",
     });
-    mocks.listRecentBySerpKeywordId.mockResolvedValue([]);
+    mocks.findLatestBySerpKeywordId.mockResolvedValue(undefined);
+    mocks.listBySerpKeywordIdInRange.mockResolvedValue([]);
     mocks.findVolumeByUnit.mockResolvedValue(null);
     mocks.findKeywordQueryByProjectAndNormalizedQuery.mockResolvedValue({
       id: 3,
@@ -101,16 +113,18 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       OWN_PROPERTY_IDS.map((id) => ({ id, projectId: PROJECT_ID })),
     );
     mocks.queryDetailTrendRows.mockResolvedValue([]);
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
   });
 
   it("resolves the property ids from this project and no other", async () => {
-    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1");
+    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1", FILTERS);
 
     expect(mocks.findByProjectIds).toHaveBeenCalledWith([PROJECT_ID]);
   });
 
   it("passes only this project's property ids into every GSC overlay read", async () => {
-    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1");
+    await getTrackedKeywordDetail(PROJECT_ID, "example.com", "tk_1", FILTERS);
 
     // Both windows — the recent one and the comparison one. If either lost
     // its scoping the overlay would silently mix in another tenant's data,
@@ -128,6 +142,7 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       PROJECT_ID,
       "example.com",
       "tk_1",
+      FILTERS,
     );
 
     // An empty id list must short-circuit rather than reach the query: an
@@ -154,5 +169,127 @@ describe("getTrackedKeywordDetail — GSC overlay stays inside the project", () 
       "inArray(gscDailyQueryCountry.projectGscPropertyId, propertyIds)",
     );
     expect(body).toContain("if (propertyIds.length === 0) return [];");
+  });
+});
+
+describe("getTrackedKeywordDetail — group resolution", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: 55,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.findById.mockResolvedValue({
+      id: 7,
+      normalizedKeyword: "seo tool",
+      locationCode: 2276,
+      languageCode: "de",
+      device: "desktop" as const,
+      keyword: "seo tool",
+    });
+    mocks.findLatestBySerpKeywordId.mockResolvedValue(undefined);
+    mocks.listBySerpKeywordIdInRange.mockResolvedValue([]);
+    mocks.findVolumeByUnit.mockResolvedValue(null);
+    mocks.findKeywordQueryByProjectAndNormalizedQuery.mockResolvedValue(null);
+    mocks.findByProjectIds.mockResolvedValue([]);
+    mocks.queryDetailTrendRows.mockResolvedValue([]);
+  });
+
+  it("resolves the keyword's group the same way the listing does", async () => {
+    mocks.listByProject.mockResolvedValue([
+      { id: 55, cuid: "grp_shoes", name: "Schuhe", createdAt: new Date("2026-01-01") },
+    ]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).toBe("grp_shoes");
+    expect(detail?.groupName).toBe("Schuhe");
+    expect(detail?.groupIsManual).toBe(true);
+  });
+
+  it("reports groupId: null, groupName: null, groupIsManual: false for an ungrouped keyword", async () => {
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).toBeNull();
+    expect(detail?.groupName).toBeNull();
+    expect(detail?.groupIsManual).toBe(false);
+  });
+
+  it("reports groupIsManual: false when the pinned group no longer exists", async () => {
+    // Manual pin priority means resolveTrackedKeywordGroup returns null when the
+    // pinned group was deleted (groups list won't contain id 55) — groupIsManual
+    // must follow resolvedGroup, not just the raw groupId, mirroring list.ts.
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).toBeNull();
+    expect(detail?.groupIsManual).toBe(false);
+  });
+
+  it("resolves a rule-matched (not pinned) group with groupIsManual: false", async () => {
+    // tracked.groupId stays null — no manual pin — so resolveTrackedKeywordGroup
+    // must fall through to its rule-matching loop (group-resolve.ts:68-71) to find
+    // this group at all. A rule that fails to match would leave resolvedGroup
+    // null and groupId would assert null too, so asserting groupId is non-null
+    // here rules out "matched by accident/didn't match" as a false pass.
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.listByProject.mockResolvedValue([
+      { id: 77, cuid: "grp_rule", name: "Tools", createdAt: new Date("2026-01-01") },
+    ]);
+    mocks.listRulesByGroupIds.mockResolvedValue([
+      { groupId: 77, mode: "contains", term: "tool", normalizedTerm: "tool" },
+    ]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(detail?.groupId).not.toBeNull();
+    expect(detail?.groupId).toBe("grp_rule");
+    expect(detail?.groupName).toBe("Tools");
+    expect(detail?.groupIsManual).toBe(false);
   });
 });

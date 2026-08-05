@@ -13,7 +13,7 @@ import {
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
-import type { PageRow } from "~/composables/useProjectData";
+import type { ProjectPageListItem } from "~/composables/useProjectData";
 import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
@@ -81,7 +81,7 @@ useHead({
 });
 
 type OverviewData = NonNullable<typeof overview.value>;
-type OverviewPageRow = PageRow | OverviewData["topPages"][number];
+type OverviewPageRow = ProjectPageListItem | OverviewData["topPages"][number];
 type PerformanceChartExpose = {
   openAnnotationDialog: (targetPoint?: PerformanceTrendPoint | null) => void;
 };
@@ -878,7 +878,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           >
             <h2 class="text-sm font-semibold">Seiten mit Trend</h2>
             <NuxtLink
-              :to="performancePath(`/project/${projectId}/search-console/pages`)"
+              :to="performancePath(`/project/${projectId}/onpage/pages`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen
