@@ -527,6 +527,11 @@ export default {
         aheadCount: "{ahead} von {total} voraus",
         listedCount: "{total} von {total} gelistet",
       },
+      serpFeatures: {
+        none: "—",
+        more: "+{count}",
+        allTitle: "Alle SERP-Features: {list}",
+      },
       searchPlaceholder: "Keyword filtern",
       targetPagePlaceholder: "Keine Ziel-Seite",
       deactivate: "Deaktivieren",
