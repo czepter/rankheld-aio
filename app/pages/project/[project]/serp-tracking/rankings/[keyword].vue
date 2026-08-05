@@ -4,7 +4,10 @@ import {
   formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
-import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
+import type {
+  PerformanceChartMetric,
+  PerformanceTrendPoint,
+} from "~/utils/project-performance-chart";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
 import type {
   ProjectPerformanceFilterQuery,
@@ -108,41 +111,123 @@ function extremeCaption(isoDate: string | null): string | undefined {
 const kpiCards = computed(() => {
   const d = detail.value;
   if (!d) return [];
+  const s = snapshot.value;
+
+  const range =
+    d.bestPosition !== null && d.worstPosition !== null
+      ? d.worstPosition - d.bestPosition
+      : null;
+
+  const competitors = s?.competitors ?? [];
+  const present = competitors.filter((c) => c.rank !== null);
+  const ahead = present.filter((c) => (c.placesAhead ?? 0) > 0);
+
+  const ownedFeatureCount = s
+    ? Object.values(s.featureOwnership).filter((v) => v === "owned").length
+    : 0;
+
   return [
     {
       key: "current",
-      label: t("serp.detail.currentPosition"),
+      label: t("serp.detail.kpi.current"),
       value: d.position ?? "—",
-      change: undefined,
-      tone: undefined,
+      change: formatTrendChange(d.change),
+      tone: metricChangeTone(d.change ?? undefined, { lowerIsBetter: true }),
       caption: undefined,
-    },
-    {
-      key: "best",
-      label: t("serp.detail.bestPosition"),
-      value: d.bestPosition ?? "—",
-      change: undefined,
-      tone: undefined,
-      caption: extremeCaption(d.bestPositionDate),
-    },
-    {
-      key: "worst",
-      label: t("serp.detail.worstPosition"),
-      value: d.worstPosition ?? "—",
-      change: undefined,
-      tone: undefined,
-      caption: extremeCaption(d.worstPositionDate),
+      metric: "exactRank" as PerformanceChartMetric | null,
     },
     {
       key: "avg",
-      label: t("serp.detail.avgPosition"),
+      label: t("serp.detail.kpi.avg"),
       value: d.avgPosition ?? "—",
       change: formatTrendChange(d.avgPositionDelta),
       tone: metricChangeTone(d.avgPositionDelta ?? undefined, { lowerIsBetter: true }),
       caption: undefined,
+      metric: null,
+    },
+    {
+      key: "bestWorst",
+      label: t("serp.detail.kpi.bestWorst"),
+      value: `${d.bestPosition ?? "—"} / ${d.worstPosition ?? "—"}`,
+      change: undefined,
+      tone: undefined,
+      caption: [extremeCaption(d.bestPositionDate), extremeCaption(d.worstPositionDate)]
+        .filter(Boolean)
+        .join(" · ") || undefined,
+      metric: null,
+    },
+    {
+      key: "range",
+      label: t("serp.detail.kpi.range"),
+      value: range ?? "—",
+      unit: range !== null ? t("serp.detail.kpi.rangePlaces") : undefined,
+      change: undefined,
+      tone: undefined,
+      caption: undefined,
+      metric: null,
+    },
+    {
+      key: "competitors",
+      label: t("serp.detail.kpi.competitorsOnSerp"),
+      value: present.length,
+      unit: t("serp.detail.kpi.competitorsTracked", { total: competitors.length }),
+      change: undefined,
+      tone: undefined,
+      caption: ahead.length > 0
+        ? t("serp.detail.kpi.competitorsAhead", { count: ahead.length })
+        : undefined,
+      metric: null,
+    },
+    {
+      key: "movement",
+      label: t("serp.detail.kpi.serpMovement"),
+      value: (s?.movement.entered ?? 0) + (s?.movement.left ?? 0),
+      unit: t("serp.detail.kpi.movementChanges"),
+      change: undefined,
+      tone: undefined,
+      caption: s
+        ? t("serp.detail.kpi.movementDetail", {
+            entered: s.movement.entered,
+            left: s.movement.left,
+          })
+        : undefined,
+      metric: null,
+    },
+    {
+      key: "volume",
+      label: t("serp.detail.kpi.searchVolume"),
+      value: d.searchVolume ?? "—",
+      unit: t("serp.detail.kpi.searchVolumeUnit"),
+      change: undefined,
+      tone: undefined,
+      caption: d.gscClicks !== null
+        ? t("serp.detail.kpi.gscClicks", { clicks: d.gscClicks })
+        : undefined,
+      metric: null,
+    },
+    {
+      key: "features",
+      label: t("serp.detail.kpi.serpFeatures"),
+      value: d.features.length,
+      unit: t("serp.detail.kpi.featuresPresent"),
+      change: undefined,
+      tone: undefined,
+      caption: ownedFeatureCount > 0
+        ? t("serp.detail.kpi.featuresOwned", { count: ownedFeatureCount })
+        : undefined,
+      metric: null,
     },
   ];
 });
+
+const selectedChartMetrics = ref<PerformanceChartMetric[]>(["exactRank"]);
+
+function toggleChartMetric(metric: PerformanceChartMetric | null) {
+  if (metric === null) return;
+  selectedChartMetrics.value = selectedChartMetrics.value.includes(metric)
+    ? selectedChartMetrics.value.filter((m) => m !== metric)
+    : [...selectedChartMetrics.value, metric];
+}
 
 // GSC clicks are not charted here: RankHistoryPoint's per-day GSC-clicks
 // field is `number | null` (null on days with no GSC data, never 0 — see
@@ -278,9 +363,13 @@ const ownedFeatures = computed(() => {
           :key="card.key"
           :label="card.label"
           :value="String(card.value)"
+          :unit="card.unit"
           :change="card.change"
           :tone="card.tone"
           :caption="card.caption"
+          :selectable="card.metric !== null"
+          :selected="card.metric !== null && selectedChartMetrics.includes(card.metric)"
+          @toggle="toggleChartMetric(card.metric)"
         />
       </div>
 
@@ -288,7 +377,7 @@ const ownedFeatures = computed(() => {
         :trend="chartTrend"
         :date-range="dateRange"
         :date-range-label="chartDateRangeLabel"
-        :selected-metrics="['exactRank']"
+        :selected-metrics="selectedChartMetrics"
       />
 
       <div class="grid gap-4 md:grid-cols-3">

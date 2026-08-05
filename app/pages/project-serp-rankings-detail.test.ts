@@ -4,9 +4,14 @@ import { describe, expect, it } from "vitest";
 const pagePath = "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
 
 describe("SERP keyword detail page", () => {
-  it("feeds the trend chart only the exactRank metric on a fixed inverted axis", () => {
+  // The KPI cards now drive the chart (toggleChartMetric), the same pattern
+  // as rankings/index.vue — so the chart's selected metrics are no longer a
+  // fixed literal, they track whichever selectable cards are toggled on.
+  // exactRank stays the default (mirrors the old fixed-axis behaviour).
+  it("feeds the trend chart the interactively selected KPI metrics, defaulting to exactRank", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toMatch(/:selected-metrics="\['exactRank'\]"/);
+    expect(source).toContain('ref<PerformanceChartMetric[]>(["exactRank"])');
+    expect(source).toMatch(/:selected-metrics="selectedChartMetrics"/);
   });
 
   it("renders the GSC reality-check comparison and the SERP snapshot", () => {
