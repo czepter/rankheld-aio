@@ -33,4 +33,12 @@ describe("KeywordCompetitorCell", () => {
   it("uses i18n for every label", () => {
     expect(source()).toContain("useI18n");
   });
+
+  it("renders rank in neutral color when no comparison exists (own result unranked)", () => {
+    // When placesAhead is null, must use neutral color, not success/destructive
+    expect(source()).toContain("=== null");
+    expect(source()).toContain("text-muted-foreground");
+    // Verify the old buggy pattern (placesAhead ?? 0) is gone
+    expect(source()).not.toContain("?? 0) >");
+  });
 });

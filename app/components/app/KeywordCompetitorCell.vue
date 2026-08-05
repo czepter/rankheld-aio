@@ -12,7 +12,11 @@ const displayName = computed(() => top.value?.label ?? top.value?.domain ?? "");
 
 // placesAhead is positive when the competitor outranks the own result and
 // null when either side is unranked (see matchKeywordCompetitors).
-const isAhead = computed(() => (top.value?.placesAhead ?? 0) > 0);
+const rankColorClass = computed(() => {
+  const places = top.value?.placesAhead;
+  if (places === null) return "text-muted-foreground"; // No comparison (own result unranked)
+  return places > 0 ? "text-destructive" : "text-success";
+});
 
 const distanceLabel = computed(() => {
   const places = top.value?.placesAhead ?? null;
@@ -35,7 +39,7 @@ const countLabel = computed(() =>
     <div class="flex items-baseline gap-1.5 truncate text-[13px]">
       <span
         class="font-mono font-semibold"
-        :class="isAhead ? 'text-destructive' : 'text-success'"
+        :class="rankColorClass"
         >#{{ top.rank }}</span
       >
       <span class="truncate text-foreground" :title="top.label ?? top.domain">{{
