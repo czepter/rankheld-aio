@@ -20,6 +20,7 @@
 - Exact German labels, copied verbatim: rank states `"nicht gelistet"` and `"nicht gemessen"`. Status segmented control: `"Aktiv"`, `"Pausiert"`, `"Alle"`.
 - Unit tests: `npm run test:unit`. Lint: `npm run lint`. Typecheck: `npm run typecheck`.
 - Commit after every task. Branch is `feat/serp-ui-overhaul`; do not merge anywhere.
+- `npm run lint` runs `prettier --write` across the whole repo, and the markdown under `docs/` has never been prettier-formatted (this plan and the 2026-08-04 one both fail `--check` today). Expect the lint step to leave reformatted docs in the working tree. Do not stage them with a code commit — either commit the doc reformatting on its own or `git checkout -- docs/` after linting.
 
 ---
 
