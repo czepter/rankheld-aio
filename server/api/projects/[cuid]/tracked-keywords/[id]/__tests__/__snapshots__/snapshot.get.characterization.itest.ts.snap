@@ -21,7 +21,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization 
       "url": "https://rival.com/alpha",
     },
   ],
-  "measuredAt": "2026-07-15T04:00:00.000Z",
+  "measuredAt": "2026-07-15",
   "ownDomain": "snap.example.com",
   "ownRank": 3,
   "previousItems": [
@@ -32,6 +32,6 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization 
       "url": "https://snap.example.com/alpha",
     },
   ],
-  "previousMeasuredAt": "2026-07-15T12:00:00.000Z",
+  "previousMeasuredAt": "2026-07-14",
 }
 `;
