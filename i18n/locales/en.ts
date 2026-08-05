@@ -563,6 +563,8 @@ export default {
         showAll: "Show all {count} results",
         showLess: "Show less",
         featureBlock: "SERP feature",
+        competitorTag: "Competitor",
+        featuredSnippetTag: "Featured Snippet",
       },
       tracking: {
         title: "Tracking",
