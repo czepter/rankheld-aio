@@ -10,6 +10,7 @@ import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   getPerformanceMetricDefinition,
+  togglePerformanceMetric,
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
@@ -100,9 +101,17 @@ const selectedChartMetrics = ref<PerformanceChartMetric[]>(["position"]);
 
 function toggleChartMetric(metric: PerformanceChartMetric | null) {
   if (metric === null) return;
-  selectedChartMetrics.value = selectedChartMetrics.value.includes(metric)
-    ? selectedChartMetrics.value.filter((m) => m !== metric)
-    : [...selectedChartMetrics.value, metric];
+  // Several cards are selectable here (unlike the keyword detail page's
+  // single exactRank card), so the empty-selection state is reached by
+  // deselecting all of them rather than by one click — but the guard
+  // against it is the same: reuse togglePerformanceMetric rather than
+  // reimplementing the include/filter toggle, so selectedChartMetrics can
+  // never be emptied down to a fallback that draws chartTrend's `clicks: 0`
+  // placeholder as a real series.
+  selectedChartMetrics.value = togglePerformanceMetric(
+    selectedChartMetrics.value,
+    metric,
+  );
 }
 
 const metricColor = (metric: PerformanceChartMetric) =>
