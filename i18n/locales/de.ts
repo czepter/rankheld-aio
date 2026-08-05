@@ -515,6 +515,11 @@ export default {
         notListedHint: "Gemessen, aber nicht unter den erfassten Ergebnissen",
         notMeasuredHint: "Noch keine Messung für dieses Keyword",
       },
+      rankingPage: {
+        none: "—",
+        openInNewTab: "Seite in neuem Tab öffnen",
+        untitled: "Ohne Titel",
+      },
       searchPlaceholder: "Keyword filtern",
       targetPagePlaceholder: "Keine Ziel-Seite",
       deactivate: "Deaktivieren",
