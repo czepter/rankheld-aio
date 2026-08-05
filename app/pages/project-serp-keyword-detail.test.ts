@@ -38,15 +38,6 @@ describe("SERP keyword detail", () => {
     expect(source).not.toContain("gscComparisonMessage");
   });
 
-  it("still shows the GSC delta, as a signed number rather than a sentence", () => {
-    // formatTrendChange's ↑/↓ means improved/worsened elsewhere in this UI —
-    // a bare arithmetic difference labelled "Differenz" doesn't carry that
-    // meaning, so this uses formatSignedNumber instead (see
-    // project-serp-rankings-detail.test.ts for the dedicated coverage).
-    expect(source).toContain("gscComparison");
-    expect(source).toContain("formatSignedNumber(gscComparison");
-  });
-
   it("passes a real date-range-label to the chart instead of the hardcoded default", () => {
     expect(source).toContain(":date-range-label=");
     expect(source).toContain("chartDateRangeLabel");
@@ -72,5 +63,21 @@ describe("SERP keyword detail", () => {
   it("cards drive the chart, matching the rankings page", () => {
     expect(source).toContain(":selectable=");
     expect(source).toContain("toggleChartMetric");
+  });
+
+  it("moves tracking configuration into a dialog, out of the page body", () => {
+    expect(source).toContain("trackingDialogOpen");
+    expect(source).toContain("<Dialog");
+    expect(source).toContain("AppKeywordTrackingPanel");
+  });
+
+  it("drops the Realitäts-Check card — GSC average becomes a line beside the rank", () => {
+    expect(source).not.toContain("gscComparisonTitle");
+    expect(source).not.toContain("gscComparison");
+  });
+
+  it("lays the page out in two stages", () => {
+    expect(source).toContain("md:grid-cols-[210px_1fr]");
+    expect(source).toContain("xl:grid-cols-[1fr_290px]");
   });
 });

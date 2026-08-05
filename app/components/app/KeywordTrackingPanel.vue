@@ -41,7 +41,7 @@ function onFrequency(event: Event) {
 </script>
 
 <template>
-  <div class="prototype-card space-y-3 p-4">
+  <div class="space-y-3">
     <h2 class="text-sm font-semibold">{{ $t("serp.detail.tracking.title") }}</h2>
 
     <div class="space-y-1">
