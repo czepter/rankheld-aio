@@ -459,7 +459,6 @@
             <AppKeywordCompetitorRail
               v-if="snapshot"
               :competitors="snapshot.competitors"
-              :movement="snapshot.movement"
               :own-rank="snapshot.ownRank" />
           </div>
           <div class="prototype-card space-y-2 p-4">

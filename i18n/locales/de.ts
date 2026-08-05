@@ -606,7 +606,6 @@ export default {
       },
       rail: {
         competitorsTitle: "Competitors auf dieser SERP",
-        movementTitle: "Bewegung",
         placesAhead: "{count} vor dir",
         placesBehind: "{count} hinter dir",
         notHere: "hier nicht in Top 20",
