@@ -509,6 +509,12 @@ export default {
         frequency: "Häufigkeit",
         lastMeasured: "Zuletzt gemessen",
       },
+      rank: {
+        notListed: "nicht gelistet",
+        notMeasured: "nicht gemessen",
+        notListedHint: "Gemessen, aber nicht unter den erfassten Ergebnissen",
+        notMeasuredHint: "Noch keine Messung für dieses Keyword",
+      },
       searchPlaceholder: "Keyword filtern",
       targetPagePlaceholder: "Keine Ziel-Seite",
       deactivate: "Deaktivieren",
