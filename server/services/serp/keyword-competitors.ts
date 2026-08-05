@@ -58,3 +58,53 @@ export function computeSerpMovement(
 
   return { entered, left };
 }
+
+/** Per-keyword competitor rollup for the tracked-keywords listing. */
+export type TrackedKeywordCompetitorSummary = {
+  /** Best-ranking tracked competitor on this SERP; null when none is listed. */
+  top: {
+    domain: string;
+    label: string | null;
+    rank: number;
+    placesAhead: number | null;
+  } | null;
+  /** Tracked competitors ranking above the own result. An unranked own result puts every listed competitor ahead. */
+  ahead: number;
+  /** Tracked competitors listed on this SERP at all. */
+  onSerp: number;
+  /** Competitors the project tracks, listed here or not. Distinguishes "tracks none" from "none ranks here". */
+  tracked: number;
+};
+
+export function summarizeKeywordCompetitors(
+  competitors: readonly KeywordCompetitor[],
+  ownRank: number | null,
+): TrackedKeywordCompetitorSummary {
+  const listed = competitors.filter(
+    (competitor): competitor is KeywordCompetitor & { rank: number } =>
+      competitor.rank !== null,
+  );
+
+  if (listed.length === 0) {
+    return { top: null, ahead: 0, onSerp: 0, tracked: competitors.length };
+  }
+
+  const best = listed.reduce((left, right) =>
+    right.rank < left.rank ? right : left,
+  );
+
+  return {
+    top: {
+      domain: best.domain,
+      label: best.label,
+      rank: best.rank,
+      placesAhead: best.placesAhead,
+    },
+    ahead:
+      ownRank === null
+        ? listed.length
+        : listed.filter((competitor) => competitor.rank < ownRank).length,
+    onSerp: listed.length,
+    tracked: competitors.length,
+  };
+}
