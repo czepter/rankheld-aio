@@ -535,11 +535,6 @@ export default {
     },
     detail: {
       back: "Back",
-      bestPosition: "Best position",
-      worstPosition: "Worst position",
-      avgPosition: "Avg. position",
-      currentPosition: "Current rank",
-      gscClicks: "GSC clicks (28d)",
       trackingDialogTitle: "Tracking",
       trackingButton: "Tracking",
       gscAvgInline: "GSC avg {value}",
@@ -593,7 +588,7 @@ export default {
         trackCompetitorError: "Tracking failed. Please try again.",
       },
       rail: {
-        competitorsTitle: "Competitors on this SERP",
+        competitorsTitle: "Competitors",
         placesAhead: "{count} ahead of you",
         placesBehind: "{count} behind you",
         notHere: "not in the top 20 here",

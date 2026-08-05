@@ -108,9 +108,47 @@ describe("SERP keyword detail", () => {
   it("lays the page out in two stages", () => {
     // Stage 1 (chart) lost its 210px rank-number column when the duplicate
     // rank card was dropped (see 076a6deb) — "current" already surfaces
-    // that value as a KPI card. Stage 1 is now full-width; stage 2 (SERP +
-    // competitor rail) is unchanged.
-    expect(source).toContain('<div class="grid gap-4">');
+    // that value as a KPI card. Stage 1 is now full-width and unwrapped (no
+    // vestigial single-child grid around the chart); stage 2 (SERP +
+    // competitor rail) keeps its two-column grid.
+    expect(source).not.toMatch(/<div class="grid gap-4">\s*<AppPrototypeTrendChart/);
     expect(source).toContain("xl:grid-cols-[1fr_290px]");
+  });
+
+  it("refuses to deselect the last chart metric instead of reimplementing the guard inline", () => {
+    // Exactly one KPI card (exactRank) is selectable, so a naive
+    // includes/filter toggle can empty selectedChartMetrics on one click —
+    // normalizePerformanceMetrics then falls back to ["clicks",
+    // "impressions"], drawing chartTrend's placeholder `clicks: 0` as a real
+    // series. togglePerformanceMetric already guards against emptying the
+    // last metric; reuse it instead of reimplementing the guard.
+    expect(source).toContain("togglePerformanceMetric(");
+    expect(source).not.toMatch(
+      /selectedChartMetrics\.value\.includes\(metric\)\s*\?\s*selectedChartMetrics\.value\.filter/,
+    );
+  });
+
+  it("shows the GSC average position as a caption on the current-rank card", () => {
+    const currentCardIndex = source.indexOf('key: "current"');
+    const avgCardIndex = source.indexOf('key: "avg"');
+    expect(currentCardIndex).toBeGreaterThan(-1);
+    expect(avgCardIndex).toBeGreaterThan(currentCardIndex);
+    const currentCardSource = source.slice(currentCardIndex, avgCardIndex);
+    expect(currentCardSource).toContain("d.gscAvgPosition");
+    expect(currentCardSource).toContain("serp.detail.gscAvgInline");
+  });
+
+  it("does not claim a measured SERP movement when there is no earlier snapshot to compare against", () => {
+    const movementCardIndex = source.indexOf('key: "movement"');
+    const volumeCardIndex = source.indexOf('key: "volume"');
+    expect(movementCardIndex).toBeGreaterThan(-1);
+    expect(volumeCardIndex).toBeGreaterThan(movementCardIndex);
+    const movementCardSource = source.slice(movementCardIndex, volumeCardIndex);
+    expect(movementCardSource).toContain("s.previousMeasuredAt !== null");
+    expect(movementCardSource).toContain('"—"');
+  });
+
+  it("hides the competitor rail card entirely when the project tracks no competitors", () => {
+    expect(source).toContain("snapshot.competitors.length > 0");
   });
 });
