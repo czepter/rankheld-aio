@@ -20,6 +20,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "locationCode": 2276,
       "pending": false,
       "position": 2,
+      "rankingTitle": "Alpha",
       "rankingUrl": "https://listkw.example.com/alpha",
       "searchVolume": null,
       "source": "manual",

@@ -66,6 +66,7 @@ describe("serp-rankings detail DTOs", () => {
       lastMeasuredAt: "2026-07-18T06:00:00.000Z",
       pending: false,
       rankingUrl: "https://acme.de/tools",
+      rankingTitle: "Hochzeitsfotograf Jena — 50mm freunde",
       cannibalizationUrls: [],
       groupId: "grp_brand",
       groupName: "Brand",
@@ -73,6 +74,7 @@ describe("serp-rankings detail DTOs", () => {
     };
     expect(dto.groupId).toBe("grp_brand");
     expect(dto.groupIsManual).toBe(true);
+    expect(dto.rankingTitle).toBe("Hochzeitsfotograf Jena — 50mm freunde");
   });
 
   it("shapes a SerpSnapshot with an ownRank marker", () => {

@@ -83,6 +83,8 @@ export type TrackedKeywordDto = {
   pending: boolean;
   /** URL of the page actually ranking today, null if unranked/pending. */
   rankingUrl: string | null;
+  /** Title of the own result that ranks today; null when unranked or pending. */
+  rankingTitle: string | null;
   /** Other own-domain URLs also present in today's SERP alongside rankingUrl — a cannibalization signal. Empty when there's no duplication. */
   cannibalizationUrls: string[];
   /** resolved group cuid (manual pin OR rule match), null if ungrouped. */

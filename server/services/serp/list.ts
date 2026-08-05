@@ -116,6 +116,7 @@ export async function listTrackedKeywordDtos(
         : null,
       pending: !ranking?.current,
       rankingUrl: currentItem?.url ?? null,
+      rankingTitle: currentItem?.title ?? null,
       cannibalizationUrls: ownDuplicateUrls(currentItems, domain),
       groupId: resolvedGroup?.cuid ?? null,
       groupName: resolvedGroup?.name ?? null,
