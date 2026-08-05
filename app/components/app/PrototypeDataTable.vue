@@ -256,7 +256,7 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
         :key="rowIndex"
         :class="[
           'border-b border-border last:border-0 hover:bg-secondary/40',
-          anchorMode || destinationForRow(row) ? 'cursor-pointer' : '',
+          destinationForRow(row) ? 'cursor-pointer' : '',
         ]"
         :role="anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined"
         :tabindex="anchorMode ? undefined : destinationForRow(row) ? 0 : undefined"
