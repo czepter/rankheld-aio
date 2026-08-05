@@ -522,7 +522,6 @@ export default {
         aheadOfYou: "{count} vor dir",
         behindYou: "{count} hinter dir",
         aheadCount: "{ahead} von {total} voraus",
-        listedCount: "{total} von {total} gelistet",
       },
       serpFeatures: {
         none: "—",

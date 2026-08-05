@@ -510,7 +510,6 @@ export default {
         aheadOfYou: "{count} ahead of you",
         behindYou: "{count} behind you",
         aheadCount: "{ahead} of {total} ahead",
-        listedCount: "{total} of {total} listed",
       },
       serpFeatures: {
         none: "—",
