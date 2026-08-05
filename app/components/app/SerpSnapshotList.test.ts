@@ -89,4 +89,41 @@ describe("SerpSnapshotList", () => {
   it("formats the snapshot date in UTC — a bare calendar date must not shift a day west of Greenwich", () => {
     expect(source).toContain('timeZone: "UTC"');
   });
+
+  it("marks tracked competitors in the SERP with their label", () => {
+    expect(source).toContain(":is-competitor=");
+    expect(source).toContain(":competitor-label=");
+    expect(source).toContain("isCompetitorDomain");
+    expect(source).toContain("competitorLabelFor");
+  });
+
+  it("matches competitor domains using the same www/subdomain normalization as isOwnDomain, preventing the bug where two comparisons in one component disagree", () => {
+    // Both isOwnDomain and matchedCompetitor must normalize domain inputs identically.
+    // The codebase has previously shipped a bug where isOwnDomain normalized a domain
+    // (www. and case-insensitive) but a competitor match didn't, causing one to claim
+    // ownership while the other didn't. Pin that both use the same pattern.
+    expect(source).toContain("function isOwnDomain");
+    expect(source).toContain("function matchedCompetitor");
+    // Both must normalize: strip www. and lowercase
+    const isOwnDomainFunc = source.substring(
+      source.indexOf("function isOwnDomain"),
+      source.indexOf("}", source.indexOf("function isOwnDomain")) + 1,
+    );
+    const matchedCompetitorFunc = source.substring(
+      source.indexOf("function matchedCompetitor"),
+      source.indexOf("}", source.indexOf("function matchedCompetitor")) + 1,
+    );
+    // Both use .replace(/^www\./, "").toLowerCase()
+    expect(isOwnDomainFunc).toContain('replace(/^www\\./');
+    expect(isOwnDomainFunc).toContain(".toLowerCase()");
+    expect(matchedCompetitorFunc).toContain('replace(/^www\\./');
+    expect(matchedCompetitorFunc).toContain(".toLowerCase()");
+    // Both use the same matching logic: exact or subdomain match
+    expect(isOwnDomainFunc).toContain("normalized === ");
+    expect(isOwnDomainFunc).toContain("normalized.endsWith(");
+    expect(matchedCompetitorFunc).toContain("normalized === ");
+    expect(matchedCompetitorFunc).toContain("normalized.endsWith(");
+    // Competitor matcher searches the tracked competitors array
+    expect(matchedCompetitorFunc).toContain("props.snapshot.competitors.find");
+  });
 });
