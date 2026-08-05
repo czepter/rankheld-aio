@@ -86,6 +86,8 @@ describe("serp-rankings detail DTOs", () => {
       featureOwnership: {},
       previousMeasuredAt: null,
       previousItems: [],
+      competitors: [],
+      movement: { entered: 0, left: 0 },
     };
     expect(snapshot.items[0]!.rank).toBe(1);
   });

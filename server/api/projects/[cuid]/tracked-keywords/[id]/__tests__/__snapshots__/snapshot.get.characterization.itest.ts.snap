@@ -2,6 +2,7 @@
 
 exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization > matches the committed response contract 1`] = `
 {
+  "competitors": [],
   "featureItems": [],
   "featureOwnership": {},
   "features": [
@@ -22,6 +23,10 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization 
     },
   ],
   "measuredAt": "2026-07-15",
+  "movement": {
+    "entered": 1,
+    "left": 0,
+  },
   "ownDomain": "snap.example.com",
   "ownRank": 3,
   "previousItems": [
