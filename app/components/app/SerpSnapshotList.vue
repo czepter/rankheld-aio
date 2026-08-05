@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { displayUrl } from "~/utils/prototype-format";
 import {
   mergeSnapshotRows,
   ownRowIndex,
@@ -57,6 +56,27 @@ function isOwnDomain(domain: string | null | undefined): boolean {
   if (!domain) return false;
   const normalized = domain.replace(/^www\./, "").toLowerCase();
   return normalized === ownNeedle.value || normalized.endsWith(`.${ownNeedle.value}`);
+}
+
+// Same www/subdomain normalization as isOwnDomain, matched against every
+// tracked competitor rather than a single own domain.
+function matchedCompetitor(domain: string | null | undefined) {
+  if (!domain) return null;
+  const normalized = domain.replace(/^www\./, "").toLowerCase();
+  return (
+    props.snapshot.competitors.find((competitor) => {
+      const needle = competitor.domain.replace(/^www\./, "").toLowerCase();
+      return normalized === needle || normalized.endsWith(`.${needle}`);
+    }) ?? null
+  );
+}
+
+function isCompetitorDomain(domain: string | null | undefined): boolean {
+  return matchedCompetitor(domain) !== null;
+}
+
+function competitorLabelFor(domain: string | null | undefined): string | null {
+  return matchedCompetitor(domain)?.label ?? null;
 }
 
 const snapshotDateFormatter = new Intl.DateTimeFormat("de-DE", {
@@ -211,27 +231,14 @@ function jumpToOwnResult() {
           <span class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground">{{
             row.item.rank
           }}</span>
-          <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="flex items-center gap-2">
-              <span class="truncate font-medium text-foreground">{{ row.item.title || displayUrl(row.item.url) }}</span>
-              <span
-                v-if="isOwnDomain(row.item.domain)"
-                class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-              >{{ $t("serp.detail.ownDomainTag") }}</span>
-              <span
-                v-if="isNewSinceLastMeasurement(row.item.url)"
-                class="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-              >{{ $t("serp.detail.snapshot.newBadge") }}</span>
-              <span
-                v-else-if="rankDelta(row.item.url, row.item.rank) !== null && rankDelta(row.item.url, row.item.rank) !== 0"
-                class="shrink-0 font-mono text-[11px] tabular-nums"
-                :class="(rankDelta(row.item.url, row.item.rank) as number) > 0 ? 'text-success' : 'text-destructive'"
-              >{{ (rankDelta(row.item.url, row.item.rank) as number) > 0 ? "+" : "" }}{{ rankDelta(row.item.url, row.item.rank) }}</span>
-            </div>
-            <p class="truncate text-xs text-muted-foreground">{{ displayUrl(row.item.url) }}</p>
-            <p v-if="row.item.breadcrumb" class="truncate text-[11px] text-muted-foreground/70">{{ row.item.breadcrumb }}</p>
-            <p v-if="row.item.description" class="line-clamp-2 text-xs text-muted-foreground">{{ row.item.description }}</p>
-          </div>
+          <AppSerpResultRow
+            :item="row.item"
+            :is-own="isOwnDomain(row.item.domain)"
+            :is-competitor="isCompetitorDomain(row.item.domain)"
+            :competitor-label="competitorLabelFor(row.item.domain)"
+            :rank-delta="rankDelta(row.item.url, row.item.rank)"
+            :is-new="isNewSinceLastMeasurement(row.item.url)"
+          />
         </template>
       </li>
     </ul>

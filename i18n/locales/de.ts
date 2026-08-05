@@ -575,6 +575,8 @@ export default {
         showAll: "Alle {count} Ergebnisse anzeigen",
         showLess: "Weniger anzeigen",
         featureBlock: "SERP-Feature",
+        competitorTag: "Konkurrent",
+        featuredSnippetTag: "Featured Snippet",
       },
       tracking: {
         title: "Tracking",
