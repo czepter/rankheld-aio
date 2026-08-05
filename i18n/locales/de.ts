@@ -502,12 +502,6 @@ export default {
         rankingUrl: "Ranking-URL",
         features: "SERP-Features",
         device: "Gerät",
-        targetPage: "Ziel-Seite",
-        status: "Status",
-        actions: "Aktion",
-        group: "Gruppe",
-        frequency: "Häufigkeit",
-        lastMeasured: "Zuletzt gemessen",
         rankingPage: "Rankende Seite",
         competitor: "Competitor",
         serpFeatures: "SERP",
@@ -570,7 +564,6 @@ export default {
       groupFilterLabel: "Gruppe",
       groupFilterAll: "Alle Gruppen",
       groupFilterUngrouped: "Ohne Gruppe",
-      neverMeasured: "Noch nie",
       deltaColumn: {
         pendingSecondMeasurement:
           "Veränderung ab der zweiten Messung verfügbar",
