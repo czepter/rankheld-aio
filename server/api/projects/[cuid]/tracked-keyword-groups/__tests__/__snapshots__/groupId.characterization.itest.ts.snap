@@ -21,6 +21,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
       "locationCode": 2276,
       "pending": false,
       "position": 10,
+      "rankingTitle": "Running",
       "rankingUrl": "https://group-detail.example.com/running",
       "searchVolume": null,
       "source": "manual",
