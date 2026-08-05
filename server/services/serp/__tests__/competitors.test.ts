@@ -40,10 +40,12 @@ const mocks = vi.hoisted(() => ({
       languageCode: string;
       searchVolume: number | null;
     }[],
+    competitorRows: [] as { cuid: string; domain: string; label: string | null }[],
   },
 }));
 
 vi.mock("#server/repositories/tracked-competitor.repo", () => ({
+  listByProject: vi.fn(async () => mocks.dbResults.competitorRows),
   listDomainsByProject: vi.fn(async () => mocks.dbResults.existing),
   listDeclinedDomainsByProject: vi.fn(async () => mocks.dbResults.declined),
 }));
@@ -68,8 +70,13 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findVolumesByNormalizedKeywords: vi.fn(async () => mocks.dbResults.volumes),
 }));
 
-const { summarizeCompetitor, resolveCompetitorRanking, suggestCompetitorDomains } =
-  await import("../competitors");
+const {
+  summarizeCompetitor,
+  resolveCompetitorRanking,
+  suggestCompetitorDomains,
+  listCompetitorsWithSummary,
+} = await import("../competitors");
+const trackedKeywordRepo = await import("#server/repositories/tracked-keyword.repo");
 
 describe("summarizeCompetitor", () => {
   it("averages position only over keywords where the competitor ranked", () => {
@@ -266,5 +273,31 @@ describe("suggestCompetitorDomains", () => {
     expect(otherDomainSuggestion?.occurrenceCount).toBe(3);
     // other.com ranks 2, 3, 4 across the three keywords -> avg 3.
     expect(otherDomainSuggestion?.avgPosition).toBe(3);
+  });
+});
+
+describe("listCompetitorsWithSummary", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.dbResults = {
+      existing: [],
+      declined: [],
+      tracked: [],
+      rankings: [],
+      serpKeywords: [],
+      volumes: [],
+      competitorRows: [],
+    };
+  });
+
+  it("skips the SERP fan-out entirely when the project tracks no competitors", async () => {
+    const result = await listCompetitorsWithSummary(1);
+
+    expect(result).toEqual([]);
+    // latestSerpItemsByKeyword's first call is tracked-keyword.repo's
+    // listByProject — asserting it was never reached pins that the 90-day
+    // fan-out (every active tracked keyword's full items JSON) is skipped,
+    // not just that the final result happens to be empty.
+    expect(trackedKeywordRepo.listByProject).not.toHaveBeenCalled();
   });
 });
