@@ -67,6 +67,14 @@ describe("keywords management page", () => {
     expect(source).toContain("competitors");
   });
 
+  it("only renders the competitor column when the project has tracked competitors", () => {
+    expect(source).toContain("hasCompetitors");
+    expect(source).toContain('key: "competitor"');
+    // Pinned to the actual gating: the competitor column entry must sit
+    // behind the hasCompetitors.value conditional spread, not always render.
+    expect(source).toContain("...(hasCompetitors.value");
+  });
+
   it("drops the four columns that carry the same value on every row", () => {
     expect(source).not.toContain('key: "device"');
     expect(source).not.toContain('key: "frequency"');
@@ -123,6 +131,10 @@ describe("keywords management page", () => {
   it("uses the rebuilt filter bar", () => {
     expect(source).toContain("AppKeywordFilterBar");
     expect(source).not.toContain("AppPrototypeToolbar");
+  });
+
+  it("passes the latest measurement timestamp to the filter bar", () => {
+    expect(source).toContain(':last-measured-at="latestMeasuredAt"');
   });
 
   it("explains the absent delta column instead of hiding it silently", () => {
