@@ -16,6 +16,7 @@
 - No DB-level enums. State unions live in TypeScript/Zod under `packages/types/` or `shared/`, never as `pgEnum`.
 - All user-visible copy goes through i18n. Add every key to **both** `i18n/locales/de.ts` and `i18n/locales/en.ts`. German is the source of truth for wording.
 - Component and page tests in this repo are **source-string tests**: `readFileSync` the `.vue` file and assert on its contents. Follow that pattern — do not introduce `@vue/test-utils` mounting into files that do not already use it.
+- Know what those tests are worth. `expect(source).toContain("hasAnyChange")` passes if the identifier appears in a comment; it verifies that the code was written, not that it behaves. They are change detectors, and this plan's test names describe intent the assertion cannot prove. The behavioural guarantees in this plan come from three places instead: the pure-function unit tests in Task 2, the endpoint snapshots in Tasks 1 and 3, and the manual check in Task 11 Step 8. Do not skip that manual check on the grounds that "the tests pass".
 - Exact German labels, copied verbatim: rank states `"nicht gelistet"` and `"nicht gemessen"`. Status segmented control: `"Aktiv"`, `"Pausiert"`, `"Alle"`.
 - Unit tests: `npm run test:unit`. Lint: `npm run lint`. Typecheck: `npm run typecheck`.
 - Commit after every task. Branch is `feat/serp-ui-overhaul`; do not merge anywhere.
@@ -117,10 +118,32 @@ Expected: PASS
 Run: `npm run test:unit`
 Expected: PASS. Other suites construct `TrackedKeywordDto` literals; if any fail with a missing-property error, add `rankingTitle: null` to those fixtures.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 7: Regenerate the endpoint snapshots**
+
+The DTO is serialised into four characterization snapshots. Growing it breaks
+all of them, and they are **integration** tests — the unit suite will not catch
+this.
+
+```
+server/api/projects/[cuid]/tracked-keywords/__tests__/__snapshots__/index.get.characterization.itest.ts.snap
+server/api/projects/[cuid]/tracked-keywords/__tests__/__snapshots__/index.post.characterization.itest.ts.snap
+server/api/projects/[cuid]/tracked-keyword-groups/__tests__/__snapshots__/groupId.characterization.itest.ts.snap
+server/api/projects/[cuid]/__tests__/__snapshots__/rankings.characterization.itest.ts.snap
+```
+
+Run: `npm run test:integration -- -u`
+
+Then **read the snapshot diff before staging it**. The only expected change is
+a new `"rankingTitle"` line per keyword object. Any other change means the
+service was altered beyond this task — investigate rather than accept.
+
+Run: `git diff --stat -- '*.snap'`
+Expected: four files touched, additions only.
+
+- [ ] **Step 8: Commit**
 
 ```bash
-git add shared/types/serp-rankings.ts server/services/serp/list.ts shared/types/__tests__/serp-rankings.test.ts
+git add shared/types/serp-rankings.ts server/services/serp/list.ts shared/types/__tests__/serp-rankings.test.ts server/api/projects
 git commit -m "feat(serp): carry the ranking page title on the tracked-keyword DTO
 
 The parsed SERP item is already materialized to read its URL; its title
@@ -229,11 +252,26 @@ describe("summarizeKeywordCompetitors", () => {
     expect(summary.onSerp).toBe(0);
   });
 
+  it("separates 'tracks none' from 'tracks some, none listed here'", () => {
+    // The page decides whether to render the column at all from this. Without
+    // it, a project that tracks five competitors none of which rank anywhere
+    // would lose the column and read as a missing feature.
+    expect(
+      summarizeKeywordCompetitors(
+        [competitor("a.de", null, null), competitor("b.de", null, null)],
+        18,
+      ).tracked,
+    ).toBe(2);
+
+    expect(summarizeKeywordCompetitors([], 18).tracked).toBe(0);
+  });
+
   it("returns an empty summary when the project tracks no competitors", () => {
     expect(summarizeKeywordCompetitors([], 18)).toEqual({
       top: null,
       ahead: 0,
       onSerp: 0,
+      tracked: 0,
     });
   });
 });
@@ -262,6 +300,8 @@ export type TrackedKeywordCompetitorSummary = {
   ahead: number;
   /** Tracked competitors listed on this SERP at all. */
   onSerp: number;
+  /** Competitors the project tracks, listed here or not. Distinguishes "tracks none" from "none ranks here". */
+  tracked: number;
 };
 
 export function summarizeKeywordCompetitors(
@@ -273,7 +313,9 @@ export function summarizeKeywordCompetitors(
       competitor.rank !== null,
   );
 
-  if (listed.length === 0) return { top: null, ahead: 0, onSerp: 0 };
+  if (listed.length === 0) {
+    return { top: null, ahead: 0, onSerp: 0, tracked: competitors.length };
+  }
 
   const best = listed.reduce((left, right) =>
     right.rank < left.rank ? right : left,
@@ -291,6 +333,7 @@ export function summarizeKeywordCompetitors(
         ? listed.length
         : listed.filter((competitor) => competitor.rank < ownRank).length,
     onSerp: listed.length,
+    tracked: competitors.length,
   };
 }
 ```
@@ -341,6 +384,7 @@ In `shared/types/__tests__/serp-rankings.test.ts`, add to the same
         },
         ahead: 3,
         onSerp: 5,
+        tracked: 5,
       },
 ```
 
@@ -371,6 +415,7 @@ export type TrackedKeywordCompetitorSummary = {
   } | null;
   ahead: number;
   onSerp: number;
+  tracked: number;
 };
 ```
 
@@ -432,7 +477,7 @@ Inside the `tracked.map` callback, after `const currentRank = currentItem?.rank 
 ```ts
     const competitors =
       trackedCompetitors.length === 0
-        ? { top: null, ahead: 0, onSerp: 0 }
+        ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
         : summarizeKeywordCompetitors(
             matchKeywordCompetitors(
               trackedCompetitors,
@@ -465,10 +510,33 @@ Expected: PASS. Fixtures constructing a `TrackedKeywordDto` need `competitors: {
 Run: `npm run typecheck`
 Expected: no errors.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 8: Regenerate the endpoint snapshots again**
+
+Same four files as Task 1 Step 7. This task adds a `"competitors"` object per
+keyword.
+
+Run: `npm run test:integration -- -u`
+Then: `git diff -- '*.snap'`
+
+Expected: every keyword object gains
+
+```
+"competitors": {
+  "ahead": 0,
+  "onSerp": 0,
+  "top": null,
+},
+```
+
+If a fixture project has tracked competitors, `top` may be populated — check
+that the domain matches a competitor that project actually tracks. A populated
+`top` on a project with no tracked competitors means `listByProject` is being
+called with the wrong id.
+
+- [ ] **Step 9: Commit**
 
 ```bash
-git add shared/types/serp-rankings.ts server/services/serp/keyword-competitors.ts server/services/serp/list.ts shared/types/__tests__/serp-rankings.test.ts
+git add shared/types/serp-rankings.ts server/services/serp/keyword-competitors.ts server/services/serp/list.ts shared/types/__tests__/serp-rankings.test.ts server/api/projects
 git commit -m "feat(serp): carry per-keyword competitor context on the listing DTO
 
 Derived from the SERP items the listing already materializes and the
@@ -666,10 +734,13 @@ describe("PrototypeDataTable row links", () => {
     expect(component()).toContain("linkColumnKey?:");
   });
 
-  it("renders a real anchor with a stretched hit area in link mode", () => {
+  it("renders a real anchor filling its own cell in link mode", () => {
+    // inset-0 resolves against the positioned <td>, so the target is the link
+    // column's cell — a <tr> cannot be a positioning context in a table.
     const source = component();
     expect(source).toContain("<NuxtLink");
     expect(source).toContain("absolute inset-0");
+    expect(source).toContain("column.key === anchorColumnKey ? 'relative'");
   });
 
   it("drops the tr link role when the anchor carries the navigation", () => {
@@ -761,9 +832,26 @@ Replace the `<td>` body so the anchor column becomes a positioning context and h
         </td>
 ```
 
-The anchor is absolutely positioned over its own cell and sits behind the cell
-content in the stacking order, so checkboxes and the external `↗` link in other
-cells stay clickable.
+**Scope of the hit area — read this before assuming otherwise.** `absolute
+inset-0` resolves against the nearest positioned ancestor, which is the `<td>`
+carrying `relative`. The anchor therefore covers the **keyword cell**, not the
+whole row. A row-wide anchor is not achievable this way: `<tr>` cannot be a
+positioning context in a table layout, and an anchor cannot wrap a row in valid
+HTML.
+
+That is a deliberate narrowing of today's behaviour, not an oversight. Today the
+entire row navigates, which means a click anywhere — including a misclick while
+reaching for the checkbox — leaves the page. Restricting the target to the
+keyword itself is the more predictable interaction and is what makes Cmd-click,
+middle-click and the status-bar URL possible at all.
+
+If a row-wide target is later wanted back, the way to get it is an additional
+`@click` on the `<tr>` guarded against `event.target` being interactive — not a
+wider anchor. Do not add that in this task.
+
+The anchor sits behind the cell content in the stacking order, so the checkbox
+in the select cell and the external `↗` in the ranking-page cell stay clickable
+(both carry `relative z-10`).
 
 - [ ] **Step 5: Run tests to verify they pass**
 
@@ -2026,9 +2114,11 @@ const latestMeasuredAt = computed(() => {
 // default "active" filter it would be identical on every row.
 const showsPausedBadge = computed(() => statusFilter.value !== "active");
 
-// With no tracked competitors every cell would be the same empty state.
+// Keyed on what the project tracks, not on what ranks. A project tracking five
+// competitors none of which rank anywhere still gets the column — an absent
+// column would read as a missing feature rather than as "no overlap".
 const hasCompetitors = computed(() =>
-  data.value.keywords.some((k) => k.competitors.onSerp > 0),
+  data.value.keywords.some((k) => k.competitors.tracked > 0),
 );
 
 const keywordColumns = computed(() => [
@@ -2378,6 +2468,40 @@ In `i18n/locales/en.ts`, inside `serp.keywordsPage.columns`:
         serpFeatures: "SERP",
 ```
 
+And the hint the spec names in §9, inside `serp.keywordsPage` in `de.ts`:
+
+```ts
+      deltaColumn: {
+        pendingSecondMeasurement:
+          "Veränderung ab der zweiten Messung verfügbar",
+      },
+```
+
+In `en.ts`:
+
+```ts
+      deltaColumn: {
+        pendingSecondMeasurement: "Change available from the second measurement",
+      },
+```
+
+A silently absent column teaches the reader nothing. Render the hint next to
+the count line, directly after the `AppKeywordFilterBar` in the template:
+
+```html
+      <p v-if="!hasAnyChange" class="text-xs text-muted-foreground">
+        {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
+      </p>
+```
+
+Add the matching assertion to `app/pages/project-serp-keywords-management.test.ts`:
+
+```ts
+  it("explains the absent delta column instead of hiding it silently", () => {
+    expect(source).toContain("deltaColumn.pendingSecondMeasurement");
+  });
+```
+
 - [ ] **Step 6: Run tests to verify they pass**
 
 Run: `npm run test:unit -- app/pages/project-serp-keywords-management.test.ts`
@@ -2446,6 +2570,21 @@ grep -rn "groupFilterLabel\|statusFilterLabel" app server shared --include="*.vu
 `AppKeywordFilterBar` — leave those two in place. Remove only keys with zero
 hits.
 
+**A zero-hit grep does not prove a key is dead.** This codebase builds i18n
+paths dynamically — the page interpolates
+`` t(`serp.keywordsPage.frequencyLabels.${k.fetchFrequency}`) ``, so
+`grep "frequencyLabels.low"` returns nothing while the key is very much live.
+Before deleting anything, also grep for the **parent path** and confirm no
+template literal builds it:
+
+```bash
+grep -rn 'keywordsPage\.\(columns\|frequencyLabels\)' app server shared --include="*.vue" --include="*.ts" | grep '\${'
+```
+
+Expected: no hits for any group you are about to delete. If a template literal
+does build the path, keep every key under it — `frequencyLabels` is such a
+group and must survive: `AppKeywordFilterBar` reads all four of its entries.
+
 - [ ] **Step 2: Delete the unreferenced keys**
 
 Remove the confirmed-dead entries from `serp.keywordsPage.columns` and
@@ -2464,14 +2603,30 @@ removed from one but not the other fails here.
 
 ```bash
 npm run test:unit
+npm run test:integration:batched
 npm run lint
 npm run typecheck
 ```
 
-Expected: unit suite green, lint clean, no type errors. Report the actual
+Expected: both suites green, lint clean, no type errors. Report the actual
 output of each command; do not claim success without it.
 
-- [ ] **Step 5: Commit**
+The integration run is not optional here. Tasks 1 and 3 changed a DTO that four
+characterization snapshots serialise, and `npm run test:unit` does not execute
+those files.
+
+- [ ] **Step 5: Confirm the ten other data-table callers still work**
+
+The additive props were chosen so no other page needs edits. Verify that held:
+
+```bash
+git diff --name-only main...HEAD -- app/pages | grep -v 'serp-tracking/keywords'
+```
+
+Expected: no output. Any page listed here means a supposedly additive change
+was not additive — investigate before finishing.
+
+- [ ] **Step 6: Commit**
 
 ```bash
 git add i18n/locales/de.ts i18n/locales/en.ts
