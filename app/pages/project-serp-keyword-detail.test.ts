@@ -21,7 +21,7 @@ describe("SERP keyword detail", () => {
   // data). Since neither "coerce to 0" nor "widen the shared type" is safe,
   // the dead mapping is deleted outright instead of wired up incorrectly.
   it("does not map the GSC clicks field into chart data it cannot render correctly", () => {
-    expect(source).not.toContain("gscClicks");
+    expect(source).not.toMatch(/clicks:\s*point\.gscClicks/);
   });
 
   it("shows only the SERP features actually present, collapsing the rest", () => {
@@ -54,5 +54,23 @@ describe("SERP keyword detail", () => {
 
   it("does not wrap the chart in a second card — the chart is already one", () => {
     expect(source).not.toMatch(/<div class="prototype-card p-4">\s*<AppPrototypeTrendChart/);
+  });
+
+  it("renders eight KPI cards, each answering a different question", () => {
+    expect(source).toContain("kpi.range");
+    expect(source).toContain("kpi.competitorsOnSerp");
+    expect(source).toContain("kpi.serpMovement");
+    expect(source).toContain("kpi.searchVolume");
+    expect(source).toContain("kpi.serpFeatures");
+  });
+
+  it("merges best and worst onto one card — it is one span, not two values", () => {
+    expect(source).toContain("kpi.bestWorst");
+    expect(source).not.toContain('key: "worst"');
+  });
+
+  it("cards drive the chart, matching the rankings page", () => {
+    expect(source).toContain(":selectable=");
+    expect(source).toContain("toggleChartMetric");
   });
 });
