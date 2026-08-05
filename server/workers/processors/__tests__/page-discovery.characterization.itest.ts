@@ -16,6 +16,8 @@ import {
   gscDailyPage,
   gscDailyQueryPage,
   gscDailyPageCountry,
+  sitemapFetchEvents,
+  sitemapUrlMembershipEvents,
   syncEvents,
   projects,
 } from "#server/db/schema.postgres";
@@ -387,6 +389,112 @@ describeIntegration("processPageDiscovery", () => {
     expect(redisMocks.publish).toHaveBeenCalledWith(
       `projects:${projectId}:events`,
       expect.stringContaining("page-discovery"),
+    );
+
+    // Real sitemap-membership tracking: the successfully-fetched candidate
+    // (sitemap.xml) gets a fetch event + one "added" membership row per
+    // domain-validated URL it contributed. The 404'd candidate
+    // (sitemap_index.xml) gets neither -- it was never a real sitemap.
+    const fetchEventRows = await db
+      .select()
+      .from(sitemapFetchEvents)
+      .where(eq(sitemapFetchEvents.projectId, projectId));
+    expect(fetchEventRows).toHaveLength(1);
+    expect(fetchEventRows[0]).toEqual(
+      expect.objectContaining({
+        sitemapId: "https://example.com/sitemap.xml",
+        fetchStatus: "ok",
+        urlCount: 2,
+        newUrls: 2,
+        removedUrls: 0,
+      }),
+    );
+
+    const membershipRows = await db
+      .select()
+      .from(sitemapUrlMembershipEvents)
+      .where(eq(sitemapUrlMembershipEvents.projectId, projectId));
+    const membershipByUrl = Object.fromEntries(
+      membershipRows.map((row) => [row.pageUrl, row]),
+    );
+    expect(membershipRows).toHaveLength(2);
+    expect(membershipByUrl["https://example.com/pricing"]).toEqual(
+      expect.objectContaining({
+        sitemapId: "https://example.com/sitemap.xml",
+        event: "added",
+      }),
+    );
+    expect(membershipByUrl["https://example.com/from-sitemap"]).toEqual(
+      expect.objectContaining({
+        sitemapId: "https://example.com/sitemap.xml",
+        event: "added",
+      }),
+    );
+  });
+
+  it("second sitemap crawl: a URL missing from the new fetch gets a \"removed\" membership event, a URL still present does not get re-added", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url === "https://example.com/sitemap.xml") {
+          return xmlResponse(
+            urlset([
+              "https://example.com/pricing",
+              "https://example.com/from-sitemap",
+            ]),
+          );
+        }
+        if (url === "https://example.com/sitemap_index.xml") return notFound();
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+    await processPageDiscovery(job());
+
+    // Second crawl: "from-sitemap" has dropped out of the sitemap.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        if (url === "https://example.com/sitemap.xml") {
+          return xmlResponse(urlset(["https://example.com/pricing"]));
+        }
+        if (url === "https://example.com/sitemap_index.xml") return notFound();
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+    await processPageDiscovery(job());
+
+    const membershipRows = await db
+      .select()
+      .from(sitemapUrlMembershipEvents)
+      .where(eq(sitemapUrlMembershipEvents.projectId, projectId));
+
+    const pricingEvents = membershipRows.filter(
+      (row) => row.pageUrl === "https://example.com/pricing",
+    );
+    // Present in both crawls: "added" every run, never "removed".
+    expect(pricingEvents).toHaveLength(2);
+    expect(pricingEvents.every((row) => row.event === "added")).toBe(true);
+
+    const fromSitemapEvents = membershipRows.filter(
+      (row) => row.pageUrl === "https://example.com/from-sitemap",
+    );
+    // Present in crawl 1 ("added"), absent from crawl 2 ("removed").
+    expect(fromSitemapEvents).toHaveLength(2);
+    expect(fromSitemapEvents.map((row) => row.event).sort()).toEqual([
+      "added",
+      "removed",
+    ]);
+
+    const fetchEventRows = await db
+      .select()
+      .from(sitemapFetchEvents)
+      .where(eq(sitemapFetchEvents.projectId, projectId))
+      .orderBy(sitemapFetchEvents.capturedAt);
+    expect(fetchEventRows).toHaveLength(2);
+    expect(fetchEventRows[1]).toEqual(
+      expect.objectContaining({ urlCount: 1, newUrls: 0, removedUrls: 1 }),
     );
   });
 

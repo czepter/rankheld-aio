@@ -100,6 +100,58 @@ export async function updateTrackedKeyword(
 }
 
 /**
+ * Upper bound on how many ids a single bulk-* request may carry. Each id in
+ * `bulkUpdateTrackedKeywords` costs one SELECT + one UPDATE, plus a
+ * recompute when `active` changes — i.e. up to ~4 sequential DB round trips
+ * per id, all inside one request/response cycle (see that function's doc
+ * comment for why this isn't Promise.all or a single set-based UPDATE like
+ * `bulkUpdateTrackedKeywordFetchFrequency`). 200 keeps the worst case
+ * (toggling `active` on every row) at roughly 800 round trips — noticeably
+ * slower than instant, but well short of a gateway timeout — while staying
+ * far above what a manual multi-select in the UI would realistically target
+ * in one action. `toggleAllVisible` on a large, unfiltered project can
+ * exceed this; the adapters reject that with 400 rather than accept a
+ * request that would otherwise time out non-transactionally, partway
+ * through.
+ */
+export const MAX_BULK_TRACKED_KEYWORD_IDS = 200;
+
+/**
+ * Applies one patch across many tracked keywords. Delegates per-keyword to
+ * updateTrackedKeyword so ownership checks, group-pin semantics and any
+ * re-enqueue side effects stay in exactly one place — bulk is a loop with a
+ * count, not a second write path. Keywords the project doesn't own are
+ * skipped, not fatal: a stale client selection must not fail the whole
+ * batch.
+ *
+ * Deduplicates `cuids` before looping — the UI happens to only ever supply a
+ * unique selection today, but this function has no other way to guarantee
+ * that, and a duplicate would otherwise inflate `updated` and redo the same
+ * writes for no reason.
+ *
+ * Sequential, not Promise.all: these writes touch shared group-resolution
+ * state and the batch is at most a few hundred rows (bounded by
+ * MAX_BULK_TRACKED_KEYWORD_IDS at the adapter layer).
+ */
+export async function bulkUpdateTrackedKeywords(
+  projectId: number,
+  cuids: readonly string[],
+  patch: {
+    active?: boolean;
+    targetPageId?: string | null;
+    groupId?: string | null;
+  },
+): Promise<{ updated: number }> {
+  const uniqueCuids = [...new Set(cuids)];
+  let updated = 0;
+  for (const cuid of uniqueCuids) {
+    const result = await updateTrackedKeyword(projectId, cuid, patch);
+    if (result.ok) updated += 1;
+  }
+  return { updated };
+}
+
+/**
  * Relocated from `bulk-frequency.post.ts` (Task 6 of the sub-project 4
  * plan). `isSerpFetchFrequency` validation stays the adapter's job (it needs
  * to 400 before any DB write) — this service assumes `fetchFrequency` is

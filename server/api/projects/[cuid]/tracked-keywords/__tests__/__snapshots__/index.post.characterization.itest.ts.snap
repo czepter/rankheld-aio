@@ -6,6 +6,7 @@ exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tr
   "keywords": [
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
       "device": "desktop",
       "features": [],
@@ -27,6 +28,7 @@ exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tr
     },
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
       "device": "desktop",
       "features": [],

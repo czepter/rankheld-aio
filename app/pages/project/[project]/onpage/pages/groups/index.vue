@@ -72,7 +72,7 @@ const filteredGroups = computed(() =>
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Seiten", to: performancePath(`/project/${projectId}/search-console/pages`) },
+  { label: "Seiten", to: performancePath(`/project/${projectId}/onpage/pages`) },
   { label: "Seitengruppen" },
 ]);
 
@@ -94,7 +94,7 @@ const updatePerformanceFilters = async (
 
 const groupPath = (group: { id: string }) =>
   localePath(
-    `/project/${projectId}/search-console/pages/groups/${encodeURIComponent(group.id)}?${filterQueryString.value}`,
+    `/project/${projectId}/onpage/pages/groups/${encodeURIComponent(group.id)}?${filterQueryString.value}`,
   );
 
 const groupRows = computed(() =>

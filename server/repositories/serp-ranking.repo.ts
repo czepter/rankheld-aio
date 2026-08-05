@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
@@ -11,7 +11,15 @@ export type UpsertRankingInput = {
   date: string;
   items: unknown;
   features: string[];
+  featureItems: unknown;
   resultCount: number;
+  seResultsCount: number | null;
+  checkUrl: string | null;
+  itemTypes: string[];
+  spellCorrection: string | null;
+  refinementChips: string[];
+  topDomain: string | null;
+  topDomainRank: number | null;
   providerTaskId: string | null;
   rawStorageKey: string | null;
 };
@@ -32,12 +40,71 @@ export async function upsertRanking(row: UpsertRankingInput): Promise<void> {
       set: {
         items: row.items,
         features: row.features,
+        featureItems: row.featureItems,
         resultCount: row.resultCount,
+        seResultsCount: row.seResultsCount,
+        checkUrl: row.checkUrl,
+        itemTypes: row.itemTypes,
+        spellCorrection: row.spellCorrection,
+        refinementChips: row.refinementChips,
+        topDomain: row.topDomain,
+        topDomainRank: row.topDomainRank,
         providerTaskId: row.providerTaskId,
         rawStorageKey: row.rawStorageKey,
         fetchedAt: new Date(),
       },
     });
+}
+
+export type RankingPayloadExtras = {
+  serpKeywordId: number;
+  date: string;
+  items: unknown;
+  features: string[];
+  featureItems: unknown;
+  resultCount: number;
+  seResultsCount: number | null;
+  checkUrl: string | null;
+  itemTypes: string[];
+  spellCorrection: string | null;
+  refinementChips: string[];
+  topDomain: string | null;
+  topDomainRank: number | null;
+};
+
+/**
+ * Backfill-only update of an existing `serp_rankings` row's parsed-payload
+ * columns, by `(serpKeywordId, date)`. Deliberately NOT `upsertRanking`:
+ * that function always bumps `fetchedAt` and rewrites `providerTaskId`/
+ * `rawStorageKey` on every call, which is correct for a live import but
+ * would corrupt `measuredAt` (SerpSnapshot reads `fetchedAt` as "when was
+ * this actually measured") on every historical row a backfill touches. This
+ * is a plain column UPDATE — no side columns, safe to run and re-run.
+ */
+export async function updateRankingPayloadExtras(
+  row: RankingPayloadExtras,
+): Promise<void> {
+  await db
+    .update(serpRankings)
+    .set({
+      items: row.items,
+      features: row.features,
+      featureItems: row.featureItems,
+      resultCount: row.resultCount,
+      seResultsCount: row.seResultsCount,
+      checkUrl: row.checkUrl,
+      itemTypes: row.itemTypes,
+      spellCorrection: row.spellCorrection,
+      refinementChips: row.refinementChips,
+      topDomain: row.topDomain,
+      topDomainRank: row.topDomainRank,
+    })
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, row.serpKeywordId),
+        eq(serpRankings.date, row.date),
+      ),
+    );
 }
 
 /**
@@ -107,6 +174,29 @@ export async function listBySerpKeywordIdSinceDate(
 }
 
 /**
+ * Same as listBySerpKeywordIdSinceDate but bounded on both sides — needed
+ * for a comparison window (ends before "today") and for a custom date range
+ * that doesn't end today. Consumed by getTrackedKeywordHistory/Detail.
+ */
+export async function listBySerpKeywordIdInRange(
+  serpKeywordId: number,
+  startDate: string,
+  endDate: string,
+): Promise<SerpRankingRow[]> {
+  return db
+    .select()
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
+/**
  * Every measured day on/after `sinceDate` for a fixed set of technical
  * units, newest first. Consumed by `listTrackedKeywordDtos` (reduced in JS
  * to the latest two days per unit) and by `latestSerpItemsByKeyword` in
@@ -167,4 +257,97 @@ export async function listDateItemsBySerpKeywordIdsSinceDate(
       ),
     )
     .orderBy(serpRankings.date);
+}
+
+export type DateItemsWithKeywordRow = {
+  serpKeywordId: number;
+  date: string;
+  items: unknown;
+};
+
+/**
+ * Same shape as listDateItemsBySerpKeywordIdsSinceDate but bounded on BOTH
+ * sides (needed for a comparison window, which ends before "today") and
+ * keyed with serpKeywordId so callers can aggregate per-keyword within the
+ * window (avgPosition/visibility over a period, not just "the latest day").
+ * Consumed by getProjectSerpWindowSummary.
+ */
+export async function listDateItemsBySerpKeywordIdsInRange(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<DateItemsWithKeywordRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      items: serpRankings.items,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
+export type RawStorageKeyRow = {
+  serpKeywordId: number;
+  date: string;
+  rawStorageKey: string;
+};
+
+/**
+ * Keyset-paginated sweep of every `serp_rankings` row with a raw payload on
+ * disk, ordered `(serpKeywordId, date)` ascending. Backs the one-time
+ * `scripts/serp-reprocess-raw.ts` backfill (server/services/serp/reprocess.ts)
+ * — not a request-path query, so an eventual full-table sweep is the intended
+ * behaviour, not the unbounded-scan pattern the rest of this file's date
+ * bounds guard against. `cursor: null` starts from the beginning; pass the
+ * last row's `(serpKeywordId, date)` back in to continue. `rawStorageKey` is
+ * always non-null in the return type since the WHERE clause requires it, but
+ * the underlying jsonb/text column is nullable so the SQL filter is what
+ * actually enforces that, not the type.
+ */
+export async function listWithRawStorageKeyAfter(
+  cursor: { serpKeywordId: number; date: string } | null,
+  limit: number,
+  sinceDate?: string,
+): Promise<RawStorageKeyRow[]> {
+  const rows = await db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      rawStorageKey: serpRankings.rawStorageKey,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        isNotNull(serpRankings.rawStorageKey),
+        sinceDate ? gte(serpRankings.date, sinceDate) : undefined,
+        cursor
+          ? or(
+              gt(serpRankings.serpKeywordId, cursor.serpKeywordId),
+              and(
+                eq(serpRankings.serpKeywordId, cursor.serpKeywordId),
+                gt(serpRankings.date, cursor.date),
+              ),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(asc(serpRankings.serpKeywordId), asc(serpRankings.date))
+    .limit(limit);
+
+  return rows
+    .filter((r): r is typeof r & { rawStorageKey: string } => r.rawStorageKey !== null)
+    .map((r) => ({
+      serpKeywordId: r.serpKeywordId,
+      date: r.date,
+      rawStorageKey: r.rawStorageKey,
+    }));
 }

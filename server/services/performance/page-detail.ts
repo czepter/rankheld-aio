@@ -1,11 +1,15 @@
+import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordPageDailyRepo from "#server/repositories/unassigned-keyword-page-daily.repo";
+import { getClsStatus, getInpStatus, getLcpStatus } from "#server/services/cwv/report";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
+import { projectDomain } from "#server/services/serp/constants";
+import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import {
   aggregateProjectPageDetail,
   buildProjectPageStatus,
@@ -14,6 +18,7 @@ import {
   type ProjectPageStatusEventRow,
 } from "#server/utils/project-page-detail";
 import {
+  classifyProjectPageLifecycle,
   resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
 } from "#server/utils/project-pages";
@@ -92,11 +97,67 @@ export async function getProjectPageDetail(
   const equivalentPageIds = equivalentPages.map((row) => row.id);
   const equivalentPageUrls = equivalentPages.map((row) => row.url);
 
+  const cwvRows = await cwvRunRepo.listByProjectAndPageIdOrderedByCapturedAtDesc(
+    project.id,
+    canonicalPageRecord.id,
+  );
+  const latestCwvRun = cwvRows[0] ?? null;
+  const cwv = latestCwvRun
+    ? {
+        lcp:
+          latestCwvRun.lcp != null
+            ? {
+                value: Math.round(latestCwvRun.lcp * 100) / 100,
+                status: getLcpStatus(latestCwvRun.lcp),
+              }
+            : null,
+        inp:
+          latestCwvRun.inp != null
+            ? {
+                value: Math.round(latestCwvRun.inp),
+                status: getInpStatus(latestCwvRun.inp),
+              }
+            : null,
+        cls:
+          latestCwvRun.cls != null
+            ? {
+                value: Math.round(latestCwvRun.cls * 1000) / 1000,
+                status: getClsStatus(latestCwvRun.cls),
+              }
+            : null,
+        capturedAt: latestCwvRun.capturedAt.toISOString(),
+        device: latestCwvRun.device,
+      }
+    : null;
+
+  const domain = projectDomain(project.rootUrl);
+  const allTrackedKeywords = await listTrackedKeywordDtos(project.id, domain);
+  const serpKeywords = allTrackedKeywords
+    .filter(
+      (keyword) =>
+        (keyword.rankingUrl && equivalentPageUrls.includes(keyword.rankingUrl)) ||
+        (keyword.targetPageUrl &&
+          equivalentPageUrls.includes(keyword.targetPageUrl)),
+    )
+    .map((keyword) => ({
+      id: keyword.id,
+      keyword: keyword.keyword,
+      position: keyword.position,
+      change: keyword.change,
+      rankingUrl: keyword.rankingUrl,
+      targetPageUrl: keyword.targetPageUrl,
+    }))
+    .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity));
+
   const sitemapMembership = await pageRepo.findLatestSitemapMembership(
     project.id,
     equivalentPageUrls,
   );
   const discoveredVia = sitemapMembership?.sitemapId ?? null;
+  const lifecycleState = classifyProjectPageLifecycle(
+    canonicalPageRecord.statusCode,
+    sitemapMembership !== undefined,
+  );
 
   const statusEventRows = await pageRepo.findRecentStatusEvents(
     project.id,
@@ -140,9 +201,12 @@ export async function getProjectPageDetail(
 
     return {
       ...detail,
+      cwv,
+      serpKeywords,
       page: {
         id: canonicalPage.cuid,
         url: canonicalPage.url,
+        lifecycleState,
         ...pageStatus,
       },
     };
@@ -250,6 +314,8 @@ export async function getProjectPageDetail(
 
   return {
     ...detail,
+    cwv,
+    serpKeywords,
     queries,
     topQuery: queries[0] ?? null,
     // Always "all" — see this function's doc comment.

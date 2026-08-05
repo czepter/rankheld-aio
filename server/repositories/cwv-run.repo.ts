@@ -79,6 +79,33 @@ export async function listByProjectIdOrderedByCapturedAtDesc(
 }
 
 /**
+ * The single page's latest successful `cwv_runs` row, if any. Unlike
+ * `listByProjectIdOrderedByCapturedAtDesc`, this is already scoped to one
+ * page — the row count is small regardless of history depth, so no 90-day
+ * lower bound is needed and the caller only ever wants the newest row.
+ * Hits `cwv_runs_project_page_captured_idx (projectId, pageId, capturedAt
+ * DESC)` directly via equality on its first two columns.
+ */
+export async function listByProjectAndPageIdOrderedByCapturedAtDesc(
+  projectId: number,
+  pageId: number,
+): Promise<CwvRunRow[]> {
+  return db
+    .select()
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        eq(cwvRuns.pageId, pageId),
+        isNull(cwvRuns.errorMessage),
+      ),
+    )
+    .orderBy(desc(cwvRuns.capturedAt))
+    .limit(1)
+    .execute();
+}
+
+/**
  * Normalize a nullable SQL aggregate into `number | undefined`.
  *
  * Moved verbatim from `server/workers/processors/t2-derive.ts`. Two traps

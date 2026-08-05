@@ -139,11 +139,18 @@ describeIntegration(
 
         await mockSession(owner.id);
         const result = await callEndpoint<{
-          suggestions: Array<{ domain: string; occurrenceCount: number }>;
+          suggestions: Array<{
+            domain: string;
+            occurrenceCount: number;
+            avgPosition: number | null;
+          }>;
         }>(handler, { params: { cuid: project.cuid } });
 
+        // rival.com ranks 2 in all three active keywords -> avgPosition 2.
         expect(result).toEqual({
-          suggestions: [{ domain: "rival.com", occurrenceCount: 3 }],
+          suggestions: [
+            { domain: "rival.com", occurrenceCount: 3, avgPosition: 2 },
+          ],
         });
       });
     });

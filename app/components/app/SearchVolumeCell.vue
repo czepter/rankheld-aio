@@ -10,5 +10,5 @@ const label = computed(() =>
 </script>
 
 <template>
-  <span class="tnum text-xs text-foreground">{{ label }}</span>
+  <span class="font-mono tabular-nums text-xs text-foreground">{{ label }}</span>
 </template>

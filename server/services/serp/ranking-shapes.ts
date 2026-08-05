@@ -2,9 +2,11 @@ import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type {
   RankHistoryPoint,
   SerpFeatureFlag,
+  SerpFeatureItem,
   SerpResultItem,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
+import { avgPosition } from "~~/shared/utils/serp-position";
 
 /**
  * Pure shaping helpers relocated UNCHANGED from server/utils/serp-keywords.ts
@@ -44,8 +46,70 @@ function visibilityWeight(rank: number | null): number {
   return VISIBILITY_WEIGHTS[rank] ?? 0;
 }
 
-/** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
-export function visibilityScore(ranks: readonly (number | null)[]): number {
+export type VisibilityInput = { rank: number | null; volume: number | null };
+
+export type VisibilityResult = {
+  /** 0-100 CTR-weighted share of ranking potential captured. */
+  score: number;
+  /** true when `score` is search-volume-weighted; false = unweighted fallback. */
+  weighted: boolean;
+  /** count of keywords with known, positive search volume (the weighted basis). */
+  keywordsWithVolume: number;
+  totalKeywords: number;
+};
+
+/**
+ * Volume-weighted CTR-curve visibility: `Σ(volume × ctrWeight(rank)) /
+ * Σ(volume)`, restricted to keywords with known positive search volume — a
+ * keyword with no volume data is excluded from both sums rather than
+ * defaulted to a weight that would silently over- or under-count it. Falls
+ * back to the unweighted per-keyword mean (and reports `weighted: false`)
+ * only when NO tracked keyword has volume data, so the KPI never goes blank.
+ */
+export function visibilityScore(
+  entries: readonly VisibilityInput[],
+): VisibilityResult {
+  const totalKeywords = entries.length;
+  if (totalKeywords === 0) {
+    return { score: 0, weighted: false, keywordsWithVolume: 0, totalKeywords: 0 };
+  }
+
+  const withVolume = entries.filter(
+    (e): e is { rank: number | null; volume: number } =>
+      typeof e.volume === "number" && e.volume > 0,
+  );
+  if (withVolume.length > 0) {
+    const totalVolume = withVolume.reduce((sum, e) => sum + e.volume, 0);
+    const weightedSum = withVolume.reduce(
+      (sum, e) => sum + visibilityWeight(e.rank) * e.volume,
+      0,
+    );
+    return {
+      score: Math.round((weightedSum / totalVolume) * 10) / 10,
+      weighted: true,
+      keywordsWithVolume: withVolume.length,
+      totalKeywords,
+    };
+  }
+
+  const total = entries.reduce((sum, e) => sum + visibilityWeight(e.rank), 0);
+  return {
+    score: Math.round((total / totalKeywords) * 10) / 10,
+    weighted: false,
+    keywordsWithVolume: 0,
+    totalKeywords,
+  };
+}
+
+/**
+ * Unweighted per-rank mean — used for the daily trend line, which (unlike
+ * the headline KPI) has no per-day volume attribution available: the day
+ * bucket only carries ranks, not which tracked keyword produced each one
+ * (see getProjectSerpTrend). Same CTR curve, just not volume-weighted.
+ */
+export function unweightedVisibilityScore(
+  ranks: readonly (number | null)[],
+): number {
   if (ranks.length === 0) return 0;
   const total = ranks.reduce<number>(
     (sum, rank) => sum + visibilityWeight(rank),
@@ -54,17 +118,97 @@ export function visibilityScore(ranks: readonly (number | null)[]): number {
   return Math.round((total / ranks.length) * 10) / 10;
 }
 
-export function buildSnapshotFromRanking(
-  ranking: { items: unknown; features: unknown; fetchedAt: Date },
+/**
+ * Own-domain URLs appearing more than once in a single day's SERP — the
+ * concrete cannibalization signal: two of the project's own pages competing
+ * for the same query. `ownItemForDomain` collapses to the single best rank,
+ * so this reads `items` directly to see every own-domain hit. Returns `[]`
+ * when there's no duplication (including when the domain isn't present at
+ * all), never null, so callers can check `.length > 0`.
+ */
+export function ownDuplicateUrls(
+  items: readonly SerpResultItem[],
   domain: string,
+): string[] {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const urls = new Set<string>();
+  for (const item of items) {
+    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
+    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+      urls.add(item.url);
+    }
+  }
+  return urls.size > 1 ? [...urls] : [];
+}
+
+export function toFeatureItems(value: unknown): SerpFeatureItem[] {
+  return Array.isArray(value) ? (value as SerpFeatureItem[]) : [];
+}
+
+/**
+ * Per-feature ownership from the feature-item extraction added alongside
+ * the payload-persistence work: "owned" when an entry in that feature's
+ * block matches the project's own domain, "present" when the feature
+ * exists but not with the own domain (or feature_items is empty — e.g. a
+ * row measured before feature-item extraction existed, or a feature type
+ * like related_searches that never gets item rows). Absent entirely = the
+ * feature flag itself wasn't in that day's SERP.
+ */
+export type FeatureOwnershipMap = Partial<
+  Record<SerpFeatureFlag, "owned" | "present">
+>;
+
+export function buildFeatureOwnership(
+  featureItems: readonly SerpFeatureItem[],
+  domain: string,
+): FeatureOwnershipMap {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const map: FeatureOwnershipMap = {};
+  for (const item of featureItems) {
+    if (map[item.type] === "owned") continue;
+    const itemDomain = item.domain?.replace(/^www\./, "").toLowerCase() ?? "";
+    map[item.type] =
+      itemDomain === needle || itemDomain.endsWith(`.${needle}`)
+        ? "owned"
+        : "present";
+  }
+  return map;
+}
+
+export function buildSnapshotFromRanking(
+  ranking: {
+    date: string;
+    items: unknown;
+    features: unknown;
+    featureItems?: unknown;
+    fetchedAt: Date;
+  },
+  domain: string,
+  previous?: { date: string; items: unknown; fetchedAt: Date } | null,
 ): SerpSnapshot {
   const items = toItems(ranking.items);
+  const featureItems = toFeatureItems(ranking.featureItems);
   return {
-    measuredAt: ranking.fetchedAt.toISOString(),
+    // The day the SERP represents, not when the row was last (re)fetched —
+    // upsertRanking bumps fetchedAt to now on every conflict, including a
+    // reprocess of an older day, so fetchedAt is not a stable "measured on"
+    // value. date is unique per (serpKeywordId, date) and is the semantic
+    // answer to "SERP on ...".
+    measuredAt: ranking.date,
     ownDomain: domain,
     ownRank: ownRankForDomain(items, domain),
     items,
     features: toFeatures(ranking.features),
+    featureItems,
+    featureOwnership: buildFeatureOwnership(featureItems, domain),
+    previousMeasuredAt: previous?.date ?? null,
+    previousItems: previous ? toItems(previous.items) : [],
+    // Both require data this pure, DB-free function doesn't have (tracked
+    // competitors, and the movement count derived from previousItems above);
+    // the async caller (getTrackedKeywordSnapshot) fills them in. Left here
+    // as valid defaults so this stays a complete SerpSnapshot on its own.
+    competitors: [],
+    movement: { entered: 0, left: 0 },
   };
 }
 
@@ -77,7 +221,9 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   if (ranked.length === 0) {
     return {
       bestPosition: null,
+      bestPositionDate: null,
       worstPosition: null,
+      worstPositionDate: null,
       avgPosition: null,
       current: null,
       change: null,
@@ -88,13 +234,21 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   const current = sorted[sorted.length - 1]!.rank;
   const previous = sorted.length > 1 ? sorted[sorted.length - 2]!.rank : null;
 
+  // Scan the date-sorted list so a repeated extreme reports the first day it
+  // was reached, not an arbitrary one.
+  let best = sorted[0]!;
+  let worst = sorted[0]!;
+  for (const row of sorted) {
+    if (row.rank < best.rank) best = row;
+    if (row.rank > worst.rank) worst = row;
+  }
+
   return {
-    bestPosition: Math.min(...ranked.map((r) => r.rank)),
-    worstPosition: Math.max(...ranked.map((r) => r.rank)),
-    avgPosition:
-      Math.round(
-        (ranked.reduce((sum, r) => sum + r.rank, 0) / ranked.length) * 100,
-      ) / 100,
+    bestPosition: best.rank,
+    bestPositionDate: best.date,
+    worstPosition: worst.rank,
+    worstPositionDate: worst.date,
+    avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
     current,
     change: previous !== null ? previous - current : null,
   };

@@ -4,6 +4,8 @@ const props = defineProps<{
   value: string | number;
   change?: string | number;
   tone?: "default" | "success" | "danger" | "warning";
+  /** Small muted line under the value/change, e.g. a coverage or basis note. Renders alongside `change`, not instead of it. */
+  caption?: string;
   unit?: string;
   selectable?: boolean;
   selected?: boolean;
@@ -109,5 +111,6 @@ const onToggle = () => {
         {{ displayChange(change) }}
       </span>
     </div>
+    <p v-if="caption" class="text-[10px] text-muted-foreground/70">{{ caption }}</p>
   </component>
 </template>

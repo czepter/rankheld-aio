@@ -48,3 +48,6 @@ client_secret_*
 
 # Local database dumps (scripts/db-dump.mjs)
 backups/
+
+# Superpowers scratch: SDD ledgers, brainstorm mockups
+.superpowers/

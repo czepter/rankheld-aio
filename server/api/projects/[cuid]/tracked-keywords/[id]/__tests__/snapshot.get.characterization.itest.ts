@@ -83,7 +83,9 @@ describeIntegration(
 
         // Hand-check: only the latest day (07-15) is returned, own rank 3.
         expect(result.ownRank).toBe(3);
-        expect(result.measuredAt).toBe("2026-07-15T04:00:00.000Z");
+        // The day the SERP represents, not when the row was fetched —
+        // upsertRanking rewrites fetchedAt to now on every conflict.
+        expect(result.measuredAt).toBe("2026-07-15");
 
         expect(result).toMatchSnapshot();
       });
