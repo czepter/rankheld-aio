@@ -503,6 +503,11 @@ export default {
         notListedHint: "Measured, but absent from the captured results",
         notMeasuredHint: "No measurement for this keyword yet",
       },
+      rankingPage: {
+        none: "—",
+        openInNewTab: "Open page in a new tab",
+        untitled: "Untitled",
+      },
       searchPlaceholder: "Filter keyword",
       targetPagePlaceholder: "No target page",
       deactivate: "Deactivate",
