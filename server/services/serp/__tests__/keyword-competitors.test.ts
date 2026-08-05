@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeSerpMovement, matchKeywordCompetitors } from "#server/services/serp/keyword-competitors";
+import { computeSerpMovement, matchKeywordCompetitors, summarizeKeywordCompetitors } from "#server/services/serp/keyword-competitors";
 
 describe("matchKeywordCompetitors", () => {
   const tracked = [
@@ -47,6 +47,96 @@ describe("computeSerpMovement", () => {
     expect(computeSerpMovement([{ rank: 1, url: "a", domain: "a.de", title: "" }], [])).toEqual({
       entered: 0,
       left: 0,
+    });
+  });
+});
+
+describe("summarizeKeywordCompetitors", () => {
+  const competitor = (
+    domain: string,
+    rank: number | null,
+    placesAhead: number | null,
+  ) => ({ domain, label: null, rank, avgPosition: null, placesAhead });
+
+  it("picks the best-ranking listed competitor as the top entry", () => {
+    const summary = summarizeKeywordCompetitors(
+      [
+        competitor("sophie-zahn.com", 4, 14),
+        competitor("rubenventuro.de", 31, -13),
+        competitor("foto-knipper.de", null, null),
+      ],
+      18,
+    );
+
+    expect(summary.top).toEqual({
+      domain: "sophie-zahn.com",
+      label: null,
+      rank: 4,
+      placesAhead: 14,
+    });
+  });
+
+  it("counts only competitors ranking above the own position as ahead", () => {
+    const summary = summarizeKeywordCompetitors(
+      [
+        competitor("a.de", 4, 14),
+        competitor("b.de", 9, 9),
+        competitor("c.de", 31, -13),
+        competitor("d.de", null, null),
+      ],
+      18,
+    );
+
+    expect(summary.ahead).toBe(2);
+    expect(summary.onSerp).toBe(3);
+  });
+
+  it("treats every listed competitor as ahead when the own result is unranked", () => {
+    const summary = summarizeKeywordCompetitors(
+      [
+        competitor("a.de", 2, null),
+        competitor("b.de", 40, null),
+        competitor("c.de", null, null),
+      ],
+      null,
+    );
+
+    expect(summary.ahead).toBe(2);
+    expect(summary.onSerp).toBe(2);
+    expect(summary.top?.domain).toBe("a.de");
+  });
+
+  it("returns a null top entry when no tracked competitor is listed", () => {
+    const summary = summarizeKeywordCompetitors(
+      [competitor("a.de", null, null), competitor("b.de", null, null)],
+      18,
+    );
+
+    expect(summary.top).toBeNull();
+    expect(summary.ahead).toBe(0);
+    expect(summary.onSerp).toBe(0);
+  });
+
+  it("separates 'tracks none' from 'tracks some, none listed here'", () => {
+    // The page decides whether to render the column at all from this. Without
+    // it, a project that tracks five competitors none of which rank anywhere
+    // would lose the column and read as a missing feature.
+    expect(
+      summarizeKeywordCompetitors(
+        [competitor("a.de", null, null), competitor("b.de", null, null)],
+        18,
+      ).tracked,
+    ).toBe(2);
+
+    expect(summarizeKeywordCompetitors([], 18).tracked).toBe(0);
+  });
+
+  it("returns an empty summary when the project tracks no competitors", () => {
+    expect(summarizeKeywordCompetitors([], 18)).toEqual({
+      top: null,
+      ahead: 0,
+      onSerp: 0,
+      tracked: 0,
     });
   });
 });
