@@ -203,6 +203,12 @@ export function buildSnapshotFromRanking(
     featureOwnership: buildFeatureOwnership(featureItems, domain),
     previousMeasuredAt: previous?.date ?? null,
     previousItems: previous ? toItems(previous.items) : [],
+    // Both require data this pure, DB-free function doesn't have (tracked
+    // competitors, and the movement count derived from previousItems above);
+    // the async caller (getTrackedKeywordSnapshot) fills them in. Left here
+    // as valid defaults so this stays a complete SerpSnapshot on its own.
+    competitors: [],
+    movement: { entered: 0, left: 0 },
   };
 }
 

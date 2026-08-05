@@ -232,6 +232,21 @@ export type SerpTrendResponse = {
   deltas: SerpComparisonDeltas;
 };
 
+/** One tracked competitor paired with its position on a single keyword's SERP. */
+export type KeywordCompetitor = {
+  domain: string;
+  label: string | null;
+  /** position on this SERP, null when the competitor doesn't rank here */
+  rank: number | null;
+  /** project-wide average from the competitors summary, null when unknown */
+  avgPosition: number | null;
+  /** positive = this many places ahead of the own result; null when either side is unranked */
+  placesAhead: number | null;
+};
+
+/** URLs that entered/left a SERP since the previous measured day. */
+export type SerpMovement = { entered: number; left: number };
+
 export type SerpSnapshot = {
   measuredAt: string;
   ownDomain: string;
@@ -245,4 +260,8 @@ export type SerpSnapshot = {
   /** null when there's no earlier measured day to diff against. */
   previousMeasuredAt: string | null;
   previousItems: SerpResultItem[];
+  /** Tracked competitors paired with their position on this SERP; entries with a null rank don't rank here. */
+  competitors: KeywordCompetitor[];
+  /** URLs that entered/left since previousMeasuredAt. Both 0 when there is no previous day. */
+  movement: SerpMovement;
 };
