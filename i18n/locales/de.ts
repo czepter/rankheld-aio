@@ -520,6 +520,13 @@ export default {
         openInNewTab: "Seite in neuem Tab öffnen",
         untitled: "Ohne Titel",
       },
+      competitor: {
+        noneOnSerp: "keiner getrackt gelistet",
+        aheadOfYou: "{count} vor dir",
+        behindYou: "{count} hinter dir",
+        aheadCount: "{ahead} von {total} voraus",
+        listedCount: "{total} von {total} gelistet",
+      },
       searchPlaceholder: "Keyword filtern",
       targetPagePlaceholder: "Keine Ziel-Seite",
       deactivate: "Deaktivieren",
