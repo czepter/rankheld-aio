@@ -42,9 +42,12 @@ describe("PrototypeDataTable sorting hooks", () => {
   });
 
   it("keeps pinned rows last even when no column is sorted", () => {
-    // A bare `if (!sortState.columnKey) return props.rows` would bypass the
-    // pinning entirely on first render.
-    expect(component()).not.toContain("if (!sortState.columnKey) {\n    return props.rows;\n  }");
+    // A bare `if (!sortState.value.columnKey) return props.rows` would bypass
+    // the pinning entirely on first render, so the early return must also
+    // check for pinned rows before bailing out.
+    expect(component()).toContain(
+      "if (!sortState.value.columnKey && !hasPinned) {",
+    );
   });
 
   it("accepts an initial sort so a page can choose its own default", () => {
