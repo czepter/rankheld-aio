@@ -61,4 +61,20 @@ describe("SERP rankings list upgrade", () => {
     const source = readFileSync(pagePath, "utf8");
     expect(source).toContain("useKeywordRankings(");
   });
+
+  it("refuses to deselect the last chart metric instead of reimplementing the guard inline", () => {
+    // Several KPI cards are selectable here, so — unlike the keyword detail
+    // page's single selectable card — the empty-selection state is reached
+    // by deselecting all of them, not by one click. Either way,
+    // normalizePerformanceMetrics falls back to ["clicks","impressions"] on
+    // an empty array, which would draw chartTrend's placeholder `clicks: 0`
+    // as a real series. togglePerformanceMetric already guards against
+    // emptying the last metric; reuse it instead of reimplementing the
+    // guard inline.
+    const source = readFileSync(pagePath, "utf8");
+    expect(source).toContain("togglePerformanceMetric(");
+    expect(source).not.toMatch(
+      /selectedChartMetrics\.value\.includes\(metric\)\s*\?\s*selectedChartMetrics\.value\.filter/,
+    );
+  });
 });
