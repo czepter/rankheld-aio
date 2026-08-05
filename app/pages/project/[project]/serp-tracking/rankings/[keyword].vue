@@ -101,6 +101,24 @@
 
   const trackingDialogOpen = ref(false);
 
+  // Same try/catch + errorMessage + role="alert" pattern as
+  // serp-tracking/keywords/groups/index.vue — a write that fails here must
+  // not fail silently.
+  const trackCompetitorError = ref<string | null>(null);
+
+  async function onTrackCompetitor(domain: string) {
+    trackCompetitorError.value = null;
+    try {
+      await $fetch(`/api/projects/${encodeURIComponent(projectId)}/competitors`, {
+        method: "POST",
+        body: { domain },
+      });
+      await refresh();
+    } catch {
+      trackCompetitorError.value = t("serp.detail.snapshot.trackCompetitorError");
+    }
+  }
+
   const crumbs = computed(() => [
     { label: "Performance", to: localePath(`/project/${projectId}`) },
     {
@@ -420,9 +438,16 @@
 
       <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
         <div class="prototype-card p-4">
+          <p
+            v-if="trackCompetitorError"
+            role="alert"
+            class="mb-2 text-xs text-destructive">
+            {{ trackCompetitorError }}
+          </p>
           <AppSerpSnapshotList
             v-if="snapshot"
-            :snapshot="snapshot" />
+            :snapshot="snapshot"
+            @track-competitor="onTrackCompetitor" />
           <p
             v-else
             class="text-xs text-muted-foreground">

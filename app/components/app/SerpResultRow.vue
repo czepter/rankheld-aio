@@ -10,6 +10,14 @@ const props = defineProps<{
   competitorLabel: string | null;
   rankDelta: number | null;
   isNew: boolean;
+  /** true when this row is neither the own domain nor an already-tracked competitor. */
+  canTrack: boolean;
+  /** true when the domain is on AGGREGATOR_DOMAIN_BLOCKLIST — tracking is disabled, not offered. */
+  isAggregatorDomain: boolean;
+}>();
+
+defineEmits<{
+  (e: "track-competitor", domain: string): void;
 }>();
 
 const { t } = useI18n();
@@ -51,6 +59,16 @@ const snippetSegments = computed(() =>
         class="shrink-0 font-mono text-[11px] tabular-nums"
         :class="rankDelta > 0 ? 'text-success' : 'text-destructive'"
       >{{ rankDelta > 0 ? "+" : "" }}{{ rankDelta }}</span>
+      <button
+        v-if="canTrack && !isAggregatorDomain"
+        type="button"
+        class="ml-auto shrink-0 text-[11px] font-medium text-primary transition-colors hover:text-primary/80"
+        @click="$emit('track-competitor', item.domain)"
+      >+ {{ t("serp.detail.snapshot.trackCompetitor") }}</button>
+      <span
+        v-else-if="canTrack && isAggregatorDomain"
+        class="ml-auto shrink-0 text-[11px] text-muted-foreground"
+      >{{ t("serp.detail.snapshot.aggregatorDomain") }}</span>
     </div>
     <p v-if="item.breadcrumb" class="truncate text-[11px] text-muted-foreground/70">{{ item.breadcrumb }}</p>
     <p class="flex items-center gap-1.5">

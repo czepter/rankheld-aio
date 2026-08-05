@@ -600,6 +600,9 @@ export default {
         },
         competitorTag: "Konkurrent",
         featuredSnippetTag: "Featured Snippet",
+        trackCompetitor: "verfolgen",
+        aggregatorDomain: "Aggregator",
+        trackCompetitorError: "Verfolgen fehlgeschlagen. Bitte erneut versuchen.",
       },
       rail: {
         competitorsTitle: "Competitors auf dieser SERP",

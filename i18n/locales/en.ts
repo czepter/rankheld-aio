@@ -588,6 +588,9 @@ export default {
         },
         competitorTag: "Competitor",
         featuredSnippetTag: "Featured Snippet",
+        trackCompetitor: "track",
+        aggregatorDomain: "Aggregator",
+        trackCompetitorError: "Tracking failed. Please try again.",
       },
       rail: {
         competitorsTitle: "Competitors on this SERP",
