@@ -31,4 +31,9 @@ describe("KeywordCompetitorRail", () => {
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
+
+  it("renders nothing when the project tracks no competitors, instead of an empty titled card", () => {
+    expect(source).toContain('<div v-if="competitors.length > 0">');
+    expect(source).not.toMatch(/<p v-else[^>]*>\s*—\s*<\/p>/);
+  });
 });

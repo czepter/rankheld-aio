@@ -45,9 +45,9 @@ function gapFor(competitor: KeywordCompetitor): Gap | null {
 </script>
 
 <template>
-  <div>
+  <div v-if="competitors.length > 0">
     <h2 class="text-sm font-semibold">{{ t("serp.detail.rail.competitorsTitle") }}</h2>
-    <ul v-if="sortedCompetitors.length > 0" class="mt-2 space-y-2">
+    <ul class="mt-2 space-y-2">
       <li
         v-for="competitor in sortedCompetitors"
         :key="competitor.domain"
@@ -74,6 +74,5 @@ function gapFor(competitor: KeywordCompetitor): Gap | null {
         </div>
       </li>
     </ul>
-    <p v-else class="mt-2 text-xs text-muted-foreground">—</p>
   </div>
 </template>

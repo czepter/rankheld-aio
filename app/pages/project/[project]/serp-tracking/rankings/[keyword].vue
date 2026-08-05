@@ -3,9 +3,10 @@
     formatTrendChange,
     metricChangeTone,
   } from "~/utils/prototype-format";
-  import type {
-    PerformanceChartMetric,
-    PerformanceTrendPoint,
+  import {
+    togglePerformanceMetric,
+    type PerformanceChartMetric,
+    type PerformanceTrendPoint,
   } from "~/utils/project-performance-chart";
   import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
   import type {
@@ -167,7 +168,10 @@
         value: d.position ?? "—",
         change: formatTrendChange(d.change),
         tone: metricChangeTone(d.change ?? undefined, { lowerIsBetter: true }),
-        caption: undefined,
+        caption:
+          d.gscAvgPosition !== null
+            ? t("serp.detail.gscAvgInline", { value: d.gscAvgPosition })
+            : undefined,
         metric: "exactRank" as PerformanceChartMetric | null,
       },
       {
@@ -224,16 +228,23 @@
       {
         key: "movement",
         label: t("serp.detail.kpi.serpMovement"),
-        value: (s?.movement.entered ?? 0) + (s?.movement.left ?? 0),
-        unit: t("serp.detail.kpi.movementChanges"),
+        value:
+          s && s.previousMeasuredAt !== null
+            ? s.movement.entered + s.movement.left
+            : "—",
+        unit:
+          s && s.previousMeasuredAt !== null
+            ? t("serp.detail.kpi.movementChanges")
+            : undefined,
         change: undefined,
         tone: undefined,
-        caption: s
-          ? t("serp.detail.kpi.movementDetail", {
-              entered: s.movement.entered,
-              left: s.movement.left,
-            })
-          : undefined,
+        caption:
+          s && s.previousMeasuredAt !== null
+            ? t("serp.detail.kpi.movementDetail", {
+                entered: s.movement.entered,
+                left: s.movement.left,
+              })
+            : undefined,
         metric: null,
       },
       {
@@ -269,9 +280,14 @@
 
   function toggleChartMetric(metric: PerformanceChartMetric | null) {
     if (metric === null) return;
-    selectedChartMetrics.value = selectedChartMetrics.value.includes(metric)
-      ? selectedChartMetrics.value.filter((m) => m !== metric)
-      : [...selectedChartMetrics.value, metric];
+    // Reuse the shared guard rather than reimplementing it: only one card
+    // (exactRank) is selectable here, so a naive toggle can empty the
+    // selection on a single click. togglePerformanceMetric refuses to
+    // deselect the last remaining metric.
+    selectedChartMetrics.value = togglePerformanceMetric(
+      selectedChartMetrics.value,
+      metric,
+    );
   }
 
   // GSC clicks are not charted here: RankHistoryPoint's per-day GSC-clicks
@@ -282,8 +298,12 @@
   // which assumes it's always a number. Coercing null to 0 would draw a false
   // zero line; widening the shared type would break that consumer's
   // typecheck. Neither is safe, so no clicks series is rendered — "clicks" is
-  // deliberately absent from :selected-metrics below, and the placeholder `0`
-  // here is never read by the chart because of that.
+  // deliberately absent from :selected-metrics below. That placeholder `0`
+  // would still leak into view if selectedChartMetrics ever became empty
+  // (normalizePerformanceMetrics falls back to ["clicks","impressions"] for
+  // an empty selection) — toggleChartMetric prevents that by routing through
+  // togglePerformanceMetric, which refuses to deselect the last remaining
+  // metric, so selectedChartMetrics can never reach [].
   const chartTrend = computed<PerformanceTrendPoint[]>(() =>
     (history.value?.history ?? []).map((point) => ({
       date: point.date,
@@ -428,13 +448,11 @@
           @toggle="toggleChartMetric(card.metric)" />
       </div>
 
-      <div class="grid gap-4">
-        <AppPrototypeTrendChart
-          :trend="chartTrend"
-          :date-range="dateRange"
-          :date-range-label="chartDateRangeLabel"
-          :selected-metrics="selectedChartMetrics" />
-      </div>
+      <AppPrototypeTrendChart
+        :trend="chartTrend"
+        :date-range="dateRange"
+        :date-range-label="chartDateRangeLabel"
+        :selected-metrics="selectedChartMetrics" />
 
       <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
         <div class="prototype-card p-4">
@@ -455,9 +473,10 @@
           </p>
         </div>
         <div class="space-y-4">
-          <div class="prototype-card p-4">
+          <div
+            v-if="snapshot && snapshot.competitors.length > 0"
+            class="prototype-card p-4">
             <AppKeywordCompetitorRail
-              v-if="snapshot"
               :competitors="snapshot.competitors"
               :own-rank="snapshot.ownRank" />
           </div>
