@@ -85,4 +85,8 @@ describe("SerpSnapshotList", () => {
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });
+
+  it("formats the snapshot date in UTC — a bare calendar date must not shift a day west of Greenwich", () => {
+    expect(source).toContain('timeZone: "UTC"');
+  });
 });

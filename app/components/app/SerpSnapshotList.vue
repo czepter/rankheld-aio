@@ -62,11 +62,22 @@ function isOwnDomain(domain: string | null | undefined): boolean {
 const snapshotDateFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
   month: "short",
+  // Formatted in UTC, not the runtime's zone. measuredAt is a bare calendar
+  // date parsed as UTC midnight, so formatting it locally would render the
+  // previous day for anyone west of Greenwich — "2026-08-02" shows as
+  // "1. Aug." at UTC-4.
+  timeZone: "UTC",
 });
 
-function formatSnapshotDate(iso: string | null): string | null {
-  if (!iso) return null;
-  const parsed = new Date(iso);
+function formatSnapshotDate(isoDate: string | null): string | null {
+  if (!isoDate) return null;
+  // measuredAt/previousMeasuredAt are bare "YYYY-MM-DD" dates (see
+  // buildSnapshotFromRanking). Parse as explicit UTC midnight — a bare date
+  // string parsed without a zone suffix would still be UTC per spec, but
+  // appending it matches the pattern used elsewhere in the codebase
+  // (extremeCaption in rankings/[keyword].vue) and guards against any
+  // future change to a non-bare-date value.
+  const parsed = new Date(`${isoDate}T00:00:00.000Z`);
   return Number.isNaN(parsed.getTime()) ? null : snapshotDateFormatter.format(parsed);
 }
 

@@ -177,25 +177,31 @@ export function buildFeatureOwnership(
 
 export function buildSnapshotFromRanking(
   ranking: {
+    date: string;
     items: unknown;
     features: unknown;
     featureItems?: unknown;
     fetchedAt: Date;
   },
   domain: string,
-  previous?: { items: unknown; fetchedAt: Date } | null,
+  previous?: { date: string; items: unknown; fetchedAt: Date } | null,
 ): SerpSnapshot {
   const items = toItems(ranking.items);
   const featureItems = toFeatureItems(ranking.featureItems);
   return {
-    measuredAt: ranking.fetchedAt.toISOString(),
+    // The day the SERP represents, not when the row was last (re)fetched —
+    // upsertRanking bumps fetchedAt to now on every conflict, including a
+    // reprocess of an older day, so fetchedAt is not a stable "measured on"
+    // value. date is unique per (serpKeywordId, date) and is the semantic
+    // answer to "SERP on ...".
+    measuredAt: ranking.date,
     ownDomain: domain,
     ownRank: ownRankForDomain(items, domain),
     items,
     features: toFeatures(ranking.features),
     featureItems,
     featureOwnership: buildFeatureOwnership(featureItems, domain),
-    previousMeasuredAt: previous?.fetchedAt.toISOString() ?? null,
+    previousMeasuredAt: previous?.date ?? null,
     previousItems: previous ? toItems(previous.items) : [],
   };
 }
