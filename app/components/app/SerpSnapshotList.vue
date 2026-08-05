@@ -5,7 +5,7 @@ import {
   windowByOrganicCount,
   type MergedRow,
 } from "~/utils/serp-snapshot-merge";
-import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
+import type { SerpFeatureFlag, SerpFeatureItem, SerpSnapshot } from "~~/shared/types/serp-rankings";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
 const { t } = useI18n();
@@ -142,6 +142,46 @@ const collapsedWindow = computed(() => windowByOrganicCount(mergedRows.value, VI
 // windowByOrganicCount's doc comment in ~/utils/serp-snapshot-merge).
 const visibleRows = computed(() => (showAll.value ? mergedRows.value : collapsedWindow.value));
 
+type OrganicRow = Extract<MergedRow, { kind: "organic" }>;
+
+type FeatureGroupRow = {
+  kind: "featureGroup";
+  key: string;
+  type: SerpFeatureFlag;
+  items: SerpFeatureItem[];
+};
+
+// Every "feature" MergedRow is folded into a FeatureGroupRow below, so the
+// grouped list only ever contains organic rows and groups — never a bare
+// "feature" row — which is what lets the template narrow row.item safely
+// in the v-else branch.
+type DisplayRow = OrganicRow | FeatureGroupRow;
+
+// Purely a render-time grouping — the sort/window logic above is untouched.
+// mergeSnapshotRows still emits one row per SerpFeatureItem so the sort and
+// windowByOrganicCount math sees every item individually; this pass folds
+// consecutive same-type feature rows (e.g. three ai_overview citations)
+// into a single group so they render as one block instead of three near-
+// identical rows.
+function groupFeatureRows(rows: readonly MergedRow[]): DisplayRow[] {
+  const grouped: DisplayRow[] = [];
+  for (const row of rows) {
+    if (row.kind !== "feature") {
+      grouped.push(row);
+      continue;
+    }
+    const last = grouped[grouped.length - 1];
+    if (last && last.kind === "featureGroup" && last.type === row.feature.type) {
+      last.items.push(row.feature);
+      continue;
+    }
+    grouped.push({ kind: "featureGroup", key: `group-${row.key}`, type: row.feature.type, items: [row.feature] });
+  }
+  return grouped;
+}
+
+const displayRows = computed<DisplayRow[]>(() => groupFeatureRows(visibleRows.value));
+
 const canShowMore = computed(() => collapsedWindow.value.length < mergedRows.value.length);
 
 // Deliberately not a direct comparison of the organic-only ownRank against
@@ -203,29 +243,25 @@ function jumpToOwnResult() {
 
     <ul v-if="mergedRows.length > 0" class="divide-y divide-border">
       <li
-        v-for="row in visibleRows"
+        v-for="row in displayRows"
         :id="row.key === firstOwnRowKey ? ownRowId : undefined"
         :key="row.key"
         class="flex gap-3 px-3 py-2 text-sm"
         :class="
-          row.kind === 'feature'
+          row.kind === 'featureGroup'
             ? 'bg-secondary/40'
             : isOwnDomain(row.item.domain)
               ? 'bg-primary/5'
               : ''
         "
       >
-        <template v-if="row.kind === 'feature'">
+        <template v-if="row.kind === 'featureGroup'">
           <span class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground">—</span>
-          <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="flex items-center gap-2">
-              <span class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{{
-                $t("serp.detail.snapshot.featureBlock")
-              }}</span>
-              <span class="truncate font-medium text-foreground">{{ row.feature.title || row.feature.type }}</span>
-            </div>
-            <p v-if="row.feature.domain" class="truncate text-xs text-muted-foreground">{{ row.feature.domain }}</p>
-          </div>
+          <AppSerpFeatureBlock
+            :type="row.type"
+            :items="row.items"
+            :ownership="snapshot.featureOwnership[row.type]"
+          />
         </template>
         <template v-else>
           <span class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground">{{
