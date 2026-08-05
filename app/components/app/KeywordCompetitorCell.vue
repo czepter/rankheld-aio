@@ -14,7 +14,8 @@ const displayName = computed(() => top.value?.label ?? top.value?.domain ?? "");
 // null when either side is unranked (see matchKeywordCompetitors).
 const rankColorClass = computed(() => {
   const places = top.value?.placesAhead;
-  if (places === null) return "text-muted-foreground"; // No comparison (own result unranked)
+  // No comparison (own result unranked)
+  if (places === null || places === undefined) return "text-muted-foreground";
   return places > 0 ? "text-destructive" : "text-success";
 });
 
