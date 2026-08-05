@@ -429,7 +429,14 @@
             {{ $t("serp.detail.noSnapshot") }}
           </p>
         </div>
-        <div>
+        <div class="space-y-4">
+          <div class="prototype-card p-4">
+            <AppKeywordCompetitorRail
+              v-if="snapshot"
+              :competitors="snapshot.competitors"
+              :movement="snapshot.movement"
+              :own-rank="snapshot.ownRank" />
+          </div>
           <div class="prototype-card space-y-2 p-4">
             <h2 class="text-sm font-semibold">
               {{ $t("serp.detail.featuresTitle") }}

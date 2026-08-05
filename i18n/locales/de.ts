@@ -601,6 +601,14 @@ export default {
         competitorTag: "Konkurrent",
         featuredSnippetTag: "Featured Snippet",
       },
+      rail: {
+        competitorsTitle: "Competitors auf dieser SERP",
+        movementTitle: "Bewegung",
+        placesAhead: "{count} vor dir",
+        placesBehind: "{count} hinter dir",
+        notHere: "hier nicht in Top 20",
+        projectAvg: "projektweit Ø {value}",
+      },
       tracking: {
         title: "Tracking",
         targetPage: "Zielseite",
