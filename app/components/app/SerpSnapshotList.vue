@@ -6,8 +6,12 @@ import {
   type MergedRow,
 } from "~/utils/serp-snapshot-merge";
 import type { SerpFeatureFlag, SerpFeatureItem, SerpSnapshot } from "~~/shared/types/serp-rankings";
+import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
+defineEmits<{
+  (e: "track-competitor", domain: string): void;
+}>();
 const { t } = useI18n();
 
 type DomainAgg = { domain: string; count: number };
@@ -77,6 +81,23 @@ function isCompetitorDomain(domain: string | null | undefined): boolean {
 
 function competitorLabelFor(domain: string | null | undefined): string | null {
   return matchedCompetitor(domain)?.label ?? null;
+}
+
+// Same www/subdomain normalization as isOwnDomain/matchedCompetitor, checked
+// against the shared blocklist — the suggestion endpoint filters these out
+// too, so offering to track one here would just 409 or get silently dropped.
+function isAggregatorDomain(domain: string | null | undefined): boolean {
+  if (!domain) return false;
+  const normalized = domain.replace(/^www\./, "").toLowerCase();
+  return AGGREGATOR_DOMAIN_BLOCKLIST.some(
+    (blocked) => normalized === blocked || normalized.endsWith(`.${blocked}`),
+  );
+}
+
+// A row offers tracking only when it isn't the own domain and isn't already
+// a tracked competitor (ranked or not — matchedCompetitor covers both).
+function canTrackDomain(domain: string | null | undefined): boolean {
+  return !isOwnDomain(domain) && !isCompetitorDomain(domain);
 }
 
 const snapshotDateFormatter = new Intl.DateTimeFormat("de-DE", {
@@ -274,6 +295,9 @@ function jumpToOwnResult() {
             :competitor-label="competitorLabelFor(row.item.domain)"
             :rank-delta="rankDelta(row.item.url, row.item.rank)"
             :is-new="isNewSinceLastMeasurement(row.item.url)"
+            :can-track="canTrackDomain(row.item.domain)"
+            :is-aggregator-domain="isAggregatorDomain(row.item.domain)"
+            @track-competitor="$emit('track-competitor', $event)"
           />
         </template>
       </li>

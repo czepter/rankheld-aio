@@ -126,4 +126,17 @@ describe("SerpSnapshotList", () => {
     // Competitor matcher searches the tracked competitors array
     expect(matchedCompetitorFunc).toContain("props.snapshot.competitors.find");
   });
+
+  it("offers tracking an untracked domain straight from its row", () => {
+    expect(source).toContain("track-competitor");
+    expect(source).toContain("AGGREGATOR_DOMAIN_BLOCKLIST");
+  });
+
+  it("does not offer to track the own domain", () => {
+    expect(source).toContain("!isOwnDomain(");
+  });
+
+  it("does not offer to track an already-tracked competitor", () => {
+    expect(source).toContain("!isCompetitorDomain(");
+  });
 });
