@@ -213,9 +213,22 @@ function rowHref(row: Record<string, unknown>) {
 }
 
 function sortValueFor(row: Record<string, unknown>, columnKey: string) {
-  if (columnKey !== "position") return undefined;
-  // Sorting the label would put "nicht gelistet" ahead of every number.
-  return (row.position as number | null) ?? UNRANKED_SORT_VALUE;
+  if (columnKey === "position") {
+    // Sorting the label would put "nicht gelistet" ahead of every number.
+    return (row.position as number | null) ?? UNRANKED_SORT_VALUE;
+  }
+  if (columnKey === "rankingPage") {
+    return (
+      (row.rankingTitle as string | null) ?? (row.rankingUrl as string | null)
+    );
+  }
+  if (columnKey === "competitor") {
+    return (
+      (row.competitors as TrackedKeywordCompetitorSummary).top?.rank ??
+      UNRANKED_SORT_VALUE
+    );
+  }
+  return undefined;
 }
 
 // Not a bad result, a missing one — it stays out of the ranking in both
