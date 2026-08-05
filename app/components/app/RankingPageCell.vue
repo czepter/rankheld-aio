@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { displayUrl } from "~/utils/prototype-format";
 
 const props = defineProps<{
   url: string | null;
@@ -9,12 +10,10 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
-const displayPath = computed(() =>
-  props.url ? props.url.replace(/^https?:\/\//i, "") : null,
-);
+const displayPath = computed(() => (props.url ? displayUrl(props.url) : null));
 
 const displayTitle = computed(
-  () => props.title ?? t("serp.keywordsPage.rankingPage.untitled"),
+  () => props.title || t("serp.keywordsPage.rankingPage.untitled"),
 );
 </script>
 
