@@ -52,7 +52,7 @@ die Spalte rendert ausschließlich Bindestriche.
 | Ungerankte Zeilen | Kein Sonderblock, keine Trennzeile — normale Zeilen |
 | Leere Zustände | „nicht gelistet" / „nicht gemessen" statt „—" |
 | Default-Sortierung | Rang aufsteigend, Sekundärschlüssel Volumen absteigend |
-| Δ-Spalte | Wird erst gerendert, wenn mindestens eine Zeile ein `change !== null` hat |
+| Δ-Spalte | Wird erst gerendert, wenn mindestens ein geladenes Keyword ein `change !== null` hat |
 | Aggregation | Kein KPI-Streifen — bleibt auf der Rankings-Seite |
 
 ## 1. Spaltenmodell
@@ -62,9 +62,9 @@ Elf Spalten werden sieben.
 | Spalte | Ausrichtung | Inhalt |
 |---|---|---|
 | Auswahl | — | Checkbox, unverändert |
-| Keyword | links | Keyword als `<a>` zur Detailseite; Mobile-Icon nur bei `device === "mobile"` |
+| Keyword | links | Keyword als `<a>` zur Detailseite; Mobile-Icon nur bei `device === "mobile"`; Pausiert-Badge nach Regel aus Abschnitt 4 |
 | Rang | rechts | Zahl, oder „nicht gelistet", oder „nicht gemessen" |
-| Δ | rechts | Nur wenn mindestens eine Zeile einen Wert hat |
+| Δ | rechts | Nur wenn mindestens ein geladenes Keyword einen Wert hat |
 | Volumen | rechts | unverändert |
 | Rankende Seite | links | Zeile 1: Title + ↗ · Zeile 2: Pfad + Kannibalisierungs-Warnung |
 | Competitor | links | Zeile 1: `#Rang domain` · Zeile 2: Abstand + Anzahl voraus |
@@ -72,6 +72,10 @@ Elf Spalten werden sieben.
 
 **Entfallen:** Gerät, Häufigkeit, Status, Zuletzt gemessen, Ranking-URL (geht in
 „Rankende Seite" auf).
+
+Die Bedingung für die Δ-Spalte prüft **alle geladenen** Keywords, nicht die
+gefilterte Teilmenge. Sonst würde die Spalte beim Filtern erscheinen und
+verschwinden und dabei die Spaltenbreiten der ganzen Tabelle verschieben.
 
 Gerät, Häufigkeit und Status werden zu Filtern (Abschnitt 4). „Zuletzt gemessen"
 wird eine einzelne Zeile in der Kopfleiste, weil der Wert projektweit gilt und
@@ -147,9 +151,14 @@ verstecktes Status-Steuerelement macht aus diesem stillen Default die häufigste
 Support-Frage („meine Keywords sind weg"). Der Zähler „`n` von `m`" macht
 denselben Default zusätzlich sichtbar, ohne ihn aufzugeben.
 
-**Status als Badge:** nur in den Filterzuständen „Pausiert" und „Alle". Bei
-„Aktiv" wäre der Badge bei 100% der Zeilen identisch und damit wieder eine tote
-Spalte.
+**Status als Badge:** keine eigene Spalte. In den Filterzuständen „Pausiert" und
+„Alle" trägt die Keyword-Zelle einen Pausiert-Badge neben dem Keyword; aktive
+Keywords bekommen keinen Badge. Im Zustand „Aktiv" wird gar kein Badge
+gerendert, weil er dort bei 100% der Zeilen identisch wäre.
+
+Der Status erscheint nicht als Chip — er hat mit dem Segmented Control bereits
+ein permanent sichtbares Steuerelement. Chips gibt es nur für die Filter aus dem
+Popover.
 
 **Häufigkeit-Feedback:** `AppKeywordBulkActionBar` schreibt per `@set-frequency`
 auf die Auswahl. Ohne sichtbare Häufigkeit wäre das ein Schreibvorgang ohne
