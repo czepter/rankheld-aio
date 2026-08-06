@@ -802,6 +802,11 @@ export default {
           rivalPage: "ihre Seite",
           sort: { gap: "größter Rückstand", volume: "Volumen" },
         },
+        rivalPages: {
+          page: "Seite",
+          keywords: "Keywords",
+          empty: "Keine Überschneidung im gewählten Zeitraum.",
+        },
       },
     },
     settings: {

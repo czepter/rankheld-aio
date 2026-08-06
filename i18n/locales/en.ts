@@ -785,6 +785,11 @@ export default {
           rivalPage: "their page",
           sort: { gap: "biggest gap", volume: "Volume" },
         },
+        rivalPages: {
+          page: "Page",
+          keywords: "Keywords",
+          empty: "No overlap in the selected period.",
+        },
       },
     },
     settings: {
