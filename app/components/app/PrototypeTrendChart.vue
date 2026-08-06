@@ -5,6 +5,7 @@ import { useElementSize } from "@vueuse/core";
 import {
   alignPerformanceTrendToDateRange,
   buildPerformanceAnnotationMarkers,
+  buildPerformanceChartBandSegments,
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
@@ -248,6 +249,7 @@ const barWidth = computed(() => {
 
 const series = computed(() =>
   activeMetricDefinitions.value
+    .filter((metric) => metric.chartType !== "band")
     .map((metric) => {
       const values = chartTrend.value.map((point) =>
         getPerformanceTrendMetricValue(point, metric.key),
@@ -322,6 +324,40 @@ const series = computed(() =>
     ),
 );
 
+const bands = computed(() =>
+  activeMetricDefinitions.value
+    .filter((metric) => metric.chartType === "band")
+    .flatMap((metric) => {
+      const [upperKey, lowerKey] = metric.bandKeys;
+      const options = {
+        width: chartWidth.value,
+        padding,
+        top: chartTop,
+        bottom: chartBottom,
+        inverted: metric.inverted === true,
+        ...(metric.domain
+          ? { minValue: metric.domain.min, maxValue: metric.domain.max }
+          : {}),
+      };
+
+      // Upper edge of the drawn area is the BEST rank: the axis is inverted,
+      // so the smaller number sits higher on screen.
+      return buildPerformanceChartBandSegments(
+        chartTrend.value.map((point) =>
+          getPerformanceTrendMetricValue(point, upperKey),
+        ),
+        chartTrend.value.map((point) =>
+          getPerformanceTrendMetricValue(point, lowerKey),
+        ),
+        options,
+      ).map((points, index) => ({
+        key: `${metric.key}-${index}`,
+        color: metric.color,
+        points,
+      }));
+    }),
+);
+
 const xAxisTicks = computed(() => {
   const dateTicks = buildPerformanceChartXAxisTicks(chartTrend.value, {
     width: chartWidth.value,
@@ -372,7 +408,9 @@ const hasSecondaryAxis = computed(
 );
 
 const hasSeveralSeries = computed(() => series.value.length > 1);
-const hasVisibleSeries = computed(() => series.value.length > 0);
+const hasVisibleSeries = computed(
+  () => series.value.length > 0 || bands.value.length > 0,
+);
 
 const strokeOpacity = computed(() => (hasSeveralSeries.value ? 0.95 : 1));
 
@@ -1086,6 +1124,14 @@ defineExpose({
             {{ secondaryYAxisTicks[index]!.label }}
           </text>
         </g>
+        <polygon
+          v-for="band in bands"
+          :key="band.key"
+          :points="band.points"
+          :fill="band.color"
+          fill-opacity="0.12"
+          stroke="none"
+        />
         <template
           v-for="metricSeries in series"
           :key="`bars-${metricSeries.key}`"

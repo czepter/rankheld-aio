@@ -1226,4 +1226,90 @@ describe("project performance chart bucket aggregation", () => {
     expect(getPerformanceTrendMetricValue(point, "searchVolume")).toBe(30);
     expect(getPerformanceTrendMetricValue(point, "avgRankRolling")).toBe(12.5);
   });
+
+  it("builds a band polygon from the upper edge forward and the lower edge back", async () => {
+    const { buildPerformanceChartBandSegments } =
+      await import("../project-performance-chart");
+
+    const segments = buildPerformanceChartBandSegments([5, 5, 5], [9, 9, 9], {
+      width: 100,
+      padding: 10,
+      top: 0,
+      bottom: 100,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    });
+
+    expect(segments).toHaveLength(1);
+    const coordinates = segments[0]!.split(" ");
+    expect(coordinates).toHaveLength(6);
+    // Forward along the top edge, then back along the bottom edge.
+    expect(coordinates[0]!.split(",")[0]).toBe("10.0");
+    expect(coordinates[2]!.split(",")[0]).toBe("90.0");
+    expect(coordinates[3]!.split(",")[0]).toBe("90.0");
+    expect(coordinates[5]!.split(",")[0]).toBe("10.0");
+  });
+
+  it("breaks the band at gaps rather than spanning a period it never measured", async () => {
+    const { buildPerformanceChartBandSegments } =
+      await import("../project-performance-chart");
+
+    const segments = buildPerformanceChartBandSegments(
+      [5, 5, null, 5, 5],
+      [9, 9, null, 9, 9],
+      {
+        width: 100,
+        padding: 10,
+        top: 0,
+        bottom: 100,
+        inverted: true,
+        minValue: 1,
+        maxValue: 100,
+      },
+    );
+
+    expect(segments).toHaveLength(2);
+  });
+
+  it("skips a single-day run, which has no area to fill", async () => {
+    const { buildPerformanceChartBandSegments } =
+      await import("../project-performance-chart");
+
+    expect(
+      buildPerformanceChartBandSegments([5, null, 5], [9, null, 9], {
+        width: 100,
+        padding: 10,
+        top: 0,
+        bottom: 100,
+        inverted: true,
+        minValue: 1,
+        maxValue: 100,
+      }),
+    ).toEqual([]);
+  });
+
+  it("puts a band edge and the rank line at the same height for the same rank", async () => {
+    const { buildPerformanceChartBandSegments, buildPerformanceChartPoints } =
+      await import("../project-performance-chart");
+
+    const options = {
+      width: 100,
+      padding: 10,
+      top: 0,
+      bottom: 100,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    };
+
+    const line = buildPerformanceChartPoints([5, 5], options).split(" ");
+    const band = buildPerformanceChartBandSegments(
+      [5, 5],
+      [9, 9],
+      options,
+    )[0]!.split(" ");
+
+    expect(band[0]).toBe(line[0]);
+  });
 });

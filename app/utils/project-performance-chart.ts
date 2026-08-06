@@ -3,6 +3,7 @@ export {
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
   alignPerformanceTrendToDateRange,
   buildPerformanceAnnotationMarkers,
+  buildPerformanceChartBandSegments,
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
