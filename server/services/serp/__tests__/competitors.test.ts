@@ -351,10 +351,15 @@ describe("suggestCompetitorDomains enrichment", () => {
     mocks.dbResults = {
       existing: [],
       declined: [],
-      // Five tracked keywords: bridebook.com appears in all five (broad
-      // coverage) at positions in the twenties (shallow), while
-      // fotograf-jena.com appears in exactly three (still >= the 3-occurrence
-      // suggestion threshold) at positions under 10 (focused, not shallow).
+      // Eight tracked keywords: bridebook.com appears in all eight (broad
+      // coverage) at positions in the twenties (shallow), fotograf-jena.com
+      // appears in exactly three (still >= the 3-occurrence suggestion
+      // threshold) at positions under 10 (focused, not shallow), and
+      // hochzeitsportal24.de appears in exactly three of the eight (below
+      // the 0.6 breadth threshold) at positions in the teens (also shallow)
+      // — the last domain isolates the breadth axis: it is deep-ranking like
+      // a directory but not broadly present, so it must stay "site" even
+      // though it clears the depth condition alone.
       tracked: [
         {
           cuid: "kw1",
@@ -384,6 +389,24 @@ describe("suggestCompetitorDomains enrichment", () => {
           cuid: "kw5",
           keyword: "hochzeitsfotograf preise",
           serpKeywordId: 205,
+          active: true,
+        },
+        {
+          cuid: "kw6",
+          keyword: "hochzeitslocation jena",
+          serpKeywordId: 206,
+          active: true,
+        },
+        {
+          cuid: "kw7",
+          keyword: "hochzeitsplaner jena",
+          serpKeywordId: 207,
+          active: true,
+        },
+        {
+          cuid: "kw8",
+          keyword: "hochzeitsanbieter thüringen",
+          serpKeywordId: 208,
           active: true,
         },
       ],
@@ -466,6 +489,60 @@ describe("suggestCompetitorDomains enrichment", () => {
           ],
           date: "2026-08-01",
         },
+        {
+          serpKeywordId: 206,
+          items: [
+            {
+              rank: 22,
+              url: "https://bridebook.com/vendor6",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 15,
+              url: "https://hochzeitsportal24.de/anbieter1",
+              domain: "hochzeitsportal24.de",
+              title: "Hochzeitsportal24",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 207,
+          items: [
+            {
+              rank: 24,
+              url: "https://bridebook.com/vendor7",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 17,
+              url: "https://hochzeitsportal24.de/anbieter2",
+              domain: "hochzeitsportal24.de",
+              title: "Hochzeitsportal24",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 208,
+          items: [
+            {
+              rank: 26,
+              url: "https://bridebook.com/vendor8",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 19,
+              url: "https://hochzeitsportal24.de/anbieter3",
+              domain: "hochzeitsportal24.de",
+              title: "Hochzeitsportal24",
+            },
+          ],
+          date: "2026-08-01",
+        },
       ],
       serpKeywords: [],
       volumes: [],
@@ -499,6 +576,28 @@ describe("suggestCompetitorDomains enrichment", () => {
     );
     const site = suggestions.find((s) => s.domain === "fotograf-jena.com");
     expect(site?.kind).toBe("site");
+  });
+
+  it("keeps a deep-ranking but narrowly-present domain a site, not a directory", async () => {
+    // hochzeitsportal24.de clears the depth condition alone (avg position in
+    // the teens, > the 10 shallow threshold) exactly like bridebook.com
+    // does, but it only appears in 3 of the 8 tracked keywords (0.375
+    // coverage, below the 0.6 breadth threshold) instead of all 8. If the
+    // `broad &&` clause were ever dropped from the classification, this
+    // domain would flip to "directory" — proving breadth is independently
+    // load-bearing, not merely implied by the depth check.
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    const narrow = suggestions.find((s) => s.domain === "hochzeitsportal24.de");
+    expect(narrow?.occurrenceCount).toBe(3);
+    expect(narrow?.totalKeywordCount).toBe(8);
+    expect(
+      (narrow?.occurrenceCount ?? 0) / (narrow?.totalKeywordCount ?? 1),
+    ).toBeLessThan(0.6);
+    expect(narrow?.avgPosition).toBeGreaterThan(10);
+    expect(narrow?.kind).toBe("site");
   });
 });
 
