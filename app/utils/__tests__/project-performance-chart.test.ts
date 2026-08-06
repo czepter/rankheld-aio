@@ -1018,30 +1018,18 @@ describe("project performance chart bucket aggregation", () => {
     const { getPerformanceMetricDefinition } =
       await import("../project-performance-chart");
 
-    // Cast to allow optional inverted and domain fields which are defined on
-    // specific registry entries but not all (per the as const narrowing).
-    type MetricWithOptionalFields = ReturnType<
-      typeof getPerformanceMetricDefinition
-    > & {
-      inverted?: boolean;
-      domain?: { min: number; max: number };
-    };
-
-    const exactRank = getPerformanceMetricDefinition(
-      "exactRank",
-    ) as MetricWithOptionalFields;
+    // getPerformanceMetricDefinition is generic over the key, so the return
+    // type is already narrowed to the matching entry and always carries
+    // inverted/domain as optional fields — no widening cast needed.
+    const exactRank = getPerformanceMetricDefinition("exactRank");
     expect(exactRank.inverted).toBe(true);
     expect(exactRank.domain).toEqual({ min: 1, max: 100 });
 
-    const position = getPerformanceMetricDefinition(
-      "position",
-    ) as MetricWithOptionalFields;
+    const position = getPerformanceMetricDefinition("position");
     expect(position.inverted).toBe(true);
     expect(position.domain).toBeUndefined();
 
-    const clicks = getPerformanceMetricDefinition(
-      "clicks",
-    ) as MetricWithOptionalFields;
+    const clicks = getPerformanceMetricDefinition("clicks");
     expect(clicks.inverted).toBeUndefined();
   });
 
@@ -1153,5 +1141,89 @@ describe("project performance chart bucket aggregation", () => {
 
     expect(padded).toHaveLength(2);
     expect(padded[1]?.clicks).toBeUndefined();
+  });
+
+  it("registers the SERP keyword detail metrics with their bucket rules", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    // Flow: what happened that day. Summing a week gives "21 changes this
+    // week"; averaging would describe an average day nobody asked about.
+    expect(getPerformanceMetricDefinition("serpMovement").aggregation).toBe(
+      "sum",
+    );
+    // Stock: what was true that day. A sum would claim 28 competitors where
+    // four stood on seven days.
+    expect(
+      getPerformanceMetricDefinition("competitorsPresent").aggregation,
+    ).toBe("avg");
+    // Step: holds its value until the month changes.
+    expect(getPerformanceMetricDefinition("searchVolume").aggregation).toBe(
+      "last",
+    );
+    // Already an extremum — inherits its own, not a mean of rolling extremes.
+    expect(getPerformanceMetricDefinition("bestRankRolling").aggregation).toBe(
+      "min",
+    );
+    expect(getPerformanceMetricDefinition("worstRankRolling").aggregation).toBe(
+      "max",
+    );
+    expect(getPerformanceMetricDefinition("rankRangeRolling").aggregation).toBe(
+      "max",
+    );
+  });
+
+  it("shares the rank domain across every rank-like metric so they can be read together", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    for (const key of [
+      "exactRank",
+      "avgRankRolling",
+      "bestRankRolling",
+      "worstRankRolling",
+    ] as const) {
+      expect(getPerformanceMetricDefinition(key).domain).toEqual({
+        min: 1,
+        max: 100,
+      });
+      expect(getPerformanceMetricDefinition(key).inverted).toBe(true);
+    }
+
+    // A span, not a position: bigger is worse but it is not a rank.
+    const range = getPerformanceMetricDefinition("rankRangeRolling");
+    expect(range.domain).toBeUndefined();
+    expect(range.inverted).toBeUndefined();
+  });
+
+  it("describes the best/worst band by its two edges rather than a value field", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    const band = getPerformanceMetricDefinition("bestWorstBand");
+    expect(band.chartType).toBe("band");
+    expect(band.bandKeys).toEqual(["bestRankRolling", "worstRankRolling"]);
+    expect(band).not.toHaveProperty("aggregation");
+  });
+
+  it("reads each new metric off its own field instead of falling back to clicks", async () => {
+    const { getPerformanceTrendMetricValue } =
+      await import("../project-performance-chart");
+
+    const point = {
+      date: "2026-08-03",
+      clicks: 99,
+      competitorsPresent: 4,
+      serpMovement: 3,
+      featureCount: 2,
+      searchVolume: 30,
+      avgRankRolling: 12.5,
+    };
+
+    expect(getPerformanceTrendMetricValue(point, "competitorsPresent")).toBe(4);
+    expect(getPerformanceTrendMetricValue(point, "serpMovement")).toBe(3);
+    expect(getPerformanceTrendMetricValue(point, "featureCount")).toBe(2);
+    expect(getPerformanceTrendMetricValue(point, "searchVolume")).toBe(30);
+    expect(getPerformanceTrendMetricValue(point, "avgRankRolling")).toBe(12.5);
   });
 });

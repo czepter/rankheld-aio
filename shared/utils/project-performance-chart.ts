@@ -25,6 +25,34 @@ export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
 export type PerformanceMetricAggregation =
   "sum" | "avg" | "min" | "max" | "last" | "ctrRatio" | "impressionWeightedAvg";
 
+/**
+ * A band has no field of its own on PerformanceTrendPoint — it names two
+ * metrics that supply its edges, and each of those brings its own bucket
+ * rule. Discriminating on chartType is what keeps both mistakes unwritable:
+ * a value metric without an aggregation rule, and a band without edges.
+ */
+export type PerformanceChartMetricDefinition =
+  | {
+      key: string;
+      label: string;
+      chartLabel: string;
+      color: string;
+      chartType: "line" | "bar";
+      aggregation: PerformanceMetricAggregation;
+      inverted?: boolean;
+      domain?: { min: number; max: number };
+    }
+  | {
+      key: string;
+      label: string;
+      chartLabel: string;
+      color: string;
+      chartType: "band";
+      bandKeys: readonly [string, string];
+      inverted?: boolean;
+      domain?: { min: number; max: number };
+    };
+
 export const PERFORMANCE_CHART_METRICS = [
   {
     key: "clicks",
@@ -173,7 +201,87 @@ export const PERFORMANCE_CHART_METRICS = [
     inverted: true,
     domain: { min: 1, max: 100 },
   },
-] as const;
+  {
+    key: "avgRankRolling",
+    label: "Ø Rang (7 Tage)",
+    chartLabel: "Ø Rang",
+    color: "#26a69a",
+    chartType: "line",
+    aggregation: "avg",
+    inverted: true,
+    domain: { min: 1, max: 100 },
+  },
+  {
+    key: "bestRankRolling",
+    label: "Bester Rang (7 Tage)",
+    chartLabel: "Bester Rang",
+    color: "#9ccc65",
+    chartType: "line",
+    aggregation: "min",
+    inverted: true,
+    domain: { min: 1, max: 100 },
+  },
+  {
+    key: "worstRankRolling",
+    label: "Schlechtester Rang (7 Tage)",
+    chartLabel: "Schlechtester Rang",
+    color: "#ef5350",
+    chartType: "line",
+    aggregation: "max",
+    inverted: true,
+    domain: { min: 1, max: 100 },
+  },
+  {
+    key: "rankRangeRolling",
+    label: "Spannweite (7 Tage)",
+    chartLabel: "Spannweite",
+    color: "#ab47bc",
+    chartType: "line",
+    aggregation: "max",
+  },
+  {
+    key: "competitorsPresent",
+    label: "Competitors auf SERP",
+    chartLabel: "Competitors",
+    color: "#f4511e",
+    chartType: "line",
+    aggregation: "avg",
+  },
+  {
+    key: "serpMovement",
+    label: "SERP-Bewegung",
+    chartLabel: "Bewegung",
+    color: "#ffa726",
+    chartType: "bar",
+    aggregation: "sum",
+  },
+  {
+    key: "featureCount",
+    label: "SERP-Features",
+    chartLabel: "Features",
+    color: "#29b6f6",
+    chartType: "line",
+    aggregation: "avg",
+  },
+  {
+    key: "searchVolume",
+    label: "Suchvolumen",
+    chartLabel: "Suchvolumen",
+    color: "#7e57c2",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "bestWorstBand",
+    label: "Beste / Schlechteste",
+    chartLabel: "Beste / Schlechteste",
+    color: "#78909c",
+    chartType: "band",
+    bandKeys: ["bestRankRolling", "worstRankRolling"],
+    inverted: true,
+    domain: { min: 1, max: 100 },
+  },
+] as const satisfies readonly PerformanceChartMetricDefinition[];
 
 export type PerformanceChartMetric =
   (typeof PERFORMANCE_CHART_METRICS)[number]["key"];
@@ -201,6 +309,14 @@ export type PerformanceTrendPoint = {
   newKeywords?: number;
   newPages?: number;
   exactRank?: number;
+  avgRankRolling?: number;
+  bestRankRolling?: number;
+  worstRankRolling?: number;
+  rankRangeRolling?: number;
+  competitorsPresent?: number;
+  serpMovement?: number;
+  featureCount?: number;
+  searchVolume?: number;
 };
 
 export type PerformanceChartAnnotation = {
@@ -607,6 +723,13 @@ export function scalePerformanceTrend(
       const point: PerformanceTrendPoint = { date: group.date };
 
       for (const metric of PERFORMANCE_CHART_METRICS) {
+        // A band has no aggregation of its own — and no accumulator, since
+        // rawTrendValue never finds a "bestWorstBand" field on a trend point
+        // to sum. Narrowing chartType away from "band" here is also what
+        // makes `metric.aggregation` below a plain PerformanceMetricAggregation
+        // instead of "possibly missing on the band variant".
+        if (metric.chartType === "band") continue;
+
         const accumulator = group.metrics.get(metric.key);
 
         if (metric.aggregation === "ctrRatio") {
@@ -636,22 +759,11 @@ export function scalePerformanceTrend(
         // intended, not a leftover of the old allowlist gate.
         if (!accumulator) continue;
 
-        // Cast to the declared union at each check: PERFORMANCE_CHART_METRICS
-        // is `as const`, so today's registry only produces a subset of
-        // PerformanceMetricAggregation literals (no entry currently uses
-        // "min"/"max"/"last") — without the cast, TS treats those branches
-        // as comparisons against literals that can't occur yet.
         let value: number;
-        if ((metric.aggregation as PerformanceMetricAggregation) === "sum")
-          value = accumulator.sum;
-        else if ((metric.aggregation as PerformanceMetricAggregation) === "min")
-          value = accumulator.min;
-        else if ((metric.aggregation as PerformanceMetricAggregation) === "max")
-          value = accumulator.max;
-        else if (
-          (metric.aggregation as PerformanceMetricAggregation) === "last"
-        )
-          value = accumulator.lastValue;
+        if (metric.aggregation === "sum") value = accumulator.sum;
+        else if (metric.aggregation === "min") value = accumulator.min;
+        else if (metric.aggregation === "max") value = accumulator.max;
+        else if (metric.aggregation === "last") value = accumulator.lastValue;
         else
           value = Math.round((accumulator.sum / accumulator.count) * 10) / 10;
 
@@ -808,8 +920,31 @@ export function normalizePerformanceChartAnnotations(
     .filter((item): item is PerformanceChartAnnotation => item !== null);
 }
 
-export function getPerformanceMetricDefinition(metric: PerformanceChartMetric) {
-  return PERFORMANCE_CHART_METRICS.find((item) => item.key === metric)!;
+/**
+ * Generic over the specific key so the return type is narrowed to the one
+ * matching registry entry (e.g. `getPerformanceMetricDefinition("bestWorstBand")`
+ * resolves to the band shape with `bandKeys`, not the whole registry union) —
+ * callers that already know which metric they asked for don't need a manual
+ * widening cast to read its `aggregation`/`bandKeys`. The `inverted`/`domain`
+ * intersection keeps those two always readable as optional even on entries
+ * whose literal (as const) shape omits them outright.
+ */
+export function getPerformanceMetricDefinition<
+  K extends PerformanceChartMetric,
+>(
+  metric: K,
+): Extract<(typeof PERFORMANCE_CHART_METRICS)[number], { key: K }> & {
+  inverted?: boolean;
+  domain?: { min: number; max: number };
+} {
+  return PERFORMANCE_CHART_METRICS.find(
+    (
+      item,
+    ): item is Extract<
+      (typeof PERFORMANCE_CHART_METRICS)[number],
+      { key: K }
+    > => item.key === metric,
+  )!;
 }
 
 function finiteOrNull(value: unknown) {
@@ -905,6 +1040,18 @@ export function getPerformanceTrendMetricValue(
   if (metric === "newKeywords") return finiteOrNull(point.newKeywords);
   if (metric === "newPages") return finiteOrNull(point.newPages);
   if (metric === "exactRank") return finiteOrNull(point.exactRank);
+  if (metric === "avgRankRolling") return finiteOrNull(point.avgRankRolling);
+  if (metric === "bestRankRolling") return finiteOrNull(point.bestRankRolling);
+  if (metric === "worstRankRolling")
+    return finiteOrNull(point.worstRankRolling);
+  if (metric === "rankRangeRolling")
+    return finiteOrNull(point.rankRangeRolling);
+  if (metric === "competitorsPresent")
+    return finiteOrNull(point.competitorsPresent);
+  if (metric === "serpMovement") return finiteOrNull(point.serpMovement);
+  if (metric === "featureCount") return finiteOrNull(point.featureCount);
+  if (metric === "searchVolume") return finiteOrNull(point.searchVolume);
+  if (metric === "bestWorstBand") return null;
 
   return finiteOrNull(point.clicks);
 }
