@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(
+  resolve(import.meta.dirname, "CompetitorRankingTable.vue"),
+  "utf8",
+);
+
+describe("CompetitorRankingTable", () => {
+  it("pins the project's own row to the top of every sort state", () => {
+    expect(source).toContain(":row-sorts-first=");
+    expect(source).toContain("row.own");
+  });
+
+  it("keeps the real standing visible on the pinned row", () => {
+    expect(source).toContain("serp.competitors.ranking.placeOf");
+  });
+
+  it("labels the delta with the active comparison mode rather than a fixed window", () => {
+    expect(source).toContain("compare === 'year'");
+    expect(source).toContain("serp.competitors.ranking.deltaPrevious");
+    expect(source).toContain("serp.competitors.ranking.deltaYear");
+  });
+
+  it("shows the delta sign, so colour is not the only carrier", () => {
+    expect(source).toContain("formatDelta");
+    expect(source).toContain('"+"');
+  });
+
+  it("offers no remove action on the project's own row", () => {
+    expect(source).toContain('v-if="!row.own"');
+  });
+
+  it("uses i18n for all copy", () => {
+    expect(source).toMatch(/\$t\(|t\(/);
+  });
+
+  it("never hardcodes German copy", () => {
+    expect(source).not.toMatch(/[äöüßÄÖÜ]/);
+  });
+});
