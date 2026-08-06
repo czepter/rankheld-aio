@@ -134,16 +134,30 @@ die Liste der getrackten Wettbewerber.
 
 | Feld | Ableitung |
 | --- | --- |
-| `competitorsPresent` | `matchKeywordCompetitors(competitorsWithSummary, toItems(row.items), …)`, davon die mit `rank !== null` |
+| `competitorsPresent` | `matchKeywordCompetitors(tracked, toItems(row.items), null, new Map())`, davon die mit `rank !== null` |
 | `serpMovement` | `computeSerpMovement(items, previousItems).entered + .left` |
 | `featureCount` | `toFeatures(row.features).length` |
-| `searchVolume` | `serp_keywords.monthly_searches` (`[{year, month, searchVolume}]`), Monatswert auf jeden Tag |
+| `searchVolume` | `keyword_search_volume.monthly_searches` (`[{year, month, searchVolume}]`), Monatswert auf jeden Tag |
 | `avgRankRolling` etc. | reine Funktionen über das `exactRank`-Array |
 
 `matchKeywordCompetitors` und `computeSerpMovement` sind in
 `server/services/serp/keyword-competitors.ts:16` und `:45` bereits als reine Funktionen
-exportiert und werden von `snapshot.ts:43-49` genauso benutzt. Neu ist einzig ein
-`listCompetitorsWithSummary(projectId)`-Aufruf in `history.ts`.
+exportiert und werden von `snapshot.ts:43-49` genauso benutzt.
+
+Für die Wettbewerber-Liste wird **`trackedCompetitorRepo.listByProject(projectId)`** benutzt,
+nicht `listCompetitorsWithSummary`. Letzteres ruft `latestSerpItemsByKeyword` auf, einen
+90-Tage-Fan-out über die vollen `items`-JSONs aller aktiven Keywords, dessen Kosten
+`competitors.ts:128-132` ausdrücklich kommentiert — und den `snapshot.ts` beim selben
+Seitenaufruf bereits einmal bezahlt. Für `competitorsPresent` wird davon nichts gebraucht: Es
+zählt nur, welche getrackten Domains an einem Tag in `items` stehen. `matchKeywordCompetitors`
+bekommt daher `ownRank: null` und eine leere `avgPositionByDomain`-Map; beide fließen nur in
+Felder, die hier nicht gelesen werden.
+
+Das Suchvolumen kommt aus `serpKeywordRepo.findVolumeByUnit(normalizedKeyword, locationCode,
+languageCode)` (`server/repositories/serp-keyword.repo.ts:106`), das die Zeile inklusive
+`monthlySearches` liefert. Die Spalte liegt auf `keyword_search_volume`, nicht auf
+`serp_keywords` — die Tabelle ist an die `(normalizedKeyword, locationCode, languageCode)`-Einheit
+gebunden, nicht an das getrackte Keyword.
 
 Die Rolling-Mathematik kommt nach `server/services/serp/ranking-shapes.ts`, neben das dort schon
 bestehende `aggregateRankHistory` (Zeile 217) — reine Funktionen über ein Rang-Array, ohne
@@ -307,9 +321,13 @@ Tiles, das eine Serie über den *gewählten* Zeitraum schaltet, wäre das eine s
 und Chart zeigten dieselbe Größe über verschiedene Zeiträume.
 
 Das Tile summiert deshalb `gscClicks` über die geladene `history` des gewählten Zeitraums.
-Der 28-Tage-Realitäts-Check bleibt erhalten, wandert aber als Caption an das Ø-Position-Tile,
-wo `gscAvgPosition` aus demselben Fenster ohnehin schon steht. Damit trägt jedes Tile genau
-einen Zeitbezug, und der 28-Tage-Vergleich steht gesammelt an einer Stelle.
+Der 28-Tage-Wert bleibt erhalten, wandert aber als Caption vom Suchvolumen-Tile an das neue
+Tile und wird dort ausdrücklich als „28 Tage" ausgewiesen. Damit stehen beide Zahlen auf dem
+Tile, zu dem sie gehören, jede mit sichtbarem Zeitbezug.
+
+`gscAvgPosition` bleibt unangetastet als Caption am **Aktuelle-Position**-Tile
+(`[keyword].vue:171-174`) — dort ist es der Realitäts-Check gegen den exakten Rang von heute,
+was ein bestehender Test festhält.
 
 ## Persistenz
 
@@ -375,6 +393,25 @@ Auf Seitenebene (`app/pages/project-serp-keyword-detail.test.ts`):
 - das GSC-Klick-Tile zeigt die Summe über den gewählten Zeitraum, nicht das 28-Tage-Fenster
 - ein Toggle, der die Auswahl leeren würde, ändert nichts
 - Metrik- und Skalen-Auswahl werden persistiert
+
+### Bestehende Tests, die diese Arbeit umkehrt
+
+Drei Fälle in `app/pages/project-serp-keyword-detail.test.ts` halten den heutigen Zustand fest
+und müssen bewusst mitgeändert werden — sie sind Entscheidungsprotokolle, keine zufälligen
+Assertions:
+
+1. *„does not map the GSC clicks field into chart data it cannot render correctly"* — prüft
+   `not.toMatch(/clicks:\s*point\.gscClicks/)`. Diese Spec führt genau diese Zuordnung ein. Test
+   und der ihn begründende Kommentarblock werden umgekehrt: Die Begründung von damals
+   („`clicks` ist ein Pflichtfeld, also wäre jede Zuordnung falsch") entfällt mit der Lockerung
+   des Typs.
+2. *„renders eight KPI cards"* — nagelt die `cardKeys`-Liste auf acht Einträge fest. Wird auf
+   neun erweitert, mit `gscClicks` am Ende.
+3. *„refuses to deselect the last chart metric"* — die Assertion bleibt gültig, der erklärende
+   Kommentar („Exactly one KPI card (exactRank) is selectable") wird falsch und wird ersetzt.
+
+Der Fall *„shows the GSC average position as a caption on the current-rank card"* bleibt
+unverändert gültig und ist der Grund, warum `gscAvgPosition` nicht verschoben wird.
 
 ## Reihenfolge
 
