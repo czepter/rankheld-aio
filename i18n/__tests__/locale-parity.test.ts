@@ -26,3 +26,11 @@ describe("competitors locale keys", () => {
     expect(keys).not.toContain("baselineLabel");
   });
 });
+
+describe("competitor detail locale keys", () => {
+  it("keeps de and en in step under serp.competitors.detail", () => {
+    expect(flatten(de.serp.competitors.detail).sort()).toEqual(
+      flatten(en.serp.competitors.detail).sort(),
+    );
+  });
+});
