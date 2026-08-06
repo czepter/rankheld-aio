@@ -553,7 +553,8 @@ export default {
       groupFilterAll: "All groups",
       groupFilterUngrouped: "Ungrouped",
       deltaColumn: {
-        pendingSecondMeasurement: "Change available from the second measurement",
+        pendingSecondMeasurement:
+          "Change available from the second measurement",
       },
       bulkBar: {
         selectedCount: "{count} selected",
@@ -667,7 +668,7 @@ export default {
       newGroupButton: "+ New group",
       dialogTitle: "New group",
       dialogDescription:
-        "A keyword belongs to the group when it matches at least one rule. \"exact\" pins a single keyword to the group.",
+        'A keyword belongs to the group when it matches at least one rule. "exact" pins a single keyword to the group.',
       errorCreate: "Failed to create. Please try again.",
       keywordCount: "{count} keyword(s)",
       emptyStateTitle: "No groups yet",
@@ -697,7 +698,8 @@ export default {
       title: "Competitors",
       addButton: "Add competitor",
       dialogTitle: "Add competitor",
-      dialogDescription: "Enter a competitor's domain to track their rankings alongside yours.",
+      dialogDescription:
+        "Enter a competitor's domain to track their rankings alongside yours.",
       domainLabel: "Domain",
       domainPlaceholder: "competitor.com",
       labelLabel: "Label (optional)",
@@ -735,6 +737,21 @@ export default {
         deltaPrevious: "Δ vs. previous period",
         deltaYear: "Δ vs. last year",
         actionsColumn: "Actions",
+      },
+      matrix: {
+        title: "Keyword × competitor",
+        subtitle: "Number = position in the results, colour = who leads",
+        keyword: "Keyword",
+        volume: "Vol.",
+        you: "you",
+        onlyLosing: "only where I lose",
+        sort: { gap: "biggest gap", volume: "Volume", alpha: "A–Z" },
+        legend: {
+          ahead: "you lead",
+          tie: "level (±2)",
+          behind: "you trail",
+          absent: "not in the top 100",
+        },
       },
     },
     settings: {
