@@ -10,7 +10,7 @@ import {
 } from "~~/shared/utils/competitor-board";
 import { avgPosition } from "~~/shared/utils/serp-position";
 import { normalizeDomain } from "./competitors";
-import { toItems, unweightedVisibilityScore } from "./ranking-shapes";
+import { toItems, visibilityScore } from "./ranking-shapes";
 
 /**
  * The competitors board. One scan of the ranking rows in the selected window
@@ -131,6 +131,10 @@ function reduceWindow(
   participants: readonly Participant[],
   bucketToWeeks: boolean,
 ) {
+  const volumeByKeywordId = new Map(
+    keywords.map((k) => [k.serpKeywordId, k.volume]),
+  );
+
   const latestDateByKeyword = new Map<number, string>();
   const latest: Positions = new Map();
   // bucket key (day, or Monday-of-week when downsampled) -> keywordId -> domain -> rank
@@ -164,23 +168,24 @@ function reduceWindow(
   }
 
   /**
-   * Unweighted CTR-curve mean across the tracked keywords, deliberately not
-   * weighted by search volume: the board's ranking/trend answer "how well
-   * does this domain cover the tracked set", where one huge-volume keyword
-   * should not swamp the leaderboard. Volume-weighted priority lives only in
-   * the matrix's gap score, computed separately from `keyword.volume`.
+   * Same volume-weighted CTR-curve score as the project's own visibility KPI
+   * (visibilityScore), deliberately kept in sync so competitor and own
+   * numbers stay directly comparable on the board — a design requirement,
+   * not an oversight. Volume-weighted priority *also* drives the matrix's
+   * gap score, computed separately from `keyword.volume`.
    */
   const summarize = (positions: Positions, domain: string) => {
-    const ranks = keywords.map(
-      (keyword) => positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
-    );
-    const ranked = ranks.filter((rank) => rank !== null);
+    const entries = keywords.map((keyword) => ({
+      rank: positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
+      volume: volumeByKeywordId.get(keyword.serpKeywordId) ?? null,
+    }));
+    const ranked = entries.filter((entry) => entry.rank !== null);
     return {
-      visibility: unweightedVisibilityScore(ranks),
-      avgPosition: avgPosition(ranks).value,
+      visibility: visibilityScore(entries).score,
+      avgPosition: avgPosition(entries.map((entry) => entry.rank)).value,
       coveragePct:
-        ranks.length > 0
-          ? Math.round((ranked.length / ranks.length) * 1000) / 10
+        entries.length > 0
+          ? Math.round((ranked.length / entries.length) * 1000) / 10
           : 0,
       overlapCount: ranked.length,
     };
