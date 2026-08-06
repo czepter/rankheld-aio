@@ -94,11 +94,27 @@ export async function latestSerpItemsByKeyword(
   return result;
 }
 
-export function resolveCompetitorRanking(
+export type CompetitorKeywordItem = {
+  trackedKeywordCuid: string;
+  keyword: string;
+  rank: number | null;
+  url: string | null;
+  title: string | null;
+  volume: number | null;
+};
+
+/**
+ * Keeps url and title alongside the rank — resolveCompetitorRanking below
+ * throws both away, which is fine for the board's summary numbers but not
+ * for the detail page, where "which page" is the point. A sister function
+ * rather than widening resolveCompetitorRanking's return type, because that
+ * type has four callers and none of them need the extra fields.
+ */
+export function resolveCompetitorItems(
   byKeyword: ReadonlyMap<string, KeywordEntry>,
   normalizedDomain: string,
-): CompetitorKeywordRank[] {
-  const results: CompetitorKeywordRank[] = [];
+): CompetitorKeywordItem[] {
+  const results: CompetitorKeywordItem[] = [];
   for (const { keyword, cuid, items, volume } of byKeyword.values()) {
     const match = items.find(
       (item) => normalizeDomain(item.domain) === normalizedDomain,
@@ -107,10 +123,26 @@ export function resolveCompetitorRanking(
       trackedKeywordCuid: cuid,
       keyword,
       rank: match?.rank ?? null,
+      url: match?.url ?? null,
+      title: match?.title ?? null,
       volume,
     });
   }
   return results;
+}
+
+export function resolveCompetitorRanking(
+  byKeyword: ReadonlyMap<string, KeywordEntry>,
+  normalizedDomain: string,
+): CompetitorKeywordRank[] {
+  return resolveCompetitorItems(byKeyword, normalizedDomain).map(
+    ({ trackedKeywordCuid, keyword, rank, volume }) => ({
+      trackedKeywordCuid,
+      keyword,
+      rank,
+      volume,
+    }),
+  );
 }
 
 export type CompetitorSummary = {

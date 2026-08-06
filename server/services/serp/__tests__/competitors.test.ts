@@ -77,6 +77,7 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 const {
   summarizeCompetitor,
   resolveCompetitorRanking,
+  resolveCompetitorItems,
   suggestCompetitorDomains,
   listCompetitorsWithSummary,
 } = await import("../competitors");
@@ -218,6 +219,85 @@ describe("resolveCompetitorRanking", () => {
     ]);
     expect(resultB).toEqual([
       { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: 50 },
+    ]);
+  });
+});
+
+// Shared by both describes below: resolveCompetitorItems's own tests and the
+// regression check that resolveCompetitorRanking, reimplemented on top of
+// it, still returns exactly its original four fields over the same map.
+const itemsWrapperFixture = new Map([
+  [
+    "kw-a",
+    {
+      keyword: "fotograf jena",
+      cuid: "kw-a",
+      items: [
+        {
+          rank: 5,
+          url: "https://allefotografen.de/jena",
+          domain: "allefotografen.de",
+          title: "Fotografen in Jena",
+        },
+      ],
+      volume: 2400,
+    },
+  ],
+  [
+    "kw-b",
+    {
+      keyword: "babyfotos jena",
+      cuid: "kw-b",
+      items: [],
+      volume: 320,
+    },
+  ],
+]);
+
+describe("resolveCompetitorItems", () => {
+  const byKeyword = itemsWrapperFixture;
+
+  it("keeps url and title alongside the rank", () => {
+    const items = resolveCompetitorItems(byKeyword, "allefotografen.de");
+    const hit = items.find((i) => i.trackedKeywordCuid === "kw-a");
+    expect(hit).toMatchObject({
+      rank: 5,
+      url: "https://allefotografen.de/jena",
+      title: "Fotografen in Jena",
+      volume: 2400,
+    });
+  });
+
+  it("reports null url and title when the domain does not rank there", () => {
+    const items = resolveCompetitorItems(byKeyword, "allefotografen.de");
+    const miss = items.find((i) => i.trackedKeywordCuid === "kw-b");
+    expect(miss).toMatchObject({ rank: null, url: null, title: null });
+  });
+
+  it("stays the same length as the keyword map regardless of matches", () => {
+    expect(resolveCompetitorItems(byKeyword, "nobody.example")).toHaveLength(2);
+  });
+});
+
+describe("resolveCompetitorRanking as a resolveCompetitorItems wrapper", () => {
+  it("still returns exactly rank, keyword, cuid and volume", () => {
+    const rankings = resolveCompetitorRanking(
+      itemsWrapperFixture,
+      "allefotografen.de",
+    );
+    expect(rankings).toEqual([
+      {
+        trackedKeywordCuid: "kw-a",
+        keyword: "fotograf jena",
+        rank: 5,
+        volume: 2400,
+      },
+      {
+        trackedKeywordCuid: "kw-b",
+        keyword: "babyfotos jena",
+        rank: null,
+        volume: 320,
+      },
     ]);
   });
 });
