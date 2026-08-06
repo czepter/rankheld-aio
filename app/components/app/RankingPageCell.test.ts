@@ -11,9 +11,16 @@ describe("RankingPageCell", () => {
     expect(source()).toContain("props.url");
   });
 
-  it("links to the live page in a new tab, not to the detail route", () => {
-    // The row itself already navigates to the keyword detail; this link has
-    // to be the other destination or it is redundant.
+  it("links to the internal page detail when the ranking URL has a page record", () => {
+    expect(source()).toContain("<NuxtLink");
+    expect(source()).toContain('v-if="to"');
+    expect(source()).toContain(':to="to"');
+  });
+
+  it("falls back to the live page in a new tab when there is no page record", () => {
+    // pages/options only carries "existing" pages, so a redirect/404/uncrawled
+    // ranking URL has no detail route — the live URL stays reachable.
+    expect(source()).toContain("v-else");
     expect(source()).toContain('target="_blank"');
     expect(source()).toContain('rel="noopener noreferrer"');
   });

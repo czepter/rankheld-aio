@@ -515,6 +515,7 @@ export default {
       rankingPage: {
         none: "—",
         openInNewTab: "Seite in neuem Tab öffnen",
+        openPageDetail: "Seitendetails öffnen",
         untitled: "Ohne Titel",
       },
       competitor: {
