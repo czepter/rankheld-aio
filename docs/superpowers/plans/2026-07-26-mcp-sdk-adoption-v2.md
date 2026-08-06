@@ -591,16 +591,14 @@ describe("handleUserMcpRequest", () => {
     });
     const handleRequest = vi.fn();
     __setUserMcpManagerForTests({
-      lookupRecord: vi
-        .fn()
-        .mockResolvedValue({
-          principal: {
-            kind: "user",
-            userId: "owner",
-            clientId: "c1",
-            scopes: [],
-          },
-        }),
+      lookupRecord: vi.fn().mockResolvedValue({
+        principal: {
+          kind: "user",
+          userId: "owner",
+          clientId: "c1",
+          scopes: [],
+        },
+      }),
       getOrCreateTransport: vi
         .fn()
         .mockResolvedValue({ transport: { handleRequest }, sessionId: "s1" }),

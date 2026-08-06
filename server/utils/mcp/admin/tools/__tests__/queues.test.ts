@@ -2,28 +2,24 @@
 import { describe, expect, it, vi } from "vitest";
 
 const serpEnqueue = {
-  getJobCounts: vi
-    .fn()
-    .mockResolvedValue({
-      waiting: 2,
-      active: 1,
-      completed: 10,
-      failed: 3,
-      delayed: 0,
-      paused: 0,
-    }),
-  getFailed: vi
-    .fn()
-    .mockResolvedValue([
-      {
-        id: "j1",
-        name: "unit",
-        failedReason: "boom",
-        attemptsMade: 2,
-        timestamp: 1,
-        data: { a: 1 },
-      },
-    ]),
+  getJobCounts: vi.fn().mockResolvedValue({
+    waiting: 2,
+    active: 1,
+    completed: 10,
+    failed: 3,
+    delayed: 0,
+    paused: 0,
+  }),
+  getFailed: vi.fn().mockResolvedValue([
+    {
+      id: "j1",
+      name: "unit",
+      failedReason: "boom",
+      attemptsMade: 2,
+      timestamp: 1,
+      data: { a: 1 },
+    },
+  ]),
   getJob: vi
     .fn()
     .mockResolvedValue({ retry: vi.fn().mockResolvedValue(undefined) }),

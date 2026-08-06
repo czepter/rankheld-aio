@@ -503,9 +503,7 @@ const submit = () => {
           <template v-else>
             Knoten können mit
             {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{
-              OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]]
-            }}
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
             verknüpft werden. "nicht" negiert das Ergebnis der Teilregel oder
             -gruppe.
           </template>
