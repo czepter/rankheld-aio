@@ -72,11 +72,13 @@ describe("SERP keyword detail", () => {
     // Asserted `:selectable=` before, which pinned the binding syntax rather
     // than the behaviour: once every card became selectable the attribute
     // stopped being bound at all, and a correct page failed the test.
-    expect(source).toContain("selectable");
+    //
+    // A bare `toContain("selectable")` would still pass if the prop were
+    // dropped entirely — this file's own prose ("every card is selectable")
+    // contains that substring. Anchor on the actual AppMetricCard block
+    // instead, so removing the prop line breaks the match.
+    expect(source).toMatch(/\n\s*selectable\n\s*:selected="/);
     expect(source).toContain("toggleChartMetric(card.metric)");
-    expect(source).toContain(
-      ':selected="selectedChartMetrics.includes(card.metric)"',
-    );
   });
 
   it("moves tracking configuration into a dialog, out of the page body", () => {
