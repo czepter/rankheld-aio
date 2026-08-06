@@ -723,6 +723,10 @@ export default {
         visibility: "Visibility",
         overlap: "Overlap",
       },
+      chart: {
+        ariaLabel: "Visibility over time, one line per domain",
+        noMeasurements: "No measurement exists for this period yet.",
+      },
     },
     settings: {
       title: "Settings",

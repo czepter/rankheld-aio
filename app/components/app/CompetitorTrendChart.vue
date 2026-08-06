@@ -1,0 +1,138 @@
+<script setup lang="ts">
+type SeriesPoint = {
+  date: string;
+  visibility: number;
+  avgPosition: number | null;
+  coverage: number;
+};
+
+type Series = { domain: string; own: boolean; points: SeriesPoint[] };
+
+const props = defineProps<{
+  series: Series[];
+  metric: "visibility" | "avgPosition" | "coverage";
+}>();
+
+const VIEWBOX = {
+  width: 1000,
+  height: 210,
+  left: 40,
+  right: 800,
+  top: 10,
+  bottom: 190,
+};
+
+const inverted = computed(() => props.metric === 'avgPosition');
+
+const dates = computed(() => {
+  const all = new Set<string>();
+  for (const entry of props.series)
+    for (const point of entry.points) all.add(point.date);
+  return [...all].sort();
+});
+
+const valueOf = (point: SeriesPoint) =>
+  props.metric === "visibility"
+    ? point.visibility
+    : props.metric === "coverage"
+      ? point.coverage
+      : point.avgPosition;
+
+const bounds = computed(() => {
+  const values: number[] = [];
+  for (const entry of props.series)
+    for (const point of entry.points) {
+      const value = valueOf(point);
+      if (value !== null) values.push(value);
+    }
+  if (values.length === 0) return { min: 0, max: 1 };
+  const max = Math.max(...values);
+  return { min: 0, max: max === 0 ? 1 : max };
+});
+
+const xFor = (date: string) => {
+  const index = dates.value.indexOf(date);
+  if (dates.value.length <= 1) return VIEWBOX.left;
+  const span = VIEWBOX.right - VIEWBOX.left;
+  return VIEWBOX.left + (index / (dates.value.length - 1)) * span;
+};
+
+const yFor = (value: number) => {
+  const span = VIEWBOX.bottom - VIEWBOX.top;
+  const ratio =
+    (value - bounds.value.min) / (bounds.value.max - bounds.value.min || 1);
+  // Average position reads better small, so the axis flips: 1 sits at the top.
+  return inverted.value
+    ? VIEWBOX.top + ratio * span
+    : VIEWBOX.bottom - ratio * span;
+};
+
+/**
+ * Competitors are greys stepped by rank, not a palette. One coloured line means
+ * the eye finds the project instantly and then only has to watch which grey
+ * line crosses it.
+ */
+const competitorStroke = (index: number) => {
+  const shades = ["#8a8a8a", "#6f6f6f", "#5c5c5c", "#4d4d4d", "#414141"];
+  return shades[Math.min(index, shades.length - 1)] as string;
+};
+
+const lines = computed(() =>
+  props.series.map((entry, index) => {
+    const drawable = entry.points.filter((point) => valueOf(point) !== null);
+    const last = drawable.at(-1);
+    return {
+      domain: entry.domain,
+      own: entry.own,
+      stroke: entry.own ? undefined : competitorStroke(index),
+      points: drawable
+        .map((point) => `${xFor(point.date)},${yFor(valueOf(point) as number)}`)
+        .join(" "),
+      labelX: VIEWBOX.right + 12,
+      labelY: last ? yFor(valueOf(last) as number) + 3 : VIEWBOX.top,
+      hasPoints: drawable.length > 0,
+    };
+  }),
+);
+
+const hasData = computed(() => lines.value.some((line) => line.hasPoints));
+</script>
+
+<template>
+  <div class="prototype-card p-4">
+    <p v-if="!hasData" class="py-10 text-center text-xs text-muted-foreground">
+      {{ $t("serp.competitors.chart.noMeasurements") }}
+    </p>
+    <svg
+      v-else
+      :viewBox="`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`"
+      class="w-full overflow-visible"
+      role="img"
+      :aria-label="$t('serp.competitors.chart.ariaLabel')"
+    >
+      <polyline
+        v-for="line in lines"
+        :key="line.domain"
+        :points="line.points"
+        fill="none"
+        :stroke="line.stroke"
+        :stroke-width="line.own ? 2.5 : 1.5"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+        :class="line.own ? 'stroke-[var(--primary)]' : ''"
+        :data-own="line.own ? 'true' : 'false'"
+      />
+      <text
+        v-for="line in lines"
+        :key="`${line.domain}-label`"
+        :x="line.labelX"
+        :y="line.labelY"
+        class="text-[10.5px]"
+        :fill="line.own ? 'var(--primary)' : 'var(--muted-foreground)'"
+        :font-weight="line.own ? 700 : 400"
+      >
+        {{ line.domain }}
+      </text>
+    </svg>
+  </div>
+</template>
