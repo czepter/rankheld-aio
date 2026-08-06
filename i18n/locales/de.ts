@@ -784,6 +784,18 @@ export default {
           "{count} Domains tauchen regelmäßig in deinen Suchergebnissen auf",
         open: "Ansehen",
       },
+      detail: {
+        duel: {
+          vs: "vs",
+          headToHead: "Direkte Duelle",
+          aheadNote: "{points} Punkte vorn",
+          behindNote: "{points} Punkte zurück",
+          aheadPlaces: "{count} Plätze vorn",
+          behindPlaces: "{count} Plätze zurück",
+          rivalOnly: "{count} Keywords, wo nur sie ranken",
+          ties: "{count} gleichauf (±2)",
+        },
+      },
     },
     settings: {
       title: "Einstellungen",
