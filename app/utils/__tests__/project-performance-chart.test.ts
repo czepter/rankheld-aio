@@ -1067,4 +1067,33 @@ describe("project performance chart bucket aggregation", () => {
     // Averaging the daily CTRs would give 0.5. The real weekly CTR is 1/10.
     expect(scalePerformanceTrend(trend, "week")[0]?.ctr).toBeCloseTo(0.1, 10);
   });
+
+  it("distinguishes a measured zero from an absent value when bucketing impressions", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    // Every day in this bucket explicitly measured 0 impressions. That is
+    // real data, not a missing measurement — the old allowlist-based grouper
+    // conflated the two (it gated emission on `sum > 0`, so an all-zero
+    // bucket silently disappeared). This is a deliberate behaviour change:
+    // "measured zero" now renders as a zero line, not a gap.
+    const measuredZeroTrend = [
+      { date: "2026-08-03", clicks: 0, impressions: 0 },
+      { date: "2026-08-04", clicks: 0, impressions: 0 },
+    ];
+    expect(
+      scalePerformanceTrend(measuredZeroTrend, "week")[0]?.impressions,
+    ).toBe(0);
+
+    // No day in this bucket carries an impressions field at all — nothing
+    // was measured, so the field must stay absent (undefined), never
+    // coerced to 0. This is the other half of the same rule.
+    const unmeasuredTrend = [
+      { date: "2026-08-03", clicks: 0 },
+      { date: "2026-08-04", clicks: 0 },
+    ];
+    expect(
+      scalePerformanceTrend(unmeasuredTrend, "week")[0]?.impressions,
+    ).toBeUndefined();
+  });
 });
