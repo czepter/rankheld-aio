@@ -269,3 +269,58 @@ export function mergeRankAndClicksByDate(
     gscClicks: clicksByDate.has(day.date) ? clicksByDate.get(day.date)! : null,
   }));
 }
+
+/** Days in the rolling window behind the aggregate KPI tiles. Fixed rather
+ * than configurable: there is no UI that sets it, and a query parameter no
+ * caller varies is contract weight for nothing. */
+export const ROLLING_RANK_WINDOW_DAYS = 7;
+
+export type RollingRankWindow = {
+  avg: number | null;
+  best: number | null;
+  worst: number | null;
+  range: number | null;
+};
+
+const EMPTY_WINDOW: RollingRankWindow = {
+  avg: null,
+  best: null,
+  worst: null,
+  range: null,
+};
+
+/**
+ * Trailing rolling statistics over a rank series, one entry per input day.
+ *
+ * A window reports values only when it holds `windowSize` consecutive days
+ * that all ranked. An incomplete window — too early in the range, or holding
+ * a day where the domain did not rank at all — reports null across the board
+ * rather than averaging over whatever happened to be there: a mean over four
+ * days and a mean over seven are not the same measurement, and a chart cannot
+ * tell them apart.
+ */
+export function rollingRankWindows(
+  ranks: readonly (number | null)[],
+  windowSize: number = ROLLING_RANK_WINDOW_DAYS,
+): RollingRankWindow[] {
+  return ranks.map((_, index) => {
+    if (index + 1 < windowSize) return { ...EMPTY_WINDOW };
+
+    const window = ranks.slice(index + 1 - windowSize, index + 1);
+    if (window.some((rank) => typeof rank !== "number")) {
+      return { ...EMPTY_WINDOW };
+    }
+
+    const values = window as number[];
+    const best = Math.min(...values);
+    const worst = Math.max(...values);
+    const total = values.reduce((sum, rank) => sum + rank, 0);
+
+    return {
+      avg: Math.round((total / values.length) * 10) / 10,
+      best,
+      worst,
+      range: worst - best,
+    };
+  });
+}
