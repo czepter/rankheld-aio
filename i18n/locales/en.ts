@@ -753,6 +753,17 @@ export default {
           absent: "not in the top 100",
         },
       },
+      suggestions: {
+        title: "Suggestions",
+        description: "Domains that keep showing up in your search results.",
+        occurrence: "{count} of {total} keywords",
+        avgPosition: "avg pos {value}",
+        directory: "Directory",
+        track: "Track",
+        showMore: "Show {count} more",
+        inline: "{count} domains keep showing up in your search results",
+        open: "View",
+      },
     },
     settings: {
       title: "Settings",
