@@ -208,6 +208,11 @@ gapScore = Σ über Konkurrenten: max(0, ownPosition − competitorPosition) × 
 Ohne Volumengewichtung stünde ein Keyword mit 10 Suchen/Monat oben, nur weil man dort auf Platz 90
 steht. Fehlt das Volumen, wird `volume = 0` gesetzt (Faktor 1), nicht die Zeile ausgeschlossen.
 
+Für nicht platzierte Domains gilt in dieser Formel `position = 101` — sowohl für die eigene
+Domain als auch für Konkurrenten. Ein Keyword, bei dem man selbst nicht rankt und drei Konkurrenten
+in den Top 10 stehen, erhält damit den höchsten Lückenwert, statt durch `null` aus der Sortierung
+zu fallen.
+
 Klick auf eine Zelle führt zur Keyword-Detailseite.
 
 ### Zone 4 — Discovery
