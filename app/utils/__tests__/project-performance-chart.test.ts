@@ -1228,10 +1228,12 @@ describe("project performance chart bucket aggregation", () => {
   });
 
   it("builds a band polygon from the upper edge forward and the lower edge back", async () => {
-    const { buildPerformanceChartBandSegments } =
-      await import("../project-performance-chart");
+    const {
+      buildPerformanceChartBandSegments,
+      buildPerformanceChartPointCoordinates,
+    } = await import("../project-performance-chart");
 
-    const segments = buildPerformanceChartBandSegments([5, 5, 5], [9, 9, 9], {
+    const options = {
       width: 100,
       padding: 10,
       top: 0,
@@ -1239,7 +1241,13 @@ describe("project performance chart bucket aggregation", () => {
       inverted: true,
       minValue: 1,
       maxValue: 100,
-    });
+    };
+
+    const segments = buildPerformanceChartBandSegments(
+      [5, 5, 5],
+      [9, 9, 9],
+      options,
+    );
 
     expect(segments).toHaveLength(1);
     const coordinates = segments[0]!.split(" ");
@@ -1249,27 +1257,67 @@ describe("project performance chart bucket aggregation", () => {
     expect(coordinates[2]!.split(",")[0]).toBe("90.0");
     expect(coordinates[3]!.split(",")[0]).toBe("90.0");
     expect(coordinates[5]!.split(",")[0]).toBe("10.0");
+
+    // The x sequence alone proves the winding order, not which series each
+    // half reads from. A backward half that reuses the upper edge's y (e.g.
+    // a copy-paste of `p.upper.y` where `p.lower.y` belongs) would keep this
+    // exact x sequence — same winding — while collapsing the polygon to zero
+    // height. Derive the expected y from buildPerformanceChartPointCoordinates
+    // so this pins which series feeds each half, not a hardcoded pixel value.
+    const upperCoordinates = buildPerformanceChartPointCoordinates(
+      [5, 5, 5],
+      options,
+    );
+    const lowerCoordinates = buildPerformanceChartPointCoordinates(
+      [9, 9, 9],
+      options,
+    );
+    expect(coordinates[0]!.split(",")[1]).toBe(
+      upperCoordinates[0]!.y.toFixed(1),
+    );
+    expect(coordinates[2]!.split(",")[1]).toBe(
+      upperCoordinates[2]!.y.toFixed(1),
+    );
+    expect(coordinates[3]!.split(",")[1]).toBe(
+      lowerCoordinates[2]!.y.toFixed(1),
+    );
+    expect(coordinates[5]!.split(",")[1]).toBe(
+      lowerCoordinates[0]!.y.toFixed(1),
+    );
   });
 
   it("breaks the band at gaps rather than spanning a period it never measured", async () => {
     const { buildPerformanceChartBandSegments } =
       await import("../project-performance-chart");
 
+    const options = {
+      width: 100,
+      padding: 10,
+      top: 0,
+      bottom: 100,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    };
+
     const segments = buildPerformanceChartBandSegments(
       [5, 5, null, 5, 5],
       [9, 9, null, 9, 9],
-      {
-        width: 100,
-        padding: 10,
-        top: 0,
-        bottom: 100,
-        inverted: true,
-        minValue: 1,
-        maxValue: 100,
-      },
+      options,
     );
 
     expect(segments).toHaveLength(2);
+
+    // A gap on only one edge must also break the run — the `||` check in
+    // buildPerformanceChartBandSegments exists for exactly this asymmetric
+    // case, where the other edge still has a value at that index.
+    const oneSidedGap = buildPerformanceChartBandSegments(
+      [5, 5, 5, 5, 5],
+      [9, 9, null, 9, 9],
+      options,
+    );
+
+    expect(oneSidedGap).toHaveLength(2);
   });
 
   it("skips a single-day run, which has no area to fill", async () => {
