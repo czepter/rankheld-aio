@@ -8,6 +8,10 @@ export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.pageDetail.selectedMetrics";
 export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.queryDetail.selectedMetrics";
+export const PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
+  "project.serpKeywordDetail.selectedMetrics";
+export const PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY =
+  "project.serpKeywordDetail.chartScale";
 
 /**
  * How a metric collapses when days are grouped into weeks or months.

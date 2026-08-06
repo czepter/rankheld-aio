@@ -190,4 +190,25 @@ describe("SERP keyword detail", () => {
     expect(cardIndex).toBeGreaterThan(-1);
     expect(source).toContain("rangeGscClicks");
   });
+
+  it("remembers the metric selection and the chart scale across visits", () => {
+    expect(source).toContain(
+      "PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY",
+    );
+    expect(source).toContain(
+      "PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY",
+    );
+    expect(source).toContain("/api/user/properties/");
+    expect(source).toContain(':aria-busy="selectedChartMetricsPending"');
+  });
+
+  it("starts on the exact rank rather than the shared clicks-and-impressions default", () => {
+    // normalizePerformanceMetrics falls back to ["clicks", "impressions"] for
+    // an empty stored value. impressions has no series on this page, so the
+    // fallback has to be overridden with this page's own default.
+    expect(source).toContain("DEFAULT_SERP_KEYWORD_DETAIL_METRICS");
+    expect(source).toMatch(
+      /DEFAULT_SERP_KEYWORD_DETAIL_METRICS\s*=\s*\[\s*"exactRank"/,
+    );
+  });
 });

@@ -2,8 +2,13 @@
 import { formatTrendChange, metricChangeTone } from "~/utils/prototype-format";
 import {
   getPerformanceMetricDefinition,
+  normalizePerformanceChartScale,
+  normalizePerformanceMetrics,
+  PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   togglePerformanceMetric,
   type PerformanceChartMetric,
+  type PerformanceChartScale,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
@@ -301,17 +306,147 @@ const kpiCards = computed(() => {
   ];
 });
 
-const selectedChartMetrics = ref<PerformanceChartMetric[]>(["exactRank"]);
+type UserPropertyResponse = { key: string; value: unknown };
+type UserPropertyFetchOptions = {
+  body?: unknown;
+  headers?: HeadersInit;
+  method?: string;
+};
+
+const userPropertyFetch = $fetch as <T>(
+  url: string,
+  options?: UserPropertyFetchOptions,
+) => Promise<T>;
+
+// normalizePerformanceMetrics falls back to ["clicks", "impressions"] for an
+// empty stored value. impressions has no series here, so this page supplies
+// its own default instead of inheriting one that would draw nothing.
+const DEFAULT_SERP_KEYWORD_DETAIL_METRICS = [
+  "exactRank",
+] as PerformanceChartMetric[];
+
+const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+)}`;
+
+const { data: selectedMetricsProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
+    () => userPropertyFetch<UserPropertyResponse>(selectedMetricsPropertyPath),
+    {
+      default: () => ({
+        key: PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+        value: null,
+      }),
+    },
+  );
+
+const readStoredMetrics = (value: unknown) =>
+  Array.isArray(value) && value.length > 0
+    ? normalizePerformanceMetrics(value)
+    : [...DEFAULT_SERP_KEYWORD_DETAIL_METRICS];
+
+const selectedChartMetrics = ref<PerformanceChartMetric[]>(
+  readStoredMetrics(selectedMetricsProperty.value?.value),
+);
+const selectedChartMetricsPending = ref(false);
+const lastSavedChartMetrics = ref<PerformanceChartMetric[]>([
+  ...selectedChartMetrics.value,
+]);
+let queuedChartMetrics: PerformanceChartMetric[] | null = null;
+let persistChartMetricsPromise: Promise<void> | null = null;
+
+watch(selectedMetricsProperty, (property) => {
+  const metrics = readStoredMetrics(property?.value);
+  selectedChartMetrics.value = metrics;
+  lastSavedChartMetrics.value = [...metrics];
+});
+
+const persistChartMetrics = async (
+  metrics: readonly PerformanceChartMetric[],
+) => {
+  queuedChartMetrics = [...metrics];
+
+  if (persistChartMetricsPromise) return persistChartMetricsPromise;
+
+  persistChartMetricsPromise = (async () => {
+    selectedChartMetricsPending.value = true;
+    try {
+      while (queuedChartMetrics) {
+        const nextMetrics = queuedChartMetrics;
+        queuedChartMetrics = null;
+
+        try {
+          const response = await userPropertyFetch<UserPropertyResponse>(
+            selectedMetricsPropertyPath,
+            { method: "PUT", body: { value: nextMetrics } },
+          );
+
+          const metrics = readStoredMetrics(response.value);
+          selectedChartMetrics.value = metrics;
+          lastSavedChartMetrics.value = [...metrics];
+        } catch (error) {
+          console.error("Failed to save SERP keyword metric selection", error);
+
+          if (!queuedChartMetrics) {
+            selectedChartMetrics.value = [...lastSavedChartMetrics.value];
+          }
+        }
+      }
+    } finally {
+      selectedChartMetricsPending.value = false;
+      persistChartMetricsPromise = null;
+    }
+  })();
+
+  return persistChartMetricsPromise;
+};
 
 function toggleChartMetric(metric: PerformanceChartMetric) {
-  // Every card is selectable, so the selection empties only by deselecting
-  // all nine — but togglePerformanceMetric is still the guard against it,
-  // because normalizePerformanceMetrics falls back to
-  // ["clicks", "impressions"] and impressions has no series here.
-  selectedChartMetrics.value = togglePerformanceMetric(
+  const nextMetrics = togglePerformanceMetric(
     selectedChartMetrics.value,
     metric,
   );
+
+  if (nextMetrics.join("|") === selectedChartMetrics.value.join("|")) return;
+
+  selectedChartMetrics.value = nextMetrics;
+  void persistChartMetrics(nextMetrics);
+}
+
+const chartScalePropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+)}`;
+
+const { data: chartScaleProperty } = await useAsyncData<UserPropertyResponse>(
+  `user-property:${PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY}`,
+  () => userPropertyFetch<UserPropertyResponse>(chartScalePropertyPath),
+  {
+    default: () => ({
+      key: PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+      value: null,
+    }),
+  },
+);
+
+// null, not a default: the chart reads that as "derive it from the date
+// range", which is the right first impression for a keyword nobody has set
+// a scale for yet.
+const selectedChartScale = computed<PerformanceChartScale | null>(() =>
+  chartScaleProperty.value?.value
+    ? normalizePerformanceChartScale(chartScaleProperty.value.value)
+    : null,
+);
+
+async function persistChartScale(scale: PerformanceChartScale) {
+  try {
+    chartScaleProperty.value = await userPropertyFetch<UserPropertyResponse>(
+      chartScalePropertyPath,
+      { method: "PUT", body: { value: scale } },
+    );
+  } catch (error) {
+    console.error("Failed to save SERP keyword chart scale", error);
+  }
 }
 
 const metricColor = (metric: PerformanceChartMetric) =>
@@ -467,6 +602,7 @@ const ownedFeatures = computed(() => {
           selectable
           :selected="selectedChartMetrics.includes(card.metric)"
           :accent-color="metricColor(card.metric)"
+          :aria-busy="selectedChartMetricsPending"
           @toggle="toggleChartMetric(card.metric)"
         />
       </div>
@@ -476,6 +612,8 @@ const ownedFeatures = computed(() => {
         :date-range="dateRange"
         :date-range-label="chartDateRangeLabel"
         :selected-metrics="selectedChartMetrics"
+        :model-value="selectedChartScale"
+        @update:model-value="persistChartScale"
       />
 
       <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
