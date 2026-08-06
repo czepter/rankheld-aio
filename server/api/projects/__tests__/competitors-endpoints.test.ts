@@ -119,6 +119,7 @@ const mocks = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   project: {} as any,
   buildCompetitorBoard: vi.fn(),
+  buildCompetitorDetail: vi.fn(),
 };
 
 vi.mock("#server/utils/auth", () => ({
@@ -137,10 +138,17 @@ vi.mock("#server/services/serp/competitor-board", () => ({
   buildCompetitorBoard: mocks.buildCompetitorBoard,
 }));
 
-function makeEvent(query: Record<string, string>) {
+vi.mock("#server/services/serp/competitor-detail", () => ({
+  buildCompetitorDetail: mocks.buildCompetitorDetail,
+}));
+
+function makeEvent(
+  query: Record<string, string>,
+  extraParams: Record<string, string> = {},
+) {
   return {
     headers: new Headers(),
-    context: { params: { cuid: "project-cuid" } },
+    context: { params: { cuid: "project-cuid", ...extraParams } },
     node: { req: { url: `/?${new URLSearchParams(query).toString()}` } },
   } as unknown as Parameters<typeof handler>[0];
 }
@@ -225,5 +233,101 @@ describe("GET /api/projects/:cuid/competitors/board", () => {
     const call = mocks.buildCompetitorBoard.mock.calls.at(-1);
     expect(call?.[2].startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(call?.[2].compare).toBe("previous");
+  });
+});
+
+describe("GET /api/projects/:cuid/competitors/:id/detail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+    vi.stubGlobal("createError", (input: unknown) => {
+      const error = new Error("http error");
+      Object.assign(error, input);
+      return error;
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects an unauthenticated request", async () => {
+    mocks.session = null;
+    vi.stubGlobal("getRouterParams", () => ({
+      cuid: "project-cuid",
+      id: "c-1",
+    }));
+    vi.stubGlobal("getQuery", () => ({}));
+
+    const detailHandler = (
+      await import("../../../api/projects/[cuid]/competitors/[id]/detail.get")
+    ).default;
+
+    await expect(
+      detailHandler(makeEvent({}, { id: "c-1" })),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("returns 404 when the competitor does not belong to this project", async () => {
+    mocks.session = { user: { id: "user-1" } };
+    mocks.project = { id: 7, rootUrl: "https://meine-domain.de" };
+    mocks.buildCompetitorDetail.mockResolvedValueOnce(null);
+
+    vi.stubGlobal("getRouterParams", () => ({
+      cuid: "project-cuid",
+      id: "not-tracked",
+    }));
+    vi.stubGlobal("getQuery", () => ({}));
+
+    const detailHandler = (
+      await import("../../../api/projects/[cuid]/competitors/[id]/detail.get")
+    ).default;
+
+    await expect(
+      detailHandler(makeEvent({}, { id: "not-tracked" })),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
+
+  it("passes the competitor id and normalised filters to the service", async () => {
+    mocks.session = { user: { id: "user-1" } };
+    mocks.project = { id: 7, rootUrl: "https://meine-domain.de" };
+    mocks.buildCompetitorDetail.mockResolvedValueOnce({
+      competitor: { id: "c-1" },
+    });
+
+    vi.stubGlobal("getRouterParams", () => ({
+      cuid: "project-cuid",
+      id: "c-1",
+    }));
+    vi.stubGlobal("getQuery", () => ({
+      startDate: "2026-05-01",
+      endDate: "2026-08-01",
+      compare: "year",
+    }));
+
+    const detailHandler = (
+      await import("../../../api/projects/[cuid]/competitors/[id]/detail.get")
+    ).default;
+
+    await detailHandler(
+      makeEvent(
+        { startDate: "2026-05-01", endDate: "2026-08-01", compare: "year" },
+        { id: "c-1" },
+      ),
+    );
+
+    expect(mocks.buildCompetitorDetail).toHaveBeenCalledWith(
+      7,
+      "https://meine-domain.de",
+      "c-1",
+      {
+        startDate: "2026-05-01",
+        endDate: "2026-08-01",
+        compare: "year",
+      },
+    );
   });
 });
