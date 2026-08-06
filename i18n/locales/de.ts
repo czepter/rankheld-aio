@@ -769,6 +769,19 @@ export default {
           absent: "nicht in den Top 100",
         },
       },
+      suggestions: {
+        title: "Vorschläge",
+        description:
+          "Domains, die regelmäßig in deinen Suchergebnissen auftauchen.",
+        occurrence: "{count} von {total} Keywords",
+        avgPosition: "Ø-Pos {value}",
+        directory: "Verzeichnis",
+        track: "Tracken",
+        showMore: "{count} weitere anzeigen",
+        inline:
+          "{count} Domains tauchen regelmäßig in deinen Suchergebnissen auf",
+        open: "Ansehen",
+      },
     },
     settings: {
       title: "Einstellungen",
