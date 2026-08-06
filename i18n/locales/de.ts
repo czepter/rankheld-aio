@@ -807,6 +807,11 @@ export default {
           keywords: "Keywords",
           empty: "Keine Überschneidung im gewählten Zeitraum.",
         },
+        movements: {
+          empty: "Sonst keine Wechsel im Zeitraum.",
+          gained: "du {ownFrom} → {ownTo}, sie {rivalFrom} → {rivalTo}",
+          lost: "sie {rivalFrom} → {rivalTo}, du {ownFrom} → {ownTo}",
+        },
       },
     },
     settings: {

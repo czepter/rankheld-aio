@@ -790,6 +790,11 @@ export default {
           keywords: "Keywords",
           empty: "No overlap in the selected period.",
         },
+        movements: {
+          empty: "No lead changes in this period.",
+          gained: "you {ownFrom} → {ownTo}, them {rivalFrom} → {rivalTo}",
+          lost: "them {rivalFrom} → {rivalTo}, you {ownFrom} → {ownTo}",
+        },
       },
     },
     settings: {
