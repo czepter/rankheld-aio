@@ -40,7 +40,11 @@ const mocks = vi.hoisted(() => ({
       languageCode: string;
       searchVolume: number | null;
     }[],
-    competitorRows: [] as { cuid: string; domain: string; label: string | null }[],
+    competitorRows: [] as {
+      cuid: string;
+      domain: string;
+      label: string | null;
+    }[],
   },
 }));
 
@@ -76,7 +80,8 @@ const {
   suggestCompetitorDomains,
   listCompetitorsWithSummary,
 } = await import("../competitors");
-const trackedKeywordRepo = await import("#server/repositories/tracked-keyword.repo");
+const trackedKeywordRepo =
+  await import("#server/repositories/tracked-keyword.repo");
 
 describe("summarizeCompetitor", () => {
   it("averages position only over keywords where the competitor ranked", () => {
@@ -134,8 +139,18 @@ describe("resolveCompetitorRanking", () => {
           keyword: "best tools",
           cuid: "kw1",
           items: [
-            { rank: 2, url: "https://example.com/page", domain: "example.com", title: "Example" },
-            { rank: 5, url: "https://other.com/page", domain: "other.com", title: "Other" },
+            {
+              rank: 2,
+              url: "https://example.com/page",
+              domain: "example.com",
+              title: "Example",
+            },
+            {
+              rank: 5,
+              url: "https://other.com/page",
+              domain: "other.com",
+              title: "Other",
+            },
           ],
           volume: null,
         },
@@ -145,7 +160,14 @@ describe("resolveCompetitorRanking", () => {
         {
           keyword: "top software",
           cuid: "kw2",
-          items: [{ rank: 1, url: "https://other.com/page", domain: "other.com", title: "Other" }],
+          items: [
+            {
+              rank: 1,
+              url: "https://other.com/page",
+              domain: "other.com",
+              title: "Other",
+            },
+          ],
           volume: null,
         },
       ],
@@ -157,8 +179,18 @@ describe("resolveCompetitorRanking", () => {
     const result = resolveCompetitorRanking(byKeyword, "example.com");
 
     expect(result).toEqual([
-      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: null },
-      { trackedKeywordCuid: "kw2", keyword: "top software", rank: null, volume: null },
+      {
+        trackedKeywordCuid: "kw1",
+        keyword: "best tools",
+        rank: 2,
+        volume: null,
+      },
+      {
+        trackedKeywordCuid: "kw2",
+        keyword: "top software",
+        rank: null,
+        volume: null,
+      },
     ]);
   });
 
@@ -181,8 +213,12 @@ describe("resolveCompetitorRanking", () => {
     const resultA = resolveCompetitorRanking(byKeyword, "a.com");
     const resultB = resolveCompetitorRanking(byKeyword, "b.com");
 
-    expect(resultA).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1, volume: 50 }]);
-    expect(resultB).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: 50 }]);
+    expect(resultA).toEqual([
+      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1, volume: 50 },
+    ]);
+    expect(resultB).toEqual([
+      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: 50 },
+    ]);
   });
 });
 
@@ -233,30 +269,63 @@ describe("suggestCompetitorDomains", () => {
       {
         serpKeywordId: 101,
         items: [
-          { rank: 1, url: "https://example.com/page1", domain: "example.com", title: "Example" },
-          { rank: 2, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          {
+            rank: 1,
+            url: "https://example.com/page1",
+            domain: "example.com",
+            title: "Example",
+          },
+          {
+            rank: 2,
+            url: "https://other.com/page",
+            domain: "other.com",
+            title: "Other",
+          },
         ],
         date: "2026-07-19",
       },
       {
         serpKeywordId: 102,
         items: [
-          { rank: 1, url: "https://example.com/page2", domain: "example.com", title: "Example" },
-          { rank: 3, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          {
+            rank: 1,
+            url: "https://example.com/page2",
+            domain: "example.com",
+            title: "Example",
+          },
+          {
+            rank: 3,
+            url: "https://other.com/page",
+            domain: "other.com",
+            title: "Other",
+          },
         ],
         date: "2026-07-19",
       },
       {
         serpKeywordId: 103,
         items: [
-          { rank: 2, url: "https://example.com/page3", domain: "example.com", title: "Example" },
-          { rank: 4, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          {
+            rank: 2,
+            url: "https://example.com/page3",
+            domain: "example.com",
+            title: "Example",
+          },
+          {
+            rank: 4,
+            url: "https://other.com/page",
+            domain: "other.com",
+            title: "Other",
+          },
         ],
         date: "2026-07-19",
       },
     ];
 
-    const suggestions = await suggestCompetitorDomains(projectId, "https://mysite.com");
+    const suggestions = await suggestCompetitorDomains(
+      projectId,
+      "https://mysite.com",
+    );
 
     // "example.com" should NOT be suggested because it's already tracked
     // (even though it was stored as "WWW.Example.com")
@@ -273,6 +342,163 @@ describe("suggestCompetitorDomains", () => {
     expect(otherDomainSuggestion?.occurrenceCount).toBe(3);
     // other.com ranks 2, 3, 4 across the three keywords -> avg 3.
     expect(otherDomainSuggestion?.avgPosition).toBe(3);
+  });
+});
+
+describe("suggestCompetitorDomains enrichment", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.dbResults = {
+      existing: [],
+      declined: [],
+      // Five tracked keywords: bridebook.com appears in all five (broad
+      // coverage) at positions in the twenties (shallow), while
+      // fotograf-jena.com appears in exactly three (still >= the 3-occurrence
+      // suggestion threshold) at positions under 10 (focused, not shallow).
+      tracked: [
+        {
+          cuid: "kw1",
+          keyword: "hochzeitsfotograf jena",
+          serpKeywordId: 201,
+          active: true,
+        },
+        {
+          cuid: "kw2",
+          keyword: "hochzeitsfotograf thüringen",
+          serpKeywordId: 202,
+          active: true,
+        },
+        {
+          cuid: "kw3",
+          keyword: "fotograf jena hochzeit",
+          serpKeywordId: 203,
+          active: true,
+        },
+        {
+          cuid: "kw4",
+          keyword: "hochzeitsfotos jena",
+          serpKeywordId: 204,
+          active: true,
+        },
+        {
+          cuid: "kw5",
+          keyword: "hochzeitsfotograf preise",
+          serpKeywordId: 205,
+          active: true,
+        },
+      ],
+      rankings: [
+        {
+          serpKeywordId: 201,
+          items: [
+            {
+              rank: 21,
+              url: "https://bridebook.com/vendor1",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 5,
+              url: "https://fotograf-jena.com/",
+              domain: "fotograf-jena.com",
+              title: "Fotograf Jena",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 202,
+          items: [
+            {
+              rank: 23,
+              url: "https://bridebook.com/vendor2",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 8,
+              url: "https://fotograf-jena.com/",
+              domain: "fotograf-jena.com",
+              title: "Fotograf Jena",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 203,
+          items: [
+            {
+              rank: 25,
+              url: "https://bridebook.com/vendor3",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 3,
+              url: "https://fotograf-jena.com/",
+              domain: "fotograf-jena.com",
+              title: "Fotograf Jena",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 204,
+          items: [
+            {
+              rank: 27,
+              url: "https://bridebook.com/vendor4",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 205,
+          items: [
+            {
+              rank: 29,
+              url: "https://bridebook.com/vendor5",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+          ],
+          date: "2026-08-01",
+        },
+      ],
+      serpKeywords: [],
+      volumes: [],
+    };
+  });
+
+  it("reports how many keywords the suggestion was measured against", async () => {
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    expect(suggestions[0]?.totalKeywordCount).toBeGreaterThan(0);
+    expect(suggestions[0]?.occurrenceCount).toBeLessThanOrEqual(
+      suggestions[0]?.totalKeywordCount ?? 0,
+    );
+  });
+
+  it("marks a broadly present, mid-ranking domain as a directory", async () => {
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    const directory = suggestions.find((s) => s.domain === "bridebook.com");
+    expect(directory?.kind).toBe("directory");
+  });
+
+  it("leaves a focused competitor marked as an ordinary site", async () => {
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    const site = suggestions.find((s) => s.domain === "fotograf-jena.com");
+    expect(site?.kind).toBe("site");
   });
 });
 
