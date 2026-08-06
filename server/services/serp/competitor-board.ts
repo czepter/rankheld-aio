@@ -1,0 +1,351 @@
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
+import {
+  competitorGapScore,
+  shouldDownsampleToWeeks,
+  weekStartIso,
+} from "~~/shared/utils/competitor-board";
+import { avgPosition } from "~~/shared/utils/serp-position";
+import { normalizeDomain } from "./competitors";
+import { toItems, unweightedVisibilityScore } from "./ranking-shapes";
+
+/**
+ * The competitors board. One scan of the ranking rows in the selected window
+ * feeds all three zones, because computing them separately would repeat the
+ * same expensive read two or three times.
+ *
+ * The project's own domain is a participant like any other: resolveCompetitor-
+ * Ranking-style domain matching does not care whose domain it is, so no new
+ * ranking maths is needed here, only a different reduction of the same rows.
+ *
+ * Ranking metrics and matrix positions both come from the LATEST measurement
+ * of each keyword inside the window, so the two zones can never disagree.
+ * `series` is the only part that walks every measured day.
+ */
+
+export type CompetitorBoardFilters = {
+  startDate: string;
+  endDate: string;
+  compare: "previous" | "year";
+};
+
+export type CompetitorBoardSeriesPoint = {
+  date: string;
+  visibility: number;
+  avgPosition: number | null;
+  coverage: number;
+};
+
+export type CompetitorBoardSeries = {
+  domain: string;
+  own: boolean;
+  points: CompetitorBoardSeriesPoint[];
+};
+
+export type CompetitorBoardRankingRow = {
+  id: string | null;
+  domain: string;
+  label: string | null;
+  own: boolean;
+  rank: number;
+  visibility: number;
+  visibilityDelta: number | null;
+  avgPosition: number | null;
+  coveragePct: number;
+  overlapCount: number | null;
+};
+
+export type CompetitorBoardMatrix = {
+  keywords: {
+    cuid: string;
+    keyword: string;
+    volume: number | null;
+    gapScore: number;
+  }[];
+  domains: string[];
+  cells: (number | null)[][];
+};
+
+export type CompetitorBoard = {
+  ownDomain: string;
+  meta: {
+    competitorCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
+  series: CompetitorBoardSeries[];
+  ranking: CompetitorBoardRankingRow[];
+  matrix: CompetitorBoardMatrix;
+};
+
+type Participant = {
+  id: string | null;
+  domain: string;
+  label: string | null;
+  own: boolean;
+};
+type KeywordMeta = {
+  cuid: string;
+  keyword: string;
+  serpKeywordId: number;
+  volume: number | null;
+};
+type Positions = Map<number, Map<string, number | null>>;
+
+function emptyBoard(
+  ownDomain: string,
+  competitorCount: number,
+): CompetitorBoard {
+  return {
+    ownDomain,
+    meta: { competitorCount, keywordCount: 0, lastMeasuredAt: null },
+    series: [],
+    ranking: [],
+    matrix: { keywords: [], domains: [], cells: [] },
+  };
+}
+
+function rankFor(
+  items: ReturnType<typeof toItems>,
+  domain: string,
+): number | null {
+  const match = items.find((entry) => normalizeDomain(entry.domain) === domain);
+  return match?.rank ?? null;
+}
+
+/**
+ * Latest measurement per keyword inside the window, plus one series point per
+ * measured day (or per ISO week once `shouldDownsampleToWeeks` says the
+ * window is too wide for daily points). `weekStartIso` is only a grouping
+ * key here — the emitted point still carries the real latest date seen
+ * inside that week, not the Monday label, so a single-day window (or the
+ * final partial week of a long one) reports its actual date rather than an
+ * artificial one.
+ */
+function reduceWindow(
+  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  keywords: readonly KeywordMeta[],
+  participants: readonly Participant[],
+  bucketToWeeks: boolean,
+) {
+  const latestDateByKeyword = new Map<number, string>();
+  const latest: Positions = new Map();
+  // bucket key (day, or Monday-of-week when downsampled) -> keywordId -> domain -> rank
+  const byBucket = new Map<string, Positions>();
+  const bucketRepresentativeDate = new Map<string, string>();
+  let lastMeasuredAt: string | null = null;
+
+  for (const row of rows) {
+    const items = toItems(row.items);
+    const perDomain = new Map<string, number | null>();
+    for (const participant of participants) {
+      perDomain.set(participant.domain, rankFor(items, participant.domain));
+    }
+
+    const bucketKey = bucketToWeeks ? weekStartIso(row.date) : row.date;
+    const bucket = byBucket.get(bucketKey) ?? new Map();
+    bucket.set(row.serpKeywordId, perDomain);
+    byBucket.set(bucketKey, bucket);
+    const representative = bucketRepresentativeDate.get(bucketKey);
+    if (!representative || row.date > representative) {
+      bucketRepresentativeDate.set(bucketKey, row.date);
+    }
+
+    if (!lastMeasuredAt || row.date > lastMeasuredAt) lastMeasuredAt = row.date;
+
+    const seen = latestDateByKeyword.get(row.serpKeywordId);
+    if (!seen || row.date >= seen) {
+      latestDateByKeyword.set(row.serpKeywordId, row.date);
+      latest.set(row.serpKeywordId, perDomain);
+    }
+  }
+
+  /**
+   * Unweighted CTR-curve mean across the tracked keywords, deliberately not
+   * weighted by search volume: the board's ranking/trend answer "how well
+   * does this domain cover the tracked set", where one huge-volume keyword
+   * should not swamp the leaderboard. Volume-weighted priority lives only in
+   * the matrix's gap score, computed separately from `keyword.volume`.
+   */
+  const summarize = (positions: Positions, domain: string) => {
+    const ranks = keywords.map(
+      (keyword) => positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
+    );
+    const ranked = ranks.filter((rank) => rank !== null);
+    return {
+      visibility: unweightedVisibilityScore(ranks),
+      avgPosition: avgPosition(ranks).value,
+      coveragePct:
+        ranks.length > 0
+          ? Math.round((ranked.length / ranks.length) * 1000) / 10
+          : 0,
+      overlapCount: ranked.length,
+    };
+  };
+
+  const seriesByDomain = new Map<string, CompetitorBoardSeriesPoint[]>();
+  for (const participant of participants)
+    seriesByDomain.set(participant.domain, []);
+
+  for (const bucketKey of [...byBucket.keys()].sort()) {
+    const positions = byBucket.get(bucketKey) as Positions;
+    const date = bucketRepresentativeDate.get(bucketKey) ?? bucketKey;
+    for (const participant of participants) {
+      const summary = summarize(positions, participant.domain);
+      seriesByDomain.get(participant.domain)?.push({
+        date,
+        visibility: summary.visibility,
+        avgPosition: summary.avgPosition,
+        coverage: summary.coveragePct,
+      });
+    }
+  }
+
+  return { latest, lastMeasuredAt, seriesByDomain, summarize };
+}
+
+export async function buildCompetitorBoard(
+  projectId: number,
+  rootUrl: string,
+  filters: CompetitorBoardFilters,
+): Promise<CompetitorBoard> {
+  const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
+
+  const [tracked, competitors] = await Promise.all([
+    trackedKeywordRepo.listByProject(projectId),
+    trackedCompetitorRepo.listByProject(projectId),
+  ]);
+
+  const participants: Participant[] = [
+    { id: null, domain: ownDomain, label: null, own: true },
+    ...competitors.map((row) => ({
+      id: row.cuid,
+      domain: normalizeDomain(row.domain),
+      label: row.label,
+      own: false,
+    })),
+  ];
+
+  const active = tracked.filter((entry) => entry.active);
+  if (active.length === 0) return emptyBoard(ownDomain, competitors.length);
+
+  const serpKeywordIds = [
+    ...new Set(active.map((entry) => entry.serpKeywordId)),
+  ];
+  const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
+  const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords([
+    ...new Set(keywordRows.map((row) => row.normalizedKeyword)),
+  ]);
+  const volumeByKey = new Map(
+    volumeRows.map((row) => [
+      `${row.normalizedKeyword}:${row.locationCode}:${row.languageCode}`,
+      row.searchVolume,
+    ]),
+  );
+  const keywordById = new Map(keywordRows.map((row) => [row.id, row]));
+
+  const keywords: KeywordMeta[] = active.map((entry) => {
+    const unit = keywordById.get(entry.serpKeywordId);
+    return {
+      cuid: entry.cuid,
+      keyword: entry.keyword,
+      serpKeywordId: entry.serpKeywordId,
+      volume: unit
+        ? (volumeByKey.get(
+            `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
+          ) ?? null)
+        : null,
+    };
+  });
+
+  const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
+  const [rows, comparisonRows] = await Promise.all([
+    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+      serpKeywordIds,
+      filters.startDate,
+      filters.endDate,
+    ),
+    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+      serpKeywordIds,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+    ),
+  ]);
+
+  const current = reduceWindow(
+    rows,
+    keywords,
+    participants,
+    shouldDownsampleToWeeks(filters.startDate, filters.endDate),
+  );
+  const previous = reduceWindow(comparisonRows, keywords, participants, false);
+
+  const ranking: CompetitorBoardRankingRow[] = participants
+    .map((participant) => {
+      const now = current.summarize(current.latest, participant.domain);
+      const before = previous.summarize(previous.latest, participant.domain);
+      return {
+        id: participant.id,
+        domain: participant.domain,
+        label: participant.label,
+        own: participant.own,
+        rank: 0,
+        visibility: now.visibility,
+        visibilityDelta:
+          before.overlapCount > 0
+            ? Math.round((now.visibility - before.visibility) * 10) / 10
+            : null,
+        avgPosition: now.avgPosition,
+        coveragePct: now.coveragePct,
+        overlapCount: participant.own ? null : now.overlapCount,
+      };
+    })
+    .sort((left, right) => right.visibility - left.visibility)
+    .map((row, index) => ({ ...row, rank: index + 1 }));
+
+  const domains = participants.map((participant) => participant.domain);
+  const scored = keywords.map((keyword) => {
+    const perDomain = current.latest.get(keyword.serpKeywordId);
+    const cells = domains.map((domain) => perDomain?.get(domain) ?? null);
+    return {
+      cuid: keyword.cuid,
+      keyword: keyword.keyword,
+      volume: keyword.volume,
+      gapScore: competitorGapScore(
+        cells[0] ?? null,
+        cells.slice(1),
+        keyword.volume,
+      ),
+      cells,
+    };
+  });
+  scored.sort((left, right) => right.gapScore - left.gapScore);
+
+  return {
+    ownDomain,
+    meta: {
+      competitorCount: competitors.length,
+      keywordCount: keywords.length,
+      lastMeasuredAt: current.lastMeasuredAt,
+    },
+    series: participants.map((participant) => ({
+      domain: participant.domain,
+      own: participant.own,
+      points: current.seriesByDomain.get(participant.domain) ?? [],
+    })),
+    ranking,
+    matrix: {
+      domains,
+      keywords: scored.map(({ cuid, keyword, volume, gapScore }) => ({
+        cuid,
+        keyword,
+        volume,
+        gapScore,
+      })),
+      cells: scored.map((entry) => entry.cells),
+    },
+  };
+}
