@@ -57,7 +57,8 @@ fallen lässt.
 
 ## Ziele
 
-Alle acht Tiles werden selektierbar, mit derselben Interaktion, Farbgebung und Persistenz wie auf
+Alle Tiles werden selektierbar — die bestehenden acht plus ein neuntes für GSC-Klicks —, mit
+derselben Interaktion, Farbgebung und Persistenz wie auf
 den Schwesterseiten. Die Bucket-, Achsen- und Wertebereichsregeln jeder Metrik werden zu
 Registry-Eigenschaften, sodass eine neu angelegte Metrik ohne Regel zum Typfehler wird statt
 still zu verschwinden.
@@ -75,7 +76,7 @@ Impressionen, CTR oder GSC-Position.
 | Rolling-Fenstergröße | fest 7 Tage, kein Query-Parameter |
 | Suchvolumen (nur monatlich) | Stufenserie, Monatswert erbt auf alle Tage des Monats |
 | GSC-Klicks | `PerformanceTrendPoint.clicks` wird optional |
-| Bedienelement für Klicks | **kein eigenes Tile** — Suchvolumen-Tile schaltet beide Serien |
+| Bedienelement für Klicks | eigenes, neuntes Tile; Raster von vier auf drei Spalten |
 | Akzentfarbe, Metrik-Persistenz, Skalen-Persistenz | alle drei in Umfang |
 
 ## Datenvertrag
@@ -265,44 +266,50 @@ wird übersprungen.
 
 ## Tile-Verdrahtung
 
-Die Tile-Definition trägt statt `metric: PerformanceChartMetric | null` künftig
-`metrics: PerformanceChartMetric[]`. Sieben Tiles führen ein einelementiges Array; das
-Suchvolumen-Tile führt `["searchVolume", "clicks"]`.
+Jedes Tile trägt genau eine Metrik, jede Metrik gehört zu genau einem Tile. `metric` bleibt ein
+einzelner Schlüssel; der Typ verengt sich von `PerformanceChartMetric | null` auf
+`PerformanceChartMetric`, weil kein Tile mehr ohne Metrik existiert.
 
-| Tile | `metrics` |
+| Tile | `metric` |
 | --- | --- |
-| Aktuelle Position | `["exactRank"]` |
-| Ø Position | `["avgRankRolling"]` |
-| Beste / Schlechteste | `["bestWorstBand"]` |
-| Spannweite | `["rankRangeRolling"]` |
-| Competitors auf dieser SERP | `["competitorsPresent"]` |
-| SERP-Bewegung | `["serpMovement"]` |
-| Suchvolumen | `["searchVolume", "clicks"]` |
-| SERP-Features | `["featureCount"]` |
+| Aktuelle Position | `exactRank` |
+| Ø Position | `avgRankRolling` |
+| Beste / Schlechteste | `bestWorstBand` |
+| Spannweite | `rankRangeRolling` |
+| Competitors auf dieser SERP | `competitorsPresent` |
+| SERP-Bewegung | `serpMovement` |
+| Suchvolumen | `searchVolume` |
+| SERP-Features | `featureCount` |
+| GSC Klicks *(neu)* | `clicks` |
+
+Das neunte Tile macht das vierspaltige Raster asymmetrisch. `[keyword].vue:435` wechselt deshalb
+von `grid-cols-2 md:grid-cols-4` auf `grid-cols-2 md:grid-cols-3`, womit neun Tiles ein
+geschlossenes 3×3 ergeben. Die Schwesterseiten bleiben vierspaltig — sie haben andere
+Tile-Zahlen; maßgeblich ist die Interaktion, nicht die Spaltenzahl.
 
 Template-Änderungen an `AppMetricCard` (`[keyword].vue:435-449`), analog zu
 `search-console/keywords/[query].vue:729-736`:
 
-- `:selectable="card.metrics.length > 0"` — trifft für alle acht zu
-- `:selected="card.metrics.every((m) => selectedChartMetrics.includes(m))"`
-- `:accent-color="metricColor(card.metrics[0])"`
+- `selectable` unbedingt, ohne Bedingung — wie auf den Schwesterseiten
+- `:selected="selectedChartMetrics.includes(card.metric)"`
+- `:accent-color="metricColor(card.metric)"`
 - `:aria-busy="selectedMetricsPending"`
 
-Die Akzentfarbe eines Mehrfach-Tiles ist die Farbe seiner ersten Metrik. Beim Suchvolumen-Tile ist
-das die Suchvolumen-Farbe; die Klick-Linie trägt eine davon abweichende Farbe, ohne dass ein
-Tile sie ausweist. Das ist der bewusst in Kauf genommene Preis dafür, das 2×4-Raster
-geschlossen zu halten — die Chart-Legende bleibt die Zuordnung für diese eine Linie.
+`toggleChartMetric` behält seine heutige Form und delegiert weiter an
+`togglePerformanceMetric`, das sich weigert, die letzte Metrik zu entfernen. Der `null`-Guard
+am Anfang entfällt mit dem verengten Typ.
 
-### Toggle über mehrere Metriken
+### Wert des GSC-Klick-Tiles
 
-`togglePerformanceMetric` verarbeitet genau eine Metrik und weigert sich, die letzte zu
-entfernen. Für Mehrfach-Tiles wird ein `toggleChartMetrics(metrics: PerformanceChartMetric[])`
-ergänzt, das alle Schlüssel des Tiles gemeinsam hinzufügt oder entfernt und die
-Leerheitsprüfung **einmal am Ende** vornimmt. Ein Falten über `togglePerformanceMetric` je
-Schlüssel wäre falsch: Der Einzelschritt-Guard ließe den vorletzten Schlüssel durchgehen und
-könnte die Auswahl über zwei Schritte doch leeren.
+`KeywordRankingDetail.gscClicks` ist ein **fixes rollierendes 28-Tage-Fenster**, bewusst
+unabhängig vom Datumsfilter der Seite (`server/services/serp/detail.ts:38-42`). Als Wert eines
+Tiles, das eine Serie über den *gewählten* Zeitraum schaltet, wäre das eine stille Lüge: Tile
+und Chart zeigten dieselbe Größe über verschiedene Zeiträume.
 
-Leert der Toggle die Auswahl vollständig, wird er verworfen und der Zustand bleibt unverändert.
+Das Tile summiert deshalb `gscClicks` über die geladene `history` des gewählten Zeitraums.
+Der 28-Tage-Realitäts-Check bleibt erhalten, wandert aber als Caption an das Ø-Position-Tile,
+wo `gscAvgPosition` aus demselben Fenster ohnehin schon steht. Damit trägt jedes Tile genau
+einen Zeitbezug, und der 28-Tage-Vergleich steht gesammelt an einer Stelle.
 
 ## Persistenz
 
@@ -322,8 +329,15 @@ umbenannte oder entfernte Metrik-Schlüssel aus alten Sitzungen nicht durchschla
 
 ## i18n
 
-Neue Schlüssel unter `serp.detail.kpi.*` werden nicht gebraucht — die acht Tile-Labels existieren
-bereits. Neu sind die Chart-Labels der neun Metriken im Registry (`label`, `chartLabel`), die
+Die acht bestehenden Tile-Labels bleiben unverändert. Neu unter `serp.detail.kpi.*`:
+
+- ein Label für das GSC-Klick-Tile
+- eine Einheit für dessen gewählten Zeitraum, die den heutigen Suffix „· 28 Tage" ersetzt
+
+Der bestehende Schlüssel `serp.detail.kpi.gscClicks` beschreibt das 28-Tage-Fenster und wandert
+mit der Caption an das Ø-Position-Tile; sein Text bleibt gültig.
+
+Neu sind außerdem die Chart-Labels der neun Metriken im Registry (`label`, `chartLabel`), die
 dort wie alle bestehenden Einträge als deutsche Literale stehen.
 
 ## Tests
@@ -356,9 +370,9 @@ Für das Chart:
 
 Auf Seitenebene (`app/pages/project-serp-keyword-detail.test.ts`):
 
-- alle acht Tiles sind selektierbar
+- alle neun Tiles sind selektierbar, jedes mit genau einer Metrik
 - `accent-color` wird durchgereicht
-- das Suchvolumen-Tile schaltet `searchVolume` und `clicks` gemeinsam
+- das GSC-Klick-Tile zeigt die Summe über den gewählten Zeitraum, nicht das 28-Tage-Fenster
 - ein Toggle, der die Auswahl leeren würde, ändert nichts
 - Metrik- und Skalen-Auswahl werden persistiert
 
@@ -372,7 +386,7 @@ Auf Seitenebene (`app/pages/project-serp-keyword-detail.test.ts`):
 6. `RankHistoryPoint` erweitern, `history.ts` füllt die neuen Felder
 7. Neun Registry-Einträge inklusive Band-Eintrag
 8. Band-Rendering in `PrototypeTrendChart`
-9. Tile-Verdrahtung: `metrics`-Array, Akzentfarbe, Mehrfach-Toggle
+9. Tile-Verdrahtung: neuntes Tile, 3-Spalten-Raster, Akzentfarbe, verengter `metric`-Typ
 10. Persistenz für Metrik-Auswahl und Skala
 
 Schritte 1-4 sind Vorarbeit am geteilten Chart-Code und betreffen alle Seiten, die
