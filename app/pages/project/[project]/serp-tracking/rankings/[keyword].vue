@@ -332,7 +332,11 @@ const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
 const { data: selectedMetricsProperty } =
   await useAsyncData<UserPropertyResponse>(
     `user-property:${PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
-    () => userPropertyFetch<UserPropertyResponse>(selectedMetricsPropertyPath),
+    () =>
+      userPropertyFetch<UserPropertyResponse>(
+        selectedMetricsPropertyPath,
+        fetchOptions,
+      ),
     {
       default: () => ({
         key: PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
@@ -420,7 +424,11 @@ const chartScalePropertyPath = `/api/user/properties/${encodeURIComponent(
 
 const { data: chartScaleProperty } = await useAsyncData<UserPropertyResponse>(
   `user-property:${PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY}`,
-  () => userPropertyFetch<UserPropertyResponse>(chartScalePropertyPath),
+  () =>
+    userPropertyFetch<UserPropertyResponse>(
+      chartScalePropertyPath,
+      fetchOptions,
+    ),
   {
     default: () => ({
       key: PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
