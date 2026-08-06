@@ -767,6 +767,18 @@ export default {
         inline: "{count} domains keep showing up in your search results",
         open: "View",
       },
+      detail: {
+        duel: {
+          vs: "vs",
+          headToHead: "Head-to-head",
+          aheadNote: "{points} points ahead",
+          behindNote: "{points} points behind",
+          aheadPlaces: "{count} places ahead",
+          behindPlaces: "{count} places behind",
+          rivalOnly: "{count} keywords where only they rank",
+          ties: "{count} level (±2)",
+        },
+      },
     },
     settings: {
       title: "Settings",
