@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { formatTrendChange, metricChangeTone } from "~/utils/prototype-format";
 import {
+  getPerformanceMetricDefinition,
   togglePerformanceMetric,
   type PerformanceChartMetric,
   type PerformanceTrendPoint,
@@ -140,6 +141,18 @@ function extremeCaption(isoDate: string | null): string | undefined {
   });
 }
 
+// Sums the per-day GSC-clicks field over the currently selected date range —
+// a different window than detail.gscClicks, which is a deliberately fixed
+// rolling 28-day figure (see server/services/serp/detail.ts). Defined ahead
+// of kpiCards, which reads it, rather than beside chartTrend below.
+const rangeGscClicks = computed(() => {
+  const measured = (history.value?.history ?? [])
+    .map((point) => point.gscClicks)
+    .filter((clicks): clicks is number => clicks !== null);
+  if (measured.length === 0) return null;
+  return measured.reduce((sum, clicks) => sum + clicks, 0);
+});
+
 const kpiCards = computed(() => {
   const d = detail.value;
   if (!d) return [];
@@ -169,7 +182,7 @@ const kpiCards = computed(() => {
         d.gscAvgPosition !== null
           ? t("serp.detail.gscAvgInline", { value: d.gscAvgPosition })
           : undefined,
-      metric: "exactRank" as PerformanceChartMetric | null,
+      metric: "exactRank" as PerformanceChartMetric,
     },
     {
       key: "avg",
@@ -180,7 +193,7 @@ const kpiCards = computed(() => {
         lowerIsBetter: true,
       }),
       caption: undefined,
-      metric: null,
+      metric: "avgRankRolling" as PerformanceChartMetric,
     },
     {
       key: "bestWorst",
@@ -195,7 +208,7 @@ const kpiCards = computed(() => {
         ]
           .filter(Boolean)
           .join(" · ") || undefined,
-      metric: null,
+      metric: "bestWorstBand" as PerformanceChartMetric,
     },
     {
       key: "range",
@@ -205,7 +218,7 @@ const kpiCards = computed(() => {
       change: undefined,
       tone: undefined,
       caption: undefined,
-      metric: null,
+      metric: "rankRangeRolling" as PerformanceChartMetric,
     },
     {
       key: "competitors",
@@ -220,7 +233,7 @@ const kpiCards = computed(() => {
         ahead.length > 0
           ? t("serp.detail.kpi.competitorsAhead", { count: ahead.length })
           : undefined,
-      metric: null,
+      metric: "competitorsPresent" as PerformanceChartMetric,
     },
     {
       key: "movement",
@@ -242,7 +255,7 @@ const kpiCards = computed(() => {
               left: s.movement.left,
             })
           : undefined,
-      metric: null,
+      metric: "serpMovement" as PerformanceChartMetric,
     },
     {
       key: "volume",
@@ -251,11 +264,8 @@ const kpiCards = computed(() => {
       unit: t("serp.detail.kpi.searchVolumeUnit"),
       change: undefined,
       tone: undefined,
-      caption:
-        d.gscClicks !== null
-          ? t("serp.detail.kpi.gscClicks", { clicks: d.gscClicks })
-          : undefined,
-      metric: null,
+      caption: undefined,
+      metric: "searchVolume" as PerformanceChartMetric,
     },
     {
       key: "features",
@@ -268,44 +278,61 @@ const kpiCards = computed(() => {
         ownedFeatureCount > 0
           ? t("serp.detail.kpi.featuresOwned", { count: ownedFeatureCount })
           : undefined,
-      metric: null,
+      metric: "featureCount" as PerformanceChartMetric,
+    },
+    {
+      key: "gscClicks",
+      label: t("serp.detail.kpi.gscClicksLabel"),
+      value: rangeGscClicks.value ?? "—",
+      unit:
+        rangeGscClicks.value !== null
+          ? t("serp.detail.kpi.gscClicksRangeUnit")
+          : undefined,
+      change: undefined,
+      tone: undefined,
+      // The 28-day figure is a different window than this card's value, so
+      // it is labelled as such rather than shown as a bare second number.
+      caption:
+        d.gscClicks !== null
+          ? t("serp.detail.kpi.gscClicks", { clicks: d.gscClicks })
+          : undefined,
+      metric: "clicks" as PerformanceChartMetric,
     },
   ];
 });
 
 const selectedChartMetrics = ref<PerformanceChartMetric[]>(["exactRank"]);
 
-function toggleChartMetric(metric: PerformanceChartMetric | null) {
-  if (metric === null) return;
-  // Reuse the shared guard rather than reimplementing it: only one card
-  // (exactRank) is selectable here, so a naive toggle can empty the
-  // selection on a single click. togglePerformanceMetric refuses to
-  // deselect the last remaining metric.
+function toggleChartMetric(metric: PerformanceChartMetric) {
+  // Every card is selectable, so the selection empties only by deselecting
+  // all nine — but togglePerformanceMetric is still the guard against it,
+  // because normalizePerformanceMetrics falls back to
+  // ["clicks", "impressions"] and impressions has no series here.
   selectedChartMetrics.value = togglePerformanceMetric(
     selectedChartMetrics.value,
     metric,
   );
 }
 
-// GSC clicks are not charted here: RankHistoryPoint's per-day GSC-clicks
-// field is `number | null` (null on days with no GSC data, never 0 — see
-// its doc comment), but PerformanceTrendPoint.clicks is a required
-// `number` shared across every GSC chart consumer, including
-// search-console/keywords/[query].vue's `point.clicks / point.impressions`,
-// which assumes it's always a number. Coercing null to 0 would draw a false
-// zero line; widening the shared type would break that consumer's
-// typecheck. Neither is safe, so no clicks series is rendered — "clicks" is
-// deliberately absent from :selected-metrics below. That placeholder `0`
-// would still leak into view if selectedChartMetrics ever became empty
-// (normalizePerformanceMetrics falls back to ["clicks","impressions"] for
-// an empty selection) — toggleChartMetric prevents that by routing through
-// togglePerformanceMetric, which refuses to deselect the last remaining
-// metric, so selectedChartMetrics can never reach [].
+const metricColor = (metric: PerformanceChartMetric) =>
+  getPerformanceMetricDefinition(metric).color;
+
+// Every field the history endpoint derives is charted. `?? undefined`
+// rather than `?? 0` throughout: PerformanceTrendPoint's fields are
+// optional, and a missing day must leave a gap instead of drawing a zero.
 const chartTrend = computed<PerformanceTrendPoint[]>(() =>
   (history.value?.history ?? []).map((point) => ({
     date: point.date,
-    clicks: 0,
+    clicks: point.gscClicks ?? undefined,
     exactRank: point.exactRank ?? undefined,
+    avgRankRolling: point.avgRankRolling ?? undefined,
+    bestRankRolling: point.bestRankRolling ?? undefined,
+    worstRankRolling: point.worstRankRolling ?? undefined,
+    rankRangeRolling: point.rankRangeRolling ?? undefined,
+    competitorsPresent: point.competitorsPresent ?? undefined,
+    serpMovement: point.serpMovement ?? undefined,
+    featureCount: point.featureCount ?? undefined,
+    searchVolume: point.searchVolume ?? undefined,
   })),
 );
 
@@ -426,7 +453,7 @@ const ownedFeatures = computed(() => {
 
     <section class="prototype-content space-y-4">
       <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3"
       >
         <AppMetricCard
           v-for="card in kpiCards"
@@ -437,10 +464,9 @@ const ownedFeatures = computed(() => {
           :change="card.change"
           :tone="card.tone"
           :caption="card.caption"
-          :selectable="card.metric !== null"
-          :selected="
-            card.metric !== null && selectedChartMetrics.includes(card.metric)
-          "
+          selectable
+          :selected="selectedChartMetrics.includes(card.metric)"
+          :accent-color="metricColor(card.metric)"
           @toggle="toggleChartMetric(card.metric)"
         />
       </div>

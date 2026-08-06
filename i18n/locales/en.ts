@@ -600,6 +600,8 @@ export default {
         searchVolume: "Search volume",
         searchVolumeUnit: "/ mo",
         gscClicks: "GSC {clicks} clicks · 28 days",
+        gscClicksLabel: "GSC clicks",
+        gscClicksRangeUnit: "in range",
         serpFeatures: "SERP features",
         featuresPresent: "present",
         featuresOwned: "{count} yours",
