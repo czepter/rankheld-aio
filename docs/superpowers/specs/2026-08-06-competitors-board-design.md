@@ -175,9 +175,10 @@ oben und der Platz-Wert rechnet sich auf die neue Sortierung um.
 
 Die Eigen-Zeile darf **nicht** einsortiert und per CSS nach oben geschoben werden: bei sortierbarer
 Tabelle landete sie je nach Spalte an anderer Stelle im DOM, und Screenreader/Tastaturnavigation
-bekämen eine andere Reihenfolge als das Auge. `AppPrototypeDataTable` bekommt dafür ein optionales
-`pinned`-Flag pro Row, das die Sortierung überspringt und einen eigenen `<tbody>`-Block rendert.
-Bestehende Aufrufer bleiben unberührt, weil das Flag optional ist.
+bekämen eine andere Reihenfolge als das Auge. `AppPrototypeDataTable` besitzt bereits
+`rowSortsLast` (`PrototypeDataTable.vue:39`) für Zeilen, die die Wertung verlassen; die Eigen-Zeile
+bekommt das spiegelbildliche `rowSortsFirst`. Damit steht sie tatsächlich als erste im DOM, in
+jedem Sortierzustand. Bestehende Aufrufer bleiben unberührt, weil der Prop optional ist.
 
 Δ folgt dem Vergleichsmodus des Zeitraum-Filters (`compare: "previous" | "year"`), nicht einem fest
 verdrahteten 7-Tage-Fenster.
@@ -213,7 +214,20 @@ Domain als auch für Konkurrenten. Ein Keyword, bei dem man selbst nicht rankt u
 in den Top 10 stehen, erhält damit den höchsten Lückenwert, statt durch `null` aus der Sortierung
 zu fallen.
 
-Klick auf eine Zelle führt zur Keyword-Detailseite.
+### Verlinkung
+
+Das Board verlinkt ausschließlich nach innen, mit den Routen, die die übrigen SERP-Seiten schon
+benutzen:
+
+| Element | Ziel | Vorbild |
+| --- | --- | --- |
+| Keyword-Zeile der Matrix | `/project/:projectId/serp-tracking/rankings/:trackedKeywordCuid` | `rankings/index.vue:323`, `keywords/index.vue:233` |
+| Domain in der Rangliste | `/project/:projectId/serp-tracking/competitors/:competitorCuid` | neu, siehe Detailseiten-Spec |
+| Spaltenkopf der Matrix | dieselbe Konkurrenten-Detailseite | neu |
+
+Alle Routen laufen durch `localePath()`. Das Board zeigt **keine Seiten-Zellen** — die eigene und
+die fremde rankende Seite gehören zum Duell und damit auf die Detailseite; im Board wäre eine
+siebte Spalte mit URLs nur Lärm.
 
 ### Zone 4 — Discovery
 
@@ -295,5 +309,6 @@ alte Vorschlagstabelle betreffen, werden mit dem Umbau entfernt.
 
 ## Offene Punkte
 
-Keine blockierenden. Die Konkurrenten-**Detailseite** (eine einzelne Domain über Zeit, ihre
-Keywords, ihre Seiten) ist bewusst nicht Teil dieses Entwurfs und bekommt einen eigenen Spec.
+Keine blockierenden. Die Konkurrenten-**Detailseite** ist bewusst nicht Teil dieses Entwurfs und
+hat einen eigenen Spec: `docs/superpowers/specs/2026-08-06-competitor-detail-design.md`. Das Board
+liefert dorthin nur die Einstiege (Domain in der Rangliste, Spaltenkopf der Matrix).
