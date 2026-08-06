@@ -785,6 +785,13 @@ export default {
         open: "Ansehen",
       },
       detail: {
+        untrack: "Nicht mehr tracken",
+        meta: "Überschneidung bei {overlap} von {total} Keywords · zuletzt gemessen {measuredAt}",
+        duelTitle: "Direktvergleich",
+        chartTitle: "Verlauf gegeneinander",
+        keywordsTitle: "Keyword-Duelle",
+        rivalPagesTitle: "Ihre stärksten Seiten",
+        movementsTitle: "Bewegung im Zeitraum",
         duel: {
           vs: "vs",
           headToHead: "Direkte Duelle",

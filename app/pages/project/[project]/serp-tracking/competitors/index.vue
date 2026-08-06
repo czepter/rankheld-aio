@@ -355,6 +355,7 @@ async function declineSuggestion(domain: string) {
           <AppCompetitorRankingTable
             :rows="board.ranking"
             :compare="performanceFilters.compare"
+            :project-id="projectId"
             @remove="removeCompetitor"
           />
         </div>

@@ -768,6 +768,13 @@ export default {
         open: "View",
       },
       detail: {
+        untrack: "Stop tracking",
+        meta: "Overlap on {overlap} of {total} keywords · last measured {measuredAt}",
+        duelTitle: "Head-to-head",
+        chartTitle: "Trend over time",
+        keywordsTitle: "Keyword duels",
+        rivalPagesTitle: "Their strongest pages",
+        movementsTitle: "Movement in this period",
         duel: {
           vs: "vs",
           headToHead: "Head-to-head",
