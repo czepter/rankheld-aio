@@ -1014,6 +1014,37 @@ describe("project performance chart sparse trend alignment", () => {
 });
 
 describe("project performance chart bucket aggregation", () => {
+  it("declares axis inversion and fixed domain on the metric itself", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    // Cast to allow optional inverted and domain fields which are defined on
+    // specific registry entries but not all (per the as const narrowing).
+    type MetricWithOptionalFields = ReturnType<
+      typeof getPerformanceMetricDefinition
+    > & {
+      inverted?: boolean;
+      domain?: { min: number; max: number };
+    };
+
+    const exactRank = getPerformanceMetricDefinition(
+      "exactRank",
+    ) as MetricWithOptionalFields;
+    expect(exactRank.inverted).toBe(true);
+    expect(exactRank.domain).toEqual({ min: 1, max: 100 });
+
+    const position = getPerformanceMetricDefinition(
+      "position",
+    ) as MetricWithOptionalFields;
+    expect(position.inverted).toBe(true);
+    expect(position.domain).toBeUndefined();
+
+    const clicks = getPerformanceMetricDefinition(
+      "clicks",
+    ) as MetricWithOptionalFields;
+    expect(clicks.inverted).toBeUndefined();
+  });
+
   it("keeps exactRank when grouping days into weeks and months", async () => {
     const { scalePerformanceTrend } =
       await import("../project-performance-chart");
