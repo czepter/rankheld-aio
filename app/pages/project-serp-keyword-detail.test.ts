@@ -76,8 +76,14 @@ describe("SERP keyword detail", () => {
     // A bare `toContain("selectable")` would still pass if the prop were
     // dropped entirely — this file's own prose ("every card is selectable")
     // contains that substring. Anchor on the actual AppMetricCard block
-    // instead, so removing the prop line breaks the match.
+    // instead, so removing the prop line breaks the match; keep the
+    // `:selected` binding's own expression asserted separately, so a
+    // regression that rebinds it to something else (e.g. a stale
+    // `card.metric !== null`) still fails.
     expect(source).toMatch(/\n\s*selectable\n\s*:selected="/);
+    expect(source).toContain(
+      ':selected="selectedChartMetrics.includes(card.metric)"',
+    );
     expect(source).toContain("toggleChartMetric(card.metric)");
   });
 
