@@ -252,9 +252,16 @@ const series = computed(() =>
       const values = chartTrend.value.map((point) =>
         getPerformanceTrendMetricValue(point, metric.key),
       );
-      const inverted = metric.key === "position" || metric.key === "exactRank";
-      const fixedDomain =
-        metric.key === "exactRank" ? { minValue: 1, maxValue: 100 } : {};
+      // Cast to allow optional inverted and domain fields which are defined on
+      // specific registry entries but not all (per the as const narrowing).
+      const m = metric as typeof metric & {
+        inverted?: boolean;
+        domain?: { min: number; max: number };
+      };
+      const inverted = m.inverted === true;
+      const fixedDomain = m.domain
+        ? { minValue: m.domain.min, maxValue: m.domain.max }
+        : {};
       const isBar = metric.chartType === "bar";
       const coordinates = buildPerformanceChartPointCoordinates(values, {
         width: chartWidth.value,
@@ -988,11 +995,7 @@ defineExpose({
           aria-label="Trend-Linie anzeigen"
           @click="toggleTrendLine"
         >
-          <Icon
-            name="lucide:trending-up"
-            class="size-3.5"
-            aria-hidden="true"
-          />
+          <Icon name="lucide:trending-up" class="size-3.5" aria-hidden="true" />
           <span class="hidden sm:inline">Trend</span>
         </Button>
         <Select

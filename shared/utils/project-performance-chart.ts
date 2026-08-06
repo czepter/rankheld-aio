@@ -57,6 +57,7 @@ export const PERFORMANCE_CHART_METRICS = [
     color: "#f29900",
     chartType: "line",
     aggregation: "impressionWeightedAvg",
+    inverted: true,
   },
   {
     key: "queries",
@@ -169,6 +170,8 @@ export const PERFORMANCE_CHART_METRICS = [
     color: "#0f9d8c",
     chartType: "line",
     aggregation: "avg",
+    inverted: true,
+    domain: { min: 1, max: 100 },
   },
 ] as const;
 
