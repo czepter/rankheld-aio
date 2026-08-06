@@ -740,6 +740,15 @@ export default {
         ariaLabel: "Sichtbarkeit im Verlauf, eine Linie je Domain",
         noMeasurements: "Für diesen Zeitraum liegt noch keine Messung vor.",
       },
+      ranking: {
+        place: "Platz",
+        placeOf: "{rank} / {total}",
+        domain: "Domain",
+        yourDomain: "deine Domain",
+        deltaPrevious: "Δ vs. Vorperiode",
+        deltaYear: "Δ vs. Vorjahr",
+        actionsColumn: "Aktionen",
+      },
     },
     settings: {
       title: "Einstellungen",

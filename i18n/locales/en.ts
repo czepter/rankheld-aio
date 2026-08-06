@@ -727,6 +727,15 @@ export default {
         ariaLabel: "Visibility over time, one line per domain",
         noMeasurements: "No measurement exists for this period yet.",
       },
+      ranking: {
+        place: "Place",
+        placeOf: "{rank} / {total}",
+        domain: "Domain",
+        yourDomain: "your domain",
+        deltaPrevious: "Δ vs. previous period",
+        deltaYear: "Δ vs. last year",
+        actionsColumn: "Actions",
+      },
     },
     settings: {
       title: "Settings",
