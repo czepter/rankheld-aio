@@ -180,7 +180,10 @@ export type PerformanceChartMetric =
 
 export type PerformanceTrendPoint = {
   date: string;
-  clicks: number;
+  /** Absent when the source has no GSC data for this point. Never 0 as a
+   * stand-in — a zero-click day and a day without GSC coverage are different
+   * facts and must not draw the same line. */
+  clicks?: number;
   impressions?: number;
   ctr?: number;
   position?: number;
@@ -601,22 +604,15 @@ export function scalePerformanceTrend(
   return Array.from(groups.values())
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((group) => {
-      // clicks is still emitted unconditionally, matching today's behaviour
-      // where the accumulator started at 0. Task 3 removes this carve-out
-      // together with the required-number type.
-      const point: PerformanceTrendPoint = {
-        date: group.date,
-        clicks: group.metrics.get("clicks")?.sum ?? 0,
-      };
+      const point: PerformanceTrendPoint = { date: group.date };
 
       for (const metric of PERFORMANCE_CHART_METRICS) {
-        if (metric.key === "clicks") continue;
-
         const accumulator = group.metrics.get(metric.key);
 
         if (metric.aggregation === "ctrRatio") {
+          const clicks = group.metrics.get("clicks")?.sum ?? 0;
           const impressions = group.metrics.get("impressions")?.sum ?? 0;
-          if (impressions > 0) point.ctr = point.clicks! / impressions;
+          if (impressions > 0) point.ctr = clicks / impressions;
           continue;
         }
 
@@ -701,9 +697,7 @@ export function alignPerformanceTrendToDateRange(
 
   const byDate = new Map(scaled.map((point) => [point.date, point] as const));
 
-  return [...buckets]
-    .sort()
-    .map((date) => byDate.get(date) ?? { date, clicks: 0 });
+  return [...buckets].sort().map((date) => byDate.get(date) ?? { date });
 }
 
 export function buildPerformanceAnnotationMarkers(

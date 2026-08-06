@@ -450,7 +450,7 @@ const queryPerformanceTrend = computed<PerformanceTrendPoint[]>(() =>
       typeof point.ctr === "number"
         ? point.ctr
         : typeof point.impressions === "number" && point.impressions > 0
-          ? point.clicks / point.impressions
+          ? (point.clicks ?? 0) / point.impressions
           : undefined,
   })),
 );
