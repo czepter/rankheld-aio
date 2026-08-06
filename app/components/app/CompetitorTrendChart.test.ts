@@ -23,7 +23,7 @@ describe("CompetitorTrendChart", () => {
   });
 
   it("inverts the axis for average position, where 1 is the best value", () => {
-    expect(source).toContain("metric === 'avgPosition'");
+    expect(source).toMatch(/metric === ['"]avgPosition['"]/);
     expect(source).toContain("inverted");
   });
 

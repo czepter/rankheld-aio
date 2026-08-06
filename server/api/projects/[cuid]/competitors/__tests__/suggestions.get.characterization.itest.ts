@@ -142,14 +142,22 @@ describeIntegration(
           suggestions: Array<{
             domain: string;
             occurrenceCount: number;
+            totalKeywordCount: number;
             avgPosition: number | null;
+            kind: "site" | "directory";
           }>;
         }>(handler, { params: { cuid: project.cuid } });
 
         // rival.com ranks 2 in all three active keywords -> avgPosition 2.
         expect(result).toEqual({
           suggestions: [
-            { domain: "rival.com", occurrenceCount: 3, avgPosition: 2 },
+            {
+              domain: "rival.com",
+              occurrenceCount: 3,
+              totalKeywordCount: 3,
+              avgPosition: 2,
+              kind: "site",
+            },
           ],
         });
       });

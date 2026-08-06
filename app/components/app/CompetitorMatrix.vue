@@ -70,7 +70,7 @@ const visibleRows = computed(() => {
 
 const cellClass = (state: string) => {
   const classes: Record<string, string> = {
-    own: "ring-1 ring-[var(--primary)]/35 font-semibold",
+    own: "ring-1 ring-border font-semibold",
     ahead: "bg-emerald-500/15 text-emerald-200",
     behind: "bg-destructive/15 text-red-200",
     tie: "bg-white/5 text-muted-foreground",
@@ -129,7 +129,7 @@ const keywordHref = (cuid: string) =>
               v-for="(domain, columnIndex) in matrix.domains"
               :key="domain"
               class="px-1 py-2 text-center"
-              :class="columnIndex === 0 ? 'text-[var(--primary)]' : ''"
+              :class="columnIndex === 0 ? 'text-foreground font-semibold' : ''"
             >
               {{
                 columnIndex === 0 ? $t("serp.competitors.matrix.you") : domain

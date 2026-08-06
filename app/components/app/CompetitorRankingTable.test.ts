@@ -18,7 +18,7 @@ describe("CompetitorRankingTable", () => {
   });
 
   it("labels the delta with the active comparison mode rather than a fixed window", () => {
-    expect(source).toContain("compare === 'year'");
+    expect(source).toMatch(/compare === ['"]year['"]/);
     expect(source).toContain("serp.competitors.ranking.deltaPrevious");
     expect(source).toContain("serp.competitors.ranking.deltaYear");
   });
