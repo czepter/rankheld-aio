@@ -722,15 +722,9 @@ export default {
       submit: "Hinzufügen",
       submitting: "Wird hinzugefügt…",
       errorSubmit: "Hinzufügen fehlgeschlagen. Bitte erneut versuchen.",
-      suggestionsTitle: "Vorgeschlagene Konkurrenten",
-      suggestionsEmptyTitle: "Keine Vorschläge",
-      suggestionsEmpty:
-        "Es wurden noch keine wiederkehrenden Konkurrenten in deinen SERPs gefunden.",
-      occurrenceCount: "{count} Treffer",
       add: "Hinzufügen",
       decline: "Ablehnen",
       remove: "Entfernen",
-      baselineLabel: "Deine Domain",
       emptyStateTitle: "Noch keine Competitors",
       empty:
         "Füge oben einen Konkurrenten hinzu oder übernimm einen Vorschlag.",
