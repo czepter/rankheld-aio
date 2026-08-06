@@ -626,6 +626,15 @@ export function scalePerformanceTrend(
           continue;
         }
 
+        // No accumulator means no point in this bucket ever carried this
+        // field — leave it absent (undefined), not 0. If every point that
+        // *did* carry it measured 0 (e.g. impressions: 0 all week), the
+        // accumulator still exists and its sum is a real, deliberate 0: a
+        // measured zero is not the same as "not measured," and this project
+        // never coerces the latter into the former (see null-means-not-
+        // measured convention). This is why `impressions` can render as a
+        // zero line instead of a gap for an all-zero bucket — that is
+        // intended, not a leftover of the old allowlist gate.
         if (!accumulator) continue;
 
         // Cast to the declared union at each check: PERFORMANCE_CHART_METRICS
