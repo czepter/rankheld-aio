@@ -4,14 +4,14 @@ Written 2026-07-28. Supersedes nothing; complements `2026-07-26-service-layer-de
 
 ## Where the programme stands
 
-| Sub-project | Scope | State |
-|---|---|---|
-| 0 | Test harness, lint rules, CI | **Merged** |
-| 1 | Projects & sync domain | **Merged** |
-| 2 | Performance / GSC read endpoints | **Merged** |
-| 3 | Annotations, sync events, keyword target pages | **Merged** |
-| 4 | SERP, tracked keywords, competitors, groups | **Merged** 2026-07-28 (`dd4e0a1`) |
-| 5 | Workers, remaining adapters, repository-wide enforcement | **Planned only** |
+| Sub-project | Scope                                                    | State                             |
+| ----------- | -------------------------------------------------------- | --------------------------------- |
+| 0           | Test harness, lint rules, CI                             | **Merged**                        |
+| 1           | Projects & sync domain                                   | **Merged**                        |
+| 2           | Performance / GSC read endpoints                         | **Merged**                        |
+| 3           | Annotations, sync events, keyword target pages           | **Merged**                        |
+| 4           | SERP, tracked keywords, competitors, groups              | **Merged** 2026-07-28 (`dd4e0a1`) |
+| 5           | Workers, remaining adapters, repository-wide enforcement | **Planned only**                  |
 
 `dev` now contains sub-projects 0–4.
 
@@ -107,7 +107,7 @@ compare **function by function against `git show dev:<path>`**. The reviewer
 covering the larger extraction traced structure and reported "~100% traced, no
 drift". Both were honest; only one was resolved finely enough to see a single
 changed operator. Two reviewers also disagreed about whether the dead 409 catch
-had been widened — the one comparing against the *specific* original was right.
+had been widened — the one comparing against the _specific_ original was right.
 Weight a whole-branch review toward specific-original comparison, and treat a
 clean verdict on a very large diff as weaker evidence than the same verdict on a
 small one.
@@ -133,15 +133,15 @@ It also absorbs ~6 adapters that belong to no planned sub-project — GSC OAuth 
 
 Each is frozen in a characterization snapshot, so none can drift silently. Fixing any is a separate decision requiring a sanctioned re-record.
 
-| # | Finding | Impact |
-|---|---|---|
-| 1 | `clicks`/`impressions` return as strings from `SUM()` while the empty case yields numeric `0` | Frontend arithmetic on those fields concatenates instead of adding |
-| 2 | `overview.get.ts` and `pages.get.ts` silently drop GSC rows whose URL has no matching `pages` row | Dashboard under-reports traffic with no signal, whenever Search Console returns a URL the crawler has not recorded |
-| 3 | `queries/[query].get.ts` and `pages/[slug].get.ts` apply no country predicate to the attribution join | Filtering to one country narrows the metrics but not the page/query lists beside them — two halves of one screen describing different data |
-| 4 | The unassigned-keyword branch returns `trend[].clicks` as a string | Type inconsistency within one response |
-| 5 | The 409-on-duplicate catch is dead code on tracked-keyword-groups, competitors, groups and page-groups | A duplicate name returns an uncaught 500 where the code intends a clean 409 |
-| 6 | `page-groups/[groupId].get` returns `200 { group: null }` for an unknown id; `groups/[groupId].get` throws 404 | Sibling endpoints, two contracts |
-| 7 | Group and page-group writes are non-transactional loose sequences | A mid-sequence failure leaves a group with no rules |
+| #   | Finding                                                                                                        | Impact                                                                                                                                     |
+| --- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `clicks`/`impressions` return as strings from `SUM()` while the empty case yields numeric `0`                  | Frontend arithmetic on those fields concatenates instead of adding                                                                         |
+| 2   | `overview.get.ts` and `pages.get.ts` silently drop GSC rows whose URL has no matching `pages` row              | Dashboard under-reports traffic with no signal, whenever Search Console returns a URL the crawler has not recorded                         |
+| 3   | `queries/[query].get.ts` and `pages/[slug].get.ts` apply no country predicate to the attribution join          | Filtering to one country narrows the metrics but not the page/query lists beside them — two halves of one screen describing different data |
+| 4   | The unassigned-keyword branch returns `trend[].clicks` as a string                                             | Type inconsistency within one response                                                                                                     |
+| 5   | The 409-on-duplicate catch is dead code on tracked-keyword-groups, competitors, groups and page-groups         | A duplicate name returns an uncaught 500 where the code intends a clean 409                                                                |
+| 6   | `page-groups/[groupId].get` returns `200 { group: null }` for an unknown id; `groups/[groupId].get` throws 404 | Sibling endpoints, two contracts                                                                                                           |
+| 7   | Group and page-group writes are non-transactional loose sequences                                              | A mid-sequence failure leaves a group with no rules                                                                                        |
 
 **Finding 3 is the one worth fixing first** — it shows a user two contradictory numbers on the same screen.
 
@@ -149,7 +149,7 @@ Each is frozen in a characterization snapshot, so none can drift silently. Fixin
 
 Freshness comparison mixing host-local and UTC clocks (−7,200,000 ms under Europe/Berlin); the projects-list cursor dropping one row per page; the MCP boundary leaking internal error messages; sync-events pagination returning the same page forever; the annotation-timeline cursor duplicating one row while skipping another; and an error-ordering inversion across six adapters.
 
-**Three of those were the same cursor defect in different places.** Treat any `nextCursor` assignment in this codebase as suspect until a test walks it to exhaustion and asserts set equality *and* length against the seeded set.
+**Three of those were the same cursor defect in different places.** Treat any `nextCursor` assignment in this codebase as suspect until a test walks it to exhaustion and asserts set equality _and_ length against the seeded set.
 
 ---
 
@@ -165,7 +165,7 @@ npx vitest run --project integration server/utils server/api/projects/__tests__
 
 `pnpm db:test:reset` between them. Every batch passes; the combined run does not.
 
-Two contributing causes, one fixed: Vitest isolates modules per file, so each test file opened its own 10-connection pool (`DB_POOL_MAX=1` now caps it). The remaining cause is server-side. **`max_files_per_process` is currently 4000 in `databases/docker-compose.yml`, which is the wrong direction** — that lets each backend hold four times as many descriptors. Postgres' guidance is to *reduce* it when the kernel enforces a tight per-process limit. Try `200`.
+Two contributing causes, one fixed: Vitest isolates modules per file, so each test file opened its own 10-connection pool (`DB_POOL_MAX=1` now caps it). The remaining cause is server-side. **`max_files_per_process` is currently 4000 in `databases/docker-compose.yml`, which is the wrong direction** — that lets each backend hold four times as many descriptors. Postgres' guidance is to _reduce_ it when the kernel enforces a tight per-process limit. Try `200`.
 
 This also affects CI: `.github/workflows/test.yml` runs the integration project as a single process and will hit the same wall.
 
@@ -212,8 +212,8 @@ wearing one symptom**:
 
 1. **A leak, now fixed** (`d166b7c`). `setup-integration.ts` already documented
    it in its own comment: every file re-imports `#server/db`, opens its own
-   pool, "and none of them are closed." `DB_POOL_MAX=1` bounded pool *size*,
-   taking a run from ~500 connections to ~78 — but not pool *lifetime*, and
+   pool, "and none of them are closed." `DB_POOL_MAX=1` bounded pool _size_,
+   taking a run from ~500 connections to ~78 — but not pool _lifetime_, and
    `singleFork: true` accumulates them for the whole run. Each file's pool is
    now closed in an `afterAll`. That the mitigation sat directly beneath a
    comment describing the leak is why it went unexamined for so long: it moved
@@ -242,7 +242,7 @@ so `main()` never returned, its `.catch` never ran, and node drained an empty
 event loop and exited 0. It had dropped the test database and not recreated it,
 but reported success; the next run then failed all 90 repository tests with
 `Failed query: select current_database()`, which reads as a code defect rather
-than a missing database. A `.catch` only covers failures that *reject*; the fix
+than a missing database. A `.catch` only covers failures that _reject_; the fix
 is `process.exitCode = 1` up front so every unreached exit path fails closed.
 Worth generalising: **any script whose success is inferred from "it didn't
 throw" can report success by simply never finishing.**

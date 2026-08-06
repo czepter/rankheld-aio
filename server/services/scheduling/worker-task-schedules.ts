@@ -80,10 +80,7 @@ export type WorkerTaskScheduleId =
   (typeof workerTaskScheduleDefinitions)[number]["id"];
 
 export type WorkerTaskScheduleLastRunStatus =
-  | "success"
-  | "partial"
-  | "failure"
-  | "running";
+  "success" | "partial" | "failure" | "running";
 
 type WorkerTaskSchedule = ReturnType<typeof listWorkerTaskSchedules>[number];
 

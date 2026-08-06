@@ -41,9 +41,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keywords/[id]/history.get"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keywords/[id]/history.get")
       ).default;
     });
 
@@ -75,7 +73,12 @@ describeIntegration(
             serpKeywordId: unit.id,
             date: "2026-04-15",
             items: [
-              { rank: 9, url: "https://history.example.com/alpha", domain: "history.example.com", title: "Alpha" },
+              {
+                rank: 9,
+                url: "https://history.example.com/alpha",
+                domain: "history.example.com",
+                title: "Alpha",
+              },
             ],
           });
           // On the boundary — included.
@@ -83,7 +86,12 @@ describeIntegration(
             serpKeywordId: unit.id,
             date: "2026-04-16",
             items: [
-              { rank: 6, url: "https://history.example.com/alpha", domain: "history.example.com", title: "Alpha" },
+              {
+                rank: 6,
+                url: "https://history.example.com/alpha",
+                domain: "history.example.com",
+                title: "Alpha",
+              },
             ],
           });
           // Own domain unranked that day — exactRank must be null, not 0/undefined.
@@ -91,7 +99,12 @@ describeIntegration(
             serpKeywordId: unit.id,
             date: "2026-06-01",
             items: [
-              { rank: 1, url: "https://other.example.com/x", domain: "other.example.com", title: "Other" },
+              {
+                rank: 1,
+                url: "https://other.example.com/x",
+                domain: "other.example.com",
+                title: "Other",
+              },
             ],
           });
           // Measured, no matching GSC clicks that day — gscClicks must be
@@ -100,14 +113,24 @@ describeIntegration(
             serpKeywordId: unit.id,
             date: "2026-07-01",
             items: [
-              { rank: 4, url: "https://history.example.com/alpha", domain: "history.example.com", title: "Alpha" },
+              {
+                rank: 4,
+                url: "https://history.example.com/alpha",
+                domain: "history.example.com",
+                title: "Alpha",
+              },
             ],
           });
           await makeSerpRanking({
             serpKeywordId: unit.id,
             date: "2026-07-15",
             items: [
-              { rank: 2, url: "https://history.example.com/alpha", domain: "history.example.com", title: "Alpha" },
+              {
+                rank: 2,
+                url: "https://history.example.com/alpha",
+                domain: "history.example.com",
+                title: "Alpha",
+              },
             ],
           });
 
@@ -218,14 +241,24 @@ describeIntegration(
             serpKeywordId: unit.id,
             date: "2026-07-07",
             items: [
-              { rank: 9, url: "https://history-7d.example.com/alpha", domain: "history-7d.example.com", title: "Alpha" },
+              {
+                rank: 9,
+                url: "https://history-7d.example.com/alpha",
+                domain: "history-7d.example.com",
+                title: "Alpha",
+              },
             ],
           });
           await makeSerpRanking({
             serpKeywordId: unit.id,
             date: "2026-07-08",
             items: [
-              { rank: 7, url: "https://history-7d.example.com/alpha", domain: "history-7d.example.com", title: "Alpha" },
+              {
+                rank: 7,
+                url: "https://history-7d.example.com/alpha",
+                domain: "history-7d.example.com",
+                title: "Alpha",
+              },
             ],
           });
 

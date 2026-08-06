@@ -70,7 +70,7 @@ describe("account settings routes", () => {
     const de = read("i18n/locales/de.ts");
     const en = read("i18n/locales/en.ts");
 
-    expect(profile).toContain("$t(\"account.profile.emailManaged\")");
+    expect(profile).toContain('$t("account.profile.emailManaged")');
     expect(profile).not.toContain("Email changes are managed");
     expect(de).toContain("emailManaged:");
     expect(en).toContain("emailManaged:");

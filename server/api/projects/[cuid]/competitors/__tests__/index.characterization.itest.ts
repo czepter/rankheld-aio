@@ -65,8 +65,18 @@ describeIntegration(
             serpKeywordId: unit1.id,
             date: "2026-07-15",
             items: [
-              { rank: 1, url: "https://competitors.example.com/alpha", domain: "competitors.example.com", title: "Own" },
-              { rank: 3, url: "https://rival.com/alpha", domain: "rival.com", title: "Rival Alpha" },
+              {
+                rank: 1,
+                url: "https://competitors.example.com/alpha",
+                domain: "competitors.example.com",
+                title: "Own",
+              },
+              {
+                rank: 3,
+                url: "https://rival.com/alpha",
+                domain: "rival.com",
+                title: "Rival Alpha",
+              },
             ],
           });
 
@@ -85,7 +95,12 @@ describeIntegration(
             serpKeywordId: unit2.id,
             date: "2026-07-15",
             items: [
-              { rank: 8, url: "https://rival.com/beta", domain: "rival.com", title: "Rival Beta" },
+              {
+                rank: 8,
+                url: "https://rival.com/beta",
+                domain: "rival.com",
+                title: "Rival Beta",
+              },
             ],
           });
 
@@ -107,7 +122,12 @@ describeIntegration(
             serpKeywordId: unit3.id,
             date: "2026-07-15",
             items: [
-              { rank: 1, url: "https://rival.com/gamma", domain: "rival.com", title: "Rival Gamma" },
+              {
+                rank: 1,
+                url: "https://rival.com/gamma",
+                domain: "rival.com",
+                title: "Rival Gamma",
+              },
             ],
           });
 

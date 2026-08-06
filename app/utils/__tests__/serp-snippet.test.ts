@@ -3,7 +3,9 @@ import { splitSnippetByHighlights } from "~/utils/serp-snippet";
 
 describe("splitSnippetByHighlights", () => {
   it("marks highlighted terms as bold segments", () => {
-    expect(splitSnippetByHighlights("Hochzeitsfotograf in Jena", ["Jena"])).toEqual([
+    expect(
+      splitSnippetByHighlights("Hochzeitsfotograf in Jena", ["Jena"]),
+    ).toEqual([
       { text: "Hochzeitsfotograf in ", bold: false },
       { text: "Jena", bold: true },
     ]);
@@ -25,7 +27,9 @@ describe("splitSnippetByHighlights", () => {
   });
 
   it("returns one plain segment when there are no terms", () => {
-    expect(splitSnippetByHighlights("Text", [])).toEqual([{ text: "Text", bold: false }]);
+    expect(splitSnippetByHighlights("Text", [])).toEqual([
+      { text: "Text", bold: false },
+    ]);
   });
 
   it("returns an empty array for empty text", () => {

@@ -26,10 +26,12 @@
 ### Task 1: Pure board maths
 
 **Files:**
+
 - Create: `shared/utils/competitor-board.ts`
 - Test: `shared/utils/__tests__/competitor-board.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces:
   - `UNRANKED_POSITION: 101`
@@ -244,10 +246,12 @@ across a service and three components."
 ### Task 2: Pin a row to the top of AppPrototypeDataTable
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeDataTable.vue:22-46` (props), `:84-117` (`sortedRows`)
 - Test: `app/components/app/PrototypeDataTable.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: optional prop `rowSortsFirst?: (row: DataRow) => boolean` on `AppPrototypeDataTable`, mirroring the existing `rowSortsLast`. Rows answering true stay first in every sort state and in DOM order.
 
@@ -264,7 +268,9 @@ describe("PrototypeDataTable pinned-first rows", () => {
   it("applies pinning before the sorted comparison, so the pinned row is first in the DOM", () => {
     expect(source).toContain("props.rowSortsFirst?.(left.row)");
     expect(source).toContain("props.rowSortsFirst?.(right.row)");
-    expect(source).toContain("if (leftFirst !== rightFirst) return leftFirst ? -1 : 1;");
+    expect(source).toContain(
+      "if (leftFirst !== rightFirst) return leftFirst ? -1 : 1;",
+    );
   });
 
   it("still sorts when rowSortsFirst is the only reason to reorder", () => {
@@ -346,11 +352,13 @@ keyboard and screen-reader traversal match the screen."
 ### Task 3: Board service
 
 **Files:**
+
 - Create: `server/services/serp/competitor-board.ts`
 - Test: `server/services/serp/__tests__/competitor-board.test.ts`
 
 **Interfaces:**
-- Consumes: `classifyCompetitorCell` is *not* used here (classification is presentation); `competitorGapScore`, `weekStartIso`, `shouldDownsampleToWeeks` from `~~/shared/utils/competitor-board`. `normalizeDomain` from `./competitors`. `visibilityScore` from `./ranking-shapes`, `avgPosition` from `~~/shared/utils/serp-position`. `getProjectPerformanceComparisonDateRange` from `#server/utils/project-performance-filters`.
+
+- Consumes: `classifyCompetitorCell` is _not_ used here (classification is presentation); `competitorGapScore`, `weekStartIso`, `shouldDownsampleToWeeks` from `~~/shared/utils/competitor-board`. `normalizeDomain` from `./competitors`. `visibilityScore` from `./ranking-shapes`, `avgPosition` from `~~/shared/utils/serp-position`. `getProjectPerformanceComparisonDateRange` from `#server/utils/project-performance-filters`.
 - Produces:
   - `type CompetitorBoardFilters = { startDate: string; endDate: string; compare: "previous" | "year" }`
   - `type CompetitorBoardSeriesPoint = { date: string; visibility: number; avgPosition: number | null; coverage: number }`
@@ -360,7 +368,7 @@ keyboard and screen-reader traversal match the screen."
   - `type CompetitorBoard = { ownDomain: string; meta: { competitorCount: number; keywordCount: number; lastMeasuredAt: string | null }; series: CompetitorBoardSeries[]; ranking: CompetitorBoardRankingRow[]; matrix: CompetitorBoardMatrix }`
   - `buildCompetitorBoard(projectId: number, rootUrl: string, filters: CompetitorBoardFilters): Promise<CompetitorBoard>`
 
-**Semantics decided in the spec, restated because they drive every assertion below:** ranking metrics and matrix positions both come from *the latest measurement of each keyword inside the window*, so the two zones can never disagree. `visibilityDelta` compares that state against the same reduction over the comparison window. Only `series` walks every measured day.
+**Semantics decided in the spec, restated because they drive every assertion below:** ranking metrics and matrix positions both come from _the latest measurement of each keyword inside the window_, so the two zones can never disagree. `visibilityDelta` compares that state against the same reduction over the comparison window. Only `series` walks every measured day.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -370,12 +378,31 @@ Create `server/services/serp/__tests__/competitor-board.test.ts`:
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  tracked: [] as { cuid: string; keyword: string; serpKeywordId: number; active: boolean }[],
+  tracked: [] as {
+    cuid: string;
+    keyword: string;
+    serpKeywordId: number;
+    active: boolean;
+  }[],
   competitors: [] as { cuid: string; domain: string; label: string | null }[],
   rows: [] as { serpKeywordId: number; date: string; items: unknown }[],
-  comparisonRows: [] as { serpKeywordId: number; date: string; items: unknown }[],
-  keywords: [] as { id: number; normalizedKeyword: string; locationCode: number; languageCode: string }[],
-  volumes: [] as { normalizedKeyword: string; locationCode: number; languageCode: string; searchVolume: number | null }[],
+  comparisonRows: [] as {
+    serpKeywordId: number;
+    date: string;
+    items: unknown;
+  }[],
+  keywords: [] as {
+    id: number;
+    normalizedKeyword: string;
+    locationCode: number;
+    languageCode: string;
+  }[],
+  volumes: [] as {
+    normalizedKeyword: string;
+    locationCode: number;
+    languageCode: string;
+    searchVolume: number | null;
+  }[],
 }));
 
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
@@ -420,18 +447,42 @@ beforeEach(() => {
     { cuid: "c-2", domain: "fotojana.de", label: "Jana" },
   ];
   mocks.keywords = [
-    { id: 1, normalizedKeyword: "fotograf jena", locationCode: 2276, languageCode: "de" },
-    { id: 2, normalizedKeyword: "babyfotos jena", locationCode: 2276, languageCode: "de" },
+    {
+      id: 1,
+      normalizedKeyword: "fotograf jena",
+      locationCode: 2276,
+      languageCode: "de",
+    },
+    {
+      id: 2,
+      normalizedKeyword: "babyfotos jena",
+      locationCode: 2276,
+      languageCode: "de",
+    },
   ];
   mocks.volumes = [
-    { normalizedKeyword: "fotograf jena", locationCode: 2276, languageCode: "de", searchVolume: 2400 },
-    { normalizedKeyword: "babyfotos jena", locationCode: 2276, languageCode: "de", searchVolume: 320 },
+    {
+      normalizedKeyword: "fotograf jena",
+      locationCode: 2276,
+      languageCode: "de",
+      searchVolume: 2400,
+    },
+    {
+      normalizedKeyword: "babyfotos jena",
+      locationCode: 2276,
+      languageCode: "de",
+      searchVolume: 320,
+    },
   ];
   mocks.rows = [
     {
       serpKeywordId: 1,
       date: "2026-08-01",
-      items: [item(2, "meine-domain.de"), item(5, "allefotografen.de"), item(18, "fotojana.de")],
+      items: [
+        item(2, "meine-domain.de"),
+        item(5, "allefotografen.de"),
+        item(18, "fotojana.de"),
+      ],
     },
     {
       serpKeywordId: 2,
@@ -450,7 +501,11 @@ beforeEach(() => {
 
 describe("buildCompetitorBoard", () => {
   it("puts the project's own domain into the ranking as a participant", async () => {
-    const board = await buildCompetitorBoard(1, "https://www.meine-domain.de/", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://www.meine-domain.de/",
+      FILTERS,
+    );
 
     expect(board.ownDomain).toBe("meine-domain.de");
     expect(board.ranking.map((r) => r.domain)).toContain("meine-domain.de");
@@ -458,22 +513,38 @@ describe("buildCompetitorBoard", () => {
   });
 
   it("ranks participants by visibility, own domain included", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
 
-    const ranks = Object.fromEntries(board.ranking.map((r) => [r.domain, r.rank]));
+    const ranks = Object.fromEntries(
+      board.ranking.map((r) => [r.domain, r.rank]),
+    );
     expect(ranks["allefotografen.de"]).toBe(1);
     expect(ranks["meine-domain.de"]).toBe(2);
     expect(board.ranking.every((r, index) => r.rank === index + 1)).toBe(true);
   });
 
   it("leaves overlapCount null for the own row, where it would be meaningless", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
     expect(board.ranking.find((r) => r.own)?.overlapCount).toBeNull();
-    expect(board.ranking.find((r) => r.domain === "allefotografen.de")?.overlapCount).toBe(2);
+    expect(
+      board.ranking.find((r) => r.domain === "allefotografen.de")?.overlapCount,
+    ).toBe(2);
   });
 
   it("computes the visibility delta against the comparison window", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
     const own = board.ranking.find((r) => r.own);
     // own moved from position 9 to position 2 on the only comparable keyword
     expect(own?.visibilityDelta).not.toBeNull();
@@ -481,7 +552,11 @@ describe("buildCompetitorBoard", () => {
   });
 
   it("emits raw positions in the matrix, own domain first, null when absent", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
 
     expect(board.matrix.domains[0]).toBe("meine-domain.de");
     const babyIndex = board.matrix.keywords.findIndex((k) => k.cuid === "kw-b");
@@ -490,7 +565,11 @@ describe("buildCompetitorBoard", () => {
   });
 
   it("orders matrix keywords by volume-weighted gap, biggest first", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
     expect(board.matrix.keywords[0]?.cuid).toBe("kw-b");
     expect(board.matrix.keywords[0]?.gapScore).toBeGreaterThan(
       board.matrix.keywords[1]?.gapScore ?? 0,
@@ -498,7 +577,11 @@ describe("buildCompetitorBoard", () => {
   });
 
   it("reports the last measured day", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
     expect(board.meta.lastMeasuredAt).toBe("2026-08-01");
     expect(board.meta.competitorCount).toBe(2);
     expect(board.meta.keywordCount).toBe(2);
@@ -506,7 +589,11 @@ describe("buildCompetitorBoard", () => {
 
   it("returns an empty board without querying rankings when no keyword is tracked", async () => {
     mocks.tracked = [];
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
 
     expect(board.series).toEqual([]);
     expect(board.matrix.keywords).toEqual([]);
@@ -515,7 +602,11 @@ describe("buildCompetitorBoard", () => {
 
   it("still returns the own participant when no competitor is tracked", async () => {
     mocks.competitors = [];
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
 
     expect(board.ranking).toHaveLength(1);
     expect(board.ranking[0]?.own).toBe(true);
@@ -523,7 +614,11 @@ describe("buildCompetitorBoard", () => {
   });
 
   it("emits one series per participant with a point per measured day", async () => {
-    const board = await buildCompetitorBoard(1, "https://meine-domain.de", FILTERS);
+    const board = await buildCompetitorBoard(
+      1,
+      "https://meine-domain.de",
+      FILTERS,
+    );
 
     expect(board.series).toHaveLength(3);
     expect(board.series.find((s) => s.own)?.domain).toBe("meine-domain.de");
@@ -603,7 +698,12 @@ export type CompetitorBoardRankingRow = {
 };
 
 export type CompetitorBoardMatrix = {
-  keywords: { cuid: string; keyword: string; volume: number | null; gapScore: number }[];
+  keywords: {
+    cuid: string;
+    keyword: string;
+    volume: number | null;
+    gapScore: number;
+  }[];
   domains: string[];
   cells: (number | null)[][];
 };
@@ -620,11 +720,24 @@ export type CompetitorBoard = {
   matrix: CompetitorBoardMatrix;
 };
 
-type Participant = { id: string | null; domain: string; label: string | null; own: boolean };
-type KeywordMeta = { cuid: string; keyword: string; serpKeywordId: number; volume: number | null };
+type Participant = {
+  id: string | null;
+  domain: string;
+  label: string | null;
+  own: boolean;
+};
+type KeywordMeta = {
+  cuid: string;
+  keyword: string;
+  serpKeywordId: number;
+  volume: number | null;
+};
 type Positions = Map<number, Map<string, number | null>>;
 
-function emptyBoard(ownDomain: string, competitorCount: number): CompetitorBoard {
+function emptyBoard(
+  ownDomain: string,
+  competitorCount: number,
+): CompetitorBoard {
   return {
     ownDomain,
     meta: { competitorCount, keywordCount: 0, lastMeasuredAt: null },
@@ -634,7 +747,10 @@ function emptyBoard(ownDomain: string, competitorCount: number): CompetitorBoard
   };
 }
 
-function rankFor(items: ReturnType<typeof toItems>, domain: string): number | null {
+function rankFor(
+  items: ReturnType<typeof toItems>,
+  domain: string,
+): number | null {
   const match = items.find((entry) => normalizeDomain(entry.domain) === domain);
   return match?.rank ?? null;
 }
@@ -646,7 +762,9 @@ function reduceWindow(
   participants: readonly Participant[],
   bucketToWeeks: boolean,
 ) {
-  const volumeByKeywordId = new Map(keywords.map((k) => [k.serpKeywordId, k.volume]));
+  const volumeByKeywordId = new Map(
+    keywords.map((k) => [k.serpKeywordId, k.volume]),
+  );
 
   const latestDateByKeyword = new Map<number, string>();
   const latest: Positions = new Map();
@@ -693,7 +811,8 @@ function reduceWindow(
   };
 
   const seriesByDomain = new Map<string, CompetitorBoardSeriesPoint[]>();
-  for (const participant of participants) seriesByDomain.set(participant.domain, []);
+  for (const participant of participants)
+    seriesByDomain.set(participant.domain, []);
 
   for (const date of [...byDate.keys()].sort()) {
     const positions = byDate.get(date) as Positions;
@@ -736,7 +855,9 @@ export async function buildCompetitorBoard(
   const active = tracked.filter((entry) => entry.active);
   if (active.length === 0) return emptyBoard(ownDomain, competitors.length);
 
-  const serpKeywordIds = [...new Set(active.map((entry) => entry.serpKeywordId))];
+  const serpKeywordIds = [
+    ...new Set(active.map((entry) => entry.serpKeywordId)),
+  ];
   const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
   const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords([
     ...new Set(keywordRows.map((row) => row.normalizedKeyword)),
@@ -816,7 +937,11 @@ export async function buildCompetitorBoard(
       cuid: keyword.cuid,
       keyword: keyword.keyword,
       volume: keyword.volume,
-      gapScore: competitorGapScore(cells[0] ?? null, cells.slice(1), keyword.volume),
+      gapScore: competitorGapScore(
+        cells[0] ?? null,
+        cells.slice(1),
+        keyword.volume,
+      ),
       cells,
     };
   });
@@ -876,10 +1001,12 @@ series walks every measured day."
 ### Task 4: Board endpoint
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/competitors/board.get.ts`
 - Test: `server/api/projects/__tests__/competitors-endpoints.test.ts` (extend)
 
 **Interfaces:**
+
 - Consumes: `buildCompetitorBoard` from Task 3; `getProjectPerformanceRequestFilters` from `#server/utils/project-performance-filters`.
 - Produces: `GET /api/projects/:cuid/competitors/board?startDate&endDate&compare` returning `CompetitorBoard`.
 
@@ -891,39 +1018,49 @@ Append to `server/api/projects/__tests__/competitors-endpoints.test.ts` — foll
 describe("GET /api/projects/:cuid/competitors/board", () => {
   it("rejects an unauthenticated request", async () => {
     mocks.session = null;
-    const handler = (await import(
-      "../../../api/projects/[cuid]/competitors/board.get"
-    )).default;
+    const handler = (
+      await import("../../../api/projects/[cuid]/competitors/board.get")
+    ).default;
 
-    await expect(handler(makeEvent({}))).rejects.toMatchObject({ statusCode: 401 });
+    await expect(handler(makeEvent({}))).rejects.toMatchObject({
+      statusCode: 401,
+    });
   });
 
   it("passes the normalised date range and compare mode to the service", async () => {
     mocks.session = { user: { id: "user-1" } };
     mocks.project = { id: 7, rootUrl: "https://meine-domain.de" };
 
-    const handler = (await import(
-      "../../../api/projects/[cuid]/competitors/board.get"
-    )).default;
+    const handler = (
+      await import("../../../api/projects/[cuid]/competitors/board.get")
+    ).default;
 
     await handler(
-      makeEvent({ startDate: "2026-05-01", endDate: "2026-08-01", compare: "year" }),
+      makeEvent({
+        startDate: "2026-05-01",
+        endDate: "2026-08-01",
+        compare: "year",
+      }),
     );
 
-    expect(mocks.buildCompetitorBoard).toHaveBeenCalledWith(7, "https://meine-domain.de", {
-      startDate: "2026-05-01",
-      endDate: "2026-08-01",
-      compare: "year",
-    });
+    expect(mocks.buildCompetitorBoard).toHaveBeenCalledWith(
+      7,
+      "https://meine-domain.de",
+      {
+        startDate: "2026-05-01",
+        endDate: "2026-08-01",
+        compare: "year",
+      },
+    );
   });
 
   it("falls back to the default range when the query dates are unusable", async () => {
     mocks.session = { user: { id: "user-1" } };
     mocks.project = { id: 7, rootUrl: "https://meine-domain.de" };
 
-    const handler = (await import(
-      "../../../api/projects/[cuid]/competitors/board.get"
-    )).default;
+    const handler = (
+      await import("../../../api/projects/[cuid]/competitors/board.get")
+    ).default;
 
     await handler(makeEvent({ startDate: "nonsense", endDate: "2026-08-01" }));
 
@@ -983,7 +1120,8 @@ export default defineEventHandler(async (event) => {
     // Same date-range contract as every GSC and SERP page: the page reuses
     // AppPrototypeDateRangeFilter and this parser rather than owning a second,
     // competitors-only time picker.
-    const { startDate, endDate, compare } = getProjectPerformanceRequestFilters(event);
+    const { startDate, endDate, compare } =
+      getProjectPerformanceRequestFilters(event);
 
     return await buildCompetitorBoard(project.id, project.rootUrl ?? "", {
       startDate,
@@ -1018,10 +1156,12 @@ date-range parser so the page needs no time-picker state of its own."
 ### Task 5: Richer competitor suggestions
 
 **Files:**
+
 - Modify: `server/services/serp/competitors.ts:171-208` (`suggestCompetitorDomains`)
 - Test: `server/services/serp/__tests__/competitors.test.ts` (extend)
 
 **Interfaces:**
+
 - Consumes: nothing new.
 - Produces: `suggestCompetitorDomains` now resolves `{ domain: string; occurrenceCount: number; totalKeywordCount: number; avgPosition: number | null; kind: "site" | "directory" }[]`.
 
@@ -1032,7 +1172,10 @@ Append to `server/services/serp/__tests__/competitors.test.ts`:
 ```ts
 describe("suggestCompetitorDomains enrichment", () => {
   it("reports how many keywords the suggestion was measured against", async () => {
-    const suggestions = await suggestCompetitorDomains(1, "https://meine-domain.de");
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
     expect(suggestions[0]?.totalKeywordCount).toBeGreaterThan(0);
     expect(suggestions[0]?.occurrenceCount).toBeLessThanOrEqual(
       suggestions[0]?.totalKeywordCount ?? 0,
@@ -1040,13 +1183,19 @@ describe("suggestCompetitorDomains enrichment", () => {
   });
 
   it("marks a broadly present, mid-ranking domain as a directory", async () => {
-    const suggestions = await suggestCompetitorDomains(1, "https://meine-domain.de");
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
     const directory = suggestions.find((s) => s.domain === "bridebook.com");
     expect(directory?.kind).toBe("directory");
   });
 
   it("leaves a focused competitor marked as an ordinary site", async () => {
-    const suggestions = await suggestCompetitorDomains(1, "https://meine-domain.de");
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
     const site = suggestions.find((s) => s.domain === "fotograf-jena.com");
     expect(site?.kind).toBe("site");
   });
@@ -1065,36 +1214,38 @@ Expected: FAIL — `totalKeywordCount` and `kind` are undefined.
 In `server/services/serp/competitors.ts`, replace the return block of `suggestCompetitorDomains`:
 
 ```ts
-  /**
-   * Directories rank broadly but shallowly: present for most of a project's
-   * keywords, rarely inside the top ten. That pattern is the only signal
-   * available without a curated list, so it is what the label is based on —
-   * and the suggestion is still shown, only marked.
-   */
-  const DIRECTORY_COVERAGE = 0.6;
-  const DIRECTORY_MIN_AVG_POSITION = 10;
-  const totalKeywordCount = byKeyword.size;
+/**
+ * Directories rank broadly but shallowly: present for most of a project's
+ * keywords, rarely inside the top ten. That pattern is the only signal
+ * available without a curated list, so it is what the label is based on —
+ * and the suggestion is still shown, only marked.
+ */
+const DIRECTORY_COVERAGE = 0.6;
+const DIRECTORY_MIN_AVG_POSITION = 10;
+const totalKeywordCount = byKeyword.size;
 
-  return [...occurrenceByDomain.entries()]
-    .filter(([, count]) => count >= 3)
-    .map(([domain, occurrenceCount]) => {
-      const rankings = resolveCompetitorRanking(byKeyword, domain);
-      const ranked = rankings.filter((r) => typeof r.rank === "number").map((r) => r.rank);
-      const average = avgPosition(ranked).value;
-      const broad =
-        totalKeywordCount > 0 &&
-        occurrenceCount / totalKeywordCount >= DIRECTORY_COVERAGE;
-      const shallow = average !== null && average > DIRECTORY_MIN_AVG_POSITION;
+return [...occurrenceByDomain.entries()]
+  .filter(([, count]) => count >= 3)
+  .map(([domain, occurrenceCount]) => {
+    const rankings = resolveCompetitorRanking(byKeyword, domain);
+    const ranked = rankings
+      .filter((r) => typeof r.rank === "number")
+      .map((r) => r.rank);
+    const average = avgPosition(ranked).value;
+    const broad =
+      totalKeywordCount > 0 &&
+      occurrenceCount / totalKeywordCount >= DIRECTORY_COVERAGE;
+    const shallow = average !== null && average > DIRECTORY_MIN_AVG_POSITION;
 
-      return {
-        domain,
-        occurrenceCount,
-        totalKeywordCount,
-        avgPosition: average,
-        kind: broad && shallow ? ("directory" as const) : ("site" as const),
-      };
-    })
-    .sort((a, b) => b.occurrenceCount - a.occurrenceCount);
+    return {
+      domain,
+      occurrenceCount,
+      totalKeywordCount,
+      avgPosition: average,
+      kind: broad && shallow ? ("directory" as const) : ("site" as const),
+    };
+  })
+  .sort((a, b) => b.occurrenceCount - a.occurrenceCount);
 ```
 
 Update the function's return type annotation to match:
@@ -1137,10 +1288,12 @@ distinguishes an aggregator from a local rival."
 ### Task 6: Trend chart component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorTrendChart.vue`
 - Test: `app/components/app/CompetitorTrendChart.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CompetitorBoardSeries` shape from Task 3 (declared locally as a prop type — components do not import server types).
 - Produces: `<AppCompetitorTrendChart :series="…" :metric="'visibility' | 'avgPosition' | 'coverage'" />`
 
@@ -1160,7 +1313,7 @@ const source = readFileSync(
 
 describe("CompetitorTrendChart", () => {
   it("draws one line per series", () => {
-    expect(source).toContain("v-for=\"line in lines\"");
+    expect(source).toContain('v-for="line in lines"');
     expect(source).toContain("<polyline");
   });
 
@@ -1180,7 +1333,7 @@ describe("CompetitorTrendChart", () => {
 
   it("labels each line at its end rather than in a separate legend", () => {
     expect(source).toContain("labelX");
-    expect(source).not.toContain("<ul class=\"legend\"");
+    expect(source).not.toContain('<ul class="legend"');
   });
 
   it("renders an explanatory state instead of an empty axis when nothing was measured", () => {
@@ -1222,13 +1375,21 @@ const props = defineProps<{
   metric: "visibility" | "avgPosition" | "coverage";
 }>();
 
-const VIEWBOX = { width: 1000, height: 210, left: 40, right: 800, top: 10, bottom: 190 };
+const VIEWBOX = {
+  width: 1000,
+  height: 210,
+  left: 40,
+  right: 800,
+  top: 10,
+  bottom: 190,
+};
 
 const inverted = computed(() => props.metric === "avgPosition");
 
 const dates = computed(() => {
   const all = new Set<string>();
-  for (const entry of props.series) for (const point of entry.points) all.add(point.date);
+  for (const entry of props.series)
+    for (const point of entry.points) all.add(point.date);
   return [...all].sort();
 });
 
@@ -1260,9 +1421,12 @@ const xFor = (date: string) => {
 
 const yFor = (value: number) => {
   const span = VIEWBOX.bottom - VIEWBOX.top;
-  const ratio = (value - bounds.value.min) / (bounds.value.max - bounds.value.min || 1);
+  const ratio =
+    (value - bounds.value.min) / (bounds.value.max - bounds.value.min || 1);
   // Average position reads better small, so the axis flips: 1 sits at the top.
-  return inverted.value ? VIEWBOX.top + ratio * span : VIEWBOX.bottom - ratio * span;
+  return inverted.value
+    ? VIEWBOX.top + ratio * span
+    : VIEWBOX.bottom - ratio * span;
 };
 
 /**
@@ -1377,10 +1541,12 @@ axis, the project's own in the only colour, competitors stepped in grey."
 ### Task 7: Ranking table component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorRankingTable.vue`
 - Test: `app/components/app/CompetitorRankingTable.test.ts`
 
 **Interfaces:**
+
 - Consumes: `rowSortsFirst` from Task 2; `CompetitorBoardRankingRow` shape from Task 3 (declared locally).
 - Produces: `<AppCompetitorRankingTable :rows="…" :compare="…" @remove="id => …" />`
 
@@ -1416,11 +1582,11 @@ describe("CompetitorRankingTable", () => {
 
   it("shows the delta sign, so colour is not the only carrier", () => {
     expect(source).toContain("formatDelta");
-    expect(source).toContain("\"+\"");
+    expect(source).toContain('"+"');
   });
 
   it("offers no remove action on the project's own row", () => {
-    expect(source).toContain("v-if=\"!row.own\"");
+    expect(source).toContain('v-if="!row.own"');
   });
 
   it("uses i18n for all copy", () => {
@@ -1475,12 +1641,32 @@ const deltaLabel = computed(() =>
 const columns = computed(() => [
   { key: "place", label: t("serp.competitors.ranking.place") },
   { key: "domain", label: t("serp.competitors.ranking.domain") },
-  { key: "visibility", label: t("serp.competitors.columns.visibility"), align: "right" as const },
+  {
+    key: "visibility",
+    label: t("serp.competitors.columns.visibility"),
+    align: "right" as const,
+  },
   { key: "delta", label: deltaLabel.value, align: "right" as const },
-  { key: "avgPosition", label: t("serp.competitors.columns.avgPosition"), align: "right" as const },
-  { key: "coverage", label: t("serp.competitors.columns.coverage"), align: "right" as const },
-  { key: "overlap", label: t("serp.competitors.columns.overlap"), align: "right" as const },
-  { key: "actions", label: "", ariaLabel: t("serp.competitors.ranking.actionsColumn") },
+  {
+    key: "avgPosition",
+    label: t("serp.competitors.columns.avgPosition"),
+    align: "right" as const,
+  },
+  {
+    key: "coverage",
+    label: t("serp.competitors.columns.coverage"),
+    align: "right" as const,
+  },
+  {
+    key: "overlap",
+    label: t("serp.competitors.columns.overlap"),
+    align: "right" as const,
+  },
+  {
+    key: "actions",
+    label: "",
+    ariaLabel: t("serp.competitors.ranking.actionsColumn"),
+  },
 ]);
 
 /** The sign carries the direction on its own, so colour never has to. */
@@ -1495,7 +1681,10 @@ const tableRows = computed(() =>
     id: row.id ?? "",
     own: row.own,
     place: row.own
-      ? t("serp.competitors.ranking.placeOf", { rank: row.rank, total: props.rows.length })
+      ? t("serp.competitors.ranking.placeOf", {
+          rank: row.rank,
+          total: props.rows.length,
+        })
       : String(row.rank),
     domain: row.label ? `${row.domain} (${row.label})` : row.domain,
     visibility: `${row.visibility.toFixed(1)} %`,
@@ -1522,12 +1711,19 @@ const deltaClass = (value: unknown) => {
     >
       <template #cell-domain="{ row }">
         <span :class="row.own ? 'font-semibold' : ''">{{ row.domain }}</span>
-        <span v-if="row.own" class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+        <span
+          v-if="row.own"
+          class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground"
+        >
           {{ $t("serp.competitors.ranking.yourDomain") }}
         </span>
       </template>
       <template #cell-delta="{ row }">
-        <span class="font-mono tabular-nums" :class="deltaClass(row.deltaValue)">{{ row.delta }}</span>
+        <span
+          class="font-mono tabular-nums"
+          :class="deltaClass(row.deltaValue)"
+          >{{ row.delta }}</span
+        >
       </template>
       <template #cell-actions="{ row }">
         <span class="flex justify-end">
@@ -1598,10 +1794,12 @@ comparison mode the shared date filter is set to."
 ### Task 8: Matrix component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorMatrix.vue`
 - Test: `app/components/app/CompetitorMatrix.test.ts`
 
 **Interfaces:**
+
 - Consumes: `classifyCompetitorCell`, `CompetitorCellState` from Task 1; `CompetitorBoardMatrix` shape from Task 3 (declared locally).
 - Produces: `<AppCompetitorMatrix :matrix="…" :project-id="…" />`
 
@@ -1634,12 +1832,12 @@ describe("CompetitorMatrix", () => {
   });
 
   it("defaults to the biggest volume-weighted gap", () => {
-    expect(source).toContain("const sortMode = ref<SortMode>(\"gap\")");
+    expect(source).toContain('const sortMode = ref<SortMode>("gap")');
   });
 
   it("offers a losing-only filter", () => {
     expect(source).toContain("onlyLosing");
-    expect(source).toContain("\"behind\"");
+    expect(source).toContain('"behind"');
   });
 
   it("links a cell to the keyword detail page", () => {
@@ -1673,7 +1871,12 @@ import {
 } from "~~/shared/utils/competitor-board";
 
 type Matrix = {
-  keywords: { cuid: string; keyword: string; volume: number | null; gapScore: number }[];
+  keywords: {
+    cuid: string;
+    keyword: string;
+    volume: number | null;
+    gapScore: number;
+  }[];
   domains: string[];
   cells: (number | null)[][];
 };
@@ -1704,7 +1907,10 @@ const rows = computed(() =>
         state:
           columnIndex === 0
             ? ("own" as const)
-            : (classifyCompetitorCell(ownPosition, position) as CompetitorCellState),
+            : (classifyCompetitorCell(
+                ownPosition,
+                position,
+              ) as CompetitorCellState),
       })),
     };
   }),
@@ -1712,7 +1918,9 @@ const rows = computed(() =>
 
 const visibleRows = computed(() => {
   const filtered = onlyLosing.value
-    ? rows.value.filter((row) => row.cells.some((cell) => cell.state === "behind"))
+    ? rows.value.filter((row) =>
+        row.cells.some((cell) => cell.state === "behind"),
+      )
     : rows.value;
 
   const sorted = [...filtered];
@@ -1746,11 +1954,15 @@ const keywordHref = (cuid: string) =>
     <div class="flex items-center justify-end gap-2">
       <div class="inline-flex overflow-hidden rounded-sm border border-border">
         <button
-          v-for="mode in (['gap', 'volume', 'alpha'] as SortMode[])"
+          v-for="mode in ['gap', 'volume', 'alpha'] as SortMode[]"
           :key="mode"
           type="button"
           class="px-2.5 py-1 text-xs"
-          :class="sortMode === mode ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
+          :class="
+            sortMode === mode
+              ? 'bg-secondary text-foreground'
+              : 'text-muted-foreground'
+          "
           @click="sortMode = mode"
         >
           {{ $t(`serp.competitors.matrix.sort.${mode}`) }}
@@ -1759,7 +1971,9 @@ const keywordHref = (cuid: string) =>
       <button
         type="button"
         class="rounded-sm border border-border px-2.5 py-1 text-xs"
-        :class="onlyLosing ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
+        :class="
+          onlyLosing ? 'bg-secondary text-foreground' : 'text-muted-foreground'
+        "
         :aria-pressed="onlyLosing"
         @click="onlyLosing = !onlyLosing"
       >
@@ -1771,24 +1985,34 @@ const keywordHref = (cuid: string) =>
       <table class="w-full border-separate border-spacing-[3px] text-xs">
         <thead>
           <tr class="text-[11px] uppercase tracking-wide text-muted-foreground">
-            <th class="w-52 px-1 py-2 text-left">{{ $t("serp.competitors.matrix.keyword") }}</th>
-            <th class="w-16 px-1 py-2 text-right">{{ $t("serp.competitors.matrix.volume") }}</th>
+            <th class="w-52 px-1 py-2 text-left">
+              {{ $t("serp.competitors.matrix.keyword") }}
+            </th>
+            <th class="w-16 px-1 py-2 text-right">
+              {{ $t("serp.competitors.matrix.volume") }}
+            </th>
             <th
               v-for="(domain, columnIndex) in matrix.domains"
               :key="domain"
               class="px-1 py-2 text-center"
               :class="columnIndex === 0 ? 'text-[var(--primary)]' : ''"
             >
-              {{ columnIndex === 0 ? $t("serp.competitors.matrix.you") : domain }}
+              {{
+                columnIndex === 0 ? $t("serp.competitors.matrix.you") : domain
+              }}
             </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in visibleRows" :key="row.cuid">
             <td class="max-w-52 truncate px-1 py-1.5 text-left">
-              <NuxtLink :to="keywordHref(row.cuid)" class="hover:underline">{{ row.keyword }}</NuxtLink>
+              <NuxtLink :to="keywordHref(row.cuid)" class="hover:underline">{{
+                row.keyword
+              }}</NuxtLink>
             </td>
-            <td class="px-1 py-1.5 text-right tabular-nums text-muted-foreground">
+            <td
+              class="px-1 py-1.5 text-right tabular-nums text-muted-foreground"
+            >
               {{ row.volume ?? "—" }}
             </td>
             <td
@@ -1803,7 +2027,9 @@ const keywordHref = (cuid: string) =>
         </tbody>
       </table>
 
-      <ul class="flex flex-wrap gap-4 px-2 pt-2 text-[11px] text-muted-foreground">
+      <ul
+        class="flex flex-wrap gap-4 px-2 pt-2 text-[11px] text-muted-foreground"
+      >
         <li>{{ $t("serp.competitors.matrix.legend.ahead") }}</li>
         <li>{{ $t("serp.competitors.matrix.legend.tie") }}</li>
         <li>{{ $t("serp.competitors.matrix.legend.behind") }}</li>
@@ -1877,10 +2103,12 @@ searches. Every cell keeps its number, so colour is never the only signal."
 ### Task 9: Suggestions panel
 
 **Files:**
+
 - Create: `app/components/app/CompetitorSuggestionsPanel.vue`
 - Test: `app/components/app/CompetitorSuggestionsPanel.test.ts`
 
 **Interfaces:**
+
 - Consumes: the enriched suggestion shape from Task 5.
 - Produces: `<AppCompetitorSuggestionsPanel v-model:open="…" :suggestions="…" @add="domain => …" @decline="domain => …" />`
 
@@ -1910,8 +2138,8 @@ describe("CompetitorSuggestionsPanel", () => {
   });
 
   it("keeps tracking secondary and declining quiet, since declining is permanent", () => {
-    expect(source).toContain("variant=\"outline\"");
-    expect(source).toContain("variant=\"ghost\"");
+    expect(source).toContain('variant="outline"');
+    expect(source).toContain('variant="ghost"');
     expect(source).not.toContain("<Button>\n");
   });
 
@@ -1961,7 +2189,9 @@ defineEmits<{
 const expanded = ref(false);
 
 const visible = computed(() =>
-  expanded.value ? props.suggestions : props.suggestions.slice(0, VISIBLE_SUGGESTIONS),
+  expanded.value
+    ? props.suggestions
+    : props.suggestions.slice(0, VISIBLE_SUGGESTIONS),
 );
 
 const hiddenCount = computed(() =>
@@ -1974,7 +2204,9 @@ const hiddenCount = computed(() =>
     <SheetContent side="right" class="w-[380px] sm:max-w-[380px]">
       <SheetHeader>
         <SheetTitle>{{ $t("serp.competitors.suggestions.title") }}</SheetTitle>
-        <SheetDescription>{{ $t("serp.competitors.suggestions.description") }}</SheetDescription>
+        <SheetDescription>{{
+          $t("serp.competitors.suggestions.description")
+        }}</SheetDescription>
       </SheetHeader>
 
       <ul class="mt-4 divide-y divide-border">
@@ -1998,12 +2230,19 @@ const hiddenCount = computed(() =>
                   value: suggestion.avgPosition ?? "—",
                 })
               }}
-              <span v-if="suggestion.kind === 'directory'" class="text-foreground">
+              <span
+                v-if="suggestion.kind === 'directory'"
+                class="text-foreground"
+              >
                 · {{ $t("serp.competitors.suggestions.directory") }}
               </span>
             </p>
           </div>
-          <Button variant="outline" size="sm" @click="$emit('add', suggestion.domain)">
+          <Button
+            variant="outline"
+            size="sm"
+            @click="$emit('add', suggestion.domain)"
+          >
             {{ $t("serp.competitors.suggestions.track") }}
           </Button>
           <Button
@@ -2024,7 +2263,9 @@ const hiddenCount = computed(() =>
         class="mt-2 w-full"
         @click="expanded = true"
       >
-        {{ $t("serp.competitors.suggestions.showMore", { count: hiddenCount }) }}
+        {{
+          $t("serp.competitors.suggestions.showMore", { count: hiddenCount })
+        }}
       </Button>
     </SheetContent>
   </Sheet>
@@ -2086,10 +2327,12 @@ to decide without opening the domain."
 ### Task 10: Rebuild the page
 
 **Files:**
+
 - Rewrite: `app/pages/project/[project]/serp-tracking/competitors/index.vue`
 - Test: `app/pages/project-serp-competitors.test.ts` (rewrite the assertions that describe the old layout)
 
 **Interfaces:**
+
 - Consumes: every component from Tasks 6–9 and the `board.get` endpoint from Task 4.
 - Produces: nothing further.
 
@@ -2168,15 +2411,40 @@ definePageMeta({ middleware: "auth", layout: "app", title: "Competitors" });
 
 type BoardResponse = {
   ownDomain: string;
-  meta: { competitorCount: number; keywordCount: number; lastMeasuredAt: string | null };
-  series: { domain: string; own: boolean; points: { date: string; visibility: number; avgPosition: number | null; coverage: number }[] }[];
+  meta: {
+    competitorCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
+  series: {
+    domain: string;
+    own: boolean;
+    points: {
+      date: string;
+      visibility: number;
+      avgPosition: number | null;
+      coverage: number;
+    }[];
+  }[];
   ranking: {
-    id: string | null; domain: string; label: string | null; own: boolean; rank: number;
-    visibility: number; visibilityDelta: number | null; avgPosition: number | null;
-    coveragePct: number; overlapCount: number | null;
+    id: string | null;
+    domain: string;
+    label: string | null;
+    own: boolean;
+    rank: number;
+    visibility: number;
+    visibilityDelta: number | null;
+    avgPosition: number | null;
+    coveragePct: number;
+    overlapCount: number | null;
   }[];
   matrix: {
-    keywords: { cuid: string; keyword: string; volume: number | null; gapScore: number }[];
+    keywords: {
+      cuid: string;
+      keyword: string;
+      volume: number | null;
+      gapScore: number;
+    }[];
     domains: string[];
     cells: (number | null)[][];
   };
@@ -2199,7 +2467,9 @@ const projectId = route.params.project as string;
 // Same filter mechanism as every GSC and SERP page — the page owns no time
 // state of its own, the URL query is the source of truth.
 const performanceFilters = computed(() =>
-  normalizeProjectPerformanceFilters(route.query as ProjectPerformanceFilterQuery),
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
 );
 
 function updateFilters(value: Partial<ProjectPerformanceFilters>) {
@@ -2235,15 +2505,16 @@ const { data: board, refresh: refreshBoard } = await useAsyncData(
   { default: () => emptyBoard, watch: [performanceFilters] },
 );
 
-const { data: suggestionsData, refresh: refreshSuggestions } = await useAsyncData(
-  `competitor-suggestions:${projectId}`,
-  () =>
-    $fetch<{ suggestions: Suggestion[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
-      fetchOptions,
-    ),
-  { default: () => ({ suggestions: [] as Suggestion[] }) },
-);
+const { data: suggestionsData, refresh: refreshSuggestions } =
+  await useAsyncData(
+    `competitor-suggestions:${projectId}`,
+    () =>
+      $fetch<{ suggestions: Suggestion[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
+        fetchOptions,
+      ),
+    { default: () => ({ suggestions: [] as Suggestion[] }) },
+  );
 
 const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
 const panelOpen = ref(false);
@@ -2253,8 +2524,12 @@ const labelInput = ref("");
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-const suggestionCount = computed(() => suggestionsData.value.suggestions.length);
-const topSuggestions = computed(() => suggestionsData.value.suggestions.slice(0, 3));
+const suggestionCount = computed(
+  () => suggestionsData.value.suggestions.length,
+);
+const topSuggestions = computed(() =>
+  suggestionsData.value.suggestions.slice(0, 3),
+);
 const hasCompetitors = computed(() => board.value.meta.competitorCount > 0);
 
 const crumbs = computed(() => [
@@ -2300,18 +2575,30 @@ async function declineSuggestion(domain: string) {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="$t('serp.competitors.title')" :crumbs="crumbs">
+    <AppPrototypePageHeader
+      :title="$t('serp.competitors.title')"
+      :crumbs="crumbs"
+    >
       <template #actions>
         <AppPrototypeDateRangeFilter
           :compare="performanceFilters.compare"
-          :date-range="{ start: performanceFilters.startDate, end: performanceFilters.endDate }"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
           :label="$t('serp.competitors.dateRangeLabel')"
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updateFilters"
         />
-        <Button v-if="suggestionCount > 0" variant="outline" @click="panelOpen = true">
+        <Button
+          v-if="suggestionCount > 0"
+          variant="outline"
+          @click="panelOpen = true"
+        >
           {{ $t("serp.competitors.suggestions.title") }}
-          <span class="ml-1.5 rounded-full bg-secondary px-1.5 text-[11px] tabular-nums">
+          <span
+            class="ml-1.5 rounded-full bg-secondary px-1.5 text-[11px] tabular-nums"
+          >
             {{ suggestionCount }}
           </span>
         </Button>
@@ -2324,8 +2611,12 @@ async function declineSuggestion(domain: string) {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{{ $t("serp.competitors.dialogTitle") }}</DialogTitle>
-              <DialogDescription>{{ $t("serp.competitors.dialogDescription") }}</DialogDescription>
+              <DialogTitle>{{
+                $t("serp.competitors.dialogTitle")
+              }}</DialogTitle>
+              <DialogDescription>{{
+                $t("serp.competitors.dialogDescription")
+              }}</DialogDescription>
             </DialogHeader>
             <div class="space-y-3">
               <div class="space-y-1">
@@ -2351,7 +2642,9 @@ async function declineSuggestion(domain: string) {
                   class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
                 />
               </div>
-              <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+              <p v-if="errorMessage" class="text-xs text-destructive">
+                {{ errorMessage }}
+              </p>
             </div>
             <DialogFooter>
               <Button variant="outline" @click="addDialogOpen = false">
@@ -2362,7 +2655,11 @@ async function declineSuggestion(domain: string) {
                 :disabled="submitting || !domainInput.trim()"
                 @click="addCompetitor(domainInput, labelInput || undefined)"
               >
-                {{ submitting ? $t("serp.competitors.submitting") : $t("serp.competitors.submit") }}
+                {{
+                  submitting
+                    ? $t("serp.competitors.submitting")
+                    : $t("serp.competitors.submit")
+                }}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -2404,7 +2701,11 @@ async function declineSuggestion(domain: string) {
                 }}
               </span>
             </span>
-            <Button variant="outline" size="sm" @click="addCompetitor(suggestion.domain)">
+            <Button
+              variant="outline"
+              size="sm"
+              @click="addCompetitor(suggestion.domain)"
+            >
               {{ $t("serp.competitors.suggestions.track") }}
             </Button>
           </li>
@@ -2415,16 +2716,30 @@ async function declineSuggestion(domain: string) {
         <div class="space-y-3">
           <div class="flex items-end justify-between gap-4">
             <div>
-              <h2 class="text-sm font-semibold">{{ $t("serp.competitors.chart.title") }}</h2>
-              <p class="text-xs text-muted-foreground">{{ $t("serp.competitors.chart.subtitle") }}</p>
+              <h2 class="text-sm font-semibold">
+                {{ $t("serp.competitors.chart.title") }}
+              </h2>
+              <p class="text-xs text-muted-foreground">
+                {{ $t("serp.competitors.chart.subtitle") }}
+              </p>
             </div>
-            <div class="inline-flex overflow-hidden rounded-sm border border-border">
+            <div
+              class="inline-flex overflow-hidden rounded-sm border border-border"
+            >
               <button
-                v-for="option in (['visibility', 'avgPosition', 'coverage'] as const)"
+                v-for="option in [
+                  'visibility',
+                  'avgPosition',
+                  'coverage',
+                ] as const"
                 :key="option"
                 type="button"
                 class="px-2.5 py-1 text-xs"
-                :class="metric === option ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
+                :class="
+                  metric === option
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground'
+                "
                 @click="metric = option"
               >
                 {{ $t(`serp.competitors.chart.metric.${option}`) }}
@@ -2435,7 +2750,9 @@ async function declineSuggestion(domain: string) {
         </div>
 
         <div class="space-y-3">
-          <h2 class="text-sm font-semibold">{{ $t("serp.competitors.ranking.title") }}</h2>
+          <h2 class="text-sm font-semibold">
+            {{ $t("serp.competitors.ranking.title") }}
+          </h2>
           <AppCompetitorRankingTable
             :rows="board.ranking"
             :compare="performanceFilters.compare"
@@ -2445,8 +2762,12 @@ async function declineSuggestion(domain: string) {
 
         <div class="space-y-3">
           <div>
-            <h2 class="text-sm font-semibold">{{ $t("serp.competitors.matrix.title") }}</h2>
-            <p class="text-xs text-muted-foreground">{{ $t("serp.competitors.matrix.subtitle") }}</p>
+            <h2 class="text-sm font-semibold">
+              {{ $t("serp.competitors.matrix.title") }}
+            </h2>
+            <p class="text-xs text-muted-foreground">
+              {{ $t("serp.competitors.matrix.subtitle") }}
+            </p>
           </div>
           <AppCompetitorMatrix :matrix="board.matrix" :project-id="projectId" />
         </div>
@@ -2456,7 +2777,11 @@ async function declineSuggestion(domain: string) {
           class="flex items-center justify-between gap-4 rounded-md border border-dashed border-border p-4"
         >
           <p class="text-sm text-muted-foreground">
-            {{ $t("serp.competitors.suggestions.inline", { count: suggestionCount }) }}
+            {{
+              $t("serp.competitors.suggestions.inline", {
+                count: suggestionCount,
+              })
+            }}
           </p>
           <Button variant="outline" @click="panelOpen = true">
             {{ $t("serp.competitors.suggestions.open") }}
@@ -2530,10 +2855,12 @@ which is the one moment it is the actual task."
 ### Task 11: Remove the dead layout and verify the whole flow
 
 **Files:**
+
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: existing suite
 
 **Interfaces:**
+
 - Consumes: everything above.
 - Produces: nothing.
 
@@ -2562,8 +2889,8 @@ import en from "../locales/en";
 
 function flatten(value: unknown, prefix = ""): string[] {
   if (value === null || typeof value !== "object") return [prefix];
-  return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) =>
-    flatten(child, prefix ? `${prefix}.${key}` : key),
+  return Object.entries(value as Record<string, unknown>).flatMap(
+    ([key, child]) => flatten(child, prefix ? `${prefix}.${key}` : key),
   );
 }
 
@@ -2632,21 +2959,21 @@ serp.competitors, which is how these accumulate in the first place."
 
 **Spec coverage**
 
-| Spec section | Task |
-| --- | --- |
-| Board service, single scan | 3 |
-| Board endpoint, shared date contract | 4 |
-| Own domain as participant | 3 |
-| Suggestion enrichment (`totalKeywordCount`, `kind`) | 5 |
-| Zone 1 chart, own line only coloured, inverted axis | 6 |
-| Zone 2 ranking, pinned own row, delta follows compare | 2 + 7 |
-| Zone 3 matrix, three-state colouring, gap ordering, losing filter | 1 + 8 |
-| Zone 4 discovery panel, secondary track / quiet decline | 9 |
-| Colour and hierarchy rules | Global Constraints + 10 |
-| States: 0 competitors, no measurement, 0 suggestions | 10 (empty state, suggestion badge) + 6 (`noMeasurements`) |
-| Downsampling past 90 days | 1 (`shouldDownsampleToWeeks`) + 3 (applied in `reduceWindow`) |
-| i18n | 6, 7, 8, 9, 10, 11 |
-| Tests | every task |
+| Spec section                                                      | Task                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| Board service, single scan                                        | 3                                                             |
+| Board endpoint, shared date contract                              | 4                                                             |
+| Own domain as participant                                         | 3                                                             |
+| Suggestion enrichment (`totalKeywordCount`, `kind`)               | 5                                                             |
+| Zone 1 chart, own line only coloured, inverted axis               | 6                                                             |
+| Zone 2 ranking, pinned own row, delta follows compare             | 2 + 7                                                         |
+| Zone 3 matrix, three-state colouring, gap ordering, losing filter | 1 + 8                                                         |
+| Zone 4 discovery panel, secondary track / quiet decline           | 9                                                             |
+| Colour and hierarchy rules                                        | Global Constraints + 10                                       |
+| States: 0 competitors, no measurement, 0 suggestions              | 10 (empty state, suggestion badge) + 6 (`noMeasurements`)     |
+| Downsampling past 90 days                                         | 1 (`shouldDownsampleToWeeks`) + 3 (applied in `reduceWindow`) |
+| i18n                                                              | 6, 7, 8, 9, 10, 11                                            |
+| Tests                                                             | every task                                                    |
 
 **Not covered by a task, deliberately:** `withDbRetry` around the board query. The spec lists it as a mitigation, but `serp_rankings` is not a hypertable (`serp-ranking.repo.ts:124-130`) and the repository layer owns retry policy for every other caller; adding it for one service would put the policy in the wrong layer. If the board query starts failing under a twelve-month range, the fix belongs in `serp-ranking.repo.ts` and applies to `getProjectSerpTrend` too. Skeleton loading states are also not a task — `useAsyncData` with a `default` renders the empty board shape, which reads as the zone frames already.
 

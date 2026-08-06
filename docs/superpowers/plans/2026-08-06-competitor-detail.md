@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a per-competitor detail page that explains *why* a rival leads — head-to-head numbers, a two-line trend with a "they're ahead" band, keyword-by-keyword duels with both ranking pages side by side, the rival's strongest pages, and lead-change movements.
+**Goal:** Add a per-competitor detail page that explains _why_ a rival leads — head-to-head numbers, a two-line trend with a "they're ahead" band, keyword-by-keyword duels with both ranking pages side by side, the rival's strongest pages, and lead-change movements.
 
 **Architecture:** A sister resolver keeps the `url`/`title` fields that the board's resolver discards, feeding a two-participant reduction of the same window scan the board already runs. One endpoint, five small presentational components, one new route. The project's own ranking page links inward through the join `keywords/index.vue` already uses; the rival's page never gets a fabricated internal route.
 
@@ -27,10 +27,12 @@
 ### Task 1: Lead-change detection in the shared board maths
 
 **Files:**
+
 - Modify: `shared/utils/competitor-board.ts` (from the board plan — this task assumes it exists with `classifyCompetitorCell`, `CompetitorCellState`, `CELL_TIE_THRESHOLD`, `UNRANKED_POSITION`, `competitorGapScore`)
 - Test: `shared/utils/__tests__/competitor-board.test.ts` (extend)
 
 **Interfaces:**
+
 - Consumes: `classifyCompetitorCell`, `CompetitorCellState` (already in the file).
 - Produces: `type LeadChange = "gained" | "lost" | null` and `detectLeadChange(before: CompetitorCellState, after: CompetitorCellState): LeadChange`.
 
@@ -117,10 +119,12 @@ every measurement, which is noise rather than news."
 ### Task 2: resolveCompetitorItems, with resolveCompetitorRanking as its wrapper
 
 **Files:**
+
 - Modify: `server/services/serp/competitors.ts:80-90`
 - Test: `server/services/serp/__tests__/competitors.test.ts` (extend)
 
 **Interfaces:**
+
 - Consumes: nothing new — same `KeywordEntry` map the file already builds.
 - Produces: `type CompetitorKeywordItem = { trackedKeywordCuid: string; keyword: string; rank: number | null; url: string | null; title: string | null; volume: number | null }` and `resolveCompetitorItems(byKeyword, normalizedDomain): CompetitorKeywordItem[]`. `resolveCompetitorRanking` keeps its existing signature and return shape, reimplemented on top.
 
@@ -137,7 +141,12 @@ describe("resolveCompetitorItems", () => {
         keyword: "fotograf jena",
         cuid: "kw-a",
         items: [
-          { rank: 5, url: "https://allefotografen.de/jena", domain: "allefotografen.de", title: "Fotografen in Jena" },
+          {
+            rank: 5,
+            url: "https://allefotografen.de/jena",
+            domain: "allefotografen.de",
+            title: "Fotografen in Jena",
+          },
         ],
         volume: 2400,
       },
@@ -179,8 +188,18 @@ describe("resolveCompetitorRanking as a resolveCompetitorItems wrapper", () => {
   it("still returns exactly rank, keyword, cuid and volume", () => {
     const rankings = resolveCompetitorRanking(byKeyword, "allefotografen.de");
     expect(rankings).toEqual([
-      { trackedKeywordCuid: "kw-a", keyword: "fotograf jena", rank: 5, volume: 2400 },
-      { trackedKeywordCuid: "kw-b", keyword: "babyfotos jena", rank: null, volume: 320 },
+      {
+        trackedKeywordCuid: "kw-a",
+        keyword: "fotograf jena",
+        rank: 5,
+        volume: 2400,
+      },
+      {
+        trackedKeywordCuid: "kw-b",
+        keyword: "babyfotos jena",
+        rank: null,
+        volume: 320,
+      },
     ]);
   });
 });
@@ -218,7 +237,9 @@ export function resolveCompetitorItems(
 ): CompetitorKeywordItem[] {
   const results: CompetitorKeywordItem[] = [];
   for (const { keyword, cuid, items, volume } of byKeyword.values()) {
-    const match = items.find((item) => normalizeDomain(item.domain) === normalizedDomain);
+    const match = items.find(
+      (item) => normalizeDomain(item.domain) === normalizedDomain,
+    );
     results.push({
       trackedKeywordCuid: cuid,
       keyword,
@@ -236,7 +257,12 @@ export function resolveCompetitorRanking(
   normalizedDomain: string,
 ): CompetitorKeywordRank[] {
   return resolveCompetitorItems(byKeyword, normalizedDomain).map(
-    ({ trackedKeywordCuid, keyword, rank, volume }) => ({ trackedKeywordCuid, keyword, rank, volume }),
+    ({ trackedKeywordCuid, keyword, rank, volume }) => ({
+      trackedKeywordCuid,
+      keyword,
+      rank,
+      volume,
+    }),
   );
 }
 ```
@@ -264,17 +290,19 @@ domain matching exists in exactly one place."
 ### Task 3: Detail service
 
 **Files:**
+
 - Create: `server/services/serp/competitor-detail.ts`
 - Test: `server/services/serp/__tests__/competitor-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `resolveCompetitorItems`, `normalizeDomain`, `latestSerpItemsByKeyword` from `./competitors`; `classifyCompetitorCell`, `detectLeadChange`, `competitorGapScore`, `CELL_TIE_THRESHOLD` from `~~/shared/utils/competitor-board`; `visibilityScore` from `./ranking-shapes`; `avgPosition` from `~~/shared/utils/serp-position`; `getProjectPerformanceComparisonDateRange` from `#server/utils/project-performance-filters`; `trackedCompetitorRepo.findByProjectAndCuid` and `trackedCompetitorRepo.listByProject` (for `participantCount`/`rank`) from `#server/repositories/tracked-competitor.repo`.
 - Produces:
   - `type CompetitorDetailFilters = { startDate: string; endDate: string; compare: "previous" | "year" }`
   - `type CompetitorDetail = { ownDomain: string; competitor: { id: string; domain: string; label: string | null; rank: number; participantCount: number }; meta: { overlapCount: number; keywordCount: number; lastMeasuredAt: string | null }; duel: {...}; series: {...}[]; keywords: {...}[]; rivalPages: {...}[]; movements: {...}[] }` (fields exactly as specified in the design doc)
   - `buildCompetitorDetail(projectId: number, rootUrl: string, competitorCuid: string, filters: CompetitorDetailFilters): Promise<CompetitorDetail | null>`
 
-This task reuses `latestSerpItemsByKeyword` for the *current* window's latest state (same helper the board's sibling service composes from) but needs the full date-range scan for `series` and `movements`, so it also calls `serpRankingRepo.listDateItemsBySerpKeywordIdsInRange` directly, matching the board service's approach in spirit but scoped to two participants.
+This task reuses `latestSerpItemsByKeyword` for the _current_ window's latest state (same helper the board's sibling service composes from) but needs the full date-range scan for `series` and `movements`, so it also calls `serpRankingRepo.listDateItemsBySerpKeywordIdsInRange` directly, matching the board service's approach in spirit but scoped to two participants.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -284,13 +312,33 @@ Create `server/services/serp/__tests__/competitor-detail.test.ts`:
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  tracked: [] as { cuid: string; keyword: string; serpKeywordId: number; active: boolean }[],
-  competitor: undefined as { cuid: string; domain: string; label: string | null } | undefined,
+  tracked: [] as {
+    cuid: string;
+    keyword: string;
+    serpKeywordId: number;
+    active: boolean;
+  }[],
+  competitor: undefined as
+    { cuid: string; domain: string; label: string | null } | undefined,
   competitors: [] as { cuid: string; domain: string; label: string | null }[],
   rows: [] as { serpKeywordId: number; date: string; items: unknown }[],
-  comparisonRows: [] as { serpKeywordId: number; date: string; items: unknown }[],
-  keywords: [] as { id: number; normalizedKeyword: string; locationCode: number; languageCode: string }[],
-  volumes: [] as { normalizedKeyword: string; locationCode: number; languageCode: string; searchVolume: number | null }[],
+  comparisonRows: [] as {
+    serpKeywordId: number;
+    date: string;
+    items: unknown;
+  }[],
+  keywords: [] as {
+    id: number;
+    normalizedKeyword: string;
+    locationCode: number;
+    languageCode: string;
+  }[],
+  volumes: [] as {
+    normalizedKeyword: string;
+    locationCode: number;
+    languageCode: string;
+    searchVolume: number | null;
+  }[],
 }));
 
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
@@ -316,7 +364,11 @@ vi.mock("#server/repositories/serp-ranking.repo", () => ({
 
 const { buildCompetitorDetail } = await import("../competitor-detail");
 
-const FILTERS = { startDate: "2026-05-01", endDate: "2026-08-01", compare: "previous" as const };
+const FILTERS = {
+  startDate: "2026-05-01",
+  endDate: "2026-08-01",
+  compare: "previous" as const,
+};
 
 function item(rank: number, domain: string, url: string, title: string) {
   return { rank, url, domain, title };
@@ -326,42 +378,104 @@ beforeEach(() => {
   mocks.tracked = [
     { cuid: "kw-a", keyword: "fotograf jena", serpKeywordId: 1, active: true },
     { cuid: "kw-b", keyword: "babyfotos jena", serpKeywordId: 2, active: true },
-    { cuid: "kw-c", keyword: "fotostudio jena", serpKeywordId: 3, active: true },
+    {
+      cuid: "kw-c",
+      keyword: "fotostudio jena",
+      serpKeywordId: 3,
+      active: true,
+    },
   ];
   mocks.competitors = [
     { cuid: "c-1", domain: "allefotografen.de", label: null },
     { cuid: "c-2", domain: "fotojana.de", label: "Jana" },
   ];
   mocks.keywords = [
-    { id: 1, normalizedKeyword: "fotograf jena", locationCode: 2276, languageCode: "de" },
-    { id: 2, normalizedKeyword: "babyfotos jena", locationCode: 2276, languageCode: "de" },
-    { id: 3, normalizedKeyword: "fotostudio jena", locationCode: 2276, languageCode: "de" },
+    {
+      id: 1,
+      normalizedKeyword: "fotograf jena",
+      locationCode: 2276,
+      languageCode: "de",
+    },
+    {
+      id: 2,
+      normalizedKeyword: "babyfotos jena",
+      locationCode: 2276,
+      languageCode: "de",
+    },
+    {
+      id: 3,
+      normalizedKeyword: "fotostudio jena",
+      locationCode: 2276,
+      languageCode: "de",
+    },
   ];
   mocks.volumes = [
-    { normalizedKeyword: "fotograf jena", locationCode: 2276, languageCode: "de", searchVolume: 2400 },
-    { normalizedKeyword: "babyfotos jena", locationCode: 2276, languageCode: "de", searchVolume: 320 },
-    { normalizedKeyword: "fotostudio jena", locationCode: 2276, languageCode: "de", searchVolume: 880 },
+    {
+      normalizedKeyword: "fotograf jena",
+      locationCode: 2276,
+      languageCode: "de",
+      searchVolume: 2400,
+    },
+    {
+      normalizedKeyword: "babyfotos jena",
+      locationCode: 2276,
+      languageCode: "de",
+      searchVolume: 320,
+    },
+    {
+      normalizedKeyword: "fotostudio jena",
+      locationCode: 2276,
+      languageCode: "de",
+      searchVolume: 880,
+    },
   ];
   mocks.rows = [
     {
       serpKeywordId: 1,
       date: "2026-08-01",
       items: [
-        item(4, "meine-domain.de", "https://meine-domain.de/hochzeit", "Hochzeitsfotograf Jena"),
-        item(2, "allefotografen.de", "https://allefotografen.de/jena", "Fotografen in Jena"),
+        item(
+          4,
+          "meine-domain.de",
+          "https://meine-domain.de/hochzeit",
+          "Hochzeitsfotograf Jena",
+        ),
+        item(
+          2,
+          "allefotografen.de",
+          "https://allefotografen.de/jena",
+          "Fotografen in Jena",
+        ),
       ],
     },
     {
       serpKeywordId: 2,
       date: "2026-08-01",
-      items: [item(1, "allefotografen.de", "https://allefotografen.de/baby", "Babyfotografen in Jena")],
+      items: [
+        item(
+          1,
+          "allefotografen.de",
+          "https://allefotografen.de/baby",
+          "Babyfotografen in Jena",
+        ),
+      ],
     },
     {
       serpKeywordId: 3,
       date: "2026-08-01",
       items: [
-        item(6, "meine-domain.de", "https://meine-domain.de/studio", "Studio & Ausstattung"),
-        item(9, "allefotografen.de", "https://allefotografen.de/studios", "Fotostudios in Thüringen"),
+        item(
+          6,
+          "meine-domain.de",
+          "https://meine-domain.de/studio",
+          "Studio & Ausstattung",
+        ),
+        item(
+          9,
+          "allefotografen.de",
+          "https://allefotografen.de/studios",
+          "Fotostudios in Thüringen",
+        ),
       ],
     },
   ];
@@ -370,8 +484,18 @@ beforeEach(() => {
       serpKeywordId: 3,
       date: "2026-04-01",
       items: [
-        item(11, "meine-domain.de", "https://meine-domain.de/studio", "Studio & Ausstattung"),
-        item(4, "allefotografen.de", "https://allefotografen.de/studios", "Fotostudios in Thüringen"),
+        item(
+          11,
+          "meine-domain.de",
+          "https://meine-domain.de/studio",
+          "Studio & Ausstattung",
+        ),
+        item(
+          4,
+          "allefotografen.de",
+          "https://allefotografen.de/studios",
+          "Fotostudios in Thüringen",
+        ),
       ],
     },
   ];
@@ -379,25 +503,45 @@ beforeEach(() => {
 
 describe("buildCompetitorDetail", () => {
   it("returns null for a competitor cuid that does not belong to this project", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "not-tracked", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "not-tracked",
+      FILTERS,
+    );
     expect(detail).toBeNull();
   });
 
   it("reports the rival's rank within the whole tracked field", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
     expect(detail?.competitor.domain).toBe("allefotografen.de");
     expect(detail?.competitor.participantCount).toBe(3); // own + 2 competitors
   });
 
   it("counts overlap only where both sides were measured", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
     // babyfotos jena: only the rival ranks -> not an overlap for head-to-head purposes,
     // but IS counted toward meta.overlapCount if the keyword has any rival presence.
     expect(detail?.meta.keywordCount).toBe(3);
   });
 
   it("classifies head-to-head duels with the shared ±2 threshold", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
     // fotograf jena: own 4, rival 2 -> diff 2 -> tie
     // fotostudio jena: own 6, rival 9 -> diff -3 -> own ahead
     expect(detail?.duel.headToHead.ties).toBe(1);
@@ -405,14 +549,30 @@ describe("buildCompetitorDetail", () => {
   });
 
   it("keeps both ranking pages on each keyword duel row", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
     const row = detail?.keywords.find((k) => k.cuid === "kw-a");
-    expect(row?.own).toMatchObject({ position: 4, url: "https://meine-domain.de/hochzeit" });
-    expect(row?.rival).toMatchObject({ position: 2, url: "https://allefotografen.de/jena" });
+    expect(row?.own).toMatchObject({
+      position: 4,
+      url: "https://meine-domain.de/hochzeit",
+    });
+    expect(row?.rival).toMatchObject({
+      position: 2,
+      url: "https://allefotografen.de/jena",
+    });
   });
 
   it("scores an unranked own domain against a ranked rival as the largest gap", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
     const babyRow = detail?.keywords.find((k) => k.cuid === "kw-b");
     expect(babyRow?.own.position).toBeNull();
     expect(babyRow?.gap).toBeLessThan(0);
@@ -420,13 +580,25 @@ describe("buildCompetitorDetail", () => {
   });
 
   it("groups the rival's pages across keywords", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
-    const page = detail?.rivalPages.find((p) => p.url === "https://allefotografen.de/jena");
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
+    const page = detail?.rivalPages.find(
+      (p) => p.url === "https://allefotografen.de/jena",
+    );
     expect(page?.keywordCount).toBe(1);
   });
 
   it("reports only a strict lead change as a movement", async () => {
-    const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-1",
+      FILTERS,
+    );
     // fotostudio jena: comparison own 11 vs rival 4 (rival ahead) -> current own 6 vs rival 9 (own ahead)
     const movement = detail?.movements.find((m) => m.cuid === "kw-c");
     expect(movement?.direction).toBe("gained");
@@ -472,29 +644,85 @@ export type CompetitorDetailFilters = {
   compare: "previous" | "year";
 };
 
-type Side = { position: number | null; url: string | null; title: string | null };
+type Side = {
+  position: number | null;
+  url: string | null;
+  title: string | null;
+};
 
 export type CompetitorDetail = {
   ownDomain: string;
-  competitor: { id: string; domain: string; label: string | null; rank: number; participantCount: number };
-  meta: { overlapCount: number; keywordCount: number; lastMeasuredAt: string | null };
+  competitor: {
+    id: string;
+    domain: string;
+    label: string | null;
+    rank: number;
+    participantCount: number;
+  };
+  meta: {
+    overlapCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
   duel: {
-    visibility: { own: number; rival: number; ownDeltaVsComparison: number | null; rivalDeltaVsComparison: number | null };
+    visibility: {
+      own: number;
+      rival: number;
+      ownDeltaVsComparison: number | null;
+      rivalDeltaVsComparison: number | null;
+    };
     avgPosition: { own: number | null; rival: number | null };
     coverage: { own: number; rival: number; rivalOnlyKeywordCount: number };
     headToHead: { ownWins: number; rivalWins: number; ties: number };
   };
-  series: { date: string; own: { visibility: number; avgPosition: number | null; coverage: number }; rival: { visibility: number; avgPosition: number | null; coverage: number } }[];
-  keywords: { cuid: string; keyword: string; volume: number | null; own: Side; rival: Side; gap: number | null; gapScore: number }[];
-  rivalPages: { url: string; title: string | null; keywordCount: number; avgPosition: number | null }[];
-  movements: { cuid: string; keyword: string; direction: "gained" | "lost"; ownFrom: number | null; ownTo: number | null; rivalFrom: number | null; rivalTo: number | null }[];
+  series: {
+    date: string;
+    own: { visibility: number; avgPosition: number | null; coverage: number };
+    rival: { visibility: number; avgPosition: number | null; coverage: number };
+  }[];
+  keywords: {
+    cuid: string;
+    keyword: string;
+    volume: number | null;
+    own: Side;
+    rival: Side;
+    gap: number | null;
+    gapScore: number;
+  }[];
+  rivalPages: {
+    url: string;
+    title: string | null;
+    keywordCount: number;
+    avgPosition: number | null;
+  }[];
+  movements: {
+    cuid: string;
+    keyword: string;
+    direction: "gained" | "lost";
+    ownFrom: number | null;
+    ownTo: number | null;
+    rivalFrom: number | null;
+    rivalTo: number | null;
+  }[];
 };
 
-type KeywordMeta = { cuid: string; keyword: string; serpKeywordId: number; volume: number | null };
+type KeywordMeta = {
+  cuid: string;
+  keyword: string;
+  serpKeywordId: number;
+  volume: number | null;
+};
 
-function rankFor(items: ReturnType<typeof toItems>, domain: string): { position: number | null; url: string | null; title: string | null } {
+function rankFor(
+  items: ReturnType<typeof toItems>,
+  domain: string,
+): { position: number | null; url: string | null; title: string | null } {
   const match = items.find((entry) => normalizeDomain(entry.domain) === domain);
-  return { position: match?.rank ?? null, url: match?.url ?? null, title: match?.title ?? null };
+  return {
+    position: match?.rank ?? null,
+    url: match?.url ?? null,
+    title: match?.title ?? null,
+  };
 }
 
 function summarize(
@@ -504,7 +732,10 @@ function summarize(
   return {
     visibility: Math.round(visibilityScore(entries).score * 10) / 10,
     avgPosition: avgPosition(entries.map((entry) => entry.rank)).value,
-    coveragePct: entries.length > 0 ? Math.round((ranked.length / entries.length) * 1000) / 10 : 0,
+    coveragePct:
+      entries.length > 0
+        ? Math.round((ranked.length / entries.length) * 1000) / 10
+        : 0,
   };
 }
 
@@ -526,8 +757,13 @@ export async function buildCompetitorDetail(
   const rivalDomain = normalizeDomain(competitorRow.domain);
 
   const active = tracked.filter((entry) => entry.active);
-  const serpKeywordIds = [...new Set(active.map((entry) => entry.serpKeywordId))];
-  const keywordRows = serpKeywordIds.length > 0 ? await serpKeywordRepo.findByIds(serpKeywordIds) : [];
+  const serpKeywordIds = [
+    ...new Set(active.map((entry) => entry.serpKeywordId)),
+  ];
+  const keywordRows =
+    serpKeywordIds.length > 0
+      ? await serpKeywordRepo.findByIds(serpKeywordIds)
+      : [];
   const volumeRows =
     keywordRows.length > 0
       ? await serpKeywordRepo.findVolumesByNormalizedKeywords([
@@ -535,7 +771,10 @@ export async function buildCompetitorDetail(
         ])
       : [];
   const volumeByKey = new Map(
-    volumeRows.map((row) => [`${row.normalizedKeyword}:${row.locationCode}:${row.languageCode}`, row.searchVolume]),
+    volumeRows.map((row) => [
+      `${row.normalizedKeyword}:${row.locationCode}:${row.languageCode}`,
+      row.searchVolume,
+    ]),
   );
   const keywordById = new Map(keywordRows.map((row) => [row.id, row]));
 
@@ -546,15 +785,26 @@ export async function buildCompetitorDetail(
       keyword: entry.keyword,
       serpKeywordId: entry.serpKeywordId,
       volume: unit
-        ? (volumeByKey.get(`${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`) ?? null)
+        ? (volumeByKey.get(
+            `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
+          ) ?? null)
         : null,
     };
   });
 
-  const rank = [ownDomain, ...competitors.map((row) => normalizeDomain(row.domain))].indexOf(rivalDomain) + 1;
+  const rank =
+    [
+      ownDomain,
+      ...competitors.map((row) => normalizeDomain(row.domain)),
+    ].indexOf(rivalDomain) + 1;
   const emptyMeta = { overlapCount: 0, keywordCount: 0, lastMeasuredAt: null };
   const emptyDuel = {
-    visibility: { own: 0, rival: 0, ownDeltaVsComparison: null, rivalDeltaVsComparison: null },
+    visibility: {
+      own: 0,
+      rival: 0,
+      ownDeltaVsComparison: null,
+      rivalDeltaVsComparison: null,
+    },
     avgPosition: { own: null, rival: null },
     coverage: { own: 0, rival: 0, rivalOnlyKeywordCount: 0 },
     headToHead: { ownWins: 0, rivalWins: 0, ties: 0 },
@@ -563,7 +813,13 @@ export async function buildCompetitorDetail(
   if (serpKeywordIds.length === 0) {
     return {
       ownDomain,
-      competitor: { id: competitorRow.cuid, domain: rivalDomain, label: competitorRow.label, rank, participantCount: competitors.length + 1 },
+      competitor: {
+        id: competitorRow.cuid,
+        domain: rivalDomain,
+        label: competitorRow.label,
+        rank,
+        participantCount: competitors.length + 1,
+      },
       meta: emptyMeta,
       duel: emptyDuel,
       series: [],
@@ -575,22 +831,40 @@ export async function buildCompetitorDetail(
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
   const [rows, comparisonRows] = await Promise.all([
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(serpKeywordIds, filters.startDate, filters.endDate),
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(serpKeywordIds, comparisonRange.startDate, comparisonRange.endDate),
+    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+      serpKeywordIds,
+      filters.startDate,
+      filters.endDate,
+    ),
+    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+      serpKeywordIds,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+    ),
   ]);
 
   // Latest-per-keyword state inside each window, keyed by serpKeywordId.
-  function latestByKeyword(dateRows: readonly { serpKeywordId: number; date: string; items: unknown }[]) {
+  function latestByKeyword(
+    dateRows: readonly {
+      serpKeywordId: number;
+      date: string;
+      items: unknown;
+    }[],
+  ) {
     const seenDate = new Map<number, string>();
     const latest = new Map<number, { own: Side; rival: Side }>();
     let lastMeasuredAt: string | null = null;
     for (const row of dateRows) {
-      if (!lastMeasuredAt || row.date > lastMeasuredAt) lastMeasuredAt = row.date;
+      if (!lastMeasuredAt || row.date > lastMeasuredAt)
+        lastMeasuredAt = row.date;
       const seen = seenDate.get(row.serpKeywordId);
       if (seen && row.date < seen) continue;
       seenDate.set(row.serpKeywordId, row.date);
       const items = toItems(row.items);
-      latest.set(row.serpKeywordId, { own: rankFor(items, ownDomain), rival: rankFor(items, rivalDomain) });
+      latest.set(row.serpKeywordId, {
+        own: rankFor(items, ownDomain),
+        rival: rankFor(items, rivalDomain),
+      });
     }
     return { latest, lastMeasuredAt };
   }
@@ -598,7 +872,9 @@ export async function buildCompetitorDetail(
   const current = latestByKeyword(rows);
   const previous = latestByKeyword(comparisonRows);
 
-  const volumeBySerpKeywordId = new Map(keywords.map((k) => [k.serpKeywordId, k.volume]));
+  const volumeBySerpKeywordId = new Map(
+    keywords.map((k) => [k.serpKeywordId, k.volume]),
+  );
 
   const ownEntries = keywords.map((k) => ({
     rank: current.latest.get(k.serpKeywordId)?.own.position ?? null,
@@ -623,16 +899,25 @@ export async function buildCompetitorDetail(
   const rivalBefore = summarize(rivalEntriesBefore);
 
   const anyRivalPresence = keywords.filter(
-    (k) => (current.latest.get(k.serpKeywordId)?.rival.position ?? null) !== null,
+    (k) =>
+      (current.latest.get(k.serpKeywordId)?.rival.position ?? null) !== null,
   ).length;
 
-  let ownWins = 0, rivalWins = 0, ties = 0;
+  let ownWins = 0,
+    rivalWins = 0,
+    ties = 0;
   const keywordRowsOut: CompetitorDetail["keywords"] = [];
   const movements: CompetitorDetail["movements"] = [];
 
   for (const k of keywords) {
-    const now = current.latest.get(k.serpKeywordId) ?? { own: { position: null, url: null, title: null }, rival: { position: null, url: null, title: null } };
-    const before = previous.latest.get(k.serpKeywordId) ?? { own: { position: null, url: null, title: null }, rival: { position: null, url: null, title: null } };
+    const now = current.latest.get(k.serpKeywordId) ?? {
+      own: { position: null, url: null, title: null },
+      rival: { position: null, url: null, title: null },
+    };
+    const before = previous.latest.get(k.serpKeywordId) ?? {
+      own: { position: null, url: null, title: null },
+      rival: { position: null, url: null, title: null },
+    };
 
     const state = classifyCompetitorCell(now.own.position, now.rival.position);
     if (state === "ahead") ownWins += 1;
@@ -642,7 +927,8 @@ export async function buildCompetitorDetail(
     const gap =
       now.own.position === null && now.rival.position === null
         ? null
-        : (now.rival.position ?? UNRANKED_POSITION) - (now.own.position ?? UNRANKED_POSITION);
+        : (now.rival.position ?? UNRANKED_POSITION) -
+          (now.own.position ?? UNRANKED_POSITION);
 
     keywordRowsOut.push({
       cuid: k.cuid,
@@ -651,10 +937,17 @@ export async function buildCompetitorDetail(
       own: now.own,
       rival: now.rival,
       gap,
-      gapScore: competitorGapScore(now.own.position, [now.rival.position], k.volume),
+      gapScore: competitorGapScore(
+        now.own.position,
+        [now.rival.position],
+        k.volume,
+      ),
     });
 
-    const beforeState = classifyCompetitorCell(before.own.position, before.rival.position);
+    const beforeState = classifyCompetitorCell(
+      before.own.position,
+      before.rival.position,
+    );
     const direction = detectLeadChange(beforeState, state);
     if (direction) {
       movements.push({
@@ -671,11 +964,24 @@ export async function buildCompetitorDetail(
 
   keywordRowsOut.sort((left, right) => right.gapScore - left.gapScore);
 
-  const rivalPageMap = new Map<string, { url: string; title: string | null; keywordCount: number; positions: number[] }>();
+  const rivalPageMap = new Map<
+    string,
+    {
+      url: string;
+      title: string | null;
+      keywordCount: number;
+      positions: number[];
+    }
+  >();
   for (const k of keywords) {
     const rival = current.latest.get(k.serpKeywordId)?.rival;
     if (!rival?.url || rival.position === null) continue;
-    const existing = rivalPageMap.get(rival.url) ?? { url: rival.url, title: rival.title, keywordCount: 0, positions: [] };
+    const existing = rivalPageMap.get(rival.url) ?? {
+      url: rival.url,
+      title: rival.title,
+      keywordCount: 0,
+      positions: [],
+    };
     existing.keywordCount += 1;
     existing.positions.push(rival.position);
     rivalPageMap.set(rival.url, existing);
@@ -691,20 +997,36 @@ export async function buildCompetitorDetail(
 
   return {
     ownDomain,
-    competitor: { id: competitorRow.cuid, domain: rivalDomain, label: competitorRow.label, rank, participantCount: competitors.length + 1 },
-    meta: { overlapCount: anyRivalPresence, keywordCount: keywords.length, lastMeasuredAt: current.lastMeasuredAt },
+    competitor: {
+      id: competitorRow.cuid,
+      domain: rivalDomain,
+      label: competitorRow.label,
+      rank,
+      participantCount: competitors.length + 1,
+    },
+    meta: {
+      overlapCount: anyRivalPresence,
+      keywordCount: keywords.length,
+      lastMeasuredAt: current.lastMeasuredAt,
+    },
     duel: {
       visibility: {
         own: ownNow.visibility,
         rival: rivalNow.visibility,
-        ownDeltaVsComparison: previous.lastMeasuredAt ? Math.round((ownNow.visibility - ownBefore.visibility) * 10) / 10 : null,
-        rivalDeltaVsComparison: previous.lastMeasuredAt ? Math.round((rivalNow.visibility - rivalBefore.visibility) * 10) / 10 : null,
+        ownDeltaVsComparison: previous.lastMeasuredAt
+          ? Math.round((ownNow.visibility - ownBefore.visibility) * 10) / 10
+          : null,
+        rivalDeltaVsComparison: previous.lastMeasuredAt
+          ? Math.round((rivalNow.visibility - rivalBefore.visibility) * 10) / 10
+          : null,
       },
       avgPosition: { own: ownNow.avgPosition, rival: rivalNow.avgPosition },
       coverage: {
         own: ownNow.coveragePct,
         rival: rivalNow.coveragePct,
-        rivalOnlyKeywordCount: keywordRowsOut.filter((row) => row.own.position === null && row.rival.position !== null).length,
+        rivalOnlyKeywordCount: keywordRowsOut.filter(
+          (row) => row.own.position === null && row.rival.position !== null,
+        ).length,
       },
       headToHead: { ownWins, rivalWins, ties },
     },
@@ -720,7 +1042,12 @@ Note for the implementer: the `series` field needs a full day-by-day walk (not j
 
 ```ts
 it("emits one series point per measured day", async () => {
-  const detail = await buildCompetitorDetail(1, "https://meine-domain.de", "c-1", FILTERS);
+  const detail = await buildCompetitorDetail(
+    1,
+    "https://meine-domain.de",
+    "c-1",
+    FILTERS,
+  );
   expect(detail?.series.map((p) => p.date)).toEqual(["2026-08-01"]);
 });
 ```
@@ -751,10 +1078,12 @@ the board."
 ### Task 4: Detail endpoint
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/competitors/[id]/detail.get.ts`
 - Test: `server/api/projects/__tests__/competitors-endpoints.test.ts` (extend)
 
 **Interfaces:**
+
 - Consumes: `buildCompetitorDetail` from Task 3.
 - Produces: `GET /api/projects/:cuid/competitors/:id/detail?startDate&endDate&compare` returning `CompetitorDetail`, or a 404 when `buildCompetitorDetail` returns `null`.
 
@@ -770,11 +1099,13 @@ vi.mock("#server/services/serp/competitor-detail", () => ({
 describe("GET /api/projects/:cuid/competitors/:id/detail", () => {
   it("rejects an unauthenticated request", async () => {
     mocks.session = null;
-    const handler = (await import(
-      "../../../api/projects/[cuid]/competitors/[id]/detail.get"
-    )).default;
+    const handler = (
+      await import("../../../api/projects/[cuid]/competitors/[id]/detail.get")
+    ).default;
 
-    await expect(handler(makeEvent({}, { id: "c-1" }))).rejects.toMatchObject({ statusCode: 401 });
+    await expect(handler(makeEvent({}, { id: "c-1" }))).rejects.toMatchObject({
+      statusCode: 401,
+    });
   });
 
   it("returns 404 when the competitor does not belong to this project", async () => {
@@ -782,11 +1113,13 @@ describe("GET /api/projects/:cuid/competitors/:id/detail", () => {
     mocks.project = { id: 7, rootUrl: "https://meine-domain.de" };
     mocks.buildCompetitorDetail.mockResolvedValueOnce(null);
 
-    const handler = (await import(
-      "../../../api/projects/[cuid]/competitors/[id]/detail.get"
-    )).default;
+    const handler = (
+      await import("../../../api/projects/[cuid]/competitors/[id]/detail.get")
+    ).default;
 
-    await expect(handler(makeEvent({}, { id: "not-tracked" }))).rejects.toMatchObject({
+    await expect(
+      handler(makeEvent({}, { id: "not-tracked" })),
+    ).rejects.toMatchObject({
       statusCode: 404,
     });
   });
@@ -794,21 +1127,31 @@ describe("GET /api/projects/:cuid/competitors/:id/detail", () => {
   it("passes the competitor id and normalised filters to the service", async () => {
     mocks.session = { user: { id: "user-1" } };
     mocks.project = { id: 7, rootUrl: "https://meine-domain.de" };
-    mocks.buildCompetitorDetail.mockResolvedValueOnce({ competitor: { id: "c-1" } });
+    mocks.buildCompetitorDetail.mockResolvedValueOnce({
+      competitor: { id: "c-1" },
+    });
 
-    const handler = (await import(
-      "../../../api/projects/[cuid]/competitors/[id]/detail.get"
-    )).default;
+    const handler = (
+      await import("../../../api/projects/[cuid]/competitors/[id]/detail.get")
+    ).default;
 
     await handler(
-      makeEvent({ startDate: "2026-05-01", endDate: "2026-08-01", compare: "year" }, { id: "c-1" }),
+      makeEvent(
+        { startDate: "2026-05-01", endDate: "2026-08-01", compare: "year" },
+        { id: "c-1" },
+      ),
     );
 
-    expect(mocks.buildCompetitorDetail).toHaveBeenCalledWith(7, "https://meine-domain.de", "c-1", {
-      startDate: "2026-05-01",
-      endDate: "2026-08-01",
-      compare: "year",
-    });
+    expect(mocks.buildCompetitorDetail).toHaveBeenCalledWith(
+      7,
+      "https://meine-domain.de",
+      "c-1",
+      {
+        startDate: "2026-05-01",
+        endDate: "2026-08-01",
+        compare: "year",
+      },
+    );
   });
 });
 ```
@@ -816,7 +1159,10 @@ describe("GET /api/projects/:cuid/competitors/:id/detail", () => {
 Extend `makeEvent` if needed to accept a second `params` argument alongside `cuid`:
 
 ```ts
-function makeEvent(query: Record<string, string>, extraParams: Record<string, string> = {}) {
+function makeEvent(
+  query: Record<string, string>,
+  extraParams: Record<string, string> = {},
+) {
   return {
     headers: new Headers(),
     context: { params: { cuid: "project-cuid", ...extraParams } },
@@ -853,13 +1199,19 @@ export default defineEventHandler(async (event) => {
 
   try {
     const project = await requireOwnedProject(session.user.id, cuid as string);
-    const { startDate, endDate, compare } = getProjectPerformanceRequestFilters(event);
+    const { startDate, endDate, compare } =
+      getProjectPerformanceRequestFilters(event);
 
-    const detail = await buildCompetitorDetail(project.id, project.rootUrl ?? "", id as string, {
-      startDate,
-      endDate,
-      compare,
-    });
+    const detail = await buildCompetitorDetail(
+      project.id,
+      project.rootUrl ?? "",
+      id as string,
+      {
+        startDate,
+        endDate,
+        compare,
+      },
+    );
     if (!detail) throw createError({ statusCode: 404 });
 
     return detail;
@@ -891,10 +1243,12 @@ tracked row, not a query the service can just return nothing for."
 ### Task 5: Duel strip component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorDuelStrip.vue`
 - Test: `app/components/app/CompetitorDuelStrip.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CompetitorDetail["duel"]` shape (declared locally).
 - Produces: `<AppCompetitorDuelStrip :duel="…" :own-domain="…" :rival-domain="…" />`
 
@@ -907,7 +1261,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "CompetitorDuelStrip.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "CompetitorDuelStrip.vue"),
+  "utf8",
+);
 
 describe("CompetitorDuelStrip", () => {
   it("shows both numbers on every tile, not just the difference", () => {
@@ -953,13 +1310,22 @@ Create `app/components/app/CompetitorDuelStrip.vue`:
 ```vue
 <script setup lang="ts">
 type Duel = {
-  visibility: { own: number; rival: number; ownDeltaVsComparison: number | null; rivalDeltaVsComparison: number | null };
+  visibility: {
+    own: number;
+    rival: number;
+    ownDeltaVsComparison: number | null;
+    rivalDeltaVsComparison: number | null;
+  };
   avgPosition: { own: number | null; rival: number | null };
   coverage: { own: number; rival: number; rivalOnlyKeywordCount: number };
   headToHead: { ownWins: number; rivalWins: number; ties: number };
 };
 
-const props = defineProps<{ duel: Duel; ownDomain: string; rivalDomain: string }>();
+const props = defineProps<{
+  duel: Duel;
+  ownDomain: string;
+  rivalDomain: string;
+}>();
 
 const { t } = useI18n();
 
@@ -970,10 +1336,14 @@ function ratioPercent(own: number, rival: number) {
 }
 
 const tiles = computed(() => {
-  const visGap = Math.round((props.duel.visibility.own - props.duel.visibility.rival) * 10) / 10;
+  const visGap =
+    Math.round((props.duel.visibility.own - props.duel.visibility.rival) * 10) /
+    10;
   const posGap =
     props.duel.avgPosition.own !== null && props.duel.avgPosition.rival !== null
-      ? Math.round((props.duel.avgPosition.rival - props.duel.avgPosition.own) * 10) / 10
+      ? Math.round(
+          (props.duel.avgPosition.rival - props.duel.avgPosition.own) * 10,
+        ) / 10
       : null;
 
   return [
@@ -982,11 +1352,18 @@ const tiles = computed(() => {
       label: t("serp.competitors.columns.visibility"),
       own: `${props.duel.visibility.own.toFixed(1)} %`,
       rival: `${props.duel.visibility.rival.toFixed(1)} %`,
-      ratio: ratioPercent(props.duel.visibility.own, props.duel.visibility.rival),
+      ratio: ratioPercent(
+        props.duel.visibility.own,
+        props.duel.visibility.rival,
+      ),
       note:
         visGap >= 0
-          ? t("serp.competitors.detail.duel.aheadNote", { points: Math.abs(visGap) })
-          : t("serp.competitors.detail.duel.behindNote", { points: Math.abs(visGap) }),
+          ? t("serp.competitors.detail.duel.aheadNote", {
+              points: Math.abs(visGap),
+            })
+          : t("serp.competitors.detail.duel.behindNote", {
+              points: Math.abs(visGap),
+            }),
     },
     {
       key: "avgPosition",
@@ -994,15 +1371,23 @@ const tiles = computed(() => {
       own: props.duel.avgPosition.own ?? "—",
       rival: props.duel.avgPosition.rival ?? "—",
       ratio:
-        props.duel.avgPosition.own !== null && props.duel.avgPosition.rival !== null
-          ? ratioPercent(1 / props.duel.avgPosition.own, 1 / props.duel.avgPosition.rival)
+        props.duel.avgPosition.own !== null &&
+        props.duel.avgPosition.rival !== null
+          ? ratioPercent(
+              1 / props.duel.avgPosition.own,
+              1 / props.duel.avgPosition.rival,
+            )
           : 50,
       note:
         posGap === null
           ? ""
           : posGap >= 0
-            ? t("serp.competitors.detail.duel.aheadPlaces", { count: Math.abs(posGap) })
-            : t("serp.competitors.detail.duel.behindPlaces", { count: Math.abs(posGap) }),
+            ? t("serp.competitors.detail.duel.aheadPlaces", {
+                count: Math.abs(posGap),
+              })
+            : t("serp.competitors.detail.duel.behindPlaces", {
+                count: Math.abs(posGap),
+              }),
     },
     {
       key: "coverage",
@@ -1010,34 +1395,61 @@ const tiles = computed(() => {
       own: `${props.duel.coverage.own.toFixed(1)} %`,
       rival: `${props.duel.coverage.rival.toFixed(1)} %`,
       ratio: ratioPercent(props.duel.coverage.own, props.duel.coverage.rival),
-      note: t("serp.competitors.detail.duel.rivalOnly", { count: props.duel.coverage.rivalOnlyKeywordCount }),
+      note: t("serp.competitors.detail.duel.rivalOnly", {
+        count: props.duel.coverage.rivalOnlyKeywordCount,
+      }),
     },
     {
       key: "headToHead",
       label: t("serp.competitors.detail.duel.headToHead"),
       own: String(props.duel.headToHead.ownWins),
       rival: String(props.duel.headToHead.rivalWins),
-      ratio: ratioPercent(props.duel.headToHead.ownWins, props.duel.headToHead.rivalWins),
-      note: t("serp.competitors.detail.duel.ties", { count: props.duel.headToHead.ties }),
+      ratio: ratioPercent(
+        props.duel.headToHead.ownWins,
+        props.duel.headToHead.rivalWins,
+      ),
+      note: t("serp.competitors.detail.duel.ties", {
+        count: props.duel.headToHead.ties,
+      }),
     },
   ];
 });
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4">
+  <div
+    class="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4"
+  >
     <div v-for="tile in tiles" :key="tile.key" class="bg-card p-4">
-      <p class="mb-2.5 text-[11px] uppercase tracking-wide text-muted-foreground">{{ tile.label }}</p>
+      <p
+        class="mb-2.5 text-[11px] uppercase tracking-wide text-muted-foreground"
+      >
+        {{ tile.label }}
+      </p>
       <div class="flex items-baseline justify-between font-mono tabular-nums">
-        <span class="text-xl font-semibold text-[var(--primary)]">{{ tile.own }}</span>
-        <span class="text-[11px] text-muted-foreground">{{ $t("serp.competitors.detail.duel.vs") }}</span>
-        <span class="text-xl font-semibold text-muted-foreground">{{ tile.rival }}</span>
+        <span class="text-xl font-semibold text-[var(--primary)]">{{
+          tile.own
+        }}</span>
+        <span class="text-[11px] text-muted-foreground">{{
+          $t("serp.competitors.detail.duel.vs")
+        }}</span>
+        <span class="text-xl font-semibold text-muted-foreground">{{
+          tile.rival
+        }}</span>
       </div>
       <div class="mt-2.5 flex h-1 overflow-hidden rounded-full bg-white/5">
-        <span class="bar-me bg-[var(--primary)]" :style="{ width: `${tile.ratio}%` }" />
-        <span class="bar-them bg-[color:var(--muted-foreground)]" :style="{ width: `${100 - tile.ratio}%` }" />
+        <span
+          class="bar-me bg-[var(--primary)]"
+          :style="{ width: `${tile.ratio}%` }"
+        />
+        <span
+          class="bar-them bg-[color:var(--muted-foreground)]"
+          :style="{ width: `${100 - tile.ratio}%` }"
+        />
       </div>
-      <p v-if="tile.note" class="mt-2 text-[11px] text-muted-foreground">{{ tile.note }}</p>
+      <p v-if="tile.note" class="mt-2 text-[11px] text-muted-foreground">
+        {{ tile.note }}
+      </p>
     </div>
   </div>
 </template>
@@ -1099,10 +1511,12 @@ itself is the thing on screen rather than something the reader assembles."
 ### Task 6: Duel chart component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorDuelChart.vue`
 - Test: `app/components/app/CompetitorDuelChart.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CompetitorDetail["series"]` shape (declared locally).
 - Produces: `<AppCompetitorDuelChart :series="…" :metric="'visibility' | 'avgPosition' | 'coverage'" />`
 
@@ -1115,7 +1529,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "CompetitorDuelChart.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "CompetitorDuelChart.vue"),
+  "utf8",
+);
 
 describe("CompetitorDuelChart", () => {
   it("draws exactly two lines", () => {
@@ -1168,12 +1585,23 @@ const props = defineProps<{
   metric: "visibility" | "avgPosition" | "coverage";
 }>();
 
-const VIEWBOX = { width: 1000, height: 200, left: 40, right: 800, top: 10, bottom: 190 };
+const VIEWBOX = {
+  width: 1000,
+  height: 200,
+  left: 40,
+  right: 800,
+  top: 10,
+  bottom: 190,
+};
 
 const inverted = computed(() => props.metric === "avgPosition");
 
 const valueOf = (side: SeriesPoint["own"]) =>
-  props.metric === "visibility" ? side.visibility : props.metric === "coverage" ? side.coverage : side.avgPosition;
+  props.metric === "visibility"
+    ? side.visibility
+    : props.metric === "coverage"
+      ? side.coverage
+      : side.avgPosition;
 
 const bounds = computed(() => {
   const values: number[] = [];
@@ -1196,8 +1624,11 @@ const xFor = (index: number) => {
 
 const yFor = (value: number) => {
   const span = VIEWBOX.bottom - VIEWBOX.top;
-  const ratio = (value - bounds.value.min) / (bounds.value.max - bounds.value.min || 1);
-  return inverted.value ? VIEWBOX.top + ratio * span : VIEWBOX.bottom - ratio * span;
+  const ratio =
+    (value - bounds.value.min) / (bounds.value.max - bounds.value.min || 1);
+  return inverted.value
+    ? VIEWBOX.top + ratio * span
+    : VIEWBOX.bottom - ratio * span;
 };
 
 const ownLine = computed(() =>
@@ -1229,21 +1660,31 @@ const rivalLeadBand = computed(() => {
     const own = valueOf(point.own);
     const rival = valueOf(point.rival);
     const rivalLeads =
-      own !== null && rival !== null && (inverted.value ? rival < own : rival > own);
+      own !== null &&
+      rival !== null &&
+      (inverted.value ? rival < own : rival > own);
 
     if (rivalLeads && segmentStart === null) segmentStart = index;
     if (!rivalLeads && segmentStart !== null) {
-      segments.push({ x: xFor(segmentStart), width: xFor(index - 1) - xFor(segmentStart) || 2 });
+      segments.push({
+        x: xFor(segmentStart),
+        width: xFor(index - 1) - xFor(segmentStart) || 2,
+      });
       segmentStart = null;
     }
   });
   if (segmentStart !== null) {
-    segments.push({ x: xFor(segmentStart), width: xFor(props.series.length - 1) - xFor(segmentStart) || 2 });
+    segments.push({
+      x: xFor(segmentStart),
+      width: xFor(props.series.length - 1) - xFor(segmentStart) || 2,
+    });
   }
   return segments;
 });
 
-const hasData = computed(() => ownLine.value.length > 0 || rivalLine.value.length > 0);
+const hasData = computed(
+  () => ownLine.value.length > 0 || rivalLine.value.length > 0,
+);
 </script>
 
 <template>
@@ -1251,7 +1692,12 @@ const hasData = computed(() => ownLine.value.length > 0 || rivalLine.value.lengt
     <p v-if="!hasData" class="py-10 text-center text-xs text-muted-foreground">
       {{ $t("serp.competitors.chart.noMeasurements") }}
     </p>
-    <svg v-else :viewBox="`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`" class="w-full overflow-visible" role="img">
+    <svg
+      v-else
+      :viewBox="`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`"
+      class="w-full overflow-visible"
+      role="img"
+    >
       <rect
         v-for="(band, index) in rivalLeadBand"
         :key="index"
@@ -1262,8 +1708,20 @@ const hasData = computed(() => ownLine.value.length > 0 || rivalLine.value.lengt
         fill="var(--destructive)"
         fill-opacity="0.08"
       />
-      <polyline :points="rivalLine" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" stroke-linejoin="round" />
-      <polyline :points="ownLine" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" />
+      <polyline
+        :points="rivalLine"
+        fill="none"
+        stroke="var(--muted-foreground)"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      />
+      <polyline
+        :points="ownLine"
+        fill="none"
+        stroke="var(--primary)"
+        stroke-width="2.5"
+        stroke-linejoin="round"
+      />
     </svg>
   </div>
 </template>
@@ -1292,10 +1750,12 @@ of asking the reader to compare two curves by eye."
 ### Task 7: Keyword duel table
 
 **Files:**
+
 - Create: `app/components/app/CompetitorKeywordDuelTable.vue`
 - Test: `app/components/app/CompetitorKeywordDuelTable.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CompetitorDetail["keywords"]` shape; `normalizePageUrl`, `projectPagePath` from `~/utils/project-page-paths`; `AppRankingPageCell` (existing).
 - Produces: `<AppCompetitorKeywordDuelTable :rows="…" :project-id="…" :page-options="…" />`
 
@@ -1308,7 +1768,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "CompetitorKeywordDuelTable.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "CompetitorKeywordDuelTable.vue"),
+  "utf8",
+);
 
 describe("CompetitorKeywordDuelTable", () => {
   it("renders both ranking pages through AppRankingPageCell", () => {
@@ -1329,12 +1792,12 @@ describe("CompetitorKeywordDuelTable", () => {
   });
 
   it("defaults to the biggest gap and offers volume and change as alternatives", () => {
-    expect(source).toContain("const sortMode = ref<SortMode>(\"gap\")");
+    expect(source).toContain('const sortMode = ref<SortMode>("gap")');
   });
 
   it("shows the signed gap so colour is not the only carrier", () => {
     expect(source).toContain("formatGap");
-    expect(source).toContain("\"+\"");
+    expect(source).toContain('"+"');
   });
 
   it("uses i18n for all copy", () => {
@@ -1360,28 +1823,50 @@ Create `app/components/app/CompetitorKeywordDuelTable.vue`:
 <script setup lang="ts">
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 
-type Side = { position: number | null; url: string | null; title: string | null };
-type Row = { cuid: string; keyword: string; volume: number | null; own: Side; rival: Side; gap: number | null; gapScore: number };
+type Side = {
+  position: number | null;
+  url: string | null;
+  title: string | null;
+};
+type Row = {
+  cuid: string;
+  keyword: string;
+  volume: number | null;
+  own: Side;
+  rival: Side;
+  gap: number | null;
+  gapScore: number;
+};
 type SortMode = "gap" | "volume" | "change";
 type PageOption = { id: string; url: string };
 
-const props = defineProps<{ rows: Row[]; projectId: string; pageOptions: PageOption[] }>();
+const props = defineProps<{
+  rows: Row[];
+  projectId: string;
+  pageOptions: PageOption[];
+}>();
 
 const { t } = useI18n();
 const localePath = useLocalePath();
 
 const sortMode = ref<SortMode>("gap");
 
-const pageIdByUrl = computed(() => new Map(props.pageOptions.map((p) => [normalizePageUrl(p.url), p.id])));
+const pageIdByUrl = computed(
+  () => new Map(props.pageOptions.map((p) => [normalizePageUrl(p.url), p.id])),
+);
 
 function ownPageTo(row: Row) {
   if (!row.own.url) return null;
   const id = pageIdByUrl.value.get(normalizePageUrl(row.own.url));
-  return id ? localePath(projectPagePath(props.projectId, { id, url: row.own.url })) : null;
+  return id
+    ? localePath(projectPagePath(props.projectId, { id, url: row.own.url }))
+    : null;
 }
 
 function keywordHref(cuid: string) {
-  return localePath(`/project/${props.projectId}/serp-tracking/rankings/${cuid}`);
+  return localePath(
+    `/project/${props.projectId}/serp-tracking/rankings/${cuid}`,
+  );
 }
 
 /** The gap's sign is the whole finding on this table, so it is spelled out rather than left to colour alone. */
@@ -1392,14 +1877,19 @@ function formatGap(gap: number | null) {
 
 const sortedRows = computed(() => {
   const rows = [...props.rows];
-  if (sortMode.value === "volume") rows.sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
+  if (sortMode.value === "volume")
+    rows.sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
   else rows.sort((a, b) => b.gapScore - a.gapScore);
   return rows;
 });
 
 const gapClass = (gap: number | null) => {
   if (gap === null) return "text-muted-foreground";
-  return gap > 0 ? "text-emerald-400" : gap < 0 ? "text-destructive" : "text-muted-foreground";
+  return gap > 0
+    ? "text-emerald-400"
+    : gap < 0
+      ? "text-destructive"
+      : "text-muted-foreground";
 };
 </script>
 
@@ -1408,11 +1898,15 @@ const gapClass = (gap: number | null) => {
     <div class="flex justify-end">
       <div class="inline-flex overflow-hidden rounded-sm border border-border">
         <button
-          v-for="mode in (['gap', 'volume'] as SortMode[])"
+          v-for="mode in ['gap', 'volume'] as SortMode[]"
           :key="mode"
           type="button"
           class="px-2.5 py-1 text-xs"
-          :class="sortMode === mode ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
+          :class="
+            sortMode === mode
+              ? 'bg-secondary text-foreground'
+              : 'text-muted-foreground'
+          "
           @click="sortMode = mode"
         >
           {{ $t(`serp.competitors.detail.keywords.sort.${mode}`) }}
@@ -1423,25 +1917,64 @@ const gapClass = (gap: number | null) => {
     <div class="prototype-card overflow-hidden">
       <table class="w-full text-sm">
         <thead>
-          <tr class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground">
-            <th class="px-3 py-2 text-left font-medium">{{ $t("serp.competitors.matrix.keyword") }}</th>
-            <th class="px-3 py-2 text-right font-medium">{{ $t("serp.competitors.matrix.volume") }}</th>
-            <th class="px-3 py-2 text-right font-medium">{{ $t("serp.competitors.matrix.you") }}</th>
-            <th class="px-3 py-2 text-right font-medium">{{ $t("serp.competitors.detail.keywords.rival") }}</th>
-            <th class="px-3 py-2 text-right font-medium">{{ $t("serp.competitors.detail.keywords.gap") }}</th>
-            <th class="w-56 px-3 py-2 text-left font-medium">{{ $t("serp.competitors.detail.keywords.ownPage") }}</th>
-            <th class="w-56 px-3 py-2 text-left font-medium">{{ $t("serp.competitors.detail.keywords.rivalPage") }}</th>
+          <tr
+            class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+          >
+            <th class="px-3 py-2 text-left font-medium">
+              {{ $t("serp.competitors.matrix.keyword") }}
+            </th>
+            <th class="px-3 py-2 text-right font-medium">
+              {{ $t("serp.competitors.matrix.volume") }}
+            </th>
+            <th class="px-3 py-2 text-right font-medium">
+              {{ $t("serp.competitors.matrix.you") }}
+            </th>
+            <th class="px-3 py-2 text-right font-medium">
+              {{ $t("serp.competitors.detail.keywords.rival") }}
+            </th>
+            <th class="px-3 py-2 text-right font-medium">
+              {{ $t("serp.competitors.detail.keywords.gap") }}
+            </th>
+            <th class="w-56 px-3 py-2 text-left font-medium">
+              {{ $t("serp.competitors.detail.keywords.ownPage") }}
+            </th>
+            <th class="w-56 px-3 py-2 text-left font-medium">
+              {{ $t("serp.competitors.detail.keywords.rivalPage") }}
+            </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in sortedRows" :key="row.cuid" class="border-b border-border last:border-0">
+          <tr
+            v-for="row in sortedRows"
+            :key="row.cuid"
+            class="border-b border-border last:border-0"
+          >
             <td class="px-3 py-2">
-              <NuxtLink :to="keywordHref(row.cuid)" class="hover:text-primary">{{ row.keyword }}</NuxtLink>
+              <NuxtLink
+                :to="keywordHref(row.cuid)"
+                class="hover:text-primary"
+                >{{ row.keyword }}</NuxtLink
+              >
             </td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{{ row.volume ?? "—" }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums text-[var(--primary)]">{{ row.own.position ?? "—" }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums">{{ row.rival.position ?? "—" }}</td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums" :class="gapClass(row.gap)">{{ formatGap(row.gap) }}</td>
+            <td
+              class="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground"
+            >
+              {{ row.volume ?? "—" }}
+            </td>
+            <td
+              class="px-3 py-2 text-right font-mono tabular-nums text-[var(--primary)]"
+            >
+              {{ row.own.position ?? "—" }}
+            </td>
+            <td class="px-3 py-2 text-right font-mono tabular-nums">
+              {{ row.rival.position ?? "—" }}
+            </td>
+            <td
+              class="px-3 py-2 text-right font-mono tabular-nums"
+              :class="gapClass(row.gap)"
+            >
+              {{ formatGap(row.gap) }}
+            </td>
             <td class="px-3 py-2">
               <AppRankingPageCell
                 :url="row.own.url"
@@ -1451,7 +1984,11 @@ const gapClass = (gap: number | null) => {
               />
             </td>
             <td class="px-3 py-2">
-              <AppRankingPageCell :url="row.rival.url" :title="row.rival.title" :cannibalization-urls="[]" />
+              <AppRankingPageCell
+                :url="row.rival.url"
+                :title="row.rival.title"
+                :cannibalization-urls="[]"
+              />
             </td>
           </tr>
         </tbody>
@@ -1509,10 +2046,12 @@ domain it is before anyone clicks."
 ### Task 8: Rival pages component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorRivalPages.vue`
 - Test: `app/components/app/CompetitorRivalPages.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CompetitorDetail["rivalPages"]` shape.
 - Produces: `<AppCompetitorRivalPages :pages="…" />`
 
@@ -1525,7 +2064,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "CompetitorRivalPages.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "CompetitorRivalPages.vue"),
+  "utf8",
+);
 
 describe("CompetitorRivalPages", () => {
   it("renders each page through AppRankingPageCell", () => {
@@ -1562,31 +2104,59 @@ Create `app/components/app/CompetitorRivalPages.vue`:
 
 ```vue
 <script setup lang="ts">
-type RivalPage = { url: string; title: string | null; keywordCount: number; avgPosition: number | null };
+type RivalPage = {
+  url: string;
+  title: string | null;
+  keywordCount: number;
+  avgPosition: number | null;
+};
 
 defineProps<{ pages: RivalPage[] }>();
 </script>
 
 <template>
   <div class="prototype-card overflow-hidden">
-    <p v-if="pages.length === 0" class="p-4 text-center text-xs text-muted-foreground">
+    <p
+      v-if="pages.length === 0"
+      class="p-4 text-center text-xs text-muted-foreground"
+    >
       {{ $t("serp.competitors.detail.rivalPages.empty") }}
     </p>
     <table v-else class="w-full text-sm">
       <thead>
-        <tr class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground">
-          <th class="px-3 py-2 text-left font-medium">{{ $t("serp.competitors.detail.rivalPages.page") }}</th>
-          <th class="px-3 py-2 text-right font-medium">{{ $t("serp.competitors.detail.rivalPages.keywords") }}</th>
-          <th class="px-3 py-2 text-right font-medium">{{ $t("serp.competitors.columns.avgPosition") }}</th>
+        <tr
+          class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+        >
+          <th class="px-3 py-2 text-left font-medium">
+            {{ $t("serp.competitors.detail.rivalPages.page") }}
+          </th>
+          <th class="px-3 py-2 text-right font-medium">
+            {{ $t("serp.competitors.detail.rivalPages.keywords") }}
+          </th>
+          <th class="px-3 py-2 text-right font-medium">
+            {{ $t("serp.competitors.columns.avgPosition") }}
+          </th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="page in pages" :key="page.url" class="border-b border-border last:border-0">
+        <tr
+          v-for="page in pages"
+          :key="page.url"
+          class="border-b border-border last:border-0"
+        >
           <td class="px-3 py-2">
-            <AppRankingPageCell :url="page.url" :title="page.title" :cannibalization-urls="[]" />
+            <AppRankingPageCell
+              :url="page.url"
+              :title="page.title"
+              :cannibalization-urls="[]"
+            />
           </td>
-          <td class="px-3 py-2 text-right font-mono tabular-nums">{{ page.keywordCount }}</td>
-          <td class="px-3 py-2 text-right font-mono tabular-nums">{{ page.avgPosition ?? "—" }}</td>
+          <td class="px-3 py-2 text-right font-mono tabular-nums">
+            {{ page.keywordCount }}
+          </td>
+          <td class="px-3 py-2 text-right font-mono tabular-nums">
+            {{ page.avgPosition ?? "—" }}
+          </td>
         </tr>
       </tbody>
     </table>
@@ -1636,10 +2206,12 @@ instead of one catch-all page."
 ### Task 9: Movement list component
 
 **Files:**
+
 - Create: `app/components/app/CompetitorMovementList.vue`
 - Test: `app/components/app/CompetitorMovementList.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CompetitorDetail["movements"]` shape.
 - Produces: `<AppCompetitorMovementList :movements="…" :project-id="…" />`
 
@@ -1652,7 +2224,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "CompetitorMovementList.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "CompetitorMovementList.vue"),
+  "utf8",
+);
 
 describe("CompetitorMovementList", () => {
   it("distinguishes a gained lead from a lost one", () => {
@@ -1705,7 +2280,9 @@ const { t } = useI18n();
 const localePath = useLocalePath();
 
 function keywordHref(cuid: string) {
-  return localePath(`/project/${props.projectId}/serp-tracking/rankings/${cuid}`);
+  return localePath(
+    `/project/${props.projectId}/serp-tracking/rankings/${cuid}`,
+  );
 }
 
 function summaryFor(movement: Movement) {
@@ -1720,17 +2297,36 @@ function summaryFor(movement: Movement) {
 
 <template>
   <div class="prototype-card overflow-hidden">
-    <p v-if="movements.length === 0" class="p-4 text-center text-xs text-muted-foreground">
+    <p
+      v-if="movements.length === 0"
+      class="p-4 text-center text-xs text-muted-foreground"
+    >
       {{ $t("serp.competitors.detail.movements.empty") }}
     </p>
     <ul v-else class="divide-y divide-border">
-      <li v-for="movement in movements" :key="movement.cuid" class="flex items-start gap-2 px-3 py-2.5 text-sm">
-        <span :class="movement.direction === 'gained' ? 'text-emerald-400' : 'text-destructive'">
+      <li
+        v-for="movement in movements"
+        :key="movement.cuid"
+        class="flex items-start gap-2 px-3 py-2.5 text-sm"
+      >
+        <span
+          :class="
+            movement.direction === 'gained'
+              ? 'text-emerald-400'
+              : 'text-destructive'
+          "
+        >
           {{ movement.direction === "gained" ? "▲" : "▼" }}
         </span>
         <div class="min-w-0">
-          <NuxtLink :to="keywordHref(movement.cuid)" class="font-medium hover:text-primary">{{ movement.keyword }}</NuxtLink>
-          <p class="text-[11px] text-muted-foreground">{{ summaryFor(movement) }}</p>
+          <NuxtLink
+            :to="keywordHref(movement.cuid)"
+            class="font-medium hover:text-primary"
+            >{{ movement.keyword }}</NuxtLink
+          >
+          <p class="text-[11px] text-muted-foreground">
+            {{ summaryFor(movement) }}
+          </p>
         </div>
       </li>
     </ul>
@@ -1780,10 +2376,12 @@ is a strict ahead/behind flip, never a keyword hovering near the tie band."
 ### Task 10: Assemble the detail page
 
 **Files:**
+
 - Create: `app/pages/project/[project]/serp-tracking/competitors/[competitor].vue`
 - Test: `app/pages/project-serp-competitor-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: every component from Tasks 5–9, the `detail.get` endpoint from Task 4, `pages/options.get` (existing).
 - Produces: nothing further.
 
@@ -1797,7 +2395,10 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const source = readFileSync(
-  resolve(import.meta.dirname, "project/[project]/serp-tracking/competitors/[competitor].vue"),
+  resolve(
+    import.meta.dirname,
+    "project/[project]/serp-tracking/competitors/[competitor].vue",
+  ),
   "utf8",
 );
 
@@ -1867,22 +2468,66 @@ import {
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Competitor" });
 
-type Side = { position: number | null; url: string | null; title: string | null };
+type Side = {
+  position: number | null;
+  url: string | null;
+  title: string | null;
+};
 
 type DetailResponse = {
   ownDomain: string;
-  competitor: { id: string; domain: string; label: string | null; rank: number; participantCount: number };
-  meta: { overlapCount: number; keywordCount: number; lastMeasuredAt: string | null };
+  competitor: {
+    id: string;
+    domain: string;
+    label: string | null;
+    rank: number;
+    participantCount: number;
+  };
+  meta: {
+    overlapCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
   duel: {
-    visibility: { own: number; rival: number; ownDeltaVsComparison: number | null; rivalDeltaVsComparison: number | null };
+    visibility: {
+      own: number;
+      rival: number;
+      ownDeltaVsComparison: number | null;
+      rivalDeltaVsComparison: number | null;
+    };
     avgPosition: { own: number | null; rival: number | null };
     coverage: { own: number; rival: number; rivalOnlyKeywordCount: number };
     headToHead: { ownWins: number; rivalWins: number; ties: number };
   };
-  series: { date: string; own: { visibility: number; avgPosition: number | null; coverage: number }; rival: { visibility: number; avgPosition: number | null; coverage: number } }[];
-  keywords: { cuid: string; keyword: string; volume: number | null; own: Side; rival: Side; gap: number | null; gapScore: number }[];
-  rivalPages: { url: string; title: string | null; keywordCount: number; avgPosition: number | null }[];
-  movements: { cuid: string; keyword: string; direction: "gained" | "lost"; ownFrom: number | null; ownTo: number | null; rivalFrom: number | null; rivalTo: number | null }[];
+  series: {
+    date: string;
+    own: { visibility: number; avgPosition: number | null; coverage: number };
+    rival: { visibility: number; avgPosition: number | null; coverage: number };
+  }[];
+  keywords: {
+    cuid: string;
+    keyword: string;
+    volume: number | null;
+    own: Side;
+    rival: Side;
+    gap: number | null;
+    gapScore: number;
+  }[];
+  rivalPages: {
+    url: string;
+    title: string | null;
+    keywordCount: number;
+    avgPosition: number | null;
+  }[];
+  movements: {
+    cuid: string;
+    keyword: string;
+    direction: "gained" | "lost";
+    ownFrom: number | null;
+    ownTo: number | null;
+    rivalFrom: number | null;
+    rivalTo: number | null;
+  }[];
 };
 
 const route = useRoute();
@@ -1893,7 +2538,9 @@ const projectId = route.params.project as string;
 const competitorId = route.params.competitor as string;
 
 const performanceFilters = computed(() =>
-  normalizeProjectPerformanceFilters(route.query as ProjectPerformanceFilterQuery),
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
 );
 
 function updateFilters(value: Partial<ProjectPerformanceFilters>) {
@@ -1937,7 +2584,10 @@ const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.competitors.title"), to: localePath(`/project/${projectId}/serp-tracking/competitors`) },
+  {
+    label: t("serp.competitors.title"),
+    to: localePath(`/project/${projectId}/serp-tracking/competitors`),
+  },
   { label: detail.value?.competitor.domain ?? "" },
 ]);
 
@@ -1946,7 +2596,9 @@ async function untrack() {
     `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(competitorId)}`,
     { method: "DELETE" },
   );
-  await navigateTo(localePath(`/project/${projectId}/serp-tracking/competitors`));
+  await navigateTo(
+    localePath(`/project/${projectId}/serp-tracking/competitors`),
+  );
 }
 </script>
 
@@ -1954,19 +2606,31 @@ async function untrack() {
   <div v-if="detail" class="prototype-screen">
     <AppPrototypePageHeader :title="detail.competitor.domain" :crumbs="crumbs">
       <template #title-suffix>
-        <span class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-          {{ $t("serp.competitors.ranking.placeOf", { rank: detail.competitor.rank, total: detail.competitor.participantCount }) }}
+        <span
+          class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+        >
+          {{
+            $t("serp.competitors.ranking.placeOf", {
+              rank: detail.competitor.rank,
+              total: detail.competitor.participantCount,
+            })
+          }}
         </span>
       </template>
       <template #actions>
         <AppPrototypeDateRangeFilter
           :compare="performanceFilters.compare"
-          :date-range="{ start: performanceFilters.startDate, end: performanceFilters.endDate }"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
           :label="$t('serp.competitors.dateRangeLabel')"
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updateFilters"
         />
-        <Button variant="ghost" @click="untrack">{{ $t("serp.competitors.detail.untrack") }}</Button>
+        <Button variant="ghost" @click="untrack">{{
+          $t("serp.competitors.detail.untrack")
+        }}</Button>
       </template>
     </AppPrototypePageHeader>
 
@@ -1982,20 +2646,38 @@ async function untrack() {
       </p>
 
       <div class="space-y-3">
-        <h2 class="text-sm font-semibold">{{ $t("serp.competitors.detail.duelTitle") }}</h2>
-        <AppCompetitorDuelStrip :duel="detail.duel" :own-domain="detail.ownDomain" :rival-domain="detail.competitor.domain" />
+        <h2 class="text-sm font-semibold">
+          {{ $t("serp.competitors.detail.duelTitle") }}
+        </h2>
+        <AppCompetitorDuelStrip
+          :duel="detail.duel"
+          :own-domain="detail.ownDomain"
+          :rival-domain="detail.competitor.domain"
+        />
       </div>
 
       <div class="space-y-3">
         <div class="flex items-end justify-between gap-4">
-          <h2 class="text-sm font-semibold">{{ $t("serp.competitors.detail.chartTitle") }}</h2>
-          <div class="inline-flex overflow-hidden rounded-sm border border-border">
+          <h2 class="text-sm font-semibold">
+            {{ $t("serp.competitors.detail.chartTitle") }}
+          </h2>
+          <div
+            class="inline-flex overflow-hidden rounded-sm border border-border"
+          >
             <button
-              v-for="option in (['visibility', 'avgPosition', 'coverage'] as const)"
+              v-for="option in [
+                'visibility',
+                'avgPosition',
+                'coverage',
+              ] as const"
               :key="option"
               type="button"
               class="px-2.5 py-1 text-xs"
-              :class="metric === option ? 'bg-secondary text-foreground' : 'text-muted-foreground'"
+              :class="
+                metric === option
+                  ? 'bg-secondary text-foreground'
+                  : 'text-muted-foreground'
+              "
               @click="metric = option"
             >
               {{ $t(`serp.competitors.chart.metric.${option}`) }}
@@ -2006,7 +2688,9 @@ async function untrack() {
       </div>
 
       <div class="space-y-3">
-        <h2 class="text-sm font-semibold">{{ $t("serp.competitors.detail.keywordsTitle") }}</h2>
+        <h2 class="text-sm font-semibold">
+          {{ $t("serp.competitors.detail.keywordsTitle") }}
+        </h2>
         <AppCompetitorKeywordDuelTable
           :rows="detail.keywords"
           :project-id="projectId"
@@ -2016,12 +2700,19 @@ async function untrack() {
 
       <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <div class="space-y-3">
-          <h2 class="text-sm font-semibold">{{ $t("serp.competitors.detail.rivalPagesTitle") }}</h2>
+          <h2 class="text-sm font-semibold">
+            {{ $t("serp.competitors.detail.rivalPagesTitle") }}
+          </h2>
           <AppCompetitorRivalPages :pages="detail.rivalPages" />
         </div>
         <div class="space-y-3">
-          <h2 class="text-sm font-semibold">{{ $t("serp.competitors.detail.movementsTitle") }}</h2>
-          <AppCompetitorMovementList :movements="detail.movements" :project-id="projectId" />
+          <h2 class="text-sm font-semibold">
+            {{ $t("serp.competitors.detail.movementsTitle") }}
+          </h2>
+          <AppCompetitorMovementList
+            :movements="detail.movements"
+            :project-id="projectId"
+          />
         </div>
       </div>
     </section>
@@ -2056,24 +2747,37 @@ and to `i18n/locales/en.ts`:
 Then wire the entry point from the board: in `app/components/app/CompetitorRankingTable.vue` (from the board plan), change the `domain` cell to a link when the row is not the project's own:
 
 ```vue
-      <template #cell-domain="{ row }">
-        <NuxtLink v-if="!row.own && row.id" :to="competitorDetailHref(row.id)" class="hover:text-primary">
-          {{ row.domain }}
-        </NuxtLink>
-        <span v-else :class="row.own ? 'font-semibold' : ''">{{ row.domain }}</span>
-        <span v-if="row.own" class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">
-          {{ $t("serp.competitors.ranking.yourDomain") }}
-        </span>
-      </template>
+<template #cell-domain="{ row }">
+  <NuxtLink
+    v-if="!row.own && row.id"
+    :to="competitorDetailHref(row.id)"
+    class="hover:text-primary"
+  >
+    {{ row.domain }}
+  </NuxtLink>
+  <span v-else :class="row.own ? 'font-semibold' : ''">{{ row.domain }}</span>
+  <span
+    v-if="row.own"
+    class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground"
+  >
+    {{ $t("serp.competitors.ranking.yourDomain") }}
+  </span>
+</template>
 ```
 
 with a helper added to that component's `<script setup>`:
 
 ```ts
-const props = defineProps<{ rows: RankingRow[]; compare: "previous" | "year"; projectId: string }>();
+const props = defineProps<{
+  rows: RankingRow[];
+  compare: "previous" | "year";
+  projectId: string;
+}>();
 const localePath = useLocalePath();
 function competitorDetailHref(id: string) {
-  return localePath(`/project/${props.projectId}/serp-tracking/competitors/${id}`);
+  return localePath(
+    `/project/${props.projectId}/serp-tracking/competitors/${id}`,
+  );
 }
 ```
 
@@ -2118,10 +2822,12 @@ with the analysis for attention."
 ### Task 11: Locale parity and full verification
 
 **Files:**
+
 - Modify: `i18n/__tests__/locale-parity.test.ts` (from the board plan's Task 11 — extend, do not recreate)
 - Test: existing suite
 
 **Interfaces:**
+
 - Consumes: everything above.
 - Produces: nothing.
 
@@ -2177,20 +2883,20 @@ plan's parity test catches one under the rest of serp.competitors."
 
 **Spec coverage**
 
-| Spec section | Task |
-| --- | --- |
-| `resolveCompetitorItems`, sister function not a widened type | 2 |
-| Detail service, two-participant window scan | 3 |
-| Detail endpoint, 404 on foreign/unknown cuid | 4 |
-| Zone 1 duel strip, both numbers + ratio bar + head-to-head | 5 |
-| Zone 2 duel chart, rival-lead band, inverted axis | 6 |
-| Zone 3 keyword duels, both `AppRankingPageCell`s, own internal / rival external, `—` gap constant | 7 (component) + 3 (`UNRANKED_POSITION` in `gap`) |
-| Zone 4 rival pages + movements, strict lead-change only | 8, 9 (+ Task 1 for `detectLeadChange`) |
-| No primary button on the page; untrack as ghost | 10 |
-| Entry points from the board (ranking row, matrix header) | 10 (ranking row link) — matrix column-header link intentionally deferred, see below |
-| States: unknown competitor, no overlap, no measurement, no movements | 10 (404), 8 (`rivalPages.empty`), 6 (`noMeasurements`), 9 (`movements.empty`) |
-| i18n | 5, 6 (reuses board's `chart.*`), 7, 8, 9, 10, 11 |
-| Tests | every task |
+| Spec section                                                                                      | Task                                                                                |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `resolveCompetitorItems`, sister function not a widened type                                      | 2                                                                                   |
+| Detail service, two-participant window scan                                                       | 3                                                                                   |
+| Detail endpoint, 404 on foreign/unknown cuid                                                      | 4                                                                                   |
+| Zone 1 duel strip, both numbers + ratio bar + head-to-head                                        | 5                                                                                   |
+| Zone 2 duel chart, rival-lead band, inverted axis                                                 | 6                                                                                   |
+| Zone 3 keyword duels, both `AppRankingPageCell`s, own internal / rival external, `—` gap constant | 7 (component) + 3 (`UNRANKED_POSITION` in `gap`)                                    |
+| Zone 4 rival pages + movements, strict lead-change only                                           | 8, 9 (+ Task 1 for `detectLeadChange`)                                              |
+| No primary button on the page; untrack as ghost                                                   | 10                                                                                  |
+| Entry points from the board (ranking row, matrix header)                                          | 10 (ranking row link) — matrix column-header link intentionally deferred, see below |
+| States: unknown competitor, no overlap, no measurement, no movements                              | 10 (404), 8 (`rivalPages.empty`), 6 (`noMeasurements`), 9 (`movements.empty`)       |
+| i18n                                                                                              | 5, 6 (reuses board's `chart.*`), 7, 8, 9, 10, 11                                    |
+| Tests                                                                                             | every task                                                                          |
 
 **Not covered by a task, deliberately:** linking the board matrix's column header to the detail page. The spec lists it as a second entry point, but `CompetitorMatrix.vue` (board plan Task 8) renders domains as plain header text with no per-column route today; wiring it needs `projectId` threaded into that component the same way Task 10 here threads it into `CompetitorRankingTable`. Doing it inline in this plan would edit a component this plan does not otherwise own. Follow-up: repeat Task 10's ranking-row pattern on `CompetitorMatrix.vue`'s `<th>` once both plans have landed.
 

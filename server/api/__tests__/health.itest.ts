@@ -49,9 +49,8 @@ describeIntegration("GET /api/health", () => {
 
   beforeAll(async () => {
     handler = (await import("#server/api/health.get")).default;
-    ({ __resetHealthCacheForTests: resetCache } = await import(
-      "#server/services/health/check"
-    ));
+    ({ __resetHealthCacheForTests: resetCache } =
+      await import("#server/services/health/check"));
     heartbeat = await import("#server/services/health/worker-heartbeat");
     ({ ping: realPing } = await vi.importActual<
       typeof import("#server/repositories/health.repo")
@@ -179,9 +178,8 @@ describeIntegration("GET /api/health/worker", () => {
   beforeAll(async () => {
     workerHandler = (await import("#server/api/health/worker.get")).default;
     heartbeat = await import("#server/services/health/worker-heartbeat");
-    ({ __resetHealthCacheForTests: resetCache } = await import(
-      "#server/services/health/check"
-    ));
+    ({ __resetHealthCacheForTests: resetCache } =
+      await import("#server/services/health/check"));
     redis = (await import("#server/infra/redis")).getRedis();
   });
 

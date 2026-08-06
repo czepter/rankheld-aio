@@ -6,7 +6,12 @@
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { callEndpoint, installNitroGlobals } from "#server/test/endpoint";
-import { makeProject, makeSerpKeyword, makeTrackedKeyword, makeUser } from "#server/test/factories";
+import {
+  makeProject,
+  makeSerpKeyword,
+  makeTrackedKeyword,
+  makeUser,
+} from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 installNitroGlobals();
@@ -100,7 +105,9 @@ describeIntegration(
     it("400s when serpKeywordId is missing", async () => {
       await withCleanDb(async () => {
         await mockAdminSession(true);
-        await expect(callEndpoint(handler, { query: {} })).rejects.toMatchObject({
+        await expect(
+          callEndpoint(handler, { query: {} }),
+        ).rejects.toMatchObject({
           statusCode: 400,
         });
       });

@@ -26,20 +26,20 @@
 
 ## Dateistruktur
 
-| Datei | Verantwortung | Tasks |
-| --- | --- | --- |
-| `shared/utils/project-performance-chart.ts` | Metrik-Registry, Bucket-Aggregation, Chart-Geometrie | 1, 2, 3, 6 |
-| `app/utils/project-performance-chart.ts` | Re-Export-Shim für App-Code | 6 |
-| `app/utils/__tests__/project-performance-chart.test.ts` | Tests der Chart-Utils | 1, 2, 3, 6 |
-| `app/components/app/PrototypeTrendChart.vue` | SVG-Rendering, Achsen, Band | 2, 7 |
-| `shared/types/serp-rankings.ts` | `RankHistoryPoint` | 5 |
-| `server/services/serp/ranking-shapes.ts` | reine Ableitungen über Rang-Arrays | 4, 5 |
-| `server/services/serp/__tests__/rank-rolling.test.ts` | Tests der Rolling-Funktionen | 4 |
-| `server/services/serp/history.ts` | Orchestrator: Rows laden, Felder füllen | 5 |
-| `server/services/serp/__tests__/history-series.test.ts` | Tests der Serien-Ableitung | 5 |
-| `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue` | Tiles, Chart-Verdrahtung, Persistenz | 8, 9 |
-| `app/pages/project-serp-keyword-detail.test.ts` | Seiten-Tests (quelltextbasiert) | 8, 9 |
-| `i18n/locales/de.ts`, `i18n/locales/en.ts` | Tile-Labels | 8 |
+| Datei                                                              | Verantwortung                                        | Tasks      |
+| ------------------------------------------------------------------ | ---------------------------------------------------- | ---------- |
+| `shared/utils/project-performance-chart.ts`                        | Metrik-Registry, Bucket-Aggregation, Chart-Geometrie | 1, 2, 3, 6 |
+| `app/utils/project-performance-chart.ts`                           | Re-Export-Shim für App-Code                          | 6          |
+| `app/utils/__tests__/project-performance-chart.test.ts`            | Tests der Chart-Utils                                | 1, 2, 3, 6 |
+| `app/components/app/PrototypeTrendChart.vue`                       | SVG-Rendering, Achsen, Band                          | 2, 7       |
+| `shared/types/serp-rankings.ts`                                    | `RankHistoryPoint`                                   | 5          |
+| `server/services/serp/ranking-shapes.ts`                           | reine Ableitungen über Rang-Arrays                   | 4, 5       |
+| `server/services/serp/__tests__/rank-rolling.test.ts`              | Tests der Rolling-Funktionen                         | 4          |
+| `server/services/serp/history.ts`                                  | Orchestrator: Rows laden, Felder füllen              | 5          |
+| `server/services/serp/__tests__/history-series.test.ts`            | Tests der Serien-Ableitung                           | 5          |
+| `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue` | Tiles, Chart-Verdrahtung, Persistenz                 | 8, 9       |
+| `app/pages/project-serp-keyword-detail.test.ts`                    | Seiten-Tests (quelltextbasiert)                      | 8, 9       |
+| `i18n/locales/de.ts`, `i18n/locales/en.ts`                         | Tile-Labels                                          | 8          |
 
 Die Tasks 1-3 fassen geteilten Chart-Code an und wirken auf **alle** Seiten, die
 `PrototypeTrendChart` benutzen (Projektübersicht, Query-Detail, Page-Detail, Gruppen-Seiten,
@@ -50,11 +50,13 @@ SERP-Rankings). Sie werden einzeln verifiziert, bevor SERP-spezifische Arbeit da
 ### Task 1: Bucket-Aggregation ins Registry
 
 **Files:**
+
 - Modify: `shared/utils/project-performance-chart.ts` (Registry-Einträge, `TrendAccumulator`, `scalePerformanceTrend`, `additiveTrendMetrics` entfällt)
 - Modify: `app/utils/__tests__/project-performance-chart.test.ts` (neuer `describe`-Block am Dateiende)
 - Delete: `shared/utils/__tests__/scale-check.test.ts` (Wegwerf-Datei aus der Analyse)
 
 **Interfaces:**
+
 - Consumes: nichts aus früheren Tasks.
 - Produces: `PerformanceMetricAggregation` (Typ-Union), Pflichtfeld `aggregation` auf jedem Registry-Eintrag. Task 6 legt neue Einträge an und muss dieses Feld setzen.
 
@@ -79,7 +81,8 @@ Ans Ende von `app/utils/__tests__/project-performance-chart.test.ts` anfügen:
 ```ts
 describe("project performance chart bucket aggregation", () => {
   it("keeps exactRank when grouping days into weeks and months", async () => {
-    const { scalePerformanceTrend } = await import("../project-performance-chart");
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
 
     const trend = [
       { date: "2026-08-03", exactRank: 13 },
@@ -92,7 +95,8 @@ describe("project performance chart bucket aggregation", () => {
   });
 
   it("sums flow metrics and averages stock metrics over a bucket", async () => {
-    const { scalePerformanceTrend } = await import("../project-performance-chart");
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
 
     const trend = [
       { date: "2026-08-03", clicks: 2, newKeywords: 1 },
@@ -105,7 +109,8 @@ describe("project performance chart bucket aggregation", () => {
   });
 
   it("keeps the impression-weighted rule for GSC position instead of a plain mean", async () => {
-    const { scalePerformanceTrend } = await import("../project-performance-chart");
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
 
     const trend = [
       { date: "2026-08-03", clicks: 0, impressions: 100, position: 10 },
@@ -117,7 +122,8 @@ describe("project performance chart bucket aggregation", () => {
   });
 
   it("derives bucket CTR from summed clicks and impressions, never from averaged daily CTR", async () => {
-    const { scalePerformanceTrend } = await import("../project-performance-chart");
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
 
     const trend = [
       { date: "2026-08-03", clicks: 1, impressions: 1, ctr: 1 },
@@ -154,38 +160,32 @@ In `shared/utils/project-performance-chart.ts`, direkt **vor** `PERFORMANCE_CHAR
  * exceptions in the grouper so that every metric declares its own rule.
  */
 export type PerformanceMetricAggregation =
-  | "sum"
-  | "avg"
-  | "min"
-  | "max"
-  | "last"
-  | "ctrRatio"
-  | "impressionWeightedAvg";
+  "sum" | "avg" | "min" | "max" | "last" | "ctrRatio" | "impressionWeightedAvg";
 ```
 
 Dann an **jeden** bestehenden Eintrag in `PERFORMANCE_CHART_METRICS` ein `aggregation`-Feld
 anfügen, nach diesem Schlüssel — die Werte bilden exakt das heutige Verhalten ab:
 
-| `key` | `aggregation` | heutige Quelle |
-| --- | --- | --- |
-| `clicks` | `sum` | `group.clicks += clicks` |
-| `impressions` | `sum` | `group.impressions += impressions` |
-| `ctr` | `ctrRatio` | `ctrSourceClicks / ctrSourceImpressions` |
-| `position` | `impressionWeightedAvg` | `positionTotal / positionWeight` |
-| `queries` | `sum` | `additiveTrendMetrics` |
-| `queriesTop1` | `sum` | `additiveTrendMetrics` |
-| `queriesTop3` | `sum` | `additiveTrendMetrics` |
-| `queriesTop10` | `sum` | `additiveTrendMetrics` |
-| `rankingCount` | `sum` | `additiveTrendMetrics` |
-| `keywordsTop1` | `sum` | `additiveTrendMetrics` |
-| `keywordsTop3` | `sum` | `additiveTrendMetrics` |
-| `keywordsTop10` | `sum` | `additiveTrendMetrics` |
-| `pagesTop3` | `sum` | `additiveTrendMetrics` |
-| `pagesTop10` | `sum` | `additiveTrendMetrics` |
-| `visibilityScore` | `avg` | `visibilityTotal / visibilityWeight` |
-| `newKeywords` | `sum` | `additiveTrendMetrics` |
-| `newPages` | `sum` | `additiveTrendMetrics` |
-| `exactRank` | `avg` | **fehlte bisher — das ist der Defekt** |
+| `key`             | `aggregation`           | heutige Quelle                           |
+| ----------------- | ----------------------- | ---------------------------------------- |
+| `clicks`          | `sum`                   | `group.clicks += clicks`                 |
+| `impressions`     | `sum`                   | `group.impressions += impressions`       |
+| `ctr`             | `ctrRatio`              | `ctrSourceClicks / ctrSourceImpressions` |
+| `position`        | `impressionWeightedAvg` | `positionTotal / positionWeight`         |
+| `queries`         | `sum`                   | `additiveTrendMetrics`                   |
+| `queriesTop1`     | `sum`                   | `additiveTrendMetrics`                   |
+| `queriesTop3`     | `sum`                   | `additiveTrendMetrics`                   |
+| `queriesTop10`    | `sum`                   | `additiveTrendMetrics`                   |
+| `rankingCount`    | `sum`                   | `additiveTrendMetrics`                   |
+| `keywordsTop1`    | `sum`                   | `additiveTrendMetrics`                   |
+| `keywordsTop3`    | `sum`                   | `additiveTrendMetrics`                   |
+| `keywordsTop10`   | `sum`                   | `additiveTrendMetrics`                   |
+| `pagesTop3`       | `sum`                   | `additiveTrendMetrics`                   |
+| `pagesTop10`      | `sum`                   | `additiveTrendMetrics`                   |
+| `visibilityScore` | `avg`                   | `visibilityTotal / visibilityWeight`     |
+| `newKeywords`     | `sum`                   | `additiveTrendMetrics`                   |
+| `newPages`        | `sum`                   | `additiveTrendMetrics`                   |
+| `exactRank`       | `avg`                   | **fehlte bisher — das ist der Defekt**   |
 
 Ein Eintrag sieht danach so aus:
 
@@ -315,7 +315,8 @@ export function scalePerformanceTrend(
         if (metric.aggregation === "impressionWeightedAvg") {
           if (group.positionWeight > 0) {
             point.position =
-              Math.round((group.positionTotal / group.positionWeight) * 10) / 10;
+              Math.round((group.positionTotal / group.positionWeight) * 10) /
+              10;
           }
           continue;
         }
@@ -327,7 +328,8 @@ export function scalePerformanceTrend(
         else if (metric.aggregation === "min") value = accumulator.min;
         else if (metric.aggregation === "max") value = accumulator.max;
         else if (metric.aggregation === "last") value = accumulator.lastValue;
-        else value = Math.round((accumulator.sum / accumulator.count) * 10) / 10;
+        else
+          value = Math.round((accumulator.sum / accumulator.count) * 10) / 10;
 
         (point as Record<string, number>)[metric.key] = value;
       }
@@ -377,11 +379,13 @@ ratios."
 ### Task 2: Achsen-Umkehr und Wertebereich ins Registry
 
 **Files:**
+
 - Modify: `shared/utils/project-performance-chart.ts` (Registry: `inverted`, `domain`)
 - Modify: `app/components/app/PrototypeTrendChart.vue:255-257`
 - Modify: `app/utils/__tests__/project-performance-chart.test.ts`
 
 **Interfaces:**
+
 - Consumes: `PerformanceMetricAggregation` und das erweiterte Registry aus Task 1.
 - Produces: optionale Felder `inverted?: boolean` und `domain?: { min: number; max: number }` auf Registry-Einträgen. Tasks 6 und 7 setzen sie für rangartige Metriken und das Band.
 
@@ -390,22 +394,21 @@ ratios."
 Im `describe`-Block „project performance chart bucket aggregation" ergänzen:
 
 ```ts
-  it("declares axis inversion and fixed domain on the metric itself", async () => {
-    const { getPerformanceMetricDefinition } = await import(
-      "../project-performance-chart"
-    );
+it("declares axis inversion and fixed domain on the metric itself", async () => {
+  const { getPerformanceMetricDefinition } =
+    await import("../project-performance-chart");
 
-    const exactRank = getPerformanceMetricDefinition("exactRank");
-    expect(exactRank.inverted).toBe(true);
-    expect(exactRank.domain).toEqual({ min: 1, max: 100 });
+  const exactRank = getPerformanceMetricDefinition("exactRank");
+  expect(exactRank.inverted).toBe(true);
+  expect(exactRank.domain).toEqual({ min: 1, max: 100 });
 
-    const position = getPerformanceMetricDefinition("position");
-    expect(position.inverted).toBe(true);
-    expect(position.domain).toBeUndefined();
+  const position = getPerformanceMetricDefinition("position");
+  expect(position.inverted).toBe(true);
+  expect(position.domain).toBeUndefined();
 
-    const clicks = getPerformanceMetricDefinition("clicks");
-    expect(clicks.inverted).toBeUndefined();
-  });
+  const clicks = getPerformanceMetricDefinition("clicks");
+  expect(clicks.inverted).toBeUndefined();
+});
 ```
 
 - [ ] **Step 2: Test laufen lassen und Fehlschlag bestätigen**
@@ -451,10 +454,10 @@ Alle übrigen Einträge bleiben unverändert.
 In `app/components/app/PrototypeTrendChart.vue`, im `series`-computed, Zeilen 255-257 ersetzen:
 
 ```ts
-      const inverted = metric.inverted === true;
-      const fixedDomain = metric.domain
-        ? { minValue: metric.domain.min, maxValue: metric.domain.max }
-        : {};
+const inverted = metric.inverted === true;
+const fixedDomain = metric.domain
+  ? { minValue: metric.domain.min, maxValue: metric.domain.max }
+  : {};
 ```
 
 Sonst nichts ändern — `inverted` und `...fixedDomain` werden an denselben fünf Stellen
@@ -486,6 +489,7 @@ would be normalised independently and could not be read against each other."
 ### Task 3: `clicks` als optionales Feld
 
 **Files:**
+
 - Modify: `shared/utils/project-performance-chart.ts` (`PerformanceTrendPoint.clicks`, `alignPerformanceTrendToDateRange`, `scalePerformanceTrend`-Carve-out)
 - Modify: `app/pages/project/[project]/search-console/groups/[groupId].vue:247`
 - Modify: `app/pages/project/[project]/search-console/keywords/[query].vue:450`
@@ -493,6 +497,7 @@ would be normalised independently and could not be read against each other."
 - Modify: `app/utils/__tests__/project-performance-chart.test.ts`
 
 **Interfaces:**
+
 - Consumes: `scalePerformanceTrend` aus Task 1.
 - Produces: `PerformanceTrendPoint.clicks?: number`. Task 5 und 8 verlassen sich darauf, dass ein Punkt ohne GSC-Daten das Feld weglassen darf.
 
@@ -506,33 +511,32 @@ Pflicht-`number`. Zur Laufzeit ist der Code längst tolerant (`finiteOrNull(poin
 Im `describe`-Block „project performance chart bucket aggregation" ergänzen:
 
 ```ts
-  it("tolerates trend points that carry no clicks field at all", async () => {
-    const { scalePerformanceTrend, summarizePerformanceTrendMetrics } =
-      await import("../project-performance-chart");
+it("tolerates trend points that carry no clicks field at all", async () => {
+  const { scalePerformanceTrend, summarizePerformanceTrendMetrics } =
+    await import("../project-performance-chart");
 
-    const trend = [
-      { date: "2026-08-03", exactRank: 13 },
-      { date: "2026-08-04", exactRank: 11 },
-    ];
+  const trend = [
+    { date: "2026-08-03", exactRank: 13 },
+    { date: "2026-08-04", exactRank: 11 },
+  ];
 
-    expect(scalePerformanceTrend(trend, "week")[0]?.clicks).toBeUndefined();
-    expect(summarizePerformanceTrendMetrics(trend).clicks).toBe(0);
-  });
+  expect(scalePerformanceTrend(trend, "week")[0]?.clicks).toBeUndefined();
+  expect(summarizePerformanceTrendMetrics(trend).clicks).toBe(0);
+});
 
-  it("does not invent a zero-click bucket when padding a range", async () => {
-    const { alignPerformanceTrendToDateRange } = await import(
-      "../project-performance-chart"
-    );
+it("does not invent a zero-click bucket when padding a range", async () => {
+  const { alignPerformanceTrendToDateRange } =
+    await import("../project-performance-chart");
 
-    const padded = alignPerformanceTrendToDateRange(
-      [{ date: "2026-08-03", exactRank: 13 }],
-      { start: "2026-08-03", end: "2026-08-04" },
-      "day",
-    );
+  const padded = alignPerformanceTrendToDateRange(
+    [{ date: "2026-08-03", exactRank: 13 }],
+    { start: "2026-08-03", end: "2026-08-04" },
+    "day",
+  );
 
-    expect(padded).toHaveLength(2);
-    expect(padded[1]?.clicks).toBeUndefined();
-  });
+  expect(padded).toHaveLength(2);
+  expect(padded[1]?.clicks).toBeUndefined();
+});
 ```
 
 - [ ] **Step 2: Test laufen lassen und Fehlschlag bestätigen**
@@ -577,7 +581,7 @@ generische Schleife wie jede andere Summe:
 In `alignPerformanceTrendToDateRange` den Füllpunkt anpassen:
 
 ```ts
-  return [...buckets].sort().map((date) => byDate.get(date) ?? { date });
+return [...buckets].sort().map((date) => byDate.get(date) ?? { date });
 ```
 
 - [ ] **Step 4: Die drei rechnenden Konsumenten absichern**
@@ -621,10 +625,12 @@ bare date instead of a fabricated zero-click bucket."
 ### Task 4: Rolling-Fenster über Rang-Serien
 
 **Files:**
+
 - Modify: `server/services/serp/ranking-shapes.ts` (neue Exporte am Dateiende)
 - Create: `server/services/serp/__tests__/rank-rolling.test.ts`
 
 **Interfaces:**
+
 - Consumes: nichts aus früheren Tasks.
 - Produces:
   - `export const ROLLING_RANK_WINDOW_DAYS = 7`
@@ -652,8 +658,18 @@ describe("rollingRankWindows", () => {
   it("reports null until the window is full", () => {
     const windows = rollingRankWindows([5, 6, 7], 3);
 
-    expect(windows[0]).toEqual({ avg: null, best: null, worst: null, range: null });
-    expect(windows[1]).toEqual({ avg: null, best: null, worst: null, range: null });
+    expect(windows[0]).toEqual({
+      avg: null,
+      best: null,
+      worst: null,
+      range: null,
+    });
+    expect(windows[1]).toEqual({
+      avg: null,
+      best: null,
+      worst: null,
+      range: null,
+    });
     expect(windows[2]).toEqual({ avg: 6, best: 5, worst: 7, range: 2 });
   });
 
@@ -671,8 +687,18 @@ describe("rollingRankWindows", () => {
     // with how many days that was, so the whole window reports null.
     const windows = rollingRankWindows([5, null, 7, 8], 3);
 
-    expect(windows[2]).toEqual({ avg: null, best: null, worst: null, range: null });
-    expect(windows[3]).toEqual({ avg: null, best: null, worst: null, range: null });
+    expect(windows[2]).toEqual({
+      avg: null,
+      best: null,
+      worst: null,
+      range: null,
+    });
+    expect(windows[3]).toEqual({
+      avg: null,
+      best: null,
+      worst: null,
+      range: null,
+    });
   });
 
   it("reports a zero range for a rank that did not move", () => {
@@ -787,12 +813,14 @@ it covered, which a chart line cannot convey."
 ### Task 5: Tagesserien in `RankHistoryPoint` und `history.ts`
 
 **Files:**
+
 - Modify: `shared/types/serp-rankings.ts:197-203`
 - Modify: `server/services/serp/ranking-shapes.ts` (`mergeRankAndClicksByDate` ersetzen)
 - Modify: `server/services/serp/history.ts`
 - Create: `server/services/serp/__tests__/history-series.test.ts`
 
 **Interfaces:**
+
 - Consumes: `rollingRankWindows`, `ROLLING_RANK_WINDOW_DAYS` aus Task 4; `matchKeywordCompetitors`, `computeSerpMovement` aus `keyword-competitors.ts`; `toItems`, `toFeatures` aus `ranking-shapes.ts`.
 - Produces:
   - `RankHistoryPoint` mit acht neuen Feldern (siehe Step 3)
@@ -1050,7 +1078,10 @@ Der Import von `computeSerpMovement` und `matchKeywordCompetitors` kommt oben in
 Import-Liste von `ranking-shapes.ts`:
 
 ```ts
-import { computeSerpMovement, matchKeywordCompetitors } from "./keyword-competitors";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+} from "./keyword-competitors";
 ```
 
 - [ ] **Step 5: Unit-Test grün bekommen**
@@ -1063,47 +1094,46 @@ Expected: PASS.
 `server/services/serp/history.ts` — ab Zeile 36 ersetzen:
 
 ```ts
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIdInRange(
-    unit.id,
-    startDate,
-    endDate,
-  );
+const rankingRows = await serpRankingRepo.listBySerpKeywordIdInRange(
+  unit.id,
+  startDate,
+  endDate,
+);
 
-  const days = rankingRows.map((row) => {
-    const items = toItems(row.items);
-    return {
-      date: row.date,
-      rank: ownRankForDomain(items, domain),
-      items,
-      featureCount: toFeatures(row.features).length,
-    };
-  });
+const days = rankingRows.map((row) => {
+  const items = toItems(row.items);
+  return {
+    date: row.date,
+    rank: ownRankForDomain(items, domain),
+    items,
+    featureCount: toFeatures(row.features).length,
+  };
+});
 
-  // listByProject, not listCompetitorsWithSummary: the latter runs
-  // latestSerpItemsByKeyword, a 90-day fan-out over every active keyword's
-  // items JSON that snapshot.ts already pays once on this same page load.
-  // Counting which tracked domains appear on a day needs none of its summary
-  // data.
-  const trackedCompetitors =
-    await trackedCompetitorRepo.listByProject(projectId);
+// listByProject, not listCompetitorsWithSummary: the latter runs
+// latestSerpItemsByKeyword, a 90-day fan-out over every active keyword's
+// items JSON that snapshot.ts already pays once on this same page load.
+// Counting which tracked domains appear on a day needs none of its summary
+// data.
+const trackedCompetitors = await trackedCompetitorRepo.listByProject(projectId);
 
-  const volumeRow = await serpKeywordRepo.findVolumeByUnit(
-    unit.normalizedKeyword,
-    unit.locationCode,
-    unit.languageCode,
-  );
-  const volumeByMonth = monthlySearchesByMonth(volumeRow?.monthlySearches);
+const volumeRow = await serpKeywordRepo.findVolumeByUnit(
+  unit.normalizedKeyword,
+  unit.locationCode,
+  unit.languageCode,
+);
+const volumeByMonth = monthlySearchesByMonth(volumeRow?.monthlySearches);
 ```
 
 Der bestehende GSC-Block (Zeilen 47-77) bleibt unverändert. Der Rückgabewert wird:
 
 ```ts
-  return buildRankHistoryPoints({
-    days,
-    clicksByDate,
-    trackedCompetitors,
-    volumeByMonth,
-  });
+return buildRankHistoryPoints({
+  days,
+  clicksByDate,
+  trackedCompetitors,
+  volumeByMonth,
+});
 ```
 
 Imports oben in `history.ts` ergänzen bzw. anpassen:
@@ -1154,9 +1184,8 @@ Zugehörigen Test in `server/services/serp/__tests__/history-series.test.ts` erg
 ```ts
 describe("monthlySearchesByMonth", () => {
   it("indexes DataForSEO monthly entries by YYYY-MM", async () => {
-    const { monthlySearchesByMonth } = await import(
-      "#server/services/serp/ranking-shapes"
-    );
+    const { monthlySearchesByMonth } =
+      await import("#server/services/serp/ranking-shapes");
 
     expect(
       monthlySearchesByMonth([
@@ -1172,9 +1201,8 @@ describe("monthlySearchesByMonth", () => {
   });
 
   it("returns an empty map for rows written before the column existed", async () => {
-    const { monthlySearchesByMonth } = await import(
-      "#server/services/serp/ranking-shapes"
-    );
+    const { monthlySearchesByMonth } =
+      await import("#server/services/serp/ranking-shapes");
 
     expect(monthlySearchesByMonth(null).size).toBe(0);
     expect(monthlySearchesByMonth(undefined).size).toBe(0);
@@ -1209,10 +1237,12 @@ the same page load."
 ### Task 6: Registry-Einträge für die neuen Metriken
 
 **Files:**
+
 - Modify: `shared/utils/project-performance-chart.ts` (`PERFORMANCE_CHART_METRICS`, `PerformanceTrendPoint`, `getPerformanceTrendMetricValue`)
 - Modify: `app/utils/__tests__/project-performance-chart.test.ts`
 
 **Interfaces:**
+
 - Consumes: `aggregation`/`inverted`/`domain` aus Tasks 1-2; die Feldnamen aus Task 5.
 - Produces: die Metrik-Schlüssel `avgRankRolling`, `bestRankRolling`, `worstRankRolling`, `rankRangeRolling`, `competitorsPresent`, `serpMovement`, `featureCount`, `searchVolume`, `bestWorstBand`. Tasks 7 und 8 benutzen sie.
 
@@ -1221,78 +1251,89 @@ the same page load."
 Im `describe`-Block „project performance chart bucket aggregation" ergänzen:
 
 ```ts
-  it("registers the SERP keyword detail metrics with their bucket rules", async () => {
-    const { getPerformanceMetricDefinition } = await import(
-      "../project-performance-chart"
-    );
+it("registers the SERP keyword detail metrics with their bucket rules", async () => {
+  const { getPerformanceMetricDefinition } =
+    await import("../project-performance-chart");
 
-    // Flow: what happened that day. Summing a week gives "21 changes this
-    // week"; averaging would describe an average day nobody asked about.
-    expect(getPerformanceMetricDefinition("serpMovement").aggregation).toBe("sum");
-    // Stock: what was true that day. A sum would claim 28 competitors where
-    // four stood on seven days.
-    expect(getPerformanceMetricDefinition("competitorsPresent").aggregation).toBe("avg");
-    // Step: holds its value until the month changes.
-    expect(getPerformanceMetricDefinition("searchVolume").aggregation).toBe("last");
-    // Already an extremum — inherits its own, not a mean of rolling extremes.
-    expect(getPerformanceMetricDefinition("bestRankRolling").aggregation).toBe("min");
-    expect(getPerformanceMetricDefinition("worstRankRolling").aggregation).toBe("max");
-    expect(getPerformanceMetricDefinition("rankRangeRolling").aggregation).toBe("max");
-  });
+  // Flow: what happened that day. Summing a week gives "21 changes this
+  // week"; averaging would describe an average day nobody asked about.
+  expect(getPerformanceMetricDefinition("serpMovement").aggregation).toBe(
+    "sum",
+  );
+  // Stock: what was true that day. A sum would claim 28 competitors where
+  // four stood on seven days.
+  expect(getPerformanceMetricDefinition("competitorsPresent").aggregation).toBe(
+    "avg",
+  );
+  // Step: holds its value until the month changes.
+  expect(getPerformanceMetricDefinition("searchVolume").aggregation).toBe(
+    "last",
+  );
+  // Already an extremum — inherits its own, not a mean of rolling extremes.
+  expect(getPerformanceMetricDefinition("bestRankRolling").aggregation).toBe(
+    "min",
+  );
+  expect(getPerformanceMetricDefinition("worstRankRolling").aggregation).toBe(
+    "max",
+  );
+  expect(getPerformanceMetricDefinition("rankRangeRolling").aggregation).toBe(
+    "max",
+  );
+});
 
-  it("shares the rank domain across every rank-like metric so they can be read together", async () => {
-    const { getPerformanceMetricDefinition } = await import(
-      "../project-performance-chart"
-    );
+it("shares the rank domain across every rank-like metric so they can be read together", async () => {
+  const { getPerformanceMetricDefinition } =
+    await import("../project-performance-chart");
 
-    for (const key of [
-      "exactRank",
-      "avgRankRolling",
-      "bestRankRolling",
-      "worstRankRolling",
-    ] as const) {
-      expect(getPerformanceMetricDefinition(key).domain).toEqual({ min: 1, max: 100 });
-      expect(getPerformanceMetricDefinition(key).inverted).toBe(true);
-    }
+  for (const key of [
+    "exactRank",
+    "avgRankRolling",
+    "bestRankRolling",
+    "worstRankRolling",
+  ] as const) {
+    expect(getPerformanceMetricDefinition(key).domain).toEqual({
+      min: 1,
+      max: 100,
+    });
+    expect(getPerformanceMetricDefinition(key).inverted).toBe(true);
+  }
 
-    // A span, not a position: bigger is worse but it is not a rank.
-    const range = getPerformanceMetricDefinition("rankRangeRolling");
-    expect(range.domain).toBeUndefined();
-    expect(range.inverted).toBeUndefined();
-  });
+  // A span, not a position: bigger is worse but it is not a rank.
+  const range = getPerformanceMetricDefinition("rankRangeRolling");
+  expect(range.domain).toBeUndefined();
+  expect(range.inverted).toBeUndefined();
+});
 
-  it("describes the best/worst band by its two edges rather than a value field", async () => {
-    const { getPerformanceMetricDefinition } = await import(
-      "../project-performance-chart"
-    );
+it("describes the best/worst band by its two edges rather than a value field", async () => {
+  const { getPerformanceMetricDefinition } =
+    await import("../project-performance-chart");
 
-    const band = getPerformanceMetricDefinition("bestWorstBand");
-    expect(band.chartType).toBe("band");
-    expect(band.bandKeys).toEqual(["bestRankRolling", "worstRankRolling"]);
-    expect(band).not.toHaveProperty("aggregation");
-  });
+  const band = getPerformanceMetricDefinition("bestWorstBand");
+  expect(band.chartType).toBe("band");
+  expect(band.bandKeys).toEqual(["bestRankRolling", "worstRankRolling"]);
+  expect(band).not.toHaveProperty("aggregation");
+});
 
-  it("reads each new metric off its own field instead of falling back to clicks", async () => {
-    const { getPerformanceTrendMetricValue } = await import(
-      "../project-performance-chart"
-    );
+it("reads each new metric off its own field instead of falling back to clicks", async () => {
+  const { getPerformanceTrendMetricValue } =
+    await import("../project-performance-chart");
 
-    const point = {
-      date: "2026-08-03",
-      clicks: 99,
-      competitorsPresent: 4,
-      serpMovement: 3,
-      featureCount: 2,
-      searchVolume: 30,
-      avgRankRolling: 12.5,
-    };
+  const point = {
+    date: "2026-08-03",
+    clicks: 99,
+    competitorsPresent: 4,
+    serpMovement: 3,
+    featureCount: 2,
+    searchVolume: 30,
+    avgRankRolling: 12.5,
+  };
 
-    expect(getPerformanceTrendMetricValue(point, "competitorsPresent")).toBe(4);
-    expect(getPerformanceTrendMetricValue(point, "serpMovement")).toBe(3);
-    expect(getPerformanceTrendMetricValue(point, "featureCount")).toBe(2);
-    expect(getPerformanceTrendMetricValue(point, "searchVolume")).toBe(30);
-    expect(getPerformanceTrendMetricValue(point, "avgRankRolling")).toBe(12.5);
-  });
+  expect(getPerformanceTrendMetricValue(point, "competitorsPresent")).toBe(4);
+  expect(getPerformanceTrendMetricValue(point, "serpMovement")).toBe(3);
+  expect(getPerformanceTrendMetricValue(point, "featureCount")).toBe(2);
+  expect(getPerformanceTrendMetricValue(point, "searchVolume")).toBe(30);
+  expect(getPerformanceTrendMetricValue(point, "avgRankRolling")).toBe(12.5);
+});
 ```
 
 - [ ] **Step 2: Test laufen lassen und Fehlschlag bestätigen**
@@ -1454,15 +1495,16 @@ den es nicht gibt.
 Vor der abschließenden `return finiteOrNull(point.clicks);`-Zeile einfügen:
 
 ```ts
-  if (metric === "avgRankRolling") return finiteOrNull(point.avgRankRolling);
-  if (metric === "bestRankRolling") return finiteOrNull(point.bestRankRolling);
-  if (metric === "worstRankRolling") return finiteOrNull(point.worstRankRolling);
-  if (metric === "rankRangeRolling") return finiteOrNull(point.rankRangeRolling);
-  if (metric === "competitorsPresent") return finiteOrNull(point.competitorsPresent);
-  if (metric === "serpMovement") return finiteOrNull(point.serpMovement);
-  if (metric === "featureCount") return finiteOrNull(point.featureCount);
-  if (metric === "searchVolume") return finiteOrNull(point.searchVolume);
-  if (metric === "bestWorstBand") return null;
+if (metric === "avgRankRolling") return finiteOrNull(point.avgRankRolling);
+if (metric === "bestRankRolling") return finiteOrNull(point.bestRankRolling);
+if (metric === "worstRankRolling") return finiteOrNull(point.worstRankRolling);
+if (metric === "rankRangeRolling") return finiteOrNull(point.rankRangeRolling);
+if (metric === "competitorsPresent")
+  return finiteOrNull(point.competitorsPresent);
+if (metric === "serpMovement") return finiteOrNull(point.serpMovement);
+if (metric === "featureCount") return finiteOrNull(point.featureCount);
+if (metric === "searchVolume") return finiteOrNull(point.searchVolume);
+if (metric === "bestWorstBand") return null;
 ```
 
 - [ ] **Step 7: Den Re-Export-Shim nachziehen**
@@ -1501,10 +1543,12 @@ which is what lets the band and the rank line be read against each other."
 ### Task 7: Band-Rendering
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeTrendChart.vue` (`series`-computed, neues `bands`-computed, Template)
 - Modify: `app/utils/__tests__/project-performance-chart.test.ts`
 
 **Interfaces:**
+
 - Consumes: `bestWorstBand` aus Task 6, `buildPerformanceChartPointCoordinates`.
 - Produces: `export function buildPerformanceChartBandSegments(...)` in `shared/utils/project-performance-chart.ts` — Task 8 benutzt sie nicht direkt, sie ist nur für den Chart und dessen Tests.
 
@@ -1513,12 +1557,38 @@ which is what lets the band and the rank line be read against each other."
 Im `describe`-Block „project performance chart bucket aggregation" ergänzen:
 
 ```ts
-  it("builds a band polygon from the upper edge forward and the lower edge back", async () => {
-    const { buildPerformanceChartBandSegments } = await import(
-      "../project-performance-chart"
-    );
+it("builds a band polygon from the upper edge forward and the lower edge back", async () => {
+  const { buildPerformanceChartBandSegments } =
+    await import("../project-performance-chart");
 
-    const segments = buildPerformanceChartBandSegments([5, 5, 5], [9, 9, 9], {
+  const segments = buildPerformanceChartBandSegments([5, 5, 5], [9, 9, 9], {
+    width: 100,
+    padding: 10,
+    top: 0,
+    bottom: 100,
+    inverted: true,
+    minValue: 1,
+    maxValue: 100,
+  });
+
+  expect(segments).toHaveLength(1);
+  const coordinates = segments[0]!.split(" ");
+  expect(coordinates).toHaveLength(6);
+  // Forward along the top edge, then back along the bottom edge.
+  expect(coordinates[0]!.split(",")[0]).toBe("10.0");
+  expect(coordinates[2]!.split(",")[0]).toBe("90.0");
+  expect(coordinates[3]!.split(",")[0]).toBe("90.0");
+  expect(coordinates[5]!.split(",")[0]).toBe("10.0");
+});
+
+it("breaks the band at gaps rather than spanning a period it never measured", async () => {
+  const { buildPerformanceChartBandSegments } =
+    await import("../project-performance-chart");
+
+  const segments = buildPerformanceChartBandSegments(
+    [5, 5, null, 5, 5],
+    [9, 9, null, 9, 9],
+    {
       width: 100,
       padding: 10,
       top: 0,
@@ -1526,51 +1596,18 @@ Im `describe`-Block „project performance chart bucket aggregation" ergänzen:
       inverted: true,
       minValue: 1,
       maxValue: 100,
-    });
+    },
+  );
 
-    expect(segments).toHaveLength(1);
-    const coordinates = segments[0]!.split(" ");
-    expect(coordinates).toHaveLength(6);
-    // Forward along the top edge, then back along the bottom edge.
-    expect(coordinates[0]!.split(",")[0]).toBe("10.0");
-    expect(coordinates[2]!.split(",")[0]).toBe("90.0");
-    expect(coordinates[3]!.split(",")[0]).toBe("90.0");
-    expect(coordinates[5]!.split(",")[0]).toBe("10.0");
-  });
+  expect(segments).toHaveLength(2);
+});
 
-  it("breaks the band at gaps rather than spanning a period it never measured", async () => {
-    const { buildPerformanceChartBandSegments } = await import(
-      "../project-performance-chart"
-    );
+it("skips a single-day run, which has no area to fill", async () => {
+  const { buildPerformanceChartBandSegments } =
+    await import("../project-performance-chart");
 
-    const segments = buildPerformanceChartBandSegments(
-      [5, 5, null, 5, 5],
-      [9, 9, null, 9, 9],
-      { width: 100, padding: 10, top: 0, bottom: 100, inverted: true, minValue: 1, maxValue: 100 },
-    );
-
-    expect(segments).toHaveLength(2);
-  });
-
-  it("skips a single-day run, which has no area to fill", async () => {
-    const { buildPerformanceChartBandSegments } = await import(
-      "../project-performance-chart"
-    );
-
-    expect(
-      buildPerformanceChartBandSegments(
-        [5, null, 5],
-        [9, null, 9],
-        { width: 100, padding: 10, top: 0, bottom: 100, inverted: true, minValue: 1, maxValue: 100 },
-      ),
-    ).toEqual([]);
-  });
-
-  it("puts a band edge and the rank line at the same height for the same rank", async () => {
-    const { buildPerformanceChartBandSegments, buildPerformanceChartPoints } =
-      await import("../project-performance-chart");
-
-    const options = {
+  expect(
+    buildPerformanceChartBandSegments([5, null, 5], [9, null, 9], {
       width: 100,
       padding: 10,
       top: 0,
@@ -1578,13 +1615,33 @@ Im `describe`-Block „project performance chart bucket aggregation" ergänzen:
       inverted: true,
       minValue: 1,
       maxValue: 100,
-    };
+    }),
+  ).toEqual([]);
+});
 
-    const line = buildPerformanceChartPoints([5, 5], options).split(" ");
-    const band = buildPerformanceChartBandSegments([5, 5], [9, 9], options)[0]!.split(" ");
+it("puts a band edge and the rank line at the same height for the same rank", async () => {
+  const { buildPerformanceChartBandSegments, buildPerformanceChartPoints } =
+    await import("../project-performance-chart");
 
-    expect(band[0]).toBe(line[0]);
-  });
+  const options = {
+    width: 100,
+    padding: 10,
+    top: 0,
+    bottom: 100,
+    inverted: true,
+    minValue: 1,
+    maxValue: 100,
+  };
+
+  const line = buildPerformanceChartPoints([5, 5], options).split(" ");
+  const band = buildPerformanceChartBandSegments(
+    [5, 5],
+    [9, 9],
+    options,
+  )[0]!.split(" ");
+
+  expect(band[0]).toBe(line[0]);
+});
 ```
 
 - [ ] **Step 2: Test laufen lassen und Fehlschlag bestätigen**
@@ -1615,12 +1672,17 @@ export function buildPerformanceChartBandSegments(
   const lower = buildPerformanceChartPointCoordinates(lowerValues, options);
 
   const segments: string[] = [];
-  let run: { upper: PerformanceChartPointCoordinate; lower: PerformanceChartPointCoordinate }[] = [];
+  let run: {
+    upper: PerformanceChartPointCoordinate;
+    lower: PerformanceChartPointCoordinate;
+  }[] = [];
 
   const flush = () => {
     // One x-position is a line, not an area.
     if (run.length > 1) {
-      const forward = run.map((p) => `${p.upper.x.toFixed(1)},${p.upper.y.toFixed(1)}`);
+      const forward = run.map(
+        (p) => `${p.upper.x.toFixed(1)},${p.upper.y.toFixed(1)}`,
+      );
       const backward = [...run]
         .reverse()
         .map((p) => `${p.lower.x.toFixed(1)},${p.lower.y.toFixed(1)}`);
@@ -1710,14 +1772,14 @@ const bands = computed(() =>
 In `app/components/app/PrototypeTrendChart.vue` **unmittelbar vor** dem `<template v-for="metricSeries in series" :key="bars-...">`-Block (Zeile ~1086) einfügen, damit das Band hinter Balken und Linien liegt:
 
 ```html
-        <polygon
-          v-for="band in bands"
-          :key="band.key"
-          :points="band.points"
-          :fill="band.color"
-          fill-opacity="0.12"
-          stroke="none"
-        />
+<polygon
+  v-for="band in bands"
+  :key="band.key"
+  :points="band.points"
+  :fill="band.color"
+  fill-opacity="0.12"
+  stroke="none"
+/>
 ```
 
 - [ ] **Step 7: Prüfen, dass ein reines Band das Chart nicht für leer hält**
@@ -1759,11 +1821,13 @@ heights. A run of one day produces no polygon — an area needs two x positions.
 ### Task 8: Neun Tiles, Raster, Akzentfarben, Chart-Daten
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue` (`kpiCards`, `chartTrend`, Template)
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts` (`serp.detail.kpi.*`)
 - Modify: `app/pages/project-serp-keyword-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RankHistoryPoint`-Felder aus Task 5, Metrik-Schlüssel aus Task 6, Band aus Task 7.
 - Produces: `kpiCards[].metric: PerformanceChartMetric` (nicht mehr nullable). Task 9 verdrahtet die Persistenz an dieselben Karten.
 
@@ -1778,74 +1842,74 @@ Den Fall „does not map the GSC clicks field into chart data it cannot render c
 seinem Kommentarblock ersetzen durch:
 
 ```ts
-  // Decision record, superseding the one from the previous redesign:
-  // PerformanceTrendPoint.clicks is optional now, so a day without GSC data
-  // can leave the field out instead of being forced to claim zero clicks.
-  // That removes the reason the mapping was deleted rather than wired up.
-  it("charts the GSC clicks it loads instead of throwing them away", () => {
-    expect(source).toContain("clicks: point.gscClicks ?? undefined");
-    expect(source).not.toMatch(/clicks:\s*0/);
-  });
+// Decision record, superseding the one from the previous redesign:
+// PerformanceTrendPoint.clicks is optional now, so a day without GSC data
+// can leave the field out instead of being forced to claim zero clicks.
+// That removes the reason the mapping was deleted rather than wired up.
+it("charts the GSC clicks it loads instead of throwing them away", () => {
+  expect(source).toContain("clicks: point.gscClicks ?? undefined");
+  expect(source).not.toMatch(/clicks:\s*0/);
+});
 ```
 
 Den Fall „renders eight KPI cards" auf neun erweitern:
 
 ```ts
-  it("renders nine KPI cards, each answering a different question", () => {
-    const cardKeys = [...source.matchAll(/key: "(\w+)"/g)].map((m) => m[1]);
-    expect(cardKeys).toEqual([
-      "current",
-      "avg",
-      "bestWorst",
-      "range",
-      "competitors",
-      "movement",
-      "volume",
-      "features",
-      "gscClicks",
-    ]);
-    expect(source).toContain("kpi.current");
-    expect(source).toContain("kpi.avg");
-  });
+it("renders nine KPI cards, each answering a different question", () => {
+  const cardKeys = [...source.matchAll(/key: "(\w+)"/g)].map((m) => m[1]);
+  expect(cardKeys).toEqual([
+    "current",
+    "avg",
+    "bestWorst",
+    "range",
+    "competitors",
+    "movement",
+    "volume",
+    "features",
+    "gscClicks",
+  ]);
+  expect(source).toContain("kpi.current");
+  expect(source).toContain("kpi.avg");
+});
 ```
 
 Im Fall „refuses to deselect the last chart metric" den Kommentar ersetzen (die Assertions
 bleiben unverändert gültig):
 
 ```ts
-    // Every KPI card is selectable now, so the empty selection is reached by
-    // deselecting all nine rather than by a single click — but the guard is
-    // the same. normalizePerformanceMetrics falls back to
-    // ["clicks", "impressions"] for an empty selection, and impressions has
-    // no series on this page, so an emptied selection would draw nothing.
+// Every KPI card is selectable now, so the empty selection is reached by
+// deselecting all nine rather than by a single click — but the guard is
+// the same. normalizePerformanceMetrics falls back to
+// ["clicks", "impressions"] for an empty selection, and impressions has
+// no series on this page, so an emptied selection would draw nothing.
 ```
 
 - [ ] **Step 2: Neue Assertions für Raster und Akzentfarbe ergänzen**
 
 ```ts
-  it("gives every card the colour of the series it toggles", () => {
-    expect(source).toContain(':accent-color="metricColor(card.metric)"');
-    expect(source).toContain("getPerformanceMetricDefinition");
-  });
+it("gives every card the colour of the series it toggles", () => {
+  expect(source).toContain(':accent-color="metricColor(card.metric)"');
+  expect(source).toContain("getPerformanceMetricDefinition");
+});
 
-  it("closes the grid at three columns so nine cards leave no ragged row", () => {
-    expect(source).toContain("md:grid-cols-3");
-    expect(source).not.toContain("md:grid-cols-4");
-  });
+it("closes the grid at three columns so nine cards leave no ragged row", () => {
+  expect(source).toContain("md:grid-cols-3");
+  expect(source).not.toContain("md:grid-cols-4");
+});
 
-  it("selects every card, with no card left without a metric", () => {
-    expect(source).not.toContain("metric: null");
-    expect(source).not.toContain(':selectable="card.metric !== null"');
-  });
+it("selects every card, with no card left without a metric", () => {
+  expect(source).not.toContain("metric: null");
+  expect(source).not.toContain(':selectable="card.metric !== null"');
+});
 
-  it("sums GSC clicks over the selected range rather than reusing the 28-day overlay", () => {
-    // detail.gscClicks is a deliberately fixed rolling 28-day window
-    // (server/services/serp/detail.ts). A card whose click matches a series
-    // over the selected range must report that same range.
-    const cardIndex = source.indexOf('key: "gscClicks"');
-    expect(cardIndex).toBeGreaterThan(-1);
-    expect(source).toContain("rangeGscClicks");
-  });
+it("sums GSC clicks over the selected range rather than reusing the 28-day overlay", () => {
+  // detail.gscClicks is a deliberately fixed rolling 28-day window
+  // (server/services/serp/detail.ts). A card whose click matches a series
+  // over the selected range must report that same range.
+  const cardIndex = source.indexOf('key: "gscClicks"');
+  expect(cardIndex).toBeGreaterThan(-1);
+  expect(source).toContain("rangeGscClicks");
+});
 ```
 
 - [ ] **Step 3: Tests laufen lassen und Fehlschlag bestätigen**
@@ -1877,49 +1941,49 @@ wird zur Caption des neuen Tiles.
 In `[keyword].vue` den Kommentarblock Zeile 293-306 und das `chartTrend`-computed ersetzen:
 
 ```ts
-  // Every field the history endpoint derives is charted. `?? undefined`
-  // rather than `?? 0` throughout: PerformanceTrendPoint's fields are
-  // optional, and a missing day must leave a gap instead of drawing a zero.
-  const chartTrend = computed<PerformanceTrendPoint[]>(() =>
-    (history.value?.history ?? []).map((point) => ({
-      date: point.date,
-      clicks: point.gscClicks ?? undefined,
-      exactRank: point.exactRank ?? undefined,
-      avgRankRolling: point.avgRankRolling ?? undefined,
-      bestRankRolling: point.bestRankRolling ?? undefined,
-      worstRankRolling: point.worstRankRolling ?? undefined,
-      rankRangeRolling: point.rankRangeRolling ?? undefined,
-      competitorsPresent: point.competitorsPresent ?? undefined,
-      serpMovement: point.serpMovement ?? undefined,
-      featureCount: point.featureCount ?? undefined,
-      searchVolume: point.searchVolume ?? undefined,
-    })),
-  );
+// Every field the history endpoint derives is charted. `?? undefined`
+// rather than `?? 0` throughout: PerformanceTrendPoint's fields are
+// optional, and a missing day must leave a gap instead of drawing a zero.
+const chartTrend = computed<PerformanceTrendPoint[]>(() =>
+  (history.value?.history ?? []).map((point) => ({
+    date: point.date,
+    clicks: point.gscClicks ?? undefined,
+    exactRank: point.exactRank ?? undefined,
+    avgRankRolling: point.avgRankRolling ?? undefined,
+    bestRankRolling: point.bestRankRolling ?? undefined,
+    worstRankRolling: point.worstRankRolling ?? undefined,
+    rankRangeRolling: point.rankRangeRolling ?? undefined,
+    competitorsPresent: point.competitorsPresent ?? undefined,
+    serpMovement: point.serpMovement ?? undefined,
+    featureCount: point.featureCount ?? undefined,
+    searchVolume: point.searchVolume ?? undefined,
+  })),
+);
 
-  const rangeGscClicks = computed(() => {
-    const points = history.value?.history ?? [];
-    const measured = points.filter(
-      (point): point is typeof point & { gscClicks: number } =>
-        point.gscClicks !== null,
-    );
-    if (measured.length === 0) return null;
-    return measured.reduce((sum, point) => sum + point.gscClicks, 0);
-  });
+const rangeGscClicks = computed(() => {
+  const points = history.value?.history ?? [];
+  const measured = points.filter(
+    (point): point is typeof point & { gscClicks: number } =>
+      point.gscClicks !== null,
+  );
+  if (measured.length === 0) return null;
+  return measured.reduce((sum, point) => sum + point.gscClicks, 0);
+});
 ```
 
 - [ ] **Step 6: `kpiCards` verdrahten**
 
 In `[keyword].vue` jedes `metric: null` durch den passenden Schlüssel ersetzen:
 
-| Karte | neu |
-| --- | --- |
-| `avg` | `metric: "avgRankRolling" as PerformanceChartMetric` |
-| `bestWorst` | `metric: "bestWorstBand" as PerformanceChartMetric` |
-| `range` | `metric: "rankRangeRolling" as PerformanceChartMetric` |
+| Karte         | neu                                                      |
+| ------------- | -------------------------------------------------------- |
+| `avg`         | `metric: "avgRankRolling" as PerformanceChartMetric`     |
+| `bestWorst`   | `metric: "bestWorstBand" as PerformanceChartMetric`      |
+| `range`       | `metric: "rankRangeRolling" as PerformanceChartMetric`   |
 | `competitors` | `metric: "competitorsPresent" as PerformanceChartMetric` |
-| `movement` | `metric: "serpMovement" as PerformanceChartMetric` |
-| `volume` | `metric: "searchVolume" as PerformanceChartMetric` |
-| `features` | `metric: "featureCount" as PerformanceChartMetric` |
+| `movement`    | `metric: "serpMovement" as PerformanceChartMetric`       |
+| `volume`      | `metric: "searchVolume" as PerformanceChartMetric`       |
+| `features`    | `metric: "featureCount" as PerformanceChartMetric`       |
 
 Die Karte `current` behält `metric: "exactRank"`, verliert aber das `| null` im Typ-Cast.
 
@@ -1952,8 +2016,8 @@ Caption der neuen Karte. Nach `features` als neunten Eintrag anfügen:
 Im `<script setup>`-Block, neben `toggleChartMetric`:
 
 ```ts
-  const metricColor = (metric: PerformanceChartMetric) =>
-    getPerformanceMetricDefinition(metric).color;
+const metricColor = (metric: PerformanceChartMetric) =>
+  getPerformanceMetricDefinition(metric).color;
 ```
 
 `getPerformanceMetricDefinition` in die Import-Liste aufnehmen.
@@ -1961,37 +2025,39 @@ Im `<script setup>`-Block, neben `toggleChartMetric`:
 `toggleChartMetric` verliert den `null`-Guard:
 
 ```ts
-  function toggleChartMetric(metric: PerformanceChartMetric) {
-    // Every card is selectable, so the selection empties only by deselecting
-    // all nine — but togglePerformanceMetric is still the guard against it,
-    // because normalizePerformanceMetrics falls back to
-    // ["clicks", "impressions"] and impressions has no series here.
-    selectedChartMetrics.value = togglePerformanceMetric(
-      selectedChartMetrics.value,
-      metric,
-    );
-  }
+function toggleChartMetric(metric: PerformanceChartMetric) {
+  // Every card is selectable, so the selection empties only by deselecting
+  // all nine — but togglePerformanceMetric is still the guard against it,
+  // because normalizePerformanceMetrics falls back to
+  // ["clicks", "impressions"] and impressions has no series here.
+  selectedChartMetrics.value = togglePerformanceMetric(
+    selectedChartMetrics.value,
+    metric,
+  );
+}
 ```
 
 Im Template (Zeile ~435-449):
 
 ```html
-      <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3">
-        <AppMetricCard
-          v-for="card in kpiCards"
-          :key="card.key"
-          :label="card.label"
-          :value="String(card.value)"
-          :unit="card.unit"
-          :change="card.change"
-          :tone="card.tone"
-          :caption="card.caption"
-          selectable
-          :selected="selectedChartMetrics.includes(card.metric)"
-          :accent-color="metricColor(card.metric)"
-          @toggle="toggleChartMetric(card.metric)" />
-      </div>
+<div
+  class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3"
+>
+  <AppMetricCard
+    v-for="card in kpiCards"
+    :key="card.key"
+    :label="card.label"
+    :value="String(card.value)"
+    :unit="card.unit"
+    :change="card.change"
+    :tone="card.tone"
+    :caption="card.caption"
+    selectable
+    :selected="selectedChartMetrics.includes(card.metric)"
+    :accent-color="metricColor(card.metric)"
+    @toggle="toggleChartMetric(card.metric)"
+  />
+</div>
 ```
 
 - [ ] **Step 8: Tests und Typecheck**
@@ -2028,12 +2094,14 @@ The grid moves to three columns so nine tiles close without a ragged row."
 ### Task 9: Persistenz von Metrik-Auswahl und Skala
 
 **Files:**
+
 - Modify: `shared/utils/project-performance-chart.ts` (zwei neue Property-Keys)
 - Modify: `app/utils/project-performance-chart.ts` (Re-Export)
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `app/pages/project-serp-keyword-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `kpiCards[].metric` und `toggleChartMetric` aus Task 8.
 - Produces: nichts für Folge-Tasks — letzter Schritt.
 
@@ -2042,20 +2110,26 @@ The grid moves to three columns so nine tiles close without a ragged row."
 In `app/pages/project-serp-keyword-detail.test.ts` ergänzen:
 
 ```ts
-  it("remembers the metric selection and the chart scale across visits", () => {
-    expect(source).toContain("PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY");
-    expect(source).toContain("PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY");
-    expect(source).toContain("/api/user/properties/");
-    expect(source).toContain(':aria-busy="selectedChartMetricsPending"');
-  });
+it("remembers the metric selection and the chart scale across visits", () => {
+  expect(source).toContain(
+    "PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY",
+  );
+  expect(source).toContain(
+    "PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY",
+  );
+  expect(source).toContain("/api/user/properties/");
+  expect(source).toContain(':aria-busy="selectedChartMetricsPending"');
+});
 
-  it("starts on the exact rank rather than the shared clicks-and-impressions default", () => {
-    // normalizePerformanceMetrics falls back to ["clicks", "impressions"] for
-    // an empty stored value. impressions has no series on this page, so the
-    // fallback has to be overridden with this page's own default.
-    expect(source).toContain("DEFAULT_SERP_KEYWORD_DETAIL_METRICS");
-    expect(source).toMatch(/DEFAULT_SERP_KEYWORD_DETAIL_METRICS\s*=\s*\[\s*"exactRank"/);
-  });
+it("starts on the exact rank rather than the shared clicks-and-impressions default", () => {
+  // normalizePerformanceMetrics falls back to ["clicks", "impressions"] for
+  // an empty stored value. impressions has no series on this page, so the
+  // fallback has to be overridden with this page's own default.
+  expect(source).toContain("DEFAULT_SERP_KEYWORD_DETAIL_METRICS");
+  expect(source).toMatch(
+    /DEFAULT_SERP_KEYWORD_DETAIL_METRICS\s*=\s*\[\s*"exactRank"/,
+  );
+});
 ```
 
 - [ ] **Step 2: Test laufen lassen und Fehlschlag bestätigen**
@@ -2081,51 +2155,51 @@ Beide in `app/utils/project-performance-chart.ts` re-exportieren.
 In `[keyword].vue`, im `<script setup>`. Zuerst den Seiten-Default und das Property-Laden:
 
 ```ts
-  type UserPropertyResponse = { key: string; value: unknown };
-  type UserPropertyFetchOptions = { headers?: HeadersInit; method?: string };
+type UserPropertyResponse = { key: string; value: unknown };
+type UserPropertyFetchOptions = { headers?: HeadersInit; method?: string };
 
-  const userPropertyFetch = $fetch as <T>(
-    url: string,
-    options?: UserPropertyFetchOptions,
-  ) => Promise<T>;
+const userPropertyFetch = $fetch as <T>(
+  url: string,
+  options?: UserPropertyFetchOptions,
+) => Promise<T>;
 
-  // normalizePerformanceMetrics falls back to ["clicks", "impressions"] for an
-  // empty stored value. impressions has no series here, so this page supplies
-  // its own default instead of inheriting one that would draw nothing.
-  const DEFAULT_SERP_KEYWORD_DETAIL_METRICS: PerformanceChartMetric[] = [
-    "exactRank",
-  ];
+// normalizePerformanceMetrics falls back to ["clicks", "impressions"] for an
+// empty stored value. impressions has no series here, so this page supplies
+// its own default instead of inheriting one that would draw nothing.
+const DEFAULT_SERP_KEYWORD_DETAIL_METRICS: PerformanceChartMetric[] = [
+  "exactRank",
+];
 
-  const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
-    PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
-  )}`;
+const selectedMetricsPropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+)}`;
 
-  const { data: selectedMetricsProperty } =
-    await useAsyncData<UserPropertyResponse>(
-      `user-property:${PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
-      () => userPropertyFetch<UserPropertyResponse>(selectedMetricsPropertyPath),
-      {
-        default: () => ({
-          key: PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
-          value: null,
-        }),
-      },
-    );
-
-  const readStoredMetrics = (value: unknown) =>
-    Array.isArray(value) && value.length > 0
-      ? normalizePerformanceMetrics(value)
-      : [...DEFAULT_SERP_KEYWORD_DETAIL_METRICS];
-
-  const selectedChartMetrics = ref<PerformanceChartMetric[]>(
-    readStoredMetrics(selectedMetricsProperty.value?.value),
+const { data: selectedMetricsProperty } =
+  await useAsyncData<UserPropertyResponse>(
+    `user-property:${PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY}`,
+    () => userPropertyFetch<UserPropertyResponse>(selectedMetricsPropertyPath),
+    {
+      default: () => ({
+        key: PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+        value: null,
+      }),
+    },
   );
-  const selectedChartMetricsPending = ref(false);
-  const lastSavedChartMetrics = ref<PerformanceChartMetric[]>([
-    ...selectedChartMetrics.value,
-  ]);
-  let queuedChartMetrics: PerformanceChartMetric[] | null = null;
-  let persistChartMetricsPromise: Promise<void> | null = null;
+
+const readStoredMetrics = (value: unknown) =>
+  Array.isArray(value) && value.length > 0
+    ? normalizePerformanceMetrics(value)
+    : [...DEFAULT_SERP_KEYWORD_DETAIL_METRICS];
+
+const selectedChartMetrics = ref<PerformanceChartMetric[]>(
+  readStoredMetrics(selectedMetricsProperty.value?.value),
+);
+const selectedChartMetricsPending = ref(false);
+const lastSavedChartMetrics = ref<PerformanceChartMetric[]>([
+  ...selectedChartMetrics.value,
+]);
+let queuedChartMetrics: PerformanceChartMetric[] | null = null;
+let persistChartMetricsPromise: Promise<void> | null = null;
 ```
 
 Das bestehende `const selectedChartMetrics = ref<PerformanceChartMetric[]>(["exactRank"]);`
@@ -2135,51 +2209,51 @@ Dann der Speicher-Pfad, wortgleich zum Muster in
 `search-console/keywords/[query].vue:493-538`:
 
 ```ts
-  watch(selectedMetricsProperty, (property) => {
-    const metrics = readStoredMetrics(property?.value);
-    selectedChartMetrics.value = metrics;
-    lastSavedChartMetrics.value = [...metrics];
-  });
+watch(selectedMetricsProperty, (property) => {
+  const metrics = readStoredMetrics(property?.value);
+  selectedChartMetrics.value = metrics;
+  lastSavedChartMetrics.value = [...metrics];
+});
 
-  const persistChartMetrics = async (
-    metrics: readonly PerformanceChartMetric[],
-  ) => {
-    queuedChartMetrics = [...metrics];
+const persistChartMetrics = async (
+  metrics: readonly PerformanceChartMetric[],
+) => {
+  queuedChartMetrics = [...metrics];
 
-    if (persistChartMetricsPromise) return persistChartMetricsPromise;
+  if (persistChartMetricsPromise) return persistChartMetricsPromise;
 
-    persistChartMetricsPromise = (async () => {
-      selectedChartMetricsPending.value = true;
-      try {
-        while (queuedChartMetrics) {
-          const nextMetrics = queuedChartMetrics;
-          queuedChartMetrics = null;
+  persistChartMetricsPromise = (async () => {
+    selectedChartMetricsPending.value = true;
+    try {
+      while (queuedChartMetrics) {
+        const nextMetrics = queuedChartMetrics;
+        queuedChartMetrics = null;
 
-          try {
-            const response = await userPropertyFetch<UserPropertyResponse>(
-              selectedMetricsPropertyPath,
-              { method: "PUT", body: { value: nextMetrics } },
-            );
+        try {
+          const response = await userPropertyFetch<UserPropertyResponse>(
+            selectedMetricsPropertyPath,
+            { method: "PUT", body: { value: nextMetrics } },
+          );
 
-            const metrics = readStoredMetrics(response.value);
-            selectedChartMetrics.value = metrics;
-            lastSavedChartMetrics.value = [...metrics];
-          } catch (error) {
-            console.error("Failed to save SERP keyword metric selection", error);
+          const metrics = readStoredMetrics(response.value);
+          selectedChartMetrics.value = metrics;
+          lastSavedChartMetrics.value = [...metrics];
+        } catch (error) {
+          console.error("Failed to save SERP keyword metric selection", error);
 
-            if (!queuedChartMetrics) {
-              selectedChartMetrics.value = [...lastSavedChartMetrics.value];
-            }
+          if (!queuedChartMetrics) {
+            selectedChartMetrics.value = [...lastSavedChartMetrics.value];
           }
         }
-      } finally {
-        selectedChartMetricsPending.value = false;
-        persistChartMetricsPromise = null;
       }
-    })();
+    } finally {
+      selectedChartMetricsPending.value = false;
+      persistChartMetricsPromise = null;
+    }
+  })();
 
-    return persistChartMetricsPromise;
-  };
+  return persistChartMetricsPromise;
+};
 ```
 
 `UserPropertyFetchOptions` braucht ein `body`-Feld — die Query-Detail-Seite deklariert es
@@ -2188,17 +2262,17 @@ ebenfalls; deren Typ (Zeile ~157-162) als Vorlage übernehmen.
 `toggleChartMetric` speichert nun mit:
 
 ```ts
-  function toggleChartMetric(metric: PerformanceChartMetric) {
-    const nextMetrics = togglePerformanceMetric(
-      selectedChartMetrics.value,
-      metric,
-    );
+function toggleChartMetric(metric: PerformanceChartMetric) {
+  const nextMetrics = togglePerformanceMetric(
+    selectedChartMetrics.value,
+    metric,
+  );
 
-    if (nextMetrics.join("|") === selectedChartMetrics.value.join("|")) return;
+  if (nextMetrics.join("|") === selectedChartMetrics.value.join("|")) return;
 
-    selectedChartMetrics.value = nextMetrics;
-    void persistChartMetrics(nextMetrics);
-  }
+  selectedChartMetrics.value = nextMetrics;
+  void persistChartMetrics(nextMetrics);
+}
 ```
 
 - [ ] **Step 5: Skala persistieren**
@@ -2212,40 +2286,40 @@ bedeutet „noch nichts gespeichert" und lässt das Chart die Skala aus dem Datu
 Im `<script setup>` von `[keyword].vue`:
 
 ```ts
-  const chartScalePropertyPath = `/api/user/properties/${encodeURIComponent(
-    PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
-  )}`;
+const chartScalePropertyPath = `/api/user/properties/${encodeURIComponent(
+  PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+)}`;
 
-  const { data: chartScaleProperty } = await useAsyncData<UserPropertyResponse>(
-    `user-property:${PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY}`,
-    () => userPropertyFetch<UserPropertyResponse>(chartScalePropertyPath),
-    {
-      default: () => ({
-        key: PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
-        value: null,
-      }),
-    },
-  );
+const { data: chartScaleProperty } = await useAsyncData<UserPropertyResponse>(
+  `user-property:${PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY}`,
+  () => userPropertyFetch<UserPropertyResponse>(chartScalePropertyPath),
+  {
+    default: () => ({
+      key: PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+      value: null,
+    }),
+  },
+);
 
-  // null, not a default: the chart reads that as "derive it from the date
-  // range", which is the right first impression for a keyword nobody has set
-  // a scale for yet.
-  const selectedChartScale = computed<PerformanceChartScale | null>(() =>
-    chartScaleProperty.value?.value
-      ? normalizePerformanceChartScale(chartScaleProperty.value.value)
-      : null,
-  );
+// null, not a default: the chart reads that as "derive it from the date
+// range", which is the right first impression for a keyword nobody has set
+// a scale for yet.
+const selectedChartScale = computed<PerformanceChartScale | null>(() =>
+  chartScaleProperty.value?.value
+    ? normalizePerformanceChartScale(chartScaleProperty.value.value)
+    : null,
+);
 
-  async function persistChartScale(scale: PerformanceChartScale) {
-    try {
-      chartScaleProperty.value = await userPropertyFetch<UserPropertyResponse>(
-        chartScalePropertyPath,
-        { method: "PUT", body: { value: scale } },
-      );
-    } catch (error) {
-      console.error("Failed to save SERP keyword chart scale", error);
-    }
+async function persistChartScale(scale: PerformanceChartScale) {
+  try {
+    chartScaleProperty.value = await userPropertyFetch<UserPropertyResponse>(
+      chartScalePropertyPath,
+      { method: "PUT", body: { value: scale } },
+    );
+  } catch (error) {
+    console.error("Failed to save SERP keyword chart scale", error);
   }
+}
 ```
 
 `normalizePerformanceChartScale`, `PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY` und
@@ -2255,14 +2329,13 @@ Im Template am `AppPrototypeTrendChart` ergänzen — dieselben zwei Attribute w
 Projektübersicht (`index.vue:824` und `:833`):
 
 ```html
-        :model-value="selectedChartScale"
-        @update:model-value="persistChartScale"
+:model-value="selectedChartScale" @update:model-value="persistChartScale"
 ```
 
 - [ ] **Step 6: `aria-busy` ans Tile**
 
 ```html
-          :aria-busy="selectedChartMetricsPending"
+:aria-busy="selectedChartMetricsPending"
 ```
 
 an `AppMetricCard` im Template ergänzen.

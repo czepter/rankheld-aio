@@ -8,13 +8,13 @@ Target: this count only ever goes down.
 
 ## Progress
 
-| Point | Warnings |
-|---|---|
-| Sub-project 0 (baseline) | 99 |
-| After sub-project 1 (projects & sync) | 97 |
-| After sub-project 2 (performance reads) | 85 |
-| After sub-project 3 (annotations/target-pages/MCP), rule flipped to `error` for 15 files | 81 |
-| After sub-project 4 (SERP), Task 7 — 25 more files flipped to `error` | 31 |
+| Point                                                                                    | Warnings |
+| ---------------------------------------------------------------------------------------- | -------- |
+| Sub-project 0 (baseline)                                                                 | 99       |
+| After sub-project 1 (projects & sync)                                                    | 97       |
+| After sub-project 2 (performance reads)                                                  | 85       |
+| After sub-project 3 (annotations/target-pages/MCP), rule flipped to `error` for 15 files | 81       |
+| After sub-project 4 (SERP), Task 7 — 25 more files flipped to `error`                    | 31       |
 
 Sub-project 2 cleared all six GSC read endpoints (`overview`, `queries`,
 `queries/[query]`, `pages`, `pages/[slug]`, `performance/daily-details`) and the
@@ -26,11 +26,11 @@ now import no database module at all.
 Counted 2026-07-27 across 43 files. **Most of them belong to no planned
 sub-project**, which was not visible when the 99-file baseline was first taken:
 
-| Owner | Files | Status |
-|---|---|---|
-| SERP / tracked-keywords / competitors | 18 | Sub-projects 4-5 — deferred by the design spec |
-| Annotations, sync events, MCP handlers, target pages | 3 | Sub-project 3 — planned |
-| OAuth + GSC connections, CWV, events (SSE), keyword & page groups, admin, MCP consents | 22 | **Unplanned** — no sub-project covers these |
+| Owner                                                                                  | Files | Status                                         |
+| -------------------------------------------------------------------------------------- | ----- | ---------------------------------------------- |
+| SERP / tracked-keywords / competitors                                                  | 18    | Sub-projects 4-5 — deferred by the design spec |
+| Annotations, sync events, MCP handlers, target pages                                   | 3     | Sub-project 3 — planned                        |
+| OAuth + GSC connections, CWV, events (SSE), keyword & page groups, admin, MCP consents | 22    | **Unplanned** — no sub-project covers these    |
 
 Consequence for sub-project 3's final task: flipping the rules to `error`
 repository-wide would fail the build on day one. The flip must be scoped to the
@@ -165,11 +165,11 @@ and confirmed `git status` was clean.
 **The general `server/api/**`/`server/utils/mcp/**` rule stays at `warn`.**
 The remaining 41 warning-files break down as:
 
-| Owner | Files | Status |
-|---|---|---|
-| SERP / tracked-keywords / competitors | 18 | Deferred to sub-projects 4-5 |
-| OAuth + GSC connections, CWV, events (SSE), keyword & page groups, admin, MCP consents | 22 | **Unplanned** — no sub-project covers these; nobody owns them yet |
-| Everything else (`server/utils/mcp/admin/**`) | 1 | Unplanned admin/audit tooling |
+| Owner                                                                                  | Files | Status                                                            |
+| -------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------- |
+| SERP / tracked-keywords / competitors                                                  | 18    | Deferred to sub-projects 4-5                                      |
+| OAuth + GSC connections, CWV, events (SSE), keyword & page groups, admin, MCP consents | 22    | **Unplanned** — no sub-project covers these; nobody owns them yet |
+| Everything else (`server/utils/mcp/admin/**`)                                          | 1     | Unplanned admin/audit tooling                                     |
 
 Deliberately excluded from the error-scoped list despite currently showing
 zero warnings: `server/api/projects/[cuid]/index.delete.ts`,
@@ -258,10 +258,10 @@ above, despite touching this task:**
 
 **Remaining 16 warning-files, by owner:**
 
-| Owner | Files |
-|---|---|
+| Owner                                                                                                                                               | Files                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sub-project 5 (workers) + the ~6 unplanned adapters called out in the sub-project 4 plan: GSC OAuth, CWV, SSE events, sitemaps, admin, MCP consents | `server/api/gsc/oauth-callback.get.ts`, `server/api/gsc/oauth-start.get.ts`, `server/api/gsc/connections/[id]/sites.get.ts`, `server/api/projects/[cuid]/cwv.get.ts`, `server/api/projects/[cuid]/events.get.ts`, `server/api/projects/[cuid]/sitemaps.get.ts`, `server/api/admin/page-status-checks.post.ts`, `server/api/account/mcp/consents/[id].delete.ts` |
-| Unplanned — no sub-project covers these; nobody owns them yet | `server/api/projects/[cuid]/pages/options.get.ts`, `server/api/projects/count.get.ts`, `server/api/projects/index.post.ts`, `server/api/resend-verification.post.ts`, `server/utils/mcp/admin/audit.ts`, `server/utils/mcp/admin/tools/task-events.ts`, `server/utils/mcp/audit.ts`, `server/utils/mcp/oauth-store.ts` |
+| Unplanned — no sub-project covers these; nobody owns them yet                                                                                       | `server/api/projects/[cuid]/pages/options.get.ts`, `server/api/projects/count.get.ts`, `server/api/projects/index.post.ts`, `server/api/resend-verification.post.ts`, `server/utils/mcp/admin/audit.ts`, `server/utils/mcp/admin/tools/task-events.ts`, `server/utils/mcp/audit.ts`, `server/utils/mcp/oauth-store.ts`                                          |
 
 This task adds no new unplanned files to the count — every file above was
 already unowned before Task 7 started.
@@ -301,7 +301,7 @@ existed**. Three blind spots, each worth remembering because they generalise:
    for `server/api/projects/[cuid]/**` silently matches nothing. Escape them.
 
 So: if you add a new adapter root, add it to the `files` glob. If you add a new
-alias for the database module, add it to `paths` *and* `patterns`. And whenever
+alias for the database module, add it to `paths` _and_ `patterns`. And whenever
 you touch this rule, **probe it in both directions** — write a file that
 violates it, watch it error, then confirm a clean file stays silent. This
 programme shipped four guards that could not fail, and this rule was one of

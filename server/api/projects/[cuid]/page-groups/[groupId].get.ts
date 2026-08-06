@@ -38,7 +38,10 @@ export default defineEventHandler(
       // A 200 also asserts the group exists and has no traffic, which is a
       // real state and not this one — any client distinguishing "empty group"
       // from "no such group" could not, and caches treat the two identically.
-      throw createError({ statusCode: 404, statusMessage: "Page group not found" });
+      throw createError({
+        statusCode: 404,
+        statusMessage: "Page group not found",
+      });
     }
 
     const [pages, comparisonPages] = await Promise.all([

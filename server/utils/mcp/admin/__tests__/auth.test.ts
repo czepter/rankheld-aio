@@ -31,9 +31,9 @@ describe("admin mcp auth", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(AdminMcpAuthError);
       expect((error as AdminMcpAuthError).statusCode).toBe(401);
-      expect((error as AdminMcpAuthError).headers["WWW-Authenticate"]).toContain(
-        "Bearer",
-      );
+      expect(
+        (error as AdminMcpAuthError).headers["WWW-Authenticate"],
+      ).toContain("Bearer");
     }
   });
 

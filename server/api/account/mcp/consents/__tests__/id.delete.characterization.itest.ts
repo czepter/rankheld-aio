@@ -9,7 +9,11 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import { mcpOauthConsents } from "#server/db/schema.postgres";
-import { callEndpoint, installNitroGlobals, mockSession } from "#server/test/endpoint";
+import {
+  callEndpoint,
+  installNitroGlobals,
+  mockSession,
+} from "#server/test/endpoint";
 import { makeMcpOauthConsent, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
@@ -39,9 +43,8 @@ describeIntegration(
     let handler: typeof import("#server/api/account/mcp/consents/[id].delete").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/account/mcp/consents/[id].delete")
-      ).default;
+      handler = (await import("#server/api/account/mcp/consents/[id].delete"))
+        .default;
     });
 
     it("revokes the consent and its refresh tokens for the owning user", async () => {

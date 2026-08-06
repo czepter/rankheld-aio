@@ -29,8 +29,14 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const statusOptions = computed(() => [
-  { value: "active" as const, label: t("serp.keywordsPage.statusFilterActive") },
-  { value: "paused" as const, label: t("serp.keywordsPage.statusFilterPaused") },
+  {
+    value: "active" as const,
+    label: t("serp.keywordsPage.statusFilterActive"),
+  },
+  {
+    value: "paused" as const,
+    label: t("serp.keywordsPage.statusFilterPaused"),
+  },
   { value: "all" as const, label: t("serp.keywordsPage.statusFilterAll") },
 ]);
 
@@ -53,10 +59,8 @@ const frequencyOptions = computed(() => [
   { value: "high", label: t("serp.keywordsPage.frequencyLabels.high") },
 ]);
 
-const labelFor = (
-  options: { value: string; label: string }[],
-  value: string,
-) => options.find((option) => option.value === value)?.label ?? value;
+const labelFor = (options: { value: string; label: string }[], value: string) =>
+  options.find((option) => option.value === value)?.label ?? value;
 
 // Status is deliberately excluded: it has its own always-visible control, so
 // counting it here would badge the popover for a filter the popover does not
@@ -107,7 +111,9 @@ const lastMeasuredLabel = computed(() => {
           type="search"
           :placeholder="t('serp.keywordsPage.searchPlaceholder')"
           class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-          @input="emit('update:search', ($event.target as HTMLInputElement).value)"
+          @input="
+            emit('update:search', ($event.target as HTMLInputElement).value)
+          "
         />
       </div>
 
@@ -137,7 +143,11 @@ const lastMeasuredLabel = computed(() => {
         <PopoverTrigger
           class="flex h-8 items-center gap-1.5 rounded-sm border border-border bg-secondary px-2.5 text-xs text-foreground"
         >
-          <Icon name="lucide:sliders-horizontal" class="size-3.5" aria-hidden="true" />
+          <Icon
+            name="lucide:sliders-horizontal"
+            class="size-3.5"
+            aria-hidden="true"
+          />
           {{ t("serp.keywordsPage.filterBar.filters") }}
           <span
             v-if="activeFilterCount > 0"
@@ -162,7 +172,9 @@ const lastMeasuredLabel = computed(() => {
             :label="t('serp.keywordsPage.filterBar.frequencyLabel')"
             :model-value="frequency"
             :options="frequencyOptions"
-            @update:model-value="emit('update:frequency', $event as FrequencyFilter)"
+            @update:model-value="
+              emit('update:frequency', $event as FrequencyFilter)
+            "
           />
         </PopoverContent>
       </Popover>
@@ -178,7 +190,10 @@ const lastMeasuredLabel = computed(() => {
       </div>
     </div>
 
-    <div v-if="activeFilterCount > 0" class="flex flex-wrap items-center gap-1.5">
+    <div
+      v-if="activeFilterCount > 0"
+      class="flex flex-wrap items-center gap-1.5"
+    >
       <button
         v-if="group !== 'all'"
         type="button"
@@ -224,7 +239,7 @@ const lastMeasuredLabel = computed(() => {
       <button
         type="button"
         class="px-1 text-[11px] text-primary hover:underline"
-        @click='emit("reset")'
+        @click="emit('reset')"
       >
         {{ t("serp.keywordsPage.filterBar.resetAll") }}
       </button>

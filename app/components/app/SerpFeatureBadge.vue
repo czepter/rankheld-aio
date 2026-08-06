@@ -28,5 +28,11 @@ const label = computed(() => SERP_FEATURE_LABELS[props.feature]);
       'border-primary/30 bg-primary/10 text-primary': state === 'present',
       'border-border text-muted-foreground line-through': state === 'absent',
     }"
-  ><Icon v-if="state === 'owned'" name="lucide:check" class="size-3" aria-hidden="true" />{{ label }}</span>
+    ><Icon
+      v-if="state === 'owned'"
+      name="lucide:check"
+      class="size-3"
+      aria-hidden="true"
+    />{{ label }}</span
+  >
 </template>

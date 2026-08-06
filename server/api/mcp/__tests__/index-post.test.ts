@@ -70,7 +70,9 @@ describe("POST /api/mcp error boundary", () => {
     );
     const { handler } = await loadHandler();
 
-    const rejection = await handler({} as never).catch((error: unknown) => error);
+    const rejection = await handler({} as never).catch(
+      (error: unknown) => error,
+    );
     expect((rejection as { statusCode?: number }).statusCode).toBe(500);
     expect((rejection as { message?: string }).message).not.toContain(
       "internal validation detail",

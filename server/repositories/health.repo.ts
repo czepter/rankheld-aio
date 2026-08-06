@@ -70,6 +70,8 @@ export async function readMigrationState(): Promise<MigrationState> {
   return {
     applied: Number(row?.applied ?? 0),
     latestHash: row?.latest_hash ?? null,
-    latestAppliedAtMs: Number.isFinite(latestCreatedAt) ? latestCreatedAt : null,
+    latestAppliedAtMs: Number.isFinite(latestCreatedAt)
+      ? latestCreatedAt
+      : null,
   };
 }

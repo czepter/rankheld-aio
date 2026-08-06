@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { mergeSnapshotRows, ownRowIndex, windowByOrganicCount } from "../serp-snapshot-merge";
-import type { SerpFeatureItem, SerpResultItem } from "~~/shared/types/serp-rankings";
+import {
+  mergeSnapshotRows,
+  ownRowIndex,
+  windowByOrganicCount,
+} from "../serp-snapshot-merge";
+import type {
+  SerpFeatureItem,
+  SerpResultItem,
+} from "~~/shared/types/serp-rankings";
 
-function organic(rank: number, rankAbsolute: number | null, url = `https://x.example/${rank}`): SerpResultItem {
-  return { rank, url, domain: "x.example", title: `Result ${rank}`, rankAbsolute };
+function organic(
+  rank: number,
+  rankAbsolute: number | null,
+  url = `https://x.example/${rank}`,
+): SerpResultItem {
+  return {
+    rank,
+    url,
+    domain: "x.example",
+    title: `Result ${rank}`,
+    rankAbsolute,
+  };
 }
 
 function feature(
@@ -12,7 +29,14 @@ function feature(
   blockRankAbsolute: number | null,
   url = `https://feature.example/${type}-${rank}`,
 ): SerpFeatureItem {
-  return { type, rank, domain: "feature.example", url, title: `${type} ${rank}`, blockRankAbsolute };
+  return {
+    type,
+    rank,
+    domain: "feature.example",
+    url,
+    title: `${type} ${rank}`,
+    blockRankAbsolute,
+  };
 }
 
 describe("mergeSnapshotRows", () => {
@@ -22,9 +46,13 @@ describe("mergeSnapshotRows", () => {
       featureItems: [feature("ai_overview", 1, 1)],
     });
 
-    expect(rows.map((r) => (r.kind === "feature" ? `feature:${r.feature.type}` : `organic:${r.item.rank}`))).toEqual(
-      ["feature:ai_overview", "organic:1", "organic:2"],
-    );
+    expect(
+      rows.map((r) =>
+        r.kind === "feature"
+          ? `feature:${r.feature.type}`
+          : `organic:${r.item.rank}`,
+      ),
+    ).toEqual(["feature:ai_overview", "organic:1", "organic:2"]);
   });
 
   it("keeps every item of one block together at the block's position instead of scattering by item index", () => {
@@ -40,8 +68,17 @@ describe("mergeSnapshotRows", () => {
       ],
     });
 
-    const kinds = rows.map((r) => (r.kind === "feature" ? "feature" : `organic:${r.item.rank}`));
-    expect(kinds).toEqual(["organic:1", "feature", "feature", "feature", "organic:2", "organic:3"]);
+    const kinds = rows.map((r) =>
+      r.kind === "feature" ? "feature" : `organic:${r.item.rank}`,
+    );
+    expect(kinds).toEqual([
+      "organic:1",
+      "feature",
+      "feature",
+      "feature",
+      "organic:2",
+      "organic:3",
+    ]);
   });
 
   it("groups features with unknown blockRankAbsolute above the whole list rather than guessing from the block-internal rank", () => {
@@ -54,10 +91,11 @@ describe("mergeSnapshotRows", () => {
     });
 
     expect(rows[0]!.kind).toBe("feature");
-    expect(rows.map((r) => (r.kind === "feature" ? "feature" : `organic:${r.item.rank}`))).toEqual([
-      "feature",
-      "organic:1",
-    ]);
+    expect(
+      rows.map((r) =>
+        r.kind === "feature" ? "feature" : `organic:${r.item.rank}`,
+      ),
+    ).toEqual(["feature", "organic:1"]);
   });
 
   it("falls back to the organic-only rank when rankAbsolute is unavailable", () => {
@@ -65,7 +103,9 @@ describe("mergeSnapshotRows", () => {
       items: [organic(1, null), organic(2, null)],
       featureItems: [],
     });
-    expect(rows.map((r) => (r.kind === "organic" ? r.item.rank : null))).toEqual([1, 2]);
+    expect(
+      rows.map((r) => (r.kind === "organic" ? r.item.rank : null)),
+    ).toEqual([1, 2]);
   });
 
   it("gives every row a distinct key even when several feature rows share the null-blockRankAbsolute sentinel sort value", () => {
@@ -85,7 +125,9 @@ describe("mergeSnapshotRows", () => {
     });
 
     // Confirm the premise: all five feature rows do tie on `sort`.
-    const featureSorts = new Set(rows.filter((r) => r.kind === "feature").map((r) => r.sort));
+    const featureSorts = new Set(
+      rows.filter((r) => r.kind === "feature").map((r) => r.sort),
+    );
     expect(featureSorts.size).toBe(1);
 
     const keys = rows.map((r) => r.key);
@@ -106,10 +148,14 @@ describe("mergeSnapshotRows", () => {
 });
 
 describe("ownRowIndex", () => {
-  const isOwnDomain = (domain: string | null | undefined) => domain === "own.example";
+  const isOwnDomain = (domain: string | null | undefined) =>
+    domain === "own.example";
 
   it("returns -1 when the own domain doesn't appear", () => {
-    const rows = mergeSnapshotRows({ items: [organic(1, 1)], featureItems: [] });
+    const rows = mergeSnapshotRows({
+      items: [organic(1, 1)],
+      featureItems: [],
+    });
     expect(ownRowIndex(rows, isOwnDomain)).toBe(-1);
   });
 
@@ -169,7 +215,9 @@ describe("windowByOrganicCount", () => {
       featureItems: [],
     });
     const windowed = windowByOrganicCount(rows, 2);
-    expect(windowed.map((r) => (r.kind === "organic" ? r.item.rank : "feature"))).toEqual([1, 2]);
+    expect(
+      windowed.map((r) => (r.kind === "organic" ? r.item.rank : "feature")),
+    ).toEqual([1, 2]);
   });
 
   it("still shows the requested number of organic rows when unpositioned features would otherwise fill the whole window", () => {
@@ -198,7 +246,9 @@ describe("windowByOrganicCount", () => {
     expect(rows.slice(0, 10).every((r) => r.kind === "feature")).toBe(true);
 
     const windowed = windowByOrganicCount(rows, 3);
-    const organicRanks = windowed.filter((r) => r.kind === "organic").map((r) => (r.kind === "organic" ? r.item.rank : null));
+    const organicRanks = windowed
+      .filter((r) => r.kind === "organic")
+      .map((r) => (r.kind === "organic" ? r.item.rank : null));
     expect(organicRanks).toEqual([1, 2, 3]);
     // All 10 feature rows precede organic result 1, so they're all included —
     // windowing by organic count doesn't hide unpositioned features, it just
@@ -215,9 +265,13 @@ describe("windowByOrganicCount", () => {
       ],
     });
     const windowed = windowByOrganicCount(rows, 2);
-    expect(windowed.map((r) => (r.kind === "organic" ? `organic:${r.item.rank}` : `feature:${r.feature.type}`))).toEqual(
-      ["organic:1", "organic:2"],
-    );
+    expect(
+      windowed.map((r) =>
+        r.kind === "organic"
+          ? `organic:${r.item.rank}`
+          : `feature:${r.feature.type}`,
+      ),
+    ).toEqual(["organic:1", "organic:2"]);
   });
 
   it("returns everything when the limit exceeds the available organic rows", () => {

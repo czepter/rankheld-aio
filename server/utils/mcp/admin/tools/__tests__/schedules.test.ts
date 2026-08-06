@@ -10,15 +10,13 @@ vi.mock("#server/services/scheduling/worker-task-schedules", () => ({
       cronExpression: "0 4 * * *",
     },
   ],
-  listWorkerTaskSchedulesWithLastRuns: vi
-    .fn()
-    .mockResolvedValue([
-      {
-        id: "daily-serp-tracking",
-        label: "Daily SERP tracking",
-        lastRun: null,
-      },
-    ]),
+  listWorkerTaskSchedulesWithLastRuns: vi.fn().mockResolvedValue([
+    {
+      id: "daily-serp-tracking",
+      label: "Daily SERP tracking",
+      lastRun: null,
+    },
+  ]),
   triggerWorkerTaskSchedule: vi
     .fn()
     .mockResolvedValue({ queued: 5, skipped: 1 }),

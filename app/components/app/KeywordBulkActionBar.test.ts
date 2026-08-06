@@ -23,6 +23,6 @@ describe("KeywordBulkActionBar", () => {
 
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
-    expect(source).not.toContain("Gruppe zuweisen\"");
+    expect(source).not.toContain('Gruppe zuweisen"');
   });
 });

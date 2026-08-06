@@ -66,21 +66,39 @@ describe("isSerpKeywordDue", () => {
     const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "medium", lastEnqueuedAt: sixDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "medium",
+        lastEnqueuedAt: sixDaysAgo,
+        now,
+      }),
     ).toBe(false);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "medium", lastEnqueuedAt: sevenDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "medium",
+        lastEnqueuedAt: sevenDaysAgo,
+        now,
+      }),
     ).toBe(true);
   });
 
   it("low is due at exactly 30 days, not before", () => {
-    const twentyNineDaysAgo = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
+    const twentyNineDaysAgo = new Date(
+      now.getTime() - 29 * 24 * 60 * 60 * 1000,
+    );
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "low", lastEnqueuedAt: twentyNineDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "low",
+        lastEnqueuedAt: twentyNineDaysAgo,
+        now,
+      }),
     ).toBe(false);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "low", lastEnqueuedAt: thirtyDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "low",
+        lastEnqueuedAt: thirtyDaysAgo,
+        now,
+      }),
     ).toBe(true);
   });
 });

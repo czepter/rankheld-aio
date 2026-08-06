@@ -69,15 +69,15 @@ Impressionen, CTR oder GSC-Position.
 
 ## Entscheidungen aus dem Brainstorming
 
-| Frage | Entscheidung |
-| --- | --- |
-| Aggregat-Tiles (Ø, Beste/Schlechteste, Spannweite) | Rolling-Serien **plus** Min/Max-Band |
-| Rechenort | **Ansatz B** — alle Serien server-seitig, auch die Rolling-Fenster |
-| Rolling-Fenstergröße | fest 7 Tage, kein Query-Parameter |
-| Suchvolumen (nur monatlich) | Stufenserie, Monatswert erbt auf alle Tage des Monats |
-| GSC-Klicks | `PerformanceTrendPoint.clicks` wird optional |
-| Bedienelement für Klicks | eigenes, neuntes Tile; Raster von vier auf drei Spalten |
-| Akzentfarbe, Metrik-Persistenz, Skalen-Persistenz | alle drei in Umfang |
+| Frage                                              | Entscheidung                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| Aggregat-Tiles (Ø, Beste/Schlechteste, Spannweite) | Rolling-Serien **plus** Min/Max-Band                               |
+| Rechenort                                          | **Ansatz B** — alle Serien server-seitig, auch die Rolling-Fenster |
+| Rolling-Fenstergröße                               | fest 7 Tage, kein Query-Parameter                                  |
+| Suchvolumen (nur monatlich)                        | Stufenserie, Monatswert erbt auf alle Tage des Monats              |
+| GSC-Klicks                                         | `PerformanceTrendPoint.clicks` wird optional                       |
+| Bedienelement für Klicks                           | eigenes, neuntes Tile; Raster von vier auf drei Spalten            |
+| Akzentfarbe, Metrik-Persistenz, Skalen-Persistenz  | alle drei in Umfang                                                |
 
 ## Datenvertrag
 
@@ -132,13 +132,13 @@ des Zeitraums bereits (`listBySerpKeywordIdInRange`, Zeile 36) und mit ihnen `it
 und `featureItems`. Alle Tagesfakten sind daraus ableitbar, ohne zusätzliche Abfrage — bis auf
 die Liste der getrackten Wettbewerber.
 
-| Feld | Ableitung |
-| --- | --- |
-| `competitorsPresent` | `matchKeywordCompetitors(tracked, toItems(row.items), null, new Map())`, davon die mit `rank !== null` |
-| `serpMovement` | `computeSerpMovement(items, previousItems).entered + .left` |
-| `featureCount` | `toFeatures(row.features).length` |
-| `searchVolume` | `keyword_search_volume.monthly_searches` (`[{year, month, searchVolume}]`), Monatswert auf jeden Tag |
-| `avgRankRolling` etc. | reine Funktionen über das `exactRank`-Array |
+| Feld                  | Ableitung                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `competitorsPresent`  | `matchKeywordCompetitors(tracked, toItems(row.items), null, new Map())`, davon die mit `rank !== null` |
+| `serpMovement`        | `computeSerpMovement(items, previousItems).entered + .left`                                            |
+| `featureCount`        | `toFeatures(row.features).length`                                                                      |
+| `searchVolume`        | `keyword_search_volume.monthly_searches` (`[{year, month, searchVolume}]`), Monatswert auf jeden Tag   |
+| `avgRankRolling` etc. | reine Funktionen über das `exactRank`-Array                                                            |
 
 `matchKeywordCompetitors` und `computeSerpMovement` sind in
 `server/services/serp/keyword-competitors.ts:16` und `:45` bereits als reine Funktionen
@@ -230,18 +230,18 @@ Mittels: `bestRankRolling` aggregiert mit `min`, `worstRankRolling` und `rankRan
 Woche zeigen, nicht den Durchschnitt von sieben gleitenden Bestwerten — letzteres wäre eine
 doppelte Glättung ohne Interpretation.
 
-| Metrik | `aggregation` | `inverted` | `domain` | Art |
-| --- | --- | --- | --- | --- |
-| `exactRank` | `avg` | ja | 1–100 | Bestand |
-| `avgRankRolling` | `avg` | ja | 1–100 | Bestand |
-| `bestRankRolling` | `min` | ja | 1–100 | Bestand |
-| `worstRankRolling` | `max` | ja | 1–100 | Bestand |
-| `rankRangeRolling` | `max` | nein | auto | Bestand |
-| `competitorsPresent` | `avg` | nein | auto | Bestand |
-| `serpMovement` | `sum` | nein | auto | Fluss |
-| `featureCount` | `avg` | nein | auto | Bestand |
-| `searchVolume` | `last` | nein | auto | Stufe |
-| `clicks` (bestehend) | `sum` | nein | auto | Fluss |
+| Metrik               | `aggregation` | `inverted` | `domain` | Art     |
+| -------------------- | ------------- | ---------- | -------- | ------- |
+| `exactRank`          | `avg`         | ja         | 1–100    | Bestand |
+| `avgRankRolling`     | `avg`         | ja         | 1–100    | Bestand |
+| `bestRankRolling`    | `min`         | ja         | 1–100    | Bestand |
+| `worstRankRolling`   | `max`         | ja         | 1–100    | Bestand |
+| `rankRangeRolling`   | `max`         | nein       | auto     | Bestand |
+| `competitorsPresent` | `avg`         | nein       | auto     | Bestand |
+| `serpMovement`       | `sum`         | nein       | auto     | Fluss   |
+| `featureCount`       | `avg`         | nein       | auto     | Bestand |
+| `searchVolume`       | `last`        | nein       | auto     | Stufe   |
+| `clicks` (bestehend) | `sum`         | nein       | auto     | Fluss   |
 
 `rankRangeRolling` ist die Ausnahme unter den rangartigen Metriken: eine Differenz, kein Rang.
 Keine Umkehr, automatischer Bereich ab 0.
@@ -284,17 +284,17 @@ Jedes Tile trägt genau eine Metrik, jede Metrik gehört zu genau einem Tile. `m
 einzelner Schlüssel; der Typ verengt sich von `PerformanceChartMetric | null` auf
 `PerformanceChartMetric`, weil kein Tile mehr ohne Metrik existiert.
 
-| Tile | `metric` |
-| --- | --- |
-| Aktuelle Position | `exactRank` |
-| Ø Position | `avgRankRolling` |
-| Beste / Schlechteste | `bestWorstBand` |
-| Spannweite | `rankRangeRolling` |
+| Tile                        | `metric`             |
+| --------------------------- | -------------------- |
+| Aktuelle Position           | `exactRank`          |
+| Ø Position                  | `avgRankRolling`     |
+| Beste / Schlechteste        | `bestWorstBand`      |
+| Spannweite                  | `rankRangeRolling`   |
 | Competitors auf dieser SERP | `competitorsPresent` |
-| SERP-Bewegung | `serpMovement` |
-| Suchvolumen | `searchVolume` |
-| SERP-Features | `featureCount` |
-| GSC Klicks *(neu)* | `clicks` |
+| SERP-Bewegung               | `serpMovement`       |
+| Suchvolumen                 | `searchVolume`       |
+| SERP-Features               | `featureCount`       |
+| GSC Klicks _(neu)_          | `clicks`             |
 
 Das neunte Tile macht das vierspaltige Raster asymmetrisch. `[keyword].vue:435` wechselt deshalb
 von `grid-cols-2 md:grid-cols-4` auf `grid-cols-2 md:grid-cols-3`, womit neun Tiles ein
@@ -317,7 +317,7 @@ am Anfang entfällt mit dem verengten Typ.
 
 `KeywordRankingDetail.gscClicks` ist ein **fixes rollierendes 28-Tage-Fenster**, bewusst
 unabhängig vom Datumsfilter der Seite (`server/services/serp/detail.ts:38-42`). Als Wert eines
-Tiles, das eine Serie über den *gewählten* Zeitraum schaltet, wäre das eine stille Lüge: Tile
+Tiles, das eine Serie über den _gewählten_ Zeitraum schaltet, wäre das eine stille Lüge: Tile
 und Chart zeigten dieselbe Größe über verschiedene Zeiträume.
 
 Das Tile summiert deshalb `gscClicks` über die geladene `history` des gewählten Zeitraums.
@@ -400,17 +400,17 @@ Drei Fälle in `app/pages/project-serp-keyword-detail.test.ts` halten den heutig
 und müssen bewusst mitgeändert werden — sie sind Entscheidungsprotokolle, keine zufälligen
 Assertions:
 
-1. *„does not map the GSC clicks field into chart data it cannot render correctly"* — prüft
+1. _„does not map the GSC clicks field into chart data it cannot render correctly"_ — prüft
    `not.toMatch(/clicks:\s*point\.gscClicks/)`. Diese Spec führt genau diese Zuordnung ein. Test
    und der ihn begründende Kommentarblock werden umgekehrt: Die Begründung von damals
    („`clicks` ist ein Pflichtfeld, also wäre jede Zuordnung falsch") entfällt mit der Lockerung
    des Typs.
-2. *„renders eight KPI cards"* — nagelt die `cardKeys`-Liste auf acht Einträge fest. Wird auf
+2. _„renders eight KPI cards"_ — nagelt die `cardKeys`-Liste auf acht Einträge fest. Wird auf
    neun erweitert, mit `gscClicks` am Ende.
-3. *„refuses to deselect the last chart metric"* — die Assertion bleibt gültig, der erklärende
+3. _„refuses to deselect the last chart metric"_ — die Assertion bleibt gültig, der erklärende
    Kommentar („Exactly one KPI card (exactRank) is selectable") wird falsch und wird ersetzt.
 
-Der Fall *„shows the GSC average position as a caption on the current-rank card"* bleibt
+Der Fall _„shows the GSC average position as a caption on the current-rank card"_ bleibt
 unverändert gültig und ist der Grund, warum `gscAvgPosition` nicht verschoben wird.
 
 ## Reihenfolge

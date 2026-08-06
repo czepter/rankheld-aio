@@ -2,7 +2,11 @@ import { expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { gscDailyPage, gscDailyQuery, projects } from "#server/db/schema.postgres";
+import {
+  gscDailyPage,
+  gscDailyQuery,
+  projects,
+} from "#server/db/schema.postgres";
 import {
   FIXED_NOW,
   makeDaily,

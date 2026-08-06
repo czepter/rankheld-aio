@@ -67,7 +67,9 @@ export function isPageGroupRuleField(
   );
 }
 
-export function isPageGroupRuleMode(value: unknown): value is PageGroupRuleMode {
+export function isPageGroupRuleMode(
+  value: unknown,
+): value is PageGroupRuleMode {
   return (
     typeof value === "string" &&
     (PAGE_GROUP_RULE_MODES as readonly string[]).includes(value)

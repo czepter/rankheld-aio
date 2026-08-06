@@ -61,7 +61,7 @@ Enforcement is `no-restricted-imports` in `eslint.config.mjs`, at `error`, with 
 
 ## Alternatives Considered
 
-- **Convention without lint enforcement**: this is what `server/utils/` already was, and it decayed to 83 violation sites. Rejected — the enforcement *is* the decision
+- **Convention without lint enforcement**: this is what `server/utils/` already was, and it decayed to 83 violation sites. Rejected — the enforcement _is_ the decision
 - **One service per domain**: god-objects, unrelated call sites coupled through a shared class. Rejected in favour of one module per use-case
 - **A DI container**: services are plain functions with explicit arguments; there is nothing to inject. Rejected as unnecessary machinery
 - **Restricting `project-unsafe`'s single export via `importNames`**: false-positived on every namespace import of `project.repo.ts`, because ESLint cannot tell which property a namespace import will dereference. Rejected in favour of a separate single-export module

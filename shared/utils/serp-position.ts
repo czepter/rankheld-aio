@@ -17,9 +17,7 @@ export function avgPosition(
   ranks: readonly (number | null | undefined)[],
   decimals = 1,
 ): AvgPositionResult {
-  const ranked = ranks.filter(
-    (r): r is number => typeof r === "number",
-  );
+  const ranked = ranks.filter((r): r is number => typeof r === "number");
   const factor = 10 ** decimals;
   return {
     value:

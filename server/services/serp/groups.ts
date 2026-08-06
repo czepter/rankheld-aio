@@ -43,15 +43,20 @@ export async function listTrackedKeywordGroupDtos(
   return groups.map((group) => {
     const members = trackedRows.filter(
       (row) =>
-        resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups)?.id === group.id,
+        resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups)
+          ?.id === group.id,
     );
-    const position = avgPosition(members.map((m) => positionByCuid.get(m.cuid) ?? null));
+    const position = avgPosition(
+      members.map((m) => positionByCuid.get(m.cuid) ?? null),
+    );
     const changes = members
       .map((m) => changeByCuid.get(m.cuid))
       .filter((c): c is number => typeof c === "number");
     const change =
       changes.length > 0
-        ? Math.round((changes.reduce((sum, c) => sum + c, 0) / changes.length) * 10) / 10
+        ? Math.round(
+            (changes.reduce((sum, c) => sum + c, 0) / changes.length) * 10,
+          ) / 10
         : null;
     return {
       id: group.cuid,

@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "KeywordTrackingPanel.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "KeywordTrackingPanel.vue"),
+  "utf8",
+);
 
 describe("KeywordTrackingPanel", () => {
   it("edits target page, group, frequency and active state", () => {
@@ -36,6 +39,8 @@ describe("KeywordTrackingPanel", () => {
     // same key/format the old listing select used.
     expect(source).toContain("detail.groupIsManual");
     expect(source).toContain("serp.keywordsPage.groupRuleMatched");
-    expect(source).toMatch(/:disabled="detail\.groupId !== null && !detail\.groupIsManual"/);
+    expect(source).toMatch(
+      /:disabled="detail\.groupId !== null && !detail\.groupIsManual"/,
+    );
   });
 });

@@ -50,8 +50,7 @@ describeIntegration("GET /api/projects/:cuid/queries characterization", () => {
   let handler: typeof import("#server/api/projects/[cuid]/queries.get").default;
 
   beforeAll(async () => {
-    handler = (await import("#server/api/projects/[cuid]/queries.get"))
-      .default;
+    handler = (await import("#server/api/projects/[cuid]/queries.get")).default;
   });
 
   it("matches the committed response contract", async () => {

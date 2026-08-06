@@ -13,27 +13,43 @@ Replace the empty `serp-tracking/keywords/groups/index.vue` stub with a real gro
 Two new tables, mirroring `keyword_groups`/`keyword_group_rules` exactly (see `server/db/schema.postgres.ts:820-859`):
 
 ```ts
-export const trackedKeywordGroups = pgTable("tracked_keyword_groups", {
-  ...idColumns("tracked_keyword_groups"),
-  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  ...timestamps,
-}, (table) => ({
-  projectNameUnique: uniqueIndex("tracked_keyword_groups_project_name_unique").on(table.projectId, table.name),
-  projectIdx: index("tracked_keyword_groups_project_idx").on(table.projectId),
-}));
+export const trackedKeywordGroups = pgTable(
+  "tracked_keyword_groups",
+  {
+    ...idColumns("tracked_keyword_groups"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectNameUnique: uniqueIndex(
+      "tracked_keyword_groups_project_name_unique",
+    ).on(table.projectId, table.name),
+    projectIdx: index("tracked_keyword_groups_project_idx").on(table.projectId),
+  }),
+);
 
-export const trackedKeywordGroupRules = pgTable("tracked_keyword_group_rules", {
-  ...idColumns("tracked_keyword_group_rules"),
-  groupId: integer("group_id").notNull().references(() => trackedKeywordGroups.id, { onDelete: "cascade" }),
-  mode: text("mode").notNull(),
-  term: text("term").notNull(),
-  normalizedTerm: text("normalized_term").notNull(),
-  ...timestamps,
-}, (table) => ({
-  groupModeTermUnique: uniqueIndex("tracked_keyword_group_rules_group_mode_term_unique").on(table.groupId, table.mode, table.normalizedTerm),
-  groupIdx: index("tracked_keyword_group_rules_group_idx").on(table.groupId),
-}));
+export const trackedKeywordGroupRules = pgTable(
+  "tracked_keyword_group_rules",
+  {
+    ...idColumns("tracked_keyword_group_rules"),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => trackedKeywordGroups.id, { onDelete: "cascade" }),
+    mode: text("mode").notNull(),
+    term: text("term").notNull(),
+    normalizedTerm: text("normalized_term").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    groupModeTermUnique: uniqueIndex(
+      "tracked_keyword_group_rules_group_mode_term_unique",
+    ).on(table.groupId, table.mode, table.normalizedTerm),
+    groupIdx: index("tracked_keyword_group_rules_group_idx").on(table.groupId),
+  }),
+);
 ```
 
 Plus one nullable FK column added to the existing `tracked_keywords` table:
@@ -58,6 +74,7 @@ Reuse `shared/utils/keyword-group-match.ts` as-is — it's already generic over 
 ## Backend endpoints
 
 `server/api/projects/[cuid]/tracked-keyword-groups/`:
+
 - `GET /` → `{ groups: TrackedKeywordGroupDto[] }` (`id, name, keywordCount, avgPosition, rules`).
 - `POST /` → body `{ name: string; rules: KeywordGroupRuleInput[] }` (reuse the existing `KeywordGroupRuleInput` type from `shared/types` if project-agnostic, else a sibling type in `shared/types/serp-rankings.ts`). Creates group + rule rows.
 - `GET /[groupId]` → group detail + its resolved keyword list (union of rule-matched + manually-pinned, `TrackedKeywordDto[]`).

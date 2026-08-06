@@ -25,6 +25,7 @@
 ## Task 1: Write Admin Shell Failing Test
 
 **Files:**
+
 - Create: `app/pages/admin-shell.test.ts`
 
 - [ ] **Step 1: Add the failing source-inspection test**
@@ -49,11 +50,11 @@ describe("admin operations shell", () => {
 
     const topbar = read("app/components/admin/AdminTopbar.vue");
 
-    expect(topbar).toContain('admin.shell.controlPlane');
-    expect(topbar).toContain('admin.shell.mobileMenu');
+    expect(topbar).toContain("admin.shell.controlPlane");
+    expect(topbar).toContain("admin.shell.mobileMenu");
     expect(topbar).toContain("<SheetTrigger");
     expect(topbar).toContain("<AdminSidebar");
-    expect(topbar).toContain(":mobile=\"true\"");
+    expect(topbar).toContain(':mobile="true"');
     expect(topbar).toContain('aria-label="Color Mode Menu"');
     expect(topbar).toContain('aria-label="Language Menu"');
     expect(topbar).toContain('aria-label="User Menu"');
@@ -95,6 +96,7 @@ Expected: FAIL because `app/components/admin/AdminTopbar.vue` does not exist and
 ## Task 2: Implement Dedicated Admin Shell Components
 
 **Files:**
+
 - Create: `app/components/admin/AdminTopbar.vue`
 - Modify: `app/components/admin/AdminSidebar.vue`
 - Modify: `app/layouts/admin.vue`
@@ -381,7 +383,9 @@ const isActive = (to: string, exact?: boolean) =>
             <Icon
               :name="item.icon"
               class="size-4 shrink-0"
-              :class="isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'"
+              :class="
+                isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'
+              "
             />
             <span>{{ item.label }}</span>
           </NuxtLink>
@@ -399,7 +403,9 @@ const isActive = (to: string, exact?: boolean) =>
           <Icon
             :name="item.icon"
             class="size-4 shrink-0"
-            :class="isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'"
+            :class="
+              isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'
+            "
           />
           <span>{{ item.label }}</span>
         </NuxtLink>
@@ -440,6 +446,7 @@ Expected: PASS.
 ## Task 3: Align Admin Page Framing
 
 **Files:**
+
 - Modify: `app/pages/admin/index.vue`
 - Modify: `app/pages/admin/users/index.vue`
 - Modify: `app/pages/admin/workers.vue`
@@ -473,9 +480,7 @@ class="w-full lg:max-w-xs"
 Replace the worker header and standalone live-status block with:
 
 ```vue
-<header
-  class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
->
+<header class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
   <div>
     <h1 class="text-3xl font-semibold">
       {{ $t("admin.workers.heading") }}
@@ -557,6 +562,7 @@ Expected: PASS.
 ## Task 4: Final Verification
 
 **Files:**
+
 - All modified files from prior tasks.
 
 - [ ] **Step 1: Run typecheck**

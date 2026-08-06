@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 defineProps<{
   count: number;
@@ -54,9 +57,15 @@ function onFrequency(event: Event) {
       :aria-label="$t('serp.keywordsPage.bulkBar.assignGroup')"
       @change="onGroup"
     >
-      <option value="">{{ $t("serp.keywordsPage.bulkBar.assignGroup") }}</option>
-      <option value="__none__">{{ $t("serp.keywordsPage.bulkBar.removeGroup") }}</option>
-      <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+      <option value="">
+        {{ $t("serp.keywordsPage.bulkBar.assignGroup") }}
+      </option>
+      <option value="__none__">
+        {{ $t("serp.keywordsPage.bulkBar.removeGroup") }}
+      </option>
+      <option v-for="g in groups" :key="g.id" :value="g.id">
+        {{ g.name }}
+      </option>
     </select>
 
     <select
@@ -64,8 +73,12 @@ function onFrequency(event: Event) {
       :aria-label="$t('serp.keywordsPage.bulkBar.assignTargetPage')"
       @change="onTargetPage"
     >
-      <option value="">{{ $t("serp.keywordsPage.bulkBar.assignTargetPage") }}</option>
-      <option value="__none__">{{ $t("serp.keywordsPage.bulkBar.removeTargetPage") }}</option>
+      <option value="">
+        {{ $t("serp.keywordsPage.bulkBar.assignTargetPage") }}
+      </option>
+      <option value="__none__">
+        {{ $t("serp.keywordsPage.bulkBar.removeTargetPage") }}
+      </option>
       <option v-for="p in pages" :key="p.id" :value="p.id">{{ p.url }}</option>
     </select>
 
@@ -74,7 +87,9 @@ function onFrequency(event: Event) {
       :aria-label="$t('serp.keywordsPage.bulkBar.setFrequency')"
       @change="onFrequency"
     >
-      <option value="">{{ $t("serp.keywordsPage.bulkBar.setFrequency") }}</option>
+      <option value="">
+        {{ $t("serp.keywordsPage.bulkBar.setFrequency") }}
+      </option>
       <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
         {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
       </option>

@@ -15,8 +15,8 @@ MCP, SSE).
 
 ## 1. Der Kern-Unterschied in einem Satz
 
-> **Rankheld misst heute nur, was die Google Search Console über die *eigene*
-> Property berichtet. Screpy misst die *tatsächliche SERP* — beliebige Keywords,
+> **Rankheld misst heute nur, was die Google Search Console über die _eigene_
+> Property berichtet. Screpy misst die _tatsächliche SERP_ — beliebige Keywords,
 > exakte Tagesposition, Top-100-Ergebnisse, Wettbewerber, SERP-Features, Geo
 > und Device.**
 
@@ -28,22 +28,22 @@ neben dem GSC-Stack.
 
 ### Warum GSC-Daten kein Rank-Tracking sind
 
-| Eigenschaft | GSC (Rankheld heute) | Echte SERP (Screpy) |
-| --- | --- | --- |
-| Keyword-Auswahl | nur Queries, für die die eigene Domain erscheint | **beliebige** Keywords, frei hinzufügbar |
-| Position | **Ø-Position**, über Impressionen aggregiert | **exakte** Position an Tag/Ort/Device |
-| Wettbewerber | keine Daten | Top-100 + verfolgte Konkurrenten |
-| SERP-Features | nicht sichtbar | Featured Snippet, PAA, Local Pack, Bilder … |
-| Geo-Granularität | Land | Land → Region → Stadt |
-| Device | Desktop/Mobile-Split (aggregiert) | pro Device eigene SERP-Messung |
-| Aktualität | ~2–3 Tage Lag | täglich (bis stündlich) |
-| Abdeckung | ~1.000 Zeilen gedeckelt | so viele Keywords wie getrackt |
-| **Kontinuität** | **nur an Tagen mit Impressionen → Lücken** | **jeden Tag ein Datenpunkt → lückenlos** |
-| Voraussetzung | GSC-OAuth verbunden | keine (läuft ab Keyword-Anlage) |
+| Eigenschaft      | GSC (Rankheld heute)                             | Echte SERP (Screpy)                         |
+| ---------------- | ------------------------------------------------ | ------------------------------------------- |
+| Keyword-Auswahl  | nur Queries, für die die eigene Domain erscheint | **beliebige** Keywords, frei hinzufügbar    |
+| Position         | **Ø-Position**, über Impressionen aggregiert     | **exakte** Position an Tag/Ort/Device       |
+| Wettbewerber     | keine Daten                                      | Top-100 + verfolgte Konkurrenten            |
+| SERP-Features    | nicht sichtbar                                   | Featured Snippet, PAA, Local Pack, Bilder … |
+| Geo-Granularität | Land                                             | Land → Region → Stadt                       |
+| Device           | Desktop/Mobile-Split (aggregiert)                | pro Device eigene SERP-Messung              |
+| Aktualität       | ~2–3 Tage Lag                                    | täglich (bis stündlich)                     |
+| Abdeckung        | ~1.000 Zeilen gedeckelt                          | so viele Keywords wie getrackt              |
+| **Kontinuität**  | **nur an Tagen mit Impressionen → Lücken**       | **jeden Tag ein Datenpunkt → lückenlos**    |
+| Voraussetzung    | GSC-OAuth verbunden                              | keine (läuft ab Keyword-Anlage)             |
 
 **Fazit — die zentrale Asymmetrie (Leitprinzip der gesamten Suite):**
 
-> **SERP hat *immer* Daten, GSC nur *ab und an*.**
+> **SERP hat _immer_ Daten, GSC nur _ab und an_.**
 
 Wir messen jedes getrackte Keyword jeden Tag — garantiert ein Datenpunkt, auch
 wenn die Domain nicht rankt („nicht in Top-100" ist ebenfalls ein Fakt). GSC
@@ -54,7 +54,7 @@ Daraus folgt die **Richtung** der Fusion (nicht „gleichberechtigt komplementä
 
 - **SERP ist das lückenlose Rückgrat** — es definiert, welche Keywords existieren,
   und liefert die durchgehende Zeitreihe.
-- **GSC ist die Anreicherung** — Klicks/Impressionen/CTR werden dort *aufgelegt*,
+- **GSC ist die Anreicherung** — Klicks/Impressionen/CTR werden dort _aufgelegt_,
   **wo** sie vorhanden sind; ihr Fehlen ist Normalzustand, kein „fehlender Wert".
 - **SERP-only ist ein vollwertiger Modus:** Ein Projekt ist ab Tag 1 nützlich
   **ohne** GSC-Verbindung. GSC ist optionaler Mehrwert, keine Voraussetzung.
@@ -69,25 +69,25 @@ Lücken werden **pro Quelle** behandelt — nie über GSC-Lücken hinweg interpo
 
 Legende: ✅ vorhanden · 🟡 teilweise / benachbart · ❌ fehlt
 
-| # | Screpy Rank-Tracker-Fähigkeit | Rankheld heute | Status |
-| --- | --- | --- | --- |
-| 1 | Position über Zeit (gained / dropped / stable) | GSC-Ø-Position + Trend-Delta pro Query (`queries.vue`) | 🟡 nur GSC-Ø, kein exakter Tagesrang |
-| 2 | Beliebige Keywords manuell hinzufügen | Keywords stammen ausschließlich aus GSC-Sync | ❌ |
-| 3 | Top-100-Ergebnisse je Keyword | — | ❌ |
-| 4 | Wettbewerber-Ranking parallel verfolgen | — | ❌ (größte Einzel-Lücke) |
-| 5 | Wettbewerber aus Top-100 auswählen | — | ❌ |
-| 6 | SERP-Features (Snippet, PAA, Local Pack …) | — | ❌ |
-| 7 | Standort-Kontext (Region/Stadt) | Länderfilter (aus GSC) | 🟡 nur Land |
-| 8 | Device-Tracking (Desktop/Mobile) | GSC-Device-Filter | 🟡 aggregiert, keine SERP-Messung |
-| 9 | Keyword-Organisation (Seite/Topic/Kampagne/Client) | Keyword-Gruppen + Ziel-Seiten-Mapping | ✅ stark ausgebaut |
-| 10 | Ranking-Änderungs-Visualisierung nach Content-Changes | Annotations-Timeline | 🟡 vorhanden, aber ohne SERP-Rang |
-| 11 | Such-Intent je Keyword | — | ❌ |
-| 12 | Alerts bei Positionsverlust/-gewinn | E-Mail-Infra vorhanden (z. B. `gscAuthExpired`), keine Rank-Alerts | 🟡 Infra ja, Feature nein |
-| 13 | Scheduling / Tracking-Frequenz | BullMQ-Cron (GSC/CWV) vorhanden | ✅ Infra da, für SERP zu erweitern |
-| 14 | Reporting / Export | CSV-Export der Queries | 🟡 nur GSC-Tabelle |
-| 15 | Suchvolumen je Keyword (branchenüblich) | — | ❌ (neu, siehe §3.2) |
+| #   | Screpy Rank-Tracker-Fähigkeit                         | Rankheld heute                                                     | Status                               |
+| --- | ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------ |
+| 1   | Position über Zeit (gained / dropped / stable)        | GSC-Ø-Position + Trend-Delta pro Query (`queries.vue`)             | 🟡 nur GSC-Ø, kein exakter Tagesrang |
+| 2   | Beliebige Keywords manuell hinzufügen                 | Keywords stammen ausschließlich aus GSC-Sync                       | ❌                                   |
+| 3   | Top-100-Ergebnisse je Keyword                         | —                                                                  | ❌                                   |
+| 4   | Wettbewerber-Ranking parallel verfolgen               | —                                                                  | ❌ (größte Einzel-Lücke)             |
+| 5   | Wettbewerber aus Top-100 auswählen                    | —                                                                  | ❌                                   |
+| 6   | SERP-Features (Snippet, PAA, Local Pack …)            | —                                                                  | ❌                                   |
+| 7   | Standort-Kontext (Region/Stadt)                       | Länderfilter (aus GSC)                                             | 🟡 nur Land                          |
+| 8   | Device-Tracking (Desktop/Mobile)                      | GSC-Device-Filter                                                  | 🟡 aggregiert, keine SERP-Messung    |
+| 9   | Keyword-Organisation (Seite/Topic/Kampagne/Client)    | Keyword-Gruppen + Ziel-Seiten-Mapping                              | ✅ stark ausgebaut                   |
+| 10  | Ranking-Änderungs-Visualisierung nach Content-Changes | Annotations-Timeline                                               | 🟡 vorhanden, aber ohne SERP-Rang    |
+| 11  | Such-Intent je Keyword                                | —                                                                  | ❌                                   |
+| 12  | Alerts bei Positionsverlust/-gewinn                   | E-Mail-Infra vorhanden (z. B. `gscAuthExpired`), keine Rank-Alerts | 🟡 Infra ja, Feature nein            |
+| 13  | Scheduling / Tracking-Frequenz                        | BullMQ-Cron (GSC/CWV) vorhanden                                    | ✅ Infra da, für SERP zu erweitern   |
+| 14  | Reporting / Export                                    | CSV-Export der Queries                                             | 🟡 nur GSC-Tabelle                   |
+| 15  | Suchvolumen je Keyword (branchenüblich)               | —                                                                  | ❌ (neu, siehe §3.2)                 |
 
-**Vorsprung von Rankheld, den Screpy *nicht* hat:** tiefe **GSC-Integration**
+**Vorsprung von Rankheld, den Screpy _nicht_ hat:** tiefe **GSC-Integration**
 (echte Klicks/Impressionen/CTR pro Query + Ziel-Seiten + bitemporale
 Zeitreise + CWV/Lighthouse). Das ist der Hebel für die Differenzierung.
 
@@ -99,9 +99,9 @@ Die Suite fügt sich in die bestehende 3-Tier-Persistenz und den Worker-Prozess
 ein, ohne die GSC-Pfade zu berühren:
 
 - **Collection:** vorhandenes **Browserless/Chromium** (heute für Lighthouse/CWV)
-  + **Playwright** — erweitert um einen SERP-Fetcher. Alternativ ein
-  **Provider-Adapter** (DataForSEO/SerpApi) hinter demselben Interface (siehe
-  Entscheidung §5).
+  - **Playwright** — erweitert um einen SERP-Fetcher. Alternativ ein
+    **Provider-Adapter** (DataForSEO/SerpApi) hinter demselben Interface (siehe
+    Entscheidung §5).
 - **Scheduling:** neue BullMQ-Queues analog `cwvScheduled` in
   `server/workers/queues.ts` + Cron über `cron-scheduler.ts`.
 - **Speicherung (T1 Raw):** neue TimescaleDB-Hypertable `serp_rankings`, geschlüsselt
@@ -123,21 +123,23 @@ ein, ohne die GSC-Pfade zu berühren:
 
 ### 3.1 Normalisierung: technisches vs. projektbasiertes Keyword
 
-**Kern-Prinzip:** Das *technische* Tracking (die tatsächliche SERP-Messung) ist
-von der *projektbasierten* Keyword-Liste **entkoppelt**. Zwei Schichten:
+**Kern-Prinzip:** Das _technische_ Tracking (die tatsächliche SERP-Messung) ist
+von der _projektbasierten_ Keyword-Liste **entkoppelt**. Zwei Schichten:
 
 **A) Technische Schicht — global, projekt-agnostisch**
+
 - `serp_keywords` = die **technische Tracking-Einheit**. Natürlicher Schlüssel:
   **`(keyword_normalized, location_code, language_code, device)`**. Genau **eine**
-  Einheit → genau **eine** DataForSEO-Task pro Tag → geteilt von *allen* Projekten,
+  Einheit → genau **eine** DataForSEO-Task pro Tag → geteilt von _allen_ Projekten,
   die dasselbe Keyword am selben Ort/Sprache/Device tracken.
 - Normalisierung über die bestehende `normalizeProjectKeywordQuery()`
   (`shared/utils/keyword-query-normalize.ts`, trim + Whitespace-Collapse +
   lowercase) — dedupliziert identische Keywords projektübergreifend.
 - Die rohe SERP (Top-100) hängt an `serp_keyword_id`, **nicht** am Projekt — die
-  SERP ist für alle gleich; nur die *eigene Position* wird pro Projekt abgeleitet.
+  SERP ist für alle gleich; nur die _eigene Position_ wird pro Projekt abgeleitet.
 
 **B) Projekt-Schicht — pro Projekt/User**
+
 - `tracked_keywords` (projekt-scoped) **referenziert** ein `serp_keywords` und
   ergänzt projektspezifischen Kontext: Ziel-Seite, Quelle `manual|gsc`,
   aktiv/pausiert, Zuordnung zu Keyword-Gruppen.
@@ -152,7 +154,7 @@ Konsistenzvorteil (identische SERP-Wahrheit für alle).
 ### 3.2 Suchvolumen
 
 - `keyword_search_volume` hängt an `(keyword_normalized, location_code,
-  language_code)` — **device-unabhängig** (Google-Ads-Volumen kennt kein Device).
+language_code)` — **device-unabhängig** (Google-Ads-Volumen kennt kein Device).
 - Quelle: DataForSEO **Keywords Data API** (Google Ads Search Volume) — separater,
   deutlich günstigerer Endpoint, **monatliche** Aktualisierung (nicht täglich wie
   die SERP), bis 1000 Keywords pro Task. Liefert Ø-Monatsvolumen, 12-Monats-Trend,
@@ -168,8 +170,9 @@ Jede Phase ist eigenständig auslieferbar und liefert schon vor der Vollausbaust
 Nutzerwert.
 
 ### Phase 0 — Fundament: normalisiertes, zweischichtiges Keyword-Modell
+
 - **Technische Schicht** `serp_keywords` (global, Schlüssel `keyword_normalized ×
-  location × language × device`) — die dedup­lizierte Tracking-Einheit (§3.1).
+location × language × device`) — die dedup­lizierte Tracking-Einheit (§3.1).
 - **Projekt-Schicht** `tracked_keywords` (referenziert `serp_keywords`; Ziel-Seite,
   Quelle `manual|gsc`, aktiv/pausiert).
 - Normalisierung über bestehende `normalizeProjectKeywordQuery()`.
@@ -181,11 +184,12 @@ Nutzerwert.
   Dedup­lizierung ab Tag 1.
 
 ### Phase 1 — SERP-Collection-Engine (Herzstück)
+
 - SERP-Fetcher hinter Interface `SerpProvider` (Impl: Browserless-Scrape **oder**
   API-Adapter — §5).
 - Parser für **Top-100** je Keyword: Position, URL, Titel, Domain, Typ.
 - Hypertable `serp_rankings` (`project_id, tracked_keyword_id, date, device,
-  location_id, engine`) → eigene Position + serialisierte Top-100.
+location_id, engine`) → eigene Position + serialisierte Top-100.
 - BullMQ-Queue `serpTrack` + täglicher Cron; SSE-Progress.
 - Device-Targeting (Desktop/Mobile) als echte, getrennte Messung.
 - **Suchvolumen-Enrichment** (§3.2): monatlicher Job über Keywords Data API,
@@ -195,6 +199,7 @@ Nutzerwert.
 - **Ergebnis:** exakter Tagesrang je Keyword + Volumen (schließt Gap #1, #3, #8, #15).
 
 ### Phase 2 — Rank-Tracking-UI
+
 - Keyword-Detail: **Rangverlauf-Chart** (exakte Position, tägliche Auflösung),
   Best/Worst/Ø, „gained / dropped / stable"-Buckets auf der Liste.
 - SERP-Snapshot-Ansicht: die Top-10/Top-100 wie am Messtag gesehen.
@@ -204,6 +209,7 @@ Nutzerwert.
 - **Ergebnis:** schließt Gap #6, #10; macht #1 sichtbar.
 
 ### Phase 3 — Wettbewerber-Tracking
+
 - Entität `competitors` (Domain je Projekt) + `competitor_rankings`.
 - Auto-Vorschlag: Wettbewerber direkt aus den Top-100 eines Keywords wählen.
 - Wettbewerber-Rang **parallel** im selben Chart; Rang-Differenz-Spalte.
@@ -211,12 +217,14 @@ Nutzerwert.
 - **Ergebnis:** schließt die größte Lücke (#4, #5) und das SoV-Feld.
 
 ### Phase 4 — Geo-Targeting
+
 - Entität `tracking_locations` (Land → Region → Stadt) je Keyword.
 - Ein Keyword × mehrere Standorte; standortabhängige SERP-Messung
   (Provider muss Geo unterstützen).
 - **Ergebnis:** schließt Gap #7 (Region/Stadt statt nur Land).
 
 ### Phase 5 — Alerts & Reporting
+
 - Schwellen-Alerts: Position fällt/steigt um N, verlässt Top-3/10, SERP-Feature
   gewonnen/verloren, Wettbewerber überholt.
 - Zustellung: E-Mail (MJML, i18n) — Web-Push optional.
@@ -224,7 +232,9 @@ Nutzerwert.
 - **Ergebnis:** schließt Gap #12, #14.
 
 ### Phase 6 — Differenzierung (Rankheld schlägt Screpy)
+
 Kombination aus GSC + SERP, die reine Rank-Tracker nicht haben:
+
 - **GSC × SERP Blended View:** exakter Rang (SERP) neben echter CTR/Klicks (GSC)
   → „Wir stehen auf 4, holen aber CTR wie Position 8" = konkrete Handlungsableitung.
 - **Intent-Klassifikation** je Keyword (informational/commercial/transactional/
@@ -248,11 +258,11 @@ umkehrbar bleibt.
 > hinter dem `SerpProvider`-Interface. Details:
 > [`2026-07-15-dataforseo-serp-provider-design.md`](./2026-07-15-dataforseo-serp-provider-design.md).
 
-| Option | Pro | Contra |
-| --- | --- | --- |
-| **A) Self-Scraping** (Browserless + Proxy-Pool) | keine Kosten pro Query, voll self-hostbar, passt zur OSS-Doktrin | Proxy-/CAPTCHA-Betrieb, Google-ToS-Risiko, Pflegeaufwand, Geo/Device schwer skalierbar |
-| **B) SERP-API** (DataForSEO / SerpApi) | robust, Geo/Device/SERP-Features out-of-the-box, kein Anti-Bot-Betrieb | laufende Kosten pro Query, externe Abhängigkeit, Non-Goal der v2-Doktrin |
-| **C) Adapter, beide Backends** ✅ empfohlen | Start mit B für Time-to-Market, später A für Kostenkontrolle; Nutzer/Betreiber wählt | initial etwas mehr Interface-Disziplin |
+| Option                                          | Pro                                                                                  | Contra                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| **A) Self-Scraping** (Browserless + Proxy-Pool) | keine Kosten pro Query, voll self-hostbar, passt zur OSS-Doktrin                     | Proxy-/CAPTCHA-Betrieb, Google-ToS-Risiko, Pflegeaufwand, Geo/Device schwer skalierbar |
+| **B) SERP-API** (DataForSEO / SerpApi)          | robust, Geo/Device/SERP-Features out-of-the-box, kein Anti-Bot-Betrieb               | laufende Kosten pro Query, externe Abhängigkeit, Non-Goal der v2-Doktrin               |
+| **C) Adapter, beide Backends** ✅ empfohlen     | Start mit B für Time-to-Market, später A für Kostenkontrolle; Nutzer/Betreiber wählt | initial etwas mehr Interface-Disziplin                                                 |
 
 Weitere Entscheidungen für den Detail-Spec: Tracking-Frequenz-Stufen (Plan-basiert),
 Retention/Kompression der `serp_rankings`-Hypertable, Kosten-/Quota-Guardrails.

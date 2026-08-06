@@ -1,7 +1,10 @@
 import * as keywordTargetPageRepo from "#server/repositories/keyword-target-page.repo";
 import * as trackedKeywordGroupRepo from "#server/repositories/tracked-keyword-group.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { isSerpFetchFrequency, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  isSerpFetchFrequency,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 import { recomputeSerpKeywordFrequency } from "./keyword-units";
 
 /**
@@ -162,11 +165,12 @@ export async function bulkUpdateTrackedKeywordFetchFrequency(
   cuids: readonly string[],
   fetchFrequency: SerpFetchFrequency,
 ): Promise<{ updated: number }> {
-  const updated = await trackedKeywordRepo.updateFetchFrequencyByProjectAndCuids(
-    projectId,
-    cuids,
-    fetchFrequency,
-  );
+  const updated =
+    await trackedKeywordRepo.updateFetchFrequencyByProjectAndCuids(
+      projectId,
+      cuids,
+      fetchFrequency,
+    );
 
   const distinctUnits = [...new Set(updated.map((r) => r.serpKeywordId))];
   for (const serpKeywordId of distinctUnits) {

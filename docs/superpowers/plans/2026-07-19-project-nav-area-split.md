@@ -4,7 +4,7 @@
 
 **Goal:** Split the project sidebar into four dedicated sections (Dashboard / Search Console / SERP Tracking / Annotationen) and namespace page URLs into `search-console/` and `serp-tracking/` folders.
 
-**Architecture:** Nuxt 3/4 file-based routing — pages physically move into area folders (old URLs die, no redirects). All internal links are inline `` localePath(`/project/${projectId}/...`) `` template literals plus two shared path-builder utils. The sidebar (`AppSidebar.vue`) is a hardcoded computed array of groups rewritten to four sections. Three new SERP stub pages (no data logic).
+**Architecture:** Nuxt 3/4 file-based routing — pages physically move into area folders (old URLs die, no redirects). All internal links are inline ``localePath(`/project/${projectId}/...`)`` template literals plus two shared path-builder utils. The sidebar (`AppSidebar.vue`) is a hardcoded computed array of groups rewritten to four sections. Three new SERP stub pages (no data logic).
 
 **Tech Stack:** Nuxt 3/4, Vue 3 `<script setup>`, vitest, `@nuxtjs/i18n` `useLocalePath` (route prefixing only; labels stay hardcoded German).
 
@@ -24,6 +24,7 @@
 ### Task 1: Move Search Console pages + update all references
 
 **Files:**
+
 - Move (git mv, under `app/pages/project/[project]/`):
   - `queries.vue` → `search-console/queries.vue`
   - `groups/index.vue` → `search-console/groups/index.vue`
@@ -40,6 +41,7 @@
 - Test: `app/utils/__tests__/project-page-paths.test.ts`, `app/utils/__tests__/project-keyword-query-paths.test.ts`, `app/pages/project-top-tabs.test.ts`, `app/pages/project-keyword-target-pages-ui.test.ts`
 
 **Interfaces:**
+
 - Produces: `projectPagePath(projectId, page)` → `` `/project/${projectId}/search-console/pages/${encodeURIComponent(page.id)}` ``; `projectKeywordQueryPath(projectId, kw)` → `` `/project/${projectId}/search-console/keywords/${encodeURIComponent(kw.id)}` ``. New URL prefix `/project/[id]/search-console/*` used by Task 4's sidebar.
 
 - [ ] **Step 1: Update the two path-builder tests to expect the new prefix (RED)**
@@ -49,7 +51,7 @@ In `app/utils/__tests__/project-page-paths.test.ts` change the expected string:
 ```ts
 // old: "/project/ixl917hwg11o0ap0a1ga3770/pages/page-cuid-home"
 // new:
-"/project/ixl917hwg11o0ap0a1ga3770/search-console/pages/page-cuid-home"
+"/project/ixl917hwg11o0ap0a1ga3770/search-console/pages/page-cuid-home";
 ```
 
 In `app/utils/__tests__/project-keyword-query-paths.test.ts` change the expected template:
@@ -57,7 +59,7 @@ In `app/utils/__tests__/project-keyword-query-paths.test.ts` change the expected
 ```ts
 // old: `/project/ixl917hwg11o0ap0a1ga3770/keywords/${id}`
 // new:
-`/project/ixl917hwg11o0ap0a1ga3770/search-console/keywords/${id}`
+`/project/ixl917hwg11o0ap0a1ga3770/search-console/keywords/${id}`;
 ```
 
 - [ ] **Step 2: Run both test files to verify they fail**
@@ -102,18 +104,18 @@ rmdir groups pages/groups pages sitemaps keywords 2>/dev/null; true
 
 - [ ] **Step 5: Update every inline route ref to moved GSC routes**
 
-Update these exact occurrences (old segment → new segment; all are inside `` localePath(`/project/${projectId}/...`) `` or `performancePath(...)` template literals). Line numbers are pre-move positions; content is unchanged by the move so search by string:
+Update these exact occurrences (old segment → new segment; all are inside ``localePath(`/project/${projectId}/...`)`` or `performancePath(...)` template literals). Line numbers are pre-move positions; content is unchanged by the move so search by string:
 
-| File (post-move path) | Old → New |
-|---|---|
-| `.../index.vue` (project index, 3×: lines ~825, ~862, ~894) | `/queries` → `/search-console/queries`; `/pages` → `/search-console/pages`; `/groups` → `/search-console/groups` |
-| `search-console/groups/[groupId].vue` (2×, lines ~110, ~116) | `/groups?` → `/search-console/groups?` |
-| `search-console/keywords/[query].vue` (2×, lines ~226, ~232) | `/queries?` → `/search-console/queries?` |
-| `search-console/pages/index.vue` (line ~376) | `/pages/groups?` → `/search-console/pages/groups?` |
-| `search-console/pages/groups/index.vue` (2×, lines ~76, ~98) | `/pages` → `/search-console/pages`; `/pages/groups/${...}` → `/search-console/pages/groups/${...}` |
-| `search-console/pages/groups/[groupId].vue` (3×, lines ~113, ~118, ~125) | `/pages?` → `/search-console/pages?`; `/pages/groups?` → `/search-console/pages/groups?` (2×) |
-| `search-console/pages/[slug].vue` (3×, lines ~57, ~231, ~237) | `/pages/${encodeURIComponent(pageCuid)}` → `/search-console/pages/${encodeURIComponent(pageCuid)}`; `/pages?` → `/search-console/pages?` (2×) |
-| `search-console/sitemaps/[sitemapCuid].vue` (line ~19) | `/sitemaps` → `/search-console/sitemaps` |
+| File (post-move path)                                                    | Old → New                                                                                                                                     |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.../index.vue` (project index, 3×: lines ~825, ~862, ~894)              | `/queries` → `/search-console/queries`; `/pages` → `/search-console/pages`; `/groups` → `/search-console/groups`                              |
+| `search-console/groups/[groupId].vue` (2×, lines ~110, ~116)             | `/groups?` → `/search-console/groups?`                                                                                                        |
+| `search-console/keywords/[query].vue` (2×, lines ~226, ~232)             | `/queries?` → `/search-console/queries?`                                                                                                      |
+| `search-console/pages/index.vue` (line ~376)                             | `/pages/groups?` → `/search-console/pages/groups?`                                                                                            |
+| `search-console/pages/groups/index.vue` (2×, lines ~76, ~98)             | `/pages` → `/search-console/pages`; `/pages/groups/${...}` → `/search-console/pages/groups/${...}`                                            |
+| `search-console/pages/groups/[groupId].vue` (3×, lines ~113, ~118, ~125) | `/pages?` → `/search-console/pages?`; `/pages/groups?` → `/search-console/pages/groups?` (2×)                                                 |
+| `search-console/pages/[slug].vue` (3×, lines ~57, ~231, ~237)            | `/pages/${encodeURIComponent(pageCuid)}` → `/search-console/pages/${encodeURIComponent(pageCuid)}`; `/pages?` → `/search-console/pages?` (2×) |
+| `search-console/sitemaps/[sitemapCuid].vue` (line ~19)                   | `/sitemaps` → `/search-console/sitemaps`                                                                                                      |
 
 Verify no stragglers:
 
@@ -128,18 +130,18 @@ Expected: no output (rankings/serp-tracking refs are Task 2's job — pattern ab
 `app/pages/project-top-tabs.test.ts` (lines ~6-10) — imports reference page files by path; prefix all five with `search-console/`:
 
 ```ts
-"/project/[project]/search-console/queries.vue"
-"/project/[project]/search-console/groups/index.vue"
-"/project/[project]/search-console/pages/index.vue"
-"/project/[project]/search-console/pages/groups/index.vue"
-"/project/[project]/search-console/cwv.vue"
+"/project/[project]/search-console/queries.vue";
+"/project/[project]/search-console/groups/index.vue";
+"/project/[project]/search-console/pages/index.vue";
+"/project/[project]/search-console/pages/groups/index.vue";
+"/project/[project]/search-console/cwv.vue";
 ```
 
 `app/pages/project-keyword-target-pages-ui.test.ts` (lines ~13, ~21, ~37, ~52, ~66, ~82):
 
 ```ts
-"/project/[project]/search-console/queries.vue"      // line ~13
-"/project/[project]/search-console/keywords/[query].vue"  // 5 occurrences
+"/project/[project]/search-console/queries.vue"; // line ~13
+"/project/[project]/search-console/keywords/[query].vue"; // 5 occurrences
 ```
 
 - [ ] **Step 7: Run affected tests**
@@ -161,6 +163,7 @@ git commit -m "refactor(nav): move Search Console pages under search-console/ UR
 ### Task 2: Move SERP Tracking pages + update all references
 
 **Files:**
+
 - Move (git mv, under `app/pages/project/[project]/`):
   - `rankings/index.vue` → `serp-tracking/rankings/index.vue`
   - `rankings/[keyword].vue` → `serp-tracking/rankings/[keyword].vue`
@@ -169,6 +172,7 @@ git commit -m "refactor(nav): move Search Console pages under search-console/ UR
 - Test: `app/pages/project-serp-rankings-list.test.ts`, `app/pages/project-serp-rankings-detail.test.ts`, `app/pages/project-serp-tracking-sse.test.ts`
 
 **Interfaces:**
+
 - Produces: URL prefix `/project/[id]/serp-tracking/{rankings,settings}` used by Task 4's sidebar. Settings page route is now `/project/[id]/serp-tracking/settings` (was `/settings/serp-tracking`).
 
 - [ ] **Step 1: git mv the 3 page files**
@@ -184,11 +188,11 @@ rmdir rankings 2>/dev/null; true
 
 - [ ] **Step 2: Update inline route refs**
 
-| File (post-move path) | Old → New |
-|---|---|
-| `serp-tracking/settings.vue` (line ~100, `rankingsPath`) | `` `/project/${projectId}/rankings` `` → `` `/project/${projectId}/serp-tracking/rankings` `` |
-| `serp-tracking/rankings/index.vue` (line ~82) | `` `/project/${projectId}/rankings/${row.id as string}` `` → `` `/project/${projectId}/serp-tracking/rankings/${row.id as string}` `` |
-| `serp-tracking/rankings/[keyword].vue` (line ~22, breadcrumb) | `` `/project/${projectId}/rankings` `` → `` `/project/${projectId}/serp-tracking/rankings` `` |
+| File (post-move path)                                         | Old → New                                                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `serp-tracking/settings.vue` (line ~100, `rankingsPath`)      | `` `/project/${projectId}/rankings` `` → `` `/project/${projectId}/serp-tracking/rankings` ``                                         |
+| `serp-tracking/rankings/index.vue` (line ~82)                 | `` `/project/${projectId}/rankings/${row.id as string}` `` → `` `/project/${projectId}/serp-tracking/rankings/${row.id as string}` `` |
+| `serp-tracking/rankings/[keyword].vue` (line ~22, breadcrumb) | `` `/project/${projectId}/rankings` `` → `` `/project/${projectId}/serp-tracking/rankings` ``                                         |
 
 Verify no stragglers:
 
@@ -202,11 +206,11 @@ Expected: no output.
 
 ```ts
 // project-serp-rankings-list.test.ts line ~4
-"/project/[project]/serp-tracking/rankings/index.vue"
+"/project/[project]/serp-tracking/rankings/index.vue";
 // project-serp-rankings-detail.test.ts line ~4
-"/project/[project]/serp-tracking/rankings/[keyword].vue"
+"/project/[project]/serp-tracking/rankings/[keyword].vue";
 // project-serp-tracking-sse.test.ts line ~4
-"/project/[project]/serp-tracking/settings.vue"
+"/project/[project]/serp-tracking/settings.vue";
 ```
 
 - [ ] **Step 4: Run affected tests**
@@ -228,12 +232,14 @@ git commit -m "refactor(nav): move SERP tracking pages under serp-tracking/ URL 
 ### Task 3: SERP Tracking stub pages (Keywords, Gruppen, Competitors)
 
 **Files:**
+
 - Create: `app/pages/project/[project]/serp-tracking/keywords/index.vue`
 - Create: `app/pages/project/[project]/serp-tracking/keywords/groups/index.vue`
 - Create: `app/pages/project/[project]/serp-tracking/competitors/index.vue`
 - Test: `app/pages/project-serp-stub-pages.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: URL scheme from Task 2.
 - Produces: routes `/project/[id]/serp-tracking/keywords`, `/project/[id]/serp-tracking/keywords/groups`, `/project/[id]/serp-tracking/competitors` for Task 4's sidebar.
 
@@ -410,10 +416,12 @@ git commit -m "feat(serp): add stub pages for keywords, keyword groups, competit
 ### Task 4: Rewrite sidebar into four sections
 
 **Files:**
+
 - Modify: `app/components/app/AppSidebar.vue:47-144` (replace `projectNavGroups`, extend `bottomNav`)
 - Test: `app/components/app/app-sidebar-sections.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: all routes from Tasks 1-3.
 - Produces: final nav structure per spec.
 
@@ -632,9 +640,11 @@ git commit -m "feat(nav): split project sidebar into four dedicated area section
 ### Task 5: Full verification sweep
 
 **Files:**
+
 - Modify: none expected (fix-ups only if the sweep finds stragglers)
 
 **Interfaces:**
+
 - Consumes: everything from Tasks 1-4.
 
 - [ ] **Step 1: Repo-wide grep for old route shapes**

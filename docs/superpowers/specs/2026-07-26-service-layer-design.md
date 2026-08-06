@@ -20,11 +20,11 @@ reimplemented per entry point, and the copies drift.
 
 Measured surface:
 
-| Layer | Delegates to a shared module | Queries Drizzle inline |
-|---|---|---|
-| `server/api/**` (132 files) | 59 | 47 (44 do both) |
-| `server/utils/mcp/tools/handlers.ts` (746 lines) | 3 methods | 11 of 14 repository methods |
-| `server/workers/**` | — | 15 files |
+| Layer                                            | Delegates to a shared module | Queries Drizzle inline      |
+| ------------------------------------------------ | ---------------------------- | --------------------------- |
+| `server/api/**` (132 files)                      | 59                           | 47 (44 do both)             |
+| `server/utils/mcp/tools/handlers.ts` (746 lines) | 3 methods                    | 11 of 14 repository methods |
+| `server/workers/**`                              | —                            | 15 files                    |
 
 Only three modules are shared between REST and MCP today:
 `project-keyword-target-pages.ts`, `project-sync-status.ts`, `serp-import.ts`.
@@ -78,11 +78,11 @@ ESLint `no-restricted-imports` is the deliverable that keeps this from decaying:
 
 `server/workers/**` is exempt for now (sub-project 5, deferred).
 
-*(Superseded: workers joined the rule at `error` on 2026-07-28 when sub-project
+_(Superseded: workers joined the rule at `error` on 2026-07-28 when sub-project
 5 landed, `server/utils/**` on 2026-07-29, and `server/routes/**` /
 `server/emails/**` on 2026-07-30. The services rule also bans `#server/db` and
 `drizzle-orm` outright, not just table objects. Current state:
-`eslint.config.mjs`.)*
+`eslint.config.mjs`.)_
 
 ### Naming and layout
 
@@ -116,10 +116,10 @@ export class ServiceError extends Error {
 }
 ```
 
-| Adapter | Translation |
-|---|---|
-| REST endpoint | `throw createError({ statusCode, message })` |
-| MCP handler | `throw Object.assign(new Error(message), { statusCode })` |
+| Adapter       | Translation                                               |
+| ------------- | --------------------------------------------------------- |
+| REST endpoint | `throw createError({ statusCode, message })`              |
+| MCP handler   | `throw Object.assign(new Error(message), { statusCode })` |
 
 MCP handlers already hand-roll the second form in four places; this formalizes
 it.
@@ -212,12 +212,12 @@ Per endpoint slice:
 
 Sequential. Each merges to `dev` before the next begins.
 
-| # | Sub-project | Contents |
-|---|---|---|
-| 0 | Test harness + lint rules | `server/test/*`, `db:test:up`, CI wiring, lint rules in warn mode with violations catalogued, existing seeded tests migrated |
-| 1 | Projects & sync domain | `project.repo`, `gsc-property.repo`, `sync-job.repo`, `services/projects/*`; rewires `api/projects/index.get.ts` and the MCP project repository. Proves the pattern. |
-| 2 | Performance & GSC reads | `overview.get.ts` (1148 lines), `queries/[query].get.ts` (422), `pages/[slug].get.ts` (403), `queries.get.ts` (401), `performance/daily-details.get.ts` (366), `pages.get.ts` (309), plus the MCP performance repository |
-| 3 | Annotations & keyword targets | `services/annotations/*`; retires the 230-line annotation repository in `handlers.ts`; folds in `project-performance-annotations.ts` and `project-keyword-target-pages.ts` |
+| #   | Sub-project                   | Contents                                                                                                                                                                                                                 |
+| --- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0   | Test harness + lint rules     | `server/test/*`, `db:test:up`, CI wiring, lint rules in warn mode with violations catalogued, existing seeded tests migrated                                                                                             |
+| 1   | Projects & sync domain        | `project.repo`, `gsc-property.repo`, `sync-job.repo`, `services/projects/*`; rewires `api/projects/index.get.ts` and the MCP project repository. Proves the pattern.                                                     |
+| 2   | Performance & GSC reads       | `overview.get.ts` (1148 lines), `queries/[query].get.ts` (422), `pages/[slug].get.ts` (403), `queries.get.ts` (401), `performance/daily-details.get.ts` (366), `pages.get.ts` (309), plus the MCP performance repository |
+| 3   | Annotations & keyword targets | `services/annotations/*`; retires the 230-line annotation repository in `handlers.ts`; folds in `project-performance-annotations.ts` and `project-keyword-target-pages.ts`                                               |
 
 Deferred, documented as a decision rather than an oversight:
 
@@ -237,10 +237,10 @@ One worktree per sub-project, run sequentially. Concurrent execution would
 produce three competing service conventions and collide in
 `server/repositories/`.
 
-| Worktree | Branch | Base |
-|---|---|---|
-| `../rankheld-svc-0-harness` | `feat/service-layer-harness` | `dev` |
-| `../rankheld-svc-1-projects` | `feat/service-layer-projects` | `dev` after 0 merges |
+| Worktree                        | Branch                           | Base                 |
+| ------------------------------- | -------------------------------- | -------------------- |
+| `../rankheld-svc-0-harness`     | `feat/service-layer-harness`     | `dev`                |
+| `../rankheld-svc-1-projects`    | `feat/service-layer-projects`    | `dev` after 0 merges |
 | `../rankheld-svc-2-performance` | `feat/service-layer-performance` | `dev` after 1 merges |
 | `../rankheld-svc-3-annotations` | `feat/service-layer-annotations` | `dev` after 2 merges |
 
@@ -300,7 +300,7 @@ integration                       692 tests, 16/16 batches, 0 failed
 The five-sub-project split held. So did the central rule — **characterize before
 you move** — which is the only reason 45 files could be rewired by seven agents
 in parallel on the last day. The measure of that is not the tests that passed but
-the fixes that *didn't happen*: nine deliberately-wrong behaviours survived
+the fixes that _didn't happen_: nine deliberately-wrong behaviours survived
 untouched, including a Redis lock that releases another job's lock and a
 not-ready result counted as neither success nor failure. Every agent spent hours
 in code that visibly wanted repairing, and the characterization suites would have
@@ -361,7 +361,7 @@ One pattern recurred in **nine unrelated files**: an outcome the code's
 two-bucket accounting has nowhere to put. A not-ready result counted as neither
 success nor failure; a "Too many redirects" message discarded at insert; a failed
 fan-out item leaving no audit row; a URL rejected with only a `console.warn`.
-Each is invisible in monitoring *because* the totals stay internally consistent.
+Each is invisible in monitoring _because_ the totals stay internally consistent.
 That is a design property of the worker layer, not nine coincidences, and it is
 worth deciding once rather than nine times.
 

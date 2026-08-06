@@ -39,9 +39,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keywords/bulk-target-page.post"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keywords/bulk-target-page.post")
       ).default;
     });
 
@@ -185,9 +183,8 @@ describeIntegration(
           cuid: "char-project-bulktp-toomany",
         });
 
-        const { MAX_BULK_TRACKED_KEYWORD_IDS } = await import(
-          "#server/services/serp/writes"
-        );
+        const { MAX_BULK_TRACKED_KEYWORD_IDS } =
+          await import("#server/services/serp/writes");
         const ids = Array.from(
           { length: MAX_BULK_TRACKED_KEYWORD_IDS + 1 },
           (_, i) => `fake-id-${i}`,

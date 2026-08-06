@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type {
-  CreateTrackedKeywordsResponse,
-} from "~~/shared/types/serp-rankings";
+import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ tracked: [] }>();
@@ -91,21 +92,33 @@ async function submit() {
         :placeholder="$t('serp.trackDialog.keywordPlaceholder')"
         class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
       />
-      <Select :model-value="device" @update:model-value="(v) => (device = v as SerpKeywordDevice)">
+      <Select
+        :model-value="device"
+        @update:model-value="(v) => (device = v as SerpKeywordDevice)"
+      >
         <SelectTrigger class="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="desktop">{{ $t("serp.device.desktop") }}</SelectItem>
+          <SelectItem value="desktop">{{
+            $t("serp.device.desktop")
+          }}</SelectItem>
           <SelectItem value="mobile">{{ $t("serp.device.mobile") }}</SelectItem>
         </SelectContent>
       </Select>
-      <Select :model-value="fetchFrequency" @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)">
+      <Select
+        :model-value="fetchFrequency"
+        @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)"
+      >
         <SelectTrigger class="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+          <SelectItem
+            v-for="tier in SERP_FETCH_FREQUENCIES"
+            :key="tier"
+            :value="tier"
+          >
             {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
           </SelectItem>
         </SelectContent>
@@ -114,11 +127,19 @@ async function submit() {
         v-model:location-code="locationCode"
         v-model:language-code="languageCode"
       />
-      <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+      <p v-if="errorMessage" class="text-xs text-destructive">
+        {{ errorMessage }}
+      </p>
       <DialogFooter>
-        <Button variant="outline" @click="open = false">{{ $t("serp.trackDialog.cancel") }}</Button>
+        <Button variant="outline" @click="open = false">{{
+          $t("serp.trackDialog.cancel")
+        }}</Button>
         <Button :disabled="submitting" @click="submit">
-          {{ submitting ? $t("serp.trackDialog.submitting") : $t("serp.trackDialog.submit") }}
+          {{
+            submitting
+              ? $t("serp.trackDialog.submitting")
+              : $t("serp.trackDialog.submit")
+          }}
         </Button>
       </DialogFooter>
     </DialogContent>

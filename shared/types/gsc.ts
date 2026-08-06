@@ -10,10 +10,7 @@ export type GscLevel =
 export interface GscSite {
   siteUrl: string;
   permissionLevel:
-    | "siteOwner"
-    | "siteFullUser"
-    | "siteRestrictedUser"
-    | "siteUnverifiedUser";
+    "siteOwner" | "siteFullUser" | "siteRestrictedUser" | "siteUnverifiedUser";
   isOwner?: boolean;
 }
 

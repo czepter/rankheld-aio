@@ -177,12 +177,7 @@ export async function detectSitemapUrls(
   for (const path of COMMON_SITEMAP_PATHS) {
     const sitemapUrl = `${base}${path}`;
     if (await isReachable(sitemapUrl, fetcher, timeoutMs)) {
-      addDetectedSitemap(
-        detected,
-        order,
-        sitemapUrl,
-        commonPathSource(path),
-      );
+      addDetectedSitemap(detected, order, sitemapUrl, commonPathSource(path));
     }
   }
 

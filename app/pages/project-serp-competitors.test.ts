@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/competitors/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/competitors/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -25,8 +28,8 @@ describe("competitors page", () => {
   });
 
   it("offers add, remove, and decline actions", () => {
-    expect(source).toContain("method: \"POST\"");
-    expect(source).toContain("method: \"DELETE\"");
+    expect(source).toContain('method: "POST"');
+    expect(source).toContain('method: "DELETE"');
     expect(source).toContain("declineSuggestion");
   });
 

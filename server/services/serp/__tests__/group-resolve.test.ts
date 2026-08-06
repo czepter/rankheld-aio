@@ -19,10 +19,11 @@ const genericGroup = {
 
 describe("resolveTrackedKeywordGroup", () => {
   it("prefers a manual group assignment over rule matching", () => {
-    const result = resolveTrackedKeywordGroup("acme seo tool", genericGroup.id, [
-      brandGroup,
-      genericGroup,
-    ]);
+    const result = resolveTrackedKeywordGroup(
+      "acme seo tool",
+      genericGroup.id,
+      [brandGroup, genericGroup],
+    );
     expect(result?.id).toBe(genericGroup.id);
   });
 

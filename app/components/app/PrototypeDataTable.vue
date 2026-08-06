@@ -58,9 +58,7 @@ const sortState = ref<SortState>({
 const sortDirectionLabel = (direction: SortDirection) =>
   direction === "asc" ? "aufsteigend" : "absteigend";
 
-const toSortable = (
-  value: unknown,
-): TableCellValue | null | undefined => {
+const toSortable = (value: unknown): TableCellValue | null | undefined => {
   if (value === null || value === undefined) {
     return value;
   }
@@ -172,7 +170,8 @@ const anchorMode = computed(() => Boolean(props.rowHref));
 const hrefForRow = (row: DataRow) => props.rowHref?.(row);
 
 const anchorColumnKey = computed(
-  () => props.linkColumnKey ?? props.columns.find((column) => column.label)?.key,
+  () =>
+    props.linkColumnKey ?? props.columns.find((column) => column.label)?.key,
 );
 
 const navigateToRow = async (row: DataRow) => {
@@ -258,8 +257,12 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           'border-b border-border last:border-0 hover:bg-secondary/40',
           destinationForRow(row) ? 'cursor-pointer' : '',
         ]"
-        :role="anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined"
-        :tabindex="anchorMode ? undefined : destinationForRow(row) ? 0 : undefined"
+        :role="
+          anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined
+        "
+        :tabindex="
+          anchorMode ? undefined : destinationForRow(row) ? 0 : undefined
+        "
         @click="anchorMode ? undefined : navigateToRow(row)"
         @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
       >
@@ -276,7 +279,9 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           ]"
         >
           <NuxtLink
-            v-if="anchorMode && column.key === anchorColumnKey && hrefForRow(row)"
+            v-if="
+              anchorMode && column.key === anchorColumnKey && hrefForRow(row)
+            "
             :to="hrefForRow(row)"
             class="absolute inset-0"
             :aria-label="String(row[column.key] ?? '')"

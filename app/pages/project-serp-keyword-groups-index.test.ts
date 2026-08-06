@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/keywords/groups/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/keywords/groups/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -62,7 +65,9 @@ describe("tracked keyword groups index page", () => {
 
   it("uses i18n for all page copy, not hardcoded German", () => {
     expect(source).toMatch(/\$t\(|t\(/);
-    expect(source).not.toContain("Noch keine Gruppen. Erstelle oben eine neue Gruppe.");
+    expect(source).not.toContain(
+      "Noch keine Gruppen. Erstelle oben eine neue Gruppe.",
+    );
   });
 
   it("shows an empty state instead of a bare paragraph", () => {
@@ -74,6 +79,8 @@ describe("tracked keyword groups index page", () => {
     // button reads oddly), but PrototypeDataTable's sort button then has no
     // accessible name at all unless ariaLabel is set — same fix Task 7 made
     // for the keywords page's select column.
-    expect(source).toContain("ariaLabel: t(\"serp.groups.actionsColumnAriaLabel\")");
+    expect(source).toContain(
+      'ariaLabel: t("serp.groups.actionsColumnAriaLabel")',
+    );
   });
 });

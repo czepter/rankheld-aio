@@ -40,8 +40,8 @@ same date. `serp-ranking.repo.ts:45-47` already warns that bumping
 answer to "SERP am …". The fix is to render `date`, not `fetchedAt`.
 
 > Corrected during planning. The first draft of this spec blamed
-> `listRecentBySerpKeywordId(id, 2)` for returning the last two *rows*
-> instead of the last two *days*. That diagnosis was wrong: the unique
+> `listRecentBySerpKeywordId(id, 2)` for returning the last two _rows_
+> instead of the last two _days_. That diagnosis was wrong: the unique
 > constraint on `(serpKeywordId, date)` makes one row per day impossible to
 > violate, so the two rows always are two distinct days. The dates shown
 > were wrong, not the rows selected.
@@ -66,7 +66,7 @@ tracked competitors (domain + label, with `avgPosition`, `coverage`,
 `visibility`, `overlap`) and suggested ones (frequency-ranked, filtered
 through `AGGREGATOR_DOMAIN_BLOCKLIST`). The detail page renders every SERP
 row identically — a tracked main competitor appears as an anonymous line. And
-the page where you *discover* competitors offers no way to start tracking one.
+the page where you _discover_ competitors offers no way to start tracking one.
 
 **The own result is invisible.** At rank 18, the default view shows 1–10.
 
@@ -93,16 +93,16 @@ header opens the existing `KeywordTrackingPanel` in a dialog.
 Same grid as the rankings strip. Cards toggle their metric into the chart,
 matching the rankings page's existing interaction.
 
-| Card | Answers | Source |
-|---|---|---|
-| Aktuelle Position | Where am I now, did it move | `position`, `change` |
-| Ø Position | Is the current value an outlier | `avgPosition`, `avgPositionDelta` |
-| Beste / Schlechteste | What is achievable, how deep did it go | `bestPosition(Date)`, `worstPosition(Date)` |
-| Spannweite | Can I trust the average | derived from best/worst |
-| Competitors auf dieser SERP | Which of mine are here, and where | **new** — `tracked_competitor` × `snapshot.items` |
-| SERP-Bewegung | Is this SERP moving or frozen | **new** — `previousItems` vs `items` |
-| Suchvolumen | Is this keyword worth the effort | `searchVolume`, `gscClicks` |
-| SERP-Features | How much space goes to non-organic | `features`, `featureOwnership` |
+| Card                        | Answers                                | Source                                            |
+| --------------------------- | -------------------------------------- | ------------------------------------------------- |
+| Aktuelle Position           | Where am I now, did it move            | `position`, `change`                              |
+| Ø Position                  | Is the current value an outlier        | `avgPosition`, `avgPositionDelta`                 |
+| Beste / Schlechteste        | What is achievable, how deep did it go | `bestPosition(Date)`, `worstPosition(Date)`       |
+| Spannweite                  | Can I trust the average                | derived from best/worst                           |
+| Competitors auf dieser SERP | Which of mine are here, and where      | **new** — `tracked_competitor` × `snapshot.items` |
+| SERP-Bewegung               | Is this SERP moving or frozen          | **new** — `previousItems` vs `items`              |
+| Suchvolumen                 | Is this keyword worth the effort       | `searchVolume`, `gscClicks`                       |
+| SERP-Features               | How much space goes to non-organic     | `features`, `featureOwnership`                    |
 
 Beste and Schlechteste merge onto one card — it is one span, not two values.
 Spannweite carries a small distribution bar: a 30-place swing is the warning
@@ -149,7 +149,7 @@ rule, its `label` as a chip. `tracked_competitor` has carried `domain` and
 
 **Einordnen.** The rail lists tracked competitors present on this SERP with
 their position here against their project-wide `avgPosition`, and the gap to
-the own rank ("hier 16 vor dir"). A tracked competitor *absent* from this
+the own rank ("hier 16 vor dir"). A tracked competitor _absent_ from this
 SERP is listed greyed — also information. The chart gains a dashed line for
 the selected competitor, so the day they passed you is visible rather than
 merely the fact that they are ahead.
@@ -180,7 +180,7 @@ These are defects, not design changes, and are fixed regardless of the rest:
    against the snapshot's items, returning domain, label, position here, and
    project-wide `avgPosition`.
 2. SERP movement counts (entered / left) from `previousItems` vs `items`.
-3. `getTrackedKeywordSnapshot` selects the previous *day*, not the previous
+3. `getTrackedKeywordSnapshot` selects the previous _day_, not the previous
    row.
 
 Everything else is already returned and merely unrendered.
@@ -190,7 +190,7 @@ Everything else is already returned and merely unrendered.
 - Sweeping the ~14 orphaned i18n keys the previous plan left; one existing
   test pins five of them and it needs its own pass.
 - A group "Bearbeiten" affordance (a separate spec-to-plan gap).
-- Competitor benchmarking in the *rankings* page KPI strip — explored and set
+- Competitor benchmarking in the _rankings_ page KPI strip — explored and set
   aside during design as a separate concern.
 
 ## Copy constraint

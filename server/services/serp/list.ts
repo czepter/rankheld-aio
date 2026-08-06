@@ -2,14 +2,23 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
-import { ownItemForDomain, ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
+import {
+  ownItemForDomain,
+  ownRankForDomain,
+} from "#server/workers/lib/serp/dataforseo";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
 import { ownDuplicateUrls, toFeatures, toItems } from "./ranking-shapes";
-import { loadTrackedKeywordGroupsWithRules, resolveTrackedKeywordGroup } from "./group-resolve";
-import { matchKeywordCompetitors, summarizeKeywordCompetitors } from "./keyword-competitors";
+import {
+  loadTrackedKeywordGroupsWithRules,
+  resolveTrackedKeywordGroup,
+} from "./group-resolve";
+import {
+  matchKeywordCompetitors,
+  summarizeKeywordCompetitors,
+} from "./keyword-competitors";
 
 /**
  * Build tracked-keyword DTOs for a project: the shared SERP is joined per

@@ -15,10 +15,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import {
-  serpKeywords,
-  trackedKeywords,
-} from "#server/db/schema.postgres";
+import { serpKeywords, trackedKeywords } from "#server/db/schema.postgres";
 import {
   callEndpoint,
   installNitroGlobals,

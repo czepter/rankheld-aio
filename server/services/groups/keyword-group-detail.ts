@@ -15,7 +15,10 @@ import {
   subtractDaysIso,
 } from "#server/utils/date-window";
 import { aggregateKeywordGroupMetrics } from "#server/utils/project-group-detail";
-import type { DailyProjectPageRow, ProjectPageIdentity } from "#server/utils/project-pages";
+import type {
+  DailyProjectPageRow,
+  ProjectPageIdentity,
+} from "#server/utils/project-pages";
 import {
   aggregateProjectQueryDetail,
   type DailyProjectQueryTrendRow,
@@ -70,7 +73,9 @@ function toOptionalFiniteNumber(value: unknown): number | undefined {
   return Number.isFinite(number) ? number : undefined;
 }
 
-function normalizeTrendRows(rows: readonly RawTrendRow[]): DailyProjectQueryTrendRow[] {
+function normalizeTrendRows(
+  rows: readonly RawTrendRow[],
+): DailyProjectQueryTrendRow[] {
   return rows.map((row) => ({
     date: row.date,
     clicks: toFiniteNumber(row.clicks),
@@ -144,13 +149,15 @@ export async function getKeywordGroupDetail(
   }
 
   const pageIdentityRows = await pageRepo.listByProjectId(project.id);
-  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map((page) => ({
-    id: page.id,
-    cuid: page.cuid,
-    url: page.url,
-    canonicalUrl: page.canonicalUrl,
-    statusCode: page.statusCode,
-  }));
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      canonicalUrl: page.canonicalUrl,
+      statusCode: page.statusCode,
+    }),
+  );
 
   const [
     trendRows,
@@ -170,7 +177,12 @@ export async function getKeywordGroupDetail(
       )
       .then((rows) => normalizeTrendRows(rows)),
     keywordGroupRepo
-      .pageRowsByQueries(propertyIds, queries, filters.startDate, filters.endDate)
+      .pageRowsByQueries(
+        propertyIds,
+        queries,
+        filters.startDate,
+        filters.endDate,
+      )
       .then((rows) => normalizePageRows(rows)),
     keywordGroupRepo
       .historicalPageRowsByQueries(
@@ -190,7 +202,12 @@ export async function getKeywordGroupDetail(
       )
       .then((rows) => normalizeTrendRows(rows)),
     keywordGroupRepo
-      .pageRowsByQueries(propertyIds, queries, comparison.startDate, comparison.endDate)
+      .pageRowsByQueries(
+        propertyIds,
+        queries,
+        comparison.startDate,
+        comparison.endDate,
+      )
       .then((rows) => normalizePageRows(rows)),
     fetchKeywordGroupQueryMetrics({ propertyIds, filters, queries, now }),
   ]);

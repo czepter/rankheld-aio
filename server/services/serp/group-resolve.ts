@@ -43,7 +43,11 @@ export async function loadTrackedKeywordGroupsWithRules(
   const rulesByGroup = new Map<number, TrackedKeywordGroupRuleRow[]>();
   for (const row of allRules) {
     const list = rulesByGroup.get(row.groupId) ?? [];
-    list.push({ mode: row.mode, term: row.term, normalizedTerm: row.normalizedTerm });
+    list.push({
+      mode: row.mode,
+      term: row.term,
+      normalizedTerm: row.normalizedTerm,
+    });
     rulesByGroup.set(row.groupId, list);
   }
 

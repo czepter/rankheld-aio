@@ -23,7 +23,8 @@ describeIntegration("admin_query_task_events characterization", () => {
   let adminQueryTaskEventsDef: typeof import("#server/utils/mcp/admin/tools/task-events").adminQueryTaskEventsDef;
 
   beforeAll(async () => {
-    ({ adminQueryTaskEventsDef } = await import("#server/utils/mcp/admin/tools/task-events"));
+    ({ adminQueryTaskEventsDef } =
+      await import("#server/utils/mcp/admin/tools/task-events"));
   });
 
   it("is read-only", () => {
@@ -51,8 +52,12 @@ describeIntegration("admin_query_task_events characterization", () => {
       })) as { events: Array<{ taskName: string; createdAt: Date }> };
 
       expect(out.events).toHaveLength(2);
-      expect(out.events[0]!.createdAt.toISOString()).toBe("2026-07-25T00:00:00.000Z");
-      expect(out.events[1]!.createdAt.toISOString()).toBe("2026-07-24T00:00:00.000Z");
+      expect(out.events[0]!.createdAt.toISOString()).toBe(
+        "2026-07-25T00:00:00.000Z",
+      );
+      expect(out.events[1]!.createdAt.toISOString()).toBe(
+        "2026-07-24T00:00:00.000Z",
+      );
     });
   });
 
@@ -76,7 +81,13 @@ describeIntegration("admin_query_task_events characterization", () => {
       });
 
       const filtered = (await adminQueryTaskEventsDef.run({
-        input: { eventType: "scheduled", status: "success", source: "queue", page: 1, pageSize: 50 },
+        input: {
+          eventType: "scheduled",
+          status: "success",
+          source: "queue",
+          page: 1,
+          pageSize: 50,
+        },
         ctx,
       })) as { events: unknown[] };
       expect(filtered.events).toHaveLength(3);

@@ -8,4 +8,5 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
  * worker, sub-project 5's scope — moved here only because it is one of the
  * small satellites of the serp-keywords module.
  */
-export const selectPendingVolumeUnits = serpKeywordRepo.selectPendingVolumeUnits;
+export const selectPendingVolumeUnits =
+  serpKeywordRepo.selectPendingVolumeUnits;

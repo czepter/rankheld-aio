@@ -60,7 +60,11 @@ export async function getTrackedKeywordDetail(
 
   const [latest, windowRows, comparisonRows, groups] = await Promise.all([
     serpRankingRepo.findLatestBySerpKeywordId(unit.id),
-    serpRankingRepo.listBySerpKeywordIdInRange(unit.id, filters.startDate, filters.endDate),
+    serpRankingRepo.listBySerpKeywordIdInRange(
+      unit.id,
+      filters.startDate,
+      filters.endDate,
+    ),
     serpRankingRepo.listBySerpKeywordIdInRange(
       unit.id,
       comparisonRange.startDate,
@@ -163,7 +167,9 @@ export async function getTrackedKeywordDetail(
   return {
     id: tracked.cuid,
     keyword: tracked.keyword,
-    device: (unit.device === "mobile" ? "mobile" : "desktop") as SerpKeywordDevice,
+    device: (unit.device === "mobile"
+      ? "mobile"
+      : "desktop") as SerpKeywordDevice,
     locationCode: unit.locationCode,
     languageCode: unit.languageCode,
     targetPageUrl: tracked.targetPageUrl ?? null,

@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "SerpResultRow.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "SerpResultRow.vue"),
+  "utf8",
+);
 
 describe("SerpResultRow", () => {
   it("renders the fields the snapshot has always stored but never shown", () => {

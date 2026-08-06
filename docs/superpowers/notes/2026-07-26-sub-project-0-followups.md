@@ -18,10 +18,9 @@ snapshot freezes. Not fixed here; still tracked for whichever sub-project decide
 snapshot on purpose.
 
 **Host-timezone bug in `server/utils/project-sync-status.ts`** (merged to `dev` in d449923). The
-`sql\`MAX(...)\`` aggregates come back as naive strings (`"2026-07-14 03:05:00"`), which `toDate()` feeds to
-`new Date()` — parsed in host-local time — while `property.lastSyncAt` arrives as a driver-built `Date`.
-Comparing them mixes two clocks, so on a UTC+2 machine a genuinely newer `gsc_daily.fetched_at` can lose to
-an older `last_sync_at`. `latestSyncAt` can therefore report the wrong time or pick the wrong source.
+`sql\`MAX(...)\`` aggregates come back as naive strings (`"2026-07-14 03:05:00"`), which `toDate()`feeds to`new Date()`— parsed in host-local time — while`property.lastSyncAt`arrives as a driver-built`Date`.
+Comparing them mixes two clocks, so on a UTC+2 machine a genuinely newer `gsc_daily.fetched_at`can lose to
+an older`last_sync_at`. `latestSyncAt` can therefore report the wrong time or pick the wrong source.
 
 **FIXED in sub-project 1.** The old module is retired; the replacement repositories
 (`server/repositories/sync-job.repo.ts`, `server/repositories/gsc-daily.repo.ts`) route the raw `MAX(...)`
@@ -213,10 +212,10 @@ and repairing any of these is a separate decision.
 
 **`gsc-incremental` releases another job's lock.** It takes a Redis lock with
 `SET ... NX` to stop two syncs of the same property running at once. When the
-acquire *fails* — the case the lock exists for — the function returns
+acquire _fails_ — the case the lock exists for — the function returns
 `{status: "skipped", reason: "lock_exists"}` through a `finally` block that
 unconditionally `DEL`s the lock key. So the job that failed to acquire deletes
-the lock the *running* job is still holding, and the next arrival acquires
+the lock the _running_ job is still holding, and the next arrival acquires
 freely. The dedup does not dedup. Note the failure is invisible in normal
 operation: the skip path returns success, nothing errors, and the only symptom
 is two syncs overlapping under load.
@@ -277,7 +276,7 @@ No owner assigned.
 
 **`t2-derive`'s two comparison windows share their boundary day.** The current
 window is `[30d, 0d]` and the prior window `[60d, 30d]`, and both are inclusive
-at exactly 30 days ago. A `gsc_daily` row dated on that day is counted in *both*
+at exactly 30 days ago. A `gsc_daily` row dated on that day is counted in _both_
 aggregates, so genuinely new data produces a "no change" delta instead of the
 change it represents.
 
@@ -288,9 +287,9 @@ a meaningful quantity in either unit — values like `-79.8` are typical.
 **A Drizzle `mapWith` is skipped on NULL, which makes the previous bug live.**
 `sql\`COALESCE(AVG(...), null)\`.mapWith(val => val ? parseInt(val) : undefined)`:
 when the aggregate matches no rows — the ordinary case when there is no historical
-CWV data — Drizzle returns the NULL as JS `null` **without calling the mapper at
-all**. The caller's guard is `priorRow.avgPerformanceScore !== undefined`, which
-`null` passes, and `ctr - null` coerces to `ctr - 0`. So `delta_performance` is
+CWV data — Drizzle returns the NULL as JS `null`**without calling the mapper at
+all**. The caller's guard is`priorRow.avgPerformanceScore !== undefined`, which
+`null`passes, and`ctr - null`coerces to`ctr - 0`. So `delta_performance` is
 silently written with a bogus value in precisely the case the code was written to
 skip. Worth reading together with the finding above: alone, that one looks
 guarded into irrelevance; this is what makes it fire.
@@ -320,7 +319,7 @@ That last one is the fourth instance of a single pattern across four unrelated
 files: an outcome the code's two-bucket accounting has nowhere to put. The others
 are the not-ready SERP result counted as neither success nor failure, the "Too
 many redirects" message discarded at insert time, and the SERP unit stamped
-`lastEnqueuedAt` with no log row. Each stays invisible in monitoring *because*
+`lastEnqueuedAt` with no log row. Each stays invisible in monitoring _because_
 the totals remain internally consistent.
 
 All pinned in the corresponding `*.characterization.itest.ts`. No owner assigned.
@@ -351,8 +350,8 @@ construction bug is indistinguishable from "this project has no pages".
 the `??` in the caller always falls through to the direct crawl's values. Only
 `statusCode`, `finalUrl` and `errorMessage` can ever come from Browserless.
 
-Taken together: the feature decides *whether* a page needs dynamic rendering with
-code that cannot run, and *renders* it with code that discards its own content
+Taken together: the feature decides _whether_ a page needs dynamic rendering with
+code that cannot run, and _renders_ it with code that discards its own content
 signals. Neither half has ever contributed anything.
 
 ### Other findings from the same pass
@@ -412,7 +411,7 @@ produced a guard that passes without catching the regression it is named for —
 the inert-guard failure this programme has hit four times.
 
 It was left out deliberately with a comment. If the guarantee still matters,
-it needs a *fresh* guard written against `services/serp/detail.ts` and
+it needs a _fresh_ guard written against `services/serp/detail.ts` and
 `gsc-daily-query.repo.ts` and proven to fail, not a repoint. Pre-existing gap
 from sub-project 4, surfaced by the rewire.
 

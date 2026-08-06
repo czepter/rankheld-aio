@@ -210,7 +210,9 @@ describe("parseSerpPayload", () => {
                   breadcrumb: "example.com › home",
                   is_featured_snippet: true,
                   highlighted: ["seo", "tool"],
-                  links: [{ title: "Pricing", url: "https://example.com/pricing" }],
+                  links: [
+                    { title: "Pricing", url: "https://example.com/pricing" },
+                  ],
                 },
               ],
             },
@@ -257,25 +259,57 @@ describe("parseSerpPayload", () => {
                   type: "local_pack",
                   rank_absolute: 3,
                   items: [
-                    { title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" },
-                    { title: "Other Pizza", domain: "otherpizza.de", url: "https://otherpizza.de" },
+                    {
+                      title: "Pizza Place",
+                      domain: "pizzaplace.de",
+                      url: "https://pizzaplace.de",
+                    },
+                    {
+                      title: "Other Pizza",
+                      domain: "otherpizza.de",
+                      url: "https://otherpizza.de",
+                    },
                   ],
                 },
                 {
                   type: "images",
-                  items: [{ title: "img1", domain: "imgs.com", url: "https://imgs.com/1" }],
+                  items: [
+                    {
+                      title: "img1",
+                      domain: "imgs.com",
+                      url: "https://imgs.com/1",
+                    },
+                  ],
                 },
                 {
                   type: "video",
-                  items: [{ title: "vid1", domain: "video.com", url: "https://video.com/1" }],
+                  items: [
+                    {
+                      title: "vid1",
+                      domain: "video.com",
+                      url: "https://video.com/1",
+                    },
+                  ],
                 },
                 {
                   type: "shopping",
-                  items: [{ title: "buy it", domain: "shop.com", url: "https://shop.com/x" }],
+                  items: [
+                    {
+                      title: "buy it",
+                      domain: "shop.com",
+                      url: "https://shop.com/x",
+                    },
+                  ],
                 },
                 {
                   type: "top_stories",
-                  items: [{ title: "news", domain: "news.com", url: "https://news.com/a" }],
+                  items: [
+                    {
+                      title: "news",
+                      domain: "news.com",
+                      url: "https://news.com/a",
+                    },
+                  ],
                 },
               ],
             },
@@ -284,12 +318,54 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "local_pack", rank: 1, domain: "pizzaplace.de", url: "https://pizzaplace.de", title: "Pizza Place", blockRankAbsolute: 3 },
-      { type: "local_pack", rank: 2, domain: "otherpizza.de", url: "https://otherpizza.de", title: "Other Pizza", blockRankAbsolute: 3 },
-      { type: "images", rank: 1, domain: "imgs.com", url: "https://imgs.com/1", title: "img1", blockRankAbsolute: null },
-      { type: "video", rank: 1, domain: "video.com", url: "https://video.com/1", title: "vid1", blockRankAbsolute: null },
-      { type: "shopping", rank: 1, domain: "shop.com", url: "https://shop.com/x", title: "buy it", blockRankAbsolute: null },
-      { type: "top_stories", rank: 1, domain: "news.com", url: "https://news.com/a", title: "news", blockRankAbsolute: null },
+      {
+        type: "local_pack",
+        rank: 1,
+        domain: "pizzaplace.de",
+        url: "https://pizzaplace.de",
+        title: "Pizza Place",
+        blockRankAbsolute: 3,
+      },
+      {
+        type: "local_pack",
+        rank: 2,
+        domain: "otherpizza.de",
+        url: "https://otherpizza.de",
+        title: "Other Pizza",
+        blockRankAbsolute: 3,
+      },
+      {
+        type: "images",
+        rank: 1,
+        domain: "imgs.com",
+        url: "https://imgs.com/1",
+        title: "img1",
+        blockRankAbsolute: null,
+      },
+      {
+        type: "video",
+        rank: 1,
+        domain: "video.com",
+        url: "https://video.com/1",
+        title: "vid1",
+        blockRankAbsolute: null,
+      },
+      {
+        type: "shopping",
+        rank: 1,
+        domain: "shop.com",
+        url: "https://shop.com/x",
+        title: "buy it",
+        blockRankAbsolute: null,
+      },
+      {
+        type: "top_stories",
+        rank: 1,
+        domain: "news.com",
+        url: "https://news.com/a",
+        title: "news",
+        blockRankAbsolute: null,
+      },
     ]);
   });
 
@@ -306,9 +382,21 @@ describe("parseSerpPayload", () => {
                   type: "local_pack",
                   rank_absolute: 3,
                   items: [
-                    { title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" },
-                    { title: "Other Pizza", domain: "otherpizza.de", url: "https://otherpizza.de" },
-                    { title: "Third Pizza", domain: "thirdpizza.de", url: "https://thirdpizza.de" },
+                    {
+                      title: "Pizza Place",
+                      domain: "pizzaplace.de",
+                      url: "https://pizzaplace.de",
+                    },
+                    {
+                      title: "Other Pizza",
+                      domain: "otherpizza.de",
+                      url: "https://otherpizza.de",
+                    },
+                    {
+                      title: "Third Pizza",
+                      domain: "thirdpizza.de",
+                      url: "https://thirdpizza.de",
+                    },
                   ],
                 },
               ],
@@ -317,7 +405,9 @@ describe("parseSerpPayload", () => {
         },
       ],
     });
-    expect(result.featureItems.map((i) => i.blockRankAbsolute)).toEqual([3, 3, 3]);
+    expect(result.featureItems.map((i) => i.blockRankAbsolute)).toEqual([
+      3, 3, 3,
+    ]);
   });
 
   it("extracts knowledge_graph as a single-entry feature item", () => {
@@ -343,7 +433,14 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "knowledge_graph", rank: 1, domain: "acme.com", url: "https://acme.com", title: "Acme Inc", blockRankAbsolute: 1 },
+      {
+        type: "knowledge_graph",
+        rank: 1,
+        domain: "acme.com",
+        url: "https://acme.com",
+        title: "Acme Inc",
+        blockRankAbsolute: 1,
+      },
     ]);
   });
 
@@ -363,7 +460,11 @@ describe("parseSerpPayload", () => {
                     {
                       title: "What is SEO?",
                       expanded_element: [
-                        { url: "https://answer.com/seo", domain: "answer.com", title: "SEO explained" },
+                        {
+                          url: "https://answer.com/seo",
+                          domain: "answer.com",
+                          title: "SEO explained",
+                        },
                       ],
                     },
                     { title: "No source here" },
@@ -376,7 +477,14 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "people_also_ask", rank: 1, domain: "answer.com", url: "https://answer.com/seo", title: "SEO explained", blockRankAbsolute: 4 },
+      {
+        type: "people_also_ask",
+        rank: 1,
+        domain: "answer.com",
+        url: "https://answer.com/seo",
+        title: "SEO explained",
+        blockRankAbsolute: 4,
+      },
     ]);
   });
 
@@ -393,8 +501,16 @@ describe("parseSerpPayload", () => {
                   type: "ai_overview",
                   rank_absolute: 1,
                   references: [
-                    { url: "https://source1.com/a", domain: "source1.com", title: "Source One" },
-                    { url: "https://source2.com/b", domain: "source2.com", title: "Source Two" },
+                    {
+                      url: "https://source1.com/a",
+                      domain: "source1.com",
+                      title: "Source One",
+                    },
+                    {
+                      url: "https://source2.com/b",
+                      domain: "source2.com",
+                      title: "Source Two",
+                    },
                   ],
                 },
               ],
@@ -404,8 +520,22 @@ describe("parseSerpPayload", () => {
       ],
     });
     expect(result.featureItems).toEqual([
-      { type: "ai_overview", rank: 1, domain: "source1.com", url: "https://source1.com/a", title: "Source One", blockRankAbsolute: 1 },
-      { type: "ai_overview", rank: 2, domain: "source2.com", url: "https://source2.com/b", title: "Source Two", blockRankAbsolute: 1 },
+      {
+        type: "ai_overview",
+        rank: 1,
+        domain: "source1.com",
+        url: "https://source1.com/a",
+        title: "Source One",
+        blockRankAbsolute: 1,
+      },
+      {
+        type: "ai_overview",
+        rank: 2,
+        domain: "source2.com",
+        url: "https://source2.com/b",
+        title: "Source Two",
+        blockRankAbsolute: 1,
+      },
     ]);
   });
 
@@ -420,7 +550,13 @@ describe("parseSerpPayload", () => {
               items: [
                 {
                   type: "local_pack",
-                  items: [{ title: "Pizza Place", domain: "pizzaplace.de", url: "https://pizzaplace.de" }],
+                  items: [
+                    {
+                      title: "Pizza Place",
+                      domain: "pizzaplace.de",
+                      url: "https://pizzaplace.de",
+                    },
+                  ],
                 },
               ],
             },
@@ -440,7 +576,10 @@ describe("parseSerpPayload", () => {
           result: [
             {
               items: [
-                { type: "related_searches", items: ["seo tools", "best seo tools"] },
+                {
+                  type: "related_searches",
+                  items: ["seo tools", "best seo tools"],
+                },
               ],
             },
           ],
@@ -521,7 +660,9 @@ describe("parseVolumePayload extras", () => {
       tasks: [
         {
           id: "v1",
-          result: [{ keyword: "seo tool", search_volume: 100, monthly_searches: [] }],
+          result: [
+            { keyword: "seo tool", search_volume: 100, monthly_searches: [] },
+          ],
         },
       ],
     });
@@ -602,7 +743,9 @@ describe("parseVolumePayload location/language", () => {
               search_volume: 12100,
               cpc: 3.5,
               competition_index: 42,
-              monthly_searches: [{ year: 2026, month: 6, search_volume: 12000 }],
+              monthly_searches: [
+                { year: 2026, month: 6, search_volume: 12000 },
+              ],
             },
           ],
         },

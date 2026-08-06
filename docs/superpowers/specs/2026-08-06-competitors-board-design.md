@@ -7,7 +7,7 @@
 ## Problem
 
 Die Seite heißt „Competitors", zeigt aber überwiegend eine unbegrenzte Liste von Domains, die
-noch *nicht* getrackt werden. Bei 24 getrackten Keywords entstehen 25+ Vorschlagszeilen, jede mit
+noch _nicht_ getrackt werden. Bei 24 getrackten Keywords entstehen 25+ Vorschlagszeilen, jede mit
 zwei gleich prominenten Buttons. Die eigentliche Konkurrenz-Tabelle liegt darunter, oft leer.
 
 Konkrete Defekte der Ist-Seite:
@@ -26,12 +26,12 @@ Konkrete Defekte der Ist-Seite:
 
 Die Seite beantwortet vier Fragen, geschichtet statt nebeneinander:
 
-| Frage | Zone |
-| --- | --- |
-| Wie groß ist mein Anteil, Tendenz? | Verlaufschart |
-| Wo stehe ich im Feld? | Rangliste |
-| Wo genau verliere ich, gegen wen? | Keyword × Konkurrent-Matrix |
-| Wen sollte ich beobachten? | Discovery-Panel (aus der Hauptfläche raus) |
+| Frage                              | Zone                                       |
+| ---------------------------------- | ------------------------------------------ |
+| Wie groß ist mein Anteil, Tendenz? | Verlaufschart                              |
+| Wo stehe ich im Feld?              | Rangliste                                  |
+| Wo genau verliere ich, gegen wen?  | Keyword × Konkurrent-Matrix                |
+| Wen sollte ich beobachten?         | Discovery-Panel (aus der Hauptfläche raus) |
 
 **Nicht-Ziele:** kein Bewegungs-Feed als eigene Zone (Bewegung lebt in der Δ-Spalte);
 keine Generalisierung von `PrototypeTrendChart`; keine Änderung an Ingestion oder Schema.
@@ -88,17 +88,42 @@ Antwortform:
 ```ts
 type CompetitorBoardResponse = {
   ownDomain: string;
-  meta: { competitorCount: number; keywordCount: number; lastMeasuredAt: string | null };
-  series: { domain: string; own: boolean; points: { date: string; visibility: number; avgPosition: number | null; coverage: number }[] }[];
+  meta: {
+    competitorCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
+  series: {
+    domain: string;
+    own: boolean;
+    points: {
+      date: string;
+      visibility: number;
+      avgPosition: number | null;
+      coverage: number;
+    }[];
+  }[];
   ranking: {
-    domain: string; label: string | null; id: string | null; own: boolean; rank: number;
-    visibility: number; visibilityDelta: number | null;
-    avgPosition: number | null; coveragePct: number; overlapCount: number | null;
+    domain: string;
+    label: string | null;
+    id: string | null;
+    own: boolean;
+    rank: number;
+    visibility: number;
+    visibilityDelta: number | null;
+    avgPosition: number | null;
+    coveragePct: number;
+    overlapCount: number | null;
   }[];
   matrix: {
-    keywords: { cuid: string; keyword: string; volume: number | null; gapScore: number }[];
+    keywords: {
+      cuid: string;
+      keyword: string;
+      volume: number | null;
+      gapScore: number;
+    }[];
     domains: string[];
-    cells: (number | null)[][];   // [keywordIndex][domainIndex], null = nicht in Top 100
+    cells: (number | null)[][]; // [keywordIndex][domainIndex], null = nicht in Top 100
   };
 };
 ```
@@ -124,12 +149,12 @@ unabhängigen Keywords. Ein Verzeichnis wird weiterhin angezeigt, aber gekennzei
 
 Neue Komponenten unter `app/components/app/`:
 
-| Komponente | Aufgabe |
-| --- | --- |
-| `CompetitorTrendChart.vue` | n Linien, geteilte Zeitachse, Hover-Tooltip. Kein Annotations-System, keine Bars, keine Metrik-Registry. |
-| `CompetitorRankingTable.vue` | Rangliste mit gepinnter Eigen-Zeile und Δ-Spalte. |
-| `CompetitorMatrix.vue` | Keyword × Konkurrent, Farbklassifikation, Sortierung, Filter. |
-| `CompetitorSuggestionsPanel.vue` | Discovery als Sheet/Popover hinter „Vorschläge (N)". |
+| Komponente                       | Aufgabe                                                                                                  |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `CompetitorTrendChart.vue`       | n Linien, geteilte Zeitachse, Hover-Tooltip. Kein Annotations-System, keine Bars, keine Metrik-Registry. |
+| `CompetitorRankingTable.vue`     | Rangliste mit gepinnter Eigen-Zeile und Δ-Spalte.                                                        |
+| `CompetitorMatrix.vue`           | Keyword × Konkurrent, Farbklassifikation, Sortierung, Filter.                                            |
+| `CompetitorSuggestionsPanel.vue` | Discovery als Sheet/Popover hinter „Vorschläge (N)".                                                     |
 
 `PrototypeTrendChart.vue` wird **nicht** generalisiert. Sie hängt an `PERFORMANCE_CHART_METRICS`,
 Annotations und einer Bars+Line-Darstellung, ist auf dem aktuellen Branch bereits modifiziert, und
@@ -190,11 +215,11 @@ echte Position, `—` wenn nicht in den Top 100.
 
 Farbkodierung (drei Zustände, keine Intensitätsstufen, keine Pfeile):
 
-| Zustand | Bedingung | Fläche |
-| --- | --- | --- |
-| du liegst vorn | eigene Position mindestens 3 besser | grün |
-| gleichauf | Differenz ≤ 2 | neutral |
-| du liegst hinten | Konkurrent mindestens 3 besser | rot |
+| Zustand          | Bedingung                           | Fläche  |
+| ---------------- | ----------------------------------- | ------- |
+| du liegst vorn   | eigene Position mindestens 3 besser | grün    |
+| gleichauf        | Differenz ≤ 2                       | neutral |
+| du liegst hinten | Konkurrent mindestens 3 besser      | rot     |
 
 Rankt die eigene Domain gar nicht, zählt das als „hinten" gegen jeden platzierten Konkurrenten.
 Rankt keiner von beiden, bleibt die Zelle unmarkiert.
@@ -219,11 +244,11 @@ zu fallen.
 Das Board verlinkt ausschließlich nach innen, mit den Routen, die die übrigen SERP-Seiten schon
 benutzen:
 
-| Element | Ziel | Vorbild |
-| --- | --- | --- |
+| Element                  | Ziel                                                             | Vorbild                                            |
+| ------------------------ | ---------------------------------------------------------------- | -------------------------------------------------- |
 | Keyword-Zeile der Matrix | `/project/:projectId/serp-tracking/rankings/:trackedKeywordCuid` | `rankings/index.vue:323`, `keywords/index.vue:233` |
-| Domain in der Rangliste | `/project/:projectId/serp-tracking/competitors/:competitorCuid` | neu, siehe Detailseiten-Spec |
-| Spaltenkopf der Matrix | dieselbe Konkurrenten-Detailseite | neu |
+| Domain in der Rangliste  | `/project/:projectId/serp-tracking/competitors/:competitorCuid`  | neu, siehe Detailseiten-Spec                       |
+| Spaltenkopf der Matrix   | dieselbe Konkurrenten-Detailseite                                | neu                                                |
 
 Alle Routen laufen durch `localePath()`. Das Board zeigt **keine Seiten-Zellen** — die eigene und
 die fremde rankende Seite gehören zum Duell und damit auf die Detailseite; im Board wäre eine
@@ -255,13 +280,13 @@ Farbe ist nie der einzige Träger einer Aussage: die Matrix-Zelle zeigt immer di
 
 ## Zustände
 
-| Zustand | Verhalten |
-| --- | --- |
-| **0 Konkurrenten** | Board wird nicht gerendert. Stattdessen ein lehrender Empty State mit den drei stärksten Vorschlägen inline und „Konkurrent hinzufügen". Das ist der einzige Ort, an dem die Vorschlagsliste die Hauptfläche bekommen darf — dort ist sie die Aufgabe. |
-| **Konkurrenten, aber noch keine Messung** | Rangliste und Matrix zeigen `—`, Chart zeigt einen Hinweis auf den nächsten Messlauf statt einer leeren Achse. |
-| **0 Vorschläge** | Discovery-Satz und Header-Badge werden ausgeblendet, nicht mit „0" gerendert. |
-| **Laden** | Skeleton in Zonenform (Chartfläche, Tabellenzeilen, Matrixraster), kein Spinner über der ganzen Seite. |
-| **Fehler** | Zonenweise. Fällt der Board-Endpoint aus, bleiben Header und Discovery bedienbar. |
+| Zustand                                   | Verhalten                                                                                                                                                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **0 Konkurrenten**                        | Board wird nicht gerendert. Stattdessen ein lehrender Empty State mit den drei stärksten Vorschlägen inline und „Konkurrent hinzufügen". Das ist der einzige Ort, an dem die Vorschlagsliste die Hauptfläche bekommen darf — dort ist sie die Aufgabe. |
+| **Konkurrenten, aber noch keine Messung** | Rangliste und Matrix zeigen `—`, Chart zeigt einen Hinweis auf den nächsten Messlauf statt einer leeren Achse.                                                                                                                                         |
+| **0 Vorschläge**                          | Discovery-Satz und Header-Badge werden ausgeblendet, nicht mit „0" gerendert.                                                                                                                                                                          |
+| **Laden**                                 | Skeleton in Zonenform (Chartfläche, Tabellenzeilen, Matrixraster), kein Spinner über der ganzen Seite.                                                                                                                                                 |
+| **Fehler**                                | Zonenweise. Fällt der Board-Endpoint aus, bleiben Header und Discovery bedienbar.                                                                                                                                                                      |
 
 ## Skalierung
 

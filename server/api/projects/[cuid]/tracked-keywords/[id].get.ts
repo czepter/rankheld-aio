@@ -26,7 +26,8 @@ export default defineEventHandler(
       startDate: firstQueryValue(query.startDate),
       endDate: firstQueryValue(query.endDate),
     });
-    const compare = firstQueryValue(query.compare) === "year" ? "year" : "previous";
+    const compare =
+      firstQueryValue(query.compare) === "year" ? "year" : "previous";
 
     try {
       const project = await requireOwnedProject(

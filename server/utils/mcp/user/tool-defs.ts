@@ -1,6 +1,12 @@
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
-import { rankheldListProjectsDef, rankheldGetProjectContextDef } from "./tools/projects";
-import { rankheldAnalyzePerformanceDef, rankheldListSyncEventsDef } from "./tools/performance";
+import {
+  rankheldListProjectsDef,
+  rankheldGetProjectContextDef,
+} from "./tools/projects";
+import {
+  rankheldAnalyzePerformanceDef,
+  rankheldListSyncEventsDef,
+} from "./tools/performance";
 import {
   rankheldGetAnnotationTimelineDef,
   rankheldGetMeasureBoardDef,

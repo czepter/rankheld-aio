@@ -31,8 +31,16 @@ function fakeRedis(): Redis {
 describe("RedisEventStore", () => {
   it("stores events and replays those after a given id in order", async () => {
     const store = new RedisEventStore(fakeRedis(), { keyPrefix: "test:" });
-    const id1 = await store.storeEvent("streamA", { jsonrpc: "2.0", id: 1, result: {} } as JSONRPCMessage);
-    const id2 = await store.storeEvent("streamA", { jsonrpc: "2.0", id: 2, result: {} } as JSONRPCMessage);
+    const id1 = await store.storeEvent("streamA", {
+      jsonrpc: "2.0",
+      id: 1,
+      result: {},
+    } as JSONRPCMessage);
+    const id2 = await store.storeEvent("streamA", {
+      jsonrpc: "2.0",
+      id: 2,
+      result: {},
+    } as JSONRPCMessage);
 
     const sent: Array<{ eventId: string; message: JSONRPCMessage }> = [];
     const streamId = await store.replayEventsAfter(id1, {

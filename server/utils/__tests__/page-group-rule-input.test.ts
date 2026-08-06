@@ -41,9 +41,7 @@ describe("page group rule input", () => {
       {
         kind: "group",
         operator: "and",
-        rules: [
-          { field: "title", mode: "contains", term: "Guide", not: true },
-        ],
+        rules: [{ field: "title", mode: "contains", term: "Guide", not: true }],
       },
     ]);
 

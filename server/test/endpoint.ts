@@ -63,7 +63,8 @@ function buildEvent(
 ): H3Event {
   const query = new URLSearchParams(options.query ?? {}).toString();
   const path = `/api/test${query ? `?${query}` : ""}`;
-  const method = options.method ?? (options.body !== undefined ? "POST" : "GET");
+  const method =
+    options.method ?? (options.body !== undefined ? "POST" : "GET");
 
   const event = {
     method,

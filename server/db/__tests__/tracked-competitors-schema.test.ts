@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { trackedCompetitors, trackedCompetitorDeclines } from "../schema.postgres";
+import {
+  trackedCompetitors,
+  trackedCompetitorDeclines,
+} from "../schema.postgres";
 
 describe("tracked competitors schema", () => {
   it("defines trackedCompetitors with projectId/domain/label", () => {
