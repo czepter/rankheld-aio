@@ -709,6 +709,8 @@ export default {
     },
     competitors: {
       title: "Competitors",
+      dateRangeLabel: "Zeitraum",
+      meta: "{competitors} Konkurrenten · {keywords} Keywords · zuletzt gemessen {measuredAt}",
       addButton: "Konkurrent hinzufügen",
       dialogTitle: "Konkurrenten hinzufügen",
       dialogDescription:
@@ -741,10 +743,19 @@ export default {
         overlap: "Overlap",
       },
       chart: {
+        title: "Sichtbarkeit im Verlauf",
+        subtitle:
+          "Volumengewichtet nach CTR-Kurve — dieselbe Kennzahl wie dein Projekt-KPI",
+        metric: {
+          visibility: "Sichtbarkeit",
+          avgPosition: "Ø-Position",
+          coverage: "Abdeckung",
+        },
         ariaLabel: "Sichtbarkeit im Verlauf, eine Linie je Domain",
         noMeasurements: "Für diesen Zeitraum liegt noch keine Messung vor.",
       },
       ranking: {
+        title: "Rangliste",
         place: "Platz",
         placeOf: "{rank} / {total}",
         domain: "Domain",
