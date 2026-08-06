@@ -57,6 +57,13 @@ describe("keywords management page", () => {
     expect(source).toContain("cannibalizationUrls");
   });
 
+  it("joins the ranking URL to the project page so the cell links inward", () => {
+    // Without the CUID join the cell can only offer the off-site URL.
+    expect(source).toContain("projectPagePath");
+    expect(source).toContain("normalizePageUrl");
+    expect(source).toContain("rankingPageTo");
+  });
+
   it("distinguishes not-listed from not-measured in the rank column", () => {
     expect(source).toContain("AppKeywordRankCell");
     expect(source).toContain(":pending=");

@@ -5,7 +5,7 @@ import {
   formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
-import { projectPagePath } from "~/utils/project-page-paths";
+import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
@@ -336,7 +336,6 @@ const keywordTrendEmptyText = computed(() => {
 // SERP measured — the same basis trend.ts uses for the pagesTop3/pagesTop10 KPIs.
 // Rows resolve to the shared project page entity so this card renders and links
 // pages exactly like the GSC pages trend on the project overview.
-const normalizePageUrl = (url: string) => url.trim().replace(/\/+$/, "");
 type PageTrendAgg = {
   id: string | null;
   url: string;

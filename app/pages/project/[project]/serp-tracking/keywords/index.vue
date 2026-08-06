@@ -6,6 +6,7 @@ import type {
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
+import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 
 // AppPrototypeDataTable's DataRow (Record<string, TableCellValue>) only
 // covers string | number | null | string[] — narrower than the boolean and
@@ -185,6 +186,26 @@ const keywordColumns = computed(() => [
   { key: "features", label: t("serp.keywordsPage.columns.serpFeatures") },
 ]);
 
+// The ranking URL is what the SERP measured, a raw string; the project page is
+// the entity the app has a detail route for. Join them here so the cell can
+// link inward (/onpage/pages/:cuid) instead of off-site. pageOptions is the
+// picker's list, already fetched above — it only carries "existing" pages, so
+// a redirect/404/never-crawled ranking URL simply gets no match and the cell
+// falls back to the live URL.
+const pageIdByUrl = computed(
+  () =>
+    new Map(
+      pageOptions.value.pages.map((p) => [normalizePageUrl(p.url), p.id]),
+    ),
+);
+
+function rankingPageTo(k: TrackedKeywordDto) {
+  if (!k.rankingUrl) return null;
+  const id = pageIdByUrl.value.get(normalizePageUrl(k.rankingUrl));
+  if (!id) return null;
+  return localePath(projectPagePath(projectId, { id, url: k.rankingUrl }));
+}
+
 function rowFor(k: TrackedKeywordDto) {
   return {
     id: k.id,
@@ -198,6 +219,7 @@ function rowFor(k: TrackedKeywordDto) {
     volume: k.searchVolume,
     rankingUrl: k.rankingUrl,
     rankingTitle: k.rankingTitle,
+    rankingPageTo: rankingPageTo(k),
     cannibalizationUrls: k.cannibalizationUrls,
     competitors: k.competitors,
     features: k.features,
@@ -455,6 +477,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
             <AppRankingPageCell
               :url="row.rankingUrl as NullableString"
               :title="row.rankingTitle as NullableString"
+              :to="row.rankingPageTo as NullableString"
               :cannibalization-urls="row.cannibalizationUrls as string[]"
             />
           </template>

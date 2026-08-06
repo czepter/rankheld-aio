@@ -503,6 +503,7 @@ export default {
       rankingPage: {
         none: "—",
         openInNewTab: "Open page in a new tab",
+        openPageDetail: "Open page details",
         untitled: "Untitled",
       },
       competitor: {

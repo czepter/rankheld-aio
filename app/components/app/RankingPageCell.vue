@@ -6,6 +6,12 @@ const props = defineProps<{
   url: string | null;
   title: string | null;
   cannibalizationUrls: string[];
+  /**
+   * Internal route of the matching project page (/onpage/pages/:cuid). Null
+   * when the ranking URL has no page record — a page that was never crawled or
+   * is a redirect/404 has no detail route, so the live URL stays the target.
+   */
+  to?: string | null;
 }>();
 
 const { t } = useI18n();
@@ -19,7 +25,17 @@ const displayTitle = computed(
 
 <template>
   <div v-if="url" class="min-w-0">
+    <NuxtLink
+      v-if="to"
+      :to="to"
+      :title="t('serp.keywordsPage.rankingPage.openPageDetail')"
+      class="relative z-10 block truncate text-[13px] font-medium text-foreground hover:text-primary"
+      @click.stop
+    >
+      {{ displayTitle }}
+    </NuxtLink>
     <a
+      v-else
       :href="url"
       target="_blank"
       rel="noopener noreferrer"
