@@ -7,6 +7,10 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+} from "./keyword-competitors";
 
 /**
  * Pure shaping helpers relocated UNCHANGED from server/utils/serp-keywords.ts
@@ -259,15 +263,77 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   };
 }
 
-export function mergeRankAndClicksByDate(
-  rankDays: readonly { date: string; rank: number | null }[],
-  clicksByDate: ReadonlyMap<string, number>,
+export type RankHistoryDay = {
+  date: string;
+  rank: number | null;
+  items: readonly SerpResultItem[];
+  featureCount: number;
+};
+
+export type RankHistoryInput = {
+  days: readonly RankHistoryDay[];
+  clicksByDate: ReadonlyMap<string, number>;
+  trackedCompetitors: readonly { domain: string; label: string | null }[];
+  /** Keyed by `YYYY-MM`. */
+  volumeByMonth: ReadonlyMap<string, number>;
+  windowSize?: number;
+};
+
+/**
+ * Turns one measured day per entry into the full chart series.
+ *
+ * SERP is the backbone: every measured day gets a point. Everything that can
+ * only be absent — GSC clicks, a month without volume, the first day's
+ * movement, an incomplete rolling window — stays null rather than becoming 0.
+ */
+export function buildRankHistoryPoints(
+  input: RankHistoryInput,
 ): RankHistoryPoint[] {
-  return rankDays.map((day) => ({
-    date: day.date,
-    exactRank: day.rank,
-    gscClicks: clicksByDate.has(day.date) ? clicksByDate.get(day.date)! : null,
-  }));
+  const { days, clicksByDate, trackedCompetitors, volumeByMonth } = input;
+
+  const rolling = rollingRankWindows(
+    days.map((day) => day.rank),
+    input.windowSize ?? ROLLING_RANK_WINDOW_DAYS,
+  );
+
+  return days.map((day, index) => {
+    const previous = index > 0 ? days[index - 1] : null;
+    const movement = previous
+      ? computeSerpMovement(day.items, previous.items)
+      : null;
+
+    // ownRank and the average-position map feed only fields this count does
+    // not read, so a null rank and an empty map are correct inputs here.
+    const competitors = matchKeywordCompetitors(
+      trackedCompetitors,
+      day.items,
+      null,
+      new Map(),
+    );
+
+    const window = rolling[index] ?? {
+      avg: null,
+      best: null,
+      worst: null,
+      range: null,
+    };
+
+    return {
+      date: day.date,
+      exactRank: day.rank,
+      gscClicks: clicksByDate.has(day.date)
+        ? clicksByDate.get(day.date)!
+        : null,
+      competitorsPresent: competitors.filter((c) => c.rank !== null).length,
+      serpMovement: movement ? movement.entered + movement.left : null,
+      featureCount: day.featureCount,
+      searchVolume: volumeByMonth.get(day.date.slice(0, 7)) ?? null,
+      avgRankRolling: window.avg,
+      bestRankRolling: window.best,
+      worstRankRolling: window.worst,
+      rankRangeRolling: window.range,
+    };
+  });
 }
 
 /** Days in the rolling window behind the aggregate KPI tiles. Fixed rather
@@ -323,4 +389,27 @@ export function rollingRankWindows(
       range: worst - best,
     };
   });
+}
+
+/**
+ * Indexes DataForSEO's monthly_searches array by `YYYY-MM`.
+ *
+ * The column lives on keyword_search_volume, keyed by the
+ * (normalizedKeyword, locationCode, languageCode) unit — not on the tracked
+ * keyword. Rows written before the field existed have it null.
+ */
+export function monthlySearchesByMonth(value: unknown): Map<string, number> {
+  const byMonth = new Map<string, number>();
+  if (!Array.isArray(value)) return byMonth;
+
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { year, month, searchVolume } = entry as Record<string, unknown>;
+    if (typeof year !== "number" || typeof month !== "number") continue;
+    if (typeof searchVolume !== "number") continue;
+
+    byMonth.set(`${year}-${String(month).padStart(2, "0")}`, searchVolume);
+  }
+
+  return byMonth;
 }

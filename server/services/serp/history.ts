@@ -3,10 +3,16 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordTargetPageRepo from "#server/repositories/keyword-target-page.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { RankHistoryPoint } from "~~/shared/types/serp-rankings";
-import { mergeRankAndClicksByDate, toItems } from "./ranking-shapes";
+import {
+  buildRankHistoryPoints,
+  monthlySearchesByMonth,
+  toFeatures,
+  toItems,
+} from "./ranking-shapes";
 
 /**
  * Rank history for the chart: SERP is the backbone (every measured day gets a
@@ -39,10 +45,30 @@ export async function getTrackedKeywordHistory(
     endDate,
   );
 
-  const rankDays = rankingRows.map((row) => ({
-    date: row.date,
-    rank: ownRankForDomain(toItems(row.items), domain),
-  }));
+  const days = rankingRows.map((row) => {
+    const items = toItems(row.items);
+    return {
+      date: row.date,
+      rank: ownRankForDomain(items, domain),
+      items,
+      featureCount: toFeatures(row.features).length,
+    };
+  });
+
+  // listByProject, not listCompetitorsWithSummary: the latter runs
+  // latestSerpItemsByKeyword, a 90-day fan-out over every active keyword's
+  // items JSON that snapshot.ts already pays once on this same page load.
+  // Counting which tracked domains appear on a day needs none of its summary
+  // data.
+  const trackedCompetitors =
+    await trackedCompetitorRepo.listByProject(projectId);
+
+  const volumeRow = await serpKeywordRepo.findVolumeByUnit(
+    unit.normalizedKeyword,
+    unit.locationCode,
+    unit.languageCode,
+  );
+  const volumeByMonth = monthlySearchesByMonth(volumeRow?.monthlySearches);
 
   const keywordQuery =
     await keywordTargetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
@@ -76,5 +102,10 @@ export async function getTrackedKeywordHistory(
     }
   }
 
-  return mergeRankAndClicksByDate(rankDays, clicksByDate);
+  return buildRankHistoryPoints({
+    days,
+    clicksByDate,
+    trackedCompetitors,
+    volumeByMonth,
+  });
 }
