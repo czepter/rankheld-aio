@@ -210,6 +210,25 @@ describe("buildCompetitorDetail", () => {
     );
     expect(detail?.competitor.domain).toBe("allefotografen.de");
     expect(detail?.competitor.participantCount).toBe(3); // own + 2 competitors
+    // Own domain occupies field position 1, c-1 is listed first among
+    // competitors (repo order, now stabilized by an explicit ORDER BY id),
+    // so it holds field position 2.
+    expect(detail?.competitor.rank).toBe(2);
+  });
+
+  it("reports a stable, distinct rank for a second competitor in the same field", async () => {
+    const detail = await buildCompetitorDetail(
+      1,
+      "https://meine-domain.de",
+      "c-2",
+      FILTERS,
+    );
+    expect(detail?.competitor.domain).toBe("fotojana.de");
+    expect(detail?.competitor.participantCount).toBe(3); // own + 2 competitors
+    // c-2 is listed second among competitors, so it holds field position 3 —
+    // distinct from c-1's rank 2, and stable across repeated calls now that
+    // listByProject orders by id.
+    expect(detail?.competitor.rank).toBe(3);
   });
 
   it("counts overlap only where both sides were measured", async () => {
