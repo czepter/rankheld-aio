@@ -635,7 +635,8 @@ export default {
         featuredSnippetTag: "Featured Snippet",
         trackCompetitor: "verfolgen",
         aggregatorDomain: "Aggregator",
-        trackCompetitorError: "Verfolgen fehlgeschlagen. Bitte erneut versuchen.",
+        trackCompetitorError:
+          "Verfolgen fehlgeschlagen. Bitte erneut versuchen.",
       },
       rail: {
         competitorsTitle: "Competitors",
@@ -710,7 +711,8 @@ export default {
       title: "Competitors",
       addButton: "Konkurrent hinzufügen",
       dialogTitle: "Konkurrenten hinzufügen",
-      dialogDescription: "Domain eines Wettbewerbers eintragen, um dessen Rankings mitzuverfolgen.",
+      dialogDescription:
+        "Domain eines Wettbewerbers eintragen, um dessen Rankings mitzuverfolgen.",
       domainLabel: "Domain",
       domainPlaceholder: "konkurrent.de",
       labelLabel: "Label (optional)",
@@ -720,14 +722,16 @@ export default {
       errorSubmit: "Hinzufügen fehlgeschlagen. Bitte erneut versuchen.",
       suggestionsTitle: "Vorgeschlagene Konkurrenten",
       suggestionsEmptyTitle: "Keine Vorschläge",
-      suggestionsEmpty: "Es wurden noch keine wiederkehrenden Konkurrenten in deinen SERPs gefunden.",
+      suggestionsEmpty:
+        "Es wurden noch keine wiederkehrenden Konkurrenten in deinen SERPs gefunden.",
       occurrenceCount: "{count} Treffer",
       add: "Hinzufügen",
       decline: "Ablehnen",
       remove: "Entfernen",
       baselineLabel: "Deine Domain",
       emptyStateTitle: "Noch keine Competitors",
-      empty: "Füge oben einen Konkurrenten hinzu oder übernimm einen Vorschlag.",
+      empty:
+        "Füge oben einen Konkurrenten hinzu oder übernimm einen Vorschlag.",
       columns: {
         domain: "Domain",
         label: "Label",
@@ -748,6 +752,22 @@ export default {
         deltaPrevious: "Δ vs. Vorperiode",
         deltaYear: "Δ vs. Vorjahr",
         actionsColumn: "Aktionen",
+      },
+      matrix: {
+        title: "Keyword × Konkurrent",
+        subtitle:
+          "Zahl = Position in den Suchergebnissen, Farbe = wer vorn liegt",
+        keyword: "Keyword",
+        volume: "Vol.",
+        you: "du",
+        onlyLosing: "nur wo ich verliere",
+        sort: { gap: "größte Lücke", volume: "Volumen", alpha: "A–Z" },
+        legend: {
+          ahead: "du liegst vorn",
+          tie: "gleichauf (±2)",
+          behind: "du liegst hinten",
+          absent: "nicht in den Top 100",
+        },
       },
     },
     settings: {
