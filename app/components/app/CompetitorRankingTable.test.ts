@@ -39,4 +39,9 @@ describe("CompetitorRankingTable", () => {
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
+
+  it("links a competitor row to its detail page, own row excluded", () => {
+    expect(source).toContain("competitorDetailHref");
+    expect(source).toContain("!row.own && row.id");
+  });
 });

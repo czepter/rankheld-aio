@@ -15,11 +15,19 @@ type RankingRow = {
 const props = defineProps<{
   rows: RankingRow[];
   compare: "previous" | "year";
+  projectId: string;
 }>();
 
 defineEmits<{ remove: [id: string] }>();
 
 const { t } = useI18n();
+const localePath = useLocalePath();
+
+function competitorDetailHref(id: string) {
+  return localePath(
+    `/project/${props.projectId}/serp-tracking/competitors/${id}`,
+  );
+}
 
 const deltaLabel = computed(() =>
   props.compare === "year"
@@ -100,9 +108,18 @@ const deltaClass = (value: unknown) => {
       :row-sorts-first="(row) => row.own === 1"
     >
       <template #cell-domain="{ row }">
-        <span :class="['text-foreground', row.own ? 'font-semibold' : '']">{{
-          row.domain
-        }}</span>
+        <NuxtLink
+          v-if="!row.own && row.id"
+          :to="competitorDetailHref(String(row.id))"
+          class="text-foreground hover:text-primary"
+        >
+          {{ row.domain }}
+        </NuxtLink>
+        <span
+          v-else
+          :class="['text-foreground', row.own ? 'font-semibold' : '']"
+          >{{ row.domain }}</span
+        >
         <span
           v-if="row.own"
           class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground"
