@@ -94,7 +94,7 @@ beforeEach(() => {
       normalizedKeyword: "babyfotos jena",
       locationCode: 2276,
       languageCode: "de",
-      searchVolume: 320,
+      searchVolume: 2000,
     },
   ];
   mocks.rows = [
