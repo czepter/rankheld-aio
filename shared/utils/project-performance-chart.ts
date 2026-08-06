@@ -605,6 +605,42 @@ export function scalePerformanceTrend(
     });
 }
 
+/**
+ * Pads a (possibly sparse) trend — e.g. SERP data that only has a point for
+ * dates with a measurement — out to one entry per scale-bucket spanning the
+ * full requested date range. Chart geometry positions every point by array
+ * index (`padding + index * step`), the same math the x-axis ticks use over
+ * this same range. Without this, a trend with fewer points than the range
+ * would spread its real points evenly across an assumed full-width domain
+ * instead of their true elapsed-time position — e.g. a single data point
+ * lands at the left edge (index 0) even when its date is near the range end.
+ */
+export function alignPerformanceTrendToDateRange(
+  trend: readonly PerformanceTrendPoint[],
+  range: PerformanceChartDateRange | null | undefined,
+  scale: PerformanceChartScale,
+): PerformanceTrendPoint[] {
+  const scaled = scalePerformanceTrend(trend, scale);
+
+  const start = range?.start ? chartDateFromIso(range.start) : null;
+  const end = range?.end ? chartDateFromIso(range.end) : null;
+  if (!start || !end || end < start) return scaled;
+
+  const buckets = new Set<string>();
+  for (
+    const cursor = new Date(start);
+    cursor.getTime() <= end.getTime();
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  ) {
+    buckets.add(resolvePerformanceChartScaleDate(isoDateFromChartDate(cursor), scale));
+  }
+  if (buckets.size === 0) return scaled;
+
+  const byDate = new Map(scaled.map((point) => [point.date, point] as const));
+
+  return [...buckets].sort().map((date) => byDate.get(date) ?? { date, clicks: 0 });
+}
+
 export function buildPerformanceAnnotationMarkers(
   options: PerformanceAnnotationMarkerOptions,
 ): PerformanceAnnotationMarker[] {
