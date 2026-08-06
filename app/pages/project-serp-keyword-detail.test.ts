@@ -12,17 +12,13 @@ describe("SERP keyword detail", () => {
     expect(source).toContain("extremeCaption");
   });
 
-  // Decision record: PerformanceTrendPoint.clicks is a required `number` in
-  // shared/utils/project-performance-chart.ts, consumed by
-  // app/pages/project/[project]/search-console/keywords/[query].vue, which
-  // does `point.clicks / point.impressions` assuming it is always a number.
-  // Widening the field to `number | undefined` would break that call site's
-  // typecheck. RankHistoryPoint.gscClicks is `number | null` and null must
-  // never be coerced to 0 (that draws a false zero on days with no GSC
-  // data). Since neither "coerce to 0" nor "widen the shared type" is safe,
-  // the dead mapping is deleted outright instead of wired up incorrectly.
-  it("does not map the GSC clicks field into chart data it cannot render correctly", () => {
-    expect(source).not.toMatch(/clicks:\s*point\.gscClicks/);
+  // Decision record, superseding the one from the previous redesign:
+  // PerformanceTrendPoint.clicks is optional now, so a day without GSC data
+  // can leave the field out instead of being forced to claim zero clicks.
+  // That removes the reason the mapping was deleted rather than wired up.
+  it("charts the GSC clicks it loads instead of throwing them away", () => {
+    expect(source).toContain("clicks: point.gscClicks ?? undefined");
+    expect(source).not.toMatch(/clicks:\s*0/);
   });
 
   it("shows only the SERP features actually present, collapsing the rest", () => {
@@ -50,11 +46,7 @@ describe("SERP keyword detail", () => {
     );
   });
 
-  it("renders eight KPI cards, each answering a different question", () => {
-    // Pin the actual count and identity of kpiCards' entries, not just that
-    // some of their translation keys appear somewhere in the file — a
-    // substring-only check stays green even if two cards (e.g. current/avg)
-    // are dropped, as long as the other five keys remain.
+  it("renders nine KPI cards, each answering a different question", () => {
     const cardKeys = [...source.matchAll(/key: "(\w+)"/g)].map((m) => m[1]);
     expect(cardKeys).toEqual([
       "current",
@@ -65,6 +57,7 @@ describe("SERP keyword detail", () => {
       "movement",
       "volume",
       "features",
+      "gscClicks",
     ]);
     expect(source).toContain("kpi.current");
     expect(source).toContain("kpi.avg");
@@ -76,8 +69,14 @@ describe("SERP keyword detail", () => {
   });
 
   it("cards drive the chart, matching the rankings page", () => {
-    expect(source).toContain(":selectable=");
-    expect(source).toContain("toggleChartMetric");
+    // Asserted `:selectable=` before, which pinned the binding syntax rather
+    // than the behaviour: once every card became selectable the attribute
+    // stopped being bound at all, and a correct page failed the test.
+    expect(source).toContain("selectable");
+    expect(source).toContain("toggleChartMetric(card.metric)");
+    expect(source).toContain(
+      ':selected="selectedChartMetrics.includes(card.metric)"',
+    );
   });
 
   it("moves tracking configuration into a dialog, out of the page body", () => {
@@ -125,12 +124,11 @@ describe("SERP keyword detail", () => {
   });
 
   it("refuses to deselect the last chart metric instead of reimplementing the guard inline", () => {
-    // Exactly one KPI card (exactRank) is selectable, so a naive
-    // includes/filter toggle can empty selectedChartMetrics on one click —
-    // normalizePerformanceMetrics then falls back to ["clicks",
-    // "impressions"], drawing chartTrend's placeholder `clicks: 0` as a real
-    // series. togglePerformanceMetric already guards against emptying the
-    // last metric; reuse it instead of reimplementing the guard.
+    // Every KPI card is selectable now, so the empty selection is reached by
+    // deselecting all nine rather than by a single click — but the guard is
+    // the same. normalizePerformanceMetrics falls back to
+    // ["clicks", "impressions"] for an empty selection, and impressions has
+    // no series on this page, so an emptied selection would draw nothing.
     expect(source).toContain("togglePerformanceMetric(");
     expect(source).not.toMatch(
       /selectedChartMetrics\.value\.includes\(metric\)\s*\?\s*selectedChartMetrics\.value\.filter/,
@@ -159,5 +157,29 @@ describe("SERP keyword detail", () => {
 
   it("hides the competitor rail card entirely when the project tracks no competitors", () => {
     expect(source).toContain("snapshot.competitors.length > 0");
+  });
+
+  it("gives every card the colour of the series it toggles", () => {
+    expect(source).toContain(':accent-color="metricColor(card.metric)"');
+    expect(source).toContain("getPerformanceMetricDefinition");
+  });
+
+  it("closes the grid at three columns so nine cards leave no ragged row", () => {
+    expect(source).toContain("md:grid-cols-3");
+    expect(source).not.toContain("md:grid-cols-4");
+  });
+
+  it("selects every card, with no card left without a metric", () => {
+    expect(source).not.toContain("metric: null");
+    expect(source).not.toContain(':selectable="card.metric !== null"');
+  });
+
+  it("sums GSC clicks over the selected range rather than reusing the 28-day overlay", () => {
+    // detail.gscClicks is a deliberately fixed rolling 28-day window
+    // (server/services/serp/detail.ts). A card whose click matches a series
+    // over the selected range must report that same range.
+    const cardIndex = source.indexOf('key: "gscClicks"');
+    expect(cardIndex).toBeGreaterThan(-1);
+    expect(source).toContain("rangeGscClicks");
   });
 });

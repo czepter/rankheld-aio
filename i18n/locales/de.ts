@@ -612,6 +612,8 @@ export default {
         searchVolume: "Suchvolumen",
         searchVolumeUnit: "/ Mon",
         gscClicks: "GSC {clicks} Klicks · 28 Tage",
+        gscClicksLabel: "GSC Klicks",
+        gscClicksRangeUnit: "im Zeitraum",
         serpFeatures: "SERP-Features",
         featuresPresent: "vorhanden",
         featuresOwned: "{count} deins",
