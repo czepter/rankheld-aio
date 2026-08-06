@@ -4,6 +4,7 @@ import {
   CELL_TIE_THRESHOLD,
   classifyCompetitorCell,
   competitorGapScore,
+  detectLeadChange,
   shouldDownsampleToWeeks,
   UNRANKED_POSITION,
   weekStartIso,
@@ -82,5 +83,31 @@ describe("shouldDownsampleToWeeks", () => {
 
   it("downsamples once the window is longer than 90 days", () => {
     expect(shouldDownsampleToWeeks("2026-05-08", "2026-08-07")).toBe(true);
+  });
+});
+
+describe("detectLeadChange", () => {
+  it("reports a lead taken from the rival", () => {
+    expect(detectLeadChange("behind", "ahead")).toBe("gained");
+  });
+
+  it("reports a lead lost to the rival", () => {
+    expect(detectLeadChange("ahead", "behind")).toBe("lost");
+  });
+
+  it("ignores a tie on either side, since neither side led", () => {
+    expect(detectLeadChange("tie", "ahead")).toBeNull();
+    expect(detectLeadChange("ahead", "tie")).toBeNull();
+    expect(detectLeadChange("tie", "tie")).toBeNull();
+  });
+
+  it("ignores absence on either side", () => {
+    expect(detectLeadChange("absent", "ahead")).toBeNull();
+    expect(detectLeadChange("ahead", "absent")).toBeNull();
+  });
+
+  it("reports nothing when the state did not change", () => {
+    expect(detectLeadChange("ahead", "ahead")).toBeNull();
+    expect(detectLeadChange("behind", "behind")).toBeNull();
   });
 });
