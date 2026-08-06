@@ -15,12 +15,48 @@ describeIntegration("tracked-competitor.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      await makeTrackedCompetitor({ projectId: projectA.id, domain: "mine.example" });
-      await makeTrackedCompetitor({ projectId: projectB.id, domain: "theirs.example" });
+      await makeTrackedCompetitor({
+        projectId: projectA.id,
+        domain: "mine.example",
+      });
+      await makeTrackedCompetitor({
+        projectId: projectB.id,
+        domain: "theirs.example",
+      });
 
       const rows = await repo.listByProject(projectA.id);
 
       expect(rows.map((r) => r.domain)).toEqual(["mine.example"]);
+    });
+  });
+
+  it("listByProject returns rows ordered by id (creation order), not insertion-order-agnostic", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      // Domain names deliberately reverse-alphabetical vs. insertion order, so
+      // a test that merely happened to pass under an alphabetical or a
+      // Postgres-heap-default ordering would be caught by this assertion.
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "zeta.example",
+      });
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "alpha.example",
+      });
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "mid.example",
+      });
+
+      const rows = await repo.listByProject(project.id);
+
+      expect(rows.map((r) => r.domain)).toEqual([
+        "zeta.example",
+        "alpha.example",
+        "mid.example",
+      ]);
     });
   });
 
@@ -46,8 +82,14 @@ describeIntegration("tracked-competitor.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      await makeTrackedCompetitorDecline({ projectId: projectA.id, domain: "declined.example" });
-      await makeTrackedCompetitorDecline({ projectId: projectB.id, domain: "other.example" });
+      await makeTrackedCompetitorDecline({
+        projectId: projectA.id,
+        domain: "declined.example",
+      });
+      await makeTrackedCompetitorDecline({
+        projectId: projectB.id,
+        domain: "other.example",
+      });
 
       const rows = await repo.listDeclinedDomainsByProject(projectA.id);
 
