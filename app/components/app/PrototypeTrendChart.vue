@@ -3,6 +3,7 @@ import type { DateValue } from "@internationalized/date";
 import { parseDate } from "@internationalized/date";
 import { useElementSize } from "@vueuse/core";
 import {
+  alignPerformanceTrendToDateRange,
   buildPerformanceAnnotationMarkers,
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
@@ -28,7 +29,6 @@ import {
   resolvePerformanceChartScale,
   resolvePerformanceChartTooltipX,
   resolvePerformanceChartWidth,
-  scalePerformanceTrend,
   type PerformanceAnnotationMarker,
   type PerformanceChartAnnotation,
   type PerformanceChartMetric,
@@ -189,7 +189,11 @@ const sourceTrend = computed(() =>
 );
 
 const chartTrend = computed(() =>
-  scalePerformanceTrend(sourceTrend.value, selectedChartScale.value),
+  alignPerformanceTrendToDateRange(
+    sourceTrend.value,
+    props.dateRange,
+    selectedChartScale.value,
+  ),
 );
 
 const activeMetricKeys = computed(() =>
@@ -225,32 +229,6 @@ const axisLabels = computed(() => {
     monthLabel(props.trend[props.trend.length - 1]?.date),
   ];
 });
-
-function buildDateRangeTickTrend(range: { start: string; end: string }) {
-  const start = new Date(`${range.start}T00:00:00.000Z`);
-  const end = new Date(`${range.end}T00:00:00.000Z`);
-
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return [];
-  }
-
-  const tickCount = Math.min(
-    xTickCount,
-    Math.max(2, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1),
-  );
-
-  return Array.from({ length: tickCount }, (_, index) => {
-    const ratio = tickCount === 1 ? 0 : index / (tickCount - 1);
-    const date = new Date(
-      start.getTime() + (end.getTime() - start.getTime()) * ratio,
-    );
-
-    return {
-      date: date.toISOString().slice(0, 10),
-      clicks: 0,
-    };
-  });
-}
 
 const yTickPositions = computed(() =>
   Array.from({ length: yTickCount }, (_, index) => {
@@ -338,20 +316,6 @@ const series = computed(() =>
 );
 
 const xAxisTicks = computed(() => {
-  if (props.dateRange) {
-    return buildPerformanceChartXAxisTicks(
-      scalePerformanceTrend(
-        buildDateRangeTickTrend(props.dateRange),
-        selectedChartScale.value,
-      ),
-      {
-        width: chartWidth.value,
-        padding,
-        maxTicks: xTickCount,
-      },
-    );
-  }
-
   const dateTicks = buildPerformanceChartXAxisTicks(chartTrend.value, {
     width: chartWidth.value,
     padding,

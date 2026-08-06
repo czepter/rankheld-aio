@@ -935,3 +935,69 @@ describe("project performance chart trend line", () => {
     ).toBe(7);
   });
 });
+
+describe("project performance chart sparse trend alignment", () => {
+  const modulePath = "../project-performance-chart";
+
+  it("pads a trend with only a late data point out to the full date-range grid instead of leaving it a single point", async () => {
+    const chartUtils = await import(modulePath);
+
+    // SERP trend only has an entry for dates with a measurement (see
+    // getProjectSerpTrend) — here the only measured week is at the end of a
+    // ~13-week range.
+    const aligned = chartUtils.alignPerformanceTrendToDateRange(
+      [{ date: "2026-07-27", clicks: 0, position: 20.6 }],
+      { start: "2026-05-04", end: "2026-08-02" },
+      "week",
+    );
+
+    // Padded out to one bucket per week across the range, not left as a
+    // single-item array.
+    expect(aligned.length).toBeGreaterThan(1);
+    expect(aligned[0]!.date).toBe("2026-05-04");
+    expect(aligned[aligned.length - 1]!.date).toBe("2026-07-27");
+    expect(aligned[aligned.length - 1]!.position).toBe(20.6);
+    // Every earlier bucket is an unmeasured placeholder.
+    expect(
+      aligned
+        .slice(0, -1)
+        .every((point: { position?: number }) => point.position === undefined),
+    ).toBe(true);
+  });
+
+  it("positions the sole real point near the chart's right edge, not the left edge, when it falls at the end of the range", async () => {
+    const chartUtils = await import(modulePath);
+
+    const aligned = chartUtils.alignPerformanceTrendToDateRange(
+      [{ date: "2026-07-27", clicks: 0, position: 20.6 }],
+      { start: "2026-05-04", end: "2026-08-02" },
+      "week",
+    );
+    const values = aligned.map((point: { position?: number }) =>
+      typeof point.position === "number" ? point.position : null,
+    );
+
+    const options = { width: 920, padding: 54, top: 42, bottom: 230, inverted: true };
+    const coordinates = chartUtils.buildPerformanceChartPointCoordinates(
+      values,
+      options,
+    );
+    const plotted = coordinates.find(
+      (point: { x: number; y: number } | null) => point !== null,
+    );
+
+    expect(plotted).toBeTruthy();
+    // Right edge (chartWidth - padding), not the left edge (padding) the
+    // pre-fix index math would have placed it at.
+    expect(plotted!.x).toBeGreaterThan(options.width - options.padding - 20);
+  });
+
+  it("falls back to the unpadded scaled trend when no date range is available", async () => {
+    const chartUtils = await import(modulePath);
+    const trend = [{ date: "2026-07-27", clicks: 0, position: 20.6 }];
+
+    expect(chartUtils.alignPerformanceTrendToDateRange(trend, undefined, "week")).toEqual(
+      chartUtils.scalePerformanceTrend(trend, "week"),
+    );
+  });
+});

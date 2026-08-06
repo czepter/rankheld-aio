@@ -1,6 +1,7 @@
 export {
   DEFAULT_PERFORMANCE_CHART_SCALE,
   DEFAULT_SELECTED_PERFORMANCE_METRICS,
+  alignPerformanceTrendToDateRange,
   buildPerformanceAnnotationMarkers,
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
