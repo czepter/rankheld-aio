@@ -44,6 +44,14 @@ describe("serp-rankings detail DTOs", () => {
       date: "2026-07-01",
       exactRank: 5,
       gscClicks: null,
+      competitorsPresent: null,
+      serpMovement: null,
+      featureCount: null,
+      searchVolume: null,
+      avgRankRolling: null,
+      bestRankRolling: null,
+      worstRankRolling: null,
+      rankRangeRolling: null,
     };
     expect(point.gscClicks).toBeNull();
   });

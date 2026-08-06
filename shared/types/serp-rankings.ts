@@ -200,6 +200,21 @@ export type RankHistoryPoint = {
   exactRank: number | null;
   /** null on days with no GSC data — never 0, so charts must not interpolate. */
   gscClicks: number | null;
+  /** Tracked competitors that stood on this SERP that day. */
+  competitorsPresent: number | null;
+  /** entered + left versus the previous measured day. Null on the first day
+   * of the range, which has no predecessor inside the query. */
+  serpMovement: number | null;
+  /** SERP features present that day. */
+  featureCount: number | null;
+  /** Search volume of this day's month, spread across its days. Null for
+   * months with no keyword_search_volume entry. */
+  searchVolume: number | null;
+  /** Trailing 7-day rank statistics. All null until the window is complete. */
+  avgRankRolling: number | null;
+  bestRankRolling: number | null;
+  worstRankRolling: number | null;
+  rankRangeRolling: number | null;
 };
 
 export type RankHistoryResponse = {
