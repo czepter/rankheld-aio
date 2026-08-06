@@ -38,8 +38,7 @@ export function createRankheldMcpToolHandlers() {
 
       return {
         items: page.items,
-        nextCursor:
-          page.nextCursor === null ? null : String(page.nextCursor),
+        nextCursor: page.nextCursor === null ? null : String(page.nextCursor),
       };
     },
     async getProjectContextForUser(input: {

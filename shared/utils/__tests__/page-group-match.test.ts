@@ -12,10 +12,7 @@ import {
   type PageGroupRuleTreeNode,
 } from "../page-group-match";
 
-const page = (
-  url: string,
-  title?: string | null,
-): PageGroupMatchCandidate => ({
+const page = (url: string, title?: string | null): PageGroupMatchCandidate => ({
   id: url,
   url,
   title,

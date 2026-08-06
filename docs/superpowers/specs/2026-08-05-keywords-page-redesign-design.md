@@ -22,7 +22,7 @@ den Ergebnissen) auf `"—"`. Die Unterscheidung liegt im DTO (`pending: boolean
 dadurch aus wie ein Defekt statt wie ein Messergebnis.
 
 **Die Ranking-URL beantwortet die falsche Frage.** Die Spalte zeigt einen
-gekürzten Pfad. Die eigentliche Frage — rankt die *richtige* Seite für dieses
+gekürzten Pfad. Die eigentliche Frage — rankt die _richtige_ Seite für dieses
 Keyword — lässt sich an einem Pfad nicht beantworten. Der Title des rankenden
 Ergebnisses liegt in `list.ts` bereits geladen vor (`currentItem`, Feld `title`
 auf `SerpResultItem`) und wird verworfen.
@@ -44,31 +44,31 @@ die Spalte rendert ausschließlich Bindestriche.
 
 ## Entscheidungen
 
-| Frage | Entscheidung |
-|---|---|
-| Zeilen-Anatomie | Eigene zweizeilige Spalte „Rankende Seite" (Title + Pfad) |
-| Competitor-Zelle | Bester getrackter Competitor mit Rang + Anzahl der voraus liegenden |
-| Filterleiste | Segmented Control für Status, übrige Filter im Popover, aktive Filter als Chips |
-| Ungerankte Zeilen | Kein Sonderblock, keine Trennzeile — normale Zeilen |
-| Leere Zustände | „nicht gelistet" / „nicht gemessen" statt „—" |
-| Default-Sortierung | Rang aufsteigend, Sekundärschlüssel Volumen absteigend |
-| Δ-Spalte | Wird erst gerendert, wenn mindestens ein geladenes Keyword ein `change !== null` hat |
-| Aggregation | Kein KPI-Streifen — bleibt auf der Rankings-Seite |
+| Frage              | Entscheidung                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| Zeilen-Anatomie    | Eigene zweizeilige Spalte „Rankende Seite" (Title + Pfad)                            |
+| Competitor-Zelle   | Bester getrackter Competitor mit Rang + Anzahl der voraus liegenden                  |
+| Filterleiste       | Segmented Control für Status, übrige Filter im Popover, aktive Filter als Chips      |
+| Ungerankte Zeilen  | Kein Sonderblock, keine Trennzeile — normale Zeilen                                  |
+| Leere Zustände     | „nicht gelistet" / „nicht gemessen" statt „—"                                        |
+| Default-Sortierung | Rang aufsteigend, Sekundärschlüssel Volumen absteigend                               |
+| Δ-Spalte           | Wird erst gerendert, wenn mindestens ein geladenes Keyword ein `change !== null` hat |
+| Aggregation        | Kein KPI-Streifen — bleibt auf der Rankings-Seite                                    |
 
 ## 1. Spaltenmodell
 
 Elf Spalten werden sieben.
 
-| Spalte | Ausrichtung | Inhalt |
-|---|---|---|
-| Auswahl | — | Checkbox, unverändert |
-| Keyword | links | Keyword als `<a>` zur Detailseite; Mobile-Icon nur bei `device === "mobile"`; Pausiert-Badge nach Regel aus Abschnitt 4 |
-| Rang | rechts | Zahl, oder „nicht gelistet", oder „nicht gemessen" |
-| Δ | rechts | Nur wenn mindestens ein geladenes Keyword einen Wert hat |
-| Volumen | rechts | unverändert |
-| Rankende Seite | links | Zeile 1: Title + ↗ · Zeile 2: Pfad + Kannibalisierungs-Warnung |
-| Competitor | links | Zeile 1: `#Rang domain` · Zeile 2: Abstand + Anzahl voraus |
-| SERP | links | Feature-Icons, gestapelt, gedämpft |
+| Spalte         | Ausrichtung | Inhalt                                                                                                                  |
+| -------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Auswahl        | —           | Checkbox, unverändert                                                                                                   |
+| Keyword        | links       | Keyword als `<a>` zur Detailseite; Mobile-Icon nur bei `device === "mobile"`; Pausiert-Badge nach Regel aus Abschnitt 4 |
+| Rang           | rechts      | Zahl, oder „nicht gelistet", oder „nicht gemessen"                                                                      |
+| Δ              | rechts      | Nur wenn mindestens ein geladenes Keyword einen Wert hat                                                                |
+| Volumen        | rechts      | unverändert                                                                                                             |
+| Rankende Seite | links       | Zeile 1: Title + ↗ · Zeile 2: Pfad + Kannibalisierungs-Warnung                                                          |
+| Competitor     | links       | Zeile 1: `#Rang domain` · Zeile 2: Abstand + Anzahl voraus                                                              |
+| SERP           | links       | Feature-Icons, gestapelt, gedämpft                                                                                      |
 
 **Entfallen:** Gerät, Häufigkeit, Status, Zuletzt gemessen, Ranking-URL (geht in
 „Rankende Seite" auf).
@@ -96,11 +96,11 @@ Projekte behalten die Unterscheidbarkeit ohne eine eigene Spalte.
 
 Drei Zustände, drei Darstellungen:
 
-| Zustand | Bedingung | Rang-Zelle | Rankende Seite |
-|---|---|---|---|
-| gerankt | `position !== null` | `18` | Title + Pfad |
-| nicht gelistet | `!pending && position === null` | „nicht gelistet" | „—" |
-| nicht gemessen | `pending === true` | „nicht gemessen" | „—" |
+| Zustand        | Bedingung                       | Rang-Zelle       | Rankende Seite |
+| -------------- | ------------------------------- | ---------------- | -------------- |
+| gerankt        | `position !== null`             | `18`             | Title + Pfad   |
+| nicht gelistet | `!pending && position === null` | „nicht gelistet" | „—"            |
+| nicht gemessen | `pending === true`              | „nicht gemessen" | „—"            |
 
 „Nicht in den Top 100" erscheint nicht im Label. Die Abrufbreite ist ein
 Implementierungsdetail (DataForSEO-Default, siehe `schema.postgres.ts:1453`), das
@@ -185,7 +185,7 @@ teure Teil (JSONB laden und parsen) ist bezahlt.
 
 - `rankingTitle` ist `currentItem?.title ?? null` — ein Feldzugriff.
 - Die Competitor-Felder entstehen aus `matchKeywordCompetitors(tracked, currentItems,
-  currentRank, avgPositionByDomain)`. Die Funktion existiert bereits und wird
+currentRank, avgPositionByDomain)`. Die Funktion existiert bereits und wird
   von der Detailseite genutzt.
 - Die getrackten Competitor-Domains werden **einmal pro Request** geladen, nicht
   pro Keyword. Ohne getrackte Competitors bleiben die Felder `null` / `0` und es

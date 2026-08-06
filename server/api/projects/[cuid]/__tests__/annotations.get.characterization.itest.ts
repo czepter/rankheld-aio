@@ -73,9 +73,9 @@ async function insertAnnotation(input: {
   const annotationId = row!.id;
 
   if (input.keywords?.length) {
-    await db.insert(performanceAnnotationKeywords).values(
-      input.keywords.map((keyword) => ({ annotationId, keyword })),
-    );
+    await db
+      .insert(performanceAnnotationKeywords)
+      .values(input.keywords.map((keyword) => ({ annotationId, keyword })));
   }
   if (input.pages?.length) {
     await db
@@ -86,192 +86,199 @@ async function insertAnnotation(input: {
   return annotationId;
 }
 
-describeIntegration("GET /api/projects/[cuid]/annotations characterization", () => {
-  let handler: typeof import("#server/api/projects/[cuid]/annotations.get").default;
+describeIntegration(
+  "GET /api/projects/[cuid]/annotations characterization",
+  () => {
+    let handler: typeof import("#server/api/projects/[cuid]/annotations.get").default;
 
-  beforeAll(async () => {
-    handler = (await import("#server/api/projects/[cuid]/annotations.get"))
-      .default;
-  });
-
-  it("matches the committed response contract, scoped to the owner's project", async () => {
-    await withCleanDb(async () => {
-      const owner = await makeUser({ id: "annget-owner" });
-      const project = await makeProject({
-        userId: owner.id,
-        cuid: "annget-project",
-      });
-      const property = await makeGscProperty({
-        projectId: project.id,
-        userId: owner.id,
-      });
-      await makeDaily({ propertyId: property.id, date: "2026-06-01" });
-      await makeDaily({ propertyId: property.id, date: "2026-06-05" });
-
-      // Both link tables populated on the same annotation.
-      await insertAnnotation({
-        cuid: "annget-a",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-07-01",
-        note: "Launched shoes campaign",
-        keywords: ["shoes"],
-        pages: ["/shoes-page"],
-      });
-      await insertAnnotation({
-        cuid: "annget-b",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-07-10",
-        note: "Boots restock",
-        keywords: ["boots"],
-      });
-      await insertAnnotation({
-        cuid: "annget-c",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-06-15",
-        note: "Coats page refresh",
-        pages: ["/coats-page"],
-      });
-
-      // A different project's annotation must never leak into this response.
-      const otherProject = await makeProject({
-        userId: owner.id,
-        cuid: "annget-other-project",
-      });
-      await insertAnnotation({
-        cuid: "annget-intruder",
-        projectId: otherProject.id,
-        userId: owner.id,
-        date: "2026-07-01",
-        note: "Should never appear",
-      });
-
-      await mockSession(owner.id);
-      const result = await callEndpoint<Response>(handler, {
-        params: { cuid: "annget-project" },
-      });
-
-      expect(normalize(result)).toMatchSnapshot();
-      // Recomputed by hand: MIN(2026-06-01, 2026-06-05) = 2026-06-01.
-      expect(result.dataStartDate).toBe("2026-06-01");
-      expect(result.annotations).toHaveLength(3);
+    beforeAll(async () => {
+      handler = (await import("#server/api/projects/[cuid]/annotations.get"))
+        .default;
     });
-  });
 
-  it("applies the startDate/endDate boundary inclusively", async () => {
-    await withCleanDb(async () => {
-      const owner = await makeUser({ id: "annget-range-owner" });
-      const project = await makeProject({
-        userId: owner.id,
-        cuid: "annget-range-project",
-      });
+    it("matches the committed response contract, scoped to the owner's project", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "annget-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "annget-project",
+        });
+        const property = await makeGscProperty({
+          projectId: project.id,
+          userId: owner.id,
+        });
+        await makeDaily({ propertyId: property.id, date: "2026-06-01" });
+        await makeDaily({ propertyId: property.id, date: "2026-06-05" });
 
-      await insertAnnotation({
-        cuid: "annget-range-before",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-06-30",
-        note: "Just before the window",
-      });
-      await insertAnnotation({
-        cuid: "annget-range-in",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-07-01",
-        note: "On the boundary",
-      });
-      await insertAnnotation({
-        cuid: "annget-range-after",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-07-02",
-        note: "Just after the window",
-      });
+        // Both link tables populated on the same annotation.
+        await insertAnnotation({
+          cuid: "annget-a",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-07-01",
+          note: "Launched shoes campaign",
+          keywords: ["shoes"],
+          pages: ["/shoes-page"],
+        });
+        await insertAnnotation({
+          cuid: "annget-b",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-07-10",
+          note: "Boots restock",
+          keywords: ["boots"],
+        });
+        await insertAnnotation({
+          cuid: "annget-c",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-06-15",
+          note: "Coats page refresh",
+          pages: ["/coats-page"],
+        });
 
-      await mockSession(owner.id);
-      const result = await callEndpoint<Response>(handler, {
-        params: { cuid: "annget-range-project" },
-        query: { startDate: "2026-07-01", endDate: "2026-07-01" },
-      });
+        // A different project's annotation must never leak into this response.
+        const otherProject = await makeProject({
+          userId: owner.id,
+          cuid: "annget-other-project",
+        });
+        await insertAnnotation({
+          cuid: "annget-intruder",
+          projectId: otherProject.id,
+          userId: owner.id,
+          date: "2026-07-01",
+          note: "Should never appear",
+        });
 
-      expect(result.annotations.map((a) => a.id)).toEqual([
-        "annget-range-in",
-      ]);
-      expect(normalize(result)).toMatchSnapshot();
+        await mockSession(owner.id);
+        const result = await callEndpoint<Response>(handler, {
+          params: { cuid: "annget-project" },
+        });
+
+        expect(normalize(result)).toMatchSnapshot();
+        // Recomputed by hand: MIN(2026-06-01, 2026-06-05) = 2026-06-01.
+        expect(result.dataStartDate).toBe("2026-06-01");
+        expect(result.annotations).toHaveLength(3);
+      });
     });
-  });
 
-  it("intersects keyword and page filters instead of unioning them", async () => {
-    await withCleanDb(async () => {
-      const owner = await makeUser({ id: "annget-filter-owner" });
-      const project = await makeProject({
-        userId: owner.id,
-        cuid: "annget-filter-project",
+    it("applies the startDate/endDate boundary inclusively", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "annget-range-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "annget-range-project",
+        });
+
+        await insertAnnotation({
+          cuid: "annget-range-before",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-06-30",
+          note: "Just before the window",
+        });
+        await insertAnnotation({
+          cuid: "annget-range-in",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-07-01",
+          note: "On the boundary",
+        });
+        await insertAnnotation({
+          cuid: "annget-range-after",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-07-02",
+          note: "Just after the window",
+        });
+
+        await mockSession(owner.id);
+        const result = await callEndpoint<Response>(handler, {
+          params: { cuid: "annget-range-project" },
+          query: { startDate: "2026-07-01", endDate: "2026-07-01" },
+        });
+
+        expect(result.annotations.map((a) => a.id)).toEqual([
+          "annget-range-in",
+        ]);
+        expect(normalize(result)).toMatchSnapshot();
       });
-
-      await insertAnnotation({
-        cuid: "annget-filter-both",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-07-01",
-        note: "Has both links",
-        keywords: ["shoes"],
-        pages: ["/shoes-page"],
-      });
-      await insertAnnotation({
-        cuid: "annget-filter-keyword-only",
-        projectId: project.id,
-        userId: owner.id,
-        date: "2026-07-02",
-        note: "Keyword only",
-        keywords: ["shoes"],
-      });
-
-      await mockSession(owner.id);
-
-      const keywordOnly = await callEndpoint<Response>(handler, {
-        params: { cuid: "annget-filter-project" },
-        query: { keyword: "shoes" },
-      });
-      expect(
-        keywordOnly.annotations.map((a) => a.id).sort(),
-      ).toEqual(["annget-filter-both", "annget-filter-keyword-only"]);
-
-      const keywordAndPage = await callEndpoint<Response>(handler, {
-        params: { cuid: "annget-filter-project" },
-        query: { keyword: "shoes", page: "/shoes-page" },
-      });
-      expect(keywordAndPage.annotations.map((a) => a.id)).toEqual([
-        "annget-filter-both",
-      ]);
-
-      const pageWithNoMatchingKeyword = await callEndpoint<Response>(handler, {
-        params: { cuid: "annget-filter-project" },
-        query: { keyword: "shoes", page: "/does-not-exist" },
-      });
-      expect(pageWithNoMatchingKeyword.annotations).toEqual([]);
-
-      expect(
-        normalize({
-          dataStartDate: null,
-          annotations: keywordAndPage.annotations,
-        }),
-      ).toMatchSnapshot();
     });
-  });
 
-  it("refuses a project owned by someone else with 404", async () => {
-    await withCleanDb(async () => {
-      const owner = await makeUser({ id: "annget-404-owner" });
-      const intruder = await makeUser({ id: "annget-404-intruder" });
-      await makeProject({ userId: owner.id, cuid: "annget-404-project" });
+    it("intersects keyword and page filters instead of unioning them", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "annget-filter-owner" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "annget-filter-project",
+        });
 
-      await mockSession(intruder.id);
-      await expect(
-        callEndpoint(handler, { params: { cuid: "annget-404-project" } }),
-      ).rejects.toMatchObject({ statusCode: 404 });
+        await insertAnnotation({
+          cuid: "annget-filter-both",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-07-01",
+          note: "Has both links",
+          keywords: ["shoes"],
+          pages: ["/shoes-page"],
+        });
+        await insertAnnotation({
+          cuid: "annget-filter-keyword-only",
+          projectId: project.id,
+          userId: owner.id,
+          date: "2026-07-02",
+          note: "Keyword only",
+          keywords: ["shoes"],
+        });
+
+        await mockSession(owner.id);
+
+        const keywordOnly = await callEndpoint<Response>(handler, {
+          params: { cuid: "annget-filter-project" },
+          query: { keyword: "shoes" },
+        });
+        expect(keywordOnly.annotations.map((a) => a.id).sort()).toEqual([
+          "annget-filter-both",
+          "annget-filter-keyword-only",
+        ]);
+
+        const keywordAndPage = await callEndpoint<Response>(handler, {
+          params: { cuid: "annget-filter-project" },
+          query: { keyword: "shoes", page: "/shoes-page" },
+        });
+        expect(keywordAndPage.annotations.map((a) => a.id)).toEqual([
+          "annget-filter-both",
+        ]);
+
+        const pageWithNoMatchingKeyword = await callEndpoint<Response>(
+          handler,
+          {
+            params: { cuid: "annget-filter-project" },
+            query: { keyword: "shoes", page: "/does-not-exist" },
+          },
+        );
+        expect(pageWithNoMatchingKeyword.annotations).toEqual([]);
+
+        expect(
+          normalize({
+            dataStartDate: null,
+            annotations: keywordAndPage.annotations,
+          }),
+        ).toMatchSnapshot();
+      });
     });
-  });
-});
+
+    it("refuses a project owned by someone else with 404", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "annget-404-owner" });
+        const intruder = await makeUser({ id: "annget-404-intruder" });
+        await makeProject({ userId: owner.id, cuid: "annget-404-project" });
+
+        await mockSession(intruder.id);
+        await expect(
+          callEndpoint(handler, { params: { cuid: "annget-404-project" } }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+  },
+);

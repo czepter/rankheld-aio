@@ -35,8 +35,7 @@ export async function processSerpVolumeEnqueue(
   job: SerpVolumeEnqueueJob,
   deps: SerpVolumeEnqueueDeps = {},
 ): Promise<{ enqueued: number }> {
-  const selectPending =
-    deps.selectPendingVolumeUnits ?? defaultSelectPending;
+  const selectPending = deps.selectPendingVolumeUnits ?? defaultSelectPending;
   const provider = deps.provider ?? new DataForSeoSerpProvider();
 
   const ids = job.data?.serpKeywordIds;

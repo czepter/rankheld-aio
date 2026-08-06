@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
+const pagePath =
+  "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
 const source = readFileSync(pagePath, "utf8");
 
 describe("SERP keyword detail", () => {
@@ -44,7 +45,9 @@ describe("SERP keyword detail", () => {
   });
 
   it("does not wrap the chart in a second card — the chart is already one", () => {
-    expect(source).not.toMatch(/<div class="prototype-card p-4">\s*<AppPrototypeTrendChart/);
+    expect(source).not.toMatch(
+      /<div class="prototype-card p-4">\s*<AppPrototypeTrendChart/,
+    );
   });
 
   it("renders eight KPI cards, each answering a different question", () => {
@@ -99,10 +102,14 @@ describe("SERP keyword detail", () => {
     // Same try/catch + errorMessage + role="alert" pattern as
     // serp-tracking/keywords/groups/index.vue — pin that the POST is
     // actually wrapped, not just that the words exist somewhere.
-    expect(source).toMatch(/try\s*{\s*await \$fetch\(`\/api\/projects\/\$\{encodeURIComponent\(projectId\)\}\/competitors`/);
-    expect(source).toContain("trackCompetitorError.value = t(\"serp.detail.snapshot.trackCompetitorError\")");
+    expect(source).toMatch(
+      /try\s*{\s*await \$fetch\(`\/api\/projects\/\$\{encodeURIComponent\(projectId\)\}\/competitors`/,
+    );
+    expect(source).toContain(
+      'trackCompetitorError.value = t("serp.detail.snapshot.trackCompetitorError")',
+    );
     expect(source).toContain('role="alert"');
-    expect(source).toContain("@track-competitor=\"onTrackCompetitor\"");
+    expect(source).toContain('@track-competitor="onTrackCompetitor"');
   });
 
   it("lays the page out in two stages", () => {
@@ -111,7 +118,9 @@ describe("SERP keyword detail", () => {
     // that value as a KPI card. Stage 1 is now full-width and unwrapped (no
     // vestigial single-child grid around the chart); stage 2 (SERP +
     // competitor rail) keeps its two-column grid.
-    expect(source).not.toMatch(/<div class="grid gap-4">\s*<AppPrototypeTrendChart/);
+    expect(source).not.toMatch(
+      /<div class="grid gap-4">\s*<AppPrototypeTrendChart/,
+    );
     expect(source).toContain("xl:grid-cols-[1fr_290px]");
   });
 

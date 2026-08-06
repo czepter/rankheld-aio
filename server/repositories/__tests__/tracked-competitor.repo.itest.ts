@@ -15,8 +15,14 @@ describeIntegration("tracked-competitor.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      await makeTrackedCompetitor({ projectId: projectA.id, domain: "mine.example" });
-      await makeTrackedCompetitor({ projectId: projectB.id, domain: "theirs.example" });
+      await makeTrackedCompetitor({
+        projectId: projectA.id,
+        domain: "mine.example",
+      });
+      await makeTrackedCompetitor({
+        projectId: projectB.id,
+        domain: "theirs.example",
+      });
 
       const rows = await repo.listByProject(projectA.id);
 
@@ -46,8 +52,14 @@ describeIntegration("tracked-competitor.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      await makeTrackedCompetitorDecline({ projectId: projectA.id, domain: "declined.example" });
-      await makeTrackedCompetitorDecline({ projectId: projectB.id, domain: "other.example" });
+      await makeTrackedCompetitorDecline({
+        projectId: projectA.id,
+        domain: "declined.example",
+      });
+      await makeTrackedCompetitorDecline({
+        projectId: projectB.id,
+        domain: "other.example",
+      });
 
       const rows = await repo.listDeclinedDomainsByProject(projectA.id);
 

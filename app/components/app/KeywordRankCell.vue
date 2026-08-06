@@ -40,7 +40,11 @@ const hint = computed(() => {
   <span
     v-else
     class="text-[11px]"
-    :class="state === 'notMeasured' ? 'text-muted-foreground/70' : 'text-muted-foreground'"
+    :class="
+      state === 'notMeasured'
+        ? 'text-muted-foreground/70'
+        : 'text-muted-foreground'
+    "
     :title="hint"
     >{{ label }}</span
   >

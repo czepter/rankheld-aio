@@ -2,11 +2,7 @@
 import type { ComboboxItemProps } from "reka-ui";
 import type { HTMLAttributes } from "vue";
 import { reactiveOmit } from "@vueuse/core";
-import {
-  ComboboxItem,
-  ComboboxItemIndicator,
-  useForwardProps,
-} from "reka-ui";
+import { ComboboxItem, ComboboxItemIndicator, useForwardProps } from "reka-ui";
 
 const props = defineProps<
   ComboboxItemProps & { class?: HTMLAttributes["class"] }

@@ -123,9 +123,7 @@ describe("project performance API query shape", () => {
   });
 
   it("resolves query list ranking page IDs by URL when page IDs are missing", () => {
-    const source = readApiFile(
-      "server/services/performance/queries-list.ts",
-    );
+    const source = readApiFile("server/services/performance/queries-list.ts");
 
     expect(source).toContain("projectPageByUrl");
     expect(source).toContain("pageById ?? projectPageByUrl.get(row.pageUrl)");
@@ -150,7 +148,9 @@ describe("project performance API query shape", () => {
     expect(serviceSource).toContain("ctr: 0");
     expect(serviceSource).toContain("position: null");
     expect(serviceSource).toContain("change: 0");
-    expect(serviceSource).toContain("summarizeProjectPages([], pageIdentities)");
+    expect(serviceSource).toContain(
+      "summarizeProjectPages([], pageIdentities)",
+    );
   });
 
   it("exposes a daily details endpoint backed by query-page driver rows", () => {

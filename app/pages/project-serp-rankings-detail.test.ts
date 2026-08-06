@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
+const pagePath =
+  "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
 
 describe("SERP keyword detail page", () => {
   // The KPI cards now drive the chart (toggleChartMetric), the same pattern

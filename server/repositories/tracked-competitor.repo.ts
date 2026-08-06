@@ -1,11 +1,15 @@
 import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { trackedCompetitorDeclines, trackedCompetitors } from "#server/db/schema.postgres";
+import {
+  trackedCompetitorDeclines,
+  trackedCompetitors,
+} from "#server/db/schema.postgres";
 
 export type TrackedCompetitorRow = typeof trackedCompetitors.$inferSelect;
 export type NewTrackedCompetitorRow = typeof trackedCompetitors.$inferInsert;
-export type TrackedCompetitorDeclineRow = typeof trackedCompetitorDeclines.$inferSelect;
+export type TrackedCompetitorDeclineRow =
+  typeof trackedCompetitorDeclines.$inferSelect;
 
 /** A project's tracked competitors. Consumed by `competitors/index.get.ts`. */
 export async function listByProject(
@@ -22,7 +26,9 @@ export async function listByProject(
 }
 
 /** Every tracked-competitor domain for a project. Consumed by `suggestCompetitorDomains`. */
-export async function listDomainsByProject(projectId: number): Promise<{ domain: string }[]> {
+export async function listDomainsByProject(
+  projectId: number,
+): Promise<{ domain: string }[]> {
   return db
     .select({ domain: trackedCompetitors.domain })
     .from(trackedCompetitors)
@@ -37,7 +43,12 @@ export async function findByProjectAndCuid(
   const rows = await db
     .select({ id: trackedCompetitors.id })
     .from(trackedCompetitors)
-    .where(and(eq(trackedCompetitors.cuid, cuid), eq(trackedCompetitors.projectId, projectId)))
+    .where(
+      and(
+        eq(trackedCompetitors.cuid, cuid),
+        eq(trackedCompetitors.projectId, projectId),
+      ),
+    )
     .limit(1);
 
   return rows[0];
@@ -47,14 +58,11 @@ export async function findByProjectAndCuid(
 export async function insert(
   values: NewTrackedCompetitorRow,
 ): Promise<Pick<TrackedCompetitorRow, "cuid" | "domain" | "label">> {
-  const rows = await db
-    .insert(trackedCompetitors)
-    .values(values)
-    .returning({
-      cuid: trackedCompetitors.cuid,
-      domain: trackedCompetitors.domain,
-      label: trackedCompetitors.label,
-    });
+  const rows = await db.insert(trackedCompetitors).values(values).returning({
+    cuid: trackedCompetitors.cuid,
+    domain: trackedCompetitors.domain,
+    label: trackedCompetitors.label,
+  });
 
   return rows[0]!;
 }

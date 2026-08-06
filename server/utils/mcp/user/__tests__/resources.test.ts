@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerRankheldResources, buildProjectCuidCompletion } from "../resources";
+import {
+  registerRankheldResources,
+  buildProjectCuidCompletion,
+} from "../resources";
 import type { OAuthUserPrincipal } from "#server/utils/mcp/sdk/principal";
 
 const principal: OAuthUserPrincipal = {
@@ -24,10 +27,7 @@ function getResourceReadCallback(server: McpServer) {
       _registeredResourceTemplates: Record<
         string,
         {
-          readCallback: (
-            u: URL,
-            v: Record<string, string>,
-          ) => Promise<unknown>;
+          readCallback: (u: URL, v: Record<string, string>) => Promise<unknown>;
         }
       >;
     }

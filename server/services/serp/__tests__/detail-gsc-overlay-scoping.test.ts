@@ -77,7 +77,11 @@ const { getTrackedKeywordDetail } = await import("../detail");
 
 const PROJECT_ID = 11;
 const OWN_PROPERTY_IDS = [101, 102];
-const FILTERS = { startDate: "2026-06-01", endDate: "2026-06-30", compare: "previous" as const };
+const FILTERS = {
+  startDate: "2026-06-01",
+  endDate: "2026-06-30",
+  compare: "previous" as const,
+};
 
 function read(rel: string) {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
@@ -201,7 +205,12 @@ describe("getTrackedKeywordDetail — group resolution", () => {
 
   it("resolves the keyword's group the same way the listing does", async () => {
     mocks.listByProject.mockResolvedValue([
-      { id: 55, cuid: "grp_shoes", name: "Schuhe", createdAt: new Date("2026-01-01") },
+      {
+        id: 55,
+        cuid: "grp_shoes",
+        name: "Schuhe",
+        createdAt: new Date("2026-01-01"),
+      },
     ]);
     mocks.listRulesByGroupIds.mockResolvedValue([]);
 
@@ -274,7 +283,12 @@ describe("getTrackedKeywordDetail — group resolution", () => {
       normalizedKeyword: "seo tool",
     });
     mocks.listByProject.mockResolvedValue([
-      { id: 77, cuid: "grp_rule", name: "Tools", createdAt: new Date("2026-01-01") },
+      {
+        id: 77,
+        cuid: "grp_rule",
+        name: "Tools",
+        createdAt: new Date("2026-01-01"),
+      },
     ]);
     mocks.listRulesByGroupIds.mockResolvedValue([
       { groupId: 77, mode: "contains", term: "tool", normalizedTerm: "tool" },

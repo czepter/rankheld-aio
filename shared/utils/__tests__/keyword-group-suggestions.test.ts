@@ -78,9 +78,9 @@ describe("buildKeywordGroupSuggestions", () => {
     // "alpha": count 3, clicks 20. "one": count 2, clicks 30. "beta": count 1 (dropped).
     // "one" has more clicks → ranks first; "alpha" second.
     expect(suggestions[0]!.term).toBe("one");
-    expect(
-      suggestions.find((s) => s.term === "alpha")?.matchedQueryCount,
-    ).toBe(3);
+    expect(suggestions.find((s) => s.term === "alpha")?.matchedQueryCount).toBe(
+      3,
+    );
   });
 
   it("respects the limit", () => {

@@ -2,12 +2,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "SerpSnapshotList.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "SerpSnapshotList.vue"),
+  "utf8",
+);
 
 describe("SerpSnapshotList", () => {
   it("matches own results the same way the features card does — www and subdomains included", () => {
     expect(source).toContain("isOwnDomain");
-    expect(source).toContain('replace(/^www\\./');
+    expect(source).toContain("replace(/^www\\./");
     expect(source).toContain("endsWith(");
     expect(source).not.toContain("item.domain === snapshot.ownDomain");
   });
@@ -54,12 +57,16 @@ describe("SerpSnapshotList", () => {
     // window with feature blocks that have no known page position — see
     // windowByOrganicCount's doc comment in ~/utils/serp-snapshot-merge.
     expect(source).toContain("windowByOrganicCount");
-    expect(source).not.toMatch(/mergedRows\.value\.slice\(0,\s*VISIBLE_LIMIT\)/);
+    expect(source).not.toMatch(
+      /mergedRows\.value\.slice\(0,\s*VISIBLE_LIMIT\)/,
+    );
   });
 
   it("counts organic results, not feature blocks, in the show-all label", () => {
     expect(source).toContain("organicCount");
-    expect(source).toContain('$t("serp.detail.snapshot.showAll", { count: organicCount })');
+    expect(source).toContain(
+      '$t("serp.detail.snapshot.showAll", { count: organicCount })',
+    );
   });
 
   it("guards the footer against rendering an empty or stray bordered strip", () => {
@@ -69,7 +76,9 @@ describe("SerpSnapshotList", () => {
 
   it("stamps the own-result id on only the first matching row, so a cannibalizing keyword doesn't duplicate DOM ids", () => {
     expect(source).toContain("firstOwnRowKey");
-    expect(source).toContain('row.key === firstOwnRowKey ? ownRowId : undefined');
+    expect(source).toContain(
+      "row.key === firstOwnRowKey ? ownRowId : undefined",
+    );
   });
 
   it("orders :id before :class on the row (vue/attributes-order)", () => {
@@ -114,9 +123,9 @@ describe("SerpSnapshotList", () => {
       source.indexOf("}", source.indexOf("function matchedCompetitor")) + 1,
     );
     // Both use .replace(/^www\./, "").toLowerCase()
-    expect(isOwnDomainFunc).toContain('replace(/^www\\./');
+    expect(isOwnDomainFunc).toContain("replace(/^www\\./");
     expect(isOwnDomainFunc).toContain(".toLowerCase()");
-    expect(matchedCompetitorFunc).toContain('replace(/^www\\./');
+    expect(matchedCompetitorFunc).toContain("replace(/^www\\./");
     expect(matchedCompetitorFunc).toContain(".toLowerCase()");
     // Both use the same matching logic: exact or subdomain match
     expect(isOwnDomainFunc).toContain("normalized === ");

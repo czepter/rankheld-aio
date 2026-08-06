@@ -33,9 +33,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get")
       ).default;
     });
 
@@ -62,15 +60,30 @@ describeIntegration(
           serpKeywordId: unit.id,
           date: "2026-07-14",
           items: [
-            { rank: 5, url: "https://snap.example.com/alpha", domain: "snap.example.com", title: "Alpha" },
+            {
+              rank: 5,
+              url: "https://snap.example.com/alpha",
+              domain: "snap.example.com",
+              title: "Alpha",
+            },
           ],
         });
         await makeSerpRanking({
           serpKeywordId: unit.id,
           date: "2026-07-15",
           items: [
-            { rank: 3, url: "https://snap.example.com/alpha", domain: "snap.example.com", title: "Alpha" },
-            { rank: 7, url: "https://rival.com/alpha", domain: "rival.com", title: "Rival" },
+            {
+              rank: 3,
+              url: "https://snap.example.com/alpha",
+              domain: "snap.example.com",
+              title: "Alpha",
+            },
+            {
+              rank: 7,
+              url: "https://rival.com/alpha",
+              domain: "rival.com",
+              title: "Rival",
+            },
           ],
           features: ["featured_snippet"],
           fetchedAt: new Date("2026-07-15T04:00:00.000Z"),
@@ -140,7 +153,12 @@ describeIntegration(
           serpKeywordId: unit.id,
           date: "2026-07-15",
           items: [
-            { rank: 1, url: "https://guarded.example.com/", domain: "guarded.example.com", title: "Guarded" },
+            {
+              rank: 1,
+              url: "https://guarded.example.com/",
+              domain: "guarded.example.com",
+              title: "Guarded",
+            },
           ],
         });
 

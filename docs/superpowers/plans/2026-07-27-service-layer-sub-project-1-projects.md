@@ -13,7 +13,7 @@
 - Package manager is **pnpm**. Never `npm install` or `yarn`.
 - `npx tsc --noEmit` must exit 0 before every commit.
 - **The committed characterization snapshot must stay byte-identical.** `server/api/projects/__tests__/__snapshots__/index.characterization.itest.ts.snap` is the contract this sub-project exists to satisfy. If it changes, behavior changed — stop and report BLOCKED rather than re-recording it.
-- Verify suites with the JSON reporter's `success` flag, not the printed test counts. A suite that fails to load reports zero failed *tests* while `success` is false:
+- Verify suites with the JSON reporter's `success` flag, not the printed test counts. A suite that fails to load reports zero failed _tests_ while `success` is false:
   ```bash
   npx vitest run --project integration --reporter=json --outputFile=/tmp/r.json >/dev/null 2>&1
   node -e 'const j=require("/tmp/r.json");console.log("success="+j.success+" suites "+j.numPassedTestSuites+"/"+j.numTotalTestSuites+" tests "+j.numPassedTests+"/"+j.numTotalTests)'
@@ -69,6 +69,7 @@ getProjectContext(userId: string, projectCuid: string): Promise<ProjectContext> 
 ### Task 1: ServiceError and the ownership service
 
 **Files:**
+
 - Create: `server/services/errors.ts`
 - Create: `server/services/__tests__/errors.test.ts`
 - Create: `server/repositories/project.repo.ts`
@@ -76,6 +77,7 @@ getProjectContext(userId: string, projectCuid: string): Promise<ProjectContext> 
 - Create: `server/services/projects/__tests__/ownership.itest.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `ServiceError`, `projectRepo.findByCuidAndUser`, `requireOwnedProject`.
 
@@ -289,9 +291,11 @@ git commit -m "feat(services): add ServiceError and the project ownership servic
 ### Task 2: Characterize the MCP project tools before moving them
 
 **Files:**
+
 - Create: `server/utils/mcp/tools/__tests__/projects.characterization.itest.ts`
 
 **Interfaces:**
+
 - Consumes: factories, `withCleanDb`, `describeIntegration`.
 - Produces: a committed snapshot of `rankheld_list_projects` and `rankheld_get_project_context` output.
 
@@ -307,11 +311,7 @@ Create `server/utils/mcp/tools/__tests__/projects.characterization.itest.ts`:
 import { expect, it } from "vitest";
 
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import {
-  makeGscProperty,
-  makeProject,
-  makeUser,
-} from "#server/test/factories";
+import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 describeIntegration("MCP project tools characterization", () => {
@@ -427,12 +427,14 @@ git commit -m "test: characterize the MCP project tools before extraction"
 ### Task 3: Diagnose and fix the timestamp round-trip
 
 **Files:**
+
 - Create: `server/repositories/__tests__/timestamp-roundtrip.itest.ts`
 - Create: `server/repositories/gsc-property.repo.ts`
 - Create: `server/repositories/sync-job.repo.ts`
 - Create: `server/repositories/gsc-daily.repo.ts`
 
 **Interfaces:**
+
 - Consumes: factories, harness.
 - Produces: the three freshness repositories, each returning real `Date` values that represent the same instant regardless of host timezone.
 
@@ -549,6 +551,7 @@ export async function findByProjectIds(
 ```bash
 TZ=Europe/Berlin npx vitest run --project integration server/repositories/__tests__/timestamp-roundtrip.itest.ts
 ```
+
 Expected: PASS. Then extend the test to cover the repositories themselves — seed a property whose `lastSyncAt` is older than a `gsc_daily.fetched_at`, and assert `latestFetchedAtByPropertyIds` returns the later instant under `TZ=Europe/Berlin`. That is the actual regression guard; the raw round-trip test only proves the mechanism.
 
 - [ ] **Step 5: Full suites and commit**
@@ -565,14 +568,17 @@ git commit -m "fix(repositories): return timezone-correct instants from freshnes
 ### Task 4: The sync-status service
 
 **Files:**
+
 - Create: `server/services/projects/sync-status.ts`
 - Create: `server/services/projects/__tests__/sync-status.itest.ts`
 
 **Interfaces:**
+
 - Consumes: the three repositories from Task 3.
 - Produces: `getProjectSyncStatuses(projectIds, now?)`, `getProjectSyncStatus(projectId, now?)`, and the `ProjectSyncStatus` type.
 
 Port the logic from `server/utils/project-sync-status.ts` — read it in full first. Preserve exactly:
+
 - `syncStatus` is `null` when no property is attached, `"not-started"` when a property exists but never synced, otherwise the property's `lastSyncStatus`.
 - `latestSyncAt` is the newest of: the property's `lastSyncAt`, the newest completed sync job, and the newest fetched `gsc_daily` row within the lookback window.
 - `FRESHNESS_LOOKBACK_DAYS = 30`.
@@ -755,16 +761,19 @@ git commit -m "feat(services): add the project sync-status service"
 ### Task 5: Rewire the REST endpoint
 
 **Files:**
+
 - Modify: `server/api/projects/index.get.ts`
 - Create: `server/services/projects/list.ts`
 
 **Interfaces:**
+
 - Consumes: `projectRepo.listByUser`, the sync-status service.
 - Produces: `listProjectsForUser(userId)` returning domain objects; the endpoint becomes a thin adapter.
 
 **The characterization snapshot is the gate.** It must pass byte-identical after this task.
 
 Read `server/api/projects/index.get.ts` in full first. Preserve every wire-format detail, because the snapshot encodes them:
+
 - field renames `cuid → id`, `rootUrl → domain`
 - `avgCtr` and `avgPosition` rounded to 2 decimals; `avgCtr` is a percentage
 - **`clicks` and `impressions` come back as STRINGS** (Postgres `SUM()` → bigint → `postgres-js` string) while the empty case yields numeric `0`. This is a known pre-existing inconsistency, deliberately frozen. Do NOT normalize it — that would change the snapshot.
@@ -779,6 +788,7 @@ The 30-day metrics aggregation is list-page-specific; it may stay in the endpoin
 ```bash
 npx vitest run --project integration server/api/projects/__tests__/index.characterization.itest.ts
 ```
+
 Expected: PASS. This is your baseline — if it is not green now, stop and report BLOCKED.
 
 - [ ] **Step 2: Move the logic behind the service, leaving the endpoint as an adapter**
@@ -791,6 +801,7 @@ The endpoint keeps: session retrieval, the 401, and serialization. Everything to
 npx vitest run --project integration server/api/projects/__tests__/index.characterization.itest.ts
 git diff --stat -- '*.snap'
 ```
+
 Expected: PASS, and the `git diff --stat` output EMPTY. A changed snapshot means behavior changed: **stop and report BLOCKED.** Never re-record it to make the test pass.
 
 - [ ] **Step 4: Confirm the violation count dropped**
@@ -799,6 +810,7 @@ Expected: PASS, and the `git diff --stat` output EMPTY. A changed snapshot means
 npx eslint server/api server/utils/mcp --format json --output-file /tmp/l.json >/dev/null 2>&1
 node -e 'const r=require("/tmp/l.json");console.log("warnings="+r.reduce((s,f)=>s+f.warningCount,0))'
 ```
+
 Expected: fewer than 99. Record the new number.
 
 - [ ] **Step 5: Full suites, typecheck, commit**
@@ -816,11 +828,13 @@ git commit -m "refactor(api): serve the project list from the service layer"
 ### Task 6: Rewire the MCP project tools
 
 **Files:**
+
 - Modify: `server/utils/mcp/tools/handlers.ts`
 - Create: `server/repositories/mcp-project-context.repo.ts`
 - Create: `server/services/projects/context.ts`
 
 **Interfaces:**
+
 - Consumes: `requireOwnedProject`, the sync-status service, `projectRepo.listByUserAfterId`, `mcpProjectContextRepo.listByProjectAndUser`.
 - Produces: `getProjectContext(userId, projectCuid)`; `projectRepository` in handlers.ts becomes a thin adapter.
 
@@ -833,6 +847,7 @@ Because the snapshot froze the buggy behavior, this is the one case where re-rec
 Add a **completeness assertion** while you are there. The existing test checks only that pages do not overlap, which a lossy implementation also satisfies — that is precisely how this bug survived. Walk the cursor to exhaustion and assert the union of all pages equals the full set of seeded project cuids. Non-overlap plus completeness is what makes pagination provably correct.
 
 Preserve exactly:
+
 - keyset pagination by ascending `id`, fetching `limit + 1` to detect "more"; the cursor is the stringified id
 - `persistedContext` joins rows as `## <contextKey>\n\n<content>` separated by `\n\n`, ordered by `contextKey`, and is `null` when there are no rows
 - `latestSyncAt` serialized as an ISO string
@@ -845,6 +860,7 @@ Also in this task: delete the now-unused `findOwnedProject` from `handlers.ts:32
 ```bash
 npx vitest run --project integration server/utils/mcp/tools/__tests__/projects.characterization.itest.ts
 ```
+
 Expected: PASS. Baseline.
 
 - [ ] **Step 2: Extract the context repository and service**
@@ -857,6 +873,7 @@ Expected: PASS. Baseline.
 npx vitest run --project integration
 git diff --stat -- '*.snap'
 ```
+
 Expected: suites green (check the `success` flag) and the snapshot diff EMPTY. Any snapshot change → **BLOCKED**.
 
 - [ ] **Step 4: Confirm handlers.ts no longer queries the database for projects**
@@ -864,6 +881,7 @@ Expected: suites green (check the `success` flag) and the snapshot diff EMPTY. A
 ```bash
 rg -n "from \"#server/db\"|projects\b" server/utils/mcp/tools/handlers.ts | head -20
 ```
+
 The remaining `#server/db` usage should belong to the other repositories in that file (performance, annotations, sync events), which sub-projects 2–3 handle. The project repository object must be free of Drizzle.
 
 - [ ] **Step 5: Full suites, typecheck, commit**
@@ -880,11 +898,13 @@ git commit -am "refactor(mcp): serve project tools from the service layer"
 ### Task 7: Retire the old module and update the baseline
 
 **Files:**
+
 - Delete: `server/utils/project-sync-status.ts`
 - Modify: `docs/superpowers/notes/2026-07-26-layering-violations.md`
 - Modify: `docs/superpowers/notes/2026-07-26-sub-project-0-followups.md`
 
 **Interfaces:**
+
 - Consumes: everything above.
 - Produces: a single implementation of sync status, and an updated violation count.
 
@@ -893,6 +913,7 @@ git commit -am "refactor(mcp): serve project tools from the service layer"
 ```bash
 rg -n "project-sync-status" --glob '!*.md' .
 ```
+
 Expected: no hits outside the file itself. If anything still imports it, rewire that caller first.
 
 - [ ] **Step 2: Delete it and re-run everything**

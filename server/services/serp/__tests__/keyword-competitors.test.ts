@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeSerpMovement, matchKeywordCompetitors, summarizeKeywordCompetitors } from "#server/services/serp/keyword-competitors";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+  summarizeKeywordCompetitors,
+} from "#server/services/serp/keyword-competitors";
 
 describe("matchKeywordCompetitors", () => {
   const tracked = [
@@ -31,20 +35,36 @@ describe("matchKeywordCompetitors", () => {
   it("reports null placesAhead when the own domain does not rank", () => {
     const out = matchKeywordCompetitors(tracked, items, null, new Map());
 
-    expect(out.find((c) => c.domain === "sophie-zahn.com")?.placesAhead).toBeNull();
+    expect(
+      out.find((c) => c.domain === "sophie-zahn.com")?.placesAhead,
+    ).toBeNull();
   });
 });
 
 describe("computeSerpMovement", () => {
   it("counts urls that entered and left since the previous day", () => {
-    const current = [{ rank: 1, url: "a", domain: "a.de", title: "" }, { rank: 2, url: "b", domain: "b.de", title: "" }];
-    const previous = [{ rank: 1, url: "a", domain: "a.de", title: "" }, { rank: 2, url: "c", domain: "c.de", title: "" }];
+    const current = [
+      { rank: 1, url: "a", domain: "a.de", title: "" },
+      { rank: 2, url: "b", domain: "b.de", title: "" },
+    ];
+    const previous = [
+      { rank: 1, url: "a", domain: "a.de", title: "" },
+      { rank: 2, url: "c", domain: "c.de", title: "" },
+    ];
 
-    expect(computeSerpMovement(current, previous)).toEqual({ entered: 1, left: 1 });
+    expect(computeSerpMovement(current, previous)).toEqual({
+      entered: 1,
+      left: 1,
+    });
   });
 
   it("reports no movement when there is no previous measurement", () => {
-    expect(computeSerpMovement([{ rank: 1, url: "a", domain: "a.de", title: "" }], [])).toEqual({
+    expect(
+      computeSerpMovement(
+        [{ rank: 1, url: "a", domain: "a.de", title: "" }],
+        [],
+      ),
+    ).toEqual({
       entered: 0,
       left: 0,
     });

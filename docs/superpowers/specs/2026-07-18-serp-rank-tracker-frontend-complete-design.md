@@ -22,6 +22,7 @@ bestehende GSC-Muster (`app/pages/project/[project]/…`, `AppPrototype*`-Kompon
 Endpunkte `GET rankings`, `GET/POST tracked-keywords`, `POST serp/postback/[secret]`.
 
 **Einschränkungen des Gelieferten (dieses Dokument behebt sie):**
+
 - `rankings/index.vue` — keine klickbaren Zeilen, keine Bucket-Verteilung, keine
   farbige Δ-Zelle, keine echte Toolbar, kein Volumen-Sparkline. Strings hart-codiert DE.
 - `settings/serp-tracking.vue` — **kein SSE**; Pending hängt an manuellem `refresh()`.
@@ -29,6 +30,7 @@ Endpunkte `GET rankings`, `GET/POST tracked-keywords`, `POST serp/postback/[secr
 - Chart kann **weder feste invertierte Achse noch Lücken-Linien**.
 
 ### Vier gesperrte Produktentscheidungen (2026-07-18)
+
 1. **Umfang:** alle Phasen 2–6 (ein Spec, danach Plan pro Phase; Phase 2 zuerst).
 2. **Navigation:** „SERP-Rankings" und „Suchanfragen" bleiben **getrennt** (nicht
    als Performance-Unter-Tab wie im Prototyp — dessen Tab-Modell wird verworfen).
@@ -38,6 +40,7 @@ Endpunkte `GET rankings`, `GET/POST tracked-keywords`, `POST serp/postback/[secr
    de default). Bestehende GSC-Seiten bleiben hart-codiert (kein Fremd-Refactor).
 
 ### Zwei gesperrte Wettbewerber-Entscheidungen (2026-07-18)
+
 5. **Speicher:** Wettbewerber-Rang wird **on-read abgeleitet** aus der geteilten
    Top-100 (`serp_rankings`) — keine `competitor_rankings`-Tabelle, kein Extra-Fetch.
 6. **Phasing:** Phase 3 wird gesplittet — **3a Wettbewerber** (Matrix + Overlay,
@@ -51,6 +54,7 @@ Geteilte Infrastruktur, von der alle Phasen-Seiten abhängen. Zwei Punkte sind e
 Engineering-Arbeit, kein Glue.
 
 ### 1a. Chart-Engine — feste invertierte Achse + Lücken-Linie
+
 Dateien: `shared/utils/project-performance-chart.ts`, `app/components/app/PrototypeTrendChart.vue`.
 
 - **Feste invertierte Achse (1 oben → 100 unten).** Die Invertierungs-Verdrahtung
@@ -67,6 +71,7 @@ Dateien: `shared/utils/project-performance-chart.ts`, `app/components/app/Protot
   `PERFORMANCE_CHART_METRICS` (shared) + `PerformanceChartMetric`-Union.
 
 ### 1b. Datenschicht — neue Composables (Cache-Key-Disziplin!)
+
 Analog `useProjectData`, aber getrennte Ladepfade. **Kritisch:** der dokumentierte
 „query-filter trap" — der `useAsyncData`-Key MUSS Device + Location + Zeitraum + Gruppe
 enthalten, sonst bedient ein Fetch für einen Filter veraltete Daten an einen anderen.
@@ -80,7 +85,9 @@ useShareOfVoice(projectId, filters)         // SoV-Serie (Phase 3b)
 ```
 
 ### 1c. Live-Pending via SSE
+
 `serp-tracking.vue` hat heute **kein SSE**. Neu:
+
 - `serp-measurement-complete`-Event in `shared/types/events.ts` (Union + `EventType`).
 - Emit aus `server/api/serp/postback/[secret].post.ts` nach idempotentem Upsert
   (an alle Projekte des `serp_keyword_id` gefächert).
@@ -88,6 +95,7 @@ useShareOfVoice(projectId, filters)         // SoV-Serie (Phase 3b)
   `settings/syncs.vue:141-150`). „Messung läuft"-Zeile kippt live auf echten Rang.
 
 ### 1d. i18n + Mock-Daten
+
 - Neuer `serp`-Namespace in `i18n/locales/{de,en}.ts` (verschachtelt wie `account`,
   de default) für **alle** neuen + bestehenden SERP-Strings.
 - Mock-Fixtures `app/data/serp-rankings.ts`, `app/data/serp-keyword-detail.ts`,
@@ -98,6 +106,7 @@ useShareOfVoice(projectId, filters)         // SoV-Serie (Phase 3b)
 ## 2. Navigation
 
 `app/components/app/AppSidebar.vue`, Gruppe ANALYSE:
+
 ```
 Suchanfragen        (bestehend, GSC)
 SERP-Rankings       (geliefert)          lucide:trending-up
@@ -105,6 +114,7 @@ Wettbewerber    ←   neu, Phase 3a        lucide:swords
 Sichtbarkeit    ←   neu, Phase 3b        lucide:eye
 Keyword-Gruppen     (bestehend)
 ```
+
 Gruppe PROJEKT: `SERP-Tracking` (geliefert). Jede SERP-Seite trägt eine **In-Page-Tab-Leiste**
 (Rankings · Wettbewerber · Sichtbarkeit) für laterale Bewegung — Nav bleibt flach.
 
@@ -115,6 +125,7 @@ Gruppe PROJEKT: `SERP-Tracking` (geliefert). Jede SERP-Seite trägt eine **In-Pa
 ### Phase 2 — Rank-UI (MVP-Slice, zuerst)
 
 **`rankings/index.vue` aufrüsten:**
+
 - Klickbare Zeilen (`AppPrototypeDataTable rowTo` → Detail).
 - `RankDeltaCell` (farbiges ↑↓ via `metricChangeTone(_, {lowerIsBetter:true})`).
 - `AppPrototypeDistributionBar` für Buckets Top-3 / 4-10 / 11-100 / nicht rankend.
@@ -122,6 +133,7 @@ Gruppe PROJEKT: `SERP-Tracking` (geliefert). Jede SERP-Seite trägt eine **In-Pa
 - `SearchVolumeCell` (Volumen + 12-Monats-Sparkline), `SerpFeatureBadge`-Pills.
 
 **`rankings/[keyword].vue` (neu):**
+
 - Rang-Verlauf-Chart mit **fester invertierter Achse**; Best/Worst/Ø-KPIs.
 - `SerpSnapshotList` (Top-100 des Messtags, eigene Domain hervorgehoben, Zeilen-Aktion
   „als Wettbewerber verfolgen" — Wiring jetzt, Wirkung ab 3a).
@@ -134,6 +146,7 @@ Gruppe PROJEKT: `SERP-Tracking` (geliefert). Jede SERP-Seite trägt eine **In-Pa
 Zielseite, Markt-Chips read-only, Zyklus, Kostenschätzung).
 
 **Neue Endpunkte / DTOs:**
+
 - `GET .../tracked-keywords/[id]` → `KeywordRankingDetail`
   (Meta, Best/Worst/Ø-Rang, GSC-Klicks + Δ, GSC-Ø-Pos, aktuelle Features).
 - `GET .../tracked-keywords/[id]/history?range=` → `RankHistoryPoint[]`
@@ -152,12 +165,14 @@ Per-Domain-Tracker zahlt pro Wettbewerber; Rankheld zahlt nichts. Laut kommunizi
 createdAt }`. Rang/Δ/SoV werden **on-read abgeleitet** — keine `competitor_rankings`-Tabelle.
 
 **Drei Einstiegs-Wege:**
+
 1. SERP-Snapshot-Zeile → „als Wettbewerber verfolgen".
 2. Auto-Vorschlag: Domains, die über die Top-100 der getrackten Keywords häufig
    wiederkehren, frequenz-sortiert, Ein-Klick — gratis (Daten liegen schon vor).
 3. Manuell: Domain eintippen auf der Wettbewerber-Seite.
 
 **Views:**
+
 - `competitors/index.vue` — **Matrix**: Zeilen = getrackte Keywords, Spalten = du +
   je Wettbewerber, Zellen = Rang (grün wenn du vorn, rot wenn Wettbewerber vorn) + Δ7T.
   Pro-Wettbewerber-KPI-Strip (Ø-Rang, Keywords-vorn/-hinten). Domain-Manager
@@ -169,8 +184,9 @@ createdAt }`. Rang/Δ/SoV werden **on-read abgeleitet** — keine `competitor_ra
 Farb-Chip-Legende (Matrix + Detail-Overlay).
 
 **Endpunkte / DTOs:**
+
 - `GET .../competitors` → `{ competitors: CompetitorDto[], matrix: CompetitorMatrixRow[],
-  suggestions: CompetitorSuggestion[] }`
+suggestions: CompetitorSuggestion[] }`
 - `POST .../competitors {domain}` · `PATCH .../competitors/[id] {label?,color?}` ·
   `DELETE .../competitors/[id]`
 - `GET .../tracked-keywords/[id]/history?competitors=id,id` → Wettbewerber-Serien.
@@ -194,15 +210,18 @@ organische CTR-Kurve, Pos 1≈0,30 / 2≈0,15 / 3≈0,10 / … / 10≈0,02 / 11-
   `ShareOfVoicePoint {date, shares:{domainId:pct}}`.
 
 ### Phase 4 — Geo
+
 Location-Selektor-Komponente überall (aus Projekt-Markt-Config geseedet), Mehrfach-Location
 je Keyword in `TrackKeywordDialog` + Settings.
 
 ### Phase 5 — Alerts + Kosten
+
 Alert-Regel-Editor in `settings/serp-tracking.vue` (Schwelle, Top-N-Übertritt,
 Wettbewerber-Überholung), Status-/Verlauf-Badges. `SerpTrackingCostMeter` (Quota/Budget)
 als Settings-Panel — der DataForSEO-Konsolen-View des Prototyps wird als Voll-Admin **verschoben**.
 
 ### Phase 6 — Differenzierung
+
 Blended-View-Toggle auf Dashboard + Detail („Rang 4, CTR wie Pos 8"), Intent-Badge,
 Kannibalisierungs-Hinweis.
 
@@ -211,6 +230,7 @@ Kannibalisierungs-Hinweis.
 ## 4. Gemeinsames Dashboard (GSC × SERP) — additiv & gelabelt
 
 `app/pages/project/[project]/index.vue`:
+
 - GSC-abgeleitete `rankingMetricCards` (index.vue:782-797) **unverändert lassen**.
 - **Zweite, gelabelte SERP-KPI-Reihe** ergänzen (Ø exakter Rang, Sichtbarkeit/SoV,
   SERP Top-3/10, Bewegungen). Jede Karte trägt Quelle („GSC" vs. „SERP-Tracking").
@@ -270,7 +290,7 @@ Fehlen heute, hier definiert (Frontend + Backend einigen sich vorab):
 Reihenfolge — jeder eigenständig auslieferbar, Frontend folgt Backend:
 
 1. **Fundament + Phase 2** (ein Plan): 1a–1d + Rankings-Liste-Aufwertung + Detail-Seite
-   + `TrackKeywordDialog`. Der eigenständige MVP.
+   - `TrackKeywordDialog`. Der eigenständige MVP.
 2. **Phase 3a** — Wettbewerber-Matrix + Overlay (on-read).
 3. **Phase 3b** — Sichtbarkeit/SoV + Gruppen-SERP-Aggregat.
 4. **Phase 4** — Geo. **Phase 5** — Alerts + Kosten-Meter. **Phase 6** — Blended/Intent/Kannibalisierung.

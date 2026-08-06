@@ -18,7 +18,10 @@ describeIntegration("page-group.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      const mine = await makePageGroup({ projectId: projectA.id, name: "Landing" });
+      const mine = await makePageGroup({
+        projectId: projectA.id,
+        name: "Landing",
+      });
       await makePageGroup({ projectId: projectB.id, name: "Blog" });
 
       const rows = await repo.listGroupsByProject(projectA.id);
@@ -43,8 +46,14 @@ describeIntegration("page-group.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const groupA = await makePageGroup({ projectId: project.id, name: "Landing" });
-      const groupB = await makePageGroup({ projectId: project.id, name: "Blog" });
+      const groupA = await makePageGroup({
+        projectId: project.id,
+        name: "Landing",
+      });
+      const groupB = await makePageGroup({
+        projectId: project.id,
+        name: "Blog",
+      });
       const mine = await makePageGroupRule({
         groupId: groupA.id,
         field: "url",
@@ -70,7 +79,10 @@ describeIntegration("page-group.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const property = await makeGscProperty({ projectId: project.id, userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
       await makeDailyPage({
         propertyId: property.id,
         date: "2026-07-10",

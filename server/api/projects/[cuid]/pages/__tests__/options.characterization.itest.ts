@@ -10,11 +10,7 @@ import {
   installNitroGlobals,
   mockSession,
 } from "#server/test/endpoint";
-import {
-  makePage,
-  makeProject,
-  makeUser,
-} from "#server/test/factories";
+import { makePage, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 installNitroGlobals();
@@ -29,9 +25,8 @@ describeIntegration(
     let handler: typeof import("#server/api/projects/[cuid]/pages/options.get").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/projects/[cuid]/pages/options.get")
-      ).default;
+      handler = (await import("#server/api/projects/[cuid]/pages/options.get"))
+        .default;
     });
 
     it("matches the committed response contract", async () => {

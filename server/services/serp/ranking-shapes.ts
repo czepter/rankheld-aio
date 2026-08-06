@@ -71,7 +71,12 @@ export function visibilityScore(
 ): VisibilityResult {
   const totalKeywords = entries.length;
   if (totalKeywords === 0) {
-    return { score: 0, weighted: false, keywordsWithVolume: 0, totalKeywords: 0 };
+    return {
+      score: 0,
+      weighted: false,
+      keywordsWithVolume: 0,
+      totalKeywords: 0,
+    };
   }
 
   const withVolume = entries.filter(

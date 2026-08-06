@@ -46,9 +46,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keyword-groups/[groupId].delete"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keyword-groups/[groupId].delete")
       ).default;
     });
 

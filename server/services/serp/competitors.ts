@@ -28,7 +28,12 @@ export function normalizeDomain(input: string): string {
 }
 
 type SerpItem = { rank: number; url: string; domain: string; title: string };
-type KeywordEntry = { keyword: string; cuid: string; items: SerpItem[]; volume: number | null };
+type KeywordEntry = {
+  keyword: string;
+  cuid: string;
+  items: SerpItem[];
+  volume: number | null;
+};
 
 export async function latestSerpItemsByKeyword(
   projectId: number,
@@ -38,7 +43,9 @@ export async function latestSerpItemsByKeyword(
   const activeTracked = tracked.filter((t) => t.active);
   if (activeTracked.length === 0) return new Map();
 
-  const serpKeywordIds = [...new Set(activeTracked.map((t) => t.serpKeywordId))];
+  const serpKeywordIds = [
+    ...new Set(activeTracked.map((t) => t.serpKeywordId)),
+  ];
   const [rankingRows, keywordRows] = await Promise.all([
     serpRankingRepo.listBySerpKeywordIds(
       serpKeywordIds,
@@ -50,22 +57,32 @@ export async function latestSerpItemsByKeyword(
   const latestBySerpKeywordId = new Map<number, SerpItem[]>();
   for (const row of rankingRows) {
     if (latestBySerpKeywordId.has(row.serpKeywordId)) continue;
-    latestBySerpKeywordId.set(row.serpKeywordId, toItems(row.items) as SerpItem[]);
+    latestBySerpKeywordId.set(
+      row.serpKeywordId,
+      toItems(row.items) as SerpItem[],
+    );
   }
 
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
-  const normalizedKeywords = [...new Set(keywordRows.map((k) => k.normalizedKeyword))];
-  const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
+  const normalizedKeywords = [
+    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
+  ];
+  const volumeRows =
+    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
   const volumeByKey = new Map(
-    volumeRows.map((v) => [`${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`, v]),
+    volumeRows.map((v) => [
+      `${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`,
+      v,
+    ]),
   );
 
   const result = new Map<string, KeywordEntry>();
   for (const t of activeTracked) {
     const unit = keywordById.get(t.serpKeywordId);
     const volume = unit
-      ? (volumeByKey.get(`${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`)
-          ?.searchVolume ?? null)
+      ? (volumeByKey.get(
+          `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
+        )?.searchVolume ?? null)
       : null;
     result.set(t.cuid, {
       keyword: t.keyword,
@@ -83,8 +100,15 @@ export function resolveCompetitorRanking(
 ): CompetitorKeywordRank[] {
   const results: CompetitorKeywordRank[] = [];
   for (const { keyword, cuid, items, volume } of byKeyword.values()) {
-    const match = items.find((item) => normalizeDomain(item.domain) === normalizedDomain);
-    results.push({ trackedKeywordCuid: cuid, keyword, rank: match?.rank ?? null, volume });
+    const match = items.find(
+      (item) => normalizeDomain(item.domain) === normalizedDomain,
+    );
+    results.push({
+      trackedKeywordCuid: cuid,
+      keyword,
+      rank: match?.rank ?? null,
+      volume,
+    });
   }
   return results;
 }
@@ -103,13 +127,21 @@ export function summarizeCompetitor(
   rankings: readonly CompetitorKeywordRank[],
 ): CompetitorSummary {
   if (rankings.length === 0) {
-    return { avgPosition: null, coveragePct: 0, visibilityScore: 0, visibilityWeighted: false, overlapCount: 0 };
+    return {
+      avgPosition: null,
+      coveragePct: 0,
+      visibilityScore: 0,
+      visibilityWeighted: false,
+      overlapCount: 0,
+    };
   }
 
   const ranked = rankings.filter((r) => typeof r.rank === "number");
   const position = avgPosition(ranked.map((r) => r.rank));
   const coveragePct = Math.round((ranked.length / rankings.length) * 1000) / 10;
-  const visibility = visibilityScore(rankings.map((r) => ({ rank: r.rank, volume: r.volume })));
+  const visibility = visibilityScore(
+    rankings.map((r) => ({ rank: r.rank, volume: r.volume })),
+  );
 
   return {
     avgPosition: position.value,
@@ -123,7 +155,9 @@ export function summarizeCompetitor(
 /** A project's tracked competitors, joined with their live SERP-derived summary. */
 export async function listCompetitorsWithSummary(
   projectId: number,
-): Promise<({ id: string; domain: string; label: string | null } & CompetitorSummary)[]> {
+): Promise<
+  ({ id: string; domain: string; label: string | null } & CompetitorSummary)[]
+> {
   const rows = await trackedCompetitorRepo.listByProject(projectId);
   // Skip the 90-day fan-out (latestSerpItemsByKeyword selects every active
   // tracked keyword's full items JSON) when there's nothing to summarize —
@@ -155,7 +189,8 @@ export async function addCompetitor(
   return { id: row.cuid, domain: row.domain, label: row.label };
 }
 
-export type RemoveCompetitorResult = { ok: true } | { ok: false; reason: "not_found" };
+export type RemoveCompetitorResult =
+  { ok: true } | { ok: false; reason: "not_found" };
 
 export async function removeCompetitor(
   projectId: number,
@@ -171,7 +206,9 @@ export async function removeCompetitor(
 export async function suggestCompetitorDomains(
   projectId: number,
   rootUrl: string,
-): Promise<{ domain: string; occurrenceCount: number; avgPosition: number | null }[]> {
+): Promise<
+  { domain: string; occurrenceCount: number; avgPosition: number | null }[]
+> {
   const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
 
   const [existing, declined] = await Promise.all([
@@ -188,7 +225,9 @@ export async function suggestCompetitorDomains(
   const byKeyword = await latestSerpItemsByKeyword(projectId);
   const occurrenceByDomain = new Map<string, number>();
   for (const { items } of byKeyword.values()) {
-    const domainsSeenThisKeyword = new Set(items.map((item) => normalizeDomain(item.domain)));
+    const domainsSeenThisKeyword = new Set(
+      items.map((item) => normalizeDomain(item.domain)),
+    );
     for (const domain of domainsSeenThisKeyword) {
       if (excluded.has(domain)) continue;
       occurrenceByDomain.set(domain, (occurrenceByDomain.get(domain) ?? 0) + 1);
@@ -201,12 +240,21 @@ export async function suggestCompetitorDomains(
     .filter(([, count]) => count >= 3)
     .map(([domain, occurrenceCount]) => {
       const rankings = resolveCompetitorRanking(byKeyword, domain);
-      const ranked = rankings.filter((r) => typeof r.rank === "number").map((r) => r.rank);
-      return { domain, occurrenceCount, avgPosition: avgPosition(ranked).value };
+      const ranked = rankings
+        .filter((r) => typeof r.rank === "number")
+        .map((r) => r.rank);
+      return {
+        domain,
+        occurrenceCount,
+        avgPosition: avgPosition(ranked).value,
+      };
     })
     .sort((a, b) => b.occurrenceCount - a.occurrenceCount);
 }
 
-export async function declineCompetitorDomain(projectId: number, domain: string): Promise<void> {
+export async function declineCompetitorDomain(
+  projectId: number,
+  domain: string,
+): Promise<void> {
   await trackedCompetitorRepo.insertDeclineIgnoringDuplicate(projectId, domain);
 }

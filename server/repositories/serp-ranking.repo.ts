@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  lte,
+  or,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
@@ -344,7 +355,10 @@ export async function listWithRawStorageKeyAfter(
     .limit(limit);
 
   return rows
-    .filter((r): r is typeof r & { rawStorageKey: string } => r.rawStorageKey !== null)
+    .filter(
+      (r): r is typeof r & { rawStorageKey: string } =>
+        r.rawStorageKey !== null,
+    )
     .map((r) => ({
       serpKeywordId: r.serpKeywordId,
       date: r.date,

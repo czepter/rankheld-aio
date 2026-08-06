@@ -87,7 +87,7 @@ describeIntegration("page.repo", () => {
     });
   });
 
-  it("findLatestSitemapMembership resolves absent once a later \"removed\" event supersedes the \"added\" one", async () => {
+  it('findLatestSitemapMembership resolves absent once a later "removed" event supersedes the "added" one', async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
@@ -115,7 +115,7 @@ describeIntegration("page.repo", () => {
     });
   });
 
-  it("findLatestSitemapMembership resolves present again after a re-\"added\" event following a \"removed\" one", async () => {
+  it('findLatestSitemapMembership resolves present again after a re-"added" event following a "removed" one', async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
@@ -146,9 +146,7 @@ describeIntegration("page.repo", () => {
         "https://example.com/back",
       ]);
 
-      expect(result).toEqual(
-        expect.objectContaining({ sitemapId: "sm-1" }),
-      );
+      expect(result).toEqual(expect.objectContaining({ sitemapId: "sm-1" }));
     });
   });
 
@@ -193,10 +191,7 @@ describeIntegration("page.repo", () => {
       ]);
 
       expect(urlSet).toEqual(
-        new Set([
-          "https://example.com/live-1",
-          "https://example.com/live-2",
-        ]),
+        new Set(["https://example.com/live-1", "https://example.com/live-2"]),
       );
     });
   });

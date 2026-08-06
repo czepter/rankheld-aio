@@ -74,7 +74,8 @@ export async function fetchReachTotals(
         previous.startDate,
         previous.endDate,
       ),
-    () => pageRepo.firstSeenCount(projectId, current.startDate, current.endDate),
+    () =>
+      pageRepo.firstSeenCount(projectId, current.startDate, current.endDate),
     () =>
       pageRepo.firstSeenCount(projectId, previous.startDate, previous.endDate),
   ];

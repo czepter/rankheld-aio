@@ -29,7 +29,10 @@ describe("OAuth error responses", () => {
   it("maps unknown errors to server_error", () => {
     expect(toOAuthErrorResponse(new Error("boom"))).toEqual({
       statusCode: 500,
-      body: { error: "server_error", error_description: "Unexpected OAuth error" },
+      body: {
+        error: "server_error",
+        error_description: "Unexpected OAuth error",
+      },
     });
     expect(isOAuthError(new Error("boom"))).toBe(false);
   });

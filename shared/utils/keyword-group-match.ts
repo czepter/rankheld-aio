@@ -75,8 +75,7 @@ export type KeywordGroupRuleTreeGroup = {
 };
 
 export type KeywordGroupRuleTreeNode =
-  | KeywordGroupRuleTreeLeaf
-  | KeywordGroupRuleTreeGroup;
+  KeywordGroupRuleTreeLeaf | KeywordGroupRuleTreeGroup;
 
 /**
  * Upper bound on how many queries a single group resolves to before the result
@@ -214,8 +213,12 @@ export function queryMatchesRuleNode(
 
   const matches =
     node.operator === "and"
-      ? node.rules.every((child) => queryMatchesRuleNode(normalizedQuery, child))
-      : node.rules.some((child) => queryMatchesRuleNode(normalizedQuery, child));
+      ? node.rules.every((child) =>
+          queryMatchesRuleNode(normalizedQuery, child),
+        )
+      : node.rules.some((child) =>
+          queryMatchesRuleNode(normalizedQuery, child),
+        );
 
   return applyNot(node.not ?? false, matches);
 }
@@ -248,7 +251,10 @@ export function queryMatchesRules(
 /** Count leaf rules (for totals) in a rule tree. */
 function countTreeLeafMatches(node: KeywordGroupRuleTreeNode): number {
   if (node.kind === "rule") return 1;
-  return node.rules.reduce((sum, child) => sum + countTreeLeafMatches(child), 0);
+  return node.rules.reduce(
+    (sum, child) => sum + countTreeLeafMatches(child),
+    0,
+  );
 }
 
 export function countRuleTreeLeaves(

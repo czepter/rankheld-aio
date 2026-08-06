@@ -56,14 +56,16 @@
 
 ### Task 1: `rankingTitle` on the tracked-keyword DTO
 
-The page needs the title of the own result that ranks, so a user can tell whether the *right* page ranks. `list.ts` already holds the full parsed item via `ownItemForDomain`; only `url` is read from it today.
+The page needs the title of the own result that ranks, so a user can tell whether the _right_ page ranks. `list.ts` already holds the full parsed item via `ownItemForDomain`; only `url` is read from it today.
 
 **Files:**
+
 - Modify: `shared/types/serp-rankings.ts:85` (right after `rankingUrl`)
 - Modify: `server/services/serp/list.ts:118` (right after `rankingUrl`)
 - Test: `shared/types/__tests__/serp-rankings.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpResultItem.title` (`shared/types/serp-rankings.ts:33`), already non-optional.
 - Produces: `TrackedKeywordDto.rankingTitle: string | null` — consumed by Task 6 and Task 10.
 
@@ -76,7 +78,7 @@ add `rankingTitle` to the object literal directly after the existing
 block:
 
 ```ts
-    expect(dto.rankingTitle).toBe("Hochzeitsfotograf Jena — 50mm freunde");
+expect(dto.rankingTitle).toBe("Hochzeitsfotograf Jena — 50mm freunde");
 ```
 
 The object literal property to add:
@@ -95,8 +97,8 @@ Expected: FAIL — TypeScript reports `Object literal may only specify known pro
 In `shared/types/serp-rankings.ts`, directly below the `rankingUrl` field of `TrackedKeywordDto`:
 
 ```ts
-  /** Title of the own result that ranks today; null when unranked or pending. */
-  rankingTitle: string | null;
+/** Title of the own result that ranks today; null when unranked or pending. */
+rankingTitle: string | null;
 ```
 
 - [ ] **Step 4: Populate it in the list service**
@@ -158,16 +160,23 @@ was discarded. A path alone cannot answer whether the right page ranks."
 The competitor cell needs three numbers per keyword: which tracked competitor ranks best on this SERP, how far ahead or behind it is, and how many tracked competitors sit ahead. Deriving this in a pure function keeps it testable without a database.
 
 **Files:**
+
 - Modify: `server/services/serp/keyword-competitors.ts`
 - Test: `server/services/serp/__tests__/keyword-competitors.test.ts`
 
 **Interfaces:**
+
 - Consumes: `KeywordCompetitor` (`shared/types/serp-rankings.ts:236`) — `{ domain, label, rank, avgPosition, placesAhead }`.
 - Produces:
 
 ```ts
 export type TrackedKeywordCompetitorSummary = {
-  top: { domain: string; label: string | null; rank: number; placesAhead: number | null } | null;
+  top: {
+    domain: string;
+    label: string | null;
+    rank: number;
+    placesAhead: number | null;
+  } | null;
   ahead: number;
   onSerp: number;
 };
@@ -362,11 +371,13 @@ result counts every listed competitor as ahead rather than reporting zero."
 Wire Task 2's function into the list service. The tracked competitor domains are loaded **once per request**, not per keyword; when the project tracks none, nothing is computed.
 
 **Files:**
+
 - Modify: `shared/types/serp-rankings.ts` (`TrackedKeywordDto`)
 - Modify: `server/services/serp/list.ts`
 - Test: `shared/types/__tests__/serp-rankings.test.ts`
 
 **Interfaces:**
+
 - Consumes: `summarizeKeywordCompetitors` and `TrackedKeywordCompetitorSummary` from Task 2; `matchKeywordCompetitors` (`server/services/serp/keyword-competitors.ts:15`); `trackedCompetitorRepo.listByProject(projectId)` returning `{ cuid, domain, label }[]`.
 - Produces: `TrackedKeywordDto.competitors: TrackedKeywordCompetitorSummary` — consumed by Task 7 and Task 10.
 
@@ -392,8 +403,8 @@ In `shared/types/__tests__/serp-rankings.test.ts`, add to the same
 And a new assertion at the end of the same `it` block:
 
 ```ts
-    expect(dto.competitors.top?.rank).toBe(4);
-    expect(dto.competitors.ahead).toBe(3);
+expect(dto.competitors.top?.rank).toBe(4);
+expect(dto.competitors.ahead).toBe(3);
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -423,8 +434,8 @@ export type TrackedKeywordCompetitorSummary = {
 Then add to `TrackedKeywordDto`, directly below `rankingTitle`:
 
 ```ts
-  /** Tracked competitors on this keyword's SERP. `top` is null whenever none is listed — the normal case below ~50% competitor coverage. */
-  competitors: TrackedKeywordCompetitorSummary;
+/** Tracked competitors on this keyword's SERP. `top` is null whenever none is listed — the normal case below ~50% competitor coverage. */
+competitors: TrackedKeywordCompetitorSummary;
 ```
 
 In `server/services/serp/keyword-competitors.ts`, replace the locally declared
@@ -439,7 +450,11 @@ import type {
   TrackedKeywordCompetitorSummary,
 } from "~~/shared/types/serp-rankings";
 
-export type { KeywordCompetitor, SerpMovement, TrackedKeywordCompetitorSummary };
+export type {
+  KeywordCompetitor,
+  SerpMovement,
+  TrackedKeywordCompetitorSummary,
+};
 ```
 
 Delete the `export type TrackedKeywordCompetitorSummary = {...}` block added in Task 2; the function signature stays identical.
@@ -450,44 +465,47 @@ In `server/services/serp/list.ts`, add to the imports:
 
 ```ts
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
-import { matchKeywordCompetitors, summarizeKeywordCompetitors } from "./keyword-competitors";
+import {
+  matchKeywordCompetitors,
+  summarizeKeywordCompetitors,
+} from "./keyword-competitors";
 ```
 
 Extend the opening `Promise.all` so the competitor domains load alongside the existing two queries:
 
 ```ts
-  const [tracked, groups, trackedCompetitors] = await Promise.all([
-    trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
-    loadTrackedKeywordGroupsWithRules(projectId),
-    trackedCompetitorRepo.listByProject(projectId),
-  ]);
+const [tracked, groups, trackedCompetitors] = await Promise.all([
+  trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
+  loadTrackedKeywordGroupsWithRules(projectId),
+  trackedCompetitorRepo.listByProject(projectId),
+]);
 ```
 
 Above the `return tracked.map(...)`, add the constant reused by every row:
 
 ```ts
-  // matchKeywordCompetitors also resolves each competitor's project-wide
-  // average position. The listing does not render that, so an empty map is
-  // passed rather than paying for listCompetitorsWithSummary, which walks
-  // every tracked keyword's latest SERP.
-  const noAvgPositions = new Map<string, number | null>();
+// matchKeywordCompetitors also resolves each competitor's project-wide
+// average position. The listing does not render that, so an empty map is
+// passed rather than paying for listCompetitorsWithSummary, which walks
+// every tracked keyword's latest SERP.
+const noAvgPositions = new Map<string, number | null>();
 ```
 
 Inside the `tracked.map` callback, after `const currentRank = currentItem?.rank ?? null;`:
 
 ```ts
-    const competitors =
-      trackedCompetitors.length === 0
-        ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
-        : summarizeKeywordCompetitors(
-            matchKeywordCompetitors(
-              trackedCompetitors,
-              currentItems,
-              currentRank,
-              noAvgPositions,
-            ),
-            currentRank,
-          );
+const competitors =
+  trackedCompetitors.length === 0
+    ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
+    : summarizeKeywordCompetitors(
+        matchKeywordCompetitors(
+          trackedCompetitors,
+          currentItems,
+          currentRank,
+          noAvgPositions,
+        ),
+        currentRank,
+      );
 ```
 
 And in the returned object literal, directly below `rankingTitle`:
@@ -556,10 +574,12 @@ not render."
 The rank column will hold a number, `"nicht gelistet"` or `"nicht gemessen"`. `compareTableCellValues` sorts the display strings alphabetically, which puts both labels ahead of every number. The table needs a sort value independent of the displayed one, plus a way to pin rows to the end.
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeDataTable.vue`
 - Test: `app/components/app/PrototypeDataTable.test.ts`
 
 **Interfaces:**
+
 - Produces, on `AppPrototypeDataTable`:
   - `sortValueFor?: (row: DataRow, columnKey: string) => TableCellValue | null | undefined` — returning `undefined` falls back to the displayed value.
   - `rowSortsLast?: (row: DataRow) => boolean` — pins a row to the end in every sort state, including the unsorted default.
@@ -588,7 +608,9 @@ describe("PrototypeDataTable sorting hooks", () => {
   it("keeps pinned rows last even when no column is sorted", () => {
     // A bare `if (!sortState.columnKey) return props.rows` would bypass the
     // pinning entirely on first render.
-    expect(component()).not.toContain("if (!sortState.columnKey) {\n    return props.rows;\n  }");
+    expect(component()).not.toContain(
+      "if (!sortState.columnKey) {\n    return props.rows;\n  }",
+    );
   });
 
   it("accepts an initial sort so a page can choose its own default", () => {
@@ -712,10 +734,12 @@ All three props are optional, so the ten existing callers are unchanged."
 The row navigates today, but through a click handler on the `<tr>`. There is no `href`, so no Cmd-click, no middle-click and no target URL in the status bar; and `role="link"` on a `<tr>` destroys the table semantics for screen readers. Anchor mode is opt-in so the ten `row-to` callers keep working untouched.
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeDataTable.vue`
 - Test: `app/components/app/PrototypeDataTable.test.ts`
 
 **Interfaces:**
+
 - Produces, on `AppPrototypeDataTable`:
   - `rowHref?: (row: DataRow) => string | undefined`
   - `linkColumnKey?: string` — which cell hosts the anchor.
@@ -781,7 +805,8 @@ const anchorMode = computed(() => Boolean(props.rowHref));
 const hrefForRow = (row: DataRow) => props.rowHref?.(row);
 
 const anchorColumnKey = computed(
-  () => props.linkColumnKey ?? props.columns.find((column) => column.label)?.key,
+  () =>
+    props.linkColumnKey ?? props.columns.find((column) => column.label)?.key,
 );
 ```
 
@@ -790,27 +815,27 @@ const anchorColumnKey = computed(
 Replace the `<tr v-for="(row, rowIndex) in sortedRows">` opening tag:
 
 ```html
-      <tr
-        v-for="(row, rowIndex) in sortedRows"
-        :key="rowIndex"
-        :class="[
+<tr
+  v-for="(row, rowIndex) in sortedRows"
+  :key="rowIndex"
+  :class="[
           'border-b border-border last:border-0 hover:bg-secondary/40',
           anchorMode || destinationForRow(row) ? 'cursor-pointer' : '',
         ]"
-        :role="anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined"
-        :tabindex="anchorMode ? undefined : destinationForRow(row) ? 0 : undefined"
-        @click="anchorMode ? undefined : navigateToRow(row)"
-        @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
-      >
+  :role="anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined"
+  :tabindex="anchorMode ? undefined : destinationForRow(row) ? 0 : undefined"
+  @click="anchorMode ? undefined : navigateToRow(row)"
+  @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
+></tr>
 ```
 
 Replace the `<td>` body so the anchor column becomes a positioning context and hosts the stretched link:
 
 ```html
-        <td
-          v-for="column in columns"
-          :key="column.key"
-          :class="[
+<td
+  v-for="column in columns"
+  :key="column.key"
+  :class="[
             'px-4 py-2 text-[13px]',
             alignmentClass(column.align),
             valueColumnClass(column.align),
@@ -818,19 +843,19 @@ Replace the `<td>` body so the anchor column becomes a positioning context and h
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
             anchorMode && column.key === anchorColumnKey ? 'relative' : '',
           ]"
-        >
-          <NuxtLink
-            v-if="anchorMode && column.key === anchorColumnKey && hrefForRow(row)"
-            :to="hrefForRow(row)"
-            class="absolute inset-0"
-            :aria-label="String(row[column.key] ?? '')"
-          />
-          <slot :name="`cell-${column.key}`" :row="row" :column="column">
-            <span :class="props.cellContentClass?.(row, column)">
-              {{ row[column.key] }}
-            </span>
-          </slot>
-        </td>
+>
+  <NuxtLink
+    v-if="anchorMode && column.key === anchorColumnKey && hrefForRow(row)"
+    :to="hrefForRow(row)"
+    class="absolute inset-0"
+    :aria-label="String(row[column.key] ?? '')"
+  />
+  <slot :name="`cell-${column.key}`" :row="row" :column="column">
+    <span :class="props.cellContentClass?.(row, column)">
+      {{ row[column.key] }}
+    </span>
+  </slot>
+</td>
 ```
 
 **Scope of the hit area — read this before assuming otherwise.** `absolute
@@ -883,11 +908,13 @@ keep their current behaviour."
 ### Task 6: `KeywordRankCell` — three states, one cell
 
 **Files:**
+
 - Create: `app/components/app/KeywordRankCell.vue`
 - Create: `app/components/app/KeywordRankCell.test.ts`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordDto.position` and `TrackedKeywordDto.pending`.
 - Produces: `<AppKeywordRankCell :position="number | null" :pending="boolean" />`. Consumed by Task 10.
 
@@ -1009,7 +1036,11 @@ const hint = computed(() => {
   <span
     v-else
     class="text-[11px]"
-    :class="state === 'notMeasured' ? 'text-muted-foreground/70' : 'text-muted-foreground'"
+    :class="
+      state === 'notMeasured'
+        ? 'text-muted-foreground/70'
+        : 'text-muted-foreground'
+    "
     :title="hint"
     >{{ label }}</span
   >
@@ -1039,11 +1070,13 @@ hint: it is an implementation detail the reader has no way to know."
 ### Task 7: `RankingPageCell` — title over path
 
 **Files:**
+
 - Create: `app/components/app/RankingPageCell.vue`
 - Create: `app/components/app/RankingPageCell.test.ts`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordDto.rankingUrl`, `.rankingTitle` (Task 1), `.cannibalizationUrls`.
 - Produces: `<AppRankingPageCell :url="string | null" :title="string | null" :cannibalization-urls="string[]" />`. Consumed by Task 10.
 
@@ -1209,11 +1242,13 @@ stays distinct from the row's own navigation to the keyword detail."
 Below roughly 50% competitor coverage this cell is empty more often than it is filled, so the empty state is the main case, not an edge case.
 
 **Files:**
+
 - Create: `app/components/app/KeywordCompetitorCell.vue`
 - Create: `app/components/app/KeywordCompetitorCell.test.ts`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordCompetitorSummary` (Task 3).
 - Produces: `<AppKeywordCompetitorCell :summary="TrackedKeywordCompetitorSummary" />`. Consumed by Task 10.
 
@@ -1377,11 +1412,13 @@ the common case."
 `related_searches` is present on every keyword in the reference project and separates nothing. The remaining features stack vertically in muted type rather than wrapping as an accent-coloured badge cloud that makes row heights uneven.
 
 **Files:**
+
 - Create: `app/components/app/KeywordSerpFeatureCell.vue`
 - Create: `app/components/app/KeywordSerpFeatureCell.test.ts`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordDto.features: SerpFeatureFlag[]`.
 - Produces: `<AppKeywordSerpFeatureCell :features="SerpFeatureFlag[]" />`. Consumed by Task 10.
 
@@ -1552,11 +1589,13 @@ ownership: the listing DTO has no featureOwnership to justify a checkmark."
 Status stays visible because `statusFilter` defaults to `"active"`: the page filters on first load without saying so. Group, device and frequency move into a popover, and every set filter reports itself as a chip.
 
 **Files:**
+
 - Create: `app/components/app/KeywordFilterBar.vue`
 - Create: `app/components/app/KeywordFilterBar.test.ts`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 
 **Interfaces:**
+
 - Consumes: `Popover`, `PopoverContent`, `PopoverTrigger` from `app/components/ui/popover`; `AppPrototypeSelectFilter` for the popover selects.
 - Produces:
 
@@ -1730,8 +1769,14 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const statusOptions = computed(() => [
-  { value: "active" as const, label: t("serp.keywordsPage.statusFilterActive") },
-  { value: "paused" as const, label: t("serp.keywordsPage.statusFilterPaused") },
+  {
+    value: "active" as const,
+    label: t("serp.keywordsPage.statusFilterActive"),
+  },
+  {
+    value: "paused" as const,
+    label: t("serp.keywordsPage.statusFilterPaused"),
+  },
   { value: "all" as const, label: t("serp.keywordsPage.statusFilterAll") },
 ]);
 
@@ -1754,10 +1799,8 @@ const frequencyOptions = computed(() => [
   { value: "high", label: t("serp.keywordsPage.frequencyLabels.high") },
 ]);
 
-const labelFor = (
-  options: { value: string; label: string }[],
-  value: string,
-) => options.find((option) => option.value === value)?.label ?? value;
+const labelFor = (options: { value: string; label: string }[], value: string) =>
+  options.find((option) => option.value === value)?.label ?? value;
 
 // Status is deliberately excluded: it has its own always-visible control, so
 // counting it here would badge the popover for a filter the popover does not
@@ -1804,7 +1847,9 @@ const lastMeasuredLabel = computed(() => {
           type="search"
           :placeholder="t('serp.keywordsPage.searchPlaceholder')"
           class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-          @input="emit('update:search', ($event.target as HTMLInputElement).value)"
+          @input="
+            emit('update:search', ($event.target as HTMLInputElement).value)
+          "
         />
       </div>
 
@@ -1834,7 +1879,11 @@ const lastMeasuredLabel = computed(() => {
         <PopoverTrigger
           class="flex h-8 items-center gap-1.5 rounded-sm border border-border bg-secondary px-2.5 text-xs text-foreground"
         >
-          <Icon name="lucide:sliders-horizontal" class="size-3.5" aria-hidden="true" />
+          <Icon
+            name="lucide:sliders-horizontal"
+            class="size-3.5"
+            aria-hidden="true"
+          />
           {{ t("serp.keywordsPage.filterBar.filters") }}
           <span
             v-if="activeFilterCount > 0"
@@ -1859,7 +1908,9 @@ const lastMeasuredLabel = computed(() => {
             :label="t('serp.keywordsPage.filterBar.frequencyLabel')"
             :model-value="frequency"
             :options="frequencyOptions"
-            @update:model-value="emit('update:frequency', $event as FrequencyFilter)"
+            @update:model-value="
+              emit('update:frequency', $event as FrequencyFilter)
+            "
           />
         </PopoverContent>
       </Popover>
@@ -1875,7 +1926,10 @@ const lastMeasuredLabel = computed(() => {
       </div>
     </div>
 
-    <div v-if="activeFilterCount > 0" class="flex flex-wrap items-center gap-1.5">
+    <div
+      v-if="activeFilterCount > 0"
+      class="flex flex-wrap items-center gap-1.5"
+    >
       <button
         v-if="group !== 'all'"
         type="button"
@@ -1956,10 +2010,12 @@ counter makes the silent default legible without removing it."
 Composition only. Every behaviour lands here that the components cannot own: the delta column's visibility, the volume-descending pre-sort, the bulk-frequency confirmation, and the removal of the four constant columns.
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/index.vue`
 - Test: `app/pages/project-serp-keywords-management.test.ts`
 
 **Interfaces:**
+
 - Consumes: everything produced by Tasks 1–10.
 
 - [ ] **Step 1: Write the failing tests**
@@ -1969,75 +2025,75 @@ Replace the two stale blocks in `app/pages/project-serp-keywords-management.test
 `it("supports sorting by position")` — and append the rest:
 
 ```ts
-  it("renders the ranking page title alongside its path", () => {
-    expect(source).toContain("AppRankingPageCell");
-    expect(source).toContain("rankingTitle");
-    expect(source).toContain("cannibalizationUrls");
-  });
+it("renders the ranking page title alongside its path", () => {
+  expect(source).toContain("AppRankingPageCell");
+  expect(source).toContain("rankingTitle");
+  expect(source).toContain("cannibalizationUrls");
+});
 
-  it("distinguishes not-listed from not-measured in the rank column", () => {
-    expect(source).toContain("AppKeywordRankCell");
-    expect(source).toContain(":pending=");
-  });
+it("distinguishes not-listed from not-measured in the rank column", () => {
+  expect(source).toContain("AppKeywordRankCell");
+  expect(source).toContain(":pending=");
+});
 
-  it("shows the leading tracked competitor per keyword", () => {
-    expect(source).toContain("AppKeywordCompetitorCell");
-    expect(source).toContain("competitors");
-  });
+it("shows the leading tracked competitor per keyword", () => {
+  expect(source).toContain("AppKeywordCompetitorCell");
+  expect(source).toContain("competitors");
+});
 
-  it("drops the four columns that carry the same value on every row", () => {
-    expect(source).not.toContain('key: "device"');
-    expect(source).not.toContain('key: "frequency"');
-    expect(source).not.toContain('key: "status"');
-    expect(source).not.toContain('key: "lastMeasured"');
-  });
+it("drops the four columns that carry the same value on every row", () => {
+  expect(source).not.toContain('key: "device"');
+  expect(source).not.toContain('key: "frequency"');
+  expect(source).not.toContain('key: "status"');
+  expect(source).not.toContain('key: "lastMeasured"');
+});
 
-  it("hides the delta column until a second measurement exists", () => {
-    // change needs two measured days; until then the column can only render
-    // dashes. Evaluated across all loaded keywords, not the filtered subset,
-    // so filtering does not reflow every column width.
-    expect(source).toContain("hasAnyChange");
-    expect(source).toContain("data.value.keywords.some");
-  });
+it("hides the delta column until a second measurement exists", () => {
+  // change needs two measured days; until then the column can only render
+  // dashes. Evaluated across all loaded keywords, not the filtered subset,
+  // so filtering does not reflow every column width.
+  expect(source).toContain("hasAnyChange");
+  expect(source).toContain("data.value.keywords.some");
+});
 
-  it("defaults to rank ascending with volume descending as the tiebreak", () => {
-    expect(source).toContain("initialSort");
-    expect(source).toContain('columnKey: "position"');
-    expect(source).toContain("byVolumeDesc");
-  });
+it("defaults to rank ascending with volume descending as the tiebreak", () => {
+  expect(source).toContain("initialSort");
+  expect(source).toContain('columnKey: "position"');
+  expect(source).toContain("byVolumeDesc");
+});
 
-  it("keeps never-measured keywords out of the ranking entirely", () => {
-    expect(source).toContain("row-sorts-last");
-  });
+it("keeps never-measured keywords out of the ranking entirely", () => {
+  expect(source).toContain("row-sorts-last");
+});
 
-  it("sorts the rank column on a numeric key, not on its label", () => {
-    expect(source).toContain("sort-value-for");
-    expect(source).toContain("UNRANKED_SORT_VALUE");
-  });
+it("sorts the rank column on a numeric key, not on its label", () => {
+  expect(source).toContain("sort-value-for");
+  expect(source).toContain("UNRANKED_SORT_VALUE");
+});
 
-  it("navigates via a real anchor instead of a row click handler", () => {
-    expect(source).toContain("row-href");
-    expect(source).not.toContain(":row-to");
-  });
+it("navigates via a real anchor instead of a row click handler", () => {
+  expect(source).toContain("row-href");
+  expect(source).not.toContain(":row-to");
+});
 
-  it("marks mobile keywords so device duplicates stay distinguishable", () => {
-    // serp_keywords is unique on (keyword, location, language, device), so the
-    // same keyword can appear twice in one project.
-    expect(source).toContain('device === "mobile"');
-  });
+it("marks mobile keywords so device duplicates stay distinguishable", () => {
+  // serp_keywords is unique on (keyword, location, language, device), so the
+  // same keyword can appear twice in one project.
+  expect(source).toContain('device === "mobile"');
+});
 
-  it("badges paused keywords only when the status filter can show them", () => {
-    expect(source).toContain("showsPausedBadge");
-  });
+it("badges paused keywords only when the status filter can show them", () => {
+  expect(source).toContain("showsPausedBadge");
+});
 
-  it("confirms a bulk frequency write by switching to that frequency filter", () => {
-    expect(source).toContain("frequencyFilter.value = fetchFrequency");
-  });
+it("confirms a bulk frequency write by switching to that frequency filter", () => {
+  expect(source).toContain("frequencyFilter.value = fetchFrequency");
+});
 
-  it("uses the rebuilt filter bar", () => {
-    expect(source).toContain("AppKeywordFilterBar");
-    expect(source).not.toContain("AppPrototypeToolbar");
-  });
+it("uses the rebuilt filter bar", () => {
+  expect(source).toContain("AppKeywordFilterBar");
+  expect(source).not.toContain("AppPrototypeToolbar");
+});
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -2123,7 +2179,11 @@ const hasCompetitors = computed(() =>
 );
 
 const keywordColumns = computed(() => [
-  { key: "select", label: "", ariaLabel: t("serp.keywordsPage.columns.select") },
+  {
+    key: "select",
+    label: "",
+    ariaLabel: t("serp.keywordsPage.columns.select"),
+  },
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
   {
     key: "position",
@@ -2233,7 +2293,8 @@ const bulkStatus = ref<BulkStatus | null>(null);
 const bulkStatusMessage = computed(() => {
   const status = bulkStatus.value;
   if (!status) return null;
-  if (status.kind === "error") return t("serp.keywordsPage.bulkBar.errorUpdate");
+  if (status.kind === "error")
+    return t("serp.keywordsPage.bulkBar.errorUpdate");
   if (status.kind === "none-updated")
     return t("serp.keywordsPage.bulkBar.noneUpdated");
   return t("serp.keywordsPage.bulkBar.groupStillAssigned", {
@@ -2438,15 +2499,15 @@ header — pass `ariaLabel` as before and render the checkbox in a
 by leaving `toggleAllVisible` bound to a control above the table:
 
 ```html
-      <label class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground">
-        <input
-          type="checkbox"
-          :checked="allVisibleSelected"
-          class="size-4 rounded border-border"
-          @change="toggleAllVisible"
-        />
-        {{ $t("serp.keywordsPage.selectAllVisible") }}
-      </label>
+<label class="flex w-fit items-center gap-1.5 text-xs text-muted-foreground">
+  <input
+    type="checkbox"
+    :checked="allVisibleSelected"
+    class="size-4 rounded border-border"
+    @change="toggleAllVisible"
+  />
+  {{ $t("serp.keywordsPage.selectAllVisible") }}
+</label>
 ```
 
 Place it directly above the `prototype-card` div.
@@ -2490,17 +2551,17 @@ A silently absent column teaches the reader nothing. Render the hint next to
 the count line, directly after the `AppKeywordFilterBar` in the template:
 
 ```html
-      <p v-if="!hasAnyChange" class="text-xs text-muted-foreground">
-        {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
-      </p>
+<p v-if="!hasAnyChange" class="text-xs text-muted-foreground">
+  {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
+</p>
 ```
 
 Add the matching assertion to `app/pages/project-serp-keywords-management.test.ts`:
 
 ```ts
-  it("explains the absent delta column instead of hiding it silently", () => {
-    expect(source).toContain("deltaColumn.pendingSecondMeasurement");
-  });
+it("explains the absent delta column instead of hiding it silently", () => {
+  expect(source).toContain("deltaColumn.pendingSecondMeasurement");
+});
 ```
 
 - [ ] **Step 6: Run tests to verify they pass**
@@ -2550,6 +2611,7 @@ value, so a write that no longer has a column stays verifiable."
 ### Task 12: Remove the dead i18n keys and verify the whole branch
 
 **Files:**
+
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 
 - [ ] **Step 1: Confirm each candidate key is unreferenced**
@@ -2573,7 +2635,7 @@ hits.
 
 **A zero-hit grep does not prove a key is dead.** This codebase builds i18n
 paths dynamically — the page interpolates
-`` t(`serp.keywordsPage.frequencyLabels.${k.fetchFrequency}`) ``, so
+``t(`serp.keywordsPage.frequencyLabels.${k.fetchFrequency}`)``, so
 `grep "frequencyLabels.low"` returns nothing while the key is very much live.
 Before deleting anything, also grep for the **parent path** and confirm no
 template literal builds it:
@@ -2643,26 +2705,26 @@ gone, so their labels have no consumer left."
 
 **Spec coverage:**
 
-| Spec section | Task |
-|---|---|
-| 1 Spaltenmodell | 11 |
-| 1 Mobile-Kennzeichnung | 11 |
-| 1 Δ gegen die geladene Menge | 11 |
-| 2 Leere Zustände | 6 |
-| 3 Sortierung | 4 (mechanism), 11 (policy) |
-| 4 Filterleiste | 10 |
-| 4 Status-Badge | 11 |
-| 4 Häufigkeit-Feedback | 11 |
-| 5 `rankingTitle` | 1 |
-| 5 Competitor-Felder | 2, 3 |
-| 5 Leerzustand Competitor-Zelle | 8 |
-| 5 Spalte entfällt ohne Competitors | 11 |
-| 6 DataTable additiv | 4, 5 |
-| 6 Neue Zellkomponenten | 6, 7, 8, 9, 10 |
-| 7 SERP-Features | 9 |
-| 8 Kein KPI-Streifen | 11 (counter line only, no KPI block) |
-| 9 i18n | 6–11 (added), 12 (removed) |
-| 10 Tests | every task |
+| Spec section                       | Task                                 |
+| ---------------------------------- | ------------------------------------ |
+| 1 Spaltenmodell                    | 11                                   |
+| 1 Mobile-Kennzeichnung             | 11                                   |
+| 1 Δ gegen die geladene Menge       | 11                                   |
+| 2 Leere Zustände                   | 6                                    |
+| 3 Sortierung                       | 4 (mechanism), 11 (policy)           |
+| 4 Filterleiste                     | 10                                   |
+| 4 Status-Badge                     | 11                                   |
+| 4 Häufigkeit-Feedback              | 11                                   |
+| 5 `rankingTitle`                   | 1                                    |
+| 5 Competitor-Felder                | 2, 3                                 |
+| 5 Leerzustand Competitor-Zelle     | 8                                    |
+| 5 Spalte entfällt ohne Competitors | 11                                   |
+| 6 DataTable additiv                | 4, 5                                 |
+| 6 Neue Zellkomponenten             | 6, 7, 8, 9, 10                       |
+| 7 SERP-Features                    | 9                                    |
+| 8 Kein KPI-Streifen                | 11 (counter line only, no KPI block) |
+| 9 i18n                             | 6–11 (added), 12 (removed)           |
+| 10 Tests                           | every task                           |
 
 No spec requirement is unassigned.
 

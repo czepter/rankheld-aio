@@ -46,6 +46,10 @@ describe("KeywordFilterBar", () => {
 
   it("offers a reset for all popover filters at once", () => {
     expect(source()).toContain("filterBar.resetAll");
-    expect(source()).toContain('emit("reset")');
+    // Quote-agnostic: prettier swaps the inner and outer quotes of a Vue
+    // attribute binding depending on what else is in the file, so pinning one
+    // spelling makes this test a formatting tripwire rather than a behaviour
+    // check.
+    expect(source()).toMatch(/emit\(\s*["']reset["']\s*\)/);
   });
 });

@@ -13,6 +13,7 @@
 ### Task 1: Server Annotation Utilities and Update API
 
 **Files:**
+
 - Create: `server/utils/project-performance-annotations.ts`
 - Create: `server/utils/__tests__/project-performance-annotations.test.ts`
 - Create: `server/api/projects/[cuid]/annotations/[annotationCuid].put.ts`
@@ -60,6 +61,7 @@ Expected: pass.
 ### Task 2: Timeline KPI Endpoint
 
 **Files:**
+
 - Modify: `server/utils/project-performance-annotations.ts`
 - Create: `server/api/projects/[cuid]/annotations/timeline.get.ts`
 - Modify: `server/utils/__tests__/project-performance-annotations.test.ts`
@@ -93,6 +95,7 @@ Expected: pass.
 ### Task 3: Shared Modal and Link Editor
 
 **Files:**
+
 - Create: `app/components/app/AnnotationLinkEditor.vue`
 - Create: `app/components/app/AnnotationDetailModal.vue`
 - Create: `app/components/app/AnnotationDetailModal.test.ts`
@@ -118,6 +121,7 @@ Run the modal test again and expect pass.
 ### Task 4: Timeline Page and Navigation
 
 **Files:**
+
 - Create: `app/pages/project/[project]/annotations.vue`
 - Create: `app/pages/project-annotations-ui.test.ts`
 - Modify: `app/components/app/AppSidebar.vue`
@@ -143,6 +147,7 @@ Run the UI test again and expect pass.
 ### Task 5: Chart Marker Modal Integration
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeTrendChart.vue`
 - Modify: `app/pages/project-performance-actions.test.ts`
 

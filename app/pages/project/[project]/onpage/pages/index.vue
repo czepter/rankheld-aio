@@ -39,7 +39,13 @@ const emptyOverview = (): TechnicalOverview => ({
     existing: 0,
     pending: 0,
     virtual: 0,
-    httpStatusDistribution: { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0, unknown: 0 },
+    httpStatusDistribution: {
+      "2xx": 0,
+      "3xx": 0,
+      "4xx": 0,
+      "5xx": 0,
+      unknown: 0,
+    },
   },
 });
 
@@ -91,13 +97,22 @@ const filtered = computed(() => {
 const pagePath = (page: TechnicalPageRow) =>
   localePath(projectPagePath(projectId, { id: page.id, url: page.url }));
 
-const pageTitle = (url: string, title: string | null) => title ?? displayUrl(url);
+const pageTitle = (url: string, title: string | null) =>
+  title ?? displayUrl(url);
 
 const lifecycleLabel = (state: LifecycleState) =>
-  state === "existing" ? "Live" : state === "pending" ? "Ausstehend" : "Nicht erreichbar";
+  state === "existing"
+    ? "Live"
+    : state === "pending"
+      ? "Ausstehend"
+      : "Nicht erreichbar";
 
 const lifecycleTone = (state: LifecycleState) =>
-  state === "existing" ? "success" : state === "pending" ? "neutral" : "warning";
+  state === "existing"
+    ? "success"
+    : state === "pending"
+      ? "neutral"
+      : "warning";
 
 const pageRows = computed(() =>
   filtered.value.map((p) => ({
@@ -292,16 +307,25 @@ const cardClass = (active: boolean) => [
             <span
               class="inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium"
               :class="{
-                'border-success/40 bg-success/10 text-success': lifecycleTone(row.lifecycleState as LifecycleState) === 'success',
-                'border-warning/40 bg-warning/10 text-warning': lifecycleTone(row.lifecycleState as LifecycleState) === 'warning',
-                'border-border text-muted-foreground': lifecycleTone(row.lifecycleState as LifecycleState) === 'neutral',
+                'border-success/40 bg-success/10 text-success':
+                  lifecycleTone(row.lifecycleState as LifecycleState) ===
+                  'success',
+                'border-warning/40 bg-warning/10 text-warning':
+                  lifecycleTone(row.lifecycleState as LifecycleState) ===
+                  'warning',
+                'border-border text-muted-foreground':
+                  lifecycleTone(row.lifecycleState as LifecycleState) ===
+                  'neutral',
               }"
             >
               {{ lifecycleLabel(row.lifecycleState as LifecycleState) }}
             </span>
           </template>
           <template #cell-cwvStatus="{ row }">
-            <AppCwvBadge v-if="row.cwvStatus" :status="(row.cwvStatus as CwvStatus)" />
+            <AppCwvBadge
+              v-if="row.cwvStatus"
+              :status="row.cwvStatus as CwvStatus"
+            />
             <span v-else class="text-xs text-muted-foreground">—</span>
           </template>
         </AppPrototypeDataTable>

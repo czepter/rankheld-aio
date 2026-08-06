@@ -40,7 +40,11 @@ const mocks = vi.hoisted(() => ({
       languageCode: string;
       searchVolume: number | null;
     }[],
-    competitorRows: [] as { cuid: string; domain: string; label: string | null }[],
+    competitorRows: [] as {
+      cuid: string;
+      domain: string;
+      label: string | null;
+    }[],
   },
 }));
 
@@ -76,7 +80,8 @@ const {
   suggestCompetitorDomains,
   listCompetitorsWithSummary,
 } = await import("../competitors");
-const trackedKeywordRepo = await import("#server/repositories/tracked-keyword.repo");
+const trackedKeywordRepo =
+  await import("#server/repositories/tracked-keyword.repo");
 
 describe("summarizeCompetitor", () => {
   it("averages position only over keywords where the competitor ranked", () => {
@@ -134,8 +139,18 @@ describe("resolveCompetitorRanking", () => {
           keyword: "best tools",
           cuid: "kw1",
           items: [
-            { rank: 2, url: "https://example.com/page", domain: "example.com", title: "Example" },
-            { rank: 5, url: "https://other.com/page", domain: "other.com", title: "Other" },
+            {
+              rank: 2,
+              url: "https://example.com/page",
+              domain: "example.com",
+              title: "Example",
+            },
+            {
+              rank: 5,
+              url: "https://other.com/page",
+              domain: "other.com",
+              title: "Other",
+            },
           ],
           volume: null,
         },
@@ -145,7 +160,14 @@ describe("resolveCompetitorRanking", () => {
         {
           keyword: "top software",
           cuid: "kw2",
-          items: [{ rank: 1, url: "https://other.com/page", domain: "other.com", title: "Other" }],
+          items: [
+            {
+              rank: 1,
+              url: "https://other.com/page",
+              domain: "other.com",
+              title: "Other",
+            },
+          ],
           volume: null,
         },
       ],
@@ -157,8 +179,18 @@ describe("resolveCompetitorRanking", () => {
     const result = resolveCompetitorRanking(byKeyword, "example.com");
 
     expect(result).toEqual([
-      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: null },
-      { trackedKeywordCuid: "kw2", keyword: "top software", rank: null, volume: null },
+      {
+        trackedKeywordCuid: "kw1",
+        keyword: "best tools",
+        rank: 2,
+        volume: null,
+      },
+      {
+        trackedKeywordCuid: "kw2",
+        keyword: "top software",
+        rank: null,
+        volume: null,
+      },
     ]);
   });
 
@@ -181,8 +213,12 @@ describe("resolveCompetitorRanking", () => {
     const resultA = resolveCompetitorRanking(byKeyword, "a.com");
     const resultB = resolveCompetitorRanking(byKeyword, "b.com");
 
-    expect(resultA).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1, volume: 50 }]);
-    expect(resultB).toEqual([{ trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: 50 }]);
+    expect(resultA).toEqual([
+      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 1, volume: 50 },
+    ]);
+    expect(resultB).toEqual([
+      { trackedKeywordCuid: "kw1", keyword: "best tools", rank: 2, volume: 50 },
+    ]);
   });
 });
 
@@ -233,30 +269,63 @@ describe("suggestCompetitorDomains", () => {
       {
         serpKeywordId: 101,
         items: [
-          { rank: 1, url: "https://example.com/page1", domain: "example.com", title: "Example" },
-          { rank: 2, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          {
+            rank: 1,
+            url: "https://example.com/page1",
+            domain: "example.com",
+            title: "Example",
+          },
+          {
+            rank: 2,
+            url: "https://other.com/page",
+            domain: "other.com",
+            title: "Other",
+          },
         ],
         date: "2026-07-19",
       },
       {
         serpKeywordId: 102,
         items: [
-          { rank: 1, url: "https://example.com/page2", domain: "example.com", title: "Example" },
-          { rank: 3, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          {
+            rank: 1,
+            url: "https://example.com/page2",
+            domain: "example.com",
+            title: "Example",
+          },
+          {
+            rank: 3,
+            url: "https://other.com/page",
+            domain: "other.com",
+            title: "Other",
+          },
         ],
         date: "2026-07-19",
       },
       {
         serpKeywordId: 103,
         items: [
-          { rank: 2, url: "https://example.com/page3", domain: "example.com", title: "Example" },
-          { rank: 4, url: "https://other.com/page", domain: "other.com", title: "Other" },
+          {
+            rank: 2,
+            url: "https://example.com/page3",
+            domain: "example.com",
+            title: "Example",
+          },
+          {
+            rank: 4,
+            url: "https://other.com/page",
+            domain: "other.com",
+            title: "Other",
+          },
         ],
         date: "2026-07-19",
       },
     ];
 
-    const suggestions = await suggestCompetitorDomains(projectId, "https://mysite.com");
+    const suggestions = await suggestCompetitorDomains(
+      projectId,
+      "https://mysite.com",
+    );
 
     // "example.com" should NOT be suggested because it's already tracked
     // (even though it was stored as "WWW.Example.com")

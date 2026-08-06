@@ -54,10 +54,7 @@ export async function firstSeenDailyCounts(
     .where(
       and(
         eq(keywordQueries.projectId, projectId),
-        ne(
-          keywordQueries.normalizedQuery,
-          UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-        ),
+        ne(keywordQueries.normalizedQuery, UNASSIGNED_KEYWORD_NORMALIZED_QUERY),
         gte(keywordQueries.firstSeenDate, startDate),
         lte(keywordQueries.firstSeenDate, endDate),
       ),
@@ -82,10 +79,7 @@ export async function firstSeenCount(
     .where(
       and(
         eq(keywordQueries.projectId, projectId),
-        ne(
-          keywordQueries.normalizedQuery,
-          UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-        ),
+        ne(keywordQueries.normalizedQuery, UNASSIGNED_KEYWORD_NORMALIZED_QUERY),
         gte(keywordQueries.firstSeenDate, startDate),
         lte(keywordQueries.firstSeenDate, endDate),
       ),
@@ -123,7 +117,10 @@ export async function upsertUnassignedIdentity(
       targetPageUrl: null,
     })
     .onConflictDoUpdate({
-      target: [keywordQueries.projectId, keywordQueries.normalizedQuery] as never,
+      target: [
+        keywordQueries.projectId,
+        keywordQueries.normalizedQuery,
+      ] as never,
       set: {
         query: sql.raw(`EXCLUDED.query`),
         firstSeenDate: sql`

@@ -11,10 +11,7 @@
 
 import { beforeAll, expect, it, vi } from "vitest";
 
-import {
-  callEndpoint,
-  installNitroGlobals,
-} from "#server/test/endpoint";
+import { callEndpoint, installNitroGlobals } from "#server/test/endpoint";
 import { makeUserForVerification } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
@@ -114,9 +111,9 @@ describeIntegration("POST /api/resend-verification characterization", () => {
 
   it("rejects a missing email with 400", async () => {
     await withCleanDb(async () => {
-      await expect(
-        callEndpoint(handler, { body: {} }),
-      ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(callEndpoint(handler, { body: {} })).rejects.toMatchObject({
+        statusCode: 400,
+      });
     });
   });
 

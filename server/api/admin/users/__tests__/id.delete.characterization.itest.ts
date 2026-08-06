@@ -67,7 +67,10 @@ describeIntegration("DELETE /api/admin/users/:id characterization", () => {
       await mockAdminSession(admin.id);
       await expect(
         callEndpoint(handler, { method: "DELETE", params: { id: admin.id } }),
-      ).rejects.toMatchObject({ statusCode: 400, statusMessage: "Cannot delete yourself" });
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        statusMessage: "Cannot delete yourself",
+      });
 
       expect(await loadUser(admin.id)).not.toBeNull();
     });

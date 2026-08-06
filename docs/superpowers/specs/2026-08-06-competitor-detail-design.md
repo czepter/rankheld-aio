@@ -22,11 +22,11 @@ Die entscheidende Information liegt bereits in den Daten und wird zweimal weggew
 
 Eine Seite pro getracktem Konkurrenten, die vier Fragen in dieser Reihenfolge beantwortet:
 
-| Frage | Zone |
-| --- | --- |
-| Wie groß ist der Abstand, in beide Richtungen? | Direktvergleich |
-| Hole ich auf oder falle ich zurück? | Verlauf gegeneinander |
-| Bei welchen Keywords, und mit welcher Seite? | Keyword-Duelle |
+| Frage                                                       | Zone                   |
+| ----------------------------------------------------------- | ---------------------- |
+| Wie groß ist der Abstand, in beide Richtungen?              | Direktvergleich        |
+| Hole ich auf oder falle ich zurück?                         | Verlauf gegeneinander  |
+| Bei welchen Keywords, und mit welcher Seite?                | Keyword-Duelle         |
 | Welche Struktur trägt ihren Vorsprung, was hat sich bewegt? | Ihre Seiten + Bewegung |
 
 **Nicht-Ziele:** kein Crawling fremder Seiten; keine Content-Analyse; keine Backlink-Daten. Alles
@@ -106,12 +106,21 @@ type CompetitorDetailResponse = {
     id: string;
     domain: string;
     label: string | null;
-    rank: number;               // Platz im gesamten Feld, für "Platz 1 von 7"
+    rank: number; // Platz im gesamten Feld, für "Platz 1 von 7"
     participantCount: number;
   };
-  meta: { overlapCount: number; keywordCount: number; lastMeasuredAt: string | null };
+  meta: {
+    overlapCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
   duel: {
-    visibility: { own: number; rival: number; ownDeltaVsComparison: number | null; rivalDeltaVsComparison: number | null };
+    visibility: {
+      own: number;
+      rival: number;
+      ownDeltaVsComparison: number | null;
+      rivalDeltaVsComparison: number | null;
+    };
     avgPosition: { own: number | null; rival: number | null };
     coverage: { own: number; rival: number; rivalOnlyKeywordCount: number };
     headToHead: { ownWins: number; rivalWins: number; ties: number };
@@ -126,17 +135,28 @@ type CompetitorDetailResponse = {
     keyword: string;
     volume: number | null;
     own: { position: number | null; url: string | null; title: string | null };
-    rival: { position: number | null; url: string | null; title: string | null };
-    gap: number | null;         // rival.position − own.position, null wenn beide fehlen
-    gapScore: number;           // volumengewichtet, Sortierung
+    rival: {
+      position: number | null;
+      url: string | null;
+      title: string | null;
+    };
+    gap: number | null; // rival.position − own.position, null wenn beide fehlen
+    gapScore: number; // volumengewichtet, Sortierung
   }[];
-  rivalPages: { url: string; title: string | null; keywordCount: number; avgPosition: number | null }[];
+  rivalPages: {
+    url: string;
+    title: string | null;
+    keywordCount: number;
+    avgPosition: number | null;
+  }[];
   movements: {
     cuid: string;
     keyword: string;
     direction: "gained" | "lost";
-    ownFrom: number | null; ownTo: number | null;
-    rivalFrom: number | null; rivalTo: number | null;
+    ownFrom: number | null;
+    ownTo: number | null;
+    rivalFrom: number | null;
+    rivalTo: number | null;
   }[];
 };
 ```
@@ -147,13 +167,13 @@ Domänengrenze überqueren, nur um einen String zu bauen.
 
 ### Frontend
 
-| Komponente | Aufgabe |
-| --- | --- |
-| `CompetitorDuelStrip.vue` | Vier Kacheln mit beiden Zahlen plus Verhältnisbalken. |
-| `CompetitorDuelChart.vue` | Zwei Linien plus rot hinterlegter Rückstandsbereich. |
-| `CompetitorKeywordDuelTable.vue` | Keyword-Duelle inklusive beider Seiten-Zellen. |
-| `CompetitorRivalPages.vue` | Ihre stärksten Seiten. |
-| `CompetitorMovementList.vue` | Führungswechsel im Zeitraum. |
+| Komponente                       | Aufgabe                                               |
+| -------------------------------- | ----------------------------------------------------- |
+| `CompetitorDuelStrip.vue`        | Vier Kacheln mit beiden Zahlen plus Verhältnisbalken. |
+| `CompetitorDuelChart.vue`        | Zwei Linien plus rot hinterlegter Rückstandsbereich.  |
+| `CompetitorKeywordDuelTable.vue` | Keyword-Duelle inklusive beider Seiten-Zellen.        |
+| `CompetitorRivalPages.vue`       | Ihre stärksten Seiten.                                |
+| `CompetitorMovementList.vue`     | Führungswechsel im Zeitraum.                          |
 
 `CompetitorDuelChart` ist **nicht** `CompetitorTrendChart` aus dem Board mit zwei Serien: der
 Rückstandsbereich (die rote Fläche zwischen den Linien, wo der Konkurrent führt) existiert nur hier
@@ -250,14 +270,14 @@ sein Vorzeichen, damit Farbe nie allein die Richtung transportiert.
 
 ## Zustände
 
-| Zustand | Verhalten |
-| --- | --- |
-| **Unbekannter oder fremder `competitorCuid`** | 404 vom Endpoint, Seite zeigt eine Nicht-gefunden-Ansicht mit Rückweg zum Board. |
+| Zustand                                                                       | Verhalten                                                                                                                                                        |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Unbekannter oder fremder `competitorCuid`**                                 | 404 vom Endpoint, Seite zeigt eine Nicht-gefunden-Ansicht mit Rückweg zum Board.                                                                                 |
 | **Keine Überschneidung** (der Konkurrent rankt bei keinem getrackten Keyword) | Direktvergleich und Verlauf werden ausgeblendet; stattdessen ein Satz, dass es im Zeitraum keine gemeinsamen Keywords gab, plus Hinweis auf den Zeitraum-Filter. |
-| **Keine Messung im Zeitraum** | Wie im Board: Hinweis auf den nächsten Messlauf statt leerer Achse. |
-| **Keine Führungswechsel** | Satz statt leerer Liste. |
-| **Laden** | Zonenweise Skeletons. |
-| **Fehler** | Zonenweise; der Header inklusive „Nicht mehr tracken" bleibt bedienbar. |
+| **Keine Messung im Zeitraum**                                                 | Wie im Board: Hinweis auf den nächsten Messlauf statt leerer Achse.                                                                                              |
+| **Keine Führungswechsel**                                                     | Satz statt leerer Liste.                                                                                                                                         |
+| **Laden**                                                                     | Zonenweise Skeletons.                                                                                                                                            |
+| **Fehler**                                                                    | Zonenweise; der Header inklusive „Nicht mehr tracken" bleibt bedienbar.                                                                                          |
 
 ## Skalierung
 

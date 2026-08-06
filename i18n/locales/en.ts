@@ -553,7 +553,8 @@ export default {
       groupFilterAll: "All groups",
       groupFilterUngrouped: "Ungrouped",
       deltaColumn: {
-        pendingSecondMeasurement: "Change available from the second measurement",
+        pendingSecondMeasurement:
+          "Change available from the second measurement",
       },
       bulkBar: {
         selectedCount: "{count} selected",
@@ -667,7 +668,7 @@ export default {
       newGroupButton: "+ New group",
       dialogTitle: "New group",
       dialogDescription:
-        "A keyword belongs to the group when it matches at least one rule. \"exact\" pins a single keyword to the group.",
+        'A keyword belongs to the group when it matches at least one rule. "exact" pins a single keyword to the group.',
       errorCreate: "Failed to create. Please try again.",
       keywordCount: "{count} keyword(s)",
       emptyStateTitle: "No groups yet",
@@ -697,7 +698,8 @@ export default {
       title: "Competitors",
       addButton: "Add competitor",
       dialogTitle: "Add competitor",
-      dialogDescription: "Enter a competitor's domain to track their rankings alongside yours.",
+      dialogDescription:
+        "Enter a competitor's domain to track their rankings alongside yours.",
       domainLabel: "Domain",
       domainPlaceholder: "competitor.com",
       labelLabel: "Label (optional)",

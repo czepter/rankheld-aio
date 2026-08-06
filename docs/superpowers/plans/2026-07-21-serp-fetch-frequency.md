@@ -20,10 +20,12 @@
 ## Task 1: Shared fetch-frequency helpers
 
 **Files:**
+
 - Create: `shared/utils/serp-fetch-frequency.ts`
 - Test: `shared/utils/__tests__/serp-fetch-frequency.test.ts`
 
 **Interfaces:**
+
 - Produces: `SerpFetchFrequency` type (`"low" | "medium" | "high"`), `SERP_FETCH_FREQUENCIES` (readonly array, used for iteration/validation and UI select options), `isSerpFetchFrequency(value: unknown): value is SerpFetchFrequency`, `maxSerpFetchFrequency(frequencies: readonly SerpFetchFrequency[]): SerpFetchFrequency` (defaults to `"medium"` on empty input), `isSerpKeywordDue(params: { fetchFrequency: SerpFetchFrequency; lastEnqueuedAt: Date | null; now: Date }): boolean`.
 
 - [ ] **Step 1: Write the failing test**
@@ -98,21 +100,39 @@ describe("isSerpKeywordDue", () => {
     const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "medium", lastEnqueuedAt: sixDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "medium",
+        lastEnqueuedAt: sixDaysAgo,
+        now,
+      }),
     ).toBe(false);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "medium", lastEnqueuedAt: sevenDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "medium",
+        lastEnqueuedAt: sevenDaysAgo,
+        now,
+      }),
     ).toBe(true);
   });
 
   it("low is due at exactly 30 days, not before", () => {
-    const twentyNineDaysAgo = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
+    const twentyNineDaysAgo = new Date(
+      now.getTime() - 29 * 24 * 60 * 60 * 1000,
+    );
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "low", lastEnqueuedAt: twentyNineDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "low",
+        lastEnqueuedAt: twentyNineDaysAgo,
+        now,
+      }),
     ).toBe(false);
     expect(
-      isSerpKeywordDue({ fetchFrequency: "low", lastEnqueuedAt: thirtyDaysAgo, now }),
+      isSerpKeywordDue({
+        fetchFrequency: "low",
+        lastEnqueuedAt: thirtyDaysAgo,
+        now,
+      }),
     ).toBe(true);
   });
 });
@@ -208,11 +228,13 @@ git commit -m "feat(serp): add fetch-frequency ordering, max-resolve and stalene
 ## Task 2: Schema columns + migration
 
 **Files:**
+
 - Modify: `server/db/schema.postgres.ts:1181-1245` (the `serpKeywords` and `trackedKeywords` table defs)
 - Create: `server/db/migrations/postgres/0029_serp_fetch_frequency.sql`
 - Modify: `server/db/migrations/postgres/meta/_journal.json`
 
 **Interfaces:**
+
 - Produces: `serpKeywords.fetchFrequency` and `trackedKeywords.fetchFrequency` Drizzle columns (`text`, not null, default `'medium'`).
 
 - [ ] **Step 1: Add the columns to the schema**
@@ -250,13 +272,13 @@ ALTER TABLE "serp_keywords" ADD COLUMN IF NOT EXISTS "fetch_frequency" text NOT 
 Read `server/db/migrations/postgres/meta/_journal.json` and add a new entry after the `0028_serp_rankings_raw_storage_key` entry (idx 28), following the existing pattern (each `when` timestamp is the previous entry's `when` + 600000):
 
 ```json
-    {
-      "idx": 29,
-      "version": "7",
-      "when": 1786200000000,
-      "tag": "0029_serp_fetch_frequency",
-      "breakpoints": true
-    }
+{
+  "idx": 29,
+  "version": "7",
+  "when": 1786200000000,
+  "tag": "0029_serp_fetch_frequency",
+  "breakpoints": true
+}
 ```
 
 - [ ] **Step 4: Verify the migration applies**
@@ -276,11 +298,13 @@ git commit -m "feat(serp): add fetch_frequency column to tracked_keywords and se
 ## Task 3: Recompute logic + wiring into create/update
 
 **Files:**
+
 - Modify: `server/utils/serp-keywords.ts` (add `recomputeSerpKeywordFrequency`, wire into `createTrackedKeywords` and `updateTrackedKeyword`, extend `listTrackedKeywordDtos`/`getTrackedKeywordDetail`)
 - Modify: `shared/types/serp-rankings.ts` (extend `TrackedKeywordDto`, `KeywordRankingDetail`, `CreateTrackedKeywordsRequest`)
 - Test: `server/utils/__tests__/serp-keywords-frequency.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpFetchFrequency`, `isSerpFetchFrequency`, `maxSerpFetchFrequency` from `~~/shared/utils/serp-fetch-frequency` (Task 1).
 - Produces: `recomputeSerpKeywordFrequency(serpKeywordId: number): Promise<void>` (exported from `server/utils/serp-keywords.ts`); `createTrackedKeywords(projectId, keywords, opts)` gains `opts.fetchFrequency?: string`; `updateTrackedKeyword(projectId, cuid, patch)` gains `patch.fetchFrequency?: string`; `TrackedKeywordDto.fetchFrequency: SerpFetchFrequency`; `KeywordRankingDetail.fetchFrequency: SerpFetchFrequency`.
 
@@ -498,7 +522,10 @@ export async function updateTrackedKeyword(
     }
 > {
   const [tracked] = await db
-    .select({ id: trackedKeywords.id, serpKeywordId: trackedKeywords.serpKeywordId })
+    .select({
+      id: trackedKeywords.id,
+      serpKeywordId: trackedKeywords.serpKeywordId,
+    })
     .from(trackedKeywords)
     .where(
       and(
@@ -536,7 +563,12 @@ export async function updateTrackedKeyword(
       const [page] = await db
         .select({ id: pages.id, url: pages.url })
         .from(pages)
-        .where(and(eq(pages.cuid, patch.targetPageId), eq(pages.projectId, projectId)))
+        .where(
+          and(
+            eq(pages.cuid, patch.targetPageId),
+            eq(pages.projectId, projectId),
+          ),
+        )
         .limit(1);
       if (!page) return { ok: false, reason: "target_page_not_found" };
       update.targetPageId = page.id;
@@ -621,14 +653,16 @@ git commit -m "feat(serp): resolve serp_keywords.fetch_frequency as MAX of activ
 ## Task 4: Cadence filter in the daily-cron enqueue path
 
 **Files:**
+
 - Modify: `server/workers/processors/serp-enqueue.ts`
 - Test: `server/workers/processors/__tests__/serp-enqueue-cadence.test.ts`
 
 **Interfaces:**
+
 - Consumes: `isSerpKeywordDue` from `~~/shared/utils/serp-fetch-frequency` (Task 1); `serpKeywords.fetchFrequency`, `serpKeywords.lastEnqueuedAt` columns (Task 2).
 - Produces: `processSerpEnqueue` filters the "all active units" (cron) branch to only units where `isSerpKeywordDue` returns true; the explicit-`serpKeywordIds` branch is unchanged.
 
-The existing regression test (`serp-enqueue.test.ts`) just string-greps the source for `eq(serpKeywords.active, true)` — keep that string present (it will be, since staleness filtering is an *additional* JS-side filter after the DB query, not a replacement of the `active` where-clause).
+The existing regression test (`serp-enqueue.test.ts`) just string-greps the source for `eq(serpKeywords.active, true)` — keep that string present (it will be, since staleness filtering is an _additional_ JS-side filter after the DB query, not a replacement of the `active` where-clause).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -749,23 +783,18 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
   const explicitIds = Array.isArray(ids) && ids.length > 0;
 
   const allRows = explicitIds
-    ? await db
-        .select()
-        .from(serpKeywords)
-        .where(inArray(serpKeywords.id, ids))
-    : await db
-        .select()
-        .from(serpKeywords)
-        .where(eq(serpKeywords.active, true));
+    ? await db.select().from(serpKeywords).where(inArray(serpKeywords.id, ids))
+    : await db.select().from(serpKeywords).where(eq(serpKeywords.active, true));
 
   const now = new Date();
   const rows = explicitIds
     ? allRows
     : allRows.filter((row) =>
         isSerpKeywordDue({
-          fetchFrequency: row.fetchFrequency === "low" || row.fetchFrequency === "high"
-            ? row.fetchFrequency
-            : "medium",
+          fetchFrequency:
+            row.fetchFrequency === "low" || row.fetchFrequency === "high"
+              ? row.fetchFrequency
+              : "medium",
           lastEnqueuedAt: row.lastEnqueuedAt,
           now,
         }),
@@ -828,11 +857,13 @@ git commit -m "feat(serp): filter daily-cron enqueue to units due per fetch_freq
 ## Task 5: Wire fetchFrequency through the create/update API routes
 
 **Files:**
+
 - Modify: `server/api/projects/[cuid]/tracked-keywords/index.post.ts`
 - Modify: `server/api/projects/[cuid]/tracked-keywords/[id].patch.ts`
 - Modify: `server/api/projects/__tests__/tracked-keyword-patch.test.ts` (existing — this whole directory tests routes by reading the handler source as text and asserting it contains expected strings, e.g. `expect(source).toContain("updateTrackedKeyword(")`. There is no h3/mocked-db handler invocation in this test suite — follow that same source-string-assertion style, do not introduce a new mocking approach.)
 
 **Interfaces:**
+
 - Consumes: `updateTrackedKeyword` with `fetchFrequency` patch field, `createTrackedKeywords` with `opts.fetchFrequency` (Task 3).
 - Produces: `PATCH /api/projects/[cuid]/tracked-keywords/[id]` accepts `fetchFrequency` in the body; `POST /api/projects/[cuid]/tracked-keywords` accepts `fetchFrequency` in `CreateTrackedKeywordsRequest`.
 
@@ -841,9 +872,9 @@ git commit -m "feat(serp): filter daily-cron enqueue to units due per fetch_freq
 Add a test case to `server/api/projects/__tests__/tracked-keyword-patch.test.ts` (append inside the existing `describe` block):
 
 ```typescript
-  it("forwards fetchFrequency from the request body to updateTrackedKeyword", () => {
-    expect(source).toContain("fetchFrequency");
-  });
+it("forwards fetchFrequency from the request body to updateTrackedKeyword", () => {
+  expect(source).toContain("fetchFrequency");
+});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -856,23 +887,23 @@ Expected: FAIL — `source` (the PATCH handler file) doesn't mention `fetchFrequ
 Modify `server/api/projects/[cuid]/tracked-keywords/[id].patch.ts`:
 
 ```typescript
-  const body = await readBody<{
-    active?: boolean;
-    targetPageId?: string | null;
-    groupId?: string | null;
-    fetchFrequency?: string;
-  }>(event);
+const body = await readBody<{
+  active?: boolean;
+  targetPageId?: string | null;
+  groupId?: string | null;
+  fetchFrequency?: string;
+}>(event);
 
-  const result = await updateTrackedKeyword(project.id, id as string, {
-    active: body?.active,
-    targetPageId: body?.targetPageId,
-    groupId: body?.groupId,
-    fetchFrequency: body?.fetchFrequency,
-  });
+const result = await updateTrackedKeyword(project.id, id as string, {
+  active: body?.active,
+  targetPageId: body?.targetPageId,
+  groupId: body?.groupId,
+  fetchFrequency: body?.fetchFrequency,
+});
 
-  if (!result.ok) {
-    throw createError({ statusCode: 404, statusMessage: result.reason });
-  }
+if (!result.ok) {
+  throw createError({ statusCode: 404, statusMessage: result.reason });
+}
 ```
 
 (`result.reason` can now also be `"invalid_fetch_frequency"` — the existing 404 throw already forwards whatever reason string comes back, so no branching change is needed. If preferred, add a `400` branch for that specific reason, but a 404 with the reason message is consistent with how `target_page_not_found`/`group_not_found` are already handled here.)
@@ -882,12 +913,14 @@ Modify `server/api/projects/[cuid]/tracked-keywords/[id].patch.ts`:
 Modify `server/api/projects/[cuid]/tracked-keywords/index.post.ts`, in the `createTrackedKeywords` call:
 
 ```typescript
-    const result = await createTrackedKeywords(project.id, keywords, {
-      locationCode: body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
-      languageCode: body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
-      device: body?.device,
-      fetchFrequency: body?.fetchFrequency,
-    });
+const result = await createTrackedKeywords(project.id, keywords, {
+  locationCode:
+    body?.locationCode ?? project.defaultSerpLocationCode ?? undefined,
+  languageCode:
+    body?.languageCode ?? project.defaultSerpLanguageCode ?? undefined,
+  device: body?.device,
+  fetchFrequency: body?.fetchFrequency,
+});
 ```
 
 - [ ] **Step 5: Run test to verify it passes**
@@ -912,10 +945,12 @@ git commit -m "feat(serp): accept fetchFrequency on tracked-keyword create/patch
 ## Task 6: Bulk-frequency endpoint (group-driven "cluster" action)
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/tracked-keywords/bulk-frequency.post.ts`
 - Modify: `server/api/projects/__tests__/tracked-keyword-groups-crud.test.ts` (existing — same source-string-assertion style as Task 5; this file already groups assertions about the tracked-keywords/groups endpoint family, so add the new endpoint's cases as additional `it()` blocks there rather than starting a new test file)
 
 **Interfaces:**
+
 - Consumes: `resolveOwnedProject` from `#server/utils/keyword-groups`; `recomputeSerpKeywordFrequency`, `isSerpFetchFrequency` (Task 1/3); `trackedKeywords` table.
 - Produces: `POST /api/projects/[cuid]/tracked-keywords/bulk-frequency` — body `{ ids: string[], fetchFrequency: SerpFetchFrequency }`, response `{ ok: true, updated: number }`.
 
@@ -924,12 +959,12 @@ git commit -m "feat(serp): accept fetchFrequency on tracked-keyword create/patch
 Add a case to `server/api/projects/__tests__/tracked-keyword-groups-crud.test.ts` (inside the existing `describe` block, following the file's `read(...)` + `expect(src).toContain(...)` pattern):
 
 ```typescript
-  it("POST bulk-frequency scopes to the owned project and recomputes affected units", () => {
-    const src = read("../[cuid]/tracked-keywords/bulk-frequency.post.ts");
-    expect(src).toContain("resolveOwnedProject");
-    expect(src).toContain("isSerpFetchFrequency");
-    expect(src).toContain("recomputeSerpKeywordFrequency");
-  });
+it("POST bulk-frequency scopes to the owned project and recomputes affected units", () => {
+  const src = read("../[cuid]/tracked-keywords/bulk-frequency.post.ts");
+  expect(src).toContain("resolveOwnedProject");
+  expect(src).toContain("isSerpFetchFrequency");
+  expect(src).toContain("recomputeSerpKeywordFrequency");
+});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -953,7 +988,9 @@ import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 export default defineEventHandler(async (event) => {
   const { project } = await resolveOwnedProject(event);
 
-  const body = await readBody<{ ids?: string[]; fetchFrequency?: string }>(event);
+  const body = await readBody<{ ids?: string[]; fetchFrequency?: string }>(
+    event,
+  );
   const ids = Array.isArray(body?.ids)
     ? body.ids.filter((id): id is string => typeof id === "string")
     : [];
@@ -961,7 +998,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "No ids provided" });
   }
   if (!isSerpFetchFrequency(body?.fetchFrequency)) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid fetchFrequency" });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Invalid fetchFrequency",
+    });
   }
 
   const updated = await db
@@ -1006,10 +1046,12 @@ git commit -m "feat(serp): add bulk fetch-frequency endpoint for keyword groups"
 ## Task 7: i18n labels
 
 **Files:**
+
 - Modify: `i18n/locales/en.ts:435-491` (`serp.keywordsPage`, `serp.trackDialog`)
 - Modify: `i18n/locales/de.ts:446-498` (same sections)
 
 **Interfaces:**
+
 - Produces: `serp.keywordsPage.columns.frequency`, `serp.keywordsPage.frequencyLabels.{low,medium,high}`, `serp.trackDialog.frequencyLabel`, `serp.groupDetail.setFrequencyLabel` — used by Tasks 8/9.
 
 - [ ] **Step 1: Add EN keys**
@@ -1097,11 +1139,13 @@ git commit -m "feat(serp): add i18n labels for fetch-frequency UI"
 ## Task 8: Per-keyword frequency select (create dialog + list page)
 
 **Files:**
+
 - Modify: `app/components/app/TrackKeywordDialog.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/index.vue`
 - Test: `app/pages/project-serp-keywords-management.test.ts` (existing — extend with a case for the new column; read it first to match its testing style)
 
 **Interfaces:**
+
 - Consumes: `SERP_FETCH_FREQUENCIES`, `SerpFetchFrequency` from `~~/shared/utils/serp-fetch-frequency`; `TrackedKeywordDto.fetchFrequency` (Task 3); `PATCH .../tracked-keywords/[id]` accepting `fetchFrequency` (Task 5); `POST .../tracked-keywords` accepting `fetchFrequency` (Task 5).
 
 - [ ] **Step 1: Read the existing management-page test for its assertions style**
@@ -1113,11 +1157,12 @@ Run: `cat app/pages/project-serp-keywords-management.test.ts`
 Modify `app/components/app/TrackKeywordDialog.vue`:
 
 ```typescript
-import type {
-  CreateTrackedKeywordsResponse,
-} from "~~/shared/types/serp-rankings";
+import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ tracked: [] }>();
@@ -1152,16 +1197,23 @@ In `submit()`, add `fetchFrequency: fetchFrequency.value` to the POST body:
 In the template, add a frequency `Select` after the device `Select` (after the `</Select>` closing the device select, before `<AppSerpLocationPicker`):
 
 ```html
-      <Select :model-value="fetchFrequency" @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)">
-        <SelectTrigger class="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
-            {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
+<select
+  :model-value="fetchFrequency"
+  @update:model-value="(v) => (fetchFrequency = v as SerpFetchFrequency)"
+>
+  <SelectTrigger class="w-full">
+    <SelectValue />
+  </SelectTrigger>
+  <SelectContent>
+    <SelectItem
+      v-for="tier in SERP_FETCH_FREQUENCIES"
+      :key="tier"
+      :value="tier"
+    >
+      {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+    </SelectItem>
+  </SelectContent>
+</select>
 ```
 
 - [ ] **Step 3: Add the frequency column to the keyword list page**
@@ -1171,7 +1223,10 @@ Modify `app/pages/project/[project]/serp-tracking/keywords/index.vue`:
 Add the import at the top of `<script setup>`:
 
 ```typescript
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 ```
 
 Add a `frequency` entry to `keywordColumns` (after the `device` column, around line 103):
@@ -1189,7 +1244,10 @@ Add `frequency` to `rowFor` (after `device:`, around line 118):
 Add a `setFrequency` function (alongside `setTargetPage`/`setGroup`, around line 146):
 
 ```typescript
-async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequency) {
+async function setFrequency(
+  keywordId: string,
+  fetchFrequency: SerpFetchFrequency,
+) {
   await $fetch(
     `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keywordId)}`,
     { method: "PATCH", body: { fetchFrequency } },
@@ -1201,18 +1259,18 @@ async function setFrequency(keywordId: string, fetchFrequency: SerpFetchFrequenc
 Add a `cell-frequency` template slot (alongside `cell-targetPage`/`cell-group`, before `cell-actions`):
 
 ```html
-          <template #cell-frequency="{ row }">
-            <select
-              class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
-              :value="row.frequency"
-              @click.stop
-              @change="setFrequency(row.id as string, ($event.target as HTMLSelectElement).value as SerpFetchFrequency)"
-            >
-              <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
-                {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
-              </option>
-            </select>
-          </template>
+<template #cell-frequency="{ row }">
+  <select
+    class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
+    :value="row.frequency"
+    @click.stop
+    @change="setFrequency(row.id as string, ($event.target as HTMLSelectElement).value as SerpFetchFrequency)"
+  >
+    <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+      {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+    </option>
+  </select>
+</template>
 ```
 
 - [ ] **Step 4: Extend the existing management-page test**
@@ -1220,11 +1278,11 @@ Add a `cell-frequency` template slot (alongside `cell-targetPage`/`cell-group`, 
 This test file reads the page's `.vue` source as text and asserts string presence (no component mounting) — add cases in that same style, appended inside the existing `describe` block:
 
 ```typescript
-  it("offers a fetch-frequency selector per keyword", () => {
-    expect(source).toContain("setFrequency");
-    expect(source).toContain("SERP_FETCH_FREQUENCIES");
-    expect(source).toContain("fetchFrequency");
-  });
+it("offers a fetch-frequency selector per keyword", () => {
+  expect(source).toContain("setFrequency");
+  expect(source).toContain("SERP_FETCH_FREQUENCIES");
+  expect(source).toContain("fetchFrequency");
+});
 ```
 
 - [ ] **Step 5: Run the test**
@@ -1248,10 +1306,12 @@ git commit -m "feat(serp): add fetch-frequency selector to track dialog and keyw
 ## Task 9: Bulk "set frequency for group" action
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/groups/[groupId].vue`
 - Test: `app/pages/project-serp-keyword-group-detail.test.ts` (existing — extend)
 
 **Interfaces:**
+
 - Consumes: `POST .../tracked-keywords/bulk-frequency` (Task 6); `SERP_FETCH_FREQUENCIES` from `~~/shared/utils/serp-fetch-frequency`.
 
 This is the "cluster keywords" entry point: a keyword group already clusters keywords (manual pin or rule-matched); this adds one control on the group's detail page to set every member's fetch frequency in one call.
@@ -1321,19 +1381,19 @@ const crumbs = computed(() => [
 Add the control to the template, right after the `<AppPrototypePageHeader ... />` line:
 
 ```html
-      <div class="prototype-card flex items-center gap-3 p-4">
-        <select
-          v-model="bulkFrequency"
-          class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
-        >
-          <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
-            {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
-          </option>
-        </select>
-        <Button :disabled="applyingBulkFrequency" @click="applyBulkFrequency">
-          {{ $t("serp.groupDetail.setFrequencyLabel") }}
-        </Button>
-      </div>
+<div class="prototype-card flex items-center gap-3 p-4">
+  <select
+    v-model="bulkFrequency"
+    class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
+  >
+    <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+      {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+    </option>
+  </select>
+  <button :disabled="applyingBulkFrequency" @click="applyBulkFrequency">
+    {{ $t("serp.groupDetail.setFrequencyLabel") }}
+  </button>
+</div>
 ```
 
 - [ ] **Step 3: Extend the existing test**
@@ -1341,10 +1401,10 @@ Add the control to the template, right after the `<AppPrototypePageHeader ... />
 This test file reads the page's `.vue` source as text and asserts string presence (no component mounting) — add a case in that same style, appended inside the existing `describe` block:
 
 ```typescript
-  it("offers a bulk fetch-frequency action for the group's keywords", () => {
-    expect(source).toContain("/tracked-keywords/bulk-frequency");
-    expect(source).toContain("SERP_FETCH_FREQUENCIES");
-  });
+it("offers a bulk fetch-frequency action for the group's keywords", () => {
+  expect(source).toContain("/tracked-keywords/bulk-frequency");
+  expect(source).toContain("SERP_FETCH_FREQUENCIES");
+});
 ```
 
 - [ ] **Step 4: Run the test**

@@ -55,7 +55,7 @@ function createFakeDatabase() {
   };
 
   const database = {
-    transaction: async <T,>(callback: (handle: typeof tx) => Promise<T>) => {
+    transaction: async <T>(callback: (handle: typeof tx) => Promise<T>) => {
       openTransactions += 1;
       return callback(tx);
     },
@@ -90,7 +90,13 @@ const CASES = [
         fake.database,
       ),
     updateWithoutRules: (fake: ReturnType<typeof createFakeDatabase>) =>
-      keywordGroupRepo.renameGroupAndReplaceRules(42, "Boots", NOW, [], fake.database),
+      keywordGroupRepo.renameGroupAndReplaceRules(
+        42,
+        "Boots",
+        NOW,
+        [],
+        fake.database,
+      ),
   },
   {
     kind: "page group",
@@ -109,16 +115,36 @@ const CASES = [
         fake.database,
       ),
     updateWithoutRules: (fake: ReturnType<typeof createFakeDatabase>) =>
-      pageGroupRepo.renameGroupAndReplaceRules(42, "Boots", NOW, [], fake.database),
+      pageGroupRepo.renameGroupAndReplaceRules(
+        42,
+        "Boots",
+        NOW,
+        [],
+        fake.database,
+      ),
   },
   {
     kind: "tracked keyword group",
     create: (fake: ReturnType<typeof createFakeDatabase>) =>
-      trackedKeywordGroupRepo.insertGroupWithRules({ projectId: 1, name: "Shoes" }, [RULE], fake.database),
+      trackedKeywordGroupRepo.insertGroupWithRules(
+        { projectId: 1, name: "Shoes" },
+        [RULE],
+        fake.database,
+      ),
     update: (fake: ReturnType<typeof createFakeDatabase>) =>
-      trackedKeywordGroupRepo.renameGroupAndReplaceRules(42, "Boots", [RULE], fake.database),
+      trackedKeywordGroupRepo.renameGroupAndReplaceRules(
+        42,
+        "Boots",
+        [RULE],
+        fake.database,
+      ),
     updateWithoutRules: (fake: ReturnType<typeof createFakeDatabase>) =>
-      trackedKeywordGroupRepo.renameGroupAndReplaceRules(42, "Boots", [], fake.database),
+      trackedKeywordGroupRepo.renameGroupAndReplaceRules(
+        42,
+        "Boots",
+        [],
+        fake.database,
+      ),
   },
 ] as const;
 

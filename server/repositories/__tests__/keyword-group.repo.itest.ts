@@ -20,7 +20,10 @@ describeIntegration("keyword-group.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      const mine = await makeKeywordGroup({ projectId: projectA.id, name: "Shoes" });
+      const mine = await makeKeywordGroup({
+        projectId: projectA.id,
+        name: "Shoes",
+      });
       await makeKeywordGroup({ projectId: projectB.id, name: "Boots" });
 
       const rows = await repo.listGroupsByProject(projectA.id);
@@ -45,8 +48,14 @@ describeIntegration("keyword-group.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const groupA = await makeKeywordGroup({ projectId: project.id, name: "Shoes" });
-      const groupB = await makeKeywordGroup({ projectId: project.id, name: "Boots" });
+      const groupA = await makeKeywordGroup({
+        projectId: project.id,
+        name: "Shoes",
+      });
+      const groupB = await makeKeywordGroup({
+        projectId: project.id,
+        name: "Boots",
+      });
       const mine = await makeKeywordGroupRule({
         groupId: groupA.id,
         mode: "contains",
@@ -70,7 +79,10 @@ describeIntegration("keyword-group.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const property = await makeGscProperty({ projectId: project.id, userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
       await makeDailyQuery({
         propertyId: property.id,
         date: "2026-07-10",
@@ -143,7 +155,10 @@ describeIntegration("keyword-group.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const property = await makeGscProperty({ projectId: project.id, userId: user.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: user.id,
+      });
 
       await makeDailyQueryPage({
         propertyId: property.id,
@@ -169,7 +184,9 @@ describeIntegration("keyword-group.repo", () => {
         ["shoes"],
       );
 
-      expect(rows.map((r) => r.pageUrl)).toEqual(["https://example.com/in-window"]);
+      expect(rows.map((r) => r.pageUrl)).toEqual([
+        "https://example.com/in-window",
+      ]);
     });
   });
 });

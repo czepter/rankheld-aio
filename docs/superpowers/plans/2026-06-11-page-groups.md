@@ -13,6 +13,7 @@
 ### Task 1: Shared Page-Group Matcher And Types
 
 **Files:**
+
 - Create: `shared/utils/page-group-match.ts`
 - Create: `shared/types/page-groups.ts`
 - Test: `shared/utils/__tests__/page-group-match.test.ts`
@@ -26,6 +27,7 @@
 ### Task 2: Server Rule Validation And Storage Shape
 
 **Files:**
+
 - Modify: `server/db/schema.postgres.ts`
 - Create: `server/db/migrations/postgres/0020_page_groups.sql`
 - Create: `server/utils/page-group-rule-input.ts`
@@ -41,6 +43,7 @@
 ### Task 3: Server Page-Group Utilities
 
 **Files:**
+
 - Create: `server/utils/page-groups.ts`
 - Test: `server/utils/__tests__/page-groups.test.ts`
 
@@ -53,6 +56,7 @@
 ### Task 4: Page-Group API Routes
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/page-groups/index.get.ts`
 - Create: `server/api/projects/[cuid]/page-groups/index.post.ts`
 - Create: `server/api/projects/[cuid]/page-groups/[groupId].get.ts`
@@ -68,6 +72,7 @@
 ### Task 5: Page-Group UI
 
 **Files:**
+
 - Create: `app/components/app/PageGroupForm.vue`
 - Create: `app/components/app/PageGroupRuleBuilderNode.types.ts`
 - Create: `app/components/app/PageGroupRuleBuilderNode.vue`
@@ -84,6 +89,7 @@
 ### Task 6: Verification
 
 **Files:**
+
 - All files above.
 
 - [ ] Run targeted tests:

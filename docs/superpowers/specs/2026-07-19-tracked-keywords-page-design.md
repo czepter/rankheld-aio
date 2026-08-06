@@ -14,6 +14,7 @@ Replace the empty `serp-tracking/keywords/index.vue` stub with a real management
 File: `server/api/projects/[cuid]/tracked-keywords/[id].patch.ts` (new, sibling of the existing `[id].get.ts`).
 
 Body (all optional, at least one required):
+
 ```ts
 { active?: boolean; targetPageId?: string | null }
 ```

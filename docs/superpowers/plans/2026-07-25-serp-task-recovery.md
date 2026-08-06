@@ -21,10 +21,12 @@
 ## Task 1: Shared core function
 
 **Files:**
+
 - Modify: `server/utils/serp-import.ts`
 - Test: `server/utils/__tests__/serp-import.test.ts`
 
 **Interfaces:**
+
 - Consumes: `importSerpResult(payload, rawText)` (existing, same file); `DataForSeoSerpProvider.fetchSerpTaskResult(providerTaskId: string): Promise<unknown>` (existing, `server/workers/lib/serp/dataforseo.ts`).
 - Produces: `recoverSerpTasksByProviderId(taskIds: string[]): Promise<{ taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]>`, exported from `server/utils/serp-import.ts`.
 
@@ -35,7 +37,10 @@ Add to `server/utils/__tests__/serp-import.test.ts` — check the existing file 
 ```typescript
 const mocks_fetchSerpTaskResult = vi.fn();
 vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("#server/workers/lib/serp/dataforseo")>();
+  const actual =
+    await importOriginal<
+      typeof import("#server/workers/lib/serp/dataforseo")
+    >();
   return {
     ...actual,
     DataForSeoSerpProvider: vi.fn().mockImplementation(() => ({
@@ -53,8 +58,12 @@ describe("recoverSerpTasksByProviderId", () => {
   });
 
   it("imports each id independently, reporting per-id success", async () => {
-    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:42" }));
-    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:43" }));
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:42" }),
+    );
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:43" }),
+    );
 
     const { recoverSerpTasksByProviderId } = await import("../serp-import");
     const results = await recoverSerpTasksByProviderId(["task-1", "task-2"]);
@@ -69,7 +78,9 @@ describe("recoverSerpTasksByProviderId", () => {
 
   it("isolates a failure on one id — continues to the next and reports the error", async () => {
     mocks_fetchSerpTaskResult.mockRejectedValueOnce(new Error("HTTP 404"));
-    mocks_fetchSerpTaskResult.mockResolvedValueOnce(buildSerpPayload({ tag: "run-abc:42" }));
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "run-abc:42" }),
+    );
 
     const { recoverSerpTasksByProviderId } = await import("../serp-import");
     const results = await recoverSerpTasksByProviderId(["bad-id", "good-id"]);
@@ -94,7 +105,9 @@ describe("recoverSerpTasksByProviderId", () => {
   });
 
   it("caps input at 50 ids, ignoring the rest", async () => {
-    mocks_fetchSerpTaskResult.mockResolvedValue(buildSerpPayload({ tag: "run-abc:1" }));
+    mocks_fetchSerpTaskResult.mockResolvedValue(
+      buildSerpPayload({ tag: "run-abc:1" }),
+    );
 
     const { recoverSerpTasksByProviderId } = await import("../serp-import");
     const ids = Array.from({ length: 60 }, (_, i) => `task-${i}`);
@@ -197,6 +210,7 @@ git commit -m "feat(serp): add recoverSerpTasksByProviderId for known-lost task 
 ## Task 2: Admin API endpoint + UI section
 
 **Files:**
+
 - Create: `server/api/admin/dataforseo/recover-tasks.post.ts`
 - Modify: `app/pages/admin/dataforseo.vue`
 - Modify: `i18n/locales/en.ts`
@@ -204,6 +218,7 @@ git commit -m "feat(serp): add recoverSerpTasksByProviderId for known-lost task 
 - Test: `server/api/admin/__tests__/dataforseo-recover-tasks.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `recoverSerpTasksByProviderId(taskIds)` (Task 1); `requireAdmin` from `~~/server/utils/require-admin`.
 - Produces: `POST /api/admin/dataforseo/recover-tasks` — body `{ taskIds: string[] }`, response `{ results: { taskId, ok, serpKeywordId?, error? }[] }`.
 
@@ -239,7 +254,8 @@ describe("POST /api/admin/dataforseo/recover-tasks", () => {
   });
 
   it("requires admin, forwards taskIds, and returns the per-id results", async () => {
-    const handler = (await import("../../dataforseo/recover-tasks.post")).default;
+    const handler = (await import("../../dataforseo/recover-tasks.post"))
+      .default;
 
     const result = await handler({
       body: { taskIds: ["task-1"] },
@@ -253,11 +269,10 @@ describe("POST /api/admin/dataforseo/recover-tasks", () => {
   });
 
   it("rejects an empty taskIds array with a 400", async () => {
-    const handler = (await import("../../dataforseo/recover-tasks.post")).default;
+    const handler = (await import("../../dataforseo/recover-tasks.post"))
+      .default;
 
-    await expect(
-      handler({ body: { taskIds: [] } } as never),
-    ).rejects.toThrow();
+    await expect(handler({ body: { taskIds: [] } } as never)).rejects.toThrow();
     expect(recoverMock).not.toHaveBeenCalled();
   });
 });
@@ -281,10 +296,15 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody<{ taskIds?: unknown }>(event);
   const taskIds = Array.isArray(body?.taskIds)
-    ? body.taskIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+    ? body.taskIds.filter(
+        (id): id is string => typeof id === "string" && id.length > 0,
+      )
     : [];
   if (taskIds.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: "No task ids provided" });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "No task ids provided",
+    });
   }
 
   const results = await recoverSerpTasksByProviderId(taskIds);
@@ -324,7 +344,9 @@ In `app/pages/admin/dataforseo.vue`, add state and a handler near the existing `
 ```typescript
 const recoverTaskIdsInput = ref("");
 const recoverPending = ref(false);
-const recoverResults = ref<{ taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]>([]);
+const recoverResults = ref<
+  { taskId: string; ok: boolean; serpKeywordId?: number; error?: string }[]
+>([]);
 
 async function recoverTasks() {
   const taskIds = recoverTaskIdsInput.value
@@ -354,16 +376,18 @@ Add the template section — find the `<div class="prototype-card flex items-cen
 
 ```html
 <div class="prototype-card flex flex-col gap-2 p-4">
-  <h3 class="text-sm font-medium">{{ $t("admin.dataforseo.recoverTasksTitle") }}</h3>
+  <h3 class="text-sm font-medium">
+    {{ $t("admin.dataforseo.recoverTasksTitle") }}
+  </h3>
   <textarea
     v-model="recoverTaskIdsInput"
     rows="4"
     :placeholder="$t('admin.dataforseo.recoverTasksPlaceholder')"
     class="w-full rounded-sm border border-border bg-secondary px-3 py-2 text-sm"
   />
-  <Button :disabled="recoverPending" @click="recoverTasks">
+  <button :disabled="recoverPending" @click="recoverTasks">
     {{ $t("admin.dataforseo.recoverTasksSubmit") }}
-  </Button>
+  </button>
   <ul v-if="recoverResults.length > 0" class="mt-2 space-y-1 text-xs">
     <li v-for="r in recoverResults" :key="r.taskId">
       {{ r.taskId }} —
@@ -395,11 +419,13 @@ git commit -m "feat(serp): add task-ID recovery endpoint and admin UI section"
 ## Task 3: Admin MCP tool
 
 **Files:**
+
 - Create: `server/utils/mcp/admin/tools/dataforseo-recover.ts`
 - Modify: `server/utils/mcp/admin/tool-defs.ts`
 - Test: `server/utils/mcp/admin/tools/__tests__/dataforseo-recover.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `recoverSerpTasksByProviderId(taskIds)` (Task 1); `ToolDef` type from `#server/utils/mcp/sdk/tool-wrapper`.
 - Produces: `adminRecoverSerpTasksDef: ToolDef<{ taskIds: string[]; confirmToken?: string }>`, registered in `ADMIN_MCP_TOOL_DEFS`.
 
@@ -420,7 +446,13 @@ vi.mock("#server/utils/serp-import", () => ({
 
 import { adminRecoverSerpTasksDef } from "../dataforseo-recover";
 
-const ctx = { principal: { kind: "admin", subject: "admin" } as const, sessionId: "s", requestId: "r", secret: "x", nowMs: () => 0 };
+const ctx = {
+  principal: { kind: "admin", subject: "admin" } as const,
+  sessionId: "s",
+  requestId: "r",
+  secret: "x",
+  nowMs: () => 0,
+};
 
 describe("admin_recover_serp_tasks", () => {
   it("is destructive", () => {
@@ -434,17 +466,23 @@ describe("admin_recover_serp_tasks", () => {
     })) as { results: unknown[] };
 
     expect(recoverMock).toHaveBeenCalledWith(["task-1"]);
-    expect(out.results).toEqual([{ taskId: "task-1", ok: true, serpKeywordId: 42 }]);
+    expect(out.results).toEqual([
+      { taskId: "task-1", ok: true, serpKeywordId: 42 },
+    ]);
   });
 
   it("rejects more than 50 ids at the schema level", () => {
     const tooMany = Array.from({ length: 51 }, (_, i) => `task-${i}`);
-    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({ taskIds: tooMany });
+    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({
+      taskIds: tooMany,
+    });
     expect(parsed.success).toBe(false);
   });
 
   it("rejects an empty taskIds array at the schema level", () => {
-    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({ taskIds: [] });
+    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({
+      taskIds: [],
+    });
     expect(parsed.success).toBe(false);
   });
 });

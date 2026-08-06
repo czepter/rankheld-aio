@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/keywords/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/keywords/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -183,7 +186,9 @@ describe("keywords management page", () => {
     // regression that replaced pruning with `selectedIds.value = []` on every
     // visibleKeywords change would still contain "watch(visibleKeywords" but
     // would fail this line, since it would drop the still-visible ids too.
-    expect(source).toContain("selectedIds.value.filter((id) => visible.has(id))");
+    expect(source).toContain(
+      "selectedIds.value.filter((id) => visible.has(id))",
+    );
   });
 
   it("labels select-all with its own key, not the status filter's 'Alle' two controls away", () => {
@@ -202,7 +207,9 @@ describe("keywords management page", () => {
     expect(bulkPostBody).toContain("try {");
     expect(bulkPostBody).toContain("} catch {");
     expect(bulkPostBody).toContain('bulkStatus.value = { kind: "error" }');
-    expect(source).toContain("bulkStatus?.kind === 'error' ? 'alert' : 'status'");
+    expect(source).toContain(
+      "bulkStatus?.kind === 'error' ? 'alert' : 'status'",
+    );
   });
 
   it("distinguishes a successful no-op (updated: 0) from a thrown error", () => {
@@ -211,7 +218,7 @@ describe("keywords management page", () => {
   });
 
   it("surfaces when a bulk group-removal reverts via a matching rule instead of clearing silently", () => {
-    expect(source).toContain('body.groupId === null');
+    expect(source).toContain("body.groupId === null");
     expect(source).toContain('kind: "group-rule-matched"');
   });
 });

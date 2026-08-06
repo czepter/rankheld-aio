@@ -21,5 +21,4 @@ export type DraftPageGroupRuleGroup = {
 };
 
 export type DraftPageGroupRuleNode =
-  | DraftPageGroupRuleLeaf
-  | DraftPageGroupRuleGroup;
+  DraftPageGroupRuleLeaf | DraftPageGroupRuleGroup;

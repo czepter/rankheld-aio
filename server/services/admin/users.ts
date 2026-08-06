@@ -35,7 +35,10 @@ export type UpdateUserInput = {
  * name/email/role/ban/unban were provided, nothing is written (not even
  * `updatedAt`) — the update is skipped entirely, not just a no-op SET.
  */
-export async function updateUser(id: string, input: UpdateUserInput): Promise<{ ok: true }> {
+export async function updateUser(
+  id: string,
+  input: UpdateUserInput,
+): Promise<{ ok: true }> {
   const fields: {
     name?: string;
     email?: string;
@@ -57,7 +60,10 @@ export async function updateUser(id: string, input: UpdateUserInput): Promise<{ 
   return { ok: true };
 }
 
-export async function deleteUser(id: string, requestingUserId: string): Promise<{ ok: true }> {
+export async function deleteUser(
+  id: string,
+  requestingUserId: string,
+): Promise<{ ok: true }> {
   if (id === requestingUserId) {
     throw new ServiceError(400, "Cannot delete yourself");
   }

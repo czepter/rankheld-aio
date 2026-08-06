@@ -432,8 +432,14 @@ describeIntegration("gsc-daily-query.repo", () => {
           pageUrl: "https://example.com/b",
         });
 
-        const pageA = await makePage({ projectId: project.id, url: "https://example.com/a" });
-        const pageB = await makePage({ projectId: project.id, url: "https://example.com/b" });
+        const pageA = await makePage({
+          projectId: project.id,
+          url: "https://example.com/a",
+        });
+        const pageB = await makePage({
+          projectId: project.id,
+          url: "https://example.com/b",
+        });
 
         // Takes an explicit date window now (see LinkWindow in
         // gsc-daily-page.repo): the backfill walks history in windows instead

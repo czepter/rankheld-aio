@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "SerpFeatureBlock.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "SerpFeatureBlock.vue"),
+  "utf8",
+);
 
 describe("SerpFeatureBlock", () => {
   it("renders the block's own items, not just its type", () => {

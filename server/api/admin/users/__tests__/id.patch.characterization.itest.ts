@@ -52,7 +52,11 @@ describeIntegration("PATCH /api/admin/users/:id characterization", () => {
       const result = await callEndpoint<{ ok: boolean }>(handler, {
         method: "PATCH",
         params: { id: target.id },
-        body: { name: "New Name", email: "new-email@example.com", role: "admin" },
+        body: {
+          name: "New Name",
+          email: "new-email@example.com",
+          role: "admin",
+        },
       });
 
       expect(result).toEqual({ ok: true });

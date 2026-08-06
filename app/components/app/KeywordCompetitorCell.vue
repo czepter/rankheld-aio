@@ -38,9 +38,7 @@ const countLabel = computed(() =>
 <template>
   <div v-if="top" class="min-w-0">
     <div class="flex items-baseline gap-1.5 truncate text-[13px]">
-      <span
-        class="font-mono font-semibold"
-        :class="rankColorClass"
+      <span class="font-mono font-semibold" :class="rankColorClass"
         >#{{ top.rank }}</span
       >
       <span class="truncate text-foreground" :title="top.label ?? top.domain">{{

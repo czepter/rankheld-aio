@@ -21,7 +21,7 @@ All derive from existing tables. **No DB migration. No new endpoint. No DB enums
 - Total ranking keywords / total pages in results (coverage proxies)
 - Pages Top 1 / Top 3 (blended page position is semantically murky)
 - New pages (the `pages` table has no `first_seen_date` — would need a migration
-  + backfill)
+  - backfill)
 
 ## Data semantics & caveats
 
@@ -32,7 +32,7 @@ accepted directional signal, documented for honesty — not a precise rank track
 
 Two distinct count definitions, intentionally different:
 
-- **Chart series (per day):** distinct entities whose *that day's* position ≤ N.
+- **Chart series (per day):** distinct entities whose _that day's_ position ≤ N.
   A daily state line.
 - **KPI card number (whole period):** distinct entities that reached top-N on
   **at least one day** in the range (union over days). "Period reach."

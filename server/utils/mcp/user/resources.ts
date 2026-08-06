@@ -93,7 +93,11 @@ export function registerRankheldResources(
       });
       return {
         contents: [
-          { uri: uri.href, mimeType: "application/json", text: JSON.stringify(payload) },
+          {
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify(payload),
+          },
         ],
       };
     },

@@ -83,7 +83,9 @@ export type VolumeResult = {
 
 export interface SerpProvider {
   /** Standard task_post; returns one entry per input in request order, null where DataForSEO omitted an id for that slot. */
-  enqueue(inputs: SerpFetchInput[]): Promise<{ providerTaskId: string | null }[]>;
+  enqueue(
+    inputs: SerpFetchInput[],
+  ): Promise<{ providerTaskId: string | null }[]>;
   /** Normalize a single postback task result into a SerpResult. */
   parse(payload: unknown): SerpResult;
 }

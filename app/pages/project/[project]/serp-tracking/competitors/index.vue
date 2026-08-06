@@ -11,7 +11,11 @@ type CompetitorDto = {
   visibilityWeighted: boolean;
   overlapCount: number;
 };
-type Suggestion = { domain: string; occurrenceCount: number; avgPosition: number | null };
+type Suggestion = {
+  domain: string;
+  occurrenceCount: number;
+  avgPosition: number | null;
+};
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -36,15 +40,16 @@ const { data, refresh } = await useAsyncData(
   { default: () => ({ competitors: [] }) },
 );
 
-const { data: suggestionsData, refresh: refreshSuggestions } = await useAsyncData(
-  `tracked-competitors-suggestions:${projectId}`,
-  () =>
-    $fetch<{ suggestions: Suggestion[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
-      fetchOptions,
-    ),
-  { default: () => ({ suggestions: [] }) },
-);
+const { data: suggestionsData, refresh: refreshSuggestions } =
+  await useAsyncData(
+    `tracked-competitors-suggestions:${projectId}`,
+    () =>
+      $fetch<{ suggestions: Suggestion[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
+        fetchOptions,
+      ),
+    { default: () => ({ suggestions: [] }) },
+  );
 
 // Own-project baseline so competitor numbers have something to compare
 // against — the same rankings summary the SERP rankings page uses.
@@ -76,9 +81,12 @@ async function addCompetitor(domain: string, label?: string) {
 }
 
 async function removeCompetitor(id: string) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
   await refresh();
 }
 
@@ -97,7 +105,11 @@ const crumbs = computed(() => [
 
 const suggestionColumns = computed(() => [
   { key: "domain", label: t("serp.competitors.columns.domain") },
-  { key: "avgPosition", label: t("serp.competitors.columns.avgPosition"), align: "right" as const },
+  {
+    key: "avgPosition",
+    label: t("serp.competitors.columns.avgPosition"),
+    align: "right" as const,
+  },
   { key: "occurrence", label: "", align: "right" as const },
   { key: "actions", label: "" },
 ]);
@@ -106,17 +118,35 @@ const suggestionRows = computed(() =>
   suggestionsData.value.suggestions.map((s) => ({
     domain: s.domain,
     avgPosition: s.avgPosition ?? "—",
-    occurrence: t("serp.competitors.occurrenceCount", { count: s.occurrenceCount }),
+    occurrence: t("serp.competitors.occurrenceCount", {
+      count: s.occurrenceCount,
+    }),
   })),
 );
 
 const competitorColumns = computed(() => [
   { key: "domain", label: t("serp.competitors.columns.domain") },
   { key: "label", label: t("serp.competitors.columns.label") },
-  { key: "avgPosition", label: t("serp.competitors.columns.avgPosition"), align: "right" as const },
-  { key: "coverage", label: t("serp.competitors.columns.coverage"), align: "right" as const },
-  { key: "visibility", label: t("serp.competitors.columns.visibility"), align: "right" as const },
-  { key: "overlap", label: t("serp.competitors.columns.overlap"), align: "right" as const },
+  {
+    key: "avgPosition",
+    label: t("serp.competitors.columns.avgPosition"),
+    align: "right" as const,
+  },
+  {
+    key: "coverage",
+    label: t("serp.competitors.columns.coverage"),
+    align: "right" as const,
+  },
+  {
+    key: "visibility",
+    label: t("serp.competitors.columns.visibility"),
+    align: "right" as const,
+  },
+  {
+    key: "overlap",
+    label: t("serp.competitors.columns.overlap"),
+    align: "right" as const,
+  },
   { key: "actions", label: "" },
 ]);
 
@@ -132,7 +162,9 @@ function competitorRowFor(c: CompetitorDto) {
   };
 }
 
-const competitorRows = computed(() => data.value.competitors.map(competitorRowFor));
+const competitorRows = computed(() =>
+  data.value.competitors.map(competitorRowFor),
+);
 
 // Baseline strip — the project's own numbers, same shape as the competitor
 // columns, so competitor figures have something to compare against instead
@@ -149,7 +181,10 @@ const baseline = computed(() => {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="$t('serp.competitors.title')" :crumbs="crumbs">
+    <AppPrototypePageHeader
+      :title="$t('serp.competitors.title')"
+      :crumbs="crumbs"
+    >
       <template #actions>
         <Dialog v-model:open="addDialogOpen">
           <DialogTrigger as-child>
@@ -160,12 +195,18 @@ const baseline = computed(() => {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{{ $t("serp.competitors.dialogTitle") }}</DialogTitle>
-              <DialogDescription>{{ $t("serp.competitors.dialogDescription") }}</DialogDescription>
+              <DialogTitle>{{
+                $t("serp.competitors.dialogTitle")
+              }}</DialogTitle>
+              <DialogDescription>{{
+                $t("serp.competitors.dialogDescription")
+              }}</DialogDescription>
             </DialogHeader>
             <div class="space-y-3">
               <div class="space-y-1">
-                <label for="competitor-domain" class="text-xs font-medium">{{ $t("serp.competitors.domainLabel") }}</label>
+                <label for="competitor-domain" class="text-xs font-medium">{{
+                  $t("serp.competitors.domainLabel")
+                }}</label>
                 <input
                   id="competitor-domain"
                   v-model="domainInput"
@@ -175,7 +216,9 @@ const baseline = computed(() => {
                 />
               </div>
               <div class="space-y-1">
-                <label for="competitor-label" class="text-xs font-medium">{{ $t("serp.competitors.labelLabel") }}</label>
+                <label for="competitor-label" class="text-xs font-medium">{{
+                  $t("serp.competitors.labelLabel")
+                }}</label>
                 <input
                   id="competitor-label"
                   v-model="labelInput"
@@ -183,12 +226,23 @@ const baseline = computed(() => {
                   class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
                 />
               </div>
-              <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+              <p v-if="errorMessage" class="text-xs text-destructive">
+                {{ errorMessage }}
+              </p>
             </div>
             <DialogFooter>
-              <Button variant="outline" @click="addDialogOpen = false">{{ $t("serp.competitors.cancel") }}</Button>
-              <Button :disabled="submitting || !domainInput.trim()" @click="addCompetitor(domainInput, labelInput || undefined)">
-                {{ submitting ? $t("serp.competitors.submitting") : $t("serp.competitors.submit") }}
+              <Button variant="outline" @click="addDialogOpen = false">{{
+                $t("serp.competitors.cancel")
+              }}</Button>
+              <Button
+                :disabled="submitting || !domainInput.trim()"
+                @click="addCompetitor(domainInput, labelInput || undefined)"
+              >
+                {{
+                  submitting
+                    ? $t("serp.competitors.submitting")
+                    : $t("serp.competitors.submit")
+                }}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -197,18 +251,32 @@ const baseline = computed(() => {
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-6">
       <div class="prototype-card space-y-2 p-4">
-        <h2 class="text-sm font-semibold">{{ $t("serp.competitors.suggestionsTitle") }}</h2>
+        <h2 class="text-sm font-semibold">
+          {{ $t("serp.competitors.suggestionsTitle") }}
+        </h2>
         <AppEmptyState
           v-if="suggestionRows.length === 0"
           icon="lucide:search"
           :title="$t('serp.competitors.suggestionsEmptyTitle')"
           :description="$t('serp.competitors.suggestionsEmpty')"
         />
-        <AppPrototypeDataTable v-else :columns="suggestionColumns" :rows="suggestionRows">
+        <AppPrototypeDataTable
+          v-else
+          :columns="suggestionColumns"
+          :rows="suggestionRows"
+        >
           <template #cell-actions="{ row }">
             <span class="flex justify-end gap-2">
-              <Button size="sm" @click.stop="addCompetitor(row.domain as string)">{{ $t("serp.competitors.add") }}</Button>
-              <Button variant="outline" size="sm" @click.stop="declineSuggestion(row.domain as string)">
+              <Button
+                size="sm"
+                @click.stop="addCompetitor(row.domain as string)"
+                >{{ $t("serp.competitors.add") }}</Button
+              >
+              <Button
+                variant="outline"
+                size="sm"
+                @click.stop="declineSuggestion(row.domain as string)"
+              >
                 {{ $t("serp.competitors.decline") }}
               </Button>
             </span>
@@ -224,13 +292,35 @@ const baseline = computed(() => {
           :description="$t('serp.competitors.empty')"
         />
         <template v-else>
-          <div class="flex items-center gap-6 border-b border-border bg-secondary/30 px-4 py-2 text-xs">
-            <span class="font-medium text-foreground">{{ $t("serp.competitors.baselineLabel") }}</span>
-            <span class="text-muted-foreground">{{ $t("serp.competitors.columns.avgPosition") }}: <span class="font-mono tabular-nums text-foreground">{{ baseline.avgPosition }}</span></span>
-            <span class="text-muted-foreground">{{ $t("serp.competitors.columns.coverage") }}: <span class="font-mono tabular-nums text-foreground">{{ baseline.coverage }}</span></span>
-            <span class="text-muted-foreground">{{ $t("serp.competitors.columns.visibility") }}: <span class="font-mono tabular-nums text-foreground">{{ baseline.visibility }}</span></span>
+          <div
+            class="flex items-center gap-6 border-b border-border bg-secondary/30 px-4 py-2 text-xs"
+          >
+            <span class="font-medium text-foreground">{{
+              $t("serp.competitors.baselineLabel")
+            }}</span>
+            <span class="text-muted-foreground"
+              >{{ $t("serp.competitors.columns.avgPosition") }}:
+              <span class="font-mono tabular-nums text-foreground">{{
+                baseline.avgPosition
+              }}</span></span
+            >
+            <span class="text-muted-foreground"
+              >{{ $t("serp.competitors.columns.coverage") }}:
+              <span class="font-mono tabular-nums text-foreground">{{
+                baseline.coverage
+              }}</span></span
+            >
+            <span class="text-muted-foreground"
+              >{{ $t("serp.competitors.columns.visibility") }}:
+              <span class="font-mono tabular-nums text-foreground">{{
+                baseline.visibility
+              }}</span></span
+            >
           </div>
-          <AppPrototypeDataTable :columns="competitorColumns" :rows="competitorRows">
+          <AppPrototypeDataTable
+            :columns="competitorColumns"
+            :rows="competitorRows"
+          >
             <template #cell-avgPosition="{ row }">
               <span class="font-mono tabular-nums">{{ row.avgPosition }}</span>
             </template>
@@ -244,7 +334,11 @@ const baseline = computed(() => {
               <span class="font-mono tabular-nums">{{ row.overlap }}</span>
             </template>
             <template #cell-actions="{ row }">
-              <Button variant="outline" size="sm" @click.stop="removeCompetitor(row.id as string)">
+              <Button
+                variant="outline"
+                size="sm"
+                @click.stop="removeCompetitor(row.id as string)"
+              >
                 {{ $t("serp.competitors.remove") }}
               </Button>
             </template>

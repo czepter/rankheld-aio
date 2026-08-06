@@ -19,18 +19,18 @@
 
 The plan intentionally keeps production routes stable while mapping each route to the closest prototype screen:
 
-| Nuxt route | Current file | Prototype source | Required visible screen |
-| --- | --- | --- | --- |
-| `/dashboard` | `app/pages/dashboard.vue` | `Web-Prototype/projects.html` | Properties table screen |
-| `/project/[project]` | `app/pages/project/[project]/index.vue` | `Web-Prototype/dashboard.html` | Performance overview |
-| `/project/[project]/queries` | `app/pages/project/[project]/queries.vue` | `Web-Prototype/queries.html` | Suchanfragen table |
-| `/project/[project]/pages` | `app/pages/project/[project]/pages/index.vue` | `Web-Prototype/pages.html` | Seiten table |
-| `/project/[project]/sitemaps` | `app/pages/project/[project]/sitemaps.vue` | `Web-Prototype/sitemaps.html` | Sitemaps list and submit panel |
-| `/project/[project]/cwv` | `app/pages/project/[project]/cwv.vue` | `Web-Prototype/cwv.html` | Core Web Vitals overview |
-| `/project/[project]/keywords/[query]` | `app/pages/project/[project]/keywords/[query].vue` | `Web-Prototype/keyword-detail.html` | Query detail |
-| `/project/[project]/pages/[slug]` | `app/pages/project/[project]/pages/[slug].vue` | `Web-Prototype/page-detail.html` | Page detail |
-| `/login` | `app/pages/login.vue` | `Web-Prototype/login.html` | Login card |
-| `/register` | `app/pages/register.vue` | `Web-Prototype/register.html` | Register card |
+| Nuxt route                            | Current file                                       | Prototype source                    | Required visible screen        |
+| ------------------------------------- | -------------------------------------------------- | ----------------------------------- | ------------------------------ |
+| `/dashboard`                          | `app/pages/dashboard.vue`                          | `Web-Prototype/projects.html`       | Properties table screen        |
+| `/project/[project]`                  | `app/pages/project/[project]/index.vue`            | `Web-Prototype/dashboard.html`      | Performance overview           |
+| `/project/[project]/queries`          | `app/pages/project/[project]/queries.vue`          | `Web-Prototype/queries.html`        | Suchanfragen table             |
+| `/project/[project]/pages`            | `app/pages/project/[project]/pages/index.vue`      | `Web-Prototype/pages.html`          | Seiten table                   |
+| `/project/[project]/sitemaps`         | `app/pages/project/[project]/sitemaps.vue`         | `Web-Prototype/sitemaps.html`       | Sitemaps list and submit panel |
+| `/project/[project]/cwv`              | `app/pages/project/[project]/cwv.vue`              | `Web-Prototype/cwv.html`            | Core Web Vitals overview       |
+| `/project/[project]/keywords/[query]` | `app/pages/project/[project]/keywords/[query].vue` | `Web-Prototype/keyword-detail.html` | Query detail                   |
+| `/project/[project]/pages/[slug]`     | `app/pages/project/[project]/pages/[slug].vue`     | `Web-Prototype/page-detail.html`    | Page detail                    |
+| `/login`                              | `app/pages/login.vue`                              | `Web-Prototype/login.html`          | Login card                     |
+| `/register`                           | `app/pages/register.vue`                           | `Web-Prototype/register.html`       | Register card                  |
 
 ## Acceptance Criteria
 
@@ -42,42 +42,43 @@ The plan intentionally keeps production routes stable while mapping each route t
 
 ## File Map
 
-| Action | Path | Responsibility |
-| --- | --- | --- |
-| Modify | `package.json` | Add visual comparison script and direct `sharp` dev dependency if absent |
-| Modify | `pnpm-lock.yaml` | Lock dependency changes |
-| Create | `scripts/visual/prototype-route-map.json` | Route/prototype/screenshot map used by visual checks |
-| Create | `scripts/visual/render-visual-comparison.mjs` | Render prototype and Nuxt routes, compose side-by-side comparison, emit metrics |
-| Modify | `app/assets/css/tailwind.css` | Add missing prototype utility classes and exact token aliases |
-| Modify | `app/layouts/app.vue` | Keep 240px/56px app frame and ensure no extra padding is imposed globally |
-| Modify | `app/components/app/AppTopbar.vue` | Match prototype header logo, project selector/breadcrumb, action icons |
-| Modify | `app/components/app/AppSidebar.vue` | Match prototype grouped navigation and German labels |
-| Create | `app/components/app/PrototypePageHeader.vue` | Breadcrumb, title, subtitle, right actions |
-| Create | `app/components/app/PrototypeTabs.vue` | Compact tab row used by Performance, Queries, Pages, CWV |
-| Create | `app/components/app/PrototypeToolbar.vue` | Filters, search, export/save buttons |
-| Modify | `app/components/app/MetricCard.vue` | Match prototype KPI geometry and delta treatment |
-| Modify | `app/components/app/CwvBadge.vue` | Match prototype CWV status badges |
-| Create | `app/components/app/PrototypeDataTable.vue` | Dense bordered table shell matching prototype spacing |
-| Create | `app/components/app/PrototypeTrendChart.vue` | Dashboard line chart visual matching static prototype |
-| Create | `app/components/app/PrototypeDistributionBar.vue` | CWV colored distribution bars |
-| Modify | `app/composables/useProjectData.ts` | Preserve API data and expose derived UI values needed by the screens |
-| Create | `app/utils/prototype-format.ts` | Formatting helpers for numbers, percent, position, dates, URLs |
-| Modify | `app/pages/dashboard.vue` | Port `projects.html` properties table |
-| Modify | `app/pages/project/[project]/index.vue` | Port `dashboard.html` performance overview |
-| Modify | `app/pages/project/[project]/queries.vue` | Port `queries.html` |
-| Modify | `app/pages/project/[project]/pages/index.vue` | Port `pages.html` |
-| Modify | `app/pages/project/[project]/sitemaps.vue` | Port `sitemaps.html` |
-| Modify | `app/pages/project/[project]/cwv.vue` | Port `cwv.html` |
-| Modify | `app/pages/project/[project]/keywords/[query].vue` | Port `keyword-detail.html` |
-| Modify | `app/pages/project/[project]/pages/[slug].vue` | Port `page-detail.html` |
-| Modify | `app/pages/login.vue` | Check against `login.html` and align if needed |
-| Modify | `app/pages/register.vue` | Check against `register.html` and align if needed |
+| Action | Path                                               | Responsibility                                                                  |
+| ------ | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Modify | `package.json`                                     | Add visual comparison script and direct `sharp` dev dependency if absent        |
+| Modify | `pnpm-lock.yaml`                                   | Lock dependency changes                                                         |
+| Create | `scripts/visual/prototype-route-map.json`          | Route/prototype/screenshot map used by visual checks                            |
+| Create | `scripts/visual/render-visual-comparison.mjs`      | Render prototype and Nuxt routes, compose side-by-side comparison, emit metrics |
+| Modify | `app/assets/css/tailwind.css`                      | Add missing prototype utility classes and exact token aliases                   |
+| Modify | `app/layouts/app.vue`                              | Keep 240px/56px app frame and ensure no extra padding is imposed globally       |
+| Modify | `app/components/app/AppTopbar.vue`                 | Match prototype header logo, project selector/breadcrumb, action icons          |
+| Modify | `app/components/app/AppSidebar.vue`                | Match prototype grouped navigation and German labels                            |
+| Create | `app/components/app/PrototypePageHeader.vue`       | Breadcrumb, title, subtitle, right actions                                      |
+| Create | `app/components/app/PrototypeTabs.vue`             | Compact tab row used by Performance, Queries, Pages, CWV                        |
+| Create | `app/components/app/PrototypeToolbar.vue`          | Filters, search, export/save buttons                                            |
+| Modify | `app/components/app/MetricCard.vue`                | Match prototype KPI geometry and delta treatment                                |
+| Modify | `app/components/app/CwvBadge.vue`                  | Match prototype CWV status badges                                               |
+| Create | `app/components/app/PrototypeDataTable.vue`        | Dense bordered table shell matching prototype spacing                           |
+| Create | `app/components/app/PrototypeTrendChart.vue`       | Dashboard line chart visual matching static prototype                           |
+| Create | `app/components/app/PrototypeDistributionBar.vue`  | CWV colored distribution bars                                                   |
+| Modify | `app/composables/useProjectData.ts`                | Preserve API data and expose derived UI values needed by the screens            |
+| Create | `app/utils/prototype-format.ts`                    | Formatting helpers for numbers, percent, position, dates, URLs                  |
+| Modify | `app/pages/dashboard.vue`                          | Port `projects.html` properties table                                           |
+| Modify | `app/pages/project/[project]/index.vue`            | Port `dashboard.html` performance overview                                      |
+| Modify | `app/pages/project/[project]/queries.vue`          | Port `queries.html`                                                             |
+| Modify | `app/pages/project/[project]/pages/index.vue`      | Port `pages.html`                                                               |
+| Modify | `app/pages/project/[project]/sitemaps.vue`         | Port `sitemaps.html`                                                            |
+| Modify | `app/pages/project/[project]/cwv.vue`              | Port `cwv.html`                                                                 |
+| Modify | `app/pages/project/[project]/keywords/[query].vue` | Port `keyword-detail.html`                                                      |
+| Modify | `app/pages/project/[project]/pages/[slug].vue`     | Port `page-detail.html`                                                         |
+| Modify | `app/pages/login.vue`                              | Check against `login.html` and align if needed                                  |
+| Modify | `app/pages/register.vue`                           | Check against `register.html` and align if needed                               |
 
 ---
 
 ### Task 1: Add Visual Guardrails
 
 **Files:**
+
 - Modify: `package.json`
 - Modify: `pnpm-lock.yaml`
 - Create: `scripts/visual/prototype-route-map.json`
@@ -158,7 +159,10 @@ import sharp from "sharp";
 
 const root = process.cwd();
 const map = JSON.parse(
-  await readFile(path.join(root, "scripts/visual/prototype-route-map.json"), "utf8"),
+  await readFile(
+    path.join(root, "scripts/visual/prototype-route-map.json"),
+    "utf8",
+  ),
 );
 const baseUrl = process.env.NUXT_BASE_URL ?? "http://localhost:9999";
 const chrome =
@@ -188,8 +192,14 @@ function runChrome(url, outfile, width, height) {
 }
 
 async function pixelMetrics(reference, actual) {
-  const ref = await sharp(reference).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const act = await sharp(actual).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const ref = await sharp(reference)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const act = await sharp(actual)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
   let sse = 0;
   let changed = 0;
   const pixels = ref.info.width * ref.info.height;
@@ -198,7 +208,8 @@ async function pixelMetrics(reference, actual) {
     const dg = ref.data[i + 1] - act.data[i + 1];
     const db = ref.data[i + 2] - act.data[i + 2];
     sse += dr * dr + dg * dg + db * db;
-    if (Math.abs(dr) > 24 || Math.abs(dg) > 24 || Math.abs(db) > 24) changed += 1;
+    if (Math.abs(dr) > 24 || Math.abs(dg) > 24 || Math.abs(db) > 24)
+      changed += 1;
   }
   return {
     rmse: Math.sqrt(sse / (pixels * 3)),
@@ -260,6 +271,7 @@ rtk git commit -m "test: add prototype visual comparison guardrail"
 ### Task 2: Align App Shell And Navigation
 
 **Files:**
+
 - Modify: `app/assets/css/tailwind.css`
 - Modify: `app/layouts/app.vue`
 - Modify: `app/components/app/AppTopbar.vue`
@@ -326,15 +338,42 @@ In `AppSidebar.vue`, replace the project nav with grouped prototype nav:
 
 ```ts
 const projectNav = computed(() => [
-  { group: "ÜBERBLICK", items: [
-    { to: localePath(projectBase.value), label: "Performance", icon: "lucide:chart-line", exact: true },
-  ] },
-  { group: "ANALYSE", items: [
-    { to: localePath(`${projectBase.value}/queries`), label: "Suchanfragen", icon: "lucide:search" },
-    { to: localePath(`${projectBase.value}/pages`), label: "Seiten", icon: "lucide:file-text" },
-    { to: localePath(`${projectBase.value}/sitemaps`), label: "Sitemaps", icon: "lucide:map" },
-    { to: localePath(`${projectBase.value}/cwv`), label: "Core Web Vitals", icon: "lucide:gauge" },
-  ] },
+  {
+    group: "ÜBERBLICK",
+    items: [
+      {
+        to: localePath(projectBase.value),
+        label: "Performance",
+        icon: "lucide:chart-line",
+        exact: true,
+      },
+    ],
+  },
+  {
+    group: "ANALYSE",
+    items: [
+      {
+        to: localePath(`${projectBase.value}/queries`),
+        label: "Suchanfragen",
+        icon: "lucide:search",
+      },
+      {
+        to: localePath(`${projectBase.value}/pages`),
+        label: "Seiten",
+        icon: "lucide:file-text",
+      },
+      {
+        to: localePath(`${projectBase.value}/sitemaps`),
+        label: "Sitemaps",
+        icon: "lucide:map",
+      },
+      {
+        to: localePath(`${projectBase.value}/cwv`),
+        label: "Core Web Vitals",
+        icon: "lucide:gauge",
+      },
+    ],
+  },
 ]);
 ```
 
@@ -342,7 +381,12 @@ For non-project pages, show `Properties` instead of `Dashboard`:
 
 ```ts
 const globalNav = computed(() => [
-  { to: localePath("/dashboard"), label: "Properties", icon: "lucide:panel-left", exact: true },
+  {
+    to: localePath("/dashboard"),
+    label: "Properties",
+    icon: "lucide:panel-left",
+    exact: true,
+  },
 ]);
 ```
 
@@ -351,13 +395,17 @@ const globalNav = computed(() => [
 In `AppTopbar.vue`, change the logo text to `Search Console` for prototype fidelity and keep the project selector/breadcrumb compact:
 
 ```vue
-<span class="text-sm font-bold tracking-tight text-foreground">Search Console</span>
+<span
+  class="text-sm font-bold tracking-tight text-foreground"
+>Search Console</span>
 ```
 
 For project pages, render the current project name in a compact bordered selector:
 
 ```vue
-<span class="rounded-sm border border-border bg-card px-2 py-1 font-mono text-xs text-foreground">
+<span
+  class="rounded-sm border border-border bg-card px-2 py-1 font-mono text-xs text-foreground"
+>
   {{ currentProject?.name ?? currentProject?.domain }}
 </span>
 ```
@@ -382,6 +430,7 @@ rtk git commit -m "style: align app shell with prototype navigation"
 ### Task 3: Add Shared Prototype Components And Formatters
 
 **Files:**
+
 - Create: `app/utils/prototype-format.ts`
 - Create: `app/components/app/PrototypePageHeader.vue`
 - Create: `app/components/app/PrototypeTabs.vue`
@@ -402,7 +451,9 @@ export function formatInt(value: number) {
 }
 
 export function formatCompact(value: number) {
-  return new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 }).format(value);
+  return new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 }).format(
+    value,
+  );
 }
 
 export function formatPct(value: number) {
@@ -500,7 +551,11 @@ Create a table shell that accepts column definitions and rows:
 
 ```ts
 defineProps<{
-  columns: Array<{ key: string; label: string; align?: "left" | "right" | "center" }>;
+  columns: Array<{
+    key: string;
+    label: string;
+    align?: "left" | "right" | "center";
+  }>;
   rows: Array<Record<string, string | number>>;
 }>();
 ```
@@ -555,6 +610,7 @@ rtk git commit -m "feat: add prototype screen primitives"
 ### Task 4: Port Properties Screen To `/dashboard`
 
 **Files:**
+
 - Modify: `app/pages/dashboard.vue`
 - Modify: `app/components/app/PropertyCard.vue` or stop using it from this page
 
@@ -636,6 +692,7 @@ rtk git commit -m "feat: port properties screen from prototype"
 ### Task 5: Port Performance Overview To `/project/[project]`
 
 **Files:**
+
 - Modify: `app/composables/useProjectData.ts`
 - Modify: `app/pages/project/[project]/index.vue`
 
@@ -739,6 +796,7 @@ rtk git commit -m "feat: port performance overview from prototype"
 ### Task 6: Port Queries Screen
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/queries.vue`
 
 - [ ] **Step 1: Add prototype header, tabs, KPI strip, and toolbar**
@@ -840,6 +898,7 @@ rtk git commit -m "feat: port queries screen from prototype"
 ### Task 7: Port Pages Screen
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/pages/index.vue`
 
 - [ ] **Step 1: Add prototype screen structure**
@@ -865,7 +924,11 @@ Use `pages.value` for rows. Generate CWV status with a deterministic helper unti
 
 ```ts
 function cwvStatusForIndex(index: number): CwvStatus {
-  return index % 7 === 0 ? "poor" : index % 3 === 0 ? "needs-improvement" : "good";
+  return index % 7 === 0
+    ? "poor"
+    : index % 3 === 0
+      ? "needs-improvement"
+      : "good";
 }
 ```
 
@@ -874,7 +937,7 @@ function cwvStatusForIndex(index: number): CwvStatus {
 Rows still navigate to:
 
 ```ts
-`/project/${projectId}/pages/${encodeURIComponent(p.url)}`
+`/project/${projectId}/pages/${encodeURIComponent(p.url)}`;
 ```
 
 - [ ] **Step 4: Run checks**
@@ -898,6 +961,7 @@ rtk git commit -m "feat: port pages screen from prototype"
 ### Task 8: Port Sitemaps Screen
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/sitemaps.vue`
 
 - [ ] **Step 1: Add prototype submit panel**
@@ -955,6 +1019,7 @@ rtk git commit -m "feat: port sitemaps screen from prototype"
 ### Task 9: Port Core Web Vitals Screen
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/cwv.vue`
 
 - [ ] **Step 1: Replace summary with prototype CWV layout**
@@ -1002,7 +1067,9 @@ Keep the existing average logic, and add distribution counts:
 function countStatus(metric: "lcpStatus" | "inpStatus" | "clsStatus") {
   return {
     good: cwvData.value.filter((row) => row[metric] === "good").length,
-    needsImprovement: cwvData.value.filter((row) => row[metric] === "needs-improvement").length,
+    needsImprovement: cwvData.value.filter(
+      (row) => row[metric] === "needs-improvement",
+    ).length,
     poor: cwvData.value.filter((row) => row[metric] === "poor").length,
   };
 }
@@ -1046,6 +1113,7 @@ rtk git commit -m "feat: port core web vitals screen from prototype"
 ### Task 10: Port Detail Screens
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/keywords/[query].vue`
 - Modify: `app/pages/project/[project]/pages/[slug].vue`
 
@@ -1106,6 +1174,7 @@ rtk git commit -m "feat: port detail screens from prototype"
 ### Task 11: Check Login And Register Screens
 
 **Files:**
+
 - Modify: `app/pages/login.vue`
 - Modify: `app/pages/register.vue`
 
@@ -1159,6 +1228,7 @@ rtk git commit -m "style: align auth screens with prototype"
 ### Task 12: Final Visual Verification And Cleanup
 
 **Files:**
+
 - Modify only files required by preceding fixes
 - Generated, untracked: `.tmp/visual-regression/*`
 - Generated, optional tracked only if requested: `screenshots/*.png`

@@ -57,12 +57,14 @@ etablierten „derive-on-read"-Muster (Wettbewerber-Matrix, Frontend-Spec §3a).
 ## Backend
 
 ### 1. Echte Kosten parsen
+
 `server/workers/lib/serp/dataforseo.ts` — `SerpResult` bekommt `cost: number`;
 `parseSerpPayload` liest `task.cost` aus der DataForSEO-Antwort (Standard-Feld
 jeder Task-Response). Fallback `0`, falls das Feld fehlt (z. B. in älteren
 Mock-Payloads) — nicht werfen.
 
 ### 2. Audit-Event beim Postback
+
 `server/api/serp/postback/[secret].post.ts` — nach dem bestehenden
 `serpRankings`-Upsert einen `worker_task_events`-Eintrag schreiben (existierender
 Helper `recordWorkerTaskEvent`, analog zu anderen Workern). Erfolgt **nach** dem
@@ -70,18 +72,20 @@ Daten-Write, gleiche Reihenfolge-Disziplin wie das SSE-Event aus Task 7 der
 letzten Iteration.
 
 ### 3. Admin-Endpunkte (`server/api/admin/dataforseo/`, `requireAdmin`-Guard
+
 wie alle bestehenden Admin-Routen)
 
-| Endpunkt | Zweck |
-| --- | --- |
-| `GET .../spend` | Summe heute/Monat + Tages-Trendserie (aggregiert aus `worker_task_events`) |
-| `GET .../keywords` | Alle `serp_keywords`-Zeilen + Kosten-bis-heute, zuletzt gemessen, `active`, Anzahl referenzierender `tracked_keywords` |
-| `GET .../keywords/[id]/tasks` | Task-Audit-Log einer technischen Einheit (Drill-down, paginiert wie `worker-task-events.get.ts`) |
-| `PATCH .../keywords/[id]` | `serp_keywords.active` umschalten (stoppt künftige Enqueues für die geteilte Einheit) |
-| `GET .../tracked-keywords?serpKeywordId=` | `tracked_keywords`, die eine Einheit referenzieren (welche Projekte) |
-| `PATCH .../tracked-keywords/[id]` | `tracked_keywords.active` umschalten (Projekt-Ebene) |
+| Endpunkt                                  | Zweck                                                                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET .../spend`                           | Summe heute/Monat + Tages-Trendserie (aggregiert aus `worker_task_events`)                                             |
+| `GET .../keywords`                        | Alle `serp_keywords`-Zeilen + Kosten-bis-heute, zuletzt gemessen, `active`, Anzahl referenzierender `tracked_keywords` |
+| `GET .../keywords/[id]/tasks`             | Task-Audit-Log einer technischen Einheit (Drill-down, paginiert wie `worker-task-events.get.ts`)                       |
+| `PATCH .../keywords/[id]`                 | `serp_keywords.active` umschalten (stoppt künftige Enqueues für die geteilte Einheit)                                  |
+| `GET .../tracked-keywords?serpKeywordId=` | `tracked_keywords`, die eine Einheit referenzieren (welche Projekte)                                                   |
+| `PATCH .../tracked-keywords/[id]`         | `tracked_keywords.active` umschalten (Projekt-Ebene)                                                                   |
 
 ### 4. Enqueue respektiert `active`
+
 `server/workers/processors/serp-enqueue.ts` — verifizieren/ergänzen, dass inaktive
 `serp_keywords` beim täglichen Enqueue übersprungen werden. Ohne diese Prüfung
 hätte der Pause-Schalter keine Wirkung — das ist der eigentliche Kosten-Hebel,
@@ -104,6 +108,7 @@ muss getestet sein.
 `admin.*`-Konvention.
 
 ## Tests
+
 - Provider: `parseSerpPayload` liest `cost` korrekt (inkl. Fallback bei
   fehlendem Feld) — Erweiterung der bestehenden
   `server/workers/lib/serp/__tests__/dataforseo.test.ts`.
@@ -116,6 +121,7 @@ muss getestet sein.
   Enqueue-Lauf aus (Integrationstest gegen den Prozessor, falls DB verfügbar).
 
 ## Out of Scope (bewusst verschoben)
+
 - Automatischer Budget-Hard-Stop + Alert-Mail (Provider-Spec §6, Folge-Iteration).
 - Preistabellen-Pflege für den Suchvolumen-Endpunkt (separater, günstigerer
   Kanal — eigenes Thema).

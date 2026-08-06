@@ -6,7 +6,11 @@ import type {
 } from "~~/shared/types/serp-rankings";
 import { normalizeDomain } from "./competitors";
 
-export type { KeywordCompetitor, SerpMovement, TrackedKeywordCompetitorSummary };
+export type {
+  KeywordCompetitor,
+  SerpMovement,
+  TrackedKeywordCompetitorSummary,
+};
 
 /**
  * Pairs the project's tracked competitors with their position on one SERP.

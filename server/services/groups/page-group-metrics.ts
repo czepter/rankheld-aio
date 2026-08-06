@@ -114,14 +114,16 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
     pageGroupRepo.listProjectGscPropertyIds(projectId),
     pageRepo.listByProjectId(projectId),
   ]);
-  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map((page) => ({
-    id: page.id,
-    cuid: page.cuid,
-    url: page.url,
-    title: page.title,
-    canonicalUrl: page.canonicalUrl,
-    statusCode: page.statusCode,
-  }));
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      title: page.title,
+      canonicalUrl: page.canonicalUrl,
+      statusCode: page.statusCode,
+    }),
+  );
 
   if (propertyIds.length === 0) return [];
 
@@ -172,14 +174,16 @@ export async function fetchPageGroupTrendRows(args: {
   ]);
   if (propertyIds.length === 0) return [];
 
-  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map((page) => ({
-    id: page.id,
-    cuid: page.cuid,
-    url: page.url,
-    title: page.title,
-    canonicalUrl: page.canonicalUrl,
-    statusCode: page.statusCode,
-  }));
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      title: page.title,
+      canonicalUrl: page.canonicalUrl,
+      statusCode: page.statusCode,
+    }),
+  );
   const pageIdentityByCuid = new Map(
     pageIdentities.map((page) => [page.cuid, page]),
   );

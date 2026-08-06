@@ -27,7 +27,8 @@ vi.mock("#server/utils/auth", () => ({
 }));
 
 vi.mock("#server/utils/gsc-oauth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("#server/utils/gsc-oauth")>();
+  const actual =
+    await importOriginal<typeof import("#server/utils/gsc-oauth")>();
   return { ...actual, getOAuthClient: vi.fn() };
 });
 
@@ -49,9 +50,10 @@ async function stubGoogleClient(tokens: {
   scope?: string;
   expiry_date?: number;
 }) {
-  const { getOAuthClient } = (await import("#server/utils/gsc-oauth")) as unknown as {
-    getOAuthClient: ReturnType<typeof vi.fn>;
-  };
+  const { getOAuthClient } =
+    (await import("#server/utils/gsc-oauth")) as unknown as {
+      getOAuthClient: ReturnType<typeof vi.fn>;
+    };
   getOAuthClient.mockResolvedValue({
     getToken: vi.fn().mockResolvedValue({ tokens }),
     setCredentials: vi.fn(),
@@ -73,10 +75,15 @@ function callRedirectEndpoint(
     headers: new Headers(),
     context: { params: {} },
     node: {
-      req: { method: "GET", url: path, headers: { "content-type": "application/json" } },
+      req: {
+        method: "GET",
+        url: path,
+        headers: { "content-type": "application/json" },
+      },
       res: {
         statusCode: 200,
-        setHeader: (name: string, value: string) => headers.set(name.toLowerCase(), value),
+        setHeader: (name: string, value: string) =>
+          headers.set(name.toLowerCase(), value),
         getHeader: (name: string) => headers.get(name.toLowerCase()),
         removeHeader: (name: string) => headers.delete(name.toLowerCase()),
         end: () => undefined,
@@ -135,7 +142,10 @@ describeIntegration("GET /api/gsc/oauth-callback characterization", () => {
     await withCleanDb(async () => {
       const user = await makeUser({ id: "oauth-cb-user-3" });
       const other = await makeUser({ id: "oauth-cb-other-user" });
-      const project = await makeProject({ userId: other.id, cuid: "oauth-cb-project-1" });
+      const project = await makeProject({
+        userId: other.id,
+        cuid: "oauth-cb-project-1",
+      });
       await mockSession(user.id);
       const state = createOAuthState(project.cuid, {});
 
@@ -148,7 +158,10 @@ describeIntegration("GET /api/gsc/oauth-callback characterization", () => {
   it("redirects with gsc=missing-refresh-token when Google doesn't return a refresh token", async () => {
     await withCleanDb(async () => {
       const user = await makeUser({ id: "oauth-cb-user-4" });
-      const project = await makeProject({ userId: user.id, cuid: "oauth-cb-project-2" });
+      const project = await makeProject({
+        userId: user.id,
+        cuid: "oauth-cb-project-2",
+      });
       await mockSession(user.id);
       await stubGoogleClient({ access_token: "at" });
       const state = createOAuthState(project.cuid, {});
@@ -157,14 +170,22 @@ describeIntegration("GET /api/gsc/oauth-callback characterization", () => {
         query: { code: "abc", state },
       });
 
-      expect(result.location).toContain(`/project/${project.cuid}?gsc=missing-refresh-token`);
+      expect(result.location).toContain(
+        `/project/${project.cuid}?gsc=missing-refresh-token`,
+      );
     });
   });
 
   it("creates the connection and redirects to gsc-select on success, storing only encrypted tokens", async () => {
     await withCleanDb(async () => {
-      const user = await makeUser({ id: "oauth-cb-user-5", email: "cb5@example.com" });
-      const project = await makeProject({ userId: user.id, cuid: "oauth-cb-project-3" });
+      const user = await makeUser({
+        id: "oauth-cb-user-5",
+        email: "cb5@example.com",
+      });
+      const project = await makeProject({
+        userId: user.id,
+        cuid: "oauth-cb-project-3",
+      });
       await mockSessionWithEmail(user.id, "cb5@example.com");
       await stubGoogleClient({
         access_token: "raw-access-token-value",
@@ -178,7 +199,9 @@ describeIntegration("GET /api/gsc/oauth-callback characterization", () => {
         query: { code: "abc", state },
       });
 
-      expect(result.location).toContain(`/project/${project.cuid}/gsc-select?connectionId=`);
+      expect(result.location).toContain(
+        `/project/${project.cuid}/gsc-select?connectionId=`,
+      );
       expect(result.location).toContain("onboarding=1");
 
       const rows = await db
@@ -190,7 +213,9 @@ describeIntegration("GET /api/gsc/oauth-callback characterization", () => {
       // Persisted values must never equal the raw token — only its
       // encrypted form is stored.
       expect(rows[0]!.accessTokenEncrypted).not.toBe("raw-access-token-value");
-      expect(rows[0]!.refreshTokenEncrypted).not.toBe("raw-refresh-token-value");
+      expect(rows[0]!.refreshTokenEncrypted).not.toBe(
+        "raw-refresh-token-value",
+      );
       expect(rows[0]!.scopes).toEqual([
         "https://www.googleapis.com/auth/webmasters.readonly",
       ]);

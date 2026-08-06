@@ -19,8 +19,7 @@ export type DraftKeywordGroupRuleGroup = {
 };
 
 export type DraftKeywordGroupRuleNode =
-  | DraftKeywordGroupRuleLeaf
-  | DraftKeywordGroupRuleGroup;
+  DraftKeywordGroupRuleLeaf | DraftKeywordGroupRuleGroup;
 
 export type DraftKeywordGroupRuleActions = {
   addGroup: (

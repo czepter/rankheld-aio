@@ -97,9 +97,9 @@ describeIntegration("POST /api/projects characterization", () => {
       const owner = await makeUser({ id: "create-project-owner-missing" });
       await mockSession(owner.id);
 
-      await expect(
-        callEndpoint(handler, { body: {} }),
-      ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(callEndpoint(handler, { body: {} })).rejects.toMatchObject({
+        statusCode: 400,
+      });
     });
   });
 

@@ -28,12 +28,12 @@ Postgres, Vitest, h3/Nitro.
 - **Audit event shape:** `recordWorkerTaskEvent` (`server/utils/worker-task-audit.ts`)
   takes `WorkerTaskAuditEvent` with `source: "cron"|"queue"|"admin"|"api"|"worker"`,
   `eventType: "scheduled"|"queued"|"started"|"completed"|"failed"`, `status:
-  "pending"|"running"|"success"|"failure"` — these are FIXED unions, do not
+"pending"|"running"|"success"|"failure"` — these are FIXED unions, do not
   invent new literal values.
 - **i18n:** new `admin.dataforseo.*` namespace in `i18n/locales/{de,en}.ts`, de
   default, parallel de/en keys, nested like the existing `admin.workers.*` block.
 - **Component tests:** this repo's Vue component/page tests are `readFileSync`
-  + string/regex assertions against source — no `@vue/test-utils` mounting.
+  - string/regex assertions against source — no `@vue/test-utils` mounting.
 - **No automated budget hard-stop in this plan** — monitoring + manual
   enable/disable only (explicitly out of scope per the design doc).
 
@@ -41,33 +41,35 @@ Postgres, Vitest, h3/Nitro.
 
 ## File Structure
 
-| File | Status | Responsibility |
-| --- | --- | --- |
-| `server/workers/lib/serp/provider.ts` | modify | `SerpResult.cost: number` field |
-| `server/workers/lib/serp/dataforseo.ts` | modify | `parseSerpPayload` reads `task.cost` |
-| `server/api/serp/postback/[secret].post.ts` | modify | record a `worker_task_events` audit row with cost after the data write |
-| `server/workers/processors/__tests__/serp-enqueue.test.ts` | create | regression-lock: daily-cron path skips inactive `serp_keywords` |
-| `server/utils/dataforseo-admin.ts` | create | pure/DB helpers: spend aggregation, keyword list, task list |
-| `server/api/admin/dataforseo/spend.get.ts` | create | spend summary + trend |
-| `server/api/admin/dataforseo/keywords.get.ts` | create | technical-unit list + cost-to-date |
-| `server/api/admin/dataforseo/keywords/[id].patch.ts` | create | toggle `serp_keywords.active` |
-| `server/api/admin/dataforseo/keywords/[id]/tasks.get.ts` | create | per-unit task audit log |
-| `server/api/admin/dataforseo/tracked-keywords.get.ts` | create | `tracked_keywords` referencing one unit |
-| `server/api/admin/dataforseo/tracked-keywords/[id].patch.ts` | create | toggle `tracked_keywords.active` |
-| `i18n/locales/de.ts`, `i18n/locales/en.ts` | modify | `admin.dataforseo.*` namespace |
-| `app/components/admin/AdminSidebar.vue` | modify | add nav entry |
-| `app/pages/admin/dataforseo.vue` | create | the admin page |
+| File                                                         | Status | Responsibility                                                         |
+| ------------------------------------------------------------ | ------ | ---------------------------------------------------------------------- |
+| `server/workers/lib/serp/provider.ts`                        | modify | `SerpResult.cost: number` field                                        |
+| `server/workers/lib/serp/dataforseo.ts`                      | modify | `parseSerpPayload` reads `task.cost`                                   |
+| `server/api/serp/postback/[secret].post.ts`                  | modify | record a `worker_task_events` audit row with cost after the data write |
+| `server/workers/processors/__tests__/serp-enqueue.test.ts`   | create | regression-lock: daily-cron path skips inactive `serp_keywords`        |
+| `server/utils/dataforseo-admin.ts`                           | create | pure/DB helpers: spend aggregation, keyword list, task list            |
+| `server/api/admin/dataforseo/spend.get.ts`                   | create | spend summary + trend                                                  |
+| `server/api/admin/dataforseo/keywords.get.ts`                | create | technical-unit list + cost-to-date                                     |
+| `server/api/admin/dataforseo/keywords/[id].patch.ts`         | create | toggle `serp_keywords.active`                                          |
+| `server/api/admin/dataforseo/keywords/[id]/tasks.get.ts`     | create | per-unit task audit log                                                |
+| `server/api/admin/dataforseo/tracked-keywords.get.ts`        | create | `tracked_keywords` referencing one unit                                |
+| `server/api/admin/dataforseo/tracked-keywords/[id].patch.ts` | create | toggle `tracked_keywords.active`                                       |
+| `i18n/locales/de.ts`, `i18n/locales/en.ts`                   | modify | `admin.dataforseo.*` namespace                                         |
+| `app/components/admin/AdminSidebar.vue`                      | modify | add nav entry                                                          |
+| `app/pages/admin/dataforseo.vue`                             | create | the admin page                                                         |
 
 ---
 
 ### Task 1: Parse real cost from the DataForSEO postback
 
 **Files:**
+
 - Modify: `server/workers/lib/serp/provider.ts:28-34` (`SerpResult` type)
 - Modify: `server/workers/lib/serp/dataforseo.ts:76-105` (`parseSerpPayload`)
 - Test: `server/workers/lib/serp/__tests__/dataforseo.test.ts`
 
 **Interfaces:**
+
 - Produces: `SerpResult.cost: number` (0 when the field is absent — never
   throws) — consumed by Task 2 (postback handler writes it into the audit event).
 
@@ -129,14 +131,14 @@ In `server/workers/lib/serp/dataforseo.ts`, inside `parseSerpPayload`, add the
 helper, defaulting null to 0):
 
 ```ts
-  return {
-    tag,
-    items,
-    features: [...features].sort(),
-    resultCount: items.length,
-    providerTaskId,
-    cost: asNumberOrNull(task?.cost) ?? 0,
-  };
+return {
+  tag,
+  items,
+  features: [...features].sort(),
+  resultCount: items.length,
+  providerTaskId,
+  cost: asNumberOrNull(task?.cost) ?? 0,
+};
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -157,15 +159,17 @@ git commit -m "feat(dataforseo): parse real per-task cost from postback"
 ### Task 2: Record a cost audit event on postback
 
 **Files:**
+
 - Modify: `server/api/serp/postback/[secret].post.ts`
 - Test: `server/api/serp/postback/__tests__/cost-audit.test.ts` (create)
 
 **Interfaces:**
+
 - Consumes: `SerpResult.cost` (Task 1), `recordWorkerTaskEvent`
   (`server/utils/worker-task-audit.ts:87`, signature `(event:
-  WorkerTaskAuditEvent, dependencies?) => Promise<boolean>`).
+WorkerTaskAuditEvent, dependencies?) => Promise<boolean>`).
 - Produces: a `worker_task_events` row per postback with `summary: {
-  serpKeywordId, cost, resultCount, providerTaskId }` — this is the row Task 4
+serpKeywordId, cost, resultCount, providerTaskId }` — this is the row Task 4
   (spend aggregation) and Task 6 (per-unit task log) read from.
 
 - [ ] **Step 1: Write the failing test**
@@ -201,18 +205,18 @@ After the existing `serpKeywords` `lastMeasuredAt` update and BEFORE the
 `trackingProjects`/SSE fan-out block, insert:
 
 ```ts
-  await recordWorkerTaskEvent({
-    source: "api",
-    eventType: "completed",
-    taskName: "serp-fetch",
-    status: "success",
-    summary: {
-      serpKeywordId,
-      cost: parsed.cost,
-      resultCount: parsed.resultCount,
-      providerTaskId: parsed.providerTaskId,
-    },
-  });
+await recordWorkerTaskEvent({
+  source: "api",
+  eventType: "completed",
+  taskName: "serp-fetch",
+  status: "success",
+  summary: {
+    serpKeywordId,
+    cost: parsed.cost,
+    resultCount: parsed.resultCount,
+    providerTaskId: parsed.providerTaskId,
+  },
+});
 ```
 
 This lands after the data write (matching the existing ordering discipline for
@@ -237,9 +241,11 @@ git commit -m "feat(dataforseo): record a cost audit event on every postback"
 ### Task 3: Lock in the daily-cron active-flag skip (regression guard)
 
 **Files:**
+
 - Test: `server/workers/processors/__tests__/serp-enqueue.test.ts` (create)
 
 **Interfaces:**
+
 - Consumes: `processSerpEnqueue` (`server/workers/processors/serp-enqueue.ts`,
   already exports this — no production code change in this task).
 
@@ -312,15 +318,17 @@ git commit -m "test(dataforseo): lock in the daily-cron active-flag skip (cost-l
 ### Task 4: Spend aggregation helper + endpoint
 
 **Files:**
+
 - Create: `server/utils/dataforseo-admin.ts` (this task adds `getDataForSeoSpendSummary`; Tasks 5-7 add more exports to the same file)
 - Create: `server/api/admin/dataforseo/spend.get.ts`
 - Test: `server/utils/__tests__/dataforseo-admin-spend.test.ts`
 
 **Interfaces:**
+
 - Consumes: `worker_task_events` rows where `taskName = "serp-fetch"` and
   `summary->>'cost'` is present (written by Task 2).
 - Produces: `getDataForSeoSpendSummary(db): Promise<{ today: number; month:
-  number; trend: { date: string; cost: number }[] }>` — consumed by the
+number; trend: { date: string; cost: number }[] }>` — consumed by the
   endpoint in this task and by Task 9 (frontend KPI cards + chart).
 
 - [ ] **Step 1: Write the failing test**
@@ -438,7 +446,10 @@ export async function getDataForSeoSpendSummary(): Promise<DataForSeoSpendSummar
     });
   }
 
-  return summarizeDataForSeoSpend(costRows, new Date().toISOString().slice(0, 10));
+  return summarizeDataForSeoSpend(
+    costRows,
+    new Date().toISOString().slice(0, 10),
+  );
 }
 ```
 
@@ -471,18 +482,20 @@ git commit -m "feat(admin): add DataForSEO spend summary endpoint"
 ### Task 5: Technical-unit list + active toggle
 
 **Files:**
+
 - Modify: `server/utils/dataforseo-admin.ts` (add `listDataForSeoKeywords`, `setSerpKeywordActive`)
 - Create: `server/api/admin/dataforseo/keywords.get.ts`
 - Create: `server/api/admin/dataforseo/keywords/[id].patch.ts`
 - Test: `server/utils/__tests__/dataforseo-admin-keywords.test.ts`
 
 **Interfaces:**
+
 - Consumes: `serp_keywords`, `tracked_keywords`, `worker_task_events` tables.
 - Produces: `listDataForSeoKeywords(): Promise<DataForSeoKeywordRow[]>` where
   `DataForSeoKeywordRow = { id: number; keyword: string; locationCode: number;
-  languageCode: string; device: string; active: boolean; lastMeasuredAt: string
-  | null; costToDate: number; trackedByCount: number }`; `setSerpKeywordActive(id:
-  number, active: boolean): Promise<boolean>` (returns whether a row was
+languageCode: string; device: string; active: boolean; lastMeasuredAt: string
+| null; costToDate: number; trackedByCount: number }`; `setSerpKeywordActive(id:
+number, active: boolean): Promise<boolean>` (returns whether a row was
   updated) — both consumed by the two endpoints in this task and by Task 9
   (frontend table).
 
@@ -531,9 +544,10 @@ export function sumCostBySerpKeywordId(
 ): Map<number, number> {
   const totals = new Map<number, number>();
   for (const row of rows) {
-    const summary = row.summary as
-      | { serpKeywordId?: unknown; cost?: unknown }
-      | null;
+    const summary = row.summary as {
+      serpKeywordId?: unknown;
+      cost?: unknown;
+    } | null;
     const id =
       typeof summary?.serpKeywordId === "number" ? summary.serpKeywordId : null;
     const cost = typeof summary?.cost === "number" ? summary.cost : null;
@@ -555,8 +569,13 @@ export type DataForSeoKeywordRow = {
   trackedByCount: number;
 };
 
-export async function listDataForSeoKeywords(): Promise<DataForSeoKeywordRow[]> {
-  const units = await db.select().from(serpKeywords).orderBy(desc(serpKeywords.lastMeasuredAt));
+export async function listDataForSeoKeywords(): Promise<
+  DataForSeoKeywordRow[]
+> {
+  const units = await db
+    .select()
+    .from(serpKeywords)
+    .orderBy(desc(serpKeywords.lastMeasuredAt));
   if (units.length === 0) return [];
 
   const trackedCounts = await db
@@ -583,7 +602,9 @@ export async function listDataForSeoKeywords(): Promise<DataForSeoKeywordRow[]> 
     languageCode: unit.languageCode,
     device: unit.device,
     active: unit.active,
-    lastMeasuredAt: unit.lastMeasuredAt ? unit.lastMeasuredAt.toISOString() : null,
+    lastMeasuredAt: unit.lastMeasuredAt
+      ? unit.lastMeasuredAt.toISOString()
+      : null,
     costToDate: costById.get(unit.id) ?? 0,
     trackedByCount: trackedCountById.get(unit.id) ?? 0,
   }));
@@ -654,13 +675,15 @@ git commit -m "feat(admin): list DataForSEO technical units + pause/resume toggl
 ### Task 6: Per-unit task audit log
 
 **Files:**
+
 - Create: `server/api/admin/dataforseo/keywords/[id]/tasks.get.ts`
 - Test: `server/api/admin/__tests__/dataforseo-keywords-tasks.test.ts`
 
 **Interfaces:**
+
 - Consumes: `worker_task_events` (filtered by `summary->>'serpKeywordId'`).
 - Produces: `{ rows: {id, createdAt, status, cost, resultCount,
-  providerTaskId}[], page, pageSize }` — paginated, mirrors
+providerTaskId}[], page, pageSize }` — paginated, mirrors
   `worker-task-events.get.ts`'s response shape exactly, consumed by Task 9's
   drill-down panel.
 
@@ -707,10 +730,7 @@ export default defineEventHandler(async (event) => {
     .select()
     .from(schema.workerTaskEvents)
     .where(
-      eq(
-        sql`(${schema.workerTaskEvents.summary}->>'serpKeywordId')::int`,
-        id,
-      ),
+      eq(sql`(${schema.workerTaskEvents.summary}->>'serpKeywordId')::int`, id),
     )
     .orderBy(desc(schema.workerTaskEvents.createdAt))
     .limit(pageSize)
@@ -755,15 +775,17 @@ git commit -m "feat(admin): add per-unit DataForSEO task audit log endpoint"
 ### Task 7: Tracked-keywords drill-down + project-level toggle
 
 **Files:**
+
 - Create: `server/api/admin/dataforseo/tracked-keywords.get.ts`
 - Create: `server/api/admin/dataforseo/tracked-keywords/[id].patch.ts`
 - Test: `server/api/admin/__tests__/dataforseo-tracked-keywords.test.ts`
 
 **Interfaces:**
+
 - Consumes: `tracked_keywords` table (`projectId`, `serpKeywordId`, `keyword`,
   `active`, `cuid`), `projects` table (for a display name/domain).
 - Produces: `{ trackedKeywords: {id, projectId, projectName, keyword,
-  active}[] }` filtered by `?serpKeywordId=`; `PATCH` toggles one row's
+active}[] }` filtered by `?serpKeywordId=`; `PATCH` toggles one row's
   `active` — consumed by Task 9's drill-down panel.
 
 - [ ] **Step 1: Write the failing test**
@@ -784,10 +806,7 @@ Create `server/api/admin/dataforseo/tracked-keywords.get.ts`:
 import { eq } from "drizzle-orm";
 
 import { db } from "~~/server/db";
-import {
-  projects,
-  trackedKeywords,
-} from "~~/server/db/schema.postgres";
+import { projects, trackedKeywords } from "~~/server/db/schema.postgres";
 import { requireAdmin } from "~~/server/utils/require-admin";
 
 export default defineEventHandler(async (event) => {
@@ -864,11 +883,13 @@ git commit -m "feat(admin): add tracked-keywords drill-down + project-level togg
 ### Task 8: i18n — `admin.dataforseo` namespace
 
 **Files:**
+
 - Modify: `i18n/locales/de.ts`
 - Modify: `i18n/locales/en.ts`
 - Test: `i18n/__tests__/admin-dataforseo-namespace.test.ts`
 
 **Interfaces:**
+
 - Produces: `admin.dataforseo.*` keys consumed by Task 9's page template.
 
 - [ ] **Step 1: Write the failing test**
@@ -985,17 +1006,19 @@ git commit -m "feat(i18n): add admin.dataforseo namespace"
 ### Task 9: Admin page + sidebar nav entry
 
 **Files:**
+
 - Modify: `app/components/admin/AdminSidebar.vue`
 - Create: `app/pages/admin/dataforseo.vue`
 - Test: `app/pages/admin-dataforseo.test.ts`
 
 **Interfaces:**
+
 - Consumes: `GET /api/admin/dataforseo/spend`, `GET
-  /api/admin/dataforseo/keywords`, `PATCH
-  /api/admin/dataforseo/keywords/{id}`, `GET
-  /api/admin/dataforseo/tracked-keywords?serpKeywordId=`, `PATCH
-  /api/admin/dataforseo/tracked-keywords/{id}`, `GET
-  /api/admin/dataforseo/keywords/{id}/tasks` (Tasks 4-7).
+/api/admin/dataforseo/keywords`, `PATCH
+/api/admin/dataforseo/keywords/{id}`, `GET
+/api/admin/dataforseo/tracked-keywords?serpKeywordId=`, `PATCH
+/api/admin/dataforseo/tracked-keywords/{id}`, `GET
+/api/admin/dataforseo/keywords/{id}/tasks` (Tasks 4-7).
 - Produces: nothing consumed by later tasks (terminal page).
 
 - [ ] **Step 1: Write the failing test**
@@ -1115,12 +1138,15 @@ const { data: keywordsData, refresh: refreshKeywords } = await useAsyncData(
 
 const selectedUnitId = ref<number | null>(null);
 const drilldownKey = computed(() =>
-  selectedUnitId.value ? `admin-dataforseo-drilldown:${selectedUnitId.value}` : null,
+  selectedUnitId.value
+    ? `admin-dataforseo-drilldown:${selectedUnitId.value}`
+    : null,
 );
 const { data: trackedKeywords, refresh: refreshTracked } = await useAsyncData(
   "admin-dataforseo-tracked",
   async () => {
-    if (!selectedUnitId.value) return { trackedKeywords: [] as TrackedKeywordRow[] };
+    if (!selectedUnitId.value)
+      return { trackedKeywords: [] as TrackedKeywordRow[] };
     return $fetch<{ trackedKeywords: TrackedKeywordRow[] }>(
       "/api/admin/dataforseo/tracked-keywords",
       { query: { serpKeywordId: selectedUnitId.value } },
@@ -1178,13 +1204,17 @@ async function toggleTracked(row: TrackedKeywordRow) {
 <template>
   <div class="space-y-6">
     <div>
-      <h1 class="text-lg font-semibold">{{ $t("admin.dataforseo.heading") }}</h1>
+      <h1 class="text-lg font-semibold">
+        {{ $t("admin.dataforseo.heading") }}
+      </h1>
       <p class="text-sm text-muted-foreground">
         {{ $t("admin.dataforseo.subheading") }}
       </p>
     </div>
 
-    <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
+    <div
+      class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
+    >
       <AppMetricCard
         :label="$t('admin.dataforseo.spendToday')"
         :value="`$${(spend?.today ?? 0).toFixed(3)}`"
@@ -1198,13 +1228,23 @@ async function toggleTracked(row: TrackedKeywordRow) {
     <div class="overflow-hidden rounded-md border border-border">
       <table class="w-full text-sm">
         <thead>
-          <tr class="border-b border-border text-left text-xs text-muted-foreground">
+          <tr
+            class="border-b border-border text-left text-xs text-muted-foreground"
+          >
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.keyword") }}</th>
-            <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.location") }}</th>
+            <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.location") }}
+            </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.device") }}</th>
-            <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.costToDate") }}</th>
-            <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.lastMeasured") }}</th>
-            <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.trackedBy") }}</th>
+            <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.costToDate") }}
+            </th>
+            <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.lastMeasured") }}
+            </th>
+            <th class="px-3 py-2">
+              {{ $t("admin.dataforseo.cols.trackedBy") }}
+            </th>
             <th class="px-3 py-2">{{ $t("admin.dataforseo.cols.active") }}</th>
           </tr>
         </thead>
@@ -1216,27 +1256,45 @@ async function toggleTracked(row: TrackedKeywordRow) {
             @click="selectUnit(row.id)"
           >
             <td class="px-3 py-2">{{ row.keyword }}</td>
-            <td class="px-3 py-2">{{ row.locationCode }} · {{ row.languageCode }}</td>
+            <td class="px-3 py-2">
+              {{ row.locationCode }} · {{ row.languageCode }}
+            </td>
             <td class="px-3 py-2">{{ row.device }}</td>
             <td class="tnum px-3 py-2">${{ row.costToDate.toFixed(3) }}</td>
             <td class="px-3 py-2">{{ row.lastMeasuredAt ?? "—" }}</td>
             <td class="tnum px-3 py-2">{{ row.trackedByCount }}</td>
             <td class="px-3 py-2">
-              <Button size="sm" variant="outline" @click.stop="toggleKeyword(row)">
-                {{ row.active ? $t("admin.dataforseo.pause") : $t("admin.dataforseo.resume") }}
+              <Button
+                size="sm"
+                variant="outline"
+                @click.stop="toggleKeyword(row)"
+              >
+                {{
+                  row.active
+                    ? $t("admin.dataforseo.pause")
+                    : $t("admin.dataforseo.resume")
+                }}
               </Button>
             </td>
           </tr>
         </tbody>
       </table>
-      <p v-if="(keywordsData?.keywords ?? []).length === 0" class="px-3 py-6 text-sm text-muted-foreground">
+      <p
+        v-if="(keywordsData?.keywords ?? []).length === 0"
+        class="px-3 py-6 text-sm text-muted-foreground"
+      >
         {{ $t("admin.dataforseo.empty") }}
       </p>
     </div>
 
-    <div v-if="selectedUnitId" class="space-y-4 rounded-md border border-border p-4">
+    <div
+      v-if="selectedUnitId"
+      class="space-y-4 rounded-md border border-border p-4"
+    >
       <div>
-        <h2 class="text-sm font-semibold">{{ $t("admin.dataforseo.drilldown.heading") }}</h2>
+        <h2 class="text-sm font-semibold">
+          {{ $t("admin.dataforseo.drilldown.heading") }}
+        </h2>
         <ul class="mt-2 divide-y divide-border">
           <li
             v-for="row in trackedKeywords?.trackedKeywords ?? []"
@@ -1245,20 +1303,35 @@ async function toggleTracked(row: TrackedKeywordRow) {
           >
             <span>{{ row.projectName }} — {{ row.keyword }}</span>
             <Button size="sm" variant="outline" @click="toggleTracked(row)">
-              {{ row.active ? $t("admin.dataforseo.pause") : $t("admin.dataforseo.resume") }}
+              {{
+                row.active
+                  ? $t("admin.dataforseo.pause")
+                  : $t("admin.dataforseo.resume")
+              }}
             </Button>
           </li>
         </ul>
       </div>
 
       <div>
-        <h2 class="text-sm font-semibold">{{ $t("admin.dataforseo.drilldown.tasksHeading") }}</h2>
+        <h2 class="text-sm font-semibold">
+          {{ $t("admin.dataforseo.drilldown.tasksHeading") }}
+        </h2>
         <ul class="mt-2 divide-y divide-border">
-          <li v-for="row in tasksData?.rows ?? []" :key="row.id" class="py-2 text-sm">
-            {{ row.createdAt }} · {{ row.status }} · ${{ (row.cost ?? 0).toFixed(3) }}
+          <li
+            v-for="row in tasksData?.rows ?? []"
+            :key="row.id"
+            class="py-2 text-sm"
+          >
+            {{ row.createdAt }} · {{ row.status }} · ${{
+              (row.cost ?? 0).toFixed(3)
+            }}
           </li>
         </ul>
-        <p v-if="(tasksData?.rows ?? []).length === 0" class="text-sm text-muted-foreground">
+        <p
+          v-if="(tasksData?.rows ?? []).length === 0"
+          class="text-sm text-muted-foreground"
+        >
           {{ $t("admin.dataforseo.drilldown.noTasks") }}
         </p>
       </div>

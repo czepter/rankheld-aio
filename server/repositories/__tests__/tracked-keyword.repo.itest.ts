@@ -16,7 +16,10 @@ describeIntegration("tracked-keyword.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      const unit = await makeSerpKeyword({ keyword: "shoes", normalizedKeyword: "shoes" });
+      const unit = await makeSerpKeyword({
+        keyword: "shoes",
+        normalizedKeyword: "shoes",
+      });
       await makeTrackedKeyword({
         projectId: projectB.id,
         serpKeywordId: unit.id,
@@ -35,8 +38,14 @@ describeIntegration("tracked-keyword.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const activeUnit = await makeSerpKeyword({ keyword: "shoes", normalizedKeyword: "shoes" });
-      const inactiveUnit = await makeSerpKeyword({ keyword: "boots", normalizedKeyword: "boots" });
+      const activeUnit = await makeSerpKeyword({
+        keyword: "shoes",
+        normalizedKeyword: "shoes",
+      });
+      const inactiveUnit = await makeSerpKeyword({
+        keyword: "boots",
+        normalizedKeyword: "boots",
+      });
       await makeTrackedKeyword({
         projectId: project.id,
         serpKeywordId: activeUnit.id,
@@ -73,7 +82,10 @@ describeIntegration("tracked-keyword.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const unit = await makeSerpKeyword({ keyword: "shoes", normalizedKeyword: "shoes" });
+      const unit = await makeSerpKeyword({
+        keyword: "shoes",
+        normalizedKeyword: "shoes",
+      });
       await makeTrackedKeyword({
         projectId: project.id,
         serpKeywordId: unit.id,

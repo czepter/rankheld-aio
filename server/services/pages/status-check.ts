@@ -2,7 +2,11 @@ import * as pageRepo from "#server/repositories/page.repo";
 import { asSystem } from "#server/services/context";
 import { findProjectByIdAsSystem } from "#server/services/projects/ownership";
 
-import type { PageRow, PageStateEventInsert, PageStatusCheckUpdate } from "#server/repositories/page.repo";
+import type {
+  PageRow,
+  PageStateEventInsert,
+  PageStatusCheckUpdate,
+} from "#server/repositories/page.repo";
 
 /**
  * Thin service wrappers for server/workers/processors/page-status-check.ts.
