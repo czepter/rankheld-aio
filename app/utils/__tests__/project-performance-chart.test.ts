@@ -914,7 +914,10 @@ describe("project performance chart trend line", () => {
       minValue: undefined,
       maxValue: undefined,
     });
-    expect(auto[1]!.y - auto[0]!.y).not.toBeCloseTo(tight[1]!.y - tight[0]!.y, 1);
+    expect(auto[1]!.y - auto[0]!.y).not.toBeCloseTo(
+      tight[1]!.y - tight[0]!.y,
+      1,
+    );
   });
 
   it("exposes exactRank as a chart metric with a getter", async () => {
@@ -924,7 +927,9 @@ describe("project performance chart trend line", () => {
     if (!chartUtils) return;
 
     expect(
-      chartUtils.PERFORMANCE_CHART_METRICS.some((m: { key: string }) => m.key === "exactRank"),
+      chartUtils.PERFORMANCE_CHART_METRICS.some(
+        (m: { key: string }) => m.key === "exactRank",
+      ),
     ).toBe(true);
 
     expect(
@@ -977,7 +982,13 @@ describe("project performance chart sparse trend alignment", () => {
       typeof point.position === "number" ? point.position : null,
     );
 
-    const options = { width: 920, padding: 54, top: 42, bottom: 230, inverted: true };
+    const options = {
+      width: 920,
+      padding: 54,
+      top: 42,
+      bottom: 230,
+      inverted: true,
+    };
     const coordinates = chartUtils.buildPerformanceChartPointCoordinates(
       values,
       options,
@@ -996,8 +1007,64 @@ describe("project performance chart sparse trend alignment", () => {
     const chartUtils = await import(modulePath);
     const trend = [{ date: "2026-07-27", clicks: 0, position: 20.6 }];
 
-    expect(chartUtils.alignPerformanceTrendToDateRange(trend, undefined, "week")).toEqual(
-      chartUtils.scalePerformanceTrend(trend, "week"),
-    );
+    expect(
+      chartUtils.alignPerformanceTrendToDateRange(trend, undefined, "week"),
+    ).toEqual(chartUtils.scalePerformanceTrend(trend, "week"));
+  });
+});
+
+describe("project performance chart bucket aggregation", () => {
+  it("keeps exactRank when grouping days into weeks and months", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 0, exactRank: 13 },
+      { date: "2026-08-04", clicks: 0, exactRank: 11 },
+      { date: "2026-08-05", clicks: 0, exactRank: 12 },
+    ];
+
+    expect(scalePerformanceTrend(trend, "week")[0]?.exactRank).toBe(12);
+    expect(scalePerformanceTrend(trend, "month")[0]?.exactRank).toBe(12);
+  });
+
+  it("sums flow metrics and averages stock metrics over a bucket", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 2, newKeywords: 1 },
+      { date: "2026-08-04", clicks: 3, newKeywords: 4 },
+    ];
+
+    const weekly = scalePerformanceTrend(trend, "week")[0];
+    expect(weekly?.clicks).toBe(5);
+    expect(weekly?.newKeywords).toBe(5);
+  });
+
+  it("keeps the impression-weighted rule for GSC position instead of a plain mean", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 0, impressions: 100, position: 10 },
+      { date: "2026-08-04", clicks: 0, impressions: 1, position: 30 },
+    ];
+
+    // A plain mean would be 20. Weighted by impressions it is ~10.2.
+    expect(scalePerformanceTrend(trend, "week")[0]?.position).toBe(10.2);
+  });
+
+  it("derives bucket CTR from summed clicks and impressions, never from averaged daily CTR", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 1, impressions: 1, ctr: 1 },
+      { date: "2026-08-04", clicks: 0, impressions: 9, ctr: 0 },
+    ];
+
+    // Averaging the daily CTRs would give 0.5. The real weekly CTR is 1/10.
+    expect(scalePerformanceTrend(trend, "week")[0]?.ctr).toBeCloseTo(0.1, 10);
   });
 });
