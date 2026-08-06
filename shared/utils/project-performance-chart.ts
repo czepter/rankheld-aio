@@ -1200,6 +1200,60 @@ export function buildPerformanceChartPointCoordinates(
   });
 }
 
+/**
+ * Polygon point-strings for a band between two edge series, one per
+ * uninterrupted run.
+ *
+ * A single polygon across the whole range would claim a span on days that
+ * were never measured. Both edges are laid out with the same options as the
+ * line they wrap, so a shared fixed domain puts equal values at equal
+ * heights.
+ */
+export function buildPerformanceChartBandSegments(
+  upperValues: readonly (number | null)[],
+  lowerValues: readonly (number | null)[],
+  options: PerformanceChartPointOptions,
+): string[] {
+  const upper = buildPerformanceChartPointCoordinates(upperValues, options);
+  const lower = buildPerformanceChartPointCoordinates(lowerValues, options);
+
+  const segments: string[] = [];
+  let run: {
+    upper: PerformanceChartPointCoordinate;
+    lower: PerformanceChartPointCoordinate;
+  }[] = [];
+
+  const flush = () => {
+    // One x-position is a line, not an area.
+    if (run.length > 1) {
+      const forward = run.map(
+        (p) => `${p.upper.x.toFixed(1)},${p.upper.y.toFixed(1)}`,
+      );
+      const backward = [...run]
+        .reverse()
+        .map((p) => `${p.lower.x.toFixed(1)},${p.lower.y.toFixed(1)}`);
+      segments.push([...forward, ...backward].join(" "));
+    }
+    run = [];
+  };
+
+  for (let index = 0; index < upper.length; index += 1) {
+    const upperPoint = upper[index];
+    const lowerPoint = lower[index];
+
+    if (!upperPoint || !lowerPoint) {
+      flush();
+      continue;
+    }
+
+    run.push({ upper: upperPoint, lower: lowerPoint });
+  }
+
+  flush();
+
+  return segments;
+}
+
 export function buildPerformanceChartTrendLine(
   values: readonly (number | null)[],
   options: PerformanceChartPointOptions,
