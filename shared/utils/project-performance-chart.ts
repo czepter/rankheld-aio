@@ -9,6 +9,22 @@ export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
 export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.queryDetail.selectedMetrics";
 
+/**
+ * How a metric collapses when days are grouped into weeks or months.
+ *
+ * The distinction that decides this: a STOCK is what was true on a day
+ * (average it), a FLOW is what happened on a day (sum it), a STEP holds its
+ * value until it changes (take the last one). Summing a stock claims 28
+ * competitors where four stood on seven days; averaging a flow reports an
+ * average day nobody asked about.
+ *
+ * `ctrRatio` and `impressionWeightedAvg` are not generic classes — each has
+ * exactly one member, and both are named here rather than hidden as
+ * exceptions in the grouper so that every metric declares its own rule.
+ */
+export type PerformanceMetricAggregation =
+  "sum" | "avg" | "min" | "max" | "last" | "ctrRatio" | "impressionWeightedAvg";
+
 export const PERFORMANCE_CHART_METRICS = [
   {
     key: "clicks",
@@ -16,6 +32,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Klicks",
     color: "#4285f4",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "impressions",
@@ -23,6 +40,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Impressionen",
     color: "#673ab7",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "ctr",
@@ -30,6 +48,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "CTR",
     color: "#00acc1",
     chartType: "line",
+    aggregation: "ctrRatio",
   },
   {
     key: "position",
@@ -37,6 +56,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Position",
     color: "#f29900",
     chartType: "line",
+    aggregation: "impressionWeightedAvg",
   },
   {
     key: "queries",
@@ -44,6 +64,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Queries",
     color: "#8e24aa",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "queriesTop1",
@@ -51,6 +72,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Top 1",
     color: "#43a047",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "queriesTop3",
@@ -58,6 +80,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Top 3",
     color: "#7cb342",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "queriesTop10",
@@ -65,6 +88,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Top 10",
     color: "#c0ca33",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "rankingCount",
@@ -72,6 +96,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Rankende Keywords",
     color: "#00897b",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "keywordsTop1",
@@ -79,6 +104,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Keywords Top 1",
     color: "#34a853",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "keywordsTop3",
@@ -86,6 +112,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Keywords Top 3",
     color: "#1e8e3e",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "keywordsTop10",
@@ -93,6 +120,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Keywords Top 10",
     color: "#66bb6a",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "pagesTop3",
@@ -100,6 +128,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Seiten Top 3",
     color: "#d81b60",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "pagesTop10",
@@ -107,6 +136,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Seiten Top 10",
     color: "#e91e63",
     chartType: "line",
+    aggregation: "sum",
   },
   {
     key: "visibilityScore",
@@ -114,6 +144,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Sichtbarkeit",
     color: "#5c6bc0",
     chartType: "line",
+    aggregation: "avg",
   },
   {
     key: "newKeywords",
@@ -121,6 +152,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Neue Keywords",
     color: "#fbbc04",
     chartType: "bar",
+    aggregation: "sum",
   },
   {
     key: "newPages",
@@ -128,6 +160,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Neue Seiten",
     color: "#ff7043",
     chartType: "bar",
+    aggregation: "sum",
   },
   {
     key: "exactRank",
@@ -135,6 +168,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Rang",
     color: "#0f9d8c",
     chartType: "line",
+    aggregation: "avg",
   },
 ] as const;
 
@@ -480,33 +514,32 @@ export function resolvePerformanceChartScaleDate(
   return isoDateFromChartDate(weekStart);
 }
 
-type TrendAccumulator = {
-  date: string;
-  clicks: number;
-  impressions: number;
-  ctrSourceClicks: number;
-  ctrSourceImpressions: number;
-  positionTotal: number;
-  positionWeight: number;
-  visibilityTotal: number;
-  visibilityWeight: number;
-  optionalSums: Partial<Record<PerformanceChartMetric, number>>;
+type MetricAccumulator = {
+  sum: number;
+  count: number;
+  min: number;
+  max: number;
+  lastDate: string;
+  lastValue: number;
 };
 
-const additiveTrendMetrics = [
-  "queries",
-  "queriesTop1",
-  "queriesTop3",
-  "queriesTop10",
-  "rankingCount",
-  "keywordsTop1",
-  "keywordsTop3",
-  "keywordsTop10",
-  "pagesTop3",
-  "pagesTop10",
-  "newKeywords",
-  "newPages",
-] as const satisfies readonly PerformanceChartMetric[];
+type TrendAccumulator = {
+  date: string;
+  metrics: Map<PerformanceChartMetric, MetricAccumulator>;
+  positionTotal: number;
+  positionWeight: number;
+};
+
+/** Reads a metric's raw field off a trend point. Unlike
+ * getPerformanceTrendMetricValue this does NOT scale CTR to percent and does
+ * NOT fall back to clicks for unknown keys — grouping must accumulate the
+ * stored value, not the display value. */
+function rawTrendValue(
+  point: PerformanceTrendPoint,
+  metric: PerformanceChartMetric,
+) {
+  return finiteOrNull((point as Record<string, unknown>)[metric]);
+}
 
 export function scalePerformanceTrend(
   trend: readonly PerformanceTrendPoint[],
@@ -520,85 +553,101 @@ export function scalePerformanceTrend(
     if (!validChartDate(point.date)) continue;
 
     const date = resolvePerformanceChartScaleDate(point.date, scale);
-    const group =
-      groups.get(date) ??
-      ({
-        date,
-        clicks: 0,
-        impressions: 0,
-        ctrSourceClicks: 0,
-        ctrSourceImpressions: 0,
-        positionTotal: 0,
-        positionWeight: 0,
-        visibilityTotal: 0,
-        visibilityWeight: 0,
-        optionalSums: {},
-      } satisfies TrendAccumulator);
-
-    const clicks = finiteOrNull(point.clicks) ?? 0;
-    const impressions = finiteOrNull(point.impressions) ?? 0;
-
-    group.clicks += clicks;
-    group.impressions += impressions;
-    group.ctrSourceClicks += clicks;
-    group.ctrSourceImpressions += impressions;
-
-    if (typeof point.position === "number" && Number.isFinite(point.position)) {
-      const weight = Math.max(impressions, 1);
-      group.positionTotal += point.position * weight;
-      group.positionWeight += weight;
+    let group = groups.get(date);
+    if (!group) {
+      group = { date, metrics: new Map(), positionTotal: 0, positionWeight: 0 };
+      groups.set(date, group);
     }
 
-    if (
-      typeof point.visibilityScore === "number" &&
-      Number.isFinite(point.visibilityScore)
-    ) {
-      group.visibilityTotal += point.visibilityScore;
-      group.visibilityWeight += 1;
-    }
+    for (const metric of PERFORMANCE_CHART_METRICS) {
+      const value = rawTrendValue(point, metric.key);
+      if (value === null) continue;
 
-    for (const metric of additiveTrendMetrics) {
-      const value = finiteOrNull(point[metric]);
-      if (value !== null) {
-        group.optionalSums[metric] = (group.optionalSums[metric] ?? 0) + value;
+      const accumulator = group.metrics.get(metric.key);
+      if (!accumulator) {
+        group.metrics.set(metric.key, {
+          sum: value,
+          count: 1,
+          min: value,
+          max: value,
+          lastDate: point.date,
+          lastValue: value,
+        });
+        continue;
+      }
+
+      accumulator.sum += value;
+      accumulator.count += 1;
+      if (value < accumulator.min) accumulator.min = value;
+      if (value > accumulator.max) accumulator.max = value;
+      // Compare dates rather than trusting input order: `last` must mean the
+      // latest day in the bucket, not the last array entry.
+      if (point.date >= accumulator.lastDate) {
+        accumulator.lastDate = point.date;
+        accumulator.lastValue = value;
       }
     }
 
-    groups.set(date, group);
+    if (typeof point.position === "number" && Number.isFinite(point.position)) {
+      const weight = Math.max(finiteOrNull(point.impressions) ?? 0, 1);
+      group.positionTotal += point.position * weight;
+      group.positionWeight += weight;
+    }
   }
 
   return Array.from(groups.values())
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((group) => {
+      // clicks is still emitted unconditionally, matching today's behaviour
+      // where the accumulator started at 0. Task 3 removes this carve-out
+      // together with the required-number type.
       const point: PerformanceTrendPoint = {
         date: group.date,
-        clicks: group.clicks,
+        clicks: group.metrics.get("clicks")?.sum ?? 0,
       };
 
-      if (group.ctrSourceImpressions > 0 || group.impressions > 0) {
-        point.impressions = group.impressions;
-        point.ctr =
-          group.ctrSourceImpressions > 0
-            ? group.ctrSourceClicks / group.ctrSourceImpressions
-            : 0;
-      }
+      for (const metric of PERFORMANCE_CHART_METRICS) {
+        if (metric.key === "clicks") continue;
 
-      if (group.positionWeight > 0) {
-        point.position =
-          Math.round((group.positionTotal / group.positionWeight) * 10) / 10;
-      }
+        const accumulator = group.metrics.get(metric.key);
 
-      if (group.visibilityWeight > 0) {
-        point.visibilityScore =
-          Math.round((group.visibilityTotal / group.visibilityWeight) * 10) /
-          10;
-      }
-
-      for (const metric of additiveTrendMetrics) {
-        const value = group.optionalSums[metric];
-        if (typeof value === "number") {
-          point[metric] = value;
+        if (metric.aggregation === "ctrRatio") {
+          const impressions = group.metrics.get("impressions")?.sum ?? 0;
+          if (impressions > 0) point.ctr = point.clicks! / impressions;
+          continue;
         }
+
+        if (metric.aggregation === "impressionWeightedAvg") {
+          if (group.positionWeight > 0) {
+            point.position =
+              Math.round((group.positionTotal / group.positionWeight) * 10) /
+              10;
+          }
+          continue;
+        }
+
+        if (!accumulator) continue;
+
+        // Cast to the declared union at each check: PERFORMANCE_CHART_METRICS
+        // is `as const`, so today's registry only produces a subset of
+        // PerformanceMetricAggregation literals (no entry currently uses
+        // "min"/"max"/"last") — without the cast, TS treats those branches
+        // as comparisons against literals that can't occur yet.
+        let value: number;
+        if ((metric.aggregation as PerformanceMetricAggregation) === "sum")
+          value = accumulator.sum;
+        else if ((metric.aggregation as PerformanceMetricAggregation) === "min")
+          value = accumulator.min;
+        else if ((metric.aggregation as PerformanceMetricAggregation) === "max")
+          value = accumulator.max;
+        else if (
+          (metric.aggregation as PerformanceMetricAggregation) === "last"
+        )
+          value = accumulator.lastValue;
+        else
+          value = Math.round((accumulator.sum / accumulator.count) * 10) / 10;
+
+        (point as unknown as Record<string, number>)[metric.key] = value;
       }
 
       return point;
@@ -632,13 +681,17 @@ export function alignPerformanceTrendToDateRange(
     cursor.getTime() <= end.getTime();
     cursor.setUTCDate(cursor.getUTCDate() + 1)
   ) {
-    buckets.add(resolvePerformanceChartScaleDate(isoDateFromChartDate(cursor), scale));
+    buckets.add(
+      resolvePerformanceChartScaleDate(isoDateFromChartDate(cursor), scale),
+    );
   }
   if (buckets.size === 0) return scaled;
 
   const byDate = new Map(scaled.map((point) => [point.date, point] as const));
 
-  return [...buckets].sort().map((date) => byDate.get(date) ?? { date, clicks: 0 });
+  return [...buckets]
+    .sort()
+    .map((date) => byDate.get(date) ?? { date, clicks: 0 });
 }
 
 export function buildPerformanceAnnotationMarkers(
@@ -768,7 +821,10 @@ function chartValueDomain(
   values: readonly number[],
   options: { inverted?: boolean; minValue?: number; maxValue?: number } = {},
 ) {
-  if (typeof options.minValue === "number" && typeof options.maxValue === "number") {
+  if (
+    typeof options.minValue === "number" &&
+    typeof options.maxValue === "number"
+  ) {
     return { minValue: options.minValue, maxValue: options.maxValue };
   }
   const baseline = options.inverted ? 1 : 0;
