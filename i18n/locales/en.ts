@@ -778,6 +778,13 @@ export default {
           rivalOnly: "{count} keywords where only they rank",
           ties: "{count} level (±2)",
         },
+        keywords: {
+          rival: "they",
+          gap: "Gap",
+          ownPage: "your page",
+          rivalPage: "their page",
+          sort: { gap: "biggest gap", volume: "Volume" },
+        },
       },
     },
     settings: {

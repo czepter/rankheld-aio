@@ -795,6 +795,13 @@ export default {
           rivalOnly: "{count} Keywords, wo nur sie ranken",
           ties: "{count} gleichauf (±2)",
         },
+        keywords: {
+          rival: "sie",
+          gap: "Abstand",
+          ownPage: "deine Seite",
+          rivalPage: "ihre Seite",
+          sort: { gap: "größter Rückstand", volume: "Volumen" },
+        },
       },
     },
     settings: {
