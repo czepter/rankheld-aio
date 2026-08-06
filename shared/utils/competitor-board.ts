@@ -74,3 +74,19 @@ export function shouldDownsampleToWeeks(
   const end = new Date(`${endDate}T00:00:00.000Z`).getTime();
   return (end - start) / 86_400_000 > 90;
 }
+
+export type LeadChange = "gained" | "lost" | null;
+
+/**
+ * A lead change is a strict ahead<->behind flip. A tie on either side is
+ * deliberately not a change: it would make every keyword hovering around
+ * the threshold "move" every measurement, which is noise, not news.
+ */
+export function detectLeadChange(
+  before: CompetitorCellState,
+  after: CompetitorCellState,
+): LeadChange {
+  if (before === "behind" && after === "ahead") return "gained";
+  if (before === "ahead" && after === "behind") return "lost";
+  return null;
+}
