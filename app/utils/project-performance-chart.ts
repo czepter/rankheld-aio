@@ -44,11 +44,13 @@ export {
   type PerformanceChartDateRange,
   type PerformanceChartHoverIndexOptions,
   type PerformanceChartMetric,
+  type PerformanceChartMetricDefinition,
   type PerformanceChartPointCoordinate,
   type PerformanceChartScale,
   type PerformanceChartTooltipXOptions,
   type PerformanceChartYAxisRow,
   type PerformanceChartYAxisRowOptions,
+  type PerformanceMetricAggregation,
   type PerformanceTrendMetricSummary,
   type PerformanceTrendPoint,
 } from "~~/shared/utils/project-performance-chart";
