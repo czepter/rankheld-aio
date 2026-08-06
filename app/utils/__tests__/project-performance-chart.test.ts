@@ -1127,4 +1127,31 @@ describe("project performance chart bucket aggregation", () => {
       scalePerformanceTrend(unmeasuredTrend, "week")[0]?.impressions,
     ).toBeUndefined();
   });
+
+  it("tolerates trend points that carry no clicks field at all", async () => {
+    const { scalePerformanceTrend, summarizePerformanceTrendMetrics } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", exactRank: 13 },
+      { date: "2026-08-04", exactRank: 11 },
+    ];
+
+    expect(scalePerformanceTrend(trend, "week")[0]?.clicks).toBeUndefined();
+    expect(summarizePerformanceTrendMetrics(trend).clicks).toBe(0);
+  });
+
+  it("does not invent a zero-click bucket when padding a range", async () => {
+    const { alignPerformanceTrendToDateRange } =
+      await import("../project-performance-chart");
+
+    const padded = alignPerformanceTrendToDateRange(
+      [{ date: "2026-08-03", exactRank: 13 }],
+      { start: "2026-08-03", end: "2026-08-04" },
+      "day",
+    );
+
+    expect(padded).toHaveLength(2);
+    expect(padded[1]?.clicks).toBeUndefined();
+  });
 });
