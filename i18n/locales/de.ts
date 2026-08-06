@@ -722,15 +722,12 @@ export default {
       submit: "Hinzufügen",
       submitting: "Wird hinzugefügt…",
       errorSubmit: "Hinzufügen fehlgeschlagen. Bitte erneut versuchen.",
-      add: "Hinzufügen",
       decline: "Ablehnen",
       remove: "Entfernen",
       emptyStateTitle: "Noch keine Competitors",
       empty:
         "Füge oben einen Konkurrenten hinzu oder übernimm einen Vorschlag.",
       columns: {
-        domain: "Domain",
-        label: "Label",
         avgPosition: "Ø-Position",
         coverage: "Abdeckung",
         visibility: "Sichtbarkeit",

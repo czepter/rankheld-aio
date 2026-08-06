@@ -22,7 +22,7 @@ defineEmits<{ remove: [id: string] }>();
 const { t } = useI18n();
 
 const deltaLabel = computed(() =>
-  props.compare === 'year'
+  props.compare === "year"
     ? t("serp.competitors.ranking.deltaYear")
     : t("serp.competitors.ranking.deltaPrevious"),
 );
@@ -69,7 +69,7 @@ function formatDelta(value: number | null) {
 const tableRows = computed(() =>
   props.rows.map((row) => ({
     id: row.id ?? "",
-    own: row.own,
+    own: row.own ? 1 : 0,
     place: row.own
       ? t("serp.competitors.ranking.placeOf", {
           rank: row.rank,
@@ -97,10 +97,12 @@ const deltaClass = (value: unknown) => {
     <AppPrototypeDataTable
       :columns="columns"
       :rows="tableRows"
-      :row-sorts-first="(row) => row.own === true"
+      :row-sorts-first="(row) => row.own === 1"
     >
       <template #cell-domain="{ row }">
-        <span :class="row.own ? 'font-semibold' : ''">{{ row.domain }}</span>
+        <span :class="['text-foreground', row.own ? 'font-semibold' : '']">{{
+          row.domain
+        }}</span>
         <span
           v-if="row.own"
           class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground"

@@ -22,7 +22,7 @@ const VIEWBOX = {
   bottom: 190,
 };
 
-const inverted = computed(() => props.metric === 'avgPosition');
+const inverted = computed(() => props.metric === "avgPosition");
 
 const dates = computed(() => {
   const all = new Set<string>();
