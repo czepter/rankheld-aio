@@ -40,5 +40,6 @@ describe("SerpFeatureBlock", () => {
     expect(source).toContain("item.rating");
     expect(source).toContain("item.rating.value");
     expect(source).toContain("item.rating.votesCount");
+    expect(source).toMatch(/v-if="item\.rating"/);
   });
 });
