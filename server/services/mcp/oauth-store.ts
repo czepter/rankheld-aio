@@ -29,7 +29,9 @@ function toClientRecord(
 }
 
 function toCodeRecord(
-  row: NonNullable<Awaited<ReturnType<typeof mcpOauthRepo.findAuthorizationCodeByHash>>>,
+  row: NonNullable<
+    Awaited<ReturnType<typeof mcpOauthRepo.findAuthorizationCodeByHash>>
+  >,
 ): McpAuthorizationCodeRecord {
   return {
     codeHash: row.codeHash,
@@ -47,7 +49,9 @@ function toCodeRecord(
 }
 
 function toRefreshTokenRecord(
-  row: NonNullable<Awaited<ReturnType<typeof mcpOauthRepo.findRefreshTokenByHash>>>,
+  row: NonNullable<
+    Awaited<ReturnType<typeof mcpOauthRepo.findRefreshTokenByHash>>
+  >,
 ): McpRefreshTokenRecord {
   return {
     tokenHash: row.tokenHash,
@@ -127,7 +131,11 @@ export function createPostgresMcpOAuthStore(): McpOAuthStore {
       await mcpOauthRepo.revokeRefreshToken(tokenHash, revokedAt);
     },
     async findActiveConsent(clientId, userId, resource) {
-      const row = await mcpOauthRepo.findActiveConsent(clientId, userId, resource);
+      const row = await mcpOauthRepo.findActiveConsent(
+        clientId,
+        userId,
+        resource,
+      );
       return row ? toConsentRecord(row) : null;
     },
     async createConsent(input) {
@@ -147,8 +155,16 @@ export function createPostgresMcpOAuthStore(): McpOAuthStore {
     },
     async revokeConsentAndTokens(clientId, userId) {
       const revokedAt = new Date();
-      await mcpOauthRepo.revokeConsentsForClientAndUser(clientId, userId, revokedAt);
-      await mcpOauthRepo.revokeRefreshTokensForClientAndUser(clientId, userId, revokedAt);
+      await mcpOauthRepo.revokeConsentsForClientAndUser(
+        clientId,
+        userId,
+        revokedAt,
+      );
+      await mcpOauthRepo.revokeRefreshTokensForClientAndUser(
+        clientId,
+        userId,
+        revokedAt,
+      );
     },
     async listActiveConsentsForUser(userId) {
       const rows = await mcpOauthRepo.listActiveConsentsForUser(userId);

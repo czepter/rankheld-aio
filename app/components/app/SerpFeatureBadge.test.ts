@@ -3,10 +3,14 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const componentPath = resolve(import.meta.dirname, "SerpFeatureBadge.vue");
+const labelsPath = resolve(
+  import.meta.dirname,
+  "../../utils/serp-feature-labels.ts",
+);
 
 describe("SerpFeatureBadge", () => {
   it("covers every SerpFeatureFlag with a short label", () => {
-    const source = readFileSync(componentPath, "utf8");
+    const source = readFileSync(labelsPath, "utf8");
     for (const flag of [
       "featured_snippet",
       "people_also_ask",
@@ -23,6 +27,13 @@ describe("SerpFeatureBadge", () => {
     ]) {
       expect(source).toContain(`${flag}:`);
     }
+  });
+
+  it("uses the shared feature-label map instead of its own copy", () => {
+    const source = readFileSync(componentPath, "utf8");
+    expect(source).toContain(
+      'import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";',
+    );
   });
 
   it("styles absent features as struck-through/muted", () => {

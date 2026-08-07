@@ -1,10 +1,17 @@
+import { addDaysIso } from "#server/utils/date-window";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type {
   RankHistoryPoint,
   SerpFeatureFlag,
+  SerpFeatureItem,
   SerpResultItem,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
+import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+} from "./keyword-competitors";
 
 /**
  * Pure shaping helpers relocated UNCHANGED from server/utils/serp-keywords.ts
@@ -44,8 +51,75 @@ function visibilityWeight(rank: number | null): number {
   return VISIBILITY_WEIGHTS[rank] ?? 0;
 }
 
-/** 0-100 CTR-weighted share of ranking potential captured across all tracked keywords. */
-export function visibilityScore(ranks: readonly (number | null)[]): number {
+export type VisibilityInput = { rank: number | null; volume: number | null };
+
+export type VisibilityResult = {
+  /** 0-100 CTR-weighted share of ranking potential captured. */
+  score: number;
+  /** true when `score` is search-volume-weighted; false = unweighted fallback. */
+  weighted: boolean;
+  /** count of keywords with known, positive search volume (the weighted basis). */
+  keywordsWithVolume: number;
+  totalKeywords: number;
+};
+
+/**
+ * Volume-weighted CTR-curve visibility: `Σ(volume × ctrWeight(rank)) /
+ * Σ(volume)`, restricted to keywords with known positive search volume — a
+ * keyword with no volume data is excluded from both sums rather than
+ * defaulted to a weight that would silently over- or under-count it. Falls
+ * back to the unweighted per-keyword mean (and reports `weighted: false`)
+ * only when NO tracked keyword has volume data, so the KPI never goes blank.
+ */
+export function visibilityScore(
+  entries: readonly VisibilityInput[],
+): VisibilityResult {
+  const totalKeywords = entries.length;
+  if (totalKeywords === 0) {
+    return {
+      score: 0,
+      weighted: false,
+      keywordsWithVolume: 0,
+      totalKeywords: 0,
+    };
+  }
+
+  const withVolume = entries.filter(
+    (e): e is { rank: number | null; volume: number } =>
+      typeof e.volume === "number" && e.volume > 0,
+  );
+  if (withVolume.length > 0) {
+    const totalVolume = withVolume.reduce((sum, e) => sum + e.volume, 0);
+    const weightedSum = withVolume.reduce(
+      (sum, e) => sum + visibilityWeight(e.rank) * e.volume,
+      0,
+    );
+    return {
+      score: Math.round((weightedSum / totalVolume) * 10) / 10,
+      weighted: true,
+      keywordsWithVolume: withVolume.length,
+      totalKeywords,
+    };
+  }
+
+  const total = entries.reduce((sum, e) => sum + visibilityWeight(e.rank), 0);
+  return {
+    score: Math.round((total / totalKeywords) * 10) / 10,
+    weighted: false,
+    keywordsWithVolume: 0,
+    totalKeywords,
+  };
+}
+
+/**
+ * Unweighted per-rank mean — used for the daily trend line, which (unlike
+ * the headline KPI) has no per-day volume attribution available: the day
+ * bucket only carries ranks, not which tracked keyword produced each one
+ * (see getProjectSerpTrend). Same CTR curve, just not volume-weighted.
+ */
+export function unweightedVisibilityScore(
+  ranks: readonly (number | null)[],
+): number {
   if (ranks.length === 0) return 0;
   const total = ranks.reduce<number>(
     (sum, rank) => sum + visibilityWeight(rank),
@@ -54,17 +128,97 @@ export function visibilityScore(ranks: readonly (number | null)[]): number {
   return Math.round((total / ranks.length) * 10) / 10;
 }
 
-export function buildSnapshotFromRanking(
-  ranking: { items: unknown; features: unknown; fetchedAt: Date },
+/**
+ * Own-domain URLs appearing more than once in a single day's SERP — the
+ * concrete cannibalization signal: two of the project's own pages competing
+ * for the same query. `ownItemForDomain` collapses to the single best rank,
+ * so this reads `items` directly to see every own-domain hit. Returns `[]`
+ * when there's no duplication (including when the domain isn't present at
+ * all), never null, so callers can check `.length > 0`.
+ */
+export function ownDuplicateUrls(
+  items: readonly SerpResultItem[],
   domain: string,
+): string[] {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const urls = new Set<string>();
+  for (const item of items) {
+    const itemDomain = item.domain.replace(/^www\./, "").toLowerCase();
+    if (itemDomain === needle || itemDomain.endsWith(`.${needle}`)) {
+      urls.add(item.url);
+    }
+  }
+  return urls.size > 1 ? [...urls] : [];
+}
+
+export function toFeatureItems(value: unknown): SerpFeatureItem[] {
+  return Array.isArray(value) ? (value as SerpFeatureItem[]) : [];
+}
+
+/**
+ * Per-feature ownership from the feature-item extraction added alongside
+ * the payload-persistence work: "owned" when an entry in that feature's
+ * block matches the project's own domain, "present" when the feature
+ * exists but not with the own domain (or feature_items is empty — e.g. a
+ * row measured before feature-item extraction existed, or a feature type
+ * like related_searches that never gets item rows). Absent entirely = the
+ * feature flag itself wasn't in that day's SERP.
+ */
+export type FeatureOwnershipMap = Partial<
+  Record<SerpFeatureFlag, "owned" | "present">
+>;
+
+export function buildFeatureOwnership(
+  featureItems: readonly SerpFeatureItem[],
+  domain: string,
+): FeatureOwnershipMap {
+  const needle = domain.replace(/^www\./, "").toLowerCase();
+  const map: FeatureOwnershipMap = {};
+  for (const item of featureItems) {
+    if (map[item.type] === "owned") continue;
+    const itemDomain = item.domain?.replace(/^www\./, "").toLowerCase() ?? "";
+    map[item.type] =
+      itemDomain === needle || itemDomain.endsWith(`.${needle}`)
+        ? "owned"
+        : "present";
+  }
+  return map;
+}
+
+export function buildSnapshotFromRanking(
+  ranking: {
+    date: string;
+    items: unknown;
+    features: unknown;
+    featureItems?: unknown;
+    fetchedAt: Date;
+  },
+  domain: string,
+  previous?: { date: string; items: unknown; fetchedAt: Date } | null,
 ): SerpSnapshot {
   const items = toItems(ranking.items);
+  const featureItems = toFeatureItems(ranking.featureItems);
   return {
-    measuredAt: ranking.fetchedAt.toISOString(),
+    // The day the SERP represents, not when the row was last (re)fetched —
+    // upsertRanking bumps fetchedAt to now on every conflict, including a
+    // reprocess of an older day, so fetchedAt is not a stable "measured on"
+    // value. date is unique per (serpKeywordId, date) and is the semantic
+    // answer to "SERP on ...".
+    measuredAt: ranking.date,
     ownDomain: domain,
     ownRank: ownRankForDomain(items, domain),
     items,
     features: toFeatures(ranking.features),
+    featureItems,
+    featureOwnership: buildFeatureOwnership(featureItems, domain),
+    previousMeasuredAt: previous?.date ?? null,
+    previousItems: previous ? toItems(previous.items) : [],
+    // Both require data this pure, DB-free function doesn't have (tracked
+    // competitors, and the movement count derived from previousItems above);
+    // the async caller (getTrackedKeywordSnapshot) fills them in. Left here
+    // as valid defaults so this stays a complete SerpSnapshot on its own.
+    competitors: [],
+    movement: { entered: 0, left: 0 },
   };
 }
 
@@ -77,7 +231,9 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   if (ranked.length === 0) {
     return {
       bestPosition: null,
+      bestPositionDate: null,
       worstPosition: null,
+      worstPositionDate: null,
       avgPosition: null,
       current: null,
       change: null,
@@ -88,25 +244,208 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   const current = sorted[sorted.length - 1]!.rank;
   const previous = sorted.length > 1 ? sorted[sorted.length - 2]!.rank : null;
 
+  // Scan the date-sorted list so a repeated extreme reports the first day it
+  // was reached, not an arbitrary one.
+  let best = sorted[0]!;
+  let worst = sorted[0]!;
+  for (const row of sorted) {
+    if (row.rank < best.rank) best = row;
+    if (row.rank > worst.rank) worst = row;
+  }
+
   return {
-    bestPosition: Math.min(...ranked.map((r) => r.rank)),
-    worstPosition: Math.max(...ranked.map((r) => r.rank)),
-    avgPosition:
-      Math.round(
-        (ranked.reduce((sum, r) => sum + r.rank, 0) / ranked.length) * 100,
-      ) / 100,
+    bestPosition: best.rank,
+    bestPositionDate: best.date,
+    worstPosition: worst.rank,
+    worstPositionDate: worst.date,
+    avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
     current,
     change: previous !== null ? previous - current : null,
   };
 }
 
-export function mergeRankAndClicksByDate(
-  rankDays: readonly { date: string; rank: number | null }[],
-  clicksByDate: ReadonlyMap<string, number>,
+export type RankHistoryDay = {
+  date: string;
+  rank: number | null;
+  items: readonly SerpResultItem[];
+  featureCount: number;
+};
+
+export type RankHistoryInput = {
+  days: readonly RankHistoryDay[];
+  clicksByDate: ReadonlyMap<string, number>;
+  trackedCompetitors: readonly { domain: string; label: string | null }[];
+  /** Keyed by `YYYY-MM`. */
+  volumeByMonth: ReadonlyMap<string, number>;
+  windowSize?: number;
+};
+
+/**
+ * Turns one measured day per entry into the full chart series.
+ *
+ * SERP is the backbone: every measured day gets a point. Everything that can
+ * only be absent — GSC clicks, a month without volume, the first day's
+ * movement, an incomplete rolling window — stays null rather than becoming 0.
+ */
+export function buildRankHistoryPoints(
+  input: RankHistoryInput,
 ): RankHistoryPoint[] {
-  return rankDays.map((day) => ({
-    date: day.date,
-    exactRank: day.rank,
-    gscClicks: clicksByDate.has(day.date) ? clicksByDate.get(day.date)! : null,
-  }));
+  const { days, clicksByDate, trackedCompetitors, volumeByMonth } = input;
+
+  const rollingByDate = buildRollingRankWindowsByDate(
+    days,
+    input.windowSize ?? ROLLING_RANK_WINDOW_DAYS,
+  );
+
+  return days.map((day, index) => {
+    const previous = index > 0 ? days[index - 1] : null;
+    const movement = previous
+      ? computeSerpMovement(day.items, previous.items)
+      : null;
+
+    // ownRank and the average-position map feed only fields this count does
+    // not read, so a null rank and an empty map are correct inputs here.
+    const competitors = matchKeywordCompetitors(
+      trackedCompetitors,
+      day.items,
+      null,
+      new Map(),
+    );
+
+    const window = rollingByDate.get(day.date) ?? EMPTY_WINDOW;
+
+    return {
+      date: day.date,
+      exactRank: day.rank,
+      gscClicks: clicksByDate.has(day.date)
+        ? clicksByDate.get(day.date)!
+        : null,
+      competitorsPresent: competitors.filter((c) => c.rank !== null).length,
+      serpMovement: movement ? movement.entered + movement.left : null,
+      featureCount: day.featureCount,
+      searchVolume: volumeByMonth.get(day.date.slice(0, 7)) ?? null,
+      avgRankRolling: window.avg,
+      bestRankRolling: window.best,
+      worstRankRolling: window.worst,
+      rankRangeRolling: window.range,
+    };
+  });
+}
+
+/**
+ * Densifies `days` (one entry per SERP measurement, sparse under any cadence
+ * slower than daily) into one slot per calendar day before windowing, then
+ * maps the per-day result back onto each measured date.
+ *
+ * rollingRankWindows walks its input by array position, so feeding it the
+ * sparse per-measurement array would treat 7 consecutive MEASUREMENTS as "7
+ * days" — for the default `medium` fetch cadence (roughly one fetch a week)
+ * that is closer to 7 weeks, and the window would rarely fill within a
+ * typical viewing range. Filling the calendar gaps with `null` first means a
+ * day with no measurement voids the window exactly like an unranked day
+ * already does, and "7 Tage" in the UI stays true regardless of fetch
+ * cadence.
+ */
+function buildRollingRankWindowsByDate(
+  days: readonly RankHistoryDay[],
+  windowSize: number,
+): ReadonlyMap<string, RollingRankWindow> {
+  const byDate = new Map<string, number | null>();
+  for (const day of days) byDate.set(day.date, day.rank);
+
+  const first = days[0]?.date;
+  const last = days[days.length - 1]?.date;
+  if (!first || !last) return new Map();
+
+  const denseDates: string[] = [];
+  for (let cursor = first; cursor <= last; cursor = addDaysIso(cursor, 1)) {
+    denseDates.push(cursor);
+  }
+
+  const denseRanks = denseDates.map((date) => byDate.get(date) ?? null);
+  const windows = rollingRankWindows(denseRanks, windowSize);
+
+  const result = new Map<string, RollingRankWindow>();
+  denseDates.forEach((date, index) => {
+    result.set(date, windows[index] ?? EMPTY_WINDOW);
+  });
+  return result;
+}
+
+/** Days in the rolling window behind the aggregate KPI tiles. Fixed rather
+ * than configurable: there is no UI that sets it, and a query parameter no
+ * caller varies is contract weight for nothing. */
+export const ROLLING_RANK_WINDOW_DAYS = 7;
+
+export type RollingRankWindow = {
+  avg: number | null;
+  best: number | null;
+  worst: number | null;
+  range: number | null;
+};
+
+const EMPTY_WINDOW: RollingRankWindow = {
+  avg: null,
+  best: null,
+  worst: null,
+  range: null,
+};
+
+/**
+ * Trailing rolling statistics over a rank series, one entry per input day.
+ *
+ * A window reports values only when it holds `windowSize` consecutive days
+ * that all ranked. An incomplete window — too early in the range, or holding
+ * a day where the domain did not rank at all — reports null across the board
+ * rather than averaging over whatever happened to be there: a mean over four
+ * days and a mean over seven are not the same measurement, and a chart cannot
+ * tell them apart.
+ */
+export function rollingRankWindows(
+  ranks: readonly (number | null)[],
+  windowSize: number = ROLLING_RANK_WINDOW_DAYS,
+): RollingRankWindow[] {
+  return ranks.map((_, index) => {
+    if (index + 1 < windowSize) return { ...EMPTY_WINDOW };
+
+    const window = ranks.slice(index + 1 - windowSize, index + 1);
+    if (window.some((rank) => typeof rank !== "number")) {
+      return { ...EMPTY_WINDOW };
+    }
+
+    const values = window as number[];
+    const best = Math.min(...values);
+    const worst = Math.max(...values);
+    const total = values.reduce((sum, rank) => sum + rank, 0);
+
+    return {
+      avg: Math.round((total / values.length) * 10) / 10,
+      best,
+      worst,
+      range: worst - best,
+    };
+  });
+}
+
+/**
+ * Indexes DataForSEO's monthly_searches array by `YYYY-MM`.
+ *
+ * The column lives on keyword_search_volume, keyed by the
+ * (normalizedKeyword, locationCode, languageCode) unit — not on the tracked
+ * keyword. Rows written before the field existed have it null.
+ */
+export function monthlySearchesByMonth(value: unknown): Map<string, number> {
+  const byMonth = new Map<string, number>();
+  if (!Array.isArray(value)) return byMonth;
+
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { year, month, searchVolume } = entry as Record<string, unknown>;
+    if (typeof year !== "number" || typeof month !== "number") continue;
+    if (typeof searchVolume !== "number") continue;
+
+    byMonth.set(`${year}-${String(month).padStart(2, "0")}`, searchVolume);
+  }
+
+  return byMonth;
 }

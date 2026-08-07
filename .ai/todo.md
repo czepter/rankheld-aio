@@ -10,6 +10,7 @@ operability core plus dependency automation. These are the items with a runtime
 failure mode and no design decision to make.
 
 Out, deliberately (each needs a decision, not just execution):
+
 - **4 — zod at the service boundary.** 103 handlers; changes every request contract
   and every characterization snapshot. Own PR, own plan.
 - **5 — schema drift detection.** Depends on whether the drizzle snapshot chain gets
@@ -73,11 +74,11 @@ disjoint work in parallel.
 
 All three waves landed. Every checkbox above is done.
 
-| Commit | Wave | Findings |
-|---|---|---|
-| `234861b` | A | 2 (Redis lazy), 6 (env schema), 8 (Renovate + audit) |
-| `619e465` | B | 3 (job durability), 7 (health endpoints) |
-| `9ee97cc` | C | 1 (pino + Sentry/GlitchTip) |
+| Commit    | Wave | Findings                                             |
+| --------- | ---- | ---------------------------------------------------- |
+| `234861b` | A    | 2 (Redis lazy), 6 (env schema), 8 (Renovate + audit) |
+| `619e465` | B    | 3 (job durability), 7 (health endpoints)             |
+| `9ee97cc` | C    | 1 (pino + Sentry/GlitchTip)                          |
 
 Final gates: eslint clean, tsc 0, **1016 unit** (from 970), **722 integration**
 across 17 batches, worker bundle builds.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import type { PageRow } from "~/composables/useProjectData";
+import type { ProjectPageListItem } from "~/composables/useProjectData";
 import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import {
   displayProjectRelativeUrl,
@@ -95,8 +95,8 @@ type QueryDetailData = {
    */
   pageAttributionCountryScope: "all";
   requestedCountry: string;
-  pages: PageRow[];
-  historicalPages: Array<PageRow & { lastDate: string }>;
+  pages: ProjectPageListItem[];
+  historicalPages: Array<ProjectPageListItem & { lastDate: string }>;
   trend: PerformanceTrendPoint[];
   deltas: {
     clicks: number | null;
@@ -114,7 +114,7 @@ type QueryDetailData = {
     top10Count: number;
     top10CountDelta: number;
   };
-  bestPage: PageRow | null;
+  bestPage: ProjectPageListItem | null;
   lastDate: string | null;
 };
 
@@ -196,7 +196,7 @@ let persistSelectedQueryDetailMetricsPromise: Promise<void> | null = null;
 const { data: targetPickerPages } = await useAsyncData(
   `project-target-picker-pages:${projectId}`,
   () =>
-    $fetch<{ pages: PageRow[] }>(
+    $fetch<{ pages: ProjectPageListItem[] }>(
       `/api/projects/${encodeURIComponent(projectId)}/pages?mode=all`,
       fetchOptions,
     ),
@@ -264,7 +264,7 @@ const targetPageSaving = ref(false);
 const targetPageError = ref<string | null>(null);
 const targetPageRowActionPending = ref<string | null>(null);
 
-type TargetPageDisplayRow = PageRow & {
+type TargetPageDisplayRow = ProjectPageListItem & {
   displayTitle: string;
   displayUrl: string;
   searchText: string;
@@ -274,7 +274,9 @@ const projectDomain = computed(() => project.value?.domain ?? null);
 
 const normalizeTargetPageUrl = (url: string) => url.trim().replace(/\/+$/, "");
 
-const toTargetPageDisplayRow = (page: PageRow): TargetPageDisplayRow => {
+const toTargetPageDisplayRow = (
+  page: ProjectPageListItem,
+): TargetPageDisplayRow => {
   const shortenedUrl = displayProjectRelativeUrl(page.url, projectDomain.value);
   const title = page.title?.trim() || "Ohne Titel";
 
@@ -296,7 +298,7 @@ const targetPageDisplayRows = computed(() => {
   return rows.filter((page) => page.searchText.includes(searchTerm));
 });
 
-const isCurrentTargetPage = (page: PageRow) => {
+const isCurrentTargetPage = (page: ProjectPageListItem) => {
   const targetPage = queryDetail.value.keywordQuery?.targetPage;
   if (!targetPage) return false;
   if (targetPage.id && targetPage.id === page.id) return true;
@@ -306,7 +308,8 @@ const isCurrentTargetPage = (page: PageRow) => {
   );
 };
 
-const isTargetRankingRow = (page: PageRow) => isCurrentTargetPage(page);
+const isTargetRankingRow = (page: ProjectPageListItem) =>
+  isCurrentTargetPage(page);
 
 const targetPageRanks = computed(() =>
   rankedPages.value.some((page) => isTargetRankingRow(page)),
@@ -366,7 +369,7 @@ async function removeTargetPage() {
   }
 }
 
-async function setTargetPageFromRankingRow(pageRow: PageRow) {
+async function setTargetPageFromRankingRow(pageRow: ProjectPageListItem) {
   targetPageRowActionPending.value = pageRow.id;
   targetPageError.value = null;
 
@@ -447,7 +450,7 @@ const queryPerformanceTrend = computed<PerformanceTrendPoint[]>(() =>
       typeof point.ctr === "number"
         ? point.ctr
         : typeof point.impressions === "number" && point.impressions > 0
-          ? point.clicks / point.impressions
+          ? (point.clicks ?? 0) / point.impressions
           : undefined,
   })),
 );
@@ -625,7 +628,7 @@ const historicalColumns = [
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
-const pagePath = (page: PageRow) =>
+const pagePath = (page: ProjectPageListItem) =>
   localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
 
 const keywordPath = (query: ProjectKeywordQueryPathRow) =>

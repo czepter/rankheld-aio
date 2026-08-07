@@ -12,7 +12,9 @@ const resource = "https://rankheld.example.com/api/mcp";
 const secret = "test-secret-with-at-least-32-characters";
 const tokenOptions = { issuer, audience: resource, secret };
 
-async function registeredClient(store: ReturnType<typeof createMemoryMcpOAuthStore>) {
+async function registeredClient(
+  store: ReturnType<typeof createMemoryMcpOAuthStore>,
+) {
   return registerMcpClient(
     {
       client_name: "Codex",
@@ -138,7 +140,9 @@ describe("issueAuthorizationCode", () => {
 describe("consent store methods (memory store)", () => {
   it("returns null when no active consent exists", async () => {
     const store = createMemoryMcpOAuthStore();
-    expect(await store.findActiveConsent("client_1", "user_1", resource)).toBeNull();
+    expect(
+      await store.findActiveConsent("client_1", "user_1", resource),
+    ).toBeNull();
   });
 
   it("createConsent revokes any prior active row before inserting a fresh one", async () => {
@@ -157,7 +161,11 @@ describe("consent store methods (memory store)", () => {
     });
 
     expect(second.id).not.toBe(first.id);
-    const active = await store.findActiveConsent("client_1", "user_1", resource);
+    const active = await store.findActiveConsent(
+      "client_1",
+      "user_1",
+      resource,
+    );
     expect(active?.id).toBe(second.id);
     expect(active?.scope).toBe("rankheld:project:read offline_access");
   });
@@ -182,7 +190,9 @@ describe("consent store methods (memory store)", () => {
 
     await store.revokeConsentAndTokens("client_1", "user_1");
 
-    expect(await store.findActiveConsent("client_1", "user_1", resource)).toBeNull();
+    expect(
+      await store.findActiveConsent("client_1", "user_1", resource),
+    ).toBeNull();
     const token = await store.findRefreshTokenByHash("hash_1");
     expect(token?.revokedAt).toBeTruthy();
   });

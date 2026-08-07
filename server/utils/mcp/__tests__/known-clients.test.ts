@@ -8,9 +8,7 @@ describe("matchKnownOrigin", () => {
   });
 
   it("matches a known origin from a full referer URL with a path", () => {
-    expect(matchKnownOrigin("https://claude.ai/some/path?x=1")).toBe(
-      "Claude",
-    );
+    expect(matchKnownOrigin("https://claude.ai/some/path?x=1")).toBe("Claude");
   });
 
   it("does not match on substring", () => {

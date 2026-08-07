@@ -37,7 +37,11 @@ vi.mock("#server/utils/auth", () => ({
 // the top-level group.id. Nested rule-group ids are redacted too.
 function redactRuleIds(nodes: readonly Record<string, unknown>[]): unknown[] {
   return nodes.map((node) => {
-    const { id: _id, rules, ...rest } = node as {
+    const {
+      id: _id,
+      rules,
+      ...rest
+    } = node as {
       id: unknown;
       rules?: Record<string, unknown>[];
     };
@@ -130,9 +134,7 @@ describeIntegration(
             groups: result.groups.map((group) => ({
               ...group,
               id:
-                group.id === footwear.cuid
-                  ? "<footwear-cuid>"
-                  : "<empty-cuid>",
+                group.id === footwear.cuid ? "<footwear-cuid>" : "<empty-cuid>",
               rules: redactRuleIds(
                 group.rules as unknown as Record<string, unknown>[],
               ),

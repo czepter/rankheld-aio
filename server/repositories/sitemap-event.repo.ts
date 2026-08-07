@@ -95,3 +95,107 @@ export async function findMembershipEventsByProjectAndSitemapIds(
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
     .execute();
 }
+
+/**
+ * Reduce membership event rows (any mix of sitemaps/urls) to the set of
+ * `(sitemapId, pageUrl)` keys whose most recent event is "added" — i.e.
+ * last-event-wins per key, not a blanket "added" filter. Rows must already be
+ * ordered newest-`capturedAt`-first; the first row seen per key is kept.
+ * Shared by `page.repo.ts` (single-page/batch membership lookups) and
+ * `services/sitemaps/write.ts` (diffing a new crawl against prior state).
+ */
+export function reduceLiveMembership(
+  rows: Array<
+    Pick<
+      SitemapUrlMembershipEventRow,
+      "sitemapId" | "pageUrl" | "event" | "capturedAt"
+    >
+  >,
+): Map<string, { sitemapId: string; pageUrl: string; capturedAt: Date }> {
+  const latestEventByKey = new Map<
+    string,
+    { sitemapId: string; pageUrl: string; capturedAt: Date; event: string }
+  >();
+
+  for (const row of rows) {
+    const key = `${row.sitemapId} ${row.pageUrl}`;
+    if (!latestEventByKey.has(key)) {
+      latestEventByKey.set(key, {
+        sitemapId: row.sitemapId,
+        pageUrl: row.pageUrl,
+        capturedAt: row.capturedAt,
+        event: row.event,
+      });
+    }
+  }
+
+  const live = new Map<
+    string,
+    { sitemapId: string; pageUrl: string; capturedAt: Date }
+  >();
+  for (const [key, latest] of latestEventByKey) {
+    if (latest.event === "added") {
+      live.set(key, {
+        sitemapId: latest.sitemapId,
+        pageUrl: latest.pageUrl,
+        capturedAt: latest.capturedAt,
+      });
+    }
+  }
+
+  return live;
+}
+
+/**
+ * Record one `sitemap_fetch_events` row for a single sitemap-file crawl
+ * attempt. First writer for this table — previously only test factories
+ * inserted directly.
+ */
+export async function insertFetchEvent(row: {
+  projectId: number;
+  sitemapId: string;
+  capturedAt?: Date;
+  fetchStatus: string;
+  urlCount: number | null;
+  newUrls: number | null;
+  removedUrls: number | null;
+  errorMessage?: string | null;
+}): Promise<void> {
+  await db.insert(sitemapFetchEvents).values({
+    projectId: row.projectId,
+    sitemapId: row.sitemapId,
+    capturedAt: row.capturedAt ?? new Date(),
+    fetchStatus: row.fetchStatus,
+    urlCount: row.urlCount,
+    newUrls: row.newUrls,
+    removedUrls: row.removedUrls,
+    errorMessage: row.errorMessage ?? null,
+  });
+}
+
+/**
+ * Record `sitemap_url_membership_events` rows (event: "added" | "removed")
+ * for one sitemap-file crawl run. No-op on an empty array. First writer for
+ * this table — previously only test factories inserted directly.
+ */
+export async function insertMembershipEvents(
+  rows: Array<{
+    projectId: number;
+    sitemapId: string;
+    pageUrl: string;
+    event: "added" | "removed";
+    capturedAt?: Date;
+  }>,
+): Promise<void> {
+  if (rows.length === 0) return;
+
+  await db.insert(sitemapUrlMembershipEvents).values(
+    rows.map((row) => ({
+      projectId: row.projectId,
+      sitemapId: row.sitemapId,
+      pageUrl: row.pageUrl,
+      event: row.event,
+      capturedAt: row.capturedAt ?? new Date(),
+    })),
+  );
+}

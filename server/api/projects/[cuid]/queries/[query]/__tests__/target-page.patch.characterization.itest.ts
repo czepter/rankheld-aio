@@ -99,15 +99,11 @@ async function loadPersistedKeywordQuery(cuid: string) {
 describeIntegration(
   "PATCH /api/projects/[cuid]/queries/[query]/target-page characterization",
   () => {
-    let handler: typeof import(
-      "#server/api/projects/[cuid]/queries/[query]/target-page.patch"
-    ).default;
+    let handler: typeof import("#server/api/projects/[cuid]/queries/[query]/target-page.patch").default;
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/queries/[query]/target-page.patch"
-        )
+        await import("#server/api/projects/[cuid]/queries/[query]/target-page.patch")
       ).default;
     });
 
@@ -177,7 +173,10 @@ describeIntegration(
 
           await mockSession(owner.id);
           const result = await callEndpoint<{
-            keywordQuery: { id: string; targetPage: { id: string; url: string } };
+            keywordQuery: {
+              id: string;
+              targetPage: { id: string; url: string };
+            };
             targetPage: { id: string; url: string };
             targetStatus: string;
             filters: { startDate: string; endDate: string; country: string };
@@ -267,16 +266,17 @@ describeIntegration(
         await mockSession(owner.id);
         const result = await callEndpoint<{ targetStatus: string }>(handler, {
           method: "PATCH",
-          params: { cuid: "tpatch-mismatch-project", query: "tpatch-mismatch-kq" },
+          params: {
+            cuid: "tpatch-mismatch-project",
+            query: "tpatch-mismatch-kq",
+          },
           query: { startDate: "2026-07-01", endDate: "2026-07-10" },
           body: { targetPageCuid: "tpatch-mismatch-page-b" },
         });
 
         expect(result.targetStatus).toBe("mismatch");
 
-        const persisted = await loadPersistedKeywordQuery(
-          "tpatch-mismatch-kq",
-        );
+        const persisted = await loadPersistedKeywordQuery("tpatch-mismatch-kq");
         expect(persisted!.targetPageId).toBe(pageB.id);
       });
     });

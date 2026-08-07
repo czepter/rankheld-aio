@@ -15,7 +15,7 @@
 
 Out of scope:
 
-- No per-client scope *profiles* (e.g. "Claude may only ever request X") — the subset-of-registered-scope check is sufficient and doesn't need a second registry.
+- No per-client scope _profiles_ (e.g. "Claude may only ever request X") — the subset-of-registered-scope check is sufficient and doesn't need a second registry.
 - No changes to the token endpoint, refresh flow, or JWT signing.
 - No retroactive consent backfill for already-connected clients — they get prompted once on next authorize (acceptable since real-world traffic observed from Claude always sends `prompt=consent` anyway).
 - No email/audit notification on new consent grants.
@@ -23,6 +23,7 @@ Out of scope:
 ## User Experience
 
 **Consent screen.** Reached only after the existing session check in `authorize.get.ts` passes (logged-out users still go through `/login` first, unchanged apart from the param-name fix). Shows:
+
 - The verified origin badge ("Verified: claude.ai") when the client's DCR registration matched a known origin, or an explicit "Unverified third-party application" notice when it didn't.
 - The client's self-reported name, visually secondary to the origin badge.
 - The requested scopes as human-readable labels (e.g. "Read your projects and SEO data"), sourced from a fixed map — scopes that fail validation never reach this screen because they're rejected earlier.
@@ -35,6 +36,7 @@ Out of scope:
 ## Backend Behavior
 
 **Migration `0023_mcp_oauth_consent_flow.sql`** (hand-written, plus a matching `_journal.json` entry — `db:generate` is broken in this repo):
+
 - `ALTER TABLE mcp_oauth_clients ADD COLUMN verified_origin text;`
 
 **`server/utils/mcp/known-clients.ts`** (new): a static `Record<string, string>` mapping known client origins (`https://claude.ai`, `https://chatgpt.com`, `https://platform.openai.com`, ...) to a display name. Exports `matchKnownOrigin(originOrReferer: string | undefined): string | null`.
@@ -42,10 +44,12 @@ Out of scope:
 **`server/api/oauth/register.post.ts`**: reads `Origin`/`Referer` from the request, calls `matchKnownOrigin`, passes the result through to `registerMcpClient` to store as `verifiedOrigin`.
 
 **`server/utils/mcp/oauth.ts`**:
+
 - Extract `validateAuthorizationRequest(query, store, tokenOptions)`: the existing param/client/redirect-URI/resource checks from `authorize.get.ts`, plus the new scope-subset check (`requested scope ⊆ client.scope`, 400 `invalid_scope` otherwise). Returns `{ client, redirectUri, resource, scope, codeChallenge, codeChallengeMethod, state }` or throws an `oauthError`.
 - Extract `issueAuthorizationCode(input, store)`: the code-creation + `store.createAuthorizationCode` call, taking a `consentId`. Used by both the fast path and the post-consent path so there's exactly one place codes are minted.
 
 **`server/utils/mcp/oauth-store.ts`** + `McpOAuthStore` type — add:
+
 - `findActiveConsent(clientId, userId, resource)`
 - `createConsent({clientId, userId, resource, scope})` — always inserts a fresh row; callers revoke the prior active row first (audit trail via `revoked_at`, never mutate scope in place)
 - `revokeConsentAndTokens(clientId, userId)` — sets `revoked_at` on the active consent row and on every non-revoked refresh token for that client+user pair
@@ -68,6 +72,7 @@ Out of scope:
 ## Testing
 
 TDD, extending the existing patterns in `server/api/oauth/__tests__/`:
+
 - `oauth.test.ts`: `validateAuthorizationRequest` rejects scopes outside `client.scope`; `issueAuthorizationCode` is the single code-minting path.
 - `oauth-store` memory-store tests: `findActiveConsent`/`createConsent` revoke-then-insert semantics; `revokeConsentAndTokens` revokes both the consent row and every refresh token for that client+user.
 - `consent.test.ts`: approve path creates a consent row and redirects with `code`; deny path redirects with `error=access_denied` and writes nothing; missing/mismatched `Origin` header is rejected.

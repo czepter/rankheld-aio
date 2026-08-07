@@ -914,7 +914,10 @@ describe("project performance chart trend line", () => {
       minValue: undefined,
       maxValue: undefined,
     });
-    expect(auto[1]!.y - auto[0]!.y).not.toBeCloseTo(tight[1]!.y - tight[0]!.y, 1);
+    expect(auto[1]!.y - auto[0]!.y).not.toBeCloseTo(
+      tight[1]!.y - tight[0]!.y,
+      1,
+    );
   });
 
   it("exposes exactRank as a chart metric with a getter", async () => {
@@ -924,7 +927,9 @@ describe("project performance chart trend line", () => {
     if (!chartUtils) return;
 
     expect(
-      chartUtils.PERFORMANCE_CHART_METRICS.some((m: { key: string }) => m.key === "exactRank"),
+      chartUtils.PERFORMANCE_CHART_METRICS.some(
+        (m: { key: string }) => m.key === "exactRank",
+      ),
     ).toBe(true);
 
     expect(
@@ -933,5 +938,426 @@ describe("project performance chart trend line", () => {
         "exactRank",
       ),
     ).toBe(7);
+  });
+});
+
+describe("project performance chart sparse trend alignment", () => {
+  const modulePath = "../project-performance-chart";
+
+  it("pads a trend with only a late data point out to the full date-range grid instead of leaving it a single point", async () => {
+    const chartUtils = await import(modulePath);
+
+    // SERP trend only has an entry for dates with a measurement (see
+    // getProjectSerpTrend) — here the only measured week is at the end of a
+    // ~13-week range.
+    const aligned = chartUtils.alignPerformanceTrendToDateRange(
+      [{ date: "2026-07-27", clicks: 0, position: 20.6 }],
+      { start: "2026-05-04", end: "2026-08-02" },
+      "week",
+    );
+
+    // Padded out to one bucket per week across the range, not left as a
+    // single-item array.
+    expect(aligned.length).toBeGreaterThan(1);
+    expect(aligned[0]!.date).toBe("2026-05-04");
+    expect(aligned[aligned.length - 1]!.date).toBe("2026-07-27");
+    expect(aligned[aligned.length - 1]!.position).toBe(20.6);
+    // Every earlier bucket is an unmeasured placeholder.
+    expect(
+      aligned
+        .slice(0, -1)
+        .every((point: { position?: number }) => point.position === undefined),
+    ).toBe(true);
+  });
+
+  it("positions the sole real point near the chart's right edge, not the left edge, when it falls at the end of the range", async () => {
+    const chartUtils = await import(modulePath);
+
+    const aligned = chartUtils.alignPerformanceTrendToDateRange(
+      [{ date: "2026-07-27", clicks: 0, position: 20.6 }],
+      { start: "2026-05-04", end: "2026-08-02" },
+      "week",
+    );
+    const values = aligned.map((point: { position?: number }) =>
+      typeof point.position === "number" ? point.position : null,
+    );
+
+    const options = {
+      width: 920,
+      padding: 54,
+      top: 42,
+      bottom: 230,
+      inverted: true,
+    };
+    const coordinates = chartUtils.buildPerformanceChartPointCoordinates(
+      values,
+      options,
+    );
+    const plotted = coordinates.find(
+      (point: { x: number; y: number } | null) => point !== null,
+    );
+
+    expect(plotted).toBeTruthy();
+    // Right edge (chartWidth - padding), not the left edge (padding) the
+    // pre-fix index math would have placed it at.
+    expect(plotted!.x).toBeGreaterThan(options.width - options.padding - 20);
+  });
+
+  it("falls back to the unpadded scaled trend when no date range is available", async () => {
+    const chartUtils = await import(modulePath);
+    const trend = [{ date: "2026-07-27", clicks: 0, position: 20.6 }];
+
+    expect(
+      chartUtils.alignPerformanceTrendToDateRange(trend, undefined, "week"),
+    ).toEqual(chartUtils.scalePerformanceTrend(trend, "week"));
+  });
+});
+
+describe("project performance chart bucket aggregation", () => {
+  it("declares axis inversion and fixed domain on the metric itself", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    // getPerformanceMetricDefinition is generic over the key, so the return
+    // type is already narrowed to the matching entry and always carries
+    // inverted/domain as optional fields — no widening cast needed.
+    const exactRank = getPerformanceMetricDefinition("exactRank");
+    expect(exactRank.inverted).toBe(true);
+    expect(exactRank.domain).toEqual({ min: 1, max: 100 });
+
+    const position = getPerformanceMetricDefinition("position");
+    expect(position.inverted).toBe(true);
+    expect(position.domain).toBeUndefined();
+
+    const clicks = getPerformanceMetricDefinition("clicks");
+    expect(clicks.inverted).toBeUndefined();
+  });
+
+  it("keeps exactRank when grouping days into weeks and months", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 0, exactRank: 13 },
+      { date: "2026-08-04", clicks: 0, exactRank: 11 },
+      { date: "2026-08-05", clicks: 0, exactRank: 12 },
+    ];
+
+    expect(scalePerformanceTrend(trend, "week")[0]?.exactRank).toBe(12);
+    expect(scalePerformanceTrend(trend, "month")[0]?.exactRank).toBe(12);
+  });
+
+  it("sums flow metrics and averages stock metrics over a bucket", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 2, newKeywords: 1 },
+      { date: "2026-08-04", clicks: 3, newKeywords: 4 },
+    ];
+
+    const weekly = scalePerformanceTrend(trend, "week")[0];
+    expect(weekly?.clicks).toBe(5);
+    expect(weekly?.newKeywords).toBe(5);
+  });
+
+  it("keeps the impression-weighted rule for GSC position instead of a plain mean", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 0, impressions: 100, position: 10 },
+      { date: "2026-08-04", clicks: 0, impressions: 1, position: 30 },
+    ];
+
+    // A plain mean would be 20. Weighted by impressions it is ~10.2.
+    expect(scalePerformanceTrend(trend, "week")[0]?.position).toBe(10.2);
+  });
+
+  it("derives bucket CTR from summed clicks and impressions, never from averaged daily CTR", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", clicks: 1, impressions: 1, ctr: 1 },
+      { date: "2026-08-04", clicks: 0, impressions: 9, ctr: 0 },
+    ];
+
+    // Averaging the daily CTRs would give 0.5. The real weekly CTR is 1/10.
+    expect(scalePerformanceTrend(trend, "week")[0]?.ctr).toBeCloseTo(0.1, 10);
+  });
+
+  it("distinguishes a measured zero from an absent value when bucketing impressions", async () => {
+    const { scalePerformanceTrend } =
+      await import("../project-performance-chart");
+
+    // Every day in this bucket explicitly measured 0 impressions. That is
+    // real data, not a missing measurement — the old allowlist-based grouper
+    // conflated the two (it gated emission on `sum > 0`, so an all-zero
+    // bucket silently disappeared). This is a deliberate behaviour change:
+    // "measured zero" now renders as a zero line, not a gap.
+    const measuredZeroTrend = [
+      { date: "2026-08-03", clicks: 0, impressions: 0 },
+      { date: "2026-08-04", clicks: 0, impressions: 0 },
+    ];
+    expect(
+      scalePerformanceTrend(measuredZeroTrend, "week")[0]?.impressions,
+    ).toBe(0);
+
+    // No day in this bucket carries an impressions field at all — nothing
+    // was measured, so the field must stay absent (undefined), never
+    // coerced to 0. This is the other half of the same rule.
+    const unmeasuredTrend = [
+      { date: "2026-08-03", clicks: 0 },
+      { date: "2026-08-04", clicks: 0 },
+    ];
+    expect(
+      scalePerformanceTrend(unmeasuredTrend, "week")[0]?.impressions,
+    ).toBeUndefined();
+  });
+
+  it("tolerates trend points that carry no clicks field at all", async () => {
+    const { scalePerformanceTrend, summarizePerformanceTrendMetrics } =
+      await import("../project-performance-chart");
+
+    const trend = [
+      { date: "2026-08-03", exactRank: 13 },
+      { date: "2026-08-04", exactRank: 11 },
+    ];
+
+    expect(scalePerformanceTrend(trend, "week")[0]?.clicks).toBeUndefined();
+    expect(summarizePerformanceTrendMetrics(trend).clicks).toBe(0);
+  });
+
+  it("does not invent a zero-click bucket when padding a range", async () => {
+    const { alignPerformanceTrendToDateRange } =
+      await import("../project-performance-chart");
+
+    const padded = alignPerformanceTrendToDateRange(
+      [{ date: "2026-08-03", exactRank: 13 }],
+      { start: "2026-08-03", end: "2026-08-04" },
+      "day",
+    );
+
+    expect(padded).toHaveLength(2);
+    expect(padded[1]?.clicks).toBeUndefined();
+  });
+
+  it("registers the SERP keyword detail metrics with their bucket rules", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    // Flow: what happened that day. Summing a week gives "21 changes this
+    // week"; averaging would describe an average day nobody asked about.
+    expect(getPerformanceMetricDefinition("serpMovement").aggregation).toBe(
+      "sum",
+    );
+    // Stock: what was true that day. A sum would claim 28 competitors where
+    // four stood on seven days.
+    expect(
+      getPerformanceMetricDefinition("competitorsPresent").aggregation,
+    ).toBe("avg");
+    // Step: holds its value until the month changes.
+    expect(getPerformanceMetricDefinition("searchVolume").aggregation).toBe(
+      "last",
+    );
+    // Already an extremum — inherits its own, not a mean of rolling extremes.
+    expect(getPerformanceMetricDefinition("bestRankRolling").aggregation).toBe(
+      "min",
+    );
+    expect(getPerformanceMetricDefinition("worstRankRolling").aggregation).toBe(
+      "max",
+    );
+    expect(getPerformanceMetricDefinition("rankRangeRolling").aggregation).toBe(
+      "max",
+    );
+  });
+
+  it("shares the rank domain across every rank-like metric so they can be read together", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    for (const key of [
+      "exactRank",
+      "avgRankRolling",
+      "bestRankRolling",
+      "worstRankRolling",
+    ] as const) {
+      expect(getPerformanceMetricDefinition(key).domain).toEqual({
+        min: 1,
+        max: 100,
+      });
+      expect(getPerformanceMetricDefinition(key).inverted).toBe(true);
+    }
+
+    // A span, not a position: bigger is worse but it is not a rank.
+    const range = getPerformanceMetricDefinition("rankRangeRolling");
+    expect(range.domain).toBeUndefined();
+    expect(range.inverted).toBeUndefined();
+  });
+
+  it("describes the best/worst band by its two edges rather than a value field", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    const band = getPerformanceMetricDefinition("bestWorstBand");
+    expect(band.chartType).toBe("band");
+    expect(band.bandKeys).toEqual(["bestRankRolling", "worstRankRolling"]);
+    expect(band).not.toHaveProperty("aggregation");
+  });
+
+  it("reads each new metric off its own field instead of falling back to clicks", async () => {
+    const { getPerformanceTrendMetricValue } =
+      await import("../project-performance-chart");
+
+    const point = {
+      date: "2026-08-03",
+      clicks: 99,
+      competitorsPresent: 4,
+      serpMovement: 3,
+      featureCount: 2,
+      searchVolume: 30,
+      avgRankRolling: 12.5,
+    };
+
+    expect(getPerformanceTrendMetricValue(point, "competitorsPresent")).toBe(4);
+    expect(getPerformanceTrendMetricValue(point, "serpMovement")).toBe(3);
+    expect(getPerformanceTrendMetricValue(point, "featureCount")).toBe(2);
+    expect(getPerformanceTrendMetricValue(point, "searchVolume")).toBe(30);
+    expect(getPerformanceTrendMetricValue(point, "avgRankRolling")).toBe(12.5);
+  });
+
+  it("builds a band polygon from the upper edge forward and the lower edge back", async () => {
+    const {
+      buildPerformanceChartBandSegments,
+      buildPerformanceChartPointCoordinates,
+    } = await import("../project-performance-chart");
+
+    const options = {
+      width: 100,
+      padding: 10,
+      top: 0,
+      bottom: 100,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    };
+
+    const segments = buildPerformanceChartBandSegments(
+      [5, 5, 5],
+      [9, 9, 9],
+      options,
+    );
+
+    expect(segments).toHaveLength(1);
+    const coordinates = segments[0]!.split(" ");
+    expect(coordinates).toHaveLength(6);
+    // Forward along the top edge, then back along the bottom edge.
+    expect(coordinates[0]!.split(",")[0]).toBe("10.0");
+    expect(coordinates[2]!.split(",")[0]).toBe("90.0");
+    expect(coordinates[3]!.split(",")[0]).toBe("90.0");
+    expect(coordinates[5]!.split(",")[0]).toBe("10.0");
+
+    // The x sequence alone proves the winding order, not which series each
+    // half reads from. A backward half that reuses the upper edge's y (e.g.
+    // a copy-paste of `p.upper.y` where `p.lower.y` belongs) would keep this
+    // exact x sequence — same winding — while collapsing the polygon to zero
+    // height. Derive the expected y from buildPerformanceChartPointCoordinates
+    // so this pins which series feeds each half, not a hardcoded pixel value.
+    const upperCoordinates = buildPerformanceChartPointCoordinates(
+      [5, 5, 5],
+      options,
+    );
+    const lowerCoordinates = buildPerformanceChartPointCoordinates(
+      [9, 9, 9],
+      options,
+    );
+    expect(coordinates[0]!.split(",")[1]).toBe(
+      upperCoordinates[0]!.y.toFixed(1),
+    );
+    expect(coordinates[2]!.split(",")[1]).toBe(
+      upperCoordinates[2]!.y.toFixed(1),
+    );
+    expect(coordinates[3]!.split(",")[1]).toBe(
+      lowerCoordinates[2]!.y.toFixed(1),
+    );
+    expect(coordinates[5]!.split(",")[1]).toBe(
+      lowerCoordinates[0]!.y.toFixed(1),
+    );
+  });
+
+  it("breaks the band at gaps rather than spanning a period it never measured", async () => {
+    const { buildPerformanceChartBandSegments } =
+      await import("../project-performance-chart");
+
+    const options = {
+      width: 100,
+      padding: 10,
+      top: 0,
+      bottom: 100,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    };
+
+    const segments = buildPerformanceChartBandSegments(
+      [5, 5, null, 5, 5],
+      [9, 9, null, 9, 9],
+      options,
+    );
+
+    expect(segments).toHaveLength(2);
+
+    // A gap on only one edge must also break the run — the `||` check in
+    // buildPerformanceChartBandSegments exists for exactly this asymmetric
+    // case, where the other edge still has a value at that index.
+    const oneSidedGap = buildPerformanceChartBandSegments(
+      [5, 5, 5, 5, 5],
+      [9, 9, null, 9, 9],
+      options,
+    );
+
+    expect(oneSidedGap).toHaveLength(2);
+  });
+
+  it("skips a single-day run, which has no area to fill", async () => {
+    const { buildPerformanceChartBandSegments } =
+      await import("../project-performance-chart");
+
+    expect(
+      buildPerformanceChartBandSegments([5, null, 5], [9, null, 9], {
+        width: 100,
+        padding: 10,
+        top: 0,
+        bottom: 100,
+        inverted: true,
+        minValue: 1,
+        maxValue: 100,
+      }),
+    ).toEqual([]);
+  });
+
+  it("puts a band edge and the rank line at the same height for the same rank", async () => {
+    const { buildPerformanceChartBandSegments, buildPerformanceChartPoints } =
+      await import("../project-performance-chart");
+
+    const options = {
+      width: 100,
+      padding: 10,
+      top: 0,
+      bottom: 100,
+      inverted: true,
+      minValue: 1,
+      maxValue: 100,
+    };
+
+    const line = buildPerformanceChartPoints([5, 5], options).split(" ");
+    const band = buildPerformanceChartBandSegments(
+      [5, 5],
+      [9, 9],
+      options,
+    )[0]!.split(" ");
+
+    expect(band[0]).toBe(line[0]);
   });
 });

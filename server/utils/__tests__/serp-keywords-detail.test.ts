@@ -46,4 +46,37 @@ describe("aggregateRankHistory", () => {
     expect(result.current).toBeNull();
     expect(result.change).toBeNull();
   });
+
+  describe("aggregateRankHistory best/worst dates", () => {
+    it("reports the date each extreme occurred", () => {
+      const result = aggregateRankHistory([
+        { date: "2026-07-01", rank: 12 },
+        { date: "2026-07-02", rank: 3 },
+        { date: "2026-07-03", rank: 41 },
+        { date: "2026-07-04", rank: 9 },
+      ]);
+
+      expect(result.bestPosition).toBe(3);
+      expect(result.bestPositionDate).toBe("2026-07-02");
+      expect(result.worstPosition).toBe(41);
+      expect(result.worstPositionDate).toBe("2026-07-03");
+    });
+
+    it("returns the earliest date when an extreme repeats", () => {
+      const result = aggregateRankHistory([
+        { date: "2026-07-02", rank: 5 },
+        { date: "2026-07-01", rank: 5 },
+        { date: "2026-07-03", rank: 20 },
+      ]);
+
+      expect(result.bestPositionDate).toBe("2026-07-01");
+    });
+
+    it("returns null dates when nothing ranked", () => {
+      const result = aggregateRankHistory([{ date: "2026-07-01", rank: null }]);
+
+      expect(result.bestPositionDate).toBeNull();
+      expect(result.worstPositionDate).toBeNull();
+    });
+  });
 });

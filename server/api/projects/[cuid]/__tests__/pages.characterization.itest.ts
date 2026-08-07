@@ -261,6 +261,44 @@ describeIntegration("GET /api/projects/:cuid/pages characterization", () => {
     }
   });
 
+  it("mode=all: returns only existing pages, excluding pending/virtual ones", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "pages-all-mode-owner" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "char-project-pages-all-mode",
+        rootUrl: "https://pages-all-mode.example.com",
+      });
+
+      await makePage({
+        projectId: project.id,
+        url: "https://pages-all-mode.example.com/live",
+        statusCode: 200,
+      });
+      await makePage({
+        projectId: project.id,
+        url: "https://pages-all-mode.example.com/redirected",
+        statusCode: 301,
+      });
+      await makePage({
+        projectId: project.id,
+        url: "https://pages-all-mode.example.com/never-crawled",
+      });
+
+      await mockSession(owner.id);
+      const result = await callEndpoint<{
+        pages: Array<{ url: string }>;
+      }>(handler, {
+        params: { cuid: project.cuid },
+        query: { mode: "all" },
+      });
+
+      expect(result.pages.map((p) => p.url)).toEqual([
+        "https://pages-all-mode.example.com/live",
+      ]);
+    });
+  });
+
   it("returns 404 for a project owned by a different user", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ id: "pages-owner-2" });

@@ -48,18 +48,33 @@ describeIntegration(
       await withCleanDb(async () => {
         await makeWorkerTaskEvent({
           status: "success",
-          summary: { serpKeywordId: 42, cost: 0.0015, resultCount: 10, providerTaskId: "abc-123" },
+          summary: {
+            serpKeywordId: 42,
+            cost: 0.0015,
+            resultCount: 10,
+            providerTaskId: "abc-123",
+          },
           createdAt: new Date("2026-06-05T08:00:00.000Z"),
         });
         // Different serpKeywordId — must not appear in the result.
         await makeWorkerTaskEvent({
           status: "success",
-          summary: { serpKeywordId: 99, cost: 1, resultCount: 1, providerTaskId: "zzz" },
+          summary: {
+            serpKeywordId: 99,
+            cost: 1,
+            resultCount: 1,
+            providerTaskId: "zzz",
+          },
           createdAt: new Date("2026-06-06T08:00:00.000Z"),
         });
         await makeWorkerTaskEvent({
           status: "failed",
-          summary: { serpKeywordId: 42, cost: null, resultCount: null, providerTaskId: null },
+          summary: {
+            serpKeywordId: 42,
+            cost: null,
+            resultCount: null,
+            providerTaskId: null,
+          },
           createdAt: new Date("2026-06-01T00:00:00.000Z"),
         });
 

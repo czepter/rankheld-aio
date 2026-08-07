@@ -3,6 +3,7 @@ import {
   aggregateProjectPagePerformanceRows,
   aggregateProjectPages,
   canonicalProjectPageIdentities,
+  classifyProjectPageLifecycle,
   filterProjectPagesByHttpStatus,
   resolveEquivalentProjectPageIdentities,
   summarizeProjectPages,
@@ -670,5 +671,32 @@ describe("canonicalProjectPageIdentities", () => {
     expect(
       canonicalProjectPageIdentities([slashlessPage, canonicalPage, otherPage]),
     ).toEqual([canonicalPage, otherPage]);
+  });
+});
+
+describe("classifyProjectPageLifecycle", () => {
+  it("classifies a 2xx status as existing, regardless of sitemap membership", () => {
+    expect(classifyProjectPageLifecycle(200, false)).toBe("existing");
+    expect(classifyProjectPageLifecycle(200, true)).toBe("existing");
+  });
+
+  it("classifies 3xx/4xx/5xx without a live sitemap membership as virtual", () => {
+    expect(classifyProjectPageLifecycle(301, false)).toBe("virtual");
+    expect(classifyProjectPageLifecycle(404, false)).toBe("virtual");
+    expect(classifyProjectPageLifecycle(500, false)).toBe("virtual");
+  });
+
+  it("rescues a non-2xx status to existing when sitemap membership is live", () => {
+    expect(classifyProjectPageLifecycle(404, true)).toBe("existing");
+    expect(classifyProjectPageLifecycle(301, true)).toBe("existing");
+  });
+
+  it("classifies a never-crawled page (null status) with no sitemap membership as pending", () => {
+    expect(classifyProjectPageLifecycle(null, false)).toBe("pending");
+    expect(classifyProjectPageLifecycle(undefined, false)).toBe("pending");
+  });
+
+  it("classifies a never-crawled page with a live sitemap membership as existing", () => {
+    expect(classifyProjectPageLifecycle(null, true)).toBe("existing");
   });
 });

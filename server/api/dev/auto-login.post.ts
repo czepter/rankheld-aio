@@ -5,7 +5,7 @@
 // never be reachable in a production build.
 import { findDevLoginUserId } from "#server/services/auth/dev-login";
 
-const DEV_LOGIN_EMAIL = "christian@czepter.de";
+const DEV_LOGIN_EMAIL = "christian@50mm-freunde.de";
 
 export default defineEventHandler(async (event) => {
   if (!import.meta.dev || process.env.NODE_ENV === "production") {
@@ -30,7 +30,13 @@ export default defineEventHandler(async (event) => {
     sameSite?: "Lax" | "Strict" | "None";
     expires?: number;
   };
-  type AuthContextWithTestUtils = { test: { login: (opts: { userId: string }) => Promise<{ cookies: TestLoginCookie[] }> } };
+  type AuthContextWithTestUtils = {
+    test: {
+      login: (opts: {
+        userId: string;
+      }) => Promise<{ cookies: TestLoginCookie[] }>;
+    };
+  };
 
   const ctx = (await auth.$context) as unknown as AuthContextWithTestUtils;
   const { cookies } = await ctx.test.login({ userId });
@@ -40,7 +46,8 @@ export default defineEventHandler(async (event) => {
       path: cookie.path ?? "/",
       httpOnly: cookie.httpOnly ?? true,
       secure: cookie.secure ?? false,
-      sameSite: cookie.sameSite?.toLowerCase() as "lax" | "strict" | "none" | undefined,
+      sameSite: cookie.sameSite?.toLowerCase() as
+        "lax" | "strict" | "none" | undefined,
       expires: cookie.expires ? new Date(cookie.expires * 1000) : undefined,
     });
   }

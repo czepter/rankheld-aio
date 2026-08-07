@@ -84,9 +84,9 @@ describeIntegration("GET /api/admin/users/:id characterization", () => {
   it("400s when the id param is missing", async () => {
     await withCleanDb(async () => {
       await mockAdminSession(true);
-      await expect(
-        callEndpoint(handler, { params: {} }),
-      ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(callEndpoint(handler, { params: {} })).rejects.toMatchObject(
+        { statusCode: 400 },
+      );
     });
   });
 

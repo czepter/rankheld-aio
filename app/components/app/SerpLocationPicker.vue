@@ -13,26 +13,29 @@ const languageCode = defineModel<string | null>("languageCode", {
 
 const { data: countriesData } = await useAsyncData(
   "dataforseo-countries",
-  () => $fetch<{ countries: DataForSeoLocationDto[] }>(
-    "/api/dataforseo/locations/countries",
-    import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
-  ),
+  () =>
+    $fetch<{ countries: DataForSeoLocationDto[] }>(
+      "/api/dataforseo/locations/countries",
+      import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
+    ),
   { default: () => ({ countries: [] }) },
 );
 const { data: languagesData } = await useAsyncData(
   "dataforseo-languages",
-  () => $fetch<{ languages: DataForSeoLanguageDto[] }>(
-    "/api/dataforseo/languages",
-    import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
-  ),
+  () =>
+    $fetch<{ languages: DataForSeoLanguageDto[] }>(
+      "/api/dataforseo/languages",
+      import.meta.server ? { headers: useRequestHeaders(["cookie"]) } : {},
+    ),
   { default: () => ({ languages: [] }) },
 );
 
 const countries = computed(() => countriesData.value?.countries ?? []);
 const languages = computed(() => languagesData.value?.languages ?? []);
 
-const selectedCountry = computed(() =>
-  countries.value.find((c) => c.locationCode === locationCode.value) ?? null,
+const selectedCountry = computed(
+  () =>
+    countries.value.find((c) => c.locationCode === locationCode.value) ?? null,
 );
 
 // The country dropdown always reflects a country-level location code; once a
@@ -58,8 +61,9 @@ const filteredCountries = computed(() => {
   );
 });
 
-const selectedLanguage = computed(() =>
-  languages.value.find((l) => l.languageCode === languageCode.value) ?? null,
+const selectedLanguage = computed(
+  () =>
+    languages.value.find((l) => l.languageCode === languageCode.value) ?? null,
 );
 const languageSearch = ref("");
 watch(
@@ -91,9 +95,9 @@ watch(
     if (code == null || countryList.length === 0) return;
     if (countryList.some((c) => c.locationCode === code)) return;
     if (regionSearch.value.trim()) return;
-    const { location } = await $fetch<{ location: DataForSeoLocationDto | null }>(
-      `/api/dataforseo/locations/${code}`,
-    );
+    const { location } = await $fetch<{
+      location: DataForSeoLocationDto | null;
+    }>(`/api/dataforseo/locations/${code}`);
     if (!location) return;
     const country = countryList.find(
       (c) => c.countryIsoCode === location.countryIsoCode,
@@ -161,7 +165,12 @@ function formatLocationName(name: string) {
   <div class="space-y-3">
     <div class="space-y-1.5">
       <Label>Land</Label>
-      <Combobox :model-value="undefined" :open-on-click="true" :open-on-focus="true" :ignore-filter="true">
+      <Combobox
+        :model-value="undefined"
+        :open-on-click="true"
+        :open-on-focus="true"
+        :ignore-filter="true"
+      >
         <ComboboxAnchor>
           <ComboboxInput
             :model-value="countrySearch"
@@ -188,7 +197,12 @@ function formatLocationName(name: string) {
 
     <div v-if="selectedCountryIso" class="space-y-1.5">
       <Label>Region / Stadt (optional)</Label>
-      <Combobox :model-value="undefined" :open-on-click="true" :open-on-focus="true" :ignore-filter="true">
+      <Combobox
+        :model-value="undefined"
+        :open-on-click="true"
+        :open-on-focus="true"
+        :ignore-filter="true"
+      >
         <ComboboxAnchor>
           <ComboboxInput
             :model-value="regionSearch"
@@ -198,7 +212,9 @@ function formatLocationName(name: string) {
           />
         </ComboboxAnchor>
         <ComboboxContent v-if="regionSearch.trim().length >= 2">
-          <ComboboxEmpty v-if="!regionSearchLoading && regionResults.length === 0">
+          <ComboboxEmpty
+            v-if="!regionSearchLoading && regionResults.length === 0"
+          >
             Keine Treffer.
           </ComboboxEmpty>
           <ComboboxItem
@@ -215,7 +231,12 @@ function formatLocationName(name: string) {
 
     <div class="space-y-1.5">
       <Label>Sprache</Label>
-      <Combobox :model-value="undefined" :open-on-click="true" :open-on-focus="true" :ignore-filter="true">
+      <Combobox
+        :model-value="undefined"
+        :open-on-click="true"
+        :open-on-focus="true"
+        :ignore-filter="true"
+      >
         <ComboboxAnchor>
           <ComboboxInput
             :model-value="languageSearch"

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **Spec correction (found during planning):** the spec says "no i18n — hardcoded German labels." This is wrong for page content — every sibling SERP page (`rankings/index.vue`, `rankings/[keyword].vue`) uses `useI18n()`/`t()`/`$t()` with keys under the `serp` namespace in `i18n/locales/de.ts:392` and its `en.ts` counterpart. Only the *sidebar* (`AppSidebar.vue`) hardcodes German — that's a different, unrelated component. This plan follows the real page convention: **i18n keys for all new page copy**, added to both `de.ts` and `en.ts`.
+- **Spec correction (found during planning):** the spec says "no i18n — hardcoded German labels." This is wrong for page content — every sibling SERP page (`rankings/index.vue`, `rankings/[keyword].vue`) uses `useI18n()`/`t()`/`$t()` with keys under the `serp` namespace in `i18n/locales/de.ts:392` and its `en.ts` counterpart. Only the _sidebar_ (`AppSidebar.vue`) hardcodes German — that's a different, unrelated component. This plan follows the real page convention: **i18n keys for all new page copy**, added to both `de.ts` and `en.ts`.
 - **Spec correction:** the spec describes moving the add-form "verbatim from settings.vue." Instead, reuse the existing `app/components/app/TrackKeywordDialog.vue` component directly (already does exactly this, already tested, already used by `rankings/index.vue`) — do not duplicate the inline form.
 - No hard delete — only `active` boolean toggle (column already exists on `tracked_keywords`, default `true`).
 - `targetPageId`/`targetPageUrl` columns already exist on `tracked_keywords` (schema.postgres.ts:1221-1224) — no migration needed for this plan.
@@ -25,11 +25,13 @@
 ### Task 1: `PATCH /api/projects/[cuid]/tracked-keywords/[id]` endpoint
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/tracked-keywords/[id].patch.ts`
 - Modify: `server/utils/serp-keywords.ts` (add `updateTrackedKeyword` function, near `getTrackedKeywordDetail` at line 265)
 - Test: `server/api/projects/__tests__/tracked-keyword-patch.test.ts`
 
 **Interfaces:**
+
 - Consumes: `trackedKeywords` table (`server/db/schema.postgres.ts:1207-1238`), `pages` table (`:904-919`).
 - Produces: `updateTrackedKeyword(projectId: number, trackedKeywordCuid: string, patch: { active?: boolean; targetPageId?: string | null }): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" }>` — used only by this endpoint. Endpoint returns the updated `TrackedKeywordDto` (reuses `listTrackedKeywordDtos`-style single-row fetch — see Step 3) on success, `404` with `{ statusMessage: "not_found" }` or `{ statusMessage: "target_page_not_found" }` on failure.
 
@@ -86,7 +88,9 @@ export async function updateTrackedKeyword(
   projectId: number,
   trackedKeywordCuid: string,
   patch: { active?: boolean; targetPageId?: string | null },
-): Promise<{ ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" }> {
+): Promise<
+  { ok: true } | { ok: false; reason: "not_found" | "target_page_not_found" }
+> {
   const [tracked] = await db
     .select({ id: trackedKeywords.id })
     .from(trackedKeywords)
@@ -117,7 +121,12 @@ export async function updateTrackedKeyword(
       const [page] = await db
         .select({ id: pages.id, url: pages.url })
         .from(pages)
-        .where(and(eq(pages.cuid, patch.targetPageId), eq(pages.projectId, projectId)))
+        .where(
+          and(
+            eq(pages.cuid, patch.targetPageId),
+            eq(pages.projectId, projectId),
+          ),
+        )
         .limit(1);
       if (!page) return { ok: false, reason: "target_page_not_found" };
       update.targetPageId = page.id;
@@ -169,21 +178,26 @@ export default defineEventHandler(async (event) => {
     .limit(1);
   if (!project) throw createError({ statusCode: 404 });
 
-  const body = await readBody<{ active?: boolean; targetPageId?: string | null }>(event);
+  const body = await readBody<{
+    active?: boolean;
+    targetPageId?: string | null;
+  }>(event);
 
   const result = await updateTrackedKeyword(project.id, id as string, {
     active: body?.active,
     targetPageId: body?.targetPageId,
   });
 
-  if (!result.ok) throw createError({ statusCode: 404, statusMessage: result.reason });
+  if (!result.ok)
+    throw createError({ statusCode: 404, statusMessage: result.reason });
 
   const detail = await getTrackedKeywordDetail(
     project.id,
     projectDomain(project.rootUrl),
     id as string,
   );
-  if (!detail) throw createError({ statusCode: 404, statusMessage: "not_found" });
+  if (!detail)
+    throw createError({ statusCode: 404, statusMessage: "not_found" });
 
   return detail;
 });
@@ -213,10 +227,12 @@ git commit -m "feat(serp): add PATCH endpoint to activate/deactivate tracked key
 ### Task 2: `GET /api/projects/[cuid]/pages/options` endpoint
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/pages/options.get.ts`
 - Test: `server/api/projects/__tests__/pages-options.test.ts`
 
 **Interfaces:**
+
 - Consumes: `pages` table (`server/db/schema.postgres.ts:904-919`).
 - Produces: `GET /api/projects/[cuid]/pages/options` → `{ pages: { id: string; url: string }[] }` (id = page cuid), sorted by `url` ascending. Consumed by Task 3's target-page dropdown.
 
@@ -314,11 +330,13 @@ git commit -m "feat(serp): add lightweight project pages options endpoint for ta
 ### Task 3: i18n keys for the keywords management page
 
 **Files:**
+
 - Modify: `i18n/locales/de.ts:392-451` (the `serp` block)
 - Modify: `i18n/locales/en.ts` (find the matching `serp` block — same structure as `de.ts`)
 - Test: `i18n/__tests__/serp-keywords-page-keys.test.ts` (new)
 
 **Interfaces:**
+
 - Produces: `t("serp.keywordsPage.*")` keys consumed by Task 4's page.
 
 - [ ] **Step 1: Write the failing test**
@@ -353,7 +371,9 @@ function get(obj: unknown, path: string): unknown {
     .split(".")
     .reduce<unknown>(
       (acc, key) =>
-        acc && typeof acc === "object" ? (acc as Record<string, unknown>)[key] : undefined,
+        acc && typeof acc === "object"
+          ? (acc as Record<string, unknown>)[key]
+          : undefined,
       obj,
     );
 }
@@ -444,10 +464,12 @@ git commit -m "feat(serp): add i18n keys for tracked-keywords management page"
 ### Task 4: Rewrite `keywords/index.vue`
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/index.vue` (full rewrite, currently the Task-3-from-nav-plan stub)
 - Test: `app/pages/project-serp-keywords-management.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `TrackKeywordDialog.vue` (props `{ projectId: string }`, emits `tracked`), `GET /tracked-keywords` (existing, returns `TrackedKeywordListResponse`), `PATCH /tracked-keywords/[id]` (Task 1, body `{ active?: boolean; targetPageId?: string|null }`), `GET /pages/options` (Task 2, `{ pages: { id: string; url: string }[] }`), `AppRankDeltaCell`, `AppSearchVolumeCell`, `AppSerpFeatureBadge`, `AppPrototypeDataTable`, `AppPrototypeToolbar`, `AppPrototypePageHeader`, `AppMetricCard` — all used exactly as in `rankings/index.vue`. i18n keys from Task 3 (`serp.keywordsPage.*`).
 - Produces: nothing consumed by later tasks in this plan (Task 5 only touches `settings.vue`).
 
@@ -461,7 +483,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/keywords/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/keywords/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -515,7 +540,10 @@ Expected: FAIL — current stub has none of this (no `TrackKeywordDialog`, no `/
 ```vue
 <!-- app/pages/project/[project]/serp-tracking/keywords/index.vue -->
 <script setup lang="ts">
-import type { SerpFeatureFlag, TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+import type {
+  SerpFeatureFlag,
+  TrackedKeywordDto,
+} from "~~/shared/types/serp-rankings";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
 
@@ -576,7 +604,9 @@ function bySortedPosition(rows: TrackedKeywordDto[]) {
 const activeKeywords = computed(() =>
   bySortedPosition(filtered.value.filter((k) => k.active)),
 );
-const inactiveKeywords = computed(() => filtered.value.filter((k) => !k.active));
+const inactiveKeywords = computed(() =>
+  filtered.value.filter((k) => !k.active),
+);
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -591,7 +621,10 @@ async function setActive(keyword: TrackedKeywordDto, active: boolean) {
   await refresh();
 }
 
-async function setTargetPage(keyword: TrackedKeywordDto, targetPageId: string | null) {
+async function setTargetPage(
+  keyword: TrackedKeywordDto,
+  targetPageId: string | null,
+) {
   await $fetch(
     `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${encodeURIComponent(keyword.id)}`,
     { method: "PATCH", body: { targetPageId } },
@@ -602,7 +635,10 @@ async function setTargetPage(keyword: TrackedKeywordDto, targetPageId: string | 
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="$t('serp.keywordsPage.title')" :crumbs="crumbs">
+    <AppPrototypePageHeader
+      :title="$t('serp.keywordsPage.title')"
+      :crumbs="crumbs"
+    >
       <template #actions>
         <TrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
@@ -611,7 +647,9 @@ async function setTargetPage(keyword: TrackedKeywordDto, targetPageId: string | 
       <AppPrototypeToolbar>
         <template #filters>
           <div class="relative">
-            <label for="keywords-search" class="sr-only">{{ $t("serp.keywordsPage.searchPlaceholder") }}</label>
+            <label for="keywords-search" class="sr-only">{{
+              $t("serp.keywordsPage.searchPlaceholder")
+            }}</label>
             <Icon
               name="lucide:search"
               class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -631,66 +669,143 @@ async function setTargetPage(keyword: TrackedKeywordDto, targetPageId: string | 
       <div class="prototype-card overflow-hidden">
         <table class="w-full text-sm">
           <thead>
-            <tr class="border-b border-border text-left text-xs text-muted-foreground">
-              <th class="px-4 py-2">{{ $t("serp.keywordsPage.columns.keyword") }}</th>
-              <th class="cursor-pointer px-4 py-2 text-right" @click="toggleSort">
+            <tr
+              class="border-b border-border text-left text-xs text-muted-foreground"
+            >
+              <th class="px-4 py-2">
+                {{ $t("serp.keywordsPage.columns.keyword") }}
+              </th>
+              <th
+                class="cursor-pointer px-4 py-2 text-right"
+                @click="toggleSort"
+              >
                 {{ $t("serp.keywordsPage.columns.position") }}
               </th>
-              <th class="px-4 py-2 text-right">{{ $t("serp.keywordsPage.columns.change") }}</th>
-              <th class="px-4 py-2 text-right">{{ $t("serp.keywordsPage.columns.volume") }}</th>
-              <th class="px-4 py-2">{{ $t("serp.keywordsPage.columns.features") }}</th>
-              <th class="px-4 py-2">{{ $t("serp.keywordsPage.columns.device") }}</th>
-              <th class="px-4 py-2">{{ $t("serp.keywordsPage.columns.targetPage") }}</th>
-              <th class="px-4 py-2">{{ $t("serp.keywordsPage.columns.status") }}</th>
-              <th class="px-4 py-2">{{ $t("serp.keywordsPage.columns.actions") }}</th>
+              <th class="px-4 py-2 text-right">
+                {{ $t("serp.keywordsPage.columns.change") }}
+              </th>
+              <th class="px-4 py-2 text-right">
+                {{ $t("serp.keywordsPage.columns.volume") }}
+              </th>
+              <th class="px-4 py-2">
+                {{ $t("serp.keywordsPage.columns.features") }}
+              </th>
+              <th class="px-4 py-2">
+                {{ $t("serp.keywordsPage.columns.device") }}
+              </th>
+              <th class="px-4 py-2">
+                {{ $t("serp.keywordsPage.columns.targetPage") }}
+              </th>
+              <th class="px-4 py-2">
+                {{ $t("serp.keywordsPage.columns.status") }}
+              </th>
+              <th class="px-4 py-2">
+                {{ $t("serp.keywordsPage.columns.actions") }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="k in activeKeywords" :key="k.id" class="border-b border-border last:border-0">
+            <tr
+              v-for="k in activeKeywords"
+              :key="k.id"
+              class="border-b border-border last:border-0"
+            >
               <td class="px-4 py-2 font-medium">{{ k.keyword }}</td>
-              <td class="px-4 py-2 text-right">{{ k.pending ? "—" : (k.position ?? "—") }}</td>
-              <td class="px-4 py-2 text-right"><AppRankDeltaCell :change="k.change" /></td>
-              <td class="px-4 py-2 text-right"><AppSearchVolumeCell :volume="k.searchVolume" /></td>
+              <td class="px-4 py-2 text-right">
+                {{ k.pending ? "—" : (k.position ?? "—") }}
+              </td>
+              <td class="px-4 py-2 text-right">
+                <AppRankDeltaCell :change="k.change" />
+              </td>
+              <td class="px-4 py-2 text-right">
+                <AppSearchVolumeCell :volume="k.searchVolume" />
+              </td>
               <td class="px-4 py-2">
                 <div class="flex flex-wrap gap-1">
                   <AppSerpFeatureBadge
-                    v-for="feature in (k.features as SerpFeatureFlag[])"
+                    v-for="feature in k.features as SerpFeatureFlag[]"
                     :key="feature"
                     :feature="feature"
                   />
                 </div>
               </td>
-              <td class="px-4 py-2">{{ k.device === "mobile" ? $t("serp.device.mobile") : $t("serp.device.desktop") }}</td>
+              <td class="px-4 py-2">
+                {{
+                  k.device === "mobile"
+                    ? $t("serp.device.mobile")
+                    : $t("serp.device.desktop")
+                }}
+              </td>
               <td class="px-4 py-2">
                 <select
                   class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
-                  :value="pageOptions.pages.find((p) => p.url === k.targetPageUrl)?.id ?? ''"
-                  @change="setTargetPage(k, ($event.target as HTMLSelectElement).value || null)"
+                  :value="
+                    pageOptions.pages.find((p) => p.url === k.targetPageUrl)
+                      ?.id ?? ''
+                  "
+                  @change="
+                    setTargetPage(
+                      k,
+                      ($event.target as HTMLSelectElement).value || null,
+                    )
+                  "
                 >
-                  <option value="">{{ $t("serp.keywordsPage.targetPagePlaceholder") }}</option>
-                  <option v-for="p in pageOptions.pages" :key="p.id" :value="p.id">{{ p.url }}</option>
+                  <option value="">
+                    {{ $t("serp.keywordsPage.targetPagePlaceholder") }}
+                  </option>
+                  <option
+                    v-for="p in pageOptions.pages"
+                    :key="p.id"
+                    :value="p.id"
+                  >
+                    {{ p.url }}
+                  </option>
                 </select>
               </td>
-              <td class="px-4 py-2">{{ k.pending ? $t("serp.rankings.pendingStatus") : $t("serp.rankings.activeStatus") }}</td>
               <td class="px-4 py-2">
-                <Button variant="outline" size="sm" @click="setActive(k, false)">
+                {{
+                  k.pending
+                    ? $t("serp.rankings.pendingStatus")
+                    : $t("serp.rankings.activeStatus")
+                }}
+              </td>
+              <td class="px-4 py-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  @click="setActive(k, false)"
+                >
                   {{ $t("serp.keywordsPage.deactivate") }}
                 </Button>
               </td>
             </tr>
           </tbody>
         </table>
-        <p v-if="activeKeywords.length === 0 && inactiveKeywords.length === 0" class="px-4 py-6 text-sm text-muted-foreground">
+        <p
+          v-if="activeKeywords.length === 0 && inactiveKeywords.length === 0"
+          class="px-4 py-6 text-sm text-muted-foreground"
+        >
           {{ $t("serp.keywordsPage.empty") }}
         </p>
       </div>
 
-      <div v-if="inactiveKeywords.length > 0" class="prototype-card overflow-hidden opacity-60">
+      <div
+        v-if="inactiveKeywords.length > 0"
+        class="prototype-card overflow-hidden opacity-60"
+      >
         <div class="border-b border-border px-4 py-3">
-          <h2 class="text-sm font-semibold">{{ $t("serp.keywordsPage.inactiveSectionTitle") }} ({{ inactiveKeywords.length }})</h2>
+          <h2 class="text-sm font-semibold">
+            {{ $t("serp.keywordsPage.inactiveSectionTitle") }} ({{
+              inactiveKeywords.length
+            }})
+          </h2>
         </div>
         <ul class="divide-y divide-border">
-          <li v-for="k in inactiveKeywords" :key="k.id" class="flex items-center justify-between px-4 py-2.5 text-sm">
+          <li
+            v-for="k in inactiveKeywords"
+            :key="k.id"
+            class="flex items-center justify-between px-4 py-2.5 text-sm"
+          >
             <span>{{ k.keyword }}</span>
             <Button variant="outline" size="sm" @click="setActive(k, true)">
               {{ $t("serp.keywordsPage.reactivate") }}
@@ -727,10 +842,12 @@ git commit -m "feat(serp): build tracked-keywords management page (add, sort, se
 ### Task 5: Reduce `settings.vue` to a placeholder
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/settings.vue` (full rewrite)
 - Test: `app/pages/project-serp-settings-placeholder.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: nothing new.
 - Produces: nothing consumed elsewhere.
 
@@ -778,7 +895,11 @@ Expected: FAIL — current `settings.vue` still has the form/list/`useAsyncData`
 ```vue
 <!-- app/pages/project/[project]/serp-tracking/settings.vue -->
 <script setup lang="ts">
-definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Tracking Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "SERP-Tracking Einstellungen",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -812,7 +933,7 @@ Expected: PASS (3/3).
 
 - [ ] **Step 5: Check for now-orphaned test coverage**
 
-The old `settings.vue` had SSE-refresh wiring (`useProjectEvents`) and a submit flow. Run a repo-wide search for tests that exercised the *old* settings.vue behavior (form submission, SSE refresh) — e.g. `grep -rln "serp-tracking/settings" app --include="*.test.ts"` — and check whether any pre-existing test (not the one you just wrote) asserted on the old form/list. If found, that test now fails because the behavior moved to `keywords/index.vue` (Task 4) — verify Task 4's test already covers the same behavior, then delete or update the stale old-settings test (it's testing behavior that no longer lives there, not a regression).
+The old `settings.vue` had SSE-refresh wiring (`useProjectEvents`) and a submit flow. Run a repo-wide search for tests that exercised the _old_ settings.vue behavior (form submission, SSE refresh) — e.g. `grep -rln "serp-tracking/settings" app --include="*.test.ts"` — and check whether any pre-existing test (not the one you just wrote) asserted on the old form/list. If found, that test now fails because the behavior moved to `keywords/index.vue` (Task 4) — verify Task 4's test already covers the same behavior, then delete or update the stale old-settings test (it's testing behavior that no longer lives there, not a regression).
 
 - [ ] **Step 6: Typecheck + full suite**
 

@@ -8,6 +8,7 @@
 Split the single project sidebar (currently three mixed groups: ÜBERBLICK / ANALYSE / PROJEKT) into four dedicated areas, and namespace the URLs into per-area folders.
 
 Four areas:
+
 1. **Dashboard**
 2. **Search Console**
 3. **SERP Tracking**
@@ -24,9 +25,11 @@ Existing pages move into two folder prefixes: `search-console/` and `serp-tracki
 ### Sidebar layout (top → bottom)
 
 **DASHBOARD**
-- Performance → `/project/[id]` *(index, unchanged)*
+
+- Performance → `/project/[id]` _(index, unchanged)_
 
 **SEARCH CONSOLE**
+
 - Suchanfragen → `/project/[id]/search-console/queries`
 - Keyword-Gruppen → `/project/[id]/search-console/groups`
 - Seiten → `/project/[id]/search-console/pages`
@@ -35,47 +38,53 @@ Existing pages move into two folder prefixes: `search-console/` and `serp-tracki
 - Core Web Vitals → `/project/[id]/search-console/cwv`
 
 **SERP TRACKING**
+
 - Rankings → `/project/[id]/serp-tracking/rankings`
-- Keywords → `/project/[id]/serp-tracking/keywords` *(NEW stub)*
-- Gruppen → `/project/[id]/serp-tracking/keywords/groups` *(NEW stub)*
-- Competitors → `/project/[id]/serp-tracking/competitors` *(NEW stub)*
+- Keywords → `/project/[id]/serp-tracking/keywords` _(NEW stub)_
+- Gruppen → `/project/[id]/serp-tracking/keywords/groups` _(NEW stub)_
+- Competitors → `/project/[id]/serp-tracking/competitors` _(NEW stub)_
 - Einstellungen → `/project/[id]/serp-tracking/settings`
 
 **ANNOTATIONEN**
-- Annotationen → `/project/[id]/annotations` *(unchanged)*
+
+- Annotationen → `/project/[id]/annotations` _(unchanged)_
 
 **Bottom nav (below divider, unchanged pattern)**
+
 - Projekt-Einstellungen → `/project/[id]/settings`
 - Account Settings → `/account`
-- Admin → `/admin` *(admin only)*
+- Admin → `/admin` _(admin only)_
 
 ## File moves (`app/pages/project/[project]/`)
 
 ### → `search-console/`
-| From | To |
-|---|---|
-| `queries.vue` | `search-console/queries.vue` |
-| `groups/index.vue` | `search-console/groups/index.vue` |
-| `groups/[groupId].vue` | `search-console/groups/[groupId].vue` |
-| `pages/index.vue` | `search-console/pages/index.vue` |
-| `pages/[slug].vue` | `search-console/pages/[slug].vue` |
-| `pages/groups/index.vue` | `search-console/pages/groups/index.vue` |
+
+| From                         | To                                          |
+| ---------------------------- | ------------------------------------------- |
+| `queries.vue`                | `search-console/queries.vue`                |
+| `groups/index.vue`           | `search-console/groups/index.vue`           |
+| `groups/[groupId].vue`       | `search-console/groups/[groupId].vue`       |
+| `pages/index.vue`            | `search-console/pages/index.vue`            |
+| `pages/[slug].vue`           | `search-console/pages/[slug].vue`           |
+| `pages/groups/index.vue`     | `search-console/pages/groups/index.vue`     |
 | `pages/groups/[groupId].vue` | `search-console/pages/groups/[groupId].vue` |
-| `sitemaps.vue` | `search-console/sitemaps.vue` |
+| `sitemaps.vue`               | `search-console/sitemaps.vue`               |
 | `sitemaps/[sitemapCuid].vue` | `search-console/sitemaps/[sitemapCuid].vue` |
-| `cwv.vue` | `search-console/cwv.vue` |
-| `keywords/[query].vue` | `search-console/keywords/[query].vue` |
+| `cwv.vue`                    | `search-console/cwv.vue`                    |
+| `keywords/[query].vue`       | `search-console/keywords/[query].vue`       |
 
 > **Correction (found during planning):** `keywords/[query].vue` is the **GSC query detail page** (breadcrumbs to Suchanfragen, linked via `shared/utils/project-keyword-query-paths.ts` from queries/groups/pages/index) — NOT a SERP page. It moves to `search-console/`, not `serp-tracking/`. The new SERP tracked-keywords index at `serp-tracking/keywords` is unrelated; SERP keyword detail is the existing `rankings/[keyword].vue`.
 
 ### → `serp-tracking/`
-| From | To |
-|---|---|
-| `rankings/index.vue` | `serp-tracking/rankings/index.vue` |
-| `rankings/[keyword].vue` | `serp-tracking/rankings/[keyword].vue` |
-| `settings/serp-tracking.vue` | `serp-tracking/settings.vue` |
+
+| From                         | To                                     |
+| ---------------------------- | -------------------------------------- |
+| `rankings/index.vue`         | `serp-tracking/rankings/index.vue`     |
+| `rankings/[keyword].vue`     | `serp-tracking/rankings/[keyword].vue` |
+| `settings/serp-tracking.vue` | `serp-tracking/settings.vue`           |
 
 ### Stay at root (unchanged)
+
 `index.vue`, `annotations.vue`, `gsc-select.vue`, `daily-performance/[date].vue`, `settings/index.vue`, `settings/syncs.vue`
 
 ## New stub pages (3)

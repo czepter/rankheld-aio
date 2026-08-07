@@ -2,7 +2,10 @@ import { expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import * as repo from "#server/repositories/serp-keyword.repo";
-import { makeKeywordSearchVolume, makeSerpKeyword } from "#server/test/factories";
+import {
+  makeKeywordSearchVolume,
+  makeSerpKeyword,
+} from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 describeIntegration("serp-keyword.repo", () => {

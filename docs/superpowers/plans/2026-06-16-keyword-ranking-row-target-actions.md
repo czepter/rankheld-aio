@@ -22,6 +22,7 @@
 ## Task 1: Add Target-Page Clear Server Utility
 
 **Files:**
+
 - Modify: `server/utils/project-keyword-target-pages.ts`
 - Test: `server/api/projects/__tests__/keyword-target-page-endpoint.test.ts`
 
@@ -30,63 +31,63 @@
 Add these tests inside `describe("setKeywordQueryTargetPageForUser", () => { ... })` in `server/api/projects/__tests__/keyword-target-page-endpoint.test.ts`:
 
 ```ts
-  it("clears an existing target page and returns unset status", async () => {
-    setSelectResults([
-      [{ id: 1 }],
-      [{ ...keywordRow, targetPageId: 42, targetPageUrl: null }],
-    ]);
-    const updateBuilder = setUpdateResult([
-      { ...keywordRow, targetPageId: null, targetPageUrl: null },
-    ]);
+it("clears an existing target page and returns unset status", async () => {
+  setSelectResults([
+    [{ id: 1 }],
+    [{ ...keywordRow, targetPageId: 42, targetPageUrl: null }],
+  ]);
+  const updateBuilder = setUpdateResult([
+    { ...keywordRow, targetPageId: null, targetPageUrl: null },
+  ]);
 
-    const result = await targetPageUtils.clearKeywordQueryTargetPageForUser({
+  const result = await targetPageUtils.clearKeywordQueryTargetPageForUser({
+    userId: "user_1",
+    projectCuid: "project_cuid",
+    keywordQueryCuidOrText: "keyword_cuid",
+  });
+
+  expect(updateBuilder.set).toHaveBeenCalledWith({
+    targetPageId: null,
+    targetPageUrl: null,
+    updatedAt: expect.any(Date),
+  });
+  expect(result).toEqual({
+    keywordQuery: {
+      id: "keyword_cuid",
+      firstSeenDate: "2026-01-01",
+      lastSeenDate: "2026-01-31",
+      targetPage: null,
+    },
+    targetPage: null,
+    targetStatus: "unset",
+  });
+});
+
+it("rejects synthetic unassigned keyword clearing with statusCode 400", async () => {
+  setSelectResults([
+    [{ id: 1 }],
+    [
+      {
+        ...keywordRow,
+        query: "Nicht zugeordnet",
+        normalizedQuery: UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+      },
+    ],
+  ]);
+  setUpdateResult([]);
+
+  await expect(
+    targetPageUtils.clearKeywordQueryTargetPageForUser({
       userId: "user_1",
       projectCuid: "project_cuid",
       keywordQueryCuidOrText: "keyword_cuid",
-    });
-
-    expect(updateBuilder.set).toHaveBeenCalledWith({
-      targetPageId: null,
-      targetPageUrl: null,
-      updatedAt: expect.any(Date),
-    });
-    expect(result).toEqual({
-      keywordQuery: {
-        id: "keyword_cuid",
-        firstSeenDate: "2026-01-01",
-        lastSeenDate: "2026-01-31",
-        targetPage: null,
-      },
-      targetPage: null,
-      targetStatus: "unset",
-    });
+    }),
+  ).rejects.toMatchObject({
+    statusCode: 400,
+    statusMessage: "Synthetic unassigned keywords cannot have target pages",
   });
-
-  it("rejects synthetic unassigned keyword clearing with statusCode 400", async () => {
-    setSelectResults([
-      [{ id: 1 }],
-      [
-        {
-          ...keywordRow,
-          query: "Nicht zugeordnet",
-          normalizedQuery: UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-        },
-      ],
-    ]);
-    setUpdateResult([]);
-
-    await expect(
-      targetPageUtils.clearKeywordQueryTargetPageForUser({
-        userId: "user_1",
-        projectCuid: "project_cuid",
-        keywordQueryCuidOrText: "keyword_cuid",
-      }),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      statusMessage: "Synthetic unassigned keywords cannot have target pages",
-    });
-    expect(mocks.db.update).not.toHaveBeenCalled();
-  });
+  expect(mocks.db.update).not.toHaveBeenCalled();
+});
 ```
 
 - [ ] **Step 2: Run tests to verify failure**
@@ -164,11 +165,11 @@ async function resolveProjectAndKeywordQueryForUser({
 Then replace the duplicated project/keyword lookup block at the beginning of `setKeywordQueryTargetPageForUser` with:
 
 ```ts
-  const { keywordQuery, project } = await resolveProjectAndKeywordQueryForUser({
-    userId,
-    projectCuid,
-    keywordQueryCuidOrText,
-  });
+const { keywordQuery, project } = await resolveProjectAndKeywordQueryForUser({
+  userId,
+  projectCuid,
+  keywordQueryCuidOrText,
+});
 ```
 
 Add this new export below `setKeywordQueryTargetPageForUser`:
@@ -235,6 +236,7 @@ rtk git commit -m "feat: add keyword target page clear utility"
 ## Task 2: Add Target-Page DELETE Endpoint
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/queries/[query]/target-page.delete.ts`
 - Modify: `server/api/projects/__tests__/keyword-target-page-endpoint.test.ts`
 
@@ -370,6 +372,7 @@ rtk git commit -m "feat: add keyword target page clear endpoint"
 ## Task 3: Update Keyword Detail UI Contract Tests
 
 **Files:**
+
 - Modify: `app/pages/project-keyword-target-pages-ui.test.ts`
 
 - [ ] **Step 1: Replace the detail UI contract test**
@@ -377,37 +380,35 @@ rtk git commit -m "feat: add keyword target page clear endpoint"
 In `app/pages/project-keyword-target-pages-ui.test.ts`, replace the body of `it("provides target-page editing in keyword detail", () => { ... })` with:
 
 ```ts
-    const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
-    );
+const source = readAppFile("app/pages/project/[project]/keywords/[query].vue");
 
-    expect(source).toContain("Zielseite festlegen");
-    expect(source).toContain("canEditTargetPage");
-    expect(source).toContain("targetPageSearch");
-    expect(source).toContain("saveTargetPage");
-    expect(source).toContain("removeTargetPage");
-    expect(source).toContain("targetStatusSummary");
-    expect(source).toContain("mode=all");
-    expect(source).toContain("Als Zielseite setzen");
-    expect(source).toContain("Zielseite entfernen");
+expect(source).toContain("Zielseite festlegen");
+expect(source).toContain("canEditTargetPage");
+expect(source).toContain("targetPageSearch");
+expect(source).toContain("saveTargetPage");
+expect(source).toContain("removeTargetPage");
+expect(source).toContain("targetStatusSummary");
+expect(source).toContain("mode=all");
+expect(source).toContain("Als Zielseite setzen");
+expect(source).toContain("Zielseite entfernen");
 ```
 
 Add this new test after it:
 
 ```ts
-  it("renders ranking page target actions instead of row status text", () => {
-    const source = readAppFile(
-      "app/pages/project/[project]/keywords/[query].vue",
-    );
+it("renders ranking page target actions instead of row status text", () => {
+  const source = readAppFile(
+    "app/pages/project/[project]/keywords/[query].vue",
+  );
 
-    expect(source).toContain("lucide:ellipsis");
-    expect(source).toContain("isTargetRankingRow(pageRow)");
-    expect(source).toContain("Zielseite</span>");
-    expect(source).toContain("removeTargetPage");
-    expect(source).not.toContain('{ key: "status", label: "Status"');
-    expect(source).not.toContain('"Aktiv · Zielseite"');
-    expect(source).not.toContain(':columns="pageColumns"');
-  });
+  expect(source).toContain("lucide:ellipsis");
+  expect(source).toContain("isTargetRankingRow(pageRow)");
+  expect(source).toContain("Zielseite</span>");
+  expect(source).toContain("removeTargetPage");
+  expect(source).not.toContain('{ key: "status", label: "Status"');
+  expect(source).not.toContain('"Aktiv · Zielseite"');
+  expect(source).not.toContain(':columns="pageColumns"');
+});
 ```
 
 - [ ] **Step 2: Run UI contract tests to verify failure**
@@ -427,6 +428,7 @@ Skip committing at this step unless the team intentionally commits failing tests
 ## Task 4: Render Target Badge and Row Action Menu
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/keywords/[query].vue`
 - Test: `app/pages/project-keyword-target-pages-ui.test.ts`
 
@@ -474,13 +476,13 @@ async function removeTargetPage() {
 Change the `catch` block in `saveTargetPage` from:
 
 ```ts
-    targetPageError.value = "Zielseite konnte nicht gespeichert werden.";
+targetPageError.value = "Zielseite konnte nicht gespeichert werden.";
 ```
 
 to:
 
 ```ts
-    targetPageError.value = "Zielseite konnte nicht aktualisiert werden.";
+targetPageError.value = "Zielseite konnte nicht aktualisiert werden.";
 ```
 
 - [ ] **Step 2: Add row action set helper**
@@ -544,7 +546,7 @@ const pageColumns = [
 Replace the `<AppPrototypeDataTable ... />` block inside the current ranking pages card with:
 
 ```vue
-                <table class="w-full text-sm">
+<table class="w-full text-sm">
                   <thead>
                     <tr
                       class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
@@ -682,6 +684,7 @@ rtk git commit -m "feat: add keyword ranking target row actions"
 ## Task 5: Final Verification
 
 **Files:**
+
 - Verify only; no intended file changes.
 
 - [ ] **Step 1: Run focused tests**

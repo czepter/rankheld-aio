@@ -28,6 +28,7 @@
 ### Task 1: Add Typed Filter State Helpers
 
 **Files:**
+
 - Create: `app/utils/project-performance-filters.ts`
 - Create: `app/utils/__tests__/project-performance-filters.test.ts`
 
@@ -208,10 +209,9 @@ export function performanceFiltersToQuery(filters: PerformanceFilters) {
   return query;
 }
 
-export function optionLabel<T extends readonly { value: string; label: string }[]>(
-  value: string,
-  options: T,
-) {
+export function optionLabel<
+  T extends readonly { value: string; label: string }[],
+>(value: string, options: T) {
   return options.find((option) => option.value === value)?.label ?? value;
 }
 ```
@@ -238,6 +238,7 @@ rtk git commit -m "test: add project performance filter helpers"
 ### Task 2: Add A Reusable Toolbar Select Control
 
 **Files:**
+
 - Create: `app/components/app/PrototypeSelectFilter.vue`
 
 - [ ] **Step 1: Implement the select control**
@@ -273,7 +274,11 @@ const currentLabel = computed(
     <DropdownMenuTrigger as-child>
       <Button variant="outline" size="sm" class="text-xs">
         {{ label }}: {{ currentLabel }}
-        <Icon name="lucide:chevron-down" class="ml-1 size-3" aria-hidden="true" />
+        <Icon
+          name="lucide:chevron-down"
+          class="ml-1 size-3"
+          aria-hidden="true"
+        />
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start">
@@ -318,6 +323,7 @@ rtk git commit -m "feat: add project toolbar select filter"
 ### Task 3: Wire Filters And Overview Tables On Project Performance
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/index.vue`
 
 - [ ] **Step 1: Replace static filter state in the script**
@@ -488,6 +494,7 @@ rtk git commit -m "feat: wire project performance filters"
 ### Task 4: Make Tables Communicate Empty Data Instead Of Looking Broken
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeDataTable.vue`
 - Create: `app/components/app/__tests__/PrototypeDataTable.test.ts`
 
@@ -599,6 +606,7 @@ rtk git commit -m "feat: show empty states for project tables"
 ### Task 5: Fix Inert Tabs
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/index.vue`
 - Modify: `app/pages/project/[project]/queries.vue`
 - Modify: `app/pages/project/[project]/pages/index.vue`
@@ -686,6 +694,7 @@ rtk git commit -m "fix: remove inert performance tabs"
 ### Task 6: Wire Query And Page List Filters
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/queries.vue`
 - Modify: `app/pages/project/[project]/pages/index.vue`
 
@@ -750,6 +759,7 @@ rtk git commit -m "feat: wire project list filters"
 ### Task 7: Fix Header Project Selector Or Make It Honest
 
 **Files:**
+
 - Modify: `app/components/app/AppTopbar.vue`
 
 - [ ] **Step 1: Choose the minimal behavior**
@@ -805,6 +815,7 @@ rtk git commit -m "fix: make topbar project selector navigable"
 ### Task 8: Update Audit Script And Verify Against Existing User Server Only
 
 **Files:**
+
 - Modify: `scripts/audit-ui.mjs`
 - Modify: `package.json`
 - Modify: `pnpm-lock.yaml`

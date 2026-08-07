@@ -50,7 +50,11 @@ export async function completeGscOauth(
   oauthClient.setCredentials(tokens);
 
   if (!tokens.access_token || !tokens.refresh_token) {
-    return { kind: "missing-refresh-token", projectCuid: project.cuid, returnTo };
+    return {
+      kind: "missing-refresh-token",
+      projectCuid: project.cuid,
+      returnTo,
+    };
   }
 
   const connection = await gscConnectionRepo.insert({

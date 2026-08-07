@@ -11,7 +11,8 @@ import * as projectDeleteRepo from "#server/repositories/project-delete.repo";
  * `server/api/**`); it is the sanctioned call path, not a compatibility
  * re-export of the old util.
  */
-export type DeleteProjectForUserArgs = projectDeleteRepo.DeleteProjectForUserArgs;
+export type DeleteProjectForUserArgs =
+  projectDeleteRepo.DeleteProjectForUserArgs;
 export type ProjectDeleteDatabase = projectDeleteRepo.ProjectDeleteDatabase;
 
 export async function deleteProjectForUser(

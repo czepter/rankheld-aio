@@ -14,16 +14,18 @@ import { createAdminMcpAuditRepository } from "../audit";
 
 describe("admin mcp audit repository", () => {
   beforeEach(async () => {
-    const { insertInvocation } = (await import(
-      "#server/repositories/admin-mcp-audit.repo"
-    )) as unknown as { insertInvocation: ReturnType<typeof vi.fn> };
+    const { insertInvocation } =
+      (await import("#server/repositories/admin-mcp-audit.repo")) as unknown as {
+        insertInvocation: ReturnType<typeof vi.fn>;
+      };
     insertInvocation.mockClear().mockResolvedValue(undefined);
   });
 
   it("hashes input, summarizes output, and never stores raw secrets", async () => {
-    const { insertInvocation } = (await import(
-      "#server/repositories/admin-mcp-audit.repo"
-    )) as unknown as { insertInvocation: ReturnType<typeof vi.fn> };
+    const { insertInvocation } =
+      (await import("#server/repositories/admin-mcp-audit.repo")) as unknown as {
+        insertInvocation: ReturnType<typeof vi.fn>;
+      };
     const repo = createAdminMcpAuditRepository();
     await repo.insert({
       sessionId: "sess-1",

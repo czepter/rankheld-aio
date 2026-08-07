@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Redis } from "ioredis";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { EventStore } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import {
-  McpSessionManager,
-  SessionNotFoundHere,
-} from "../session-manager";
+import { McpSessionManager, SessionNotFoundHere } from "../session-manager";
 
 const fakeEventStore = {} as unknown as EventStore;
 

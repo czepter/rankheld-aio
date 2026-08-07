@@ -23,6 +23,7 @@
 ## Task 1: Lock In Static-First Behavior With Tests
 
 **Files:**
+
 - Modify: `server/workers/processors/page-status-check.test.ts`
 
 - [ ] **Step 1: Replace the Browserless failure test with a static-first failing test**
@@ -32,37 +33,37 @@ Update the `beforeEach` fetch mock and the first `processPageStatusCheck` test s
 Use this exact replacement for the current `beforeEach` fetch stub and the current test named `stores a valid HTTP status when Browserless fails without a response`:
 
 ```ts
-  beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.BROWSERLESS_URL = "http://browserless:3000/";
-    process.env.BROWSERLESS_TOKEN = "local-token";
-    delete process.env.BROWSERLESS_API_KEY;
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.BROWSERLESS_URL = "http://browserless:3000/";
+  process.env.BROWSERLESS_TOKEN = "local-token";
+  delete process.env.BROWSERLESS_API_KEY;
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = input.toString();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = input.toString();
 
-        if (url === "https://50mm-freunde.de/robots.txt") {
-          return new Response(
-            `
+      if (url === "https://50mm-freunde.de/robots.txt") {
+        return new Response(
+          `
               User-agent: *
               Disallow: /admin/
               Allow: /
             `,
-            {
-              status: 200,
-              headers: { "content-type": "text/plain" },
-            },
-          );
-        }
+          {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+          },
+        );
+      }
 
-        if (
-          url ===
-          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/"
-        ) {
-          return new Response(
-            `
+      if (
+        url ===
+        "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/"
+      ) {
+        return new Response(
+          `
               <html>
                 <head>
                   <title>Spontane Sommerhochzeit</title>
@@ -72,55 +73,55 @@ Use this exact replacement for the current `beforeEach` fetch stub and the curre
                 <body>Wedding story</body>
               </html>
             `,
-            {
-              status: 200,
-              headers: { "content-type": "text/html; charset=utf-8" },
-            },
-          );
-        }
+          {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          },
+        );
+      }
 
-        throw new Error("Browserless connection failed");
-      }),
-    );
-  });
+      throw new Error("Browserless connection failed");
+    }),
+  );
+});
 
-  it("stores direct crawl signals for a dynamic page when Browserless fails", async () => {
-    await expect(
-      processPageStatusCheck({ data: { pageId: 191 } }),
-    ).resolves.toEqual({ success: true });
+it("stores direct crawl signals for a dynamic page when Browserless fails", async () => {
+  await expect(
+    processPageStatusCheck({ data: { pageId: 191 } }),
+  ).resolves.toEqual({ success: true });
 
-    expect(mocks.updateSet).toHaveBeenCalledWith(
-      expect.objectContaining({
-        statusCode: 200,
-        canonicalUrl:
-          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
-        metaRobots: "index, follow",
-        title: "Spontane Sommerhochzeit",
-        robotsBlocked: false,
+  expect(mocks.updateSet).toHaveBeenCalledWith(
+    expect.objectContaining({
+      statusCode: 200,
+      canonicalUrl:
+        "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+      metaRobots: "index, follow",
+      title: "Spontane Sommerhochzeit",
+      robotsBlocked: false,
+    }),
+  );
+  expect(mocks.insertValues).toHaveBeenCalledWith(
+    expect.objectContaining({
+      statusCode: 200,
+      finalUrl:
+        "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+      canonicalUrl:
+        "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
+      metaRobots: "index, follow",
+      robotsBlocked: false,
+    }),
+  );
+  expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+    50,
+    expect.objectContaining({
+      type: "page-status-check-complete",
+      metadata: expect.objectContaining({
+        status_code: 200,
+        rendering_mode: "dynamic",
       }),
-    );
-    expect(mocks.insertValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        statusCode: 200,
-        finalUrl:
-          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
-        canonicalUrl:
-          "https://50mm-freunde.de/story/spontane-sommerhochzeit-in-der-alten-remise-tiefurt/",
-        metaRobots: "index, follow",
-        robotsBlocked: false,
-      }),
-    );
-    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
-      50,
-      expect.objectContaining({
-        type: "page-status-check-complete",
-        metadata: expect.objectContaining({
-          status_code: 200,
-          rendering_mode: "dynamic",
-        }),
-      }),
-    );
-  });
+    }),
+  );
+});
 ```
 
 - [ ] **Step 2: Run the focused test and verify it fails**
@@ -136,6 +137,7 @@ Expected before implementation: the new test fails because the worker still call
 ## Task 2: Make The Worker Static-First
 
 **Files:**
+
 - Modify: `server/workers/processors/page-status-check.ts`
 
 - [ ] **Step 1: Replace the rendering-mode branch in `processPageStatusCheck`**
@@ -143,49 +145,49 @@ Expected before implementation: the new test fails because the worker still call
 In `processPageStatusCheck`, replace the current `if (renderingMode === "dynamic") { ... } else { ... }` block with this static-first orchestration:
 
 ```ts
-    console.log(
-      `[pageStatusCheck] Using static fetch for website signals: ${page.url}`,
+console.log(
+  `[pageStatusCheck] Using static fetch for website signals: ${page.url}`,
+);
+const directResult = await fetchUrlWithRedirectTracking(page.url);
+statusCode = directResult.statusCode;
+finalUrl = directResult.finalUrl;
+canonicalUrl = directResult.canonicalUrl;
+metaRobots = directResult.metaRobots;
+title = directResult.title;
+robotsBlocked = directResult.robotsBlocked;
+
+if (renderingMode === "dynamic") {
+  console.log(
+    `[pageStatusCheck] Running Browserless enhancement for CSR page: ${page.url}`,
+  );
+
+  if (!isBrowserlessConfigured()) {
+    console.warn(
+      `[pageStatusCheck] Browserless not configured, keeping static fetch result`,
     );
-    const directResult = await fetchUrlWithRedirectTracking(page.url);
-    statusCode = directResult.statusCode;
-    finalUrl = directResult.finalUrl;
-    canonicalUrl = directResult.canonicalUrl;
-    metaRobots = directResult.metaRobots;
-    title = directResult.title;
-    robotsBlocked = directResult.robotsBlocked;
+  } else {
+    try {
+      const browserlessResult = await fetchUrlWithBrowserless(page.url);
 
-    if (renderingMode === "dynamic") {
-      console.log(
-        `[pageStatusCheck] Running Browserless enhancement for CSR page: ${page.url}`,
-      );
-
-      if (!isBrowserlessConfigured()) {
-        console.warn(
-          `[pageStatusCheck] Browserless not configured, keeping static fetch result`,
-        );
-      } else {
-        try {
-          const browserlessResult = await fetchUrlWithBrowserless(page.url);
-
-          if (
-            browserlessResult.statusCode >= 200 &&
-            browserlessResult.statusCode <= 599
-          ) {
-            statusCode = browserlessResult.statusCode;
-          }
-
-          finalUrl = browserlessResult.finalUrl || finalUrl;
-          canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
-          metaRobots = browserlessResult.metaRobots ?? metaRobots;
-          title = browserlessResult.title ?? title;
-          robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
-        } catch {
-          console.error(
-            `[pageStatusCheck] Browserless failed, keeping static fetch result`,
-          );
-        }
+      if (
+        browserlessResult.statusCode >= 200 &&
+        browserlessResult.statusCode <= 599
+      ) {
+        statusCode = browserlessResult.statusCode;
       }
+
+      finalUrl = browserlessResult.finalUrl || finalUrl;
+      canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
+      metaRobots = browserlessResult.metaRobots ?? metaRobots;
+      title = browserlessResult.title ?? title;
+      robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
+    } catch {
+      console.error(
+        `[pageStatusCheck] Browserless failed, keeping static fetch result`,
+      );
     }
+  }
+}
 ```
 
 This keeps direct crawl values available for every page and makes Browserless additive. The `catch` remains useful if `fetchUrlWithBrowserless` later changes to throw on infrastructure failure.
@@ -197,47 +199,45 @@ Because `fetchUrlWithBrowserless` currently catches failures and returns `UNKNOW
 Use this exact status merge inside the Browserless success path:
 
 ```ts
-          const browserlessStatusLooksSuccessful =
-            browserlessResult.statusCode >= 200 &&
-            browserlessResult.statusCode < 500;
-          const directCrawlSucceeded =
-            directResult.statusCode >= 200 && directResult.statusCode < 500;
+const browserlessStatusLooksSuccessful =
+  browserlessResult.statusCode >= 200 && browserlessResult.statusCode < 500;
+const directCrawlSucceeded =
+  directResult.statusCode >= 200 && directResult.statusCode < 500;
 
-          if (browserlessStatusLooksSuccessful || !directCrawlSucceeded) {
-            statusCode = browserlessResult.statusCode;
-          }
+if (browserlessStatusLooksSuccessful || !directCrawlSucceeded) {
+  statusCode = browserlessResult.statusCode;
+}
 ```
 
 After this change, remove the broader condition from Step 1:
 
 ```ts
-          if (
-            browserlessResult.statusCode >= 200 &&
-            browserlessResult.statusCode <= 599
-          ) {
-            statusCode = browserlessResult.statusCode;
-          }
+if (
+  browserlessResult.statusCode >= 200 &&
+  browserlessResult.statusCode <= 599
+) {
+  statusCode = browserlessResult.statusCode;
+}
 ```
 
 The final Browserless merge block should be:
 
 ```ts
-          const browserlessResult = await fetchUrlWithBrowserless(page.url);
-          const browserlessStatusLooksSuccessful =
-            browserlessResult.statusCode >= 200 &&
-            browserlessResult.statusCode < 500;
-          const directCrawlSucceeded =
-            directResult.statusCode >= 200 && directResult.statusCode < 500;
+const browserlessResult = await fetchUrlWithBrowserless(page.url);
+const browserlessStatusLooksSuccessful =
+  browserlessResult.statusCode >= 200 && browserlessResult.statusCode < 500;
+const directCrawlSucceeded =
+  directResult.statusCode >= 200 && directResult.statusCode < 500;
 
-          if (browserlessStatusLooksSuccessful || !directCrawlSucceeded) {
-            statusCode = browserlessResult.statusCode;
-          }
+if (browserlessStatusLooksSuccessful || !directCrawlSucceeded) {
+  statusCode = browserlessResult.statusCode;
+}
 
-          finalUrl = browserlessResult.finalUrl || finalUrl;
-          canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
-          metaRobots = browserlessResult.metaRobots ?? metaRobots;
-          title = browserlessResult.title ?? title;
-          robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
+finalUrl = browserlessResult.finalUrl || finalUrl;
+canonicalUrl = browserlessResult.canonicalUrl ?? canonicalUrl;
+metaRobots = browserlessResult.metaRobots ?? metaRobots;
+title = browserlessResult.title ?? title;
+robotsBlocked = browserlessResult.robotsBlocked ?? robotsBlocked;
 ```
 
 - [ ] **Step 3: Run the focused test and verify it passes**
@@ -253,6 +253,7 @@ Expected after implementation: all non-skipped tests in this file pass.
 ## Task 3: Verify Related Parsers And Sitemap Helpers Still Pass
 
 **Files:**
+
 - Test only:
   - `server/workers/processors/page-status-check.test.ts`
   - `server/utils/__tests__/sitemap-detection.test.ts`

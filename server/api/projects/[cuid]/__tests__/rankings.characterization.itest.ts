@@ -65,8 +65,18 @@ describeIntegration("GET /api/projects/:cuid/rankings characterization", () => {
           serpKeywordId: alphaUnit.id,
           date: "2026-07-14",
           items: [
-            { rank: 5, url: "https://rankings.example.com/alpha", domain: "rankings.example.com", title: "Alpha" },
-            { rank: 1, url: "https://other.example.com/x", domain: "other.example.com", title: "Other" },
+            {
+              rank: 5,
+              url: "https://rankings.example.com/alpha",
+              domain: "rankings.example.com",
+              title: "Alpha",
+            },
+            {
+              rank: 1,
+              url: "https://other.example.com/x",
+              domain: "other.example.com",
+              title: "Other",
+            },
           ],
           fetchedAt: new Date("2026-07-14T03:00:00.000Z"),
         });
@@ -74,8 +84,18 @@ describeIntegration("GET /api/projects/:cuid/rankings characterization", () => {
           serpKeywordId: alphaUnit.id,
           date: "2026-07-15",
           items: [
-            { rank: 2, url: "https://rankings.example.com/alpha", domain: "rankings.example.com", title: "Alpha" },
-            { rank: 1, url: "https://other.example.com/x", domain: "other.example.com", title: "Other" },
+            {
+              rank: 2,
+              url: "https://rankings.example.com/alpha",
+              domain: "rankings.example.com",
+              title: "Alpha",
+            },
+            {
+              rank: 1,
+              url: "https://other.example.com/x",
+              domain: "other.example.com",
+              title: "Other",
+            },
           ],
           features: ["featured_snippet"],
           fetchedAt: new Date("2026-07-15T03:00:00.000Z"),
@@ -103,7 +123,12 @@ describeIntegration("GET /api/projects/:cuid/rankings characterization", () => {
           serpKeywordId: betaUnit.id,
           date: "2026-07-15",
           items: [
-            { rank: 1, url: "https://other.example.com/y", domain: "other.example.com", title: "Other Y" },
+            {
+              rank: 1,
+              url: "https://other.example.com/y",
+              domain: "other.example.com",
+              title: "Other Y",
+            },
           ],
           fetchedAt: new Date("2026-07-15T03:00:00.000Z"),
         });
@@ -131,18 +156,14 @@ describeIntegration("GET /api/projects/:cuid/rankings characterization", () => {
 
         const normalized = {
           ...result,
-          keywords: sortByCuid(
-            result.keywords as Array<{ id: string }>,
-          ),
+          keywords: sortByCuid(result.keywords as Array<{ id: string }>),
         };
 
         // Hand-check: avgPosition over the two ranked keywords (alpha=2,
         // beta=null-not counted) -> only alpha counts (2) since beta is
         // unranked, so avgPosition = 2, rankingCount = 1, top3 = 1, top10 = 1,
         // improved = 1 (alpha's change is +3 > 0), declined = 0.
-        expect((result.summary as Record<string, unknown>).avgPosition).toBe(
-          2,
-        );
+        expect((result.summary as Record<string, unknown>).avgPosition).toBe(2);
         expect((result.summary as Record<string, unknown>).rankingCount).toBe(
           1,
         );
@@ -150,7 +171,9 @@ describeIntegration("GET /api/projects/:cuid/rankings characterization", () => {
           3,
         );
 
-        expect([alphaTracked.cuid, betaTracked.cuid, gammaTracked.cuid].sort()).toEqual(
+        expect(
+          [alphaTracked.cuid, betaTracked.cuid, gammaTracked.cuid].sort(),
+        ).toEqual(
           sortByCuid(result.keywords as Array<{ id: string }>).map((k) => k.id),
         );
 

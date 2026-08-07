@@ -156,7 +156,16 @@ export async function importSerpResult(
     date,
     items: parsed.items,
     features: parsed.features,
+    featureItems: parsed.featureItems,
     resultCount: parsed.resultCount,
+    seResultsCount: parsed.seResultsCount,
+    checkUrl: parsed.checkUrl,
+    itemTypes: parsed.itemTypes,
+    spellCorrection: parsed.spellCorrection,
+    refinementChips: parsed.refinementChips,
+    // Rank-1 organic domain for this day; items is already rank-sorted.
+    topDomain: parsed.items[0]?.domain ?? null,
+    topDomainRank: parsed.items[0]?.rank ?? null,
     providerTaskId: parsed.providerTaskId,
     rawStorageKey: rawStored ? rawStorageKey : null,
   });
@@ -248,6 +257,9 @@ export async function importVolumeResult(payload: unknown): Promise<{
       searchVolume: row.searchVolume,
       cpc: row.cpc,
       competitionIndex: row.competitionIndex,
+      competition: row.competition,
+      lowTopOfPageBid: row.lowTopOfPageBid,
+      highTopOfPageBid: row.highTopOfPageBid,
       monthlySearches: row.monthlySearches,
       fetchedAt: new Date(),
     });

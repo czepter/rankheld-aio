@@ -18,27 +18,24 @@ const keywordGroupRuleLeafSchema = z.object({
   not: z.boolean().optional(),
 });
 
-const keywordGroupRuleGroupSchema: z.ZodType<KeywordGroupRuleInputGroup> = z.lazy(() =>
-  z
-    .object({
-      kind: z.literal("group"),
-      operator: z.enum(["and", "or"]),
-      not: z.boolean().optional(),
-      rules: z
-        .array(keywordGroupRuleSchema)
-        .min(1)
-        .max(50)
-        .default([]),
-    })
-    .superRefine((value, ctx) => {
-      if (value.rules.length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "A group must contain at least one rule",
-        });
-      }
-    }),
-);
+const keywordGroupRuleGroupSchema: z.ZodType<KeywordGroupRuleInputGroup> =
+  z.lazy(() =>
+    z
+      .object({
+        kind: z.literal("group"),
+        operator: z.enum(["and", "or"]),
+        not: z.boolean().optional(),
+        rules: z.array(keywordGroupRuleSchema).min(1).max(50).default([]),
+      })
+      .superRefine((value, ctx) => {
+        if (value.rules.length === 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "A group must contain at least one rule",
+          });
+        }
+      }),
+  );
 
 const keywordGroupRuleSchema: z.ZodType<KeywordGroupRuleInput> = z.lazy(() =>
   z.union([keywordGroupRuleLeafSchema, keywordGroupRuleGroupSchema]),
@@ -52,18 +49,20 @@ export const keywordGroupBodySchema = z
   })
   .strict();
 
-type NormalizedSerializedRuleNode = {
-  kind: "rule";
-  mode: KeywordGroupRuleMode;
-  term: string;
-  normalizedTerm: string;
-  not?: boolean;
-} | {
-  kind: "group";
-  operator: "and" | "or";
-  not?: boolean;
-  rules: NormalizedSerializedRuleNode[];
-};
+type NormalizedSerializedRuleNode =
+  | {
+      kind: "rule";
+      mode: KeywordGroupRuleMode;
+      term: string;
+      normalizedTerm: string;
+      not?: boolean;
+    }
+  | {
+      kind: "group";
+      operator: "and" | "or";
+      not?: boolean;
+      rules: NormalizedSerializedRuleNode[];
+    };
 
 function normalizeRuleForStorage(
   input: KeywordGroupRuleInput,
@@ -73,7 +72,7 @@ function normalizeRuleForStorage(
   if (depth > 20) return null;
 
   if ((input as { kind?: string }).kind === "group") {
-    const group = input as Extract<KeywordGroupRuleInput, { kind: "group"}>;
+    const group = input as Extract<KeywordGroupRuleInput, { kind: "group" }>;
     const rules = group.rules
       .map((rule) => normalizeRuleForStorage(rule, seen, depth + 1))
       .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);

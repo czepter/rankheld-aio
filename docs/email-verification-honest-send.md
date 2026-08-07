@@ -41,7 +41,7 @@ was effectively hardcoded.
 
 ### 2. SMTP errors are swallowed, so success is meaningless
 
-Even when the hook *does* run (sign-up, or `client.sendVerificationEmail()`), Better
+Even when the hook _does_ run (sign-up, or `client.sendVerificationEmail()`), Better
 Auth invokes it through `runInBackgroundOrAwait`, which **awaits but catches and
 discards** the rejection:
 
@@ -74,7 +74,7 @@ post-verification redirect lands on the attacker's site.
 
 Better Auth's own `/verify-email` route does wrap the redirect in an `originCheck`
 middleware (`use: [originCheck((ctx) => ctx.query.callbackURL)]`), so a redirect to an
-untrusted origin is blocked *at verify time*. Don't rely on that alone: (a) it's
+untrusted origin is blocked _at verify time_. Don't rely on that alone: (a) it's
 verify-time, not send-time — the hostile URL is already embedded in a link you
 emailed, and (b) a single downstream guard is brittle. Validate `callbackURL` to
 same-origin relative paths where you build the link (see `safeCallbackPath` in Step 1).
@@ -122,11 +122,15 @@ export default defineEventHandler(async (event) => {
   const body = ((await readBody(event).catch(() => ({}))) as ResendBody) ?? {};
   const email =
     typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (!email) throw createError({ statusCode: 400, statusMessage: "Missing email" });
+  if (!email)
+    throw createError({ statusCode: 400, statusMessage: "Missing email" });
 
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret)
-    throw createError({ statusCode: 500, statusMessage: "Auth secret not configured" });
+    throw createError({
+      statusCode: 500,
+      statusMessage: "Auth secret not configured",
+    });
 
   const [account] = await db
     .select({
@@ -159,12 +163,21 @@ export default defineEventHandler(async (event) => {
       template: "VerifyEmail",
       to: account.email,
       locale: account.locale ?? "en",
-      props: { name: account.name, link, expiresInHours: VERIFY_EMAIL_EXPIRES_IN_HOURS },
+      props: {
+        name: account.name,
+        link,
+        expiresInHours: VERIFY_EMAIL_EXPIRES_IN_HOURS,
+      },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown email delivery error";
+    const message =
+      error instanceof Error ? error.message : "Unknown email delivery error";
     console.error("[resend-verification] SMTP delivery failed:", error);
-    throw createError({ statusCode: 502, statusMessage: "Email delivery failed", message });
+    throw createError({
+      statusCode: 502,
+      statusMessage: "Email delivery failed",
+      message,
+    });
   }
 
   return { ok: true };
@@ -174,7 +187,7 @@ export default defineEventHandler(async (event) => {
 Why this works:
 
 - The token is created with `createEmailVerificationToken(secret, email, undefined,
-  expiresIn)` — the exact JWT format Better Auth's `/verify-email` validates — and the
+expiresIn)` — the exact JWT format Better Auth's `/verify-email` validates — and the
   URL matches `${baseURL}/verify-email?token=...&callbackURL=...`, so the link still
   verifies through Better Auth normally.
 - `sendEmail` is awaited inside our own `try/catch`, so SMTP errors become a real
@@ -184,7 +197,11 @@ Why this works:
 
 ```ts
 async function send() {
-  if (!email.value) { state.value = "error"; errorMsg.value = "Missing email"; return; }
+  if (!email.value) {
+    state.value = "error";
+    errorMsg.value = "Missing email";
+    return;
+  }
 
   state.value = "sending";
   try {
@@ -245,13 +262,13 @@ unvalidated `callbackURL`. Mock `#server/db`, `#server/emails/send`,
 
 ## Files to change (per project)
 
-| File | Change |
-| --- | --- |
-| `server/api/resend-verification.post.ts` | **New.** Honest, awaited send (Step 1). |
+| File                                                 | Change                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `server/api/resend-verification.post.ts`             | **New.** Honest, awaited send (Step 1).                            |
 | `app/pages/verify-email-pending.vue` (or equivalent) | Send via the endpoint; drop the `?sent=1` success branch (Step 2). |
-| `app/pages/login.vue` | Remove `&sent=1` from the redirect (Step 3). |
-| `server/utils/auth.ts` | Add `emailVerification.expiresIn: 60 * 60 * 24` (Step 4). |
-| `server/api/__tests__/resend-verification.test.ts` | **New.** Lock in the guarantees (Step 5). |
+| `app/pages/login.vue`                                | Remove `&sent=1` from the redirect (Step 3).                       |
+| `server/utils/auth.ts`                               | Add `emailVerification.expiresIn: 60 * 60 * 24` (Step 4).          |
+| `server/api/__tests__/resend-verification.test.ts`   | **New.** Lock in the guarantees (Step 5).                          |
 
 ## Verify the fix
 
@@ -260,7 +277,7 @@ unvalidated `callbackURL`. Mock `#server/db`, `#server/emails/send`,
    `better-auth/api` loads and the route is wired).
 3. **Honest failure:** point SMTP at a dead host and resend → UI shows a real error
    (e.g. `connect ECONNREFUSED`), server logs `[resend-verification] SMTP delivery
-   failed`.
+failed`.
 4. **Happy path:** with working SMTP, the mail arrives and the verify link logs the
    user in.
 5. `eslint` + typecheck + unit tests clean.
@@ -268,7 +285,7 @@ unvalidated `callbackURL`. Mock `#server/db`, `#server/emails/send`,
 ## Notes / caveats
 
 - **Sign-up email still goes through Better Auth** (`sendOnSignUp`), which also
-  swallows SMTP errors. It *attempts* delivery (unlike the sign-in path), so it is
+  swallows SMTP errors. It _attempts_ delivery (unlike the sign-in path), so it is
   usually not the failing case — but if you want sign-up to be honest too, disable
   `sendOnSignUp` and call this same endpoint right after `signUp.email()` succeeds.
 - **Don't** "fix" this by only enabling `sendOnSignIn: true`. That makes the email

@@ -5,7 +5,14 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
   "keywords": [
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": 2,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [],
       "fetchFrequency": "medium",
@@ -19,6 +26,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "locationCode": 2276,
       "pending": false,
       "position": 2,
+      "rankingTitle": "Alpha",
       "rankingUrl": "https://listkw.example.com/alpha",
       "searchVolume": null,
       "source": "manual",

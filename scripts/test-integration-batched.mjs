@@ -34,7 +34,7 @@
 import "dotenv/config";
 
 import { spawnSync } from "node:child_process";
-import { globSync, mkdtempSync, readFileSync, rmSync  } from "node:fs";
+import { globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -121,7 +121,9 @@ function printChunkFailures(report) {
       const reason = (assertion.failureMessages ?? [])
         .map((message) => String(message).split("\n")[0])
         .join(" | ");
-      console.error(`FAILED: ${file.name}\n    ${assertion.fullName}\n    ${reason}`);
+      console.error(
+        `FAILED: ${file.name}\n    ${assertion.fullName}\n    ${reason}`,
+      );
     }
   }
 }
@@ -209,7 +211,11 @@ function runChunk(chunk, index) {
     success: Boolean(report.success),
     numTotalTests: report.numTotalTests ?? 0,
     numFailedTests: report.numFailedTests ?? 0,
-    failingFiles: report.success ? [] : chunkFailingFiles.length > 0 ? chunkFailingFiles : chunk,
+    failingFiles: report.success
+      ? []
+      : chunkFailingFiles.length > 0
+        ? chunkFailingFiles
+        : chunk,
   };
 }
 
@@ -263,7 +269,9 @@ if (failingFiles.length > 0) {
 }
 
 if (failedChunkCount > 0) {
-  console.error(`\n${failedChunkCount} of ${chunkOutcomes.length} batches failed.`);
+  console.error(
+    `\n${failedChunkCount} of ${chunkOutcomes.length} batches failed.`,
+  );
   process.exit(1);
 }
 

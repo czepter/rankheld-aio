@@ -6,8 +6,16 @@ const readyTasksPayload = {
     {
       id: "outer-task-id",
       result: [
-        { id: "ready-1", tag: "run-abc:42", endpoint: "/v3/serp/google/organic/task_get/advanced/ready-1" },
-        { id: "ready-2", tag: "run-abc:43", endpoint: "/v3/serp/google/organic/task_get/advanced/ready-2" },
+        {
+          id: "ready-1",
+          tag: "run-abc:42",
+          endpoint: "/v3/serp/google/organic/task_get/advanced/ready-1",
+        },
+        {
+          id: "ready-2",
+          tag: "run-abc:43",
+          endpoint: "/v3/serp/google/organic/task_get/advanced/ready-2",
+        },
         { id: "", tag: "run-abc:44" },
       ],
     },
@@ -92,22 +100,42 @@ describe("DataForSeoSerpProvider — tasks_ready / task_get", () => {
 describe("DataForSeoSerpProvider.enqueue — aligned return", () => {
   it("returns one entry per input, null where DataForSEO omitted an id", async () => {
     const payload = {
-      tasks: [
-        { id: "id-1" },
-        { id: "" },
-        { id: "id-3" },
-      ],
+      tasks: [{ id: "id-1" }, { id: "" }, { id: "id-3" }],
     };
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(payload)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(payload)),
+    );
     process.env.DATAFORSEO_LOGIN = "user";
     process.env.DATAFORSEO_PASSWORD = "pass";
     process.env.DATAFORSEO_BASE_URL = "https://api.dataforseo.com";
 
     const provider = new DataForSeoSerpProvider();
     const result = await provider.enqueue([
-      { keyword: "a", locationCode: 1, languageCode: "de", device: "desktop", depth: 20, tag: "t:1" },
-      { keyword: "b", locationCode: 1, languageCode: "de", device: "desktop", depth: 20, tag: "t:2" },
-      { keyword: "c", locationCode: 1, languageCode: "de", device: "desktop", depth: 20, tag: "t:3" },
+      {
+        keyword: "a",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        depth: 20,
+        tag: "t:1",
+      },
+      {
+        keyword: "b",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        depth: 20,
+        tag: "t:2",
+      },
+      {
+        keyword: "c",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        depth: 20,
+        tag: "t:3",
+      },
     ]);
 
     expect(result).toEqual([

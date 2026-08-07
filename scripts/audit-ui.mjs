@@ -17,7 +17,7 @@ const config = {
       process.env.BETTER_AUTH_URL ??
       "http://localhost:9999",
   ),
-  email: process.env.AUDIT_EMAIL ?? "christian@czepter.de",
+  email: process.env.AUDIT_EMAIL ?? "christian@50mm-freunde.de",
   password: process.env.AUDIT_PASSWORD ?? "test1234",
   maxPages: Number(process.env.AUDIT_MAX_PAGES ?? 40),
   actionTimeoutMs: Number(process.env.AUDIT_ACTION_TIMEOUT_MS ?? 2500),

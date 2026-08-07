@@ -25,8 +25,12 @@ function fakeResponse(opts: {
     ok: (opts.status ?? 200) < 400,
     status: opts.status ?? 200,
     socket:
-      opts.remoteAddress === null ? undefined : { remoteAddress: opts.remoteAddress ?? "203.0.113.10" },
-    headers: { get: (name: string) => headerMap.get(name.toLowerCase()) ?? null },
+      opts.remoteAddress === null
+        ? undefined
+        : { remoteAddress: opts.remoteAddress ?? "203.0.113.10" },
+    headers: {
+      get: (name: string) => headerMap.get(name.toLowerCase()) ?? null,
+    },
     text: async () => "ok",
   } as unknown as Response;
 }
@@ -91,9 +95,10 @@ describe("validateUrl — SSRF rejection", () => {
   it("accepts a hostname resolving only to public IPs", async () => {
     lookupMock.mockResolvedValueOnce([{ address: "203.0.113.10" }]);
 
-    await expect(
-      validateUrl("https://example.com/"),
-    ).resolves.toMatchObject({ valid: true, pinnedIp: "203.0.113.10" });
+    await expect(validateUrl("https://example.com/")).resolves.toMatchObject({
+      valid: true,
+      pinnedIp: "203.0.113.10",
+    });
   });
 });
 

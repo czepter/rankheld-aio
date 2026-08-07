@@ -10,11 +10,7 @@ import {
   installNitroGlobals,
   mockSession,
 } from "#server/test/endpoint";
-import {
-  makePage,
-  makeProject,
-  makeUser,
-} from "#server/test/factories";
+import { makePage, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 installNitroGlobals();
@@ -29,9 +25,8 @@ describeIntegration(
     let handler: typeof import("#server/api/projects/[cuid]/pages/options.get").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/projects/[cuid]/pages/options.get")
-      ).default;
+      handler = (await import("#server/api/projects/[cuid]/pages/options.get"))
+        .default;
     });
 
     it("matches the committed response contract", async () => {
@@ -44,21 +39,42 @@ describeIntegration(
         });
 
         // Seeded out of alphabetical order — the endpoint orders by url asc,
-        // so the response order must not match insertion order.
+        // so the response order must not match insertion order. All three
+        // are confirmed-live (statusCode 200) — RE-RECORDED: the endpoint
+        // now excludes non-"existing" pages (see `classifyProjectPageLifecycle`),
+        // so these fixtures must be confirmed live to keep appearing here.
         const zeta = await makePage({
           projectId: project.id,
           url: "https://options.example.com/zeta",
           title: "Zeta",
+          statusCode: 200,
         });
         const alpha = await makePage({
           projectId: project.id,
           url: "https://options.example.com/alpha",
           title: "Alpha",
+          statusCode: 200,
         });
         const mid = await makePage({
           projectId: project.id,
           url: "https://options.example.com/mid",
           title: "Mid",
+          statusCode: 200,
+        });
+        // A 404'd page with no sitemap membership must not appear as a
+        // pickable target — it's "virtual", not "existing".
+        await makePage({
+          projectId: project.id,
+          url: "https://options.example.com/gone",
+          title: "Gone",
+          statusCode: 404,
+        });
+        // A never-crawled page (statusCode null, no sitemap membership) is
+        // "pending" — also excluded from pickers.
+        await makePage({
+          projectId: project.id,
+          url: "https://options.example.com/pending",
+          title: "Pending",
         });
 
         // A page on a different project must never leak into this list.

@@ -46,13 +46,13 @@ unterschiedlich ist.
 Neue Dateien unter `app/pages/project/[project]/` (gleiches `definePageMeta({
 middleware: "auth", layout: "app" })`-Muster):
 
-| Route | Datei | Inhalt |
-| --- | --- | --- |
-| `…/rankings` | `rankings/index.vue` | Keyword-Liste mit Rang, Δ, Buckets (gained/dropped/stable), Volumen, SERP-Feature-Badges; KPI-Karten; Gruppieren/Export/Filter-Toolbar |
-| `…/rankings/[keyword]` | `rankings/[keyword].vue` | **Rangverlauf-Chart** (invertierte Achse), Best/Worst/Ø, Volumen-Trend, SERP-Snapshot (Top-10/100 des Messtags), SERP-Features, Wettbewerber-Overlay |
-| `…/competitors` | `competitors/index.vue` | Wettbewerber-Domains, Rang-Diff-Matrix, aus Top-100 hinzufügen (ab Phase 3) |
-| `…/visibility` | `visibility/index.vue` | Share-of-Voice-Verlauf je Gruppe/Projekt (ab Phase 3) |
-| `…/settings/serp-tracking` | `settings/serp-tracking.vue` | Keyword-Verwaltung: hinzufügen/Bulk-Import, Device, Location, Frequenz, Pausieren; Kosten-/Kontingent-Anzeige |
+| Route                      | Datei                        | Inhalt                                                                                                                                               |
+| -------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `…/rankings`               | `rankings/index.vue`         | Keyword-Liste mit Rang, Δ, Buckets (gained/dropped/stable), Volumen, SERP-Feature-Badges; KPI-Karten; Gruppieren/Export/Filter-Toolbar               |
+| `…/rankings/[keyword]`     | `rankings/[keyword].vue`     | **Rangverlauf-Chart** (invertierte Achse), Best/Worst/Ø, Volumen-Trend, SERP-Snapshot (Top-10/100 des Messtags), SERP-Features, Wettbewerber-Overlay |
+| `…/competitors`            | `competitors/index.vue`      | Wettbewerber-Domains, Rang-Diff-Matrix, aus Top-100 hinzufügen (ab Phase 3)                                                                          |
+| `…/visibility`             | `visibility/index.vue`       | Share-of-Voice-Verlauf je Gruppe/Projekt (ab Phase 3)                                                                                                |
+| `…/settings/serp-tracking` | `settings/serp-tracking.vue` | Keyword-Verwaltung: hinzufügen/Bulk-Import, Device, Location, Frequenz, Pausieren; Kosten-/Kontingent-Anzeige                                        |
 
 Die Keyword-Liste `rankings/index.vue` ist der Zwilling von `queries.vue` — gleicher
 Aufbau (KPI-Grid + `PrototypeToolbar` + `PrototypeDataTable` + „Gruppieren"), nur
@@ -63,6 +63,7 @@ andere Spalten und Datenquelle.
 ## 3. Komponenten — Wiederverwendung vs. neu
 
 **Direkt wiederverwenden (unverändert):**
+
 - `PrototypePageHeader`, `PrototypeToolbar`, `PrototypeDataTable`,
   `PrototypeDateRangeFilter`, `PrototypeSelectFilter` (→ Device-/Location-Filter),
   `MetricCard`, `PrototypeDistributionBar` (→ Rang-Buckets Top-3/10/100).
@@ -70,12 +71,14 @@ andere Spalten und Datenquelle.
 - `useProjectEvents` (SSE) — für den „Messung läuft"-Zustand.
 
 **Erweitern:**
+
 - `PrototypeTrendChart` kann bereits `position` mit `lowerIsBetter` (Ø-Pos). Für den
   echten Rangverlauf **invertierte Y-Achse** (Position 1 oben) als Chart-Scale-Option
   ergänzen — die Chart-Utils in `utils/project-performance-chart.ts` liefern die
   Basis. Kein neues Chart-Framework.
 
 **Neu (klein, fokussiert):**
+
 - `SerpFeatureBadge.vue` — Icon-Pill je Feature (Snippet, PAA, Local Pack …).
 - `RankDeltaCell.vue` — Rang-Δ mit Farb-Ton (Grün↑ bei kleinerer Position),
   nutzt bestehendes `metricChangeTone(..., { lowerIsBetter: true })`.
@@ -160,15 +163,15 @@ Keyword + Device + Location, das Backend dedupliziert.
 
 ## 7. Phasen-Zuordnung (Frontend folgt dem Backend)
 
-| Backend-Phase | Frontend-Lieferung |
-| --- | --- |
-| 0 Fundament | `settings/serp-tracking.vue` + `TrackKeywordDialog` (Keywords anlegen, noch ohne Daten) |
+| Backend-Phase          | Frontend-Lieferung                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 0 Fundament            | `settings/serp-tracking.vue` + `TrackKeywordDialog` (Keywords anlegen, noch ohne Daten)                                          |
 | 1 Collection + Volumen | `rankings/index.vue` + `rankings/[keyword].vue` (Rang, Volumen, SERP-Features; automatische Erstmessung via SSE-Pending-Zustand) |
-| 2 Rank-UI | Rangverlauf-Chart (invertiert) + SERP-Snapshot + Buckets + Annotations-Overlay |
-| 3 Wettbewerber | `competitors/index.vue`, `visibility/index.vue`, Overlay im Detail |
-| 4 Geo | Location-Selektor überall + Mehrfach-Location je Keyword |
-| 5 Alerts | Alert-Regeln in `settings/serp-tracking.vue`; Status-/Verlauf-Badges |
-| 6 Differenzierung | Blended-View-Toggle, Intent-Badge, Kannibalisierungs-Hinweis |
+| 2 Rank-UI              | Rangverlauf-Chart (invertiert) + SERP-Snapshot + Buckets + Annotations-Overlay                                                   |
+| 3 Wettbewerber         | `competitors/index.vue`, `visibility/index.vue`, Overlay im Detail                                                               |
+| 4 Geo                  | Location-Selektor überall + Mehrfach-Location je Keyword                                                                         |
+| 5 Alerts               | Alert-Regeln in `settings/serp-tracking.vue`; Status-/Verlauf-Badges                                                             |
+| 6 Differenzierung      | Blended-View-Toggle, Intent-Badge, Kannibalisierungs-Hinweis                                                                     |
 
 ---
 
@@ -217,9 +220,9 @@ Aufbau des Dashboards:
 GSC und SERP dürfen **nicht still vermischt** werden — sie messen verschiedene
 Universen:
 
-- **GSC „Keywords Top 10"** = *alle* Queries, für die die Domain erscheint
+- **GSC „Keywords Top 10"** = _alle_ Queries, für die die Domain erscheint
   (Tausende), Ø-Position, ~2–3 Tage Lag.
-- **SERP „Keywords Top 10"** = nur die *kuratierten, getrackten* Keywords, exakter
+- **SERP „Keywords Top 10"** = nur die _kuratierten, getrackten_ Keywords, exakter
   Tagesrang.
 
 Stünden beide unkommentiert nebeneinander, fragt der Nutzer zu Recht, warum die
@@ -244,7 +247,7 @@ gelabelte** SERP-Karten ergänzt.
    Metrik-Set + eine „gapped line"-Option für Overlay-Serien.
 3. **„Bewegungen"-Karte** — größte Rang-Gewinne/-Verluste (SERP, gained/dropped)
    neben den bestehenden GSC-Trend-Tabellen; gleiches Tab-/DataTable-Muster.
-4. **Blended-Insight-Panel (Phase 6)** — der eigentliche Mehrwert des *gemeinsamen*
+4. **Blended-Insight-Panel (Phase 6)** — der eigentliche Mehrwert des _gemeinsamen_
    Dashboards: pro Keyword GSC×SERP gejoint → „Rang stark, CTR schwach"
    (Title/Snippet-Chance) und „Rang gefallen → Klicks folgen" (Frühwarnung). Das
    kann **kein** reiner Rank-Tracker und **keine** reine GSC-Ansicht allein.

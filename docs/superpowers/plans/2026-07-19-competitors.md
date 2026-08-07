@@ -25,6 +25,7 @@
 ### Task 1: Schema + migration + aggregator blocklist
 
 **Files:**
+
 - Modify: `server/db/schema.postgres.ts` (add two new tables after `trackedKeywords`/`trackedKeywordGroups` block — or immediately after `trackedKeywords` if the keyword-groups plan hasn't run yet in this checkout; place after whichever is last)
 - Create: `server/db/migrations/postgres/0026_tracked_competitors.sql`
 - Modify: `server/db/migrations/postgres/meta/_journal.json`
@@ -32,6 +33,7 @@
 - Test: `server/db/__tests__/tracked-competitors-schema.test.ts`, `shared/utils/__tests__/aggregator-domain-blocklist.test.ts`
 
 **Interfaces:**
+
 - Produces: Drizzle exports `trackedCompetitors`, `trackedCompetitorDeclines`; constant `AGGREGATOR_DOMAIN_BLOCKLIST: readonly string[]`. Consumed by Task 2.
 
 - [ ] **Step 1: Write the failing schema test**
@@ -39,7 +41,10 @@
 ```ts
 // server/db/__tests__/tracked-competitors-schema.test.ts
 import { describe, expect, it } from "vitest";
-import { trackedCompetitors, trackedCompetitorDeclines } from "../schema.postgres";
+import {
+  trackedCompetitors,
+  trackedCompetitorDeclines,
+} from "../schema.postgres";
 
 describe("tracked competitors schema", () => {
   it("defines trackedCompetitors with projectId/domain/label", () => {
@@ -64,7 +69,13 @@ import { AGGREGATOR_DOMAIN_BLOCKLIST } from "../aggregator-domain-blocklist";
 
 describe("AGGREGATOR_DOMAIN_BLOCKLIST", () => {
   it("includes well-known aggregators and social platforms", () => {
-    for (const domain of ["facebook.com", "instagram.com", "linkedin.com", "youtube.com", "bark.com"]) {
+    for (const domain of [
+      "facebook.com",
+      "instagram.com",
+      "linkedin.com",
+      "youtube.com",
+      "bark.com",
+    ]) {
       expect(AGGREGATOR_DOMAIN_BLOCKLIST).toContain(domain);
     }
   });
@@ -207,13 +218,13 @@ CREATE INDEX IF NOT EXISTS "tracked_competitor_declines_project_idx" ON "tracked
 In `server/db/migrations/postgres/meta/_journal.json`, append after the last entry (idx 24 or 25, whichever is present in this checkout):
 
 ```json
-    {
-      "idx": 26,
-      "version": "7",
-      "when": 1784400000000,
-      "tag": "0026_tracked_competitors",
-      "breakpoints": true
-    }
+{
+  "idx": 26,
+  "version": "7",
+  "when": 1784400000000,
+  "tag": "0026_tracked_competitors",
+  "breakpoints": true
+}
 ```
 
 Set `idx` to one greater than whatever the current last entry's `idx` actually is in this checkout (26 assumes the keyword-groups migration `idx: 25` already landed — verify by reading the file first).
@@ -235,10 +246,12 @@ git commit -m "feat(serp): add tracked_competitors schema, migration, and aggreg
 ### Task 2: Server util — rank derivation, summary, suggestions
 
 **Files:**
+
 - Create: `server/utils/tracked-competitors.ts`
 - Test: `server/utils/__tests__/tracked-competitors.test.ts`
 
 **Interfaces:**
+
 - Consumes: `trackedKeywords`, `serpRankings`, `projects` (schema), `projectDomain` (`server/utils/serp-keywords.ts:34`), `AGGREGATOR_DOMAIN_BLOCKLIST` (Task 1), `trackedCompetitors`/`trackedCompetitorDeclines` (Task 1).
 - Produces:
   - `type CompetitorKeywordRank = { trackedKeywordCuid: string; keyword: string; rank: number | null }`
@@ -335,7 +348,9 @@ async function latestSerpItemsByKeyword(
   const activeTracked = tracked.filter((t) => t.active);
   if (activeTracked.length === 0) return new Map();
 
-  const serpKeywordIds = [...new Set(activeTracked.map((t) => t.serpKeywordId))];
+  const serpKeywordIds = [
+    ...new Set(activeTracked.map((t) => t.serpKeywordId)),
+  ];
   const rankingRows = await db
     .select({
       serpKeywordId: serpRankings.serpKeywordId,
@@ -349,10 +364,16 @@ async function latestSerpItemsByKeyword(
   const latestBySerpKeywordId = new Map<number, SerpItem[]>();
   for (const row of rankingRows) {
     if (latestBySerpKeywordId.has(row.serpKeywordId)) continue;
-    latestBySerpKeywordId.set(row.serpKeywordId, (row.items as SerpItem[]) ?? []);
+    latestBySerpKeywordId.set(
+      row.serpKeywordId,
+      (row.items as SerpItem[]) ?? [],
+    );
   }
 
-  const result = new Map<string, { keyword: string; cuid: string; items: SerpItem[] }>();
+  const result = new Map<
+    string,
+    { keyword: string; cuid: string; items: SerpItem[] }
+  >();
   for (const t of activeTracked) {
     result.set(t.cuid, {
       keyword: t.keyword,
@@ -370,25 +391,39 @@ export async function resolveCompetitorRanking(
   const byKeyword = await latestSerpItemsByKeyword(projectId);
   const results: CompetitorKeywordRank[] = [];
   for (const { keyword, cuid, items } of byKeyword.values()) {
-    const match = items.find((item) => normalizeDomain(item.domain) === normalizedDomain);
-    results.push({ trackedKeywordCuid: cuid, keyword, rank: match?.rank ?? null });
+    const match = items.find(
+      (item) => normalizeDomain(item.domain) === normalizedDomain,
+    );
+    results.push({
+      trackedKeywordCuid: cuid,
+      keyword,
+      rank: match?.rank ?? null,
+    });
   }
   return results;
 }
 
-export function summarizeCompetitor(rankings: readonly CompetitorKeywordRank[]): {
+export function summarizeCompetitor(
+  rankings: readonly CompetitorKeywordRank[],
+): {
   avgPosition: number | null;
   visibilityPct: number;
   overlapCount: number;
 } {
-  if (rankings.length === 0) return { avgPosition: null, visibilityPct: 0, overlapCount: 0 };
+  if (rankings.length === 0)
+    return { avgPosition: null, visibilityPct: 0, overlapCount: 0 };
 
   const ranked = rankings.filter((r) => typeof r.rank === "number");
   const avgPosition =
     ranked.length > 0
-      ? Math.round((ranked.reduce((sum, r) => sum + (r.rank as number), 0) / ranked.length) * 10) / 10
+      ? Math.round(
+          (ranked.reduce((sum, r) => sum + (r.rank as number), 0) /
+            ranked.length) *
+            10,
+        ) / 10
       : null;
-  const visibilityPct = Math.round((ranked.length / rankings.length) * 1000) / 10;
+  const visibilityPct =
+    Math.round((ranked.length / rankings.length) * 1000) / 10;
 
   return { avgPosition, visibilityPct, overlapCount: ranked.length };
 }
@@ -423,7 +458,9 @@ export async function suggestCompetitorDomains(
   const byKeyword = await latestSerpItemsByKeyword(projectId);
   const occurrenceByDomain = new Map<string, number>();
   for (const { items } of byKeyword.values()) {
-    const domainsSeenThisKeyword = new Set(items.map((item) => normalizeDomain(item.domain)));
+    const domainsSeenThisKeyword = new Set(
+      items.map((item) => normalizeDomain(item.domain)),
+    );
     for (const domain of domainsSeenThisKeyword) {
       if (excluded.has(domain)) continue;
       occurrenceByDomain.set(domain, (occurrenceByDomain.get(domain) ?? 0) + 1);
@@ -456,6 +493,7 @@ git commit -m "feat(serp): add competitor rank derivation, summary, and suggesti
 ### Task 3: Endpoints
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/competitors/index.get.ts`
 - Create: `server/api/projects/[cuid]/competitors/index.post.ts`
 - Create: `server/api/projects/[cuid]/competitors/[id].delete.ts`
@@ -464,6 +502,7 @@ git commit -m "feat(serp): add competitor rank derivation, summary, and suggesti
 - Test: `server/api/projects/__tests__/competitors-endpoints.test.ts`
 
 **Interfaces:**
+
 - Consumes: `resolveOwnedProject` (`server/utils/keyword-groups.ts`), `resolveCompetitorRanking`/`summarizeCompetitor`/`suggestCompetitorDomains` (Task 2), `trackedCompetitors`/`trackedCompetitorDeclines` (Task 1).
 - Produces: 5 REST endpoints consumed by Task 4's frontend.
   - `CompetitorDto = { id: string; domain: string; label: string | null; avgPosition: number | null; visibilityPct: number; overlapCount: number }`
@@ -504,7 +543,9 @@ describe("competitors endpoints", () => {
   });
 
   it("POST /suggestions/[domain]/decline persists a decline", () => {
-    const src = read("../[cuid]/competitors/suggestions/[domain]/decline.post.ts");
+    const src = read(
+      "../[cuid]/competitors/suggestions/[domain]/decline.post.ts",
+    );
     expect(src).toContain("insert(trackedCompetitorDeclines)");
   });
 });
@@ -524,13 +565,20 @@ import { eq } from "drizzle-orm";
 import { db } from "#server/db";
 import { trackedCompetitors } from "#server/db/schema.postgres";
 import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { resolveCompetitorRanking, summarizeCompetitor } from "#server/utils/tracked-competitors";
+import {
+  resolveCompetitorRanking,
+  summarizeCompetitor,
+} from "#server/utils/tracked-competitors";
 
 export default defineEventHandler(async (event) => {
   const { project } = await resolveOwnedProject(event);
 
   const rows = await db
-    .select({ cuid: trackedCompetitors.cuid, domain: trackedCompetitors.domain, label: trackedCompetitors.label })
+    .select({
+      cuid: trackedCompetitors.cuid,
+      domain: trackedCompetitors.domain,
+      label: trackedCompetitors.label,
+    })
     .from(trackedCompetitors)
     .where(eq(trackedCompetitors.projectId, project.id));
 
@@ -567,7 +615,11 @@ export default defineEventHandler(async (event) => {
 
   const body = await readValidatedBody(event, bodySchema.safeParse);
   if (!body.success) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Invalid body",
+      data: body.error.flatten(),
+    });
   }
 
   const domain = projectDomain(body.data.domain).replace(/^www\./, "");
@@ -576,11 +628,19 @@ export default defineEventHandler(async (event) => {
     const rows = await db
       .insert(trackedCompetitors)
       .values({ projectId: project.id, domain, label: body.data.label ?? null })
-      .returning({ id: trackedCompetitors.cuid, domain: trackedCompetitors.domain, label: trackedCompetitors.label });
+      .returning({
+        id: trackedCompetitors.cuid,
+        domain: trackedCompetitors.domain,
+        label: trackedCompetitors.label,
+      });
     return { competitor: rows[0] };
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
-    if (code === "23505") throw createError({ statusCode: 409, statusMessage: "Domain wird bereits getrackt" });
+    if (code === "23505")
+      throw createError({
+        statusCode: 409,
+        statusMessage: "Domain wird bereits getrackt",
+      });
     throw error;
   }
 });
@@ -603,7 +663,12 @@ export default defineEventHandler(async (event) => {
   const [row] = await db
     .select({ id: trackedCompetitors.id })
     .from(trackedCompetitors)
-    .where(and(eq(trackedCompetitors.cuid, id), eq(trackedCompetitors.projectId, project.id)))
+    .where(
+      and(
+        eq(trackedCompetitors.cuid, id),
+        eq(trackedCompetitors.projectId, project.id),
+      ),
+    )
     .limit(1);
   if (!row) throw createError({ statusCode: 404 });
 
@@ -666,10 +731,12 @@ git commit -m "feat(serp): add competitor tracking CRUD, suggestions, and declin
 ### Task 4: `competitors/index.vue` frontend
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/competitors/index.vue` (full rewrite from stub)
 - Test: `app/pages/project-serp-competitors.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `GET /competitors`, `POST /competitors`, `DELETE /competitors/[id]`, `GET /competitors/suggestions`, `POST /competitors/suggestions/[domain]/decline` (Task 3).
 
 - [ ] **Step 1: Write the failing test**
@@ -682,7 +749,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/competitors/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/competitors/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -699,8 +769,8 @@ describe("competitors page", () => {
   });
 
   it("offers add, remove, and decline actions", () => {
-    expect(source).toContain("method: \"POST\"");
-    expect(source).toContain("method: \"DELETE\"");
+    expect(source).toContain('method: "POST"');
+    expect(source).toContain('method: "DELETE"');
     expect(source).toContain("decline");
   });
 
@@ -738,15 +808,22 @@ const projectId = route.params.project as string;
 
 const { data, refresh } = await useAsyncData(
   `tracked-competitors:${projectId}`,
-  () => $fetch<{ competitors: CompetitorDto[] }>(`/api/projects/${encodeURIComponent(projectId)}/competitors`),
+  () =>
+    $fetch<{ competitors: CompetitorDto[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors`,
+    ),
   { default: () => ({ competitors: [] }) },
 );
 
-const { data: suggestionsData, refresh: refreshSuggestions } = await useAsyncData(
-  `tracked-competitors-suggestions:${projectId}`,
-  () => $fetch<{ suggestions: Suggestion[] }>(`/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`),
-  { default: () => ({ suggestions: [] }) },
-);
+const { data: suggestionsData, refresh: refreshSuggestions } =
+  await useAsyncData(
+    `tracked-competitors-suggestions:${projectId}`,
+    () =>
+      $fetch<{ suggestions: Suggestion[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
+      ),
+    { default: () => ({ suggestions: [] }) },
+  );
 
 const domainInput = ref("");
 const labelInput = ref("");
@@ -772,9 +849,12 @@ async function addCompetitor(domain: string, label?: string) {
 }
 
 async function removeCompetitor(competitor: CompetitorDto) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(competitor.id)}`, {
-    method: "DELETE",
-  });
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(competitor.id)}`,
+    {
+      method: "DELETE",
+    },
+  );
   await refresh();
 }
 
@@ -796,7 +876,10 @@ const crumbs = computed(() => [
   <div class="prototype-screen">
     <AppPrototypePageHeader title="Competitors" :crumbs="crumbs" />
     <section class="prototype-content space-y-6">
-      <div v-if="suggestionsData.suggestions.length > 0" class="prototype-card space-y-2 p-4">
+      <div
+        v-if="suggestionsData.suggestions.length > 0"
+        class="prototype-card space-y-2 p-4"
+      >
         <h2 class="text-sm font-semibold">Vorgeschlagene Konkurrenten</h2>
         <ul class="divide-y divide-border">
           <li
@@ -804,10 +887,19 @@ const crumbs = computed(() => [
             :key="s.domain"
             class="flex items-center justify-between py-2 text-sm"
           >
-            <span>{{ s.domain }} <span class="text-xs text-muted-foreground">({{ s.occurrenceCount }} Treffer)</span></span>
+            <span
+              >{{ s.domain }}
+              <span class="text-xs text-muted-foreground"
+                >({{ s.occurrenceCount }} Treffer)</span
+              ></span
+            >
             <span class="flex gap-2">
-              <Button size="sm" @click="addCompetitor(s.domain)">Hinzufügen</Button>
-              <Button variant="outline" size="sm" @click="declineSuggestion(s)">Ablehnen</Button>
+              <Button size="sm" @click="addCompetitor(s.domain)"
+                >Hinzufügen</Button
+              >
+              <Button variant="outline" size="sm" @click="declineSuggestion(s)"
+                >Ablehnen</Button
+              >
             </span>
           </li>
         </ul>
@@ -817,7 +909,9 @@ const crumbs = computed(() => [
         <h2 class="text-sm font-semibold">Konkurrenten hinzufügen</h2>
         <div class="flex flex-wrap items-end gap-3">
           <div class="space-y-1">
-            <label for="competitor-domain" class="text-xs font-medium">Domain</label>
+            <label for="competitor-domain" class="text-xs font-medium"
+              >Domain</label
+            >
             <input
               id="competitor-domain"
               v-model="domainInput"
@@ -827,7 +921,9 @@ const crumbs = computed(() => [
             />
           </div>
           <div class="space-y-1">
-            <label for="competitor-label" class="text-xs font-medium">Label (optional)</label>
+            <label for="competitor-label" class="text-xs font-medium"
+              >Label (optional)</label
+            >
             <input
               id="competitor-label"
               v-model="labelInput"
@@ -835,17 +931,24 @@ const crumbs = computed(() => [
               class="h-8 w-40 rounded-sm border border-border bg-secondary px-3 text-sm"
             />
           </div>
-          <Button :disabled="submitting || !domainInput.trim()" @click="addCompetitor(domainInput, labelInput || undefined)">
+          <Button
+            :disabled="submitting || !domainInput.trim()"
+            @click="addCompetitor(domainInput, labelInput || undefined)"
+          >
             Hinzufügen
           </Button>
         </div>
-        <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+        <p v-if="errorMessage" class="text-xs text-destructive">
+          {{ errorMessage }}
+        </p>
       </div>
 
       <div class="prototype-card overflow-hidden">
         <table v-if="data.competitors.length > 0" class="w-full text-sm">
           <thead>
-            <tr class="border-b border-border text-left text-xs text-muted-foreground">
+            <tr
+              class="border-b border-border text-left text-xs text-muted-foreground"
+            >
               <th class="px-4 py-2">Domain</th>
               <th class="px-4 py-2">Label</th>
               <th class="px-4 py-2 text-right">Ø-Position</th>
@@ -855,14 +958,22 @@ const crumbs = computed(() => [
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in data.competitors" :key="c.id" class="border-b border-border last:border-0">
+            <tr
+              v-for="c in data.competitors"
+              :key="c.id"
+              class="border-b border-border last:border-0"
+            >
               <td class="px-4 py-2 font-medium">{{ c.domain }}</td>
-              <td class="px-4 py-2 text-muted-foreground">{{ c.label ?? "—" }}</td>
+              <td class="px-4 py-2 text-muted-foreground">
+                {{ c.label ?? "—" }}
+              </td>
               <td class="px-4 py-2 text-right">{{ c.avgPosition ?? "—" }}</td>
               <td class="px-4 py-2 text-right">{{ c.visibilityPct }}%</td>
               <td class="px-4 py-2 text-right">{{ c.overlapCount }}</td>
               <td class="px-4 py-2">
-                <Button variant="outline" size="sm" @click="removeCompetitor(c)">Entfernen</Button>
+                <Button variant="outline" size="sm" @click="removeCompetitor(c)"
+                  >Entfernen</Button
+                >
               </td>
             </tr>
           </tbody>

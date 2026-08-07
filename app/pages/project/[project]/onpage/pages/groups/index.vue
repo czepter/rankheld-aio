@@ -72,7 +72,10 @@ const filteredGroups = computed(() =>
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Seiten", to: performancePath(`/project/${projectId}/search-console/pages`) },
+  {
+    label: "Seiten",
+    to: performancePath(`/project/${projectId}/onpage/pages`),
+  },
   { label: "Seitengruppen" },
 ]);
 
@@ -94,7 +97,7 @@ const updatePerformanceFilters = async (
 
 const groupPath = (group: { id: string }) =>
   localePath(
-    `/project/${projectId}/search-console/pages/groups/${encodeURIComponent(group.id)}?${filterQueryString.value}`,
+    `/project/${projectId}/onpage/pages/groups/${encodeURIComponent(group.id)}?${filterQueryString.value}`,
   );
 
 const groupRows = computed(() =>
@@ -108,7 +111,10 @@ const groupRows = computed(() =>
     impressions: formatInt(group.impressions),
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
-    trend: group.change === null ? "—" : `${group.change >= 0 ? "+" : ""}${group.change}`,
+    trend:
+      group.change === null
+        ? "—"
+        : `${group.change >= 0 ? "+" : ""}${group.change}`,
     to: groupPath(group),
   })),
 );
@@ -157,8 +163,9 @@ const createGroup = async (payload: {
 };
 
 function resolveGroupErrorMessage(error: unknown): string {
-  const data = (error as { data?: { statusMessage?: string; message?: string } })
-    ?.data;
+  const data = (
+    error as { data?: { statusMessage?: string; message?: string } }
+  )?.data;
   const statusMessage =
     data?.statusMessage ??
     data?.message ??

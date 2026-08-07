@@ -8,7 +8,7 @@ describe("projectPagePath", () => {
         id: "page-cuid-home",
         url: "https://50mm-freunde.de/",
       }),
-    ).toBe("/project/ixl917hwg11o0ap0a1ga3770/search-console/pages/page-cuid-home");
+    ).toBe("/project/ixl917hwg11o0ap0a1ga3770/onpage/pages/page-cuid-home");
   });
 
   it("does not build an undefined page path when the page cuid is missing", () => {

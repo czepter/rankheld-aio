@@ -7,23 +7,32 @@ import {
   projects,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
+import { reduceLiveMembership } from "#server/repositories/sitemap-event.repo";
+import { subtractDaysIso } from "#server/utils/date-window";
 
 export type PageRow = typeof pages.$inferSelect;
 
-export type PageOptionRow = { id: string; url: string };
+export type PageOptionRow = {
+  id: string;
+  url: string;
+  statusCode: number | null;
+};
 
 /**
  * ADDITIVE (sub-project 5, workers-onto-service-layer): a project's pages
- * reduced to `{ id: cuid, url }`, ordered ascending by url. Moved verbatim
- * from the identical `db.select({ id: pages.cuid, url: pages.url }).from(
- * pages).where(and(eq(pages.projectId, project.id))).orderBy(asc(pages.url))`
- * call in server/api/projects/[cuid]/pages/options.get.ts.
+ * reduced to `{ id: cuid, url, statusCode }`, ordered ascending by url.
+ * `statusCode` is included so callers can filter to "existing" pages (see
+ * `classifyProjectPageLifecycle`) before offering them as picker options —
+ * moved verbatim otherwise from the identical `db.select({ id: pages.cuid,
+ * url: pages.url }).from(pages).where(and(eq(pages.projectId,
+ * project.id))).orderBy(asc(pages.url))` call in
+ * server/api/projects/[cuid]/pages/options.get.ts.
  */
 export async function listOptionsByProjectId(
   projectId: number,
 ): Promise<PageOptionRow[]> {
   return db
-    .select({ id: pages.cuid, url: pages.url })
+    .select({ id: pages.cuid, url: pages.url, statusCode: pages.statusCode })
     .from(pages)
     .where(eq(pages.projectId, projectId))
     .orderBy(asc(pages.url));
@@ -122,7 +131,11 @@ export async function findByIdWithProjectId(
  * ported: it has no observable effect on behavior.
  */
 export async function findById(pageId: number): Promise<PageRow | null> {
-  const rows = await db.select().from(pages).where(eq(pages.id, pageId)).limit(1);
+  const rows = await db
+    .select()
+    .from(pages)
+    .where(eq(pages.id, pageId))
+    .limit(1);
   return rows[0] ?? null;
 }
 
@@ -312,11 +325,22 @@ export type SitemapMembershipRow = {
   capturedAt: Date;
 };
 
+const SITEMAP_MEMBERSHIP_LOOKBACK_DAYS = 90;
+
+function sitemapMembershipLowerBound(): Date {
+  const isoDate = subtractDaysIso(
+    new Date().toISOString().slice(0, 10),
+    SITEMAP_MEMBERSHIP_LOOKBACK_DAYS,
+  );
+  return new Date(`${isoDate}T00:00:00.000Z`);
+}
+
 /**
- * Most recent "added" sitemap-membership event across any of a page's
- * equivalent URLs — consumed by
- * server/api/projects/[cuid]/pages/[slug].get.ts to resolve `discoveredVia`.
- * Returns `undefined` without querying when `pageUrls` is empty.
+ * Most recent live (last-event-wins, not superseded by a later "removed")
+ * sitemap-membership event across any of a page's equivalent URLs —
+ * consumed by server/services/performance/page-detail.ts to resolve
+ * `discoveredVia` and page lifecycle state. Returns `undefined` without
+ * querying when `pageUrls` is empty.
  */
 export async function findLatestSitemapMembership(
   projectId: number,
@@ -324,9 +348,11 @@ export async function findLatestSitemapMembership(
 ): Promise<SitemapMembershipRow | undefined> {
   if (pageUrls.length === 0) return undefined;
 
-  const [row] = await db
+  const rows = await db
     .select({
       sitemapId: sitemapUrlMembershipEvents.sitemapId,
+      pageUrl: sitemapUrlMembershipEvents.pageUrl,
+      event: sitemapUrlMembershipEvents.event,
       capturedAt: sitemapUrlMembershipEvents.capturedAt,
     })
     .from(sitemapUrlMembershipEvents)
@@ -334,14 +360,63 @@ export async function findLatestSitemapMembership(
       and(
         eq(sitemapUrlMembershipEvents.projectId, projectId),
         inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
-        eq(sitemapUrlMembershipEvents.event, "added"),
+        gte(
+          sitemapUrlMembershipEvents.capturedAt,
+          sitemapMembershipLowerBound(),
+        ),
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
-    .limit(1)
     .execute();
 
-  return row;
+  const live = [...reduceLiveMembership(rows).values()].sort(
+    (a, b) => b.capturedAt.getTime() - a.capturedAt.getTime(),
+  );
+
+  return live[0]
+    ? { sitemapId: live[0].sitemapId, capturedAt: live[0].capturedAt }
+    : undefined;
+}
+
+/**
+ * Batch version of `findLatestSitemapMembership` for list endpoints: which
+ * of the given page URLs currently have a live ("added", not superseded by a
+ * later "removed") sitemap-membership event, across any sitemap. One query
+ * for a whole project's page set rather than one per page.
+ */
+export async function findLiveSitemapMembershipUrlSet(
+  projectId: number,
+  pageUrls: string[],
+): Promise<Set<string>> {
+  if (pageUrls.length === 0) return new Set();
+
+  const rows = await db
+    .select({
+      sitemapId: sitemapUrlMembershipEvents.sitemapId,
+      pageUrl: sitemapUrlMembershipEvents.pageUrl,
+      event: sitemapUrlMembershipEvents.event,
+      capturedAt: sitemapUrlMembershipEvents.capturedAt,
+    })
+    .from(sitemapUrlMembershipEvents)
+    .where(
+      and(
+        eq(sitemapUrlMembershipEvents.projectId, projectId),
+        inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
+        gte(
+          sitemapUrlMembershipEvents.capturedAt,
+          sitemapMembershipLowerBound(),
+        ),
+      ),
+    )
+    .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .execute();
+
+  const urls = new Set<string>();
+  for (const { pageUrl } of reduceLiveMembership(rows).values()) {
+    urls.add(pageUrl);
+  }
+
+  return urls;
 }
 
 export type PageStatusEventRow = {

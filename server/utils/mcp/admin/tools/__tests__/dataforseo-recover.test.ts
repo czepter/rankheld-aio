@@ -18,7 +18,13 @@ vi.mock("#server/services/serp/import", () => ({
 
 import { adminRecoverSerpTasksDef } from "../dataforseo-recover";
 
-const ctx = { principal: { kind: "admin", subject: "admin" } as const, sessionId: "s", requestId: "r", secret: "x", nowMs: () => 0 };
+const ctx = {
+  principal: { kind: "admin", subject: "admin" } as const,
+  sessionId: "s",
+  requestId: "r",
+  secret: "x",
+  nowMs: () => 0,
+};
 
 describe("admin_recover_serp_tasks", () => {
   it("is destructive", () => {
@@ -32,17 +38,23 @@ describe("admin_recover_serp_tasks", () => {
     })) as { results: unknown[] };
 
     expect(recoverMock).toHaveBeenCalledWith(["task-1"]);
-    expect(out.results).toEqual([{ taskId: "task-1", ok: true, serpKeywordId: 42 }]);
+    expect(out.results).toEqual([
+      { taskId: "task-1", ok: true, serpKeywordId: 42 },
+    ]);
   });
 
   it("rejects more than 50 ids at the schema level", () => {
     const tooMany = Array.from({ length: 51 }, (_, i) => `task-${i}`);
-    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({ taskIds: tooMany });
+    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({
+      taskIds: tooMany,
+    });
     expect(parsed.success).toBe(false);
   });
 
   it("rejects an empty taskIds array at the schema level", () => {
-    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({ taskIds: [] });
+    const parsed = adminRecoverSerpTasksDef.inputSchema.safeParse({
+      taskIds: [],
+    });
     expect(parsed.success).toBe(false);
   });
 });

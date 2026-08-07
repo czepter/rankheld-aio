@@ -3,7 +3,8 @@ import crypto from "crypto";
 const APP_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 const REDIRECT_URI = `${APP_URL}/api/gsc/oauth-callback`;
 
-let googleAuthPromise: Promise<typeof import("google-auth-library")> | undefined;
+let googleAuthPromise:
+  Promise<typeof import("google-auth-library")> | undefined;
 
 export async function getOAuthClient() {
   googleAuthPromise ??= import("google-auth-library");

@@ -13,9 +13,7 @@ const log = componentLogger("gscAuthExpired");
 export type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
 
 export type GscAuthExpiredNotificationTrigger =
-  | "gsc-freshness-probe"
-  | "gsc-incremental"
-  | "gsc-backfill";
+  "gsc-freshness-probe" | "gsc-incremental" | "gsc-backfill";
 
 export type NotifyGscAuthExpiredArgs = {
   projectId: number;

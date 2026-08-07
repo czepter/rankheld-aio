@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 const pagePaths = [
   "project/[project]/index.vue",
   "project/[project]/search-console/queries.vue",
-  "project/[project]/search-console/pages/index.vue",
-  "project/[project]/search-console/pages/[slug].vue",
+  "project/[project]/onpage/pages/index.vue",
+  "project/[project]/onpage/pages/[slug].vue",
   "project/[project]/search-console/keywords/[query].vue",
   "project/[project]/search-console/groups/[groupId].vue",
-  "project/[project]/search-console/pages/groups/[groupId].vue",
+  "project/[project]/onpage/pages/groups/[groupId].vue",
 ].map((path) => resolve(import.meta.dirname, path));
 
 describe("project performance KPI borders", () => {
@@ -17,7 +17,10 @@ describe("project performance KPI borders", () => {
     for (const path of pagePaths) {
       const source = readFileSync(path, "utf8");
       const metricCardIndex = source.indexOf("<AppMetricCard");
-      const gridStartIndex = source.lastIndexOf('class="', metricCardIndex);
+      // ' class="' (space-prefixed) so a `:class="..."` binding on an
+      // intervening element (e.g. a clickable filter button wrapping the
+      // card) isn't mistaken for the parent grid's own static class.
+      const gridStartIndex = source.lastIndexOf(' class="', metricCardIndex);
       const gridClass = source
         .slice(gridStartIndex)
         .match(/class="([^"]+)"/s)?.[1];
@@ -31,7 +34,7 @@ describe("project performance KPI borders", () => {
 
   it("does not target removed metric card borders for active status filters", () => {
     const source = readFileSync(
-      resolve(import.meta.dirname, "project/[project]/search-console/pages/index.vue"),
+      resolve(import.meta.dirname, "project/[project]/onpage/pages/index.vue"),
       "utf8",
     );
 

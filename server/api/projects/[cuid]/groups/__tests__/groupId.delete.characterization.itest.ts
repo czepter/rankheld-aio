@@ -57,7 +57,10 @@ describeIntegration(
           {
             method: "POST",
             params: { cuid: project.cuid },
-            body: { name: "Footwear", rules: [{ mode: "contains", term: "shoe" }] },
+            body: {
+              name: "Footwear",
+              rules: [{ mode: "contains", term: "shoe" }],
+            },
           },
         );
 
@@ -121,7 +124,10 @@ describeIntegration(
           {
             method: "POST",
             params: { cuid: project.cuid },
-            body: { name: "Footwear", rules: [{ mode: "contains", term: "shoe" }] },
+            body: {
+              name: "Footwear",
+              rules: [{ mode: "contains", term: "shoe" }],
+            },
           },
         );
 

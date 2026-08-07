@@ -7,12 +7,13 @@ const source = readFileSync(
   "utf8",
 );
 
-describe("AppSidebar four-section nav", () => {
-  it("has exactly the four area section labels", () => {
+describe("AppSidebar five-section nav", () => {
+  it("has exactly the five area section labels", () => {
     for (const label of [
       '"DASHBOARD"',
       '"SEARCH CONSOLE"',
       '"SERP TRACKING"',
+      '"ONPAGE"',
       '"ANNOTATIONEN"',
     ]) {
       expect(source).toContain(`label: ${label}`);
@@ -25,11 +26,19 @@ describe("AppSidebar four-section nav", () => {
   it("links search console items under the search-console folder", () => {
     for (const path of [
       "/search-console/queries",
-      "/search-console/groups",
       "/search-console/pages",
-      "/search-console/pages/groups",
-      "/search-console/sitemaps",
-      "/search-console/cwv",
+      "/search-console/groups",
+    ]) {
+      expect(source).toContain(path);
+    }
+  });
+
+  it("links onpage items under the onpage folder", () => {
+    for (const path of [
+      "/onpage/pages",
+      "/onpage/pages/groups",
+      "/onpage/sitemaps",
+      "/onpage/cwv",
     ]) {
       expect(source).toContain(path);
     }

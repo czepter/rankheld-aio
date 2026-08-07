@@ -168,10 +168,7 @@ const onDelete = async () => {
                   :model-value="value"
                   @update:model-value="field.onChange(String($event))"
                 >
-                  <SelectTrigger
-                    id="user-role"
-                    class="w-full"
-                  >
+                  <SelectTrigger id="user-role" class="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="start">

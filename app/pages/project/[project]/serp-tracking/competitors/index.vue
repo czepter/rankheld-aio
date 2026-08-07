@@ -1,38 +1,140 @@
 <script setup lang="ts">
+import {
+  normalizeProjectPerformanceFilters,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  type ProjectPerformanceFilterQuery,
+  type ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
+
 definePageMeta({ middleware: "auth", layout: "app", title: "Competitors" });
 
-type CompetitorDto = {
-  id: string;
-  domain: string;
-  label: string | null;
-  avgPosition: number | null;
-  visibilityPct: number;
-  overlapCount: number;
+type BoardResponse = {
+  ownDomain: string;
+  meta: {
+    competitorCount: number;
+    keywordCount: number;
+    lastMeasuredAt: string | null;
+  };
+  series: {
+    domain: string;
+    own: boolean;
+    points: {
+      date: string;
+      visibility: number;
+      avgPosition: number | null;
+      coverage: number;
+    }[];
+  }[];
+  ranking: {
+    id: string | null;
+    domain: string;
+    label: string | null;
+    own: boolean;
+    rank: number;
+    visibility: number;
+    visibilityDelta: number | null;
+    avgPosition: number | null;
+    coveragePct: number;
+    overlapCount: number | null;
+  }[];
+  matrix: {
+    keywords: {
+      cuid: string;
+      keyword: string;
+      volume: number | null;
+      gapScore: number;
+    }[];
+    domains: string[];
+    cells: (number | null)[][];
+  };
 };
-type Suggestion = { domain: string; occurrenceCount: number };
+
+type Suggestion = {
+  domain: string;
+  occurrenceCount: number;
+  totalKeywordCount: number;
+  avgPosition: number | null;
+  kind: "site" | "directory";
+};
 
 const route = useRoute();
+const router = useRouter();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
-const { data, refresh } = await useAsyncData(
-  `tracked-competitors:${projectId}`,
-  () => $fetch<{ competitors: CompetitorDto[] }>(`/api/projects/${encodeURIComponent(projectId)}/competitors`),
-  { default: () => ({ competitors: [] }) },
+// Same filter mechanism as every GSC and SERP page — the page owns no time
+// state of its own, the URL query is the source of truth for the date range.
+const performanceFilters = computed(() =>
+  normalizeProjectPerformanceFilters(
+    route.query as ProjectPerformanceFilterQuery,
+  ),
 );
 
-const { data: suggestionsData, refresh: refreshSuggestions } = await useAsyncData(
-  `tracked-competitors-suggestions:${projectId}`,
-  () => $fetch<{ suggestions: Suggestion[] }>(`/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`),
-  { default: () => ({ suggestions: [] }) },
+function updateFilters(value: Partial<ProjectPerformanceFilters>) {
+  router.replace({ query: { ...route.query, ...value } });
+}
+
+// SSR cookie forwarding — without this, a direct/refresh load of this page
+// 401s server-side and the board renders empty even when data exists.
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+const emptyBoard: BoardResponse = {
+  ownDomain: "",
+  meta: { competitorCount: 0, keywordCount: 0, lastMeasuredAt: null },
+  series: [],
+  ranking: [],
+  matrix: { keywords: [], domains: [], cells: [] },
+};
+
+const boardKey = computed(() => {
+  const f = performanceFilters.value;
+  return `competitor-board:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
+});
+
+const { data: board, refresh: refreshBoard } = await useAsyncData(
+  boardKey,
+  () =>
+    $fetch<BoardResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/board`,
+      { ...fetchOptions, query: performanceFilters.value },
+    ),
+  { default: () => emptyBoard, watch: [performanceFilters] },
 );
 
+const { data: suggestionsData, refresh: refreshSuggestions } =
+  await useAsyncData(
+    `competitor-suggestions:${projectId}`,
+    () =>
+      $fetch<{ suggestions: Suggestion[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
+        fetchOptions,
+      ),
+    { default: () => ({ suggestions: [] as Suggestion[] }) },
+  );
+
+const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
+const panelOpen = ref(false);
+const addDialogOpen = ref(false);
 const domainInput = ref("");
 const labelInput = ref("");
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-const addDialogOpen = ref(false);
+const suggestionCount = computed(
+  () => suggestionsData.value.suggestions.length,
+);
+const topSuggestions = computed(() =>
+  suggestionsData.value.suggestions.slice(0, 3),
+);
+const hasCompetitors = computed(() => board.value.meta.competitorCount > 0);
+
+const crumbs = computed(() => [
+  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: t("serp.competitors.title") },
+]);
 
 async function addCompetitor(domain: string, label?: string) {
   submitting.value = true;
@@ -45,64 +147,93 @@ async function addCompetitor(domain: string, label?: string) {
     domainInput.value = "";
     labelInput.value = "";
     addDialogOpen.value = false;
-    await Promise.all([refresh(), refreshSuggestions()]);
+    await Promise.all([refreshBoard(), refreshSuggestions()]);
   } catch {
-    errorMessage.value = "Hinzufügen fehlgeschlagen.";
+    errorMessage.value = t("serp.competitors.errorSubmit");
   } finally {
     submitting.value = false;
   }
 }
 
-async function removeCompetitor(competitor: CompetitorDto) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(competitor.id)}`, {
-    method: "DELETE",
-  });
-  await refresh();
+async function removeCompetitor(id: string) {
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  await refreshBoard();
 }
 
-async function declineSuggestion(suggestion: Suggestion) {
+async function declineSuggestion(domain: string) {
   await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions/${encodeURIComponent(suggestion.domain)}/decline`,
+    `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions/${encodeURIComponent(domain)}/decline`,
     { method: "POST" },
   );
   await refreshSuggestions();
 }
-
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Competitors" },
-]);
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Competitors" :crumbs="crumbs">
+    <AppPrototypePageHeader
+      :title="$t('serp.competitors.title')"
+      :crumbs="crumbs"
+    >
       <template #actions>
+        <AppPrototypeDateRangeFilter
+          :compare="performanceFilters.compare"
+          :date-range="{
+            start: performanceFilters.startDate,
+            end: performanceFilters.endDate,
+          }"
+          :label="$t('serp.competitors.dateRangeLabel')"
+          :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
+          @update:filters="updateFilters"
+        />
+        <Button
+          v-if="suggestionCount > 0"
+          variant="outline"
+          @click="panelOpen = true"
+        >
+          {{ $t("serp.competitors.suggestions.title") }}
+          <span
+            class="ml-1.5 rounded-full bg-secondary px-1.5 text-[11px] tabular-nums"
+          >
+            {{ suggestionCount }}
+          </span>
+        </Button>
         <Dialog v-model:open="addDialogOpen">
           <DialogTrigger as-child>
             <Button>
               <Icon name="lucide:plus" class="size-4" />
-              Konkurrent hinzufügen
+              {{ $t("serp.competitors.addButton") }}
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Konkurrenten hinzufügen</DialogTitle>
-              <DialogDescription>Domain eines Wettbewerbers eintragen, um dessen Rankings mitzuverfolgen.</DialogDescription>
+              <DialogTitle>{{
+                $t("serp.competitors.dialogTitle")
+              }}</DialogTitle>
+              <DialogDescription>{{
+                $t("serp.competitors.dialogDescription")
+              }}</DialogDescription>
             </DialogHeader>
             <div class="space-y-3">
               <div class="space-y-1">
-                <label for="competitor-domain" class="text-xs font-medium">Domain</label>
+                <label for="competitor-domain" class="text-xs font-medium">
+                  {{ $t("serp.competitors.domainLabel") }}
+                </label>
                 <input
                   id="competitor-domain"
                   v-model="domainInput"
                   type="text"
-                  placeholder="konkurrent.de"
+                  :placeholder="$t('serp.competitors.domainPlaceholder')"
                   class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
                 />
               </div>
               <div class="space-y-1">
-                <label for="competitor-label" class="text-xs font-medium">Label (optional)</label>
+                <label for="competitor-label" class="text-xs font-medium">
+                  {{ $t("serp.competitors.labelLabel") }}
+                </label>
                 <input
                   id="competitor-label"
                   v-model="labelInput"
@@ -110,65 +241,160 @@ const crumbs = computed(() => [
                   class="h-8 w-full rounded-sm border border-border bg-secondary px-3 text-sm"
                 />
               </div>
-              <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+              <p v-if="errorMessage" class="text-xs text-destructive">
+                {{ errorMessage }}
+              </p>
             </div>
             <DialogFooter>
-              <Button variant="outline" @click="addDialogOpen = false">Abbrechen</Button>
-              <Button :disabled="submitting || !domainInput.trim()" @click="addCompetitor(domainInput, labelInput || undefined)">
-                {{ submitting ? "Wird hinzugefügt…" : "Hinzufügen" }}
+              <Button variant="outline" @click="addDialogOpen = false">
+                {{ $t("serp.competitors.cancel") }}
+              </Button>
+              <Button
+                variant="outline"
+                :disabled="submitting || !domainInput.trim()"
+                @click="addCompetitor(domainInput, labelInput || undefined)"
+              >
+                {{
+                  submitting
+                    ? $t("serp.competitors.submitting")
+                    : $t("serp.competitors.submit")
+                }}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </template>
     </AppPrototypePageHeader>
-    <section class="prototype-content space-y-6">
-      <div v-if="suggestionsData.suggestions.length > 0" class="prototype-card space-y-2 p-4">
-        <h2 class="text-sm font-semibold">Vorgeschlagene Konkurrenten</h2>
-        <ul class="divide-y divide-border">
+
+    <section class="prototype-content space-y-8">
+      <p class="text-xs text-muted-foreground">
+        {{
+          $t("serp.competitors.meta", {
+            competitors: board.meta.competitorCount,
+            keywords: board.meta.keywordCount,
+            measuredAt: board.meta.lastMeasuredAt ?? "—",
+          })
+        }}
+      </p>
+
+      <div v-if="!hasCompetitors" class="space-y-4">
+        <AppEmptyState
+          icon="lucide:swords"
+          :title="$t('serp.competitors.emptyStateTitle')"
+          :description="$t('serp.competitors.empty')"
+        />
+        <ul v-if="topSuggestions.length > 0" class="space-y-2">
           <li
-            v-for="s in suggestionsData.suggestions"
-            :key="s.domain"
-            class="flex items-center justify-between py-2 text-sm"
+            v-for="suggestion in topSuggestions"
+            :key="suggestion.domain"
+            class="flex items-center justify-between gap-3 rounded-md border border-border px-4 py-2 text-sm"
           >
-            <span>{{ s.domain }} <span class="text-xs text-muted-foreground">({{ s.occurrenceCount }} Treffer)</span></span>
-            <span class="flex gap-2">
-              <Button size="sm" @click="addCompetitor(s.domain)">Hinzufügen</Button>
-              <Button variant="outline" size="sm" @click="declineSuggestion(s)">Ablehnen</Button>
+            <span>
+              {{ suggestion.domain }}
+              <span class="text-xs text-muted-foreground">
+                {{
+                  $t("serp.competitors.suggestions.occurrence", {
+                    count: suggestion.occurrenceCount,
+                    total: suggestion.totalKeywordCount,
+                  })
+                }}
+              </span>
             </span>
+            <Button
+              variant="outline"
+              size="sm"
+              @click="addCompetitor(suggestion.domain)"
+            >
+              {{ $t("serp.competitors.suggestions.track") }}
+            </Button>
           </li>
         </ul>
       </div>
 
-      <div class="prototype-card overflow-hidden">
-        <table v-if="data.competitors.length > 0" class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-border text-left text-xs text-muted-foreground">
-              <th class="px-4 py-2">Domain</th>
-              <th class="px-4 py-2">Label</th>
-              <th class="px-4 py-2 text-right">Ø-Position</th>
-              <th class="px-4 py-2 text-right">Sichtbarkeit</th>
-              <th class="px-4 py-2 text-right">Overlap</th>
-              <th class="px-4 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in data.competitors" :key="c.id" class="border-b border-border last:border-0">
-              <td class="px-4 py-2 font-medium">{{ c.domain }}</td>
-              <td class="px-4 py-2 text-muted-foreground">{{ c.label ?? "—" }}</td>
-              <td class="px-4 py-2 text-right">{{ c.avgPosition ?? "—" }}</td>
-              <td class="px-4 py-2 text-right">{{ c.visibilityPct }}%</td>
-              <td class="px-4 py-2 text-right">{{ c.overlapCount }}</td>
-              <td class="px-4 py-2">
-                <Button variant="outline" size="sm" @click="removeCompetitor(c)">Entfernen</Button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="px-4 py-6 text-sm text-muted-foreground">
-          Noch keine Competitors. Wettbewerber-Tracking folgt in Kürze.
-        </p>
-      </div>
+      <template v-else>
+        <div class="space-y-3">
+          <div class="flex items-end justify-between gap-4">
+            <div>
+              <h2 class="text-sm font-semibold">
+                {{ $t("serp.competitors.chart.title") }}
+              </h2>
+              <p class="text-xs text-muted-foreground">
+                {{ $t("serp.competitors.chart.subtitle") }}
+              </p>
+            </div>
+            <div
+              class="inline-flex overflow-hidden rounded-sm border border-border"
+            >
+              <button
+                v-for="option in [
+                  'visibility',
+                  'avgPosition',
+                  'coverage',
+                ] as const"
+                :key="option"
+                type="button"
+                class="px-2.5 py-1 text-xs"
+                :class="
+                  metric === option
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground'
+                "
+                @click="metric = option"
+              >
+                {{ $t(`serp.competitors.chart.metric.${option}`) }}
+              </button>
+            </div>
+          </div>
+          <AppCompetitorTrendChart :series="board.series" :metric="metric" />
+        </div>
+
+        <div class="space-y-3">
+          <h2 class="text-sm font-semibold">
+            {{ $t("serp.competitors.ranking.title") }}
+          </h2>
+          <AppCompetitorRankingTable
+            :rows="board.ranking"
+            :compare="performanceFilters.compare"
+            :project-id="projectId"
+            @remove="removeCompetitor"
+          />
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <h2 class="text-sm font-semibold">
+              {{ $t("serp.competitors.matrix.title") }}
+            </h2>
+            <p class="text-xs text-muted-foreground">
+              {{ $t("serp.competitors.matrix.subtitle") }}
+            </p>
+          </div>
+          <AppCompetitorMatrix :matrix="board.matrix" :project-id="projectId" />
+        </div>
+
+        <div
+          v-if="suggestionCount > 0"
+          class="flex items-center justify-between gap-4 rounded-md border border-dashed border-border p-4"
+        >
+          <p class="text-sm text-muted-foreground">
+            {{
+              $t("serp.competitors.suggestions.inline", {
+                count: suggestionCount,
+              })
+            }}
+          </p>
+          <Button variant="outline" @click="panelOpen = true">
+            {{ $t("serp.competitors.suggestions.open") }}
+          </Button>
+        </div>
+      </template>
+
+      <AppCompetitorSuggestionsPanel
+        v-model:open="panelOpen"
+        :suggestions="suggestionsData.suggestions"
+        @add="addCompetitor"
+        @decline="declineSuggestion"
+      />
     </section>
   </div>
 </template>

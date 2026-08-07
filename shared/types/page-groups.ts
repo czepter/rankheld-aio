@@ -20,8 +20,7 @@ export type PageGroupRuleInputGroup = {
 };
 
 export type PageGroupRuleInput =
-  | PageGroupRuleInputLeaf
-  | PageGroupRuleInputGroup;
+  PageGroupRuleInputLeaf | PageGroupRuleInputGroup;
 
 export type PageGroupRuleDto = {
   id: string;
@@ -40,8 +39,7 @@ export type PageGroupRuleGroupDto = {
 };
 
 export type PageGroupRuleNodeDto =
-  | (PageGroupRuleDto & { kind?: "rule" })
-  | PageGroupRuleGroupDto;
+  (PageGroupRuleDto & { kind?: "rule" }) | PageGroupRuleGroupDto;
 
 export type PageGroupPageRow = {
   id: string;

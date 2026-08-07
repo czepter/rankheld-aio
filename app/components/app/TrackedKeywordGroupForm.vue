@@ -48,7 +48,9 @@ const createLeaf = (): DraftKeywordGroupRuleLeaf => ({
   not: false,
 });
 
-const buildNewDraft = (isSimple = simpleMode.value): DraftKeywordGroupRuleGroup => {
+const buildNewDraft = (
+  isSimple = simpleMode.value,
+): DraftKeywordGroupRuleGroup => {
   idSeed.value = 0;
   if (isSimple) {
     return {
@@ -260,8 +262,9 @@ const payloadRules = computed(() =>
 
 const simpleRuleCount = computed(() =>
   simpleMode.value
-    ? collectSimpleLeaves(draft.value).filter((rule) => rule.term.trim().length > 0)
-        .length
+    ? collectSimpleLeaves(draft.value).filter(
+        (rule) => rule.term.trim().length > 0,
+      ).length
     : 0,
 );
 
@@ -273,7 +276,9 @@ const canSubmit = computed(
     !props.submitting,
 );
 
-const showSimpleOperator = computed(() => !simpleMode.value || simpleRuleCount.value >= 2);
+const showSimpleOperator = computed(
+  () => !simpleMode.value || simpleRuleCount.value >= 2,
+);
 
 const submit = () => {
   if (!canSubmit.value) return;
@@ -287,63 +292,68 @@ const submit = () => {
 
 <template>
   <form class="space-y-4" @submit.prevent="submit">
-      <div class="space-y-1.5">
-        <Label for="tracked-group-name">Name</Label>
-        <Input
-          id="tracked-group-name"
-          v-model="name"
-          type="text"
-          maxlength="120"
-          placeholder="z. B. Hochzeitsfotograf"
-          class="h-8 max-w-sm"
-        />
-      </div>
+    <div class="space-y-1.5">
+      <Label for="tracked-group-name">Name</Label>
+      <Input
+        id="tracked-group-name"
+        v-model="name"
+        type="text"
+        maxlength="120"
+        placeholder="z. B. Hochzeitsfotograf"
+        class="h-8 max-w-sm"
+      />
+    </div>
 
-      <div class="space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-muted-foreground">Regeln</span>
-          <label class="inline-flex items-center gap-2 text-xs">
-            <input v-model="simpleMode" type="checkbox" class="size-4" />
-            <span>Einfacher Modus</span>
-          </label>
-        </div>
-        <p class="text-xs text-muted-foreground">
-          <template v-if="simpleMode">
-            Kombination aus Suchbegriffen ohne Untergruppen.
-            <template v-if="simpleRuleCount >= 2">
-              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-              verknüpfen die Treffer.
-            </template>
-            <template v-else> Ein einzelner Suchbegriff ist ebenfalls erlaubt. </template>
+    <div class="space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-muted-foreground">Regeln</span>
+        <label class="inline-flex items-center gap-2 text-xs">
+          <input v-model="simpleMode" type="checkbox" class="size-4" />
+          <span>Einfacher Modus</span>
+        </label>
+      </div>
+      <p class="text-xs text-muted-foreground">
+        <template v-if="simpleMode">
+          Kombination aus Suchbegriffen ohne Untergruppen.
+          <template v-if="simpleRuleCount >= 2">
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
+            verknüpfen die Treffer.
           </template>
           <template v-else>
-            Knoten können mit {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }} verknüpft werden.
-            "nicht" negiert das Ergebnis der Teilregel oder -gruppe.
+            Ein einzelner Suchbegriff ist ebenfalls erlaubt.
           </template>
-        </p>
-        <p v-if="simpleMode && simpleRuleCount < 1" class="text-xs text-warning">
-          Mindestens ein gefüllter Suchbegriff erforderlich.
-        </p>
-        <AppKeywordGroupRuleBuilderNode
-          :node="draft"
-          :path="[]"
-          :depth="0"
-          :actions="treeActions"
-          :simple-mode="simpleMode"
-          :show-operator="showSimpleOperator"
-          :can-delete="false"
-        />
-      </div>
-
-      <p v-if="errorMessage" class="text-xs text-destructive">
-        {{ errorMessage }}
+        </template>
+        <template v-else>
+          Knoten können mit
+          {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
+          {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }} verknüpft
+          werden. "nicht" negiert das Ergebnis der Teilregel oder -gruppe.
+        </template>
       </p>
+      <p v-if="simpleMode && simpleRuleCount < 1" class="text-xs text-warning">
+        Mindestens ein gefüllter Suchbegriff erforderlich.
+      </p>
+      <AppKeywordGroupRuleBuilderNode
+        :node="draft"
+        :path="[]"
+        :depth="0"
+        :actions="treeActions"
+        :simple-mode="simpleMode"
+        :show-operator="showSimpleOperator"
+        :can-delete="false"
+      />
+    </div>
 
-      <div class="flex items-center justify-end gap-2">
-        <Button type="button" variant="outline" @click="emit('cancel')">Abbrechen</Button>
-        <Button type="submit" :disabled="!canSubmit">Gruppe erstellen</Button>
-      </div>
-    </form>
+    <p v-if="errorMessage" class="text-xs text-destructive">
+      {{ errorMessage }}
+    </p>
+
+    <div class="flex items-center justify-end gap-2">
+      <Button type="button" variant="outline" @click="emit('cancel')"
+        >Abbrechen</Button
+      >
+      <Button type="submit" :disabled="!canSubmit">Gruppe erstellen</Button>
+    </div>
+  </form>
 </template>

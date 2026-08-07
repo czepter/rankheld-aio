@@ -23,9 +23,10 @@ const ctx = {
 
 describe("admin_query_task_events", () => {
   it("returns paginated rows filtered by taskName", async () => {
-    const { listPaged } = (await import(
-      "#server/repositories/worker-task-event.repo"
-    )) as unknown as { listPaged: ReturnType<typeof vi.fn> };
+    const { listPaged } =
+      (await import("#server/repositories/worker-task-event.repo")) as unknown as {
+        listPaged: ReturnType<typeof vi.fn>;
+      };
     const rows = [
       {
         id: 1,

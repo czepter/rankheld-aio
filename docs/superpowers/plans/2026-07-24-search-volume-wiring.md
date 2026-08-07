@@ -25,11 +25,13 @@
 `parseVolumePayload` currently returns per-row `keyword` but drops the task-level `location_code`/`language_code`, which the `keyword_search_volume` upsert needs. Add them, extend the `VolumeResult` type, and add an exported `isVolumePostback` discriminator so the shared postback route can branch.
 
 **Files:**
+
 - Modify: `server/workers/lib/serp/provider.ts` (VolumeResult type, ~line 44)
 - Modify: `server/workers/lib/serp/dataforseo.ts` (`parseVolumePayload` ~line 146; add `isVolumePostback`)
 - Test: `server/workers/lib/serp/__tests__/dataforseo.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `type VolumeResult = { keyword: string; locationCode: number | null; languageCode: string | null; searchVolume: number | null; cpc: number | null; competitionIndex: number | null; monthlySearches: { year: number; month: number; searchVolume: number }[] }`
   - `parseVolumePayload(payload: unknown): VolumeResult[]` (now attaches loc/lang from `task.data`)
@@ -59,7 +61,9 @@ describe("parseVolumePayload location/language", () => {
               search_volume: 12100,
               cpc: 3.5,
               competition_index: 42,
-              monthly_searches: [{ year: 2026, month: 6, search_volume: 12000 }],
+              monthly_searches: [
+                { year: 2026, month: 6, search_volume: 12000 },
+              ],
             },
           ],
         },
@@ -126,9 +130,13 @@ In `server/workers/lib/serp/dataforseo.ts`, inside `parseVolumePayload`, read th
 ```ts
 export function parseVolumePayload(payload: unknown): VolumeResult[] {
   const task = firstTask(payload);
-  const data = isRecord(task?.data) ? (task!.data as Record<string, unknown>) : null;
+  const data = isRecord(task?.data)
+    ? (task!.data as Record<string, unknown>)
+    : null;
   const locationCode = asNumberOrNull(data?.location_code);
-  const languageCode = data?.language_code ? asString(data.language_code) : null;
+  const languageCode = data?.language_code
+    ? asString(data.language_code)
+    : null;
   const results: VolumeResult[] = [];
 
   for (const row of resultRows(task)) {
@@ -202,10 +210,12 @@ git commit -m "feat(serp): volume parse carries location/language + postback dis
 A helper that returns the distinct active triples lacking current-month volume. This is the month-guard's single source of truth, used by the processor.
 
 **Files:**
+
 - Create: `server/utils/serp-volume-pending.ts`
 - Test: none directly (pure Drizzle query; exercised via the processor in Task 3 with an injected fake). Verified manually in Task 6's smoke check.
 
 **Interfaces:**
+
 - Produces:
   - `type VolumeUnit = { normalizedKeyword: string; locationCode: number; languageCode: string }`
   - `selectPendingVolumeUnits(serpKeywordIds?: number[]): Promise<VolumeUnit[]>`
@@ -287,10 +297,12 @@ git commit -m "feat(serp): pending-volume-units query with month guard"
 The single processor both the cron and the add-hook feed. Dependency-injected so unit tests need no DB or network.
 
 **Files:**
+
 - Create: `server/workers/processors/serp-volume-enqueue.ts`
 - Test: `server/workers/processors/__tests__/serp-volume-enqueue.test.ts`
 
 **Interfaces:**
+
 - Consumes: `selectPendingVolumeUnits` (Task 2), `VolumeUnit` (Task 2), `VolumeFetchInput` (`server/workers/lib/serp/provider.ts`: `{ keyword: string; locationCode: number; languageCode: string }`), `DataForSeoSerpProvider.enqueueVolume` (`server/workers/lib/serp/dataforseo.ts`).
 - Produces:
   - `processSerpVolumeEnqueue(job: SerpVolumeEnqueueJob, deps?: SerpVolumeEnqueueDeps): Promise<{ enqueued: number }>`
@@ -384,9 +396,7 @@ Create `server/workers/processors/serp-volume-enqueue.ts`:
 ```ts
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 import type { VolumeFetchInput } from "../lib/serp/provider";
-import {
-  selectPendingVolumeUnits as defaultSelectPending,
-} from "#server/utils/serp-volume-pending";
+import { selectPendingVolumeUnits as defaultSelectPending } from "#server/utils/serp-volume-pending";
 
 // Keywords Data supports up to 1000 keywords per task. A flat 1000-input batch
 // guarantees no single loc+lang task exceeds the cap, since buildVolumeTaskPostBody
@@ -421,8 +431,7 @@ export async function processSerpVolumeEnqueue(
   job: SerpVolumeEnqueueJob,
   deps: SerpVolumeEnqueueDeps = {},
 ): Promise<{ enqueued: number }> {
-  const selectPending =
-    deps.selectPendingVolumeUnits ?? defaultSelectPending;
+  const selectPending = deps.selectPendingVolumeUnits ?? defaultSelectPending;
   const provider = deps.provider ?? new DataForSeoSerpProvider();
 
   const ids = job.data?.serpKeywordIds;
@@ -467,10 +476,12 @@ git commit -m "feat(serp): volume enqueue processor with month-guard and 1000-ba
 Best-effort enqueue of a first volume measurement when keywords are added — mirrors `enqueueSerpFirstMeasurement`.
 
 **Files:**
+
 - Create: `server/utils/serp-volume-enqueue.ts`
 - Test: `server/utils/__tests__/serp-volume-enqueue.test.ts`
 
 **Interfaces:**
+
 - Consumes: `queues.serpVolume` (`server/workers/queues.ts`, queue name `"serp-volume"`).
 - Produces: `enqueueVolumeFirstMeasurement(serpKeywordIds: readonly number[], triggeredBy?: string): Promise<void>`
 
@@ -488,9 +499,8 @@ vi.mock("#server/workers/queues", () => ({
 
 describe("enqueueVolumeFirstMeasurement", () => {
   it("enqueues a serp-volume job carrying the ids", async () => {
-    const { enqueueVolumeFirstMeasurement } = await import(
-      "../serp-volume-enqueue"
-    );
+    const { enqueueVolumeFirstMeasurement } =
+      await import("../serp-volume-enqueue");
     await enqueueVolumeFirstMeasurement([3, 4]);
     expect(add).toHaveBeenCalledWith(
       expect.stringContaining("volume-first-"),
@@ -501,9 +511,8 @@ describe("enqueueVolumeFirstMeasurement", () => {
 
   it("no-ops on an empty id list", async () => {
     add.mockClear();
-    const { enqueueVolumeFirstMeasurement } = await import(
-      "../serp-volume-enqueue"
-    );
+    const { enqueueVolumeFirstMeasurement } =
+      await import("../serp-volume-enqueue");
     await enqueueVolumeFirstMeasurement([]);
     expect(add).not.toHaveBeenCalled();
   });
@@ -568,9 +577,11 @@ git commit -m "feat(serp): on-add first volume measurement util"
 Call the new util right after the existing SERP first-measurement in the tracked-keywords POST.
 
 **Files:**
+
 - Modify: `server/api/projects/[cuid]/tracked-keywords/index.post.ts:68`
 
 **Interfaces:**
+
 - Consumes: `enqueueVolumeFirstMeasurement` (Task 4), `enqueueSerpFirstMeasurement` (existing).
 
 - [ ] **Step 1: Add the import and call**
@@ -578,13 +589,13 @@ Call the new util right after the existing SERP first-measurement in the tracked
 In `server/api/projects/[cuid]/tracked-keywords/index.post.ts`, find the existing line (~68):
 
 ```ts
-    await enqueueSerpFirstMeasurement(result.serpKeywordIds);
+await enqueueSerpFirstMeasurement(result.serpKeywordIds);
 ```
 
 Add immediately after it:
 
 ```ts
-    await enqueueVolumeFirstMeasurement(result.serpKeywordIds);
+await enqueueVolumeFirstMeasurement(result.serpKeywordIds);
 ```
 
 And add the import directly below the existing `enqueueSerpFirstMeasurement` import (line 12, `import { enqueueSerpFirstMeasurement } from "#server/utils/serp-enqueue";`):
@@ -612,10 +623,12 @@ git commit -m "feat(serp): enqueue first volume measurement on keyword add"
 Add the cron that enqueues the daily volume job and register both the cron and the queue worker in the workers bootstrap.
 
 **Files:**
+
 - Modify: `server/workers/lib/cron-scheduler.ts` (add constant + `scheduleDailySearchVolume`)
 - Modify: `server/workers/index.ts` (import processor + cron, register worker + cron)
 
 **Interfaces:**
+
 - Consumes: `queues.serpVolume`, `recordWorkerTaskEvent`, `processSerpVolumeEnqueue` (Task 3).
 - Produces: `scheduleDailySearchVolume(): Promise<CronSchedule>`
 
@@ -636,7 +649,9 @@ Add this function (mirror `scheduleDailySerpTracking`):
  * month-guard bounds cost).
  */
 export async function scheduleDailySearchVolume() {
-  console.log("[Cron] Setting up daily search volume schedule (6 AM UTC daily)");
+  console.log(
+    "[Cron] Setting up daily search volume schedule (6 AM UTC daily)",
+  );
 
   const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, async () => {
     console.log("[Cron] Daily search volume trigger fired");
@@ -703,16 +718,14 @@ Add `scheduleDailySearchVolume` to the `from "./lib/cron-scheduler"` import bloc
 Register the worker after the `serp-enqueue` worker (after line 74):
 
 ```ts
-  queueWorkers.push(
-    createWorker("serp-volume", processSerpVolumeEnqueue, 2),
-  );
+queueWorkers.push(createWorker("serp-volume", processSerpVolumeEnqueue, 2));
 ```
 
 Register the cron after the `serpTrackingCron` block (after line 99):
 
 ```ts
-    const searchVolumeCron = await scheduleDailySearchVolume();
-    cronJobs.push(searchVolumeCron);
+const searchVolumeCron = await scheduleDailySearchVolume();
+cronJobs.push(searchVolumeCron);
 ```
 
 - [ ] **Step 3: Typecheck**
@@ -741,10 +754,12 @@ git commit -m "feat(serp): daily search-volume cron + serp-volume worker registr
 Branch the shared postback endpoint: volume payloads upsert `keyword_search_volume` and audit-log; SERP payloads are unchanged.
 
 **Files:**
+
 - Modify: `server/api/serp/postback/[secret].post.ts`
 - Test: `server/api/serp/postback/__tests__/volume-postback.test.ts`
 
 **Interfaces:**
+
 - Consumes: `isVolumePostback`, `parseVolumePayload` (Task 1), `keywordSearchVolume` schema, `recordWorkerTaskEvent`.
 
 - [ ] **Step 1: Write the failing test**
@@ -793,48 +808,48 @@ import {
 After `payload` is parsed from JSON (after the `JSON.parse` block, ~line 48) and BEFORE `const parsed = parseSerpPayload(payload)`, insert:
 
 ```ts
-  if (isVolumePostback(payload)) {
-    const rows = parseVolumePayload(payload);
-    for (const row of rows) {
-      if (row.locationCode === null || row.languageCode === null) continue;
-      await db
-        .insert(keywordSearchVolume)
-        .values({
-          normalizedKeyword: row.keyword,
-          locationCode: row.locationCode,
-          languageCode: row.languageCode,
+if (isVolumePostback(payload)) {
+  const rows = parseVolumePayload(payload);
+  for (const row of rows) {
+    if (row.locationCode === null || row.languageCode === null) continue;
+    await db
+      .insert(keywordSearchVolume)
+      .values({
+        normalizedKeyword: row.keyword,
+        locationCode: row.locationCode,
+        languageCode: row.languageCode,
+        searchVolume: row.searchVolume,
+        cpc: row.cpc,
+        competitionIndex: row.competitionIndex,
+        monthlySearches: row.monthlySearches,
+        fetchedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [
+          keywordSearchVolume.normalizedKeyword,
+          keywordSearchVolume.locationCode,
+          keywordSearchVolume.languageCode,
+        ],
+        set: {
           searchVolume: row.searchVolume,
           cpc: row.cpc,
           competitionIndex: row.competitionIndex,
           monthlySearches: row.monthlySearches,
           fetchedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [
-            keywordSearchVolume.normalizedKeyword,
-            keywordSearchVolume.locationCode,
-            keywordSearchVolume.languageCode,
-          ],
-          set: {
-            searchVolume: row.searchVolume,
-            cpc: row.cpc,
-            competitionIndex: row.competitionIndex,
-            monthlySearches: row.monthlySearches,
-            fetchedAt: new Date(),
-          },
-        });
-    }
-
-    await recordWorkerTaskEvent({
-      source: "api",
-      eventType: "completed",
-      taskName: "search-volume-fetch",
-      status: "success",
-      summary: { rows: rows.length },
-    });
-
-    return { ok: true, kind: "volume", rows: rows.length };
+        },
+      });
   }
+
+  await recordWorkerTaskEvent({
+    source: "api",
+    eventType: "completed",
+    taskName: "search-volume-fetch",
+    status: "success",
+    summary: { rows: rows.length },
+  });
+
+  return { ok: true, kind: "volume", rows: rows.length };
+}
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -861,11 +876,13 @@ git commit -m "feat(serp): persist search-volume postbacks + audit event"
 Add `daily-search-volume` to the registry so it shows as a card with a working "Jetzt starten", plus i18n labels.
 
 **Files:**
+
 - Modify: `server/utils/worker-task-schedules.ts` (definitions, direct-queue map, manual-trigger branch)
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `server/utils/__tests__/worker-task-schedules.test.ts`
 
 **Interfaces:**
+
 - Consumes: existing `workerTaskScheduleDefinitions`, `scheduleDirectQueueNames`, `triggerWorkerTaskSchedule` fan-out branch, `WorkerQueues.serpEnqueue` pattern.
 
 - [ ] **Step 1: Write/extend the failing tests**
@@ -873,65 +890,65 @@ Add `daily-search-volume` to the registry so it shows as a card with a working "
 In `server/utils/__tests__/worker-task-schedules.test.ts`, extend the id-list assertion in the first test to include the new id at the end:
 
 ```ts
-    expect(schedules.map((schedule) => schedule.id)).toEqual([
-      "daily-page-discovery",
-      "gsc-freshness-probe",
-      "weekly-rendering-detection",
-      "monthly-cloud-cwv",
-      "monthly-t2-derivation",
-      "daily-serp-tracking",
-      "monthly-dataforseo-locations-sync",
-      "daily-search-volume",
-    ]);
+expect(schedules.map((schedule) => schedule.id)).toEqual([
+  "daily-page-discovery",
+  "gsc-freshness-probe",
+  "weekly-rendering-detection",
+  "monthly-cloud-cwv",
+  "monthly-t2-derivation",
+  "daily-serp-tracking",
+  "monthly-dataforseo-locations-sync",
+  "daily-search-volume",
+]);
 ```
 
 Add a manual-trigger test (place after the existing SERP-tracking fan-out test):
 
 ```ts
-  it("queues a manual daily search volume run as a single fan-out job", async () => {
-    const add = vi.fn(async () => undefined);
-    const recordAuditEvent = vi.fn(async () => true);
+it("queues a manual daily search volume run as a single fan-out job", async () => {
+  const add = vi.fn(async () => undefined);
+  const recordAuditEvent = vi.fn(async () => true);
 
-    const { triggerWorkerTaskSchedule } =
-      await import("../worker-task-schedules");
+  const { triggerWorkerTaskSchedule } =
+    await import("../worker-task-schedules");
 
-    const result = await triggerWorkerTaskSchedule("daily-search-volume", {
-      db: {
-        query: {
-          projectGscProperties: { findMany: vi.fn() },
-          projects: { findMany: vi.fn() },
-        },
+  const result = await triggerWorkerTaskSchedule("daily-search-volume", {
+    db: {
+      query: {
+        projectGscProperties: { findMany: vi.fn() },
+        projects: { findMany: vi.fn() },
       },
-      queues: {
-        gscFreshnessProbe: { add: vi.fn() },
-        gscIncremental: { add: vi.fn() },
-        pageDiscovery: { add: vi.fn() },
-        renderingDetect: { add: vi.fn() },
-        cwvScheduled: { add: vi.fn() },
-        t2Derive: { add: vi.fn() },
-        serpEnqueue: { add: vi.fn() },
-        dataforseoLocationsSync: { add: vi.fn() },
-        serpVolume: { add },
-      },
-      recordAuditEvent,
-      now: () => 1780783200000,
-    });
-
-    expect(result).toEqual({
-      scheduleId: "daily-search-volume",
-      queued: 1,
-      skipped: 0,
-    });
-    expect(add).toHaveBeenCalledWith(
-      "serp-volume-manual-1780783200000",
-      { triggeredBy: "admin-manual" },
-      {
-        attempts: 2,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-      },
-    );
+    },
+    queues: {
+      gscFreshnessProbe: { add: vi.fn() },
+      gscIncremental: { add: vi.fn() },
+      pageDiscovery: { add: vi.fn() },
+      renderingDetect: { add: vi.fn() },
+      cwvScheduled: { add: vi.fn() },
+      t2Derive: { add: vi.fn() },
+      serpEnqueue: { add: vi.fn() },
+      dataforseoLocationsSync: { add: vi.fn() },
+      serpVolume: { add },
+    },
+    recordAuditEvent,
+    now: () => 1780783200000,
   });
+
+  expect(result).toEqual({
+    scheduleId: "daily-search-volume",
+    queued: 1,
+    skipped: 0,
+  });
+  expect(add).toHaveBeenCalledWith(
+    "serp-volume-manual-1780783200000",
+    { triggeredBy: "admin-manual" },
+    {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: true,
+    },
+  );
+});
 ```
 
 Also add `serpVolume: { add: vi.fn() },` to the `queues` mock object in every other test in this file that constructs one (they'll otherwise fail the widened `WorkerQueues` type at author time; runtime tolerates it, but keep them consistent).
@@ -946,7 +963,7 @@ Expected: FAIL — id-list missing `daily-search-volume`; trigger returns 404 fo
 In `server/utils/worker-task-schedules.ts`, add to the `WorkerQueues` type:
 
 ```ts
-  serpVolume: QueueAddOnly;
+serpVolume: QueueAddOnly;
 ```
 
 Add to `workerTaskScheduleDefinitions` (after the `monthly-dataforseo-locations-sync` entry):
@@ -1031,6 +1048,7 @@ git commit -m "feat(serp): surface daily search volume schedule in worker-logs"
 - [ ] **Step 1: Run the whole affected test surface**
 
 Run:
+
 ```bash
 npx vitest run \
   server/workers/lib/serp/__tests__/dataforseo.test.ts \
@@ -1040,6 +1058,7 @@ npx vitest run \
   server/utils/__tests__/worker-task-schedules.test.ts \
   server/api/admin/__tests__/worker-task-schedules.test.ts
 ```
+
 Expected: all PASS.
 
 - [ ] **Step 2: Typecheck the project**
@@ -1057,6 +1076,7 @@ Expected: shows the processor (`provider.enqueueVolume`), the cron `queues.serpV
 ## Self-Review
 
 **Spec coverage:**
+
 - Fetch unit / device dedupe → Task 2 (`selectDistinct` on triple) + Task 3 test.
 - Month-guard both paths → Task 2 query, exercised in Task 3.
 - Daily cron → Task 6. On-add → Tasks 4–5. One processor → Task 3.

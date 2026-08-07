@@ -39,11 +39,11 @@ Live-Modus** (`/live/*`) — weder für den täglichen Track noch für „jetzt 
 Das hält die Kosten niedrig ($0,60 statt $2,00/1K), erzwingt genau einen
 Code-Pfad und passt zum asynchronen Worker-/SSE-Modell.
 
-| Modus | Endpoint | Latenz | Preis | Einsatz bei uns |
-| --- | --- | --- | --- | --- |
-| **Standard / normal** | `task_post` → Postback | ~5 Min | **$0,60 / 1K** | **einziger Pfad** (täglicher Bulk *und* On-Demand) |
-| ~~Standard / high~~ | `task_post` (`priority:2`) | ~1 Min | $1,20 / 1K | nicht genutzt |
-| ~~Live~~ | ~~`/live/advanced`~~ | ~~~6 Sek~~ | ~~$2,00 / 1K~~ | **nicht genutzt** |
+| Modus                 | Endpoint                   | Latenz     | Preis          | Einsatz bei uns                                    |
+| --------------------- | -------------------------- | ---------- | -------------- | -------------------------------------------------- |
+| **Standard / normal** | `task_post` → Postback     | ~5 Min     | **$0,60 / 1K** | **einziger Pfad** (täglicher Bulk _und_ On-Demand) |
+| ~~Standard / high~~   | `task_post` (`priority:2`) | ~1 Min     | $1,20 / 1K     | nicht genutzt                                      |
+| ~~Live~~              | ~~`/live/advanced`~~       | ~~~6 Sek~~ | ~~$2,00 / 1K~~ | **nicht genutzt**                                  |
 
 **Außerplanmäßige Messung** (kein „Live", kein Sonderpfad) = ein sofort
 abgesetzter Standard-`task_post` außerhalb des Cron-Rhythmus, Postback-Rücklauf
@@ -51,7 +51,7 @@ abgesetzter Standard-`task_post` außerhalb des Cron-Rhythmus, Postback-Rücklau
 
 1. **Automatische Erstmessung bei Keyword-Anlage** — füllt den Leerzustand, statt
    bis zu 24 h auf den nächsten Tages-Cron zu warten. **Kein Button, automatisch.**
-2. **Manueller Refresh** — *optional, Post-MVP*, **rate-limitiert** (z. B.
+2. **Manueller Refresh** — _optional, Post-MVP_, **rate-limitiert** (z. B.
    1×/Tag/Keyword), nur für den Diagnosefall „Tracking eingefroren".
 
 Bewusst **kein** generischer „Jetzt prüfen"-Button: ~5 Min statt sofort, Rankings
@@ -119,25 +119,25 @@ export interface SerpFetchInput {
   locationCode: number;
   languageCode: string;
   device: "desktop" | "mobile";
-  depth: number;                 // 10 | 20 | 100
-  tag: string;                   // reconciliation key (siehe §4)
+  depth: number; // 10 | 20 | 100
+  tag: string; // reconciliation key (siehe §4)
 }
 export interface SerpResult {
   fetchedAt: Date;
-  items: SerpItem[];             // normalisiert, provider-unabhängig
-  ownPosition: number | null;    // rank_group der ersten eigenen Domain
+  items: SerpItem[]; // normalisiert, provider-unabhängig
+  ownPosition: number | null; // rank_group der ersten eigenen Domain
   features: SerpFeatureFlag[];
-  rawRef: string;                // DataForSEO result id (Audit)
+  rawRef: string; // DataForSEO result id (Audit)
 }
 export interface SerpProvider {
   enqueue(inputs: SerpFetchInput[]): Promise<{ providerTaskId: string }[]>; // task_post (Standard)
-  parse(payload: unknown): SerpResult;                                       // postback-Body → normalisiert
+  parse(payload: unknown): SerpResult; // postback-Body → normalisiert
 }
 // Kein fetchLive() — der Live-Endpoint wird bewusst nicht angebunden.
 
 // Suchvolumen (Keywords Data API), device-unabhängig, monatlich:
 export interface VolumeFetchInput {
-  keyword: string;               // = keyword_normalized
+  keyword: string; // = keyword_normalized
   locationCode: number;
   languageCode: string;
 }
@@ -148,7 +148,9 @@ export interface VolumeResult {
   competitionIndex: number | null;
 }
 export interface KeywordVolumeProvider {
-  enqueueVolume(inputs: VolumeFetchInput[]): Promise<{ providerTaskId: string }[]>; // ≤1000/Task
+  enqueueVolume(
+    inputs: VolumeFetchInput[],
+  ): Promise<{ providerTaskId: string }[]>; // ≤1000/Task
   parseVolume(payload: unknown): VolumeResult[];
 }
 ```
@@ -246,11 +248,11 @@ die volumen-Einheit.
 Standard-Preis $0,60/1K = **$0,0006 pro SERP** (bei `depth:10`). Beispiele
 (täglich, 30 Tage) — **je distinktem technischen Keyword**, nicht projekt×keyword:
 
-| Szenario | Distinkte Keywords | Depth | SERPs/Monat | ~Kosten/Monat |
-| --- | --- | --- | --- | --- |
-| Eigen-Ranking klein | 200 | 10 | 6.000 | ~$3,6 |
-| Standard mit Top-100 | 500 | 100 | 15.000 × ~10 Seiten* | ~$70* |
-| Groß + Wettbewerber | 2.000 | 100 | 60.000 × ~10 Seiten* | ~$280* |
+| Szenario             | Distinkte Keywords | Depth | SERPs/Monat          | ~Kosten/Monat |
+| -------------------- | ------------------ | ----- | -------------------- | ------------- |
+| Eigen-Ranking klein  | 200                | 10    | 6.000                | ~$3,6         |
+| Standard mit Top-100 | 500                | 100   | 15.000 × ~10 Seiten* | ~$70*         |
+| Groß + Wettbewerber  | 2.000              | 100   | 60.000 × ~10 Seiten* | ~$280*        |
 
 \* `depth:100` = ~10 Seiten pro SERP; Folgeseiten sind vergünstigt — exakte
 Zahl in der Kostenformel des Adapters kapseln und je Preisliste aktualisieren.
@@ -265,6 +267,7 @@ pro Task, ebenfalls auf distinkten Volumen-Einheiten dedupliziert → praktisch
 vernachlässigbar gegenüber den SERP-Kosten.
 
 **Guardrails (Pflicht vor Rollout):**
+
 - **Plan-basierte Frequenz & Keyword-Kontingente** (täglich/wöchentlich; `depth`
   je Plan gedeckelt).
 - **Monatliches Ausgabe-Budget je Instanz/Projekt** mit Hard-Stop + Alert

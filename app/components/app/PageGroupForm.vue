@@ -17,7 +17,7 @@ import type {
   PageGroupRuleInputLeaf,
   PageGroupRuleNodeDto,
 } from "~~/shared/types/page-groups";
-import type { PageRow } from "~/composables/useProjectData";
+import type { ProjectPageListItem } from "~/composables/useProjectData";
 
 type DraftRule = {
   id: string;
@@ -27,7 +27,7 @@ type DraftRule = {
 };
 
 const props = defineProps<{
-  pages: PageRow[];
+  pages: ProjectPageListItem[];
   initial?: PageGroupDetail | null;
   submitting?: boolean;
   errorMessage?: string | null;

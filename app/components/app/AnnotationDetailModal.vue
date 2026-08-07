@@ -153,7 +153,9 @@ function saveDraft() {
             ]"
             @click="selectedAnnotationId = annotation.id"
           >
-            <span class="block truncate font-medium">{{ annotation.note }}</span>
+            <span class="block truncate font-medium">{{
+              annotation.note
+            }}</span>
             <span class="mt-1 block text-xs text-muted-foreground">
               {{ annotation.keywords.length }} Keywords ·
               {{ annotation.pages.length }} Pages
@@ -189,14 +191,18 @@ function saveDraft() {
 
         <template v-if="isEditing">
           <label class="block">
-            <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
+            <span
+              class="mb-1.5 block text-xs font-medium text-muted-foreground"
+            >
               Datum
             </span>
             <Input v-model="draftDate" type="date" required />
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-xs font-medium text-muted-foreground">
+            <span
+              class="mb-1.5 block text-xs font-medium text-muted-foreground"
+            >
               Notiz
             </span>
             <textarea
@@ -223,7 +229,9 @@ function saveDraft() {
         <template v-else>
           <div>
             <p class="text-xs font-medium text-muted-foreground">Notiz</p>
-            <p class="mt-1 text-sm font-semibold">{{ selectedAnnotation.note }}</p>
+            <p class="mt-1 text-sm font-semibold">
+              {{ selectedAnnotation.note }}
+            </p>
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
@@ -284,20 +292,13 @@ function saveDraft() {
         >
           Abbrechen
         </Button>
-        <Button
-          v-else
-          type="button"
-          variant="outline"
-          @click="closeModal"
-        >
+        <Button v-else type="button" variant="outline" @click="closeModal">
           Schließen
         </Button>
         <Button v-if="!isEditing" type="button" @click="startEditing">
           Bearbeiten
         </Button>
-        <Button v-else type="submit" :disabled="pending">
-          Speichern
-        </Button>
+        <Button v-else type="submit" :disabled="pending"> Speichern </Button>
       </div>
     </form>
   </div>

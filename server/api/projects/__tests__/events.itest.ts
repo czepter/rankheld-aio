@@ -1,5 +1,9 @@
 import { it, expect, beforeAll, afterAll } from "vitest";
-import { describeIntegration, truncateAll, withCleanDb } from "#server/test/harness";
+import {
+  describeIntegration,
+  truncateAll,
+  withCleanDb,
+} from "#server/test/harness";
 import { makeProject, makeUser } from "#server/test/factories";
 
 describeIntegration("GET /api/projects/[cuid]/events - SSE endpoint", () => {

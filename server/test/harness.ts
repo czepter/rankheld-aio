@@ -6,7 +6,6 @@ import { resolveTestDatabaseUrlIdempotent } from "./env";
 import { resetFactorySequence } from "./factories";
 
 declare global {
-   
   var __dbClient: typeof db.$client | undefined;
 }
 

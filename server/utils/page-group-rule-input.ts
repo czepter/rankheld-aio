@@ -21,22 +21,23 @@ const pageGroupRuleLeafSchema = z.object({
   not: z.boolean().optional(),
 });
 
-const pageGroupRuleGroupSchema: z.ZodType<PageGroupRuleInputGroup> = z.lazy(() =>
-  z
-    .object({
-      kind: z.literal("group"),
-      operator: z.enum(["and", "or"]),
-      not: z.boolean().optional(),
-      rules: z.array(pageGroupRuleSchema).min(1).max(50).default([]),
-    })
-    .superRefine((value, ctx) => {
-      if (value.rules.length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "A group must contain at least one rule",
-        });
-      }
-    }),
+const pageGroupRuleGroupSchema: z.ZodType<PageGroupRuleInputGroup> = z.lazy(
+  () =>
+    z
+      .object({
+        kind: z.literal("group"),
+        operator: z.enum(["and", "or"]),
+        not: z.boolean().optional(),
+        rules: z.array(pageGroupRuleSchema).min(1).max(50).default([]),
+      })
+      .superRefine((value, ctx) => {
+        if (value.rules.length === 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "A group must contain at least one rule",
+          });
+        }
+      }),
 );
 
 const pageGroupRuleSchema: z.ZodType<PageGroupRuleInput> = z.lazy(() =>

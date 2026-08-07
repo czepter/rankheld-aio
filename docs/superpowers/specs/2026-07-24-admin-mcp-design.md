@@ -153,7 +153,7 @@ Reused unchanged: `server/utils/worker-task-schedules.ts`,
   - **DELETE** `/api/admin/mcp` — explicit session close.
 - **Multi-instance:** sticky routing by `Mcp-Session-Id` at the reverse proxy
   (Coolify/Traefik); Redis session record `mcp:admin-session:{id} → { principal,
-  ownerInstanceId, createdAt, lastSeenAt }` with sliding TTL; Redis EventStore for
+ownerInstanceId, createdAt, lastSeenAt }` with sliding TTL; Redis EventStore for
   SSE resumability via `Last-Event-ID`. Mis-route (sticky miss) → `404` so the
   client reinitializes (no cross-instance relay in this cut).
 - **Auth × session:** `requireAdminMcpToken` runs per request. The admin principal
@@ -171,13 +171,13 @@ Mutating tools are two-phase:
 
 1. **Dry-run** (default, no `confirmToken` arg): the tool computes and returns the
    impact without mutating — e.g. `{ scheduleId, willEnqueue: true, summary,
-   confirmToken }`. It does **not** enqueue / retry / drain.
+confirmToken }`. It does **not** enqueue / retry / drain.
 2. **Confirm** (`confirmToken` arg present): the tool verifies the token, then
    executes.
 
 - **Token construction:** `HMAC-SHA256(ADMIN_MCP_TOKEN, stableJson({ tool,
-  normalizedArgs, sessionId, minuteBucket }))`, base64url. `minuteBucket =
-  floor(epochMinutes)`; verification accepts the current and previous bucket
+normalizedArgs, sessionId, minuteBucket }))`, base64url. `minuteBucket =
+floor(epochMinutes)`; verification accepts the current and previous bucket
   (~1–2 min validity). No server-side store — verification recomputes and
   constant-time compares against the current/previous bucket.
 - `normalizedArgs` excludes `confirmToken` itself and is canonicalized via the
@@ -199,35 +199,39 @@ mutating tools carry `destructiveHint: true`. The wrapper (Section 10) enforces
 confirm-token on tools flagged `destructive`.
 
 ### Schedules
+
 - **`admin_list_schedules`** (read) — wraps `listWorkerTaskSchedulesWithLastRuns()`.
   Returns all schedule definitions with cron expression, next run, and last-run
   status / timestamp / error message.
 - **`admin_trigger_schedule`** (destructive, confirm) — wraps
   `triggerWorkerTaskSchedule(id)`. Dry-run returns `{ scheduleId, willEnqueue,
-  summary, confirmToken }`; confirm enqueues the job. Input: `scheduleId`
+summary, confirmToken }`; confirm enqueues the job. Input: `scheduleId`
   (enum of `WorkerTaskScheduleId`), optional `confirmToken`.
 
 ### Logs / task events
+
 - **`admin_query_task_events`** (read) — queries the `workerTaskEvents` table
   (same filters as `server/api/admin/worker-task-events.get.ts`: `taskName`,
   `eventType`, `status`, `source`, plus optional time window), paginated
   (`page`, `pageSize ≤ 100`). Returns rows incl. `errorMessage`, newest first.
 
 ### Queues (BullMQ)
+
 - **`admin_list_queues`** (read) — iterates the `queues` registry; per queue
   `getJobCounts()` → waiting / active / completed / failed / delayed / paused.
   (Reuses the pattern already in `server/utils/metrics.ts:257`.)
 - **`admin_inspect_failed_jobs`** (read) — `queue.getFailed(start, end)` for a
   named queue; returns `{ id, name, failedReason, attemptsMade, timestamp,
-  data(summarized) }`. Input: `queueName` (enum), `start`, `end` (bounded range).
+data(summarized) }`. Input: `queueName` (enum), `start`, `end` (bounded range).
 - **`admin_retry_failed_jobs`** (destructive, confirm) — retries failed jobs in a
   named queue, either by explicit `jobIds[]` or all-failed. Dry-run returns
   `{ queueName, count, confirmToken }`; confirm calls `job.retry()` per job.
 - **`admin_drain_queue`** (destructive, confirm) — `queue.drain()` /
   `queue.clean(...)` for a named queue. Dry-run returns `{ queueName, count,
-  confirmToken }`; confirm executes.
+confirmToken }`; confirm executes.
 
 ### Stats / users
+
 - **`admin_get_stats`** (read) — aggregates existing admin `metrics` / `stats`
   logic: user/project counts, system health.
 - **`admin_list_users`** (read) — paginated user list. **Emails masked by default**
@@ -247,7 +251,7 @@ confirm-token on tools flagged `destructive`.
    tool's dry-run branch and return `{ …impact, confirmToken }`.
 3. **Run** the tool's `run({ input, principal })`.
 4. **Shape output:** `{ content: [{ type: "text", text: JSON.stringify(result) }],
-   structuredContent: result }` (avoids the `type:"json"` bug called out in the
+structuredContent: result }` (avoids the `type:"json"` bug called out in the
    SDK-adoption design).
 5. **Audit** (always, incl. errors): insert an `admin_mcp_invocations` row.
 6. **Errors** thrown in a tool become a tool result with `isError: true` (or a
@@ -258,8 +262,8 @@ confirm-token on tools flagged `destructive`.
 
 - New table `admin_mcp_invocations` mirroring `mcp_tool_invocations`:
   `id, principal ("admin"), session_id, tool_name, request_id, input_hash,
-  output_summary, status, was_confirmed (bool), duration_ms, error_message,
-  created_at`. No raw input/output stored (only `stableJson` hash + truncated
+output_summary, status, was_confirmed (bool), duration_ms, error_message,
+created_at`. No raw input/output stored (only `stableJson` hash + truncated
   summary via the existing `summarizeOutput`).
 - **Statuses:** `ok`, `error`, `dry_run`, `confirm_rejected`.
 - **Mutations additionally emit a `workerTaskEvents` row** with
@@ -317,7 +321,7 @@ confirm-token on tools flagged `destructive`.
 1. Dependency alignment (pin `@modelcontextprotocol/sdk` 1.x; SDK ESM build
    config) — coordinate with the SDK-adoption design so it happens once.
 2. `sdk/principal.ts`, `sdk/tool-wrapper.ts` (Zod validate + confirm gate + audit
-   + content/error shaping). Unit-test the wrapper.
+   - content/error shaping). Unit-test the wrapper.
 3. `sdk/redis-event-store.ts` + `sdk/session-manager.ts` (Redis session records +
    TTL, prefix-parameterized).
 4. `admin/auth.ts`, `admin/confirm-token.ts`, `admin/audit.ts` + the

@@ -3,35 +3,32 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordTargetPageRepo from "#server/repositories/keyword-target-page.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { RankHistoryPoint } from "~~/shared/types/serp-rankings";
-import { toIsoDate } from "./clock";
-import { mergeRankAndClicksByDate, toItems } from "./ranking-shapes";
+import {
+  buildRankHistoryPoints,
+  monthlySearchesByMonth,
+  toFeatures,
+  toItems,
+} from "./ranking-shapes";
 
 /**
  * Rank history for the chart: SERP is the backbone (every measured day gets a
  * point), GSC clicks are left-joined by date and left `null` (never 0) on days
  * GSC reported nothing — the chart must not interpolate across those gaps.
- * Relocated from server/utils/serp-keywords.ts's `getTrackedKeywordHistory`
- * (Task 5 of the sub-project 4 plan), database calls routed through
- * repositories.
  *
- * `queryDetailTrendRows` (gsc-daily-query.repo.ts) is reused for the click
- * lookup — its inclusive `[startDate, endDate]` reproduces the original's
- * unbounded `gte(sinceIso)` as `[sinceIso, today]`, equivalent at
- * day-granularity since no data exists beyond `now`.
- *
- * The `now` clock is threaded through (default `new Date()`) because `since`
- * is derived from it — the original computed it from a bare `new Date()`
- * inline.
+ * Takes an explicit `[startDate, endDate]` window — same date-range contract
+ * as the rankings page's trend (server/services/serp/trend.ts), reusing
+ * AppPrototypeDateRangeFilter rather than a second, SERP-only time picker.
  */
 export async function getTrackedKeywordHistory(
   projectId: number,
   domain: string,
   trackedKeywordCuid: string,
-  days: number,
-  now: Date = new Date(),
+  startDate: string,
+  endDate: string,
 ): Promise<RankHistoryPoint[] | null> {
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     projectId,
@@ -42,19 +39,36 @@ export async function getTrackedKeywordHistory(
   const unit = await serpKeywordRepo.findById(tracked.serpKeywordId);
   if (!unit) return null;
 
-  const since = new Date(now);
-  since.setUTCDate(since.getUTCDate() - days);
-  const sinceIso = toIsoDate(since);
-
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIdSinceDate(
+  const rankingRows = await serpRankingRepo.listBySerpKeywordIdInRange(
     unit.id,
-    sinceIso,
+    startDate,
+    endDate,
   );
 
-  const rankDays = rankingRows.map((row) => ({
-    date: row.date,
-    rank: ownRankForDomain(toItems(row.items), domain),
-  }));
+  const days = rankingRows.map((row) => {
+    const items = toItems(row.items);
+    return {
+      date: row.date,
+      rank: ownRankForDomain(items, domain),
+      items,
+      featureCount: toFeatures(row.features).length,
+    };
+  });
+
+  // listByProject, not listCompetitorsWithSummary: the latter runs
+  // latestSerpItemsByKeyword, a 90-day fan-out over every active keyword's
+  // items JSON that snapshot.ts already pays once on this same page load.
+  // Counting which tracked domains appear on a day needs none of its summary
+  // data.
+  const trackedCompetitors =
+    await trackedCompetitorRepo.listByProject(projectId);
+
+  const volumeRow = await serpKeywordRepo.findVolumeByUnit(
+    unit.normalizedKeyword,
+    unit.locationCode,
+    unit.languageCode,
+  );
+  const volumeByMonth = monthlySearchesByMonth(volumeRow?.monthlySearches);
 
   const keywordQuery =
     await keywordTargetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
@@ -72,11 +86,10 @@ export async function getTrackedKeywordHistory(
     const propertyIds = propertyRows.map((p) => p.id);
 
     if (propertyIds.length > 0) {
-      const todayIso = toIsoDate(now);
       const clickRows = await gscDailyQueryRepo.queryDetailTrendRows(
         propertyIds,
-        sinceIso,
-        todayIso,
+        startDate,
+        endDate,
         keywordQuery.query,
         "all",
       );
@@ -89,5 +102,10 @@ export async function getTrackedKeywordHistory(
     }
   }
 
-  return mergeRankAndClicksByDate(rankDays, clicksByDate);
+  return buildRankHistoryPoints({
+    days,
+    clicksByDate,
+    trackedCompetitors,
+    volumeByMonth,
+  });
 }

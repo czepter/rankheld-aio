@@ -13,7 +13,7 @@
 - **NEVER connect to `DATABASE_URL`.** An agent-run script deleted the development database on 2026-07-27 by assigning `process.env.DATABASE_URL` and then importing `#server/db` — ESM hoisting meant the pool was already open against the real database, and there was no backup. Use `AGENT_DATABASE_URL` (SELECT-only). See `AGENTS.md`.
 - Package manager is **pnpm**. `npx tsc --noEmit` must exit 0 before every commit.
 - **Every committed characterization snapshot stays byte-identical** unless a task explicitly sanctions the change. `git diff --stat -- '*.snap'` is the gate; a moved snapshot means behavior moved.
-- Verify suites with the JSON reporter's `success` flag, never printed counts — a suite that fails to *load* reports zero failed tests on a red run.
+- Verify suites with the JSON reporter's `success` flag, never printed counts — a suite that fails to _load_ reports zero failed tests on a red run.
 - **A boundary test must be able to fail.** Sabotage the code, observe the failure, revert, observe the pass. Three non-discriminating tests shipped across sub-projects 1–2 before this rule was enforced.
 - **Probe every lint rule with a file that violates it in every way the layer forbids.** One rule shipped silently inert (unescaped `#` in a gitignore-style glob); another banned table imports while leaving the connection reachable.
 - The shared Postgres has crashed under file-descriptor exhaustion a dozen times. `58P02`, TRUNCATE failures, or "not yet accepting connections" are environmental: `pnpm db:test:reset`, retry (sometimes twice), report. Never work around it in code.
@@ -25,14 +25,14 @@ Everything from sub-projects 1–2, notably `ServiceError`, `requireOwnedProject
 
 ## Scope
 
-| Component | Size | Notes |
-|---|---|---|
-| `server/utils/project-performance-annotations.ts` | 904 lines | Already service-shaped — relocate and extract its queries, do not redesign |
-| `server/utils/project-keyword-target-pages.ts` | 278 lines | Same |
-| `handlers.ts` `annotationRepository` | ~230 lines | 5 methods |
-| `handlers.ts` `syncEventRepository`, `projectContextRepository` (upsert), `keywordTargetPageRepository` | — | The last MCP repositories |
-| `server/api/projects/[cuid]/annotations.get.ts`, `annotations.post.ts`, `annotations/timeline.get.ts`, `annotations/[annotationCuid].put.ts` | — | REST annotation surface |
-| `server/api/projects/[cuid]/queries/[query]/target-page.patch.ts`, `target-page.delete.ts` | — | Target-page writes |
+| Component                                                                                                                                    | Size       | Notes                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------- |
+| `server/utils/project-performance-annotations.ts`                                                                                            | 904 lines  | Already service-shaped — relocate and extract its queries, do not redesign |
+| `server/utils/project-keyword-target-pages.ts`                                                                                               | 278 lines  | Same                                                                       |
+| `handlers.ts` `annotationRepository`                                                                                                         | ~230 lines | 5 methods                                                                  |
+| `handlers.ts` `syncEventRepository`, `projectContextRepository` (upsert), `keywordTargetPageRepository`                                      | —          | The last MCP repositories                                                  |
+| `server/api/projects/[cuid]/annotations.get.ts`, `annotations.post.ts`, `annotations/timeline.get.ts`, `annotations/[annotationCuid].put.ts` | —          | REST annotation surface                                                    |
+| `server/api/projects/[cuid]/queries/[query]/target-page.patch.ts`, `target-page.delete.ts`                                                   | —          | Target-page writes                                                         |
 
 `queries.get.ts` and `queries/[query].get.ts` import `project-keyword-target-pages` and were already characterized in sub-project 2 — **their snapshots protect this sub-project's change to them for free.**
 
@@ -43,6 +43,7 @@ Everything from sub-projects 1–2, notably `ServiceError`, `requireOwnedProject
 **Files:** one `*.characterization.itest.ts` per endpoint, plus one for the MCP annotation tools.
 
 Write these BEFORE moving any logic. Cover:
+
 - `annotations.get.ts`, `annotations/timeline.get.ts` (reads)
 - `annotations.post.ts`, `annotations/[annotationCuid].put.ts` (writes — snapshot the response AND assert the persisted row)
 - `target-page.patch.ts`, `target-page.delete.ts` (writes)
@@ -118,6 +119,7 @@ Extract `server/utils/project-keyword-target-pages.ts` into a service plus repos
   So: add a narrowly-scoped `error`-level block listing the directories this programme owns (the project, performance and annotation adapter paths), and leave the repository-wide rule at `warn`. Do **not** flip globally with an ignore list covering half the surface — that makes the boundary look enforced while exempting most of it, which is worse than an honest warning.
 
   Record in the baseline document exactly which paths became errors and which remain warnings, with their owners.
+
 - Update `docs/superpowers/notes/2026-07-26-layering-violations.md` with the final count and the date the rules became errors.
 - Update `docs/superpowers/notes/2026-07-26-sub-project-0-followups.md`: close what this sub-project fixed, and leave the open product findings (string-typed sums; the `topPages` / `pages.get.ts` URL-match drops; the missing country predicate on the attribution query; the string-typed `clicks` in the unassigned-keyword branch) clearly marked as deliberate, unfixed, and frozen in snapshots.
 

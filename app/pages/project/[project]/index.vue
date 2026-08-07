@@ -13,7 +13,7 @@ import {
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
-import type { PageRow } from "~/composables/useProjectData";
+import type { ProjectPageListItem } from "~/composables/useProjectData";
 import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
@@ -81,7 +81,7 @@ useHead({
 });
 
 type OverviewData = NonNullable<typeof overview.value>;
-type OverviewPageRow = PageRow | OverviewData["topPages"][number];
+type OverviewPageRow = ProjectPageListItem | OverviewData["topPages"][number];
 type PerformanceChartExpose = {
   openAnnotationDialog: (targetPoint?: PerformanceTrendPoint | null) => void;
 };
@@ -450,9 +450,7 @@ const groupToRow = (group: KeywordGroupListResponse["groups"][number]) => ({
   keywordDelta: formatTrendChange(group.activeKeywordDelta ?? 0),
   pages: formatInt(group.pageCount ?? 0),
   clicks: formatInt(group.clicks),
-  clicksDelta: group.deltaClicks
-    ? formatTrendChange(group.deltaClicks)
-    : "",
+  clicksDelta: group.deltaClicks ? formatTrendChange(group.deltaClicks) : "",
   impressions: formatInt(group.impressions),
   impressionsDelta: group.deltaImpressions
     ? formatTrendChange(group.deltaImpressions)
@@ -659,8 +657,6 @@ const openDailyPerformanceDetails = (point: PerformanceTrendPoint) => {
   });
 };
 
-
-
 const performanceMetricCards = computed(() => [
   {
     key: "clicks" as const,
@@ -841,7 +837,9 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           >
             <h2 class="text-sm font-semibold">Suchanfragen mit Trend</h2>
             <NuxtLink
-              :to="performancePath(`/project/${projectId}/search-console/queries`)"
+              :to="
+                performancePath(`/project/${projectId}/search-console/queries`)
+              "
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen
@@ -878,7 +876,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           >
             <h2 class="text-sm font-semibold">Seiten mit Trend</h2>
             <NuxtLink
-              :to="performancePath(`/project/${projectId}/search-console/pages`)"
+              :to="performancePath(`/project/${projectId}/onpage/pages`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
               Mehr anzeigen

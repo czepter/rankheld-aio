@@ -60,14 +60,24 @@ describeIntegration(
           serpKeywordId: unit.id,
           date: "2026-07-14",
           items: [
-            { rank: 4, url: "https://listkw.example.com/alpha", domain: "listkw.example.com", title: "Alpha" },
+            {
+              rank: 4,
+              url: "https://listkw.example.com/alpha",
+              domain: "listkw.example.com",
+              title: "Alpha",
+            },
           ],
         });
         await makeSerpRanking({
           serpKeywordId: unit.id,
           date: "2026-07-15",
           items: [
-            { rank: 2, url: "https://listkw.example.com/alpha", domain: "listkw.example.com", title: "Alpha" },
+            {
+              rank: 2,
+              url: "https://listkw.example.com/alpha",
+              domain: "listkw.example.com",
+              title: "Alpha",
+            },
           ],
         });
 

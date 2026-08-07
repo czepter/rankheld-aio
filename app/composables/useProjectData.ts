@@ -42,7 +42,7 @@ export type QueryRow = {
   isSynthetic?: boolean;
 };
 
-export type PageRow = {
+export type ProjectPageListItem = {
   id: string;
   title?: string;
   url: string;
@@ -233,7 +233,7 @@ const emptyPagesSummary = (): PagesSummary => ({
 
 export function normalizePagesSummary(
   summary: PagesSummary | undefined,
-  pages: PageRow[],
+  pages: ProjectPageListItem[],
 ): PagesSummary {
   if (summary) return summary;
 
@@ -325,7 +325,7 @@ export async function useProjectData(
           change: query.change,
         })),
       ),
-      pages: computed<PageRow[]>(() =>
+      pages: computed<ProjectPageListItem[]>(() =>
         prototypePages.map((page, index) => ({
           id: `prototype-page-${index + 1}`,
           statusCode: 200,
@@ -376,7 +376,7 @@ export async function useProjectData(
       projects,
       performanceSummary,
       queries: computed(() => [] as QueryRow[]),
-      pages: computed(() => [] as PageRow[]),
+      pages: computed(() => [] as ProjectPageListItem[]),
       pagesSummary: computed(emptyPagesSummary),
       cwvData: computed(() => [] as CwvRow[]),
       sitemaps: computed(() => [] as SitemapRow[]),
@@ -430,7 +430,7 @@ export async function useProjectData(
     useAsyncData(
       pagesKey,
       () =>
-        $fetch<{ pages: PageRow[]; summary: PagesSummary }>(
+        $fetch<{ pages: ProjectPageListItem[]; summary: PagesSummary }>(
           `/api/projects/${projectId}/pages${filterQuery.value}`,
           fetchOptions,
         ),
