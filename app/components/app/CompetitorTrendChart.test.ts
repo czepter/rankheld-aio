@@ -46,6 +46,14 @@ describe("CompetitorTrendChart", () => {
     expect(source).toContain(".filter((line) => line.hasPoints)");
   });
 
+  it("marks every line's latest point, so a single measurement is still visible", () => {
+    // A polyline needs two points to render at all — a domain with exactly
+    // one day of history draws no line, only a floating label, unless its
+    // current value is marked explicitly.
+    expect(source).toContain("<circle");
+    expect(source).toContain('v-for="point in endpoints"');
+  });
+
   it("renders an explanatory state instead of an empty axis when nothing was measured", () => {
     expect(source).toContain("serp.competitors.chart.noMeasurements");
   });
