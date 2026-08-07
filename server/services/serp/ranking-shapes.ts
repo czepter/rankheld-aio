@@ -1,3 +1,4 @@
+import { addDaysIso } from "#server/utils/date-window";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type {
   RankHistoryPoint,
@@ -291,8 +292,8 @@ export function buildRankHistoryPoints(
 ): RankHistoryPoint[] {
   const { days, clicksByDate, trackedCompetitors, volumeByMonth } = input;
 
-  const rolling = rollingRankWindows(
-    days.map((day) => day.rank),
+  const rollingByDate = buildRollingRankWindowsByDate(
+    days,
     input.windowSize ?? ROLLING_RANK_WINDOW_DAYS,
   );
 
@@ -311,12 +312,7 @@ export function buildRankHistoryPoints(
       new Map(),
     );
 
-    const window = rolling[index] ?? {
-      avg: null,
-      best: null,
-      worst: null,
-      range: null,
-    };
+    const window = rollingByDate.get(day.date) ?? EMPTY_WINDOW;
 
     return {
       date: day.date,
@@ -334,6 +330,46 @@ export function buildRankHistoryPoints(
       rankRangeRolling: window.range,
     };
   });
+}
+
+/**
+ * Densifies `days` (one entry per SERP measurement, sparse under any cadence
+ * slower than daily) into one slot per calendar day before windowing, then
+ * maps the per-day result back onto each measured date.
+ *
+ * rollingRankWindows walks its input by array position, so feeding it the
+ * sparse per-measurement array would treat 7 consecutive MEASUREMENTS as "7
+ * days" — for the default `medium` fetch cadence (roughly one fetch a week)
+ * that is closer to 7 weeks, and the window would rarely fill within a
+ * typical viewing range. Filling the calendar gaps with `null` first means a
+ * day with no measurement voids the window exactly like an unranked day
+ * already does, and "7 Tage" in the UI stays true regardless of fetch
+ * cadence.
+ */
+function buildRollingRankWindowsByDate(
+  days: readonly RankHistoryDay[],
+  windowSize: number,
+): ReadonlyMap<string, RollingRankWindow> {
+  const byDate = new Map<string, number | null>();
+  for (const day of days) byDate.set(day.date, day.rank);
+
+  const first = days[0]?.date;
+  const last = days[days.length - 1]?.date;
+  if (!first || !last) return new Map();
+
+  const denseDates: string[] = [];
+  for (let cursor = first; cursor <= last; cursor = addDaysIso(cursor, 1)) {
+    denseDates.push(cursor);
+  }
+
+  const denseRanks = denseDates.map((date) => byDate.get(date) ?? null);
+  const windows = rollingRankWindows(denseRanks, windowSize);
+
+  const result = new Map<string, RollingRankWindow>();
+  denseDates.forEach((date, index) => {
+    result.set(date, windows[index] ?? EMPTY_WINDOW);
+  });
+  return result;
 }
 
 /** Days in the rolling window behind the aggregate KPI tiles. Fixed rather
