@@ -9,10 +9,14 @@ export const MCP_SCOPES = [
 
 export type McpScope = (typeof MCP_SCOPES)[number];
 
-export function canonicalMcpResource(baseUrl: string) {
-  const url = new URL("/api/mcp", baseUrl);
+export function canonicalMcpResource(
+  baseUrl: string,
+  resourcePath = "/api/mcp",
+) {
+  const url = new URL(resourcePath, baseUrl);
   url.protocol = url.protocol.toLowerCase();
   url.hostname = url.hostname.toLowerCase();
+  url.search = "";
   url.hash = "";
   return url.toString();
 }
@@ -27,10 +31,13 @@ export function canonicalIssuer(baseUrl: string) {
   return url.origin;
 }
 
-export function buildMcpProtectedResourceMetadata(baseUrl: string) {
+export function buildMcpProtectedResourceMetadata(
+  baseUrl: string,
+  resourcePath = "/api/mcp",
+) {
   const issuer = canonicalIssuer(baseUrl);
   return {
-    resource: canonicalMcpResource(baseUrl),
+    resource: canonicalMcpResource(baseUrl, resourcePath),
     authorization_servers: [issuer],
     scopes_supported: MCP_SCOPES,
     bearer_methods_supported: ["header"],

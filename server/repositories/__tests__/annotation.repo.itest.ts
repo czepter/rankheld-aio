@@ -156,9 +156,7 @@ describeIntegration("annotation.repo", () => {
         repo.insertKeywordLinksIgnoringDuplicates(annotation.id, ["dup"]),
       ).resolves.toBeUndefined();
 
-      const links = await repo.listKeywordLinksByAnnotationIds([
-        annotation.id,
-      ]);
+      const links = await repo.listKeywordLinksByAnnotationIds([annotation.id]);
       expect(links).toHaveLength(1);
     });
   });

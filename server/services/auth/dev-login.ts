@@ -6,7 +6,9 @@ import * as userRepo from "#server/repositories/user.repo";
  * account's id by email — the adapter's `import.meta.dev` guard, not this
  * function, is what keeps the route unreachable in production.
  */
-export async function findDevLoginUserId(email: string): Promise<string | null> {
+export async function findDevLoginUserId(
+  email: string,
+): Promise<string | null> {
   const row = await userRepo.findByEmail(email);
   return row?.id ?? null;
 }

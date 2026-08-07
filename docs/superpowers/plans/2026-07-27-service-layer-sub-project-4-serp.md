@@ -13,8 +13,8 @@
 - **NEVER connect to `DATABASE_URL`.** An agent-run script deleted the development database on 2026-07-27 by assigning `process.env.DATABASE_URL` and then importing `#server/db` — ESM hoisting meant the pool was already open. No backup existed. Use `AGENT_DATABASE_URL` (SELECT-only). Never assign `DATABASE_URL` in a script. See `AGENTS.md`.
 - **NEVER start, stop or restart a container** — that is the developer's action, and it holds even when blocked. If the database is unavailable, stop and report.
 - Package manager is **pnpm**. `npx tsc --noEmit` must exit 0 before every commit.
-- **Characterize before you move.** Every endpoint gets a snapshot written *first*, and every snapshot stays byte-identical through the rewire. `git diff --stat -- '*.snap'` is the gate.
-- Verify suites with the JSON reporter's `success` flag, never printed counts — a suite that fails to *load* reports zero failed tests on a red run.
+- **Characterize before you move.** Every endpoint gets a snapshot written _first_, and every snapshot stays byte-identical through the rewire. `git diff --stat -- '*.snap'` is the gate.
+- Verify suites with the JSON reporter's `success` flag, never printed counts — a suite that fails to _load_ reports zero failed tests on a red run.
 - **A boundary test must be able to fail.** Sabotage, observe the failure, revert, observe the pass. Four non-discriminating tests shipped across sub-projects 1–3 before this was enforced.
 - **Probe every new lint rule** with a file violating it in every way the layer forbids.
 - **Write endpoints are characterized twice**: snapshot the response AND assert the persisted row. This domain has many writes (tracked keywords, groups, competitors), so this rule does most of the work here.
@@ -23,15 +23,15 @@
 
 ## Scope
 
-| Module | Lines | Notes |
-|---|---|---|
-| `server/utils/serp-keywords.ts` | 965 | 31 queries; the largest remaining module |
-| `server/utils/keyword-groups.ts` | 592 | 15 queries; rule-matching plus metrics |
-| `server/utils/tracked-competitors.ts` | 148 | 5 queries |
-| `server/utils/serp-import.ts` | 291 | 6 queries; also called by workers — see the warning below |
-| `server/utils/keyword-group-list-metrics.ts` | 93 | |
-| `server/utils/tracked-keyword-groups.ts`, `tracked-keyword-group-resolve.ts` | 158 | |
-| `server/utils/serp-volume-pending.ts` | 51 | |
+| Module                                                                       | Lines | Notes                                                     |
+| ---------------------------------------------------------------------------- | ----- | --------------------------------------------------------- |
+| `server/utils/serp-keywords.ts`                                              | 965   | 31 queries; the largest remaining module                  |
+| `server/utils/keyword-groups.ts`                                             | 592   | 15 queries; rule-matching plus metrics                    |
+| `server/utils/tracked-competitors.ts`                                        | 148   | 5 queries                                                 |
+| `server/utils/serp-import.ts`                                                | 291   | 6 queries; also called by workers — see the warning below |
+| `server/utils/keyword-group-list-metrics.ts`                                 | 93    |                                                           |
+| `server/utils/tracked-keyword-groups.ts`, `tracked-keyword-group-resolve.ts` | 158   |                                                           |
+| `server/utils/serp-volume-pending.ts`                                        | 51    |                                                           |
 
 Endpoints (~22): `rankings.get`, `serp-trend.get`, `tracked-keywords/*` (get, patch, snapshot, history), `tracked-keyword-groups/*` (index get/post, `[groupId]` get/patch/delete), `competitors/*` (index get/post, `[id].delete`, suggestions decline), `groups/*` and `page-groups/*` (index post, `[groupId]` get/put/delete), `pages/options.get`.
 
@@ -64,6 +64,7 @@ Note whether each write path is transactional today and record it. Sub-project 3
 `serp-keyword.repo.ts`, `serp-ranking.repo.ts`, `keyword-group.repo.ts`, `page-group.repo.ts`, `competitor.repo.ts`, and whatever else the query inventory demands. **Inventory first, list the methods in your report, then write them** — do not build a generic query builder.
 
 Rules that have already bitten this codebase:
+
 - Every date range over a hypertable stays a **SQL bound**; filtering in JS Append-scans every chunk and fails with `53200 out_of_memory`.
 - Raw `MAX`/`MIN` over `timestamp` columns decode with `.mapWith(column)`; a bare `new Date(string)` parses in host-local time (sub-project 1 measured −7,200,000 ms under Europe/Berlin).
 - Repositories return rows only — no rounding, no `toISOString`, no computed fields.

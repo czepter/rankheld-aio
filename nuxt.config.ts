@@ -78,6 +78,7 @@ export default defineNuxtConfig({
     // `corsHandler` at the app default keeps it same-origin.
     "/api/admin/mcp": adminMcpRouteSecurity,
     "/.well-known/oauth-protected-resource": mcpRouteSecurity,
+    "/.well-known/oauth-protected-resource/**": mcpRouteSecurity,
     "/.well-known/oauth-authorization-server": mcpRouteSecurity,
     // The OAuth consent screen submits a top-level HTML form POST to
     // /api/oauth/consent, whose CSRF guard validates the Origin/Referer. The

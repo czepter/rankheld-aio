@@ -5,7 +5,11 @@ import {
   windowByOrganicCount,
   type MergedRow,
 } from "~/utils/serp-snapshot-merge";
-import type { SerpFeatureFlag, SerpFeatureItem, SerpSnapshot } from "~~/shared/types/serp-rankings";
+import type {
+  SerpFeatureFlag,
+  SerpFeatureItem,
+  SerpSnapshot,
+} from "~~/shared/types/serp-rankings";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
@@ -59,7 +63,9 @@ const ownNeedle = computed(() =>
 function isOwnDomain(domain: string | null | undefined): boolean {
   if (!domain) return false;
   const normalized = domain.replace(/^www\./, "").toLowerCase();
-  return normalized === ownNeedle.value || normalized.endsWith(`.${ownNeedle.value}`);
+  return (
+    normalized === ownNeedle.value || normalized.endsWith(`.${ownNeedle.value}`)
+  );
 }
 
 // Same www/subdomain normalization as isOwnDomain, matched against every
@@ -119,7 +125,9 @@ function formatSnapshotDate(isoDate: string | null): string | null {
   // (extremeCaption in rankings/[keyword].vue) and guards against any
   // future change to a non-bare-date value.
   const parsed = new Date(`${isoDate}T00:00:00.000Z`);
-  return Number.isNaN(parsed.getTime()) ? null : snapshotDateFormatter.format(parsed);
+  return Number.isNaN(parsed.getTime())
+    ? null
+    : snapshotDateFormatter.format(parsed);
 }
 
 const measuredHeading = computed(() => {
@@ -137,7 +145,9 @@ const comparisonCaption = computed(() => {
 // Merge + own-row-index logic lives in ~/utils/serp-snapshot-merge so it's
 // behaviorally unit-testable without mounting this component (see
 // app/utils/__tests__/serp-snapshot-merge.test.ts).
-const mergedRows = computed<MergedRow[]>(() => mergeSnapshotRows(props.snapshot));
+const mergedRows = computed<MergedRow[]>(() =>
+  mergeSnapshotRows(props.snapshot),
+);
 
 // Counts actual results, not feature blocks — see windowByOrganicCount's doc
 // comment. Used both for windowing and for the "show all N" count below, so
@@ -155,13 +165,17 @@ const showAll = ref(false);
 // whether the own row falls outside it (ownRowIsHidden), neither of which
 // should flip just because the user is currently looking at the expanded
 // view.
-const collapsedWindow = computed(() => windowByOrganicCount(mergedRows.value, VISIBLE_LIMIT));
+const collapsedWindow = computed(() =>
+  windowByOrganicCount(mergedRows.value, VISIBLE_LIMIT),
+);
 
 // Windowed by organic-row count, not merged-row count: a plain
 // slice(0, VISIBLE_LIMIT) can fill the entire default window with
 // unpositioned SERP feature blocks and show zero organic results (see
 // windowByOrganicCount's doc comment in ~/utils/serp-snapshot-merge).
-const visibleRows = computed(() => (showAll.value ? mergedRows.value : collapsedWindow.value));
+const visibleRows = computed(() =>
+  showAll.value ? mergedRows.value : collapsedWindow.value,
+);
 
 type OrganicRow = Extract<MergedRow, { kind: "organic" }>;
 
@@ -192,18 +206,31 @@ function groupFeatureRows(rows: readonly MergedRow[]): DisplayRow[] {
       continue;
     }
     const last = grouped[grouped.length - 1];
-    if (last && last.kind === "featureGroup" && last.type === row.feature.type) {
+    if (
+      last &&
+      last.kind === "featureGroup" &&
+      last.type === row.feature.type
+    ) {
       last.items.push(row.feature);
       continue;
     }
-    grouped.push({ kind: "featureGroup", key: `group-${row.key}`, type: row.feature.type, items: [row.feature] });
+    grouped.push({
+      kind: "featureGroup",
+      key: `group-${row.key}`,
+      type: row.feature.type,
+      items: [row.feature],
+    });
   }
   return grouped;
 }
 
-const displayRows = computed<DisplayRow[]>(() => groupFeatureRows(visibleRows.value));
+const displayRows = computed<DisplayRow[]>(() =>
+  groupFeatureRows(visibleRows.value),
+);
 
-const canShowMore = computed(() => collapsedWindow.value.length < mergedRows.value.length);
+const canShowMore = computed(
+  () => collapsedWindow.value.length < mergedRows.value.length,
+);
 
 // Deliberately not a direct comparison of the organic-only ownRank against
 // the window size — ownRank desyncs from the row's real position once any
@@ -244,8 +271,12 @@ function jumpToOwnResult() {
 
 <template>
   <div>
-    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
-      <h3 v-if="measuredHeading" class="text-sm font-semibold">{{ measuredHeading }}</h3>
+    <div
+      class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2"
+    >
+      <h3 v-if="measuredHeading" class="text-sm font-semibold">
+        {{ measuredHeading }}
+      </h3>
       <p class="text-xs text-muted-foreground">{{ comparisonCaption }}</p>
     </div>
 
@@ -277,7 +308,10 @@ function jumpToOwnResult() {
         "
       >
         <template v-if="row.kind === 'featureGroup'">
-          <span class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground">—</span>
+          <span
+            class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground"
+            >—</span
+          >
           <AppSerpFeatureBlock
             :type="row.type"
             :items="row.items"
@@ -285,9 +319,10 @@ function jumpToOwnResult() {
           />
         </template>
         <template v-else>
-          <span class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground">{{
-            row.item.rank
-          }}</span>
+          <span
+            class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground"
+            >{{ row.item.rank }}</span
+          >
           <AppSerpResultRow
             :item="row.item"
             :is-own="isOwnDomain(row.item.domain)"
@@ -310,7 +345,10 @@ function jumpToOwnResult() {
       {{ t("serp.detail.noSnapshot") }}
     </p>
 
-    <div v-if="showFooter" class="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+    <div
+      v-if="showFooter"
+      class="flex items-center justify-between gap-2 border-t border-border px-3 py-2"
+    >
       <button
         v-if="ownRowIsHidden && !showAll"
         type="button"
@@ -319,7 +357,10 @@ function jumpToOwnResult() {
       >
         {{ $t("serp.detail.snapshot.jumpToOwn", { rank: snapshot.ownRank }) }}
       </button>
-      <span v-else-if="snapshot.ownRank === null" class="text-xs text-muted-foreground">
+      <span
+        v-else-if="snapshot.ownRank === null"
+        class="text-xs text-muted-foreground"
+      >
         {{ $t("serp.detail.snapshot.ownNotRanking") }}
       </span>
       <button
@@ -328,7 +369,11 @@ function jumpToOwnResult() {
         class="ml-auto text-xs font-medium text-primary transition-colors hover:text-primary/80"
         @click="showAll = !showAll"
       >
-        {{ showAll ? $t("serp.detail.snapshot.showLess") : $t("serp.detail.snapshot.showAll", { count: organicCount }) }}
+        {{
+          showAll
+            ? $t("serp.detail.snapshot.showLess")
+            : $t("serp.detail.snapshot.showAll", { count: organicCount })
+        }}
       </button>
     </div>
   </div>

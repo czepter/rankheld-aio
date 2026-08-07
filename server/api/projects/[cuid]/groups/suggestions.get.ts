@@ -21,7 +21,9 @@ export default defineEventHandler(
     if (propertyIds.length === 0) return { suggestions: [] };
 
     // Hide terms already covered by an existing group's rules.
-    const existingRules = groups.flatMap((group) => toMatcherRules(group.rules));
+    const existingRules = groups.flatMap((group) =>
+      toMatcherRules(group.rules),
+    );
     const inputs = await fetchProjectQuerySuggestionInputs({
       propertyIds,
       filters,

@@ -33,24 +33,63 @@ describe("isKeywordGroupRuleMode", () => {
 
 describe("queryMatchesRule", () => {
   it("matches `contains` anywhere in the query", () => {
-    expect(queryMatchesRule("hochzeitsfotograf berlin", rule("contains", "hochzeitsfotograf"))).toBe(true);
-    expect(queryMatchesRule("günstiger hochzeitsfotograf", rule("contains", "hochzeitsfotograf"))).toBe(true);
-    expect(queryMatchesRule("fotograf berlin", rule("contains", "hochzeitsfotograf"))).toBe(false);
+    expect(
+      queryMatchesRule(
+        "hochzeitsfotograf berlin",
+        rule("contains", "hochzeitsfotograf"),
+      ),
+    ).toBe(true);
+    expect(
+      queryMatchesRule(
+        "günstiger hochzeitsfotograf",
+        rule("contains", "hochzeitsfotograf"),
+      ),
+    ).toBe(true);
+    expect(
+      queryMatchesRule(
+        "fotograf berlin",
+        rule("contains", "hochzeitsfotograf"),
+      ),
+    ).toBe(false);
   });
 
   it("matches `starts_with` only at the front", () => {
-    expect(queryMatchesRule("hochzeitsfotograf berlin", rule("starts_with", "hochzeit"))).toBe(true);
-    expect(queryMatchesRule("günstiger hochzeitsfotograf", rule("starts_with", "hochzeit"))).toBe(false);
+    expect(
+      queryMatchesRule(
+        "hochzeitsfotograf berlin",
+        rule("starts_with", "hochzeit"),
+      ),
+    ).toBe(true);
+    expect(
+      queryMatchesRule(
+        "günstiger hochzeitsfotograf",
+        rule("starts_with", "hochzeit"),
+      ),
+    ).toBe(false);
   });
 
   it("matches `ends_with` only at the end", () => {
-    expect(queryMatchesRule("günstiger fotograf", rule("ends_with", "fotograf"))).toBe(true);
-    expect(queryMatchesRule("fotograf berlin", rule("ends_with", "fotograf"))).toBe(false);
+    expect(
+      queryMatchesRule("günstiger fotograf", rule("ends_with", "fotograf")),
+    ).toBe(true);
+    expect(
+      queryMatchesRule("fotograf berlin", rule("ends_with", "fotograf")),
+    ).toBe(false);
   });
 
   it("matches `exact` only on the whole normalized query (manual link)", () => {
-    expect(queryMatchesRule("hochzeitsfotograf berlin", rule("exact", "hochzeitsfotograf berlin"))).toBe(true);
-    expect(queryMatchesRule("hochzeitsfotograf berlin", rule("exact", "hochzeitsfotograf"))).toBe(false);
+    expect(
+      queryMatchesRule(
+        "hochzeitsfotograf berlin",
+        rule("exact", "hochzeitsfotograf berlin"),
+      ),
+    ).toBe(true);
+    expect(
+      queryMatchesRule(
+        "hochzeitsfotograf berlin",
+        rule("exact", "hochzeitsfotograf"),
+      ),
+    ).toBe(false);
   });
 
   it("is case- and whitespace-insensitive via normalization", () => {
@@ -58,13 +97,21 @@ describe("queryMatchesRule", () => {
     // through the same normalizer so a rule typed with odd casing/spacing matches.
     const messy = normalizeProjectKeywordQuery("  Laufschuhe   HERREN ");
     expect(messy).toBe("laufschuhe herren");
-    expect(queryMatchesRule(messy, rule("contains", "  LAUFSCHUHE "))).toBe(true);
-    expect(queryMatchesRule(messy, rule("exact", "Laufschuhe Herren"))).toBe(true);
+    expect(queryMatchesRule(messy, rule("contains", "  LAUFSCHUHE "))).toBe(
+      true,
+    );
+    expect(queryMatchesRule(messy, rule("exact", "Laufschuhe Herren"))).toBe(
+      true,
+    );
   });
 
   it("never matches when the term is empty", () => {
-    expect(queryMatchesRule("anything", { mode: "contains", normalizedTerm: "" })).toBe(false);
-    expect(queryMatchesRule("", { mode: "exact", normalizedTerm: "" })).toBe(false);
+    expect(
+      queryMatchesRule("anything", { mode: "contains", normalizedTerm: "" }),
+    ).toBe(false);
+    expect(queryMatchesRule("", { mode: "exact", normalizedTerm: "" })).toBe(
+      false,
+    );
   });
 });
 
@@ -92,10 +139,15 @@ describe("filterQueriesByRules", () => {
     "günstiger hochzeitsfotograf",
     "fotograf berlin",
     "seo agentur",
-  ].map((q) => ({ query: q, normalizedQuery: normalizeProjectKeywordQuery(q) }));
+  ].map((q) => ({
+    query: q,
+    normalizedQuery: normalizeProjectKeywordQuery(q),
+  }));
 
   it("returns only matching queries, preserving order", () => {
-    const { matched, capped } = filterQueriesByRules(queries, [rule("contains", "hochzeitsfotograf")]);
+    const { matched, capped } = filterQueriesByRules(queries, [
+      rule("contains", "hochzeitsfotograf"),
+    ]);
     expect(matched.map((m) => m.query)).toEqual([
       "hochzeitsfotograf berlin",
       "hochzeitsfotograf hamburg",
@@ -105,18 +157,32 @@ describe("filterQueriesByRules", () => {
   });
 
   it("returns an empty result for no rules", () => {
-    expect(filterQueriesByRules(queries, [])).toEqual({ matched: [], capped: false });
+    expect(filterQueriesByRules(queries, [])).toEqual({
+      matched: [],
+      capped: false,
+    });
   });
 
   it("caps the matched set and flags capped=true when more would match", () => {
-    const { matched, capped } = filterQueriesByRules(queries, [rule("contains", "hochzeitsfotograf")], 2);
+    const { matched, capped } = filterQueriesByRules(
+      queries,
+      [rule("contains", "hochzeitsfotograf")],
+      2,
+    );
     expect(matched).toHaveLength(2);
     expect(capped).toBe(true);
   });
 
   it("does not flag capped when the match count equals the cap exactly", () => {
-    const { matched, capped } = filterQueriesByRules(queries, [rule("ends_with", "berlin")], 2);
-    expect(matched.map((m) => m.query)).toEqual(["hochzeitsfotograf berlin", "fotograf berlin"]);
+    const { matched, capped } = filterQueriesByRules(
+      queries,
+      [rule("ends_with", "berlin")],
+      2,
+    );
+    expect(matched.map((m) => m.query)).toEqual([
+      "hochzeitsfotograf berlin",
+      "fotograf berlin",
+    ]);
     expect(capped).toBe(false);
   });
 });

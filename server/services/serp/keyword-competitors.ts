@@ -2,10 +2,15 @@ import type {
   KeywordCompetitor,
   SerpMovement,
   SerpResultItem,
+  TrackedKeywordCompetitorSummary,
 } from "~~/shared/types/serp-rankings";
 import { normalizeDomain } from "./competitors";
 
-export type { KeywordCompetitor, SerpMovement };
+export type {
+  KeywordCompetitor,
+  SerpMovement,
+  TrackedKeywordCompetitorSummary,
+};
 
 /**
  * Pairs the project's tracked competitors with their position on one SERP.
@@ -57,4 +62,37 @@ export function computeSerpMovement(
   for (const url of before) if (!now.has(url)) left += 1;
 
   return { entered, left };
+}
+
+export function summarizeKeywordCompetitors(
+  competitors: readonly KeywordCompetitor[],
+  ownRank: number | null,
+): TrackedKeywordCompetitorSummary {
+  const listed = competitors.filter(
+    (competitor): competitor is KeywordCompetitor & { rank: number } =>
+      competitor.rank !== null,
+  );
+
+  if (listed.length === 0) {
+    return { top: null, ahead: 0, onSerp: 0, tracked: competitors.length };
+  }
+
+  const best = listed.reduce((left, right) =>
+    right.rank < left.rank ? right : left,
+  );
+
+  return {
+    top: {
+      domain: best.domain,
+      label: best.label,
+      rank: best.rank,
+      placesAhead: best.placesAhead,
+    },
+    ahead:
+      ownRank === null
+        ? listed.length
+        : listed.filter((competitor) => competitor.rank < ownRank).length,
+    onSerp: listed.length,
+    tracked: competitors.length,
+  };
 }

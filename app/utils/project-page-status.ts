@@ -67,10 +67,7 @@ type ClassifiedPageStatusEvent = Omit<
 const renderingErrorPattern = /browserless|render|crawler|fetch|timeout/i;
 
 function normalizeTechnicalErrorSignature(message: string | null | undefined) {
-  return (message ?? "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
+  return (message ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 function classifyPageStatusEvent(

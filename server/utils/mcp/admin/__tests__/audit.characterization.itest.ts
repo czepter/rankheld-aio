@@ -17,7 +17,8 @@ describeIntegration("createAdminMcpAuditRepository characterization", () => {
   let createAdminMcpAuditRepository: typeof import("#server/utils/mcp/admin/audit").createAdminMcpAuditRepository;
 
   beforeAll(async () => {
-    ({ createAdminMcpAuditRepository } = await import("#server/utils/mcp/admin/audit"));
+    ({ createAdminMcpAuditRepository } =
+      await import("#server/utils/mcp/admin/audit"));
   });
 
   it("hashes input (stripping confirmToken first), summarizes output, and persists status/confirmation flags", async () => {
@@ -28,7 +29,10 @@ describeIntegration("createAdminMcpAuditRepository characterization", () => {
         sessionId: "sess-char-1",
         toolName: "admin_trigger_schedule",
         requestId: "req-char-1",
-        input: { scheduleId: "daily-serp-tracking", confirmToken: "SECRET-TOKEN-VALUE" },
+        input: {
+          scheduleId: "daily-serp-tracking",
+          confirmToken: "SECRET-TOKEN-VALUE",
+        },
         output: { queued: 3, skipped: 0 },
         status: "ok",
         wasConfirmed: true,

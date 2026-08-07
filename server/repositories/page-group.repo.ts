@@ -16,8 +16,13 @@ export type NewPageGroupRuleRow = typeof pageGroupRules.$inferInsert;
 
 // ---- group + rule CRUD --------------------------------------------------
 
-export async function listGroupsByProject(projectId: number): Promise<PageGroupRow[]> {
-  return db.select().from(pageGroups).where(eq(pageGroups.projectId, projectId));
+export async function listGroupsByProject(
+  projectId: number,
+): Promise<PageGroupRow[]> {
+  return db
+    .select()
+    .from(pageGroups)
+    .where(eq(pageGroups.projectId, projectId));
 }
 
 export async function findGroupByProjectAndCuid(
@@ -34,17 +39,30 @@ export async function findGroupByProjectAndCuid(
 }
 
 /** Rules for a fixed set of groups. Returns `[]` without querying when `groupIds` is empty. */
-export async function listRulesByGroupIds(groupIds: number[]): Promise<PageGroupRuleRow[]> {
+export async function listRulesByGroupIds(
+  groupIds: number[],
+): Promise<PageGroupRuleRow[]> {
   if (groupIds.length === 0) return [];
-  return db.select().from(pageGroupRules).where(inArray(pageGroupRules.groupId, groupIds));
+  return db
+    .select()
+    .from(pageGroupRules)
+    .where(inArray(pageGroupRules.groupId, groupIds));
 }
 
 /** Rules for a single group. Consumed by `loadPageGroupByCuid`. */
-export async function listRulesByGroupId(groupId: number): Promise<PageGroupRuleRow[]> {
-  return db.select().from(pageGroupRules).where(eq(pageGroupRules.groupId, groupId));
+export async function listRulesByGroupId(
+  groupId: number,
+): Promise<PageGroupRuleRow[]> {
+  return db
+    .select()
+    .from(pageGroupRules)
+    .where(eq(pageGroupRules.groupId, groupId));
 }
 
-export async function deleteGroupByIdAndProject(id: number, projectId: number): Promise<void> {
+export async function deleteGroupByIdAndProject(
+  id: number,
+  projectId: number,
+): Promise<void> {
   await db
     .delete(pageGroups)
     .where(and(eq(pageGroups.id, id), eq(pageGroups.projectId, projectId)));
@@ -60,10 +78,15 @@ export async function deleteGroupByIdAndProject(id: number, projectId: number): 
  * an existing, working group of its rules. Both pairs are one transaction now,
  * and the granular statements are no longer exported.
  */
-export type GroupWriteTransaction = Pick<typeof db, "insert" | "update" | "delete">;
+export type GroupWriteTransaction = Pick<
+  typeof db,
+  "insert" | "update" | "delete"
+>;
 
 export type GroupWriteDatabase = {
-  transaction<T>(callback: (tx: GroupWriteTransaction) => Promise<T>): Promise<T>;
+  transaction<T>(
+    callback: (tx: GroupWriteTransaction) => Promise<T>,
+  ): Promise<T>;
 };
 
 /** Rule payload without `groupId` — the caller cannot know it before the group row exists. */
@@ -116,7 +139,10 @@ export async function renameGroupAndReplaceRules(
       .set({ name, updatedAt })
       .where(eq(pageGroups.id, id))
       .execute();
-    await tx.delete(pageGroupRules).where(eq(pageGroupRules.groupId, id)).execute();
+    await tx
+      .delete(pageGroupRules)
+      .where(eq(pageGroupRules.groupId, id))
+      .execute();
     await insertRules(tx, id, rules);
   });
 }
@@ -124,7 +150,9 @@ export async function renameGroupAndReplaceRules(
 // ---- GSC group-matching aggregations ------------------------------------
 
 /** GSC property ids attached to the project (used to scope hypertable reads). */
-export async function listProjectGscPropertyIds(projectId: number): Promise<number[]> {
+export async function listProjectGscPropertyIds(
+  projectId: number,
+): Promise<number[]> {
   const rows = await db
     .select({ id: sql<number>`${projectGscProperties.id}` })
     .from(projectGscProperties)
@@ -170,7 +198,9 @@ export async function canonicalPageMetricRows(
         pageUrl: sql<string>`${gscDailyPage.pageUrl}`,
         clicks: sql<number>`SUM(${gscDailyPage.clicks})`,
         impressions: sql<number>`SUM(${gscDailyPage.impressions})`,
-        position: sql<number | null>`SUM(${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END), 0)`,
+        position: sql<
+          number | null
+        >`SUM(${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END), 0)`,
         recentWeightedPositionTotal: sql`SUM(CASE WHEN ${gscDailyPage.date} >= ${recentSince} THEN ${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END ELSE 0 END)`,
         recentWeightTotal: sql`SUM(CASE WHEN ${gscDailyPage.date} >= ${recentSince} THEN CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END ELSE 0 END)`,
         previousWeightedPositionTotal: sql`SUM(CASE WHEN ${gscDailyPage.date} >= ${previousSince} AND ${gscDailyPage.date} < ${recentSince} THEN ${gscDailyPage.position} * CASE WHEN ${gscDailyPage.impressions} > 0 THEN ${gscDailyPage.impressions} ELSE 1 END ELSE 0 END)`,
@@ -195,7 +225,9 @@ export async function canonicalPageMetricRows(
       pageUrl: sql<string>`${gscDailyPageCountry.pageUrl}`,
       clicks: sql<number>`SUM(${gscDailyPageCountry.clicks})`,
       impressions: sql<number>`SUM(${gscDailyPageCountry.impressions})`,
-      position: sql<number | null>`SUM(${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END), 0)`,
+      position: sql<
+        number | null
+      >`SUM(${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END), 0)`,
       recentWeightedPositionTotal: sql`SUM(CASE WHEN ${gscDailyPageCountry.date} >= ${recentSince} THEN ${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END ELSE 0 END)`,
       recentWeightTotal: sql`SUM(CASE WHEN ${gscDailyPageCountry.date} >= ${recentSince} THEN CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END ELSE 0 END)`,
       previousWeightedPositionTotal: sql`SUM(CASE WHEN ${gscDailyPageCountry.date} >= ${previousSince} AND ${gscDailyPageCountry.date} < ${recentSince} THEN ${gscDailyPageCountry.position} * CASE WHEN ${gscDailyPageCountry.impressions} > 0 THEN ${gscDailyPageCountry.impressions} ELSE 1 END ELSE 0 END)`,
@@ -215,7 +247,12 @@ export async function canonicalPageMetricRows(
     .execute()) as CanonicalPageMetricRow[];
 }
 
-export type PageTrendRow = { date: string; clicks: unknown; impressions: unknown; position: unknown };
+export type PageTrendRow = {
+  date: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+};
 
 /**
  * Daily trend for a resolved set of matched pages (identified by either id or
@@ -238,7 +275,10 @@ export async function pageTrendRowsByPages(
   if (country === "all") {
     const pagePredicate =
       pageIds.length > 0 && pageUrls.length > 0
-        ? or(inArray(gscDailyPage.pageId, pageIds), inArray(gscDailyPage.pageUrl, pageUrls))
+        ? or(
+            inArray(gscDailyPage.pageId, pageIds),
+            inArray(gscDailyPage.pageUrl, pageUrls),
+          )
         : pageIds.length > 0
           ? inArray(gscDailyPage.pageId, pageIds)
           : inArray(gscDailyPage.pageUrl, pageUrls);

@@ -27,12 +27,14 @@
 ### Task 1: Schema + hand-authored migration
 
 **Files:**
+
 - Modify: `server/db/schema.postgres.ts` (add two new table exports after `trackedKeywords`, ~line 1238; add `groupId` column to `trackedKeywords`)
 - Create: `server/db/migrations/postgres/0025_tracked_keyword_groups.sql`
 - Modify: `server/db/migrations/postgres/meta/_journal.json` (append entry)
 - Test: `server/db/__tests__/tracked-keyword-groups-schema.test.ts` (new)
 
 **Interfaces:**
+
 - Produces: Drizzle exports `trackedKeywordGroups`, `trackedKeywordGroupRules` (both with `.id`, `.cuid`, `.projectId`/`.groupId`, `.name`/`.mode`/`.term`/`.normalizedTerm`, `.createdAt`/`.updatedAt`); `trackedKeywords.groupId` (nullable integer FK). Consumed by Task 2's util and Task 3's endpoints.
 
 - [ ] **Step 1: Write the failing test**
@@ -90,9 +92,7 @@ export const trackedKeywordGroups = pgTable(
     projectNameUnique: uniqueIndex(
       "tracked_keyword_groups_project_name_unique",
     ).on(table.projectId, table.name),
-    projectIdx: index("tracked_keyword_groups_project_idx").on(
-      table.projectId,
-    ),
+    projectIdx: index("tracked_keyword_groups_project_idx").on(table.projectId),
   }),
 );
 
@@ -112,9 +112,7 @@ export const trackedKeywordGroupRules = pgTable(
     groupModeTermUnique: uniqueIndex(
       "tracked_keyword_group_rules_group_mode_term_unique",
     ).on(table.groupId, table.mode, table.normalizedTerm),
-    groupIdx: index("tracked_keyword_group_rules_group_idx").on(
-      table.groupId,
-    ),
+    groupIdx: index("tracked_keyword_group_rules_group_idx").on(table.groupId),
   }),
 );
 ```
@@ -127,7 +125,7 @@ Then, inside the existing `trackedKeywords` column definition (line 1207-1238), 
     }),
 ```
 
-**Ordering constraint:** `trackedKeywordGroups` is referenced by `trackedKeywords.groupId`, but Drizzle table objects reference each other by JS variable, not textual position — since `trackedKeywordGroups` is declared as a new export placed *after* `trackedKeywords` in this step, and `trackedKeywords.groupId` needs to reference it, either (a) declare `trackedKeywordGroups` and `trackedKeywordGroupRules` *before* `trackedKeywords` instead (move the whole block earlier), or (b) since JS function/const hoisting doesn't apply to `export const` at module scope, verify TypeScript accepts the forward reference (it does within the same module scope for `pgTable` since these are all evaluated lazily via drizzle's builder pattern — check by running the typecheck in Step 5 before assuming; if it fails, move the two new table blocks to appear immediately *before* `trackedKeywords` instead of after).
+**Ordering constraint:** `trackedKeywordGroups` is referenced by `trackedKeywords.groupId`, but Drizzle table objects reference each other by JS variable, not textual position — since `trackedKeywordGroups` is declared as a new export placed _after_ `trackedKeywords` in this step, and `trackedKeywords.groupId` needs to reference it, either (a) declare `trackedKeywordGroups` and `trackedKeywordGroupRules` _before_ `trackedKeywords` instead (move the whole block earlier), or (b) since JS function/const hoisting doesn't apply to `export const` at module scope, verify TypeScript accepts the forward reference (it does within the same module scope for `pgTable` since these are all evaluated lazily via drizzle's builder pattern — check by running the typecheck in Step 5 before assuming; if it fails, move the two new table blocks to appear immediately _before_ `trackedKeywords` instead of after).
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -202,13 +200,13 @@ Verify against `0024_serp_rank_tracker.sql`'s FK-naming convention (`<table>_<co
 In `server/db/migrations/postgres/meta/_journal.json`, add a new object to the `entries` array immediately after the `idx: 24` entry:
 
 ```json
-    {
-      "idx": 25,
-      "version": "7",
-      "when": 1783800000000,
-      "tag": "0025_tracked_keyword_groups",
-      "breakpoints": true
-    }
+{
+  "idx": 25,
+  "version": "7",
+  "when": 1783800000000,
+  "tag": "0025_tracked_keyword_groups",
+  "breakpoints": true
+}
 ```
 
 - [ ] **Step 8: Apply the migration against the dev/test DB and verify**
@@ -227,10 +225,12 @@ git commit -m "feat(serp): add tracked_keyword_groups schema and migration"
 ### Task 2: Server util — matching, listing, resolving
 
 **Files:**
+
 - Create: `server/utils/tracked-keyword-groups.ts`
 - Test: `server/utils/__tests__/tracked-keyword-groups.test.ts`
 
 **Interfaces:**
+
 - Consumes: `trackedKeywordGroups`, `trackedKeywordGroupRules`, `trackedKeywords` (Task 1); `toKeywordGroupRuleNodes`, `queryMatchesRuleNodes` from `shared/utils/keyword-group-match.ts`; `listTrackedKeywordDtos` from `server/utils/serp-keywords.ts`.
 - Produces:
   - `type TrackedKeywordGroupWithRules = { id: number; cuid: string; name: string; createdAt: Date; rules: { mode: string; term: string; normalizedTerm: string }[] }`
@@ -265,10 +265,11 @@ const genericGroup = {
 
 describe("resolveTrackedKeywordGroup", () => {
   it("prefers a manual group assignment over rule matching", () => {
-    const result = resolveTrackedKeywordGroup("acme seo tool", genericGroup.id, [
-      brandGroup,
-      genericGroup,
-    ]);
+    const result = resolveTrackedKeywordGroup(
+      "acme seo tool",
+      genericGroup.id,
+      [brandGroup, genericGroup],
+    );
     expect(result?.id).toBe(genericGroup.id);
   });
 
@@ -322,7 +323,10 @@ import {
   trackedKeywordGroups,
   trackedKeywords,
 } from "#server/db/schema.postgres";
-import { queryMatchesRuleNodes, toKeywordGroupRuleNodes } from "~~/shared/utils/keyword-group-match";
+import {
+  queryMatchesRuleNodes,
+  toKeywordGroupRuleNodes,
+} from "~~/shared/utils/keyword-group-match";
 import { listTrackedKeywordDtos } from "./serp-keywords";
 
 export type TrackedKeywordGroupRuleRow = {
@@ -369,7 +373,11 @@ export async function loadTrackedKeywordGroupsWithRules(
   const rulesByGroup = new Map<number, TrackedKeywordGroupRuleRow[]>();
   for (const row of allRules) {
     const list = rulesByGroup.get(row.groupId) ?? [];
-    list.push({ mode: row.mode, term: row.term, normalizedTerm: row.normalizedTerm });
+    list.push({
+      mode: row.mode,
+      term: row.term,
+      normalizedTerm: row.normalizedTerm,
+    });
     rulesByGroup.set(row.groupId, list);
   }
 
@@ -396,7 +404,14 @@ export function resolveTrackedKeywordGroup(
 export async function listTrackedKeywordGroupDtos(
   projectId: number,
   domain: string,
-): Promise<{ id: string; name: string; keywordCount: number; avgPosition: number | null }[]> {
+): Promise<
+  {
+    id: string;
+    name: string;
+    keywordCount: number;
+    avgPosition: number | null;
+  }[]
+> {
   const [groups, trackedRows] = await Promise.all([
     loadTrackedKeywordGroupsWithRules(projectId),
     db
@@ -417,16 +432,24 @@ export async function listTrackedKeywordGroupDtos(
   return groups.map((group) => {
     const members = trackedRows.filter(
       (row) =>
-        resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups)?.id === group.id,
+        resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups)
+          ?.id === group.id,
     );
     const positions = members
       .map((m) => positionByCuid.get(m.cuid))
       .filter((p): p is number => typeof p === "number");
     const avgPosition =
       positions.length > 0
-        ? Math.round((positions.reduce((sum, p) => sum + p, 0) / positions.length) * 10) / 10
+        ? Math.round(
+            (positions.reduce((sum, p) => sum + p, 0) / positions.length) * 10,
+          ) / 10
         : null;
-    return { id: group.cuid, name: group.name, keywordCount: members.length, avgPosition };
+    return {
+      id: group.cuid,
+      name: group.name,
+      keywordCount: members.length,
+      avgPosition,
+    };
   });
 }
 ```
@@ -450,6 +473,7 @@ git commit -m "feat(serp): add tracked-keyword-group resolution and listing util
 ### Task 3: CRUD endpoints + extend keywords PATCH for manual group assignment
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/tracked-keyword-groups/index.get.ts`
 - Create: `server/api/projects/[cuid]/tracked-keyword-groups/index.post.ts`
 - Create: `server/api/projects/[cuid]/tracked-keyword-groups/[groupId].get.ts`
@@ -460,6 +484,7 @@ git commit -m "feat(serp): add tracked-keyword-group resolution and listing util
 - Test: `server/api/projects/__tests__/tracked-keyword-groups-crud.test.ts`
 
 **Interfaces:**
+
 - Consumes: `resolveOwnedProject` (`server/utils/keyword-groups.ts`), `keywordGroupBodySchema`/`normalizeKeywordGroupRules` (`server/utils/keyword-group-rule-input.ts`), `loadTrackedKeywordGroupsWithRules`/`listTrackedKeywordGroupDtos`/`resolveTrackedKeywordGroup` (Task 2), `updateTrackedKeyword` (keywords-page plan Task 1).
 - Produces: the 5 REST endpoints below. Consumed by Task 5/6's frontend.
 
@@ -520,24 +545,24 @@ Expected: FAIL — `ENOENT` on the 5 new files; `groupId` not yet in `[id].patch
 In `server/utils/serp-keywords.ts`, widen the `patch` parameter type of `updateTrackedKeyword` (added by the keywords-page plan) to include `groupId?: string | null`, and inside the function body add, alongside the existing `targetPageId` branch:
 
 ```ts
-  if (patch.groupId !== undefined) {
-    if (patch.groupId === null) {
-      update.groupId = null;
-    } else {
-      const [group] = await db
-        .select({ id: trackedKeywordGroups.id })
-        .from(trackedKeywordGroups)
-        .where(
-          and(
-            eq(trackedKeywordGroups.cuid, patch.groupId),
-            eq(trackedKeywordGroups.projectId, projectId),
-          ),
-        )
-        .limit(1);
-      if (!group) return { ok: false, reason: "target_page_not_found" };
-      update.groupId = group.id;
-    }
+if (patch.groupId !== undefined) {
+  if (patch.groupId === null) {
+    update.groupId = null;
+  } else {
+    const [group] = await db
+      .select({ id: trackedKeywordGroups.id })
+      .from(trackedKeywordGroups)
+      .where(
+        and(
+          eq(trackedKeywordGroups.cuid, patch.groupId),
+          eq(trackedKeywordGroups.projectId, projectId),
+        ),
+      )
+      .limit(1);
+    if (!group) return { ok: false, reason: "target_page_not_found" };
+    update.groupId = group.id;
   }
+}
 ```
 
 Add `groupId: number | null` to the local `update` object's type, and import `trackedKeywordGroups` at the top of `server/utils/serp-keywords.ts`.
@@ -575,21 +600,34 @@ export default defineEventHandler(async (event) => {
 ```ts
 // server/api/projects/[cuid]/tracked-keyword-groups/index.post.ts
 import { db } from "#server/db";
-import { trackedKeywordGroupRules, trackedKeywordGroups } from "#server/db/schema.postgres";
+import {
+  trackedKeywordGroupRules,
+  trackedKeywordGroups,
+} from "#server/db/schema.postgres";
 import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { keywordGroupBodySchema, normalizeKeywordGroupRules } from "#server/utils/keyword-group-rule-input";
+import {
+  keywordGroupBodySchema,
+  normalizeKeywordGroupRules,
+} from "#server/utils/keyword-group-rule-input";
 
 export default defineEventHandler(async (event) => {
   const { project } = await resolveOwnedProject(event);
 
   const body = await readValidatedBody(event, keywordGroupBodySchema.safeParse);
   if (!body.success) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Invalid body",
+      data: body.error.flatten(),
+    });
   }
 
   const rules = normalizeKeywordGroupRules(body.data.rules);
   if (rules.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: "At least one valid rule is required" });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "At least one valid rule is required",
+    });
   }
 
   let inserted: { id: number; cuid: string; name: string } | undefined;
@@ -597,18 +635,33 @@ export default defineEventHandler(async (event) => {
     const rows = await db
       .insert(trackedKeywordGroups)
       .values({ projectId: project.id, name: body.data.name })
-      .returning({ id: trackedKeywordGroups.id, cuid: trackedKeywordGroups.cuid, name: trackedKeywordGroups.name });
+      .returning({
+        id: trackedKeywordGroups.id,
+        cuid: trackedKeywordGroups.cuid,
+        name: trackedKeywordGroups.name,
+      });
     inserted = rows[0];
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
-    if (code === "23505") throw createError({ statusCode: 409, statusMessage: "Gruppenname bereits vergeben" });
+    if (code === "23505")
+      throw createError({
+        statusCode: 409,
+        statusMessage: "Gruppenname bereits vergeben",
+      });
     throw error;
   }
   if (!inserted) throw createError({ statusCode: 500 });
 
   await db
     .insert(trackedKeywordGroupRules)
-    .values(rules.map((rule) => ({ groupId: inserted!.id, mode: rule.mode, term: rule.term, normalizedTerm: rule.normalizedTerm })))
+    .values(
+      rules.map((rule) => ({
+        groupId: inserted!.id,
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+      })),
+    )
     .onConflictDoNothing();
 
   return { id: inserted.cuid, name: inserted.name };
@@ -622,10 +675,19 @@ export default defineEventHandler(async (event) => {
 import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { trackedKeywordGroups, trackedKeywords } from "#server/db/schema.postgres";
+import {
+  trackedKeywordGroups,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
 import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { listTrackedKeywordDtos, projectDomain } from "#server/utils/serp-keywords";
-import { loadTrackedKeywordGroupsWithRules, resolveTrackedKeywordGroup } from "#server/utils/tracked-keyword-groups";
+import {
+  listTrackedKeywordDtos,
+  projectDomain,
+} from "#server/utils/serp-keywords";
+import {
+  loadTrackedKeywordGroupsWithRules,
+  resolveTrackedKeywordGroup,
+} from "#server/utils/tracked-keyword-groups";
 import { projects } from "#server/db/schema.postgres";
 
 export default defineEventHandler(async (event) => {
@@ -633,25 +695,46 @@ export default defineEventHandler(async (event) => {
   const groupId = getRouterParam(event, "groupId") as string;
 
   const [group] = await db
-    .select({ id: trackedKeywordGroups.id, cuid: trackedKeywordGroups.cuid, name: trackedKeywordGroups.name })
+    .select({
+      id: trackedKeywordGroups.id,
+      cuid: trackedKeywordGroups.cuid,
+      name: trackedKeywordGroups.name,
+    })
     .from(trackedKeywordGroups)
-    .where(and(eq(trackedKeywordGroups.cuid, groupId), eq(trackedKeywordGroups.projectId, project.id)))
+    .where(
+      and(
+        eq(trackedKeywordGroups.cuid, groupId),
+        eq(trackedKeywordGroups.projectId, project.id),
+      ),
+    )
     .limit(1);
   if (!group) throw createError({ statusCode: 404 });
 
-  const [row] = await db.select({ rootUrl: projects.rootUrl }).from(projects).where(eq(projects.id, project.id)).limit(1);
+  const [row] = await db
+    .select({ rootUrl: projects.rootUrl })
+    .from(projects)
+    .where(eq(projects.id, project.id))
+    .limit(1);
   const [groups, dtos, trackedRows] = await Promise.all([
     loadTrackedKeywordGroupsWithRules(project.id),
     listTrackedKeywordDtos(project.id, projectDomain(row?.rootUrl ?? "")),
     db
-      .select({ cuid: trackedKeywords.cuid, normalizedKeyword: trackedKeywords.normalizedKeyword, groupId: trackedKeywords.groupId })
+      .select({
+        cuid: trackedKeywords.cuid,
+        normalizedKeyword: trackedKeywords.normalizedKeyword,
+        groupId: trackedKeywords.groupId,
+      })
       .from(trackedKeywords)
       .where(eq(trackedKeywords.projectId, project.id)),
   ]);
 
   const memberCuids = new Set(
     trackedRows
-      .filter((r) => resolveTrackedKeywordGroup(r.normalizedKeyword, r.groupId, groups)?.id === group.id)
+      .filter(
+        (r) =>
+          resolveTrackedKeywordGroup(r.normalizedKeyword, r.groupId, groups)
+            ?.id === group.id,
+      )
       .map((r) => r.cuid),
   );
 
@@ -670,9 +753,15 @@ export default defineEventHandler(async (event) => {
 import { and, eq } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { trackedKeywordGroupRules, trackedKeywordGroups } from "#server/db/schema.postgres";
+import {
+  trackedKeywordGroupRules,
+  trackedKeywordGroups,
+} from "#server/db/schema.postgres";
 import { resolveOwnedProject } from "#server/utils/keyword-groups";
-import { keywordGroupBodySchema, normalizeKeywordGroupRules } from "#server/utils/keyword-group-rule-input";
+import {
+  keywordGroupBodySchema,
+  normalizeKeywordGroupRules,
+} from "#server/utils/keyword-group-rule-input";
 
 export default defineEventHandler(async (event) => {
   const { project } = await resolveOwnedProject(event);
@@ -681,24 +770,48 @@ export default defineEventHandler(async (event) => {
   const [group] = await db
     .select({ id: trackedKeywordGroups.id })
     .from(trackedKeywordGroups)
-    .where(and(eq(trackedKeywordGroups.cuid, groupId), eq(trackedKeywordGroups.projectId, project.id)))
+    .where(
+      and(
+        eq(trackedKeywordGroups.cuid, groupId),
+        eq(trackedKeywordGroups.projectId, project.id),
+      ),
+    )
     .limit(1);
   if (!group) throw createError({ statusCode: 404 });
 
   const body = await readValidatedBody(event, keywordGroupBodySchema.safeParse);
   if (!body.success) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid body", data: body.error.flatten() });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Invalid body",
+      data: body.error.flatten(),
+    });
   }
   const rules = normalizeKeywordGroupRules(body.data.rules);
   if (rules.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: "At least one valid rule is required" });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "At least one valid rule is required",
+    });
   }
 
-  await db.update(trackedKeywordGroups).set({ name: body.data.name }).where(eq(trackedKeywordGroups.id, group.id));
-  await db.delete(trackedKeywordGroupRules).where(eq(trackedKeywordGroupRules.groupId, group.id));
+  await db
+    .update(trackedKeywordGroups)
+    .set({ name: body.data.name })
+    .where(eq(trackedKeywordGroups.id, group.id));
+  await db
+    .delete(trackedKeywordGroupRules)
+    .where(eq(trackedKeywordGroupRules.groupId, group.id));
   await db
     .insert(trackedKeywordGroupRules)
-    .values(rules.map((rule) => ({ groupId: group.id, mode: rule.mode, term: rule.term, normalizedTerm: rule.normalizedTerm })))
+    .values(
+      rules.map((rule) => ({
+        groupId: group.id,
+        mode: rule.mode,
+        term: rule.term,
+        normalizedTerm: rule.normalizedTerm,
+      })),
+    )
     .onConflictDoNothing();
 
   return { ok: true };
@@ -722,11 +835,18 @@ export default defineEventHandler(async (event) => {
   const [group] = await db
     .select({ id: trackedKeywordGroups.id })
     .from(trackedKeywordGroups)
-    .where(and(eq(trackedKeywordGroups.cuid, groupId), eq(trackedKeywordGroups.projectId, project.id)))
+    .where(
+      and(
+        eq(trackedKeywordGroups.cuid, groupId),
+        eq(trackedKeywordGroups.projectId, project.id),
+      ),
+    )
     .limit(1);
   if (!group) throw createError({ statusCode: 404 });
 
-  await db.delete(trackedKeywordGroups).where(eq(trackedKeywordGroups.id, group.id));
+  await db
+    .delete(trackedKeywordGroups)
+    .where(eq(trackedKeywordGroups.id, group.id));
   return { ok: true };
 });
 ```
@@ -752,11 +872,13 @@ git commit -m "feat(serp): add tracked-keyword-group CRUD endpoints and manual g
 ### Task 4: `TrackedKeywordGroupForm.vue` + `keywords/groups/index.vue` (card grid)
 
 **Files:**
+
 - Create: `app/components/app/TrackedKeywordGroupForm.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/groups/index.vue` (full rewrite)
 - Test: `app/pages/project-serp-keyword-groups-index.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `KeywordGroupRuleBuilderNode.vue` + its types file (`app/components/app/KeywordGroupRuleBuilderNode.types.ts`) — reused directly, same rule modes/tree shape as `KeywordGroupForm.vue` already uses. `GET /tracked-keyword-groups`, `POST /tracked-keyword-groups` (Task 3).
 - Produces: nothing consumed by later tasks (Task 6 is independent of this file).
 
@@ -770,7 +892,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/keywords/groups/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/keywords/groups/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -823,21 +948,32 @@ const route = useRoute();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 
-type TrackedKeywordGroupDto = { id: string; name: string; keywordCount: number; avgPosition: number | null };
+type TrackedKeywordGroupDto = {
+  id: string;
+  name: string;
+  keywordCount: number;
+  avgPosition: number | null;
+};
 
 const { data, refresh } = await useAsyncData(
   `tracked-keyword-groups:${projectId}`,
-  () => $fetch<{ groups: TrackedKeywordGroupDto[] }>(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`),
+  () =>
+    $fetch<{ groups: TrackedKeywordGroupDto[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+    ),
   { default: () => ({ groups: [] }) },
 );
 
 const showForm = ref(false);
 
 async function onSubmit(payload: { name: string; rules: unknown[] }) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`, {
-    method: "POST",
-    body: payload,
-  });
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
   showForm.value = false;
   await refresh();
 }
@@ -856,19 +992,33 @@ const crumbs = computed(() => [
       </template>
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
-      <TrackedKeywordGroupForm v-if="showForm" @submit="onSubmit" @cancel="showForm = false" />
+      <TrackedKeywordGroupForm
+        v-if="showForm"
+        @submit="onSubmit"
+        @cancel="showForm = false"
+      />
 
-      <div v-if="data.groups.length > 0" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        v-if="data.groups.length > 0"
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
         <NuxtLink
           v-for="group in data.groups"
           :key="group.id"
-          :to="localePath(`/project/${projectId}/serp-tracking/keywords/groups/${group.id}`)"
+          :to="
+            localePath(
+              `/project/${projectId}/serp-tracking/keywords/groups/${group.id}`,
+            )
+          "
           class="prototype-card block p-4 hover:border-primary"
         >
           <h3 class="text-sm font-semibold">{{ group.name }}</h3>
-          <p class="mt-2 text-xs text-muted-foreground">{{ group.keywordCount }} Keyword(s)</p>
+          <p class="mt-2 text-xs text-muted-foreground">
+            {{ group.keywordCount }} Keyword(s)
+          </p>
           <p class="text-xs text-muted-foreground">
-            Ø Position: {{ group.avgPosition === null ? "—" : group.avgPosition }}
+            Ø Position:
+            {{ group.avgPosition === null ? "—" : group.avgPosition }}
           </p>
         </NuxtLink>
       </div>
@@ -901,10 +1051,12 @@ git commit -m "feat(serp): add tracked-keyword group creation form and card-grid
 ### Task 5: `keywords/groups/[groupId].vue` detail page
 
 **Files:**
+
 - Create: `app/pages/project/[project]/serp-tracking/keywords/groups/[groupId].vue`
 - Test: `app/pages/project-serp-keyword-group-detail.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `GET /tracked-keyword-groups/[groupId]` (Task 3), `PATCH /tracked-keywords/[id]` with `groupId: null` (Task 3's extension), `AppRankDeltaCell`, `AppSearchVolumeCell`.
 - Produces: nothing consumed elsewhere.
 
@@ -979,7 +1131,10 @@ async function removeFromGroup(keyword: TrackedKeywordDto) {
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Keyword-Gruppen", to: localePath(`/project/${projectId}/serp-tracking/keywords/groups`) },
+  {
+    label: "Keyword-Gruppen",
+    to: localePath(`/project/${projectId}/serp-tracking/keywords/groups`),
+  },
   { label: data.value?.name ?? "" },
 ]);
 </script>
@@ -1004,7 +1159,10 @@ const crumbs = computed(() => [
             </span>
           </li>
         </ul>
-        <p v-if="(data?.keywords.length ?? 0) === 0" class="px-4 py-6 text-sm text-muted-foreground">
+        <p
+          v-if="(data?.keywords.length ?? 0) === 0"
+          class="px-4 py-6 text-sm text-muted-foreground"
+        >
           Keine Keywords in dieser Gruppe.
         </p>
       </div>
@@ -1034,10 +1192,12 @@ git commit -m "feat(serp): add tracked-keyword group detail page"
 ### Task 6: Add "Gruppe" column to `keywords/index.vue`
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/index.vue` (from the keywords-page plan)
 - Test: `app/pages/project-serp-keywords-management.test.ts` (extend the existing test from the keywords-page plan)
 
 **Interfaces:**
+
 - Consumes: `GET /tracked-keyword-groups` (Task 3, for the dropdown options), `PATCH /tracked-keywords/[id]` with `groupId` (Task 3's extension).
 
 - [ ] **Step 1: Extend the existing test**
@@ -1045,10 +1205,10 @@ git commit -m "feat(serp): add tracked-keyword group detail page"
 Add to `app/pages/project-serp-keywords-management.test.ts` (created by the keywords-page plan):
 
 ```ts
-  it("fetches available groups and offers a group-assignment column", () => {
-    expect(source).toContain("/tracked-keyword-groups");
-    expect(source).toContain("columns.group");
-  });
+it("fetches available groups and offers a group-assignment column", () => {
+  expect(source).toContain("/tracked-keyword-groups");
+  expect(source).toContain("columns.group");
+});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -1089,15 +1249,17 @@ In the table `<thead>`, add a new `<th>` after "Ziel-Seite": `<th class="px-4 py
 In the table body row (inside the `v-for="k in activeKeywords"` `<tr>`), add a matching `<td>` after the target-page `<td>`:
 
 ```html
-              <td class="px-4 py-2">
-                <select
-                  class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
-                  @change="setGroup(k, ($event.target as HTMLSelectElement).value || null)"
-                >
-                  <option value="">—</option>
-                  <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
-                </select>
-              </td>
+<td class="px-4 py-2">
+  <select
+    class="h-7 rounded-sm border border-border bg-secondary px-2 text-xs"
+    @change="setGroup(k, ($event.target as HTMLSelectElement).value || null)"
+  >
+    <option value="">—</option>
+    <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">
+      {{ g.name }}
+    </option>
+  </select>
+</td>
 ```
 
 Note: this dropdown doesn't preselect the keyword's current group because `TrackedKeywordDto` (returned by `GET /tracked-keywords`, consumed here) doesn't currently expose a `groupId`/group name field — only the resolution endpoints in Task 2/3 compute membership. Preselecting correctly would require extending `TrackedKeywordDto` to include the resolved group id, which the spec's "Gruppe" column note flags as a nice-to-have visual distinction (manual vs rule-matched badge) but doesn't strictly require for the dropdown to function as an assignment control. Leave as a plain unselected dropdown for this pass — do not extend `TrackedKeywordDto`'s shape, that's a larger cross-cutting change outside this task's scope.

@@ -126,7 +126,10 @@ export function useKeywordRankingDetail(
         )}`,
         { ...fetchOptionsForSsr(), query: toValue(filters) },
       ),
-    { default: () => null, watch: [() => toValue(keywordId), () => toValue(filters)] },
+    {
+      default: () => null,
+      watch: [() => toValue(keywordId), () => toValue(filters)],
+    },
   );
 
   // The date range MUST be in the key: switching periods must not serve a
@@ -144,7 +147,10 @@ export function useKeywordRankingDetail(
         `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
           toValue(keywordId),
         )}/history`,
-        { ...fetchOptionsForSsr(), query: { startDate: f.startDate, endDate: f.endDate } },
+        {
+          ...fetchOptionsForSsr(),
+          query: { startDate: f.startDate, endDate: f.endDate },
+        },
       );
     },
     {

@@ -10,9 +10,6 @@ const REQUIRED_KEYS = [
   "columns.volume",
   "columns.features",
   "columns.device",
-  "columns.targetPage",
-  "columns.status",
-  "columns.actions",
   "searchPlaceholder",
   "targetPagePlaceholder",
   "deactivate",
@@ -26,7 +23,9 @@ function get(obj: unknown, path: string): unknown {
     .split(".")
     .reduce<unknown>(
       (acc, key) =>
-        acc && typeof acc === "object" ? (acc as Record<string, unknown>)[key] : undefined,
+        acc && typeof acc === "object"
+          ? (acc as Record<string, unknown>)[key]
+          : undefined,
       obj,
     );
 }

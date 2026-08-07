@@ -95,14 +95,11 @@ describeIntegration("keyword-target-page.repo", () => {
       });
       expect(set?.targetPageId).toBe(page.id);
 
-      const cleared = await repo.updateKeywordQueryTargetPage(
-        keywordQuery.id,
-        {
-          targetPageId: null,
-          targetPageUrl: null,
-          updatedAt: new Date("2026-07-11T00:00:00.000Z"),
-        },
-      );
+      const cleared = await repo.updateKeywordQueryTargetPage(keywordQuery.id, {
+        targetPageId: null,
+        targetPageUrl: null,
+        updatedAt: new Date("2026-07-11T00:00:00.000Z"),
+      });
       expect(cleared?.targetPageId).toBeNull();
     });
   });

@@ -5,7 +5,11 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordPageDailyRepo from "#server/repositories/unassigned-keyword-page-daily.repo";
-import { getClsStatus, getInpStatus, getLcpStatus } from "#server/services/cwv/report";
+import {
+  getClsStatus,
+  getInpStatus,
+  getLcpStatus,
+} from "#server/services/cwv/report";
 import { ServiceError } from "#server/services/errors";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
@@ -97,10 +101,11 @@ export async function getProjectPageDetail(
   const equivalentPageIds = equivalentPages.map((row) => row.id);
   const equivalentPageUrls = equivalentPages.map((row) => row.url);
 
-  const cwvRows = await cwvRunRepo.listByProjectAndPageIdOrderedByCapturedAtDesc(
-    project.id,
-    canonicalPageRecord.id,
-  );
+  const cwvRows =
+    await cwvRunRepo.listByProjectAndPageIdOrderedByCapturedAtDesc(
+      project.id,
+      canonicalPageRecord.id,
+    );
   const latestCwvRun = cwvRows[0] ?? null;
   const cwv = latestCwvRun
     ? {
@@ -135,7 +140,8 @@ export async function getProjectPageDetail(
   const serpKeywords = allTrackedKeywords
     .filter(
       (keyword) =>
-        (keyword.rankingUrl && equivalentPageUrls.includes(keyword.rankingUrl)) ||
+        (keyword.rankingUrl &&
+          equivalentPageUrls.includes(keyword.rankingUrl)) ||
         (keyword.targetPageUrl &&
           equivalentPageUrls.includes(keyword.targetPageUrl)),
     )

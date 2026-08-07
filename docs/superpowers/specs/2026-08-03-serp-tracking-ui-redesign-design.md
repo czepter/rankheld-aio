@@ -92,7 +92,7 @@ assignment has visible confirmation — without it the data lands somewhere the
 listing cannot show. Filtering is not editing, so the table stays a listing.
 
 **Bulk actions:** a checkbox column. Selecting one or more rows reveals a bulk
-bar: *n ausgewählt*, Gruppe zuweisen, Zielseite zuweisen, Frequenz setzen,
+bar: _n ausgewählt_, Gruppe zuweisen, Zielseite zuweisen, Frequenz setzen,
 Pausieren / Reaktivieren.
 
 The bar posts to dedicated bulk endpoints: `bulk-group`, `bulk-target-page`

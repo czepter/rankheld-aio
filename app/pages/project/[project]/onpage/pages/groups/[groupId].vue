@@ -110,7 +110,9 @@ const crumbs = computed(() => [
   },
   {
     label: "Seiten",
-    to: localePath(`/project/${projectId}/onpage/pages?${filterQueryString.value}`),
+    to: localePath(
+      `/project/${projectId}/onpage/pages?${filterQueryString.value}`,
+    ),
   },
   {
     label: "Seitengruppen",
@@ -122,7 +124,9 @@ const crumbs = computed(() => [
 ]);
 
 const backPath = computed(() =>
-  localePath(`/project/${projectId}/onpage/pages/groups?${filterQueryString.value}`),
+  localePath(
+    `/project/${projectId}/onpage/pages/groups?${filterQueryString.value}`,
+  ),
 );
 
 const updatePerformanceFilters = async (

@@ -27,8 +27,10 @@ beforeEach(() => {
   }));
   vi.stubGlobal(
     "getHeader",
-    (event: { node: { req: { headers: Record<string, string> } } }, name: string) =>
-      event.node.req.headers[name.toLowerCase()],
+    (
+      event: { node: { req: { headers: Record<string, string> } } },
+      name: string,
+    ) => event.node.req.headers[name.toLowerCase()],
   );
   vi.stubGlobal("readBody", async (event: { _body?: unknown }) => event._body);
   vi.stubGlobal(
@@ -63,14 +65,23 @@ describe("handleUserMcpRequest", () => {
     const handleRequest = vi.fn();
     __setUserMcpManagerForTests({
       lookupRecord: vi.fn().mockResolvedValue({
-        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+        principal: {
+          kind: "user",
+          userId: "owner",
+          clientId: "c1",
+          scopes: [],
+        },
       }),
       getOrCreateTransport: vi
         .fn()
         .mockResolvedValue({ transport: { handleRequest }, sessionId: "s1" }),
       close: vi.fn(),
     } as never);
-    const res = ev("POST", { "mcp-session-id": "s1" }, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const res = ev(
+      "POST",
+      { "mcp-session-id": "s1" },
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    );
     await handleUserMcpRequest(res).catch(() => {});
     expect(handleRequest).not.toHaveBeenCalled();
     expect(res.node.res.statusCode).toBe(403);
@@ -87,7 +98,12 @@ describe("handleUserMcpRequest", () => {
     const close = vi.fn();
     __setUserMcpManagerForTests({
       lookupRecord: vi.fn().mockResolvedValue({
-        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+        principal: {
+          kind: "user",
+          userId: "owner",
+          clientId: "c1",
+          scopes: [],
+        },
       }),
       getOrCreateTransport: vi.fn(),
       close,
@@ -155,7 +171,12 @@ describe("handleUserMcpRequest", () => {
     const getOrCreateTransport = vi.fn();
     __setUserMcpManagerForTests({
       lookupRecord: vi.fn().mockResolvedValue({
-        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+        principal: {
+          kind: "user",
+          userId: "owner",
+          clientId: "c1",
+          scopes: [],
+        },
       }),
       getOrCreateTransport,
       close: vi.fn(),
@@ -181,7 +202,12 @@ describe("handleUserMcpRequest", () => {
     const handleRequest = vi.fn();
     __setUserMcpManagerForTests({
       lookupRecord: vi.fn().mockResolvedValue({
-        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+        principal: {
+          kind: "user",
+          userId: "owner",
+          clientId: "c1",
+          scopes: [],
+        },
       }),
       getOrCreateTransport: vi
         .fn()
@@ -209,7 +235,12 @@ describe("handleUserMcpRequest", () => {
     const close = vi.fn().mockResolvedValue(undefined);
     __setUserMcpManagerForTests({
       lookupRecord: vi.fn().mockResolvedValue({
-        principal: { kind: "user", userId: "owner", clientId: "c1", scopes: [] },
+        principal: {
+          kind: "user",
+          userId: "owner",
+          clientId: "c1",
+          scopes: [],
+        },
       }),
       getOrCreateTransport: vi.fn(),
       close,

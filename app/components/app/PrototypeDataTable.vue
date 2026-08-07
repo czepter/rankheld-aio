@@ -17,20 +17,35 @@ type Column = {
 
 type DataRow = Record<string, TableCellValue>;
 
+type SortDirection = "asc" | "desc";
+
 const props = withDefaults(
   defineProps<{
     columns: Column[];
     rows: DataRow[];
     emptyText?: string;
     rowTo?: (row: DataRow) => RouteLocationRaw | undefined;
+    /** Row destination as a plain href. Enables anchor mode: a real link replaces the row click handler. */
+    rowHref?: (row: DataRow) => string | undefined;
+    /** Which column hosts the anchor in anchor mode. Defaults to the first non-empty-labelled column. */
+    linkColumnKey?: string;
     cellContentClass?: (row: DataRow, column: Column) => string | undefined;
+    /** Sort key for a cell, independent of what the cell renders. `undefined` falls back to the displayed value. */
+    sortValueFor?: (
+      row: DataRow,
+      columnKey: string,
+    ) => TableCellValue | null | undefined;
+    /** Rows answering true sort to the end in every sort state — for "no result yet", which is not a rank. */
+    rowSortsLast?: (row: DataRow) => boolean;
+    /** Rows answering true stay first in every sort state — for the viewer's own row, which is a reference point rather than an entry. */
+    rowSortsFirst?: (row: DataRow) => boolean;
+    /** Sort applied on first render. */
+    initialSort?: { columnKey: string; direction: SortDirection };
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",
   },
 );
-
-type SortDirection = "asc" | "desc";
 
 type SortState = {
   columnKey: string | null;
@@ -38,16 +53,14 @@ type SortState = {
 };
 
 const sortState = ref<SortState>({
-  columnKey: null,
-  direction: "asc",
+  columnKey: props.initialSort?.columnKey ?? null,
+  direction: props.initialSort?.direction ?? "asc",
 });
 
 const sortDirectionLabel = (direction: SortDirection) =>
   direction === "asc" ? "aufsteigend" : "absteigend";
 
-const toSortable = (
-  value: unknown,
-): TableCellValue | null | undefined => {
+const toSortable = (value: unknown): TableCellValue | null | undefined => {
   if (value === null || value === undefined) {
     return value;
   }
@@ -63,22 +76,47 @@ const toSortable = (
   return String(value);
 };
 
+const sortValueFor = (row: DataRow, columnKey: string) => {
+  const custom = props.sortValueFor?.(row, columnKey);
+  return custom === undefined ? toSortable(row[columnKey]) : custom;
+};
+
 const sortedRows = computed(() => {
-  if (!sortState.value.columnKey) {
+  const hasPinned = Boolean(props.rowSortsLast || props.rowSortsFirst);
+  if (!sortState.value.columnKey && !hasPinned) {
     return props.rows;
   }
 
   const rowsWithIndex = props.rows.map((row, index) => ({ row, index }));
 
   rowsWithIndex.sort((left, right) => {
-    const leftValue = toSortable(left.row[sortState.value.columnKey!]);
-    const rightValue = toSortable(right.row[sortState.value.columnKey!]);
-    const baseOrder = compareTableCellValues(leftValue, rightValue);
+    // Pinned-first rows are a reference point, not a competitor for a place.
+    // Ordering them here rather than with CSS keeps DOM order equal to visual
+    // order, so keyboard and screen-reader traversal match what is on screen.
+    const leftFirst = props.rowSortsFirst?.(left.row) ?? false;
+    const rightFirst = props.rowSortsFirst?.(right.row) ?? false;
+    if (leftFirst !== rightFirst) return leftFirst ? -1 : 1;
 
-    if (baseOrder !== 0) {
-      return sortState.value.direction === "asc" ? baseOrder : -baseOrder;
+    // Pinned rows leave the ranking entirely: "not measured yet" is a missing
+    // result, not a bad one, so it stays last in both directions.
+    const leftLast = props.rowSortsLast?.(left.row) ?? false;
+    const rightLast = props.rowSortsLast?.(right.row) ?? false;
+    if (leftLast !== rightLast) return leftLast ? 1 : -1;
+
+    const columnKey = sortState.value.columnKey;
+    if (columnKey) {
+      const baseOrder = compareTableCellValues(
+        sortValueFor(left.row, columnKey),
+        sortValueFor(right.row, columnKey),
+      );
+
+      if (baseOrder !== 0) {
+        return sortState.value.direction === "asc" ? baseOrder : -baseOrder;
+      }
     }
 
+    // Stable fallback: the caller's incoming order survives as the tiebreak,
+    // which is how the page gets its volume-descending secondary sort.
     return left.index - right.index;
   });
 
@@ -135,6 +173,15 @@ const isUrlLike = (value: TableCellValue | undefined) =>
   /^(https?:\/\/|www\.|[\w.-]+\.[a-z]{2,})(\/|$)/i.test(value);
 
 const destinationForRow = (row: DataRow) => props.rowTo?.(row);
+
+const anchorMode = computed(() => Boolean(props.rowHref));
+
+const hrefForRow = (row: DataRow) => props.rowHref?.(row);
+
+const anchorColumnKey = computed(
+  () =>
+    props.linkColumnKey ?? props.columns.find((column) => column.label)?.key,
+);
 
 const navigateToRow = async (row: DataRow) => {
   const destination = destinationForRow(row);
@@ -219,10 +266,14 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           'border-b border-border last:border-0 hover:bg-secondary/40',
           destinationForRow(row) ? 'cursor-pointer' : '',
         ]"
-        :role="destinationForRow(row) ? 'link' : undefined"
-        :tabindex="destinationForRow(row) ? 0 : undefined"
-        @click="navigateToRow(row)"
-        @keydown="handleRowKeydown($event, row)"
+        :role="
+          anchorMode ? undefined : destinationForRow(row) ? 'link' : undefined
+        "
+        :tabindex="
+          anchorMode ? undefined : destinationForRow(row) ? 0 : undefined
+        "
+        @click="anchorMode ? undefined : navigateToRow(row)"
+        @keydown="anchorMode ? undefined : handleRowKeydown($event, row)"
       >
         <td
           v-for="column in columns"
@@ -233,8 +284,17 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             valueColumnClass(column.align),
             typeof row[column.key] === 'number' ? 'font-mono' : '',
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
+            anchorMode && column.key === anchorColumnKey ? 'relative' : '',
           ]"
         >
+          <NuxtLink
+            v-if="
+              anchorMode && column.key === anchorColumnKey && hrefForRow(row)
+            "
+            :to="hrefForRow(row)"
+            class="absolute inset-0"
+            :aria-label="String(row[column.key] ?? '')"
+          />
           <slot :name="`cell-${column.key}`" :row="row" :column="column">
             <span :class="props.cellContentClass?.(row, column)">
               {{ row[column.key] }}

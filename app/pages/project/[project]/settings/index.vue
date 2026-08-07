@@ -50,13 +50,16 @@ const serpDefaultsSaving = ref(false);
 async function saveSerpDefaults() {
   serpDefaultsSaving.value = true;
   try {
-    await $fetch(`/api/projects/${encodeURIComponent(projectId)}/serp-defaults`, {
-      method: "PATCH",
-      body: {
-        locationCode: defaultLocationCode.value,
-        languageCode: defaultLanguageCode.value,
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/serp-defaults`,
+      {
+        method: "PATCH",
+        body: {
+          locationCode: defaultLocationCode.value,
+          languageCode: defaultLanguageCode.value,
+        },
       },
-    });
+    );
     $toast.success("SERP-Standardwerte gespeichert");
   } catch {
     $toast.error("Speichern fehlgeschlagen");
@@ -147,7 +150,9 @@ const deleteProject = async () => {
       <div class="max-w-3xl border-t border-border pt-6">
         <div class="prototype-card overflow-hidden">
           <div class="border-b border-border px-4 py-3">
-            <h2 class="text-sm font-semibold">SERP-Rank-Tracking: Standardwerte</h2>
+            <h2 class="text-sm font-semibold">
+              SERP-Rank-Tracking: Standardwerte
+            </h2>
             <p class="mt-1 text-sm text-muted-foreground">
               Land/Sprache, die neue Keywords standardmäßig verwenden, falls
               beim Hinzufügen nichts anderes gewählt wird.

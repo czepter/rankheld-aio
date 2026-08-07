@@ -17,9 +17,8 @@ describe("GSC OAuth dependency loading", () => {
     }));
     vi.doMock("google-auth-library", googleAuthImport);
 
-    const { createOAuthState, verifyOAuthState } = await import(
-      "#server/utils/gsc-oauth"
-    );
+    const { createOAuthState, verifyOAuthState } =
+      await import("#server/utils/gsc-oauth");
     const state = createOAuthState("project-123");
 
     expect(verifyOAuthState(state).projectCuid).toBe("project-123");

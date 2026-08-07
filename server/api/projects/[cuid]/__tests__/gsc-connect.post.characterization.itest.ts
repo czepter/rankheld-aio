@@ -9,8 +9,15 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { gscConnections, projectGscProperties } from "#server/db/schema.postgres";
-import { callEndpoint, installNitroGlobals, mockSession } from "#server/test/endpoint";
+import {
+  gscConnections,
+  projectGscProperties,
+} from "#server/db/schema.postgres";
+import {
+  callEndpoint,
+  installNitroGlobals,
+  mockSession,
+} from "#server/test/endpoint";
 import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { eq } from "drizzle-orm";
@@ -42,155 +49,174 @@ async function makeConnection(userId: string) {
   return row!;
 }
 
-describeIntegration("POST /api/projects/:cuid/gsc-connect characterization", () => {
-  let handler: typeof import("#server/api/projects/[cuid]/gsc-connect.post").default;
+describeIntegration(
+  "POST /api/projects/:cuid/gsc-connect characterization",
+  () => {
+    let handler: typeof import("#server/api/projects/[cuid]/gsc-connect.post").default;
 
-  beforeAll(async () => {
-    handler = (await import("#server/api/projects/[cuid]/gsc-connect.post")).default;
-  });
-
-  beforeEach(() => gscBackfillAdd.mockClear());
-
-  it("401s when not signed in", async () => {
-    await withCleanDb(async () => {
-      await mockSession(null);
-      await expect(
-        callEndpoint(handler, { params: { cuid: "x" }, body: {} }),
-      ).rejects.toMatchObject({ statusCode: 401 });
+    beforeAll(async () => {
+      handler = (await import("#server/api/projects/[cuid]/gsc-connect.post"))
+        .default;
     });
-  });
 
-  it("404s when the project doesn't exist or isn't owned by the caller", async () => {
-    await withCleanDb(async () => {
-      const user = await makeUser({ id: "connect-user-1" });
-      await mockSession(user.id);
-      await expect(
-        callEndpoint(handler, { params: { cuid: "no-such-project" }, body: {} }),
-      ).rejects.toMatchObject({ statusCode: 404 });
+    beforeEach(() => gscBackfillAdd.mockClear());
+
+    it("401s when not signed in", async () => {
+      await withCleanDb(async () => {
+        await mockSession(null);
+        await expect(
+          callEndpoint(handler, { params: { cuid: "x" }, body: {} }),
+        ).rejects.toMatchObject({ statusCode: 401 });
+      });
     });
-  });
 
-  it("409s when the project already has a GSC property and reconnect isn't set", async () => {
-    await withCleanDb(async () => {
-      const user = await makeUser({ id: "connect-user-2" });
-      const project = await makeProject({ userId: user.id, cuid: "connect-project-409" });
-      await makeGscProperty({ projectId: project.id, userId: user.id });
-      await mockSession(user.id);
-
-      await expect(
-        callEndpoint(handler, {
-          params: { cuid: project.cuid },
-          body: {
-            gscConnectionId: 1,
-            propertyUrl: "sc-domain:example.com",
-            propertyType: "domain",
-            backfillMonths: 3,
-          },
-        }),
-      ).rejects.toMatchObject({ statusCode: 409 });
+    it("404s when the project doesn't exist or isn't owned by the caller", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-1" });
+        await mockSession(user.id);
+        await expect(
+          callEndpoint(handler, {
+            params: { cuid: "no-such-project" },
+            body: {},
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
     });
-  });
 
-  it("404s when the GSC connection doesn't belong to the caller", async () => {
-    await withCleanDb(async () => {
-      const user = await makeUser({ id: "connect-user-3" });
-      const other = await makeUser({ id: "connect-other-3" });
-      const project = await makeProject({ userId: user.id, cuid: "connect-project-3" });
-      const connection = await makeConnection(other.id);
-      await mockSession(user.id);
+    it("409s when the project already has a GSC property and reconnect isn't set", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-2" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-409",
+        });
+        await makeGscProperty({ projectId: project.id, userId: user.id });
+        await mockSession(user.id);
 
-      await expect(
-        callEndpoint(handler, {
+        await expect(
+          callEndpoint(handler, {
+            params: { cuid: project.cuid },
+            body: {
+              gscConnectionId: 1,
+              propertyUrl: "sc-domain:example.com",
+              propertyType: "domain",
+              backfillMonths: 3,
+            },
+          }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+      });
+    });
+
+    it("404s when the GSC connection doesn't belong to the caller", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-3" });
+        const other = await makeUser({ id: "connect-other-3" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-3",
+        });
+        const connection = await makeConnection(other.id);
+        await mockSession(user.id);
+
+        await expect(
+          callEndpoint(handler, {
+            params: { cuid: project.cuid },
+            body: {
+              gscConnectionId: connection.id,
+              propertyUrl: "sc-domain:example.com",
+              propertyType: "domain",
+              backfillMonths: 3,
+            },
+          }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+
+    it("creates a new property, queues a backfill for every level, and returns the property id/cuid", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-4" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-4",
+        });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
+
+        const result = await callEndpoint<{
+          gscPropertyId: number;
+          gscPropertyCuid: string;
+          message: string;
+        }>(handler, {
           params: { cuid: project.cuid },
           body: {
             gscConnectionId: connection.id,
             propertyUrl: "sc-domain:example.com",
             propertyType: "domain",
-            backfillMonths: 3,
+            backfillMonths: 6,
           },
-        }),
-      ).rejects.toMatchObject({ statusCode: 404 });
-    });
-  });
+        });
 
-  it("creates a new property, queues a backfill for every level, and returns the property id/cuid", async () => {
-    await withCleanDb(async () => {
-      const user = await makeUser({ id: "connect-user-4" });
-      const project = await makeProject({ userId: user.id, cuid: "connect-project-4" });
-      const connection = await makeConnection(user.id);
-      await mockSession(user.id);
+        expect(result.gscPropertyCuid).toBeTruthy();
+        expect(result.message).toBe("Backfill queued for 7 levels");
+        expect(gscBackfillAdd).toHaveBeenCalledTimes(7);
 
-      const result = await callEndpoint<{
-        gscPropertyId: number;
-        gscPropertyCuid: string;
-        message: string;
-      }>(handler, {
-        params: { cuid: project.cuid },
-        body: {
+        const rows = await db
+          .select()
+          .from(projectGscProperties)
+          .where(eq(projectGscProperties.id, result.gscPropertyId));
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          projectId: project.id,
           gscConnectionId: connection.id,
           propertyUrl: "sc-domain:example.com",
           propertyType: "domain",
           backfillMonths: 6,
-        },
-      });
-
-      expect(result.gscPropertyCuid).toBeTruthy();
-      expect(result.message).toBe("Backfill queued for 7 levels");
-      expect(gscBackfillAdd).toHaveBeenCalledTimes(7);
-
-      const rows = await db
-        .select()
-        .from(projectGscProperties)
-        .where(eq(projectGscProperties.id, result.gscPropertyId));
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        projectId: project.id,
-        gscConnectionId: connection.id,
-        propertyUrl: "sc-domain:example.com",
-        propertyType: "domain",
-        backfillMonths: 6,
-        lastSyncStatus: "queued",
+          lastSyncStatus: "queued",
+        });
       });
     });
-  });
 
-  it("updates the existing property on reconnect, keeping its backfillMonths when none is supplied", async () => {
-    await withCleanDb(async () => {
-      const user = await makeUser({ id: "connect-user-5" });
-      const project = await makeProject({ userId: user.id, cuid: "connect-project-5" });
-      const existing = await makeGscProperty({
-        projectId: project.id,
-        userId: user.id,
-        propertyUrl: "sc-domain:old.com",
-        propertyType: "domain",
-      });
-      const connection = await makeConnection(user.id);
-      await mockSession(user.id);
-
-      const result = await callEndpoint<{ gscPropertyId: number }>(handler, {
-        params: { cuid: project.cuid },
-        body: {
-          gscConnectionId: connection.id,
-          propertyUrl: "sc-domain:new.com",
+    it("updates the existing property on reconnect, keeping its backfillMonths when none is supplied", async () => {
+      await withCleanDb(async () => {
+        const user = await makeUser({ id: "connect-user-5" });
+        const project = await makeProject({
+          userId: user.id,
+          cuid: "connect-project-5",
+        });
+        const existing = await makeGscProperty({
+          projectId: project.id,
+          userId: user.id,
+          propertyUrl: "sc-domain:old.com",
           propertyType: "domain",
-          backfillMonths: 0,
-          reconnect: true,
-        },
-      });
+        });
+        const connection = await makeConnection(user.id);
+        await mockSession(user.id);
 
-      expect(result.gscPropertyId).toBe(existing.id);
-      const rows = await db
-        .select()
-        .from(projectGscProperties)
-        .where(eq(projectGscProperties.id, existing.id));
-      expect(rows[0]).toMatchObject({
-        propertyUrl: "sc-domain:new.com",
-        gscConnectionId: connection.id,
-        lastSyncStatus: "queued",
+        const result = await callEndpoint<{ gscPropertyId: number }>(handler, {
+          params: { cuid: project.cuid },
+          body: {
+            gscConnectionId: connection.id,
+            propertyUrl: "sc-domain:new.com",
+            propertyType: "domain",
+            backfillMonths: 0,
+            reconnect: true,
+          },
+        });
+
+        expect(result.gscPropertyId).toBe(existing.id);
+        const rows = await db
+          .select()
+          .from(projectGscProperties)
+          .where(eq(projectGscProperties.id, existing.id));
+        expect(rows[0]).toMatchObject({
+          propertyUrl: "sc-domain:new.com",
+          gscConnectionId: connection.id,
+          lastSyncStatus: "queued",
+        });
+        // backfillMonths default from makeGscProperty factory is 3 (not set
+        // explicitly there) — 0 is falsy, so the original `||` fallback keeps it.
+        expect(rows[0]!.backfillMonths).toBe(3);
       });
-      // backfillMonths default from makeGscProperty factory is 3 (not set
-      // explicitly there) — 0 is falsy, so the original `||` fallback keeps it.
-      expect(rows[0]!.backfillMonths).toBe(3);
     });
-  });
-});
+  },
+);

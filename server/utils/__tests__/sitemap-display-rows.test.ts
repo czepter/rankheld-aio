@@ -34,8 +34,8 @@ describe("buildDetectedSitemapRows", () => {
         capturedAt,
         (url) => `sitemap-id:${url}`,
       ),
-      ).toEqual([
-        {
+    ).toEqual([
+      {
         cuid: "sitemap-id:https://50mm-freunde.de/sitemap.xml",
         url: "https://50mm-freunde.de/sitemap.xml",
         isIndex: true,

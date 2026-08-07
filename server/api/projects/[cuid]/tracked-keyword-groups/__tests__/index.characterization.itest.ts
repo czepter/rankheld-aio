@@ -36,9 +36,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keyword-groups/index.get"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keyword-groups/index.get")
       ).default;
     });
 
@@ -87,14 +85,24 @@ describeIntegration(
             serpKeywordId: unit1.id,
             date: "2026-07-14",
             items: [
-              { rank: 5, url: "https://groups.example.com/nike", domain: "groups.example.com", title: "Nike" },
+              {
+                rank: 5,
+                url: "https://groups.example.com/nike",
+                domain: "groups.example.com",
+                title: "Nike",
+              },
             ],
           });
           await makeSerpRanking({
             serpKeywordId: unit1.id,
             date: "2026-07-15",
             items: [
-              { rank: 2, url: "https://groups.example.com/nike", domain: "groups.example.com", title: "Nike" },
+              {
+                rank: 2,
+                url: "https://groups.example.com/nike",
+                domain: "groups.example.com",
+                title: "Nike",
+              },
             ],
           });
 
@@ -113,7 +121,12 @@ describeIntegration(
             serpKeywordId: unit2.id,
             date: "2026-07-15",
             items: [
-              { rank: 10, url: "https://groups.example.com/running", domain: "groups.example.com", title: "Running" },
+              {
+                rank: 10,
+                url: "https://groups.example.com/running",
+                domain: "groups.example.com",
+                title: "Running",
+              },
             ],
           });
 

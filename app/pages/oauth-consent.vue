@@ -41,7 +41,7 @@ const SCOPE_LABELS: Record<string, string> = {
   "rankheld:annotation:write": "Create and edit performance annotations",
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write": "Create and edit keyword targets",
-  "offline_access": "Stay connected between sessions",
+  offline_access: "Stay connected between sessions",
 };
 
 function scopeLabel(scope: string) {
@@ -92,9 +92,7 @@ async function submitConsent(decision: "approve" | "deny") {
           wants to access your Rankheld account.
         </p>
         <div>
-          <p
-            class="mb-2 text-xs font-semibold uppercase text-muted-foreground"
-          >
+          <p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">
             This will allow it to:
           </p>
           <ul class="space-y-1 text-sm text-foreground">

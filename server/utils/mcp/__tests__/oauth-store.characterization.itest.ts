@@ -14,7 +14,8 @@ describeIntegration("createPostgresMcpOAuthStore characterization", () => {
   let createPostgresMcpOAuthStore: typeof import("#server/utils/mcp/oauth-store").createPostgresMcpOAuthStore;
 
   beforeAll(async () => {
-    ({ createPostgresMcpOAuthStore } = await import("#server/utils/mcp/oauth-store"));
+    ({ createPostgresMcpOAuthStore } =
+      await import("#server/utils/mcp/oauth-store"));
   });
 
   it("creates and finds a client by clientId", async () => {
@@ -68,7 +69,10 @@ describeIntegration("createPostgresMcpOAuthStore characterization", () => {
       });
 
       const found = await store.findAuthorizationCodeByHash("code-hash-1");
-      expect(found).toMatchObject({ codeHash: "code-hash-1", clientId: "client-2" });
+      expect(found).toMatchObject({
+        codeHash: "code-hash-1",
+        clientId: "client-2",
+      });
       expect(found!.usedAt ?? null).toBeNull();
 
       const usedAt = new Date("2026-08-01T00:05:00.000Z");
@@ -179,7 +183,11 @@ describeIntegration("createPostgresMcpOAuthStore characterization", () => {
       await store.revokeConsentAndTokens("client-6", user.id);
 
       expect(
-        await store.findActiveConsent("client-6", user.id, "https://api.example.com"),
+        await store.findActiveConsent(
+          "client-6",
+          user.id,
+          "https://api.example.com",
+        ),
       ).toBeNull();
       const token = await store.findRefreshTokenByHash("token-hash-3");
       expect(token!.revokedAt).not.toBeNull();

@@ -26,10 +26,12 @@
 Pure deletion. The page renders the tracked-keyword list twice: as three trend cards and again as a full table at the bottom. The bottom table goes.
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/index.vue`
 - Test: `app/pages/project-serp-rankings-list.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing from earlier tasks.
 - Produces: nothing later tasks rely on.
 
@@ -38,32 +40,32 @@ Pure deletion. The page renders the tracked-keyword list twice: as three trend c
 In `app/pages/project-serp-rankings-list.test.ts`, **delete** this test entirely — `rankingUrl` and `cannibalizationUrls` appear on this page only inside the bottom table, so the assertion cannot survive its removal. That signal is already covered on the Keywords page by `project-serp-keywords-management.test.ts`.
 
 ```ts
-  it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
-    const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("rankingUrl");
-    expect(source).toContain("cannibalizationUrls");
-  });
+it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
+  const source = readFileSync(pagePath, "utf8");
+  expect(source).toContain("rankingUrl");
+  expect(source).toContain("cannibalizationUrls");
+});
 ```
 
 Then add, in the same `describe` block:
 
 ```ts
-  it("aggregates rather than repeating the keyword list — no bottom table, no second search", () => {
-    const source = readFileSync(pagePath, "utf8");
-    expect(source).not.toContain("AppPrototypeToolbar");
-    expect(source).not.toContain("rankingColumns");
-    expect(source).not.toContain("rankingRows");
-    expect(source).not.toContain("ranking-search");
-  });
+it("aggregates rather than repeating the keyword list — no bottom table, no second search", () => {
+  const source = readFileSync(pagePath, "utf8");
+  expect(source).not.toContain("AppPrototypeToolbar");
+  expect(source).not.toContain("rankingColumns");
+  expect(source).not.toContain("rankingRows");
+  expect(source).not.toContain("ranking-search");
+});
 
-  it("keeps the KPI strip, trend chart and the three aggregate cards", () => {
-    const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("AppMetricCard");
-    expect(source).toContain("AppPrototypeTrendChart");
-    expect(source).toContain("trend.pagesTitle");
-    expect(source).toContain("trend.keywordsTitle");
-    expect(source).toContain("trend.groupsTitle");
-  });
+it("keeps the KPI strip, trend chart and the three aggregate cards", () => {
+  const source = readFileSync(pagePath, "utf8");
+  expect(source).toContain("AppMetricCard");
+  expect(source).toContain("AppPrototypeTrendChart");
+  expect(source).toContain("trend.pagesTitle");
+  expect(source).toContain("trend.keywordsTitle");
+  expect(source).toContain("trend.groupsTitle");
+});
 ```
 
 Leave every other test in the file untouched. In particular `"makes rows clickable to the keyword detail route"` still passes: `:row-to=` survives on the keyword trend card (`:row-to="rowDestination"`) and `/rankings/` survives in `keywordTrendRows`'s `localePath`.
@@ -126,12 +128,14 @@ the listing is the Keywords page's job."
 `aggregateRankHistory` returns `bestPosition`/`worstPosition` with no indication of when they occurred, so the detail page shows "Bestposition 3" against no window.
 
 **Files:**
+
 - Modify: `server/services/serp/ranking-shapes.ts:205-229`
 - Modify: `server/services/serp/detail.ts:161-162`
 - Modify: `shared/types/serp-rankings.ts` (`KeywordRankingDetail`)
 - Test: `server/utils/__tests__/serp-keywords-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `aggregateRankHistory(rows)` gains `bestPositionDate: string | null` and `worstPositionDate: string | null` in its return object. `KeywordRankingDetail` gains the same two fields. Task 9 consumes them.
 
@@ -140,40 +144,38 @@ the listing is the Keywords page's job."
 Append to `server/utils/__tests__/serp-keywords-detail.test.ts`, inside the existing top-level `describe`:
 
 ```ts
-  describe("aggregateRankHistory best/worst dates", () => {
-    it("reports the date each extreme occurred", () => {
-      const result = aggregateRankHistory([
-        { date: "2026-07-01", rank: 12 },
-        { date: "2026-07-02", rank: 3 },
-        { date: "2026-07-03", rank: 41 },
-        { date: "2026-07-04", rank: 9 },
-      ]);
+describe("aggregateRankHistory best/worst dates", () => {
+  it("reports the date each extreme occurred", () => {
+    const result = aggregateRankHistory([
+      { date: "2026-07-01", rank: 12 },
+      { date: "2026-07-02", rank: 3 },
+      { date: "2026-07-03", rank: 41 },
+      { date: "2026-07-04", rank: 9 },
+    ]);
 
-      expect(result.bestPosition).toBe(3);
-      expect(result.bestPositionDate).toBe("2026-07-02");
-      expect(result.worstPosition).toBe(41);
-      expect(result.worstPositionDate).toBe("2026-07-03");
-    });
-
-    it("returns the earliest date when an extreme repeats", () => {
-      const result = aggregateRankHistory([
-        { date: "2026-07-02", rank: 5 },
-        { date: "2026-07-01", rank: 5 },
-        { date: "2026-07-03", rank: 20 },
-      ]);
-
-      expect(result.bestPositionDate).toBe("2026-07-01");
-    });
-
-    it("returns null dates when nothing ranked", () => {
-      const result = aggregateRankHistory([
-        { date: "2026-07-01", rank: null },
-      ]);
-
-      expect(result.bestPositionDate).toBeNull();
-      expect(result.worstPositionDate).toBeNull();
-    });
+    expect(result.bestPosition).toBe(3);
+    expect(result.bestPositionDate).toBe("2026-07-02");
+    expect(result.worstPosition).toBe(41);
+    expect(result.worstPositionDate).toBe("2026-07-03");
   });
+
+  it("returns the earliest date when an extreme repeats", () => {
+    const result = aggregateRankHistory([
+      { date: "2026-07-02", rank: 5 },
+      { date: "2026-07-01", rank: 5 },
+      { date: "2026-07-03", rank: 20 },
+    ]);
+
+    expect(result.bestPositionDate).toBe("2026-07-01");
+  });
+
+  it("returns null dates when nothing ranked", () => {
+    const result = aggregateRankHistory([{ date: "2026-07-01", rank: null }]);
+
+    expect(result.bestPositionDate).toBeNull();
+    expect(result.worstPositionDate).toBeNull();
+  });
+});
 ```
 
 If `aggregateRankHistory` is not already imported in that file, add it to the existing import from `#server/services/serp/ranking-shapes`.
@@ -188,44 +190,44 @@ Expected: FAIL — `bestPositionDate` is `undefined`, not `"2026-07-02"`.
 In `server/services/serp/ranking-shapes.ts`, replace the body of `aggregateRankHistory` after the `ranked.length === 0` guard. Add the two null fields to the early-return object:
 
 ```ts
-  if (ranked.length === 0) {
-    return {
-      bestPosition: null,
-      bestPositionDate: null,
-      worstPosition: null,
-      worstPositionDate: null,
-      avgPosition: null,
-      current: null,
-      change: null,
-    };
-  }
+if (ranked.length === 0) {
+  return {
+    bestPosition: null,
+    bestPositionDate: null,
+    worstPosition: null,
+    worstPositionDate: null,
+    avgPosition: null,
+    current: null,
+    change: null,
+  };
+}
 ```
 
 Then replace the final `return`:
 
 ```ts
-  const sorted = [...ranked].sort((a, b) => a.date.localeCompare(b.date));
-  const current = sorted[sorted.length - 1]!.rank;
-  const previous = sorted.length > 1 ? sorted[sorted.length - 2]!.rank : null;
+const sorted = [...ranked].sort((a, b) => a.date.localeCompare(b.date));
+const current = sorted[sorted.length - 1]!.rank;
+const previous = sorted.length > 1 ? sorted[sorted.length - 2]!.rank : null;
 
-  // Scan the date-sorted list so a repeated extreme reports the first day it
-  // was reached, not an arbitrary one.
-  let best = sorted[0]!;
-  let worst = sorted[0]!;
-  for (const row of sorted) {
-    if (row.rank < best.rank) best = row;
-    if (row.rank > worst.rank) worst = row;
-  }
+// Scan the date-sorted list so a repeated extreme reports the first day it
+// was reached, not an arbitrary one.
+let best = sorted[0]!;
+let worst = sorted[0]!;
+for (const row of sorted) {
+  if (row.rank < best.rank) best = row;
+  if (row.rank > worst.rank) worst = row;
+}
 
-  return {
-    bestPosition: best.rank,
-    bestPositionDate: best.date,
-    worstPosition: worst.rank,
-    worstPositionDate: worst.date,
-    avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
-    current,
-    change: previous !== null ? previous - current : null,
-  };
+return {
+  bestPosition: best.rank,
+  bestPositionDate: best.date,
+  worstPosition: worst.rank,
+  worstPositionDate: worst.date,
+  avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
+  current,
+  change: previous !== null ? previous - current : null,
+};
 ```
 
 - [ ] **Step 4: Run the test to verify it passes**
@@ -238,12 +240,12 @@ Expected: PASS.
 In `shared/types/serp-rankings.ts`, in `KeywordRankingDetail`, immediately after `bestPosition` and `worstPosition`:
 
 ```ts
-  bestPosition: number | null;
-  /** ISO date (YYYY-MM-DD) the best position was first reached within the selected range. */
-  bestPositionDate: string | null;
-  worstPosition: number | null;
-  /** ISO date (YYYY-MM-DD) the worst position was first reached within the selected range. */
-  worstPositionDate: string | null;
+bestPosition: number | null;
+/** ISO date (YYYY-MM-DD) the best position was first reached within the selected range. */
+bestPositionDate: string | null;
+worstPosition: number | null;
+/** ISO date (YYYY-MM-DD) the worst position was first reached within the selected range. */
+worstPositionDate: string | null;
 ```
 
 In `server/services/serp/detail.ts`, in the returned object (around line 161):
@@ -279,11 +281,13 @@ repeated extreme reports the first day it was reached."
 > **Spec addendum:** the spec lists three backend changes; this is a fourth, found while writing the plan. `TrackedKeywordDto` (the listing DTO) already has `groupId`/`groupName`/`groupIsManual`; `KeywordRankingDetail` does not.
 
 **Files:**
+
 - Modify: `shared/types/serp-rankings.ts` (`KeywordRankingDetail`)
 - Modify: `server/services/serp/detail.ts`
 - Test: `server/services/serp/__tests__/` — add to the existing detail test file, or create `detail-group.test.ts` if none covers `getTrackedKeywordDetail`.
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `KeywordRankingDetail.groupId: string | null`, `.groupName: string | null`, `.groupIsManual: boolean`. Task 8 consumes them.
 
@@ -292,15 +296,20 @@ repeated extreme reports the first day it was reached."
 `getTrackedKeywordDetail(projectId, domain, cuid, filters)` hits the database, so this belongs with the existing service tests. Find the file covering it (`grep -rln "getTrackedKeywordDetail" server/services/serp/__tests__ server/utils/__tests__`) and add:
 
 ```ts
-  it("resolves the keyword's group the same way the listing does", async () => {
-    // Arrange a tracked keyword pinned to a group via the existing factories
-    // used elsewhere in this file, then:
-    const detail = await getTrackedKeywordDetail(projectId, domain, keywordCuid, filters);
+it("resolves the keyword's group the same way the listing does", async () => {
+  // Arrange a tracked keyword pinned to a group via the existing factories
+  // used elsewhere in this file, then:
+  const detail = await getTrackedKeywordDetail(
+    projectId,
+    domain,
+    keywordCuid,
+    filters,
+  );
 
-    expect(detail?.groupId).toBe(groupCuid);
-    expect(detail?.groupName).toBe("Schuhe");
-    expect(detail?.groupIsManual).toBe(true);
-  });
+  expect(detail?.groupId).toBe(groupCuid);
+  expect(detail?.groupName).toBe("Schuhe");
+  expect(detail?.groupIsManual).toBe(true);
+});
 ```
 
 Use the same factory helpers the surrounding tests in that file already use to create a project, tracked keyword and group — do not invent new ones.
@@ -324,12 +333,12 @@ import {
 Inside `getTrackedKeywordDetail`, after `tracked` is loaded, resolve the group:
 
 ```ts
-  const groups = await loadTrackedKeywordGroupsWithRules(projectId);
-  const resolvedGroup = resolveTrackedKeywordGroup(
-    tracked.normalizedKeyword,
-    tracked.groupId,
-    groups,
-  );
+const groups = await loadTrackedKeywordGroupsWithRules(projectId);
+const resolvedGroup = resolveTrackedKeywordGroup(
+  tracked.normalizedKeyword,
+  tracked.groupId,
+  groups,
+);
 ```
 
 Add to the returned object:
@@ -347,12 +356,12 @@ If the local variable holding the tracked row is not named `tracked`, or exposes
 In `shared/types/serp-rankings.ts`, in `KeywordRankingDetail`, after `active`:
 
 ```ts
-  /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
-  groupId: string | null;
-  /** resolved group name, mirrors groupId; null if ungrouped. */
-  groupName: string | null;
-  /** true if groupId comes from a manual pin rather than a rule match. */
-  groupIsManual: boolean;
+/** resolved group cuid (manual pin OR rule match), null if ungrouped. */
+groupId: string | null;
+/** resolved group name, mirrors groupId; null if ungrouped. */
+groupName: string | null;
+/** true if groupId comes from a manual pin rather than a rule match. */
+groupIsManual: boolean;
 ```
 
 - [ ] **Step 5: Run the test to verify it passes**
@@ -378,33 +387,35 @@ home and needs it."
 `listTrackedKeywordGroupDtos` already loads groups **with their rules** via `loadTrackedKeywordGroupsWithRules`, then throws the rules away. Exposing them costs no extra query.
 
 **Files:**
+
 - Modify: `server/services/serp/groups.ts`
 - Test: `server/services/serp/__tests__/` — the file covering `listTrackedKeywordGroupDtos` (find with `grep -rln "listTrackedKeywordGroupDtos" server/services/serp/__tests__`)
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordGroupWithRules.rules: TrackedKeywordGroupRuleRow[]` where `TrackedKeywordGroupRuleRow = { mode: string; term: string; normalizedTerm: string }` (`group-resolve.ts:20-24`).
 - Produces: `TrackedKeywordGroupDto.rules: { mode: string; term: string }[]`. Task 11 consumes it.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("exposes each group's rules so a rule-driven group is distinguishable from a hand-curated one", async () => {
-    // Create a group with two rules using this file's existing factories.
-    const dtos = await listTrackedKeywordGroupDtos(projectId, "example.com");
+it("exposes each group's rules so a rule-driven group is distinguishable from a hand-curated one", async () => {
+  // Create a group with two rules using this file's existing factories.
+  const dtos = await listTrackedKeywordGroupDtos(projectId, "example.com");
 
-    const group = dtos.find((g) => g.name === "Schuhe");
-    expect(group?.rules).toEqual([
-      { mode: "contains", term: "schuhe" },
-      { mode: "contains", term: "sneaker" },
-    ]);
-  });
+  const group = dtos.find((g) => g.name === "Schuhe");
+  expect(group?.rules).toEqual([
+    { mode: "contains", term: "schuhe" },
+    { mode: "contains", term: "sneaker" },
+  ]);
+});
 
-  it("returns an empty rules array for a group with no rules", async () => {
-    const dtos = await listTrackedKeywordGroupDtos(projectId, "example.com");
+it("returns an empty rules array for a group with no rules", async () => {
+  const dtos = await listTrackedKeywordGroupDtos(projectId, "example.com");
 
-    const group = dtos.find((g) => g.name === "Manuell");
-    expect(group?.rules).toEqual([]);
-  });
+  const group = dtos.find((g) => g.name === "Manuell");
+  expect(group?.rules).toEqual([]);
+});
 ```
 
 Match `mode` values to whatever the existing factories/schema actually use — read a neighbouring test in the same file for the real values rather than assuming `"contains"`.
@@ -462,6 +473,7 @@ discarded them. No extra query."
 The Keywords listing's bulk bar (Task 7) needs to set group, target page and active state across a selection. `bulk-frequency.post.ts` is the established pattern; mirror it rather than fanning out N single PATCHes from the client.
 
 **Files:**
+
 - Create: `server/api/projects/[cuid]/tracked-keywords/bulk-group.post.ts`
 - Create: `server/api/projects/[cuid]/tracked-keywords/bulk-target-page.post.ts`
 - Create: `server/api/projects/[cuid]/tracked-keywords/bulk-active.post.ts`
@@ -469,6 +481,7 @@ The Keywords listing's bulk bar (Task 7) needs to set group, target page and act
 - Test: `server/api/projects/[cuid]/tracked-keywords/__tests__/bulk-updates.test.ts`
 
 **Interfaces:**
+
 - Consumes: `updateTrackedKeyword(projectId, cuid, patch)` from `writes.ts:18`, returning `{ ok: true } | { ok: false; reason: ... }`.
 - Produces: three POST routes, each taking `{ ids: string[], ... }` and returning `{ ok: true, updated: number }`:
   - `bulk-group` — body `{ ids, groupId: string | null }`
@@ -580,7 +593,9 @@ export default defineEventHandler(async (event) => {
   try {
     const project = await requireOwnedProject(session.user.id, cuid as string);
 
-    const body = await readBody<{ ids?: string[]; groupId?: string | null }>(event);
+    const body = await readBody<{ ids?: string[]; groupId?: string | null }>(
+      event,
+    );
     const ids = Array.isArray(body?.ids)
       ? body.ids.filter((id): id is string => typeof id === "string")
       : [];
@@ -589,7 +604,9 @@ export default defineEventHandler(async (event) => {
     }
     const groupId = typeof body?.groupId === "string" ? body.groupId : null;
 
-    const result = await bulkUpdateTrackedKeywords(project.id, ids, { groupId });
+    const result = await bulkUpdateTrackedKeywords(project.id, ids, {
+      groupId,
+    });
 
     return { ok: true, updated: result.updated };
   } catch (error) {
@@ -601,23 +618,30 @@ export default defineEventHandler(async (event) => {
 `bulk-target-page.post.ts` — identical, with `targetPageId` in place of `groupId`:
 
 ```ts
-    const body = await readBody<{ ids?: string[]; targetPageId?: string | null }>(event);
-    // ...same ids extraction and guard...
-    const targetPageId = typeof body?.targetPageId === "string" ? body.targetPageId : null;
+const body = await readBody<{ ids?: string[]; targetPageId?: string | null }>(
+  event,
+);
+// ...same ids extraction and guard...
+const targetPageId =
+  typeof body?.targetPageId === "string" ? body.targetPageId : null;
 
-    const result = await bulkUpdateTrackedKeywords(project.id, ids, { targetPageId });
+const result = await bulkUpdateTrackedKeywords(project.id, ids, {
+  targetPageId,
+});
 ```
 
 `bulk-active.post.ts` — same shape, but `active` is required and must be a boolean:
 
 ```ts
-    const body = await readBody<{ ids?: string[]; active?: boolean }>(event);
-    // ...same ids extraction and guard...
-    if (typeof body?.active !== "boolean") {
-      throw createError({ statusCode: 400, statusMessage: "Invalid active" });
-    }
+const body = await readBody<{ ids?: string[]; active?: boolean }>(event);
+// ...same ids extraction and guard...
+if (typeof body?.active !== "boolean") {
+  throw createError({ statusCode: 400, statusMessage: "Invalid active" });
+}
 
-    const result = await bulkUpdateTrackedKeywords(project.id, ids, { active: body.active });
+const result = await bulkUpdateTrackedKeywords(project.id, ids, {
+  active: body.active,
+});
 ```
 
 - [ ] **Step 6: Typecheck and commit**
@@ -641,11 +665,13 @@ one place; unowned ids are skipped rather than failing the batch."
 Strip the inline settings cells and make the page a listing. The `@click.stop` those cells needed is also why rows never opened the detail page.
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/index.vue`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/pages/project-serp-keywords-management.test.ts`
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordDto` (`shared/types/serp-rankings.ts:59`) — uses `lastMeasuredAt`, `groupId`, `groupName`, `active`, `pending`, `fetchFrequency`.
 - Produces: the page's row shape and `selectedIds` ref, extended by Task 7.
 
@@ -660,49 +686,49 @@ In `app/pages/project-serp-keywords-management.test.ts`, **delete** these four t
   it("offers a fetch-frequency selector per keyword", ...)
 ```
 
-Also **edit** `"fetches available groups and offers a group-assignment column"` — the fetch stays (the group *filter* needs it), the column goes:
+Also **edit** `"fetches available groups and offers a group-assignment column"` — the fetch stays (the group _filter_ needs it), the column goes:
 
 ```ts
-  it("fetches available groups for the group filter", () => {
-    expect(source).toContain("/tracked-keyword-groups");
-  });
+it("fetches available groups for the group filter", () => {
+  expect(source).toContain("/tracked-keyword-groups");
+});
 ```
 
 Then add:
 
 ```ts
-  it("is a listing, not a settings form — no in-cell editors", () => {
-    // Scoped to cell slots on purpose: the toolbar keeps two filter <select>s,
-    // which are not in-cell editing.
-    expect(source).not.toContain("cell-targetPage");
-    expect(source).not.toContain("cell-group");
-    expect(source).not.toContain("cell-frequency");
-    expect(source).not.toContain("cell-actions");
-    expect(source).not.toContain("setFrequency");
-    expect(source).not.toContain("setTargetPage");
-    expect(source).not.toContain("inactiveSectionTitle");
-  });
+it("is a listing, not a settings form — no in-cell editors", () => {
+  // Scoped to cell slots on purpose: the toolbar keeps two filter <select>s,
+  // which are not in-cell editing.
+  expect(source).not.toContain("cell-targetPage");
+  expect(source).not.toContain("cell-group");
+  expect(source).not.toContain("cell-frequency");
+  expect(source).not.toContain("cell-actions");
+  expect(source).not.toContain("setFrequency");
+  expect(source).not.toContain("setTargetPage");
+  expect(source).not.toContain("inactiveSectionTitle");
+});
 
-  it("makes rows clickable through to the keyword detail route", () => {
-    expect(source).toContain(":row-to=");
-    expect(source).toContain("/serp-tracking/rankings/");
-  });
+it("makes rows clickable through to the keyword detail route", () => {
+  expect(source).toContain(":row-to=");
+  expect(source).toContain("/serp-tracking/rankings/");
+});
 
-  it("shows when each keyword was last measured", () => {
-    expect(source).toContain("lastMeasuredAt");
-    expect(source).toContain("columns.lastMeasured");
-  });
+it("shows when each keyword was last measured", () => {
+  expect(source).toContain("lastMeasuredAt");
+  expect(source).toContain("columns.lastMeasured");
+});
 
-  it("filters by tracking status instead of a separate dimmed inactive list", () => {
-    expect(source).toContain("statusFilter");
-    expect(source).toContain("statusFilterActive");
-    expect(source).toContain("statusFilterPaused");
-    expect(source).toContain("statusFilterAll");
-  });
+it("filters by tracking status instead of a separate dimmed inactive list", () => {
+  expect(source).toContain("statusFilter");
+  expect(source).toContain("statusFilterActive");
+  expect(source).toContain("statusFilterPaused");
+  expect(source).toContain("statusFilterAll");
+});
 
-  it("offers a group filter even though group is not a column", () => {
-    expect(source).toContain("groupFilter");
-  });
+it("offers a group filter even though group is not a column", () => {
+  expect(source).toContain("groupFilter");
+});
 ```
 
 Keep `"reuses TrackKeywordDialog"`, `"fetches the tracked-keywords list and pages options"`, `"supports search filtering"`, `"supports sorting by position"`, `"wires deactivate/reactivate via the PATCH endpoint"`, `"uses i18n for all page copy"` and `"surfaces the ranking URL and a cannibalization signal per keyword"` — all still hold.
@@ -749,8 +775,14 @@ const statusFilter = ref<StatusFilter>("active");
 const groupFilter = ref<string>("all");
 
 const statusFilterOptions = computed(() => [
-  { value: "active" as const, label: t("serp.keywordsPage.statusFilterActive") },
-  { value: "paused" as const, label: t("serp.keywordsPage.statusFilterPaused") },
+  {
+    value: "active" as const,
+    label: t("serp.keywordsPage.statusFilterActive"),
+  },
+  {
+    value: "paused" as const,
+    label: t("serp.keywordsPage.statusFilterPaused"),
+  },
   { value: "all" as const, label: t("serp.keywordsPage.statusFilterAll") },
 ]);
 
@@ -796,7 +828,10 @@ function rowFor(k: TrackedKeywordDto) {
     rankingUrl: k.rankingUrl,
     cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
-    device: k.device === "mobile" ? t("serp.device.mobile") : t("serp.device.desktop"),
+    device:
+      k.device === "mobile"
+        ? t("serp.device.mobile")
+        : t("serp.device.desktop"),
     frequency: t(`serp.keywordsPage.frequencyLabels.${k.fetchFrequency}`),
     status: k.pending
       ? t("serp.rankings.pendingStatus")
@@ -815,9 +850,21 @@ Update the columns to match exactly:
 ```ts
 const keywordColumns = computed(() => [
   { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
-  { key: "position", label: t("serp.keywordsPage.columns.position"), align: "right" as const },
-  { key: "change", label: t("serp.keywordsPage.columns.change"), align: "right" as const },
-  { key: "volume", label: t("serp.keywordsPage.columns.volume"), align: "right" as const },
+  {
+    key: "position",
+    label: t("serp.keywordsPage.columns.position"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.keywordsPage.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "volume",
+    label: t("serp.keywordsPage.columns.volume"),
+    align: "right" as const,
+  },
   { key: "rankingUrl", label: t("serp.keywordsPage.columns.rankingUrl") },
   { key: "features", label: t("serp.keywordsPage.columns.features") },
   { key: "device", label: t("serp.keywordsPage.columns.device") },
@@ -831,7 +878,9 @@ Add row navigation:
 
 ```ts
 function rowTo(row: Record<string, unknown>) {
-  return localePath(`/project/${projectId}/serp-tracking/rankings/${row.id as string}`);
+  return localePath(
+    `/project/${projectId}/serp-tracking/rankings/${row.id as string}`,
+  );
 }
 ```
 
@@ -840,21 +889,21 @@ function rowTo(row: Record<string, unknown>) {
 Add the two filters into the existing `AppPrototypeToolbar`'s `#filters` slot, after the search input:
 
 ```vue
-          <select
-            v-model="statusFilter"
-            :aria-label="$t('serp.keywordsPage.statusFilterLabel')"
-            class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
-          >
+<select
+  v-model="statusFilter"
+  :aria-label="$t('serp.keywordsPage.statusFilterLabel')"
+  class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
+>
             <option v-for="option in statusFilterOptions" :key="option.value" :value="option.value">
               {{ option.label }}
             </option>
           </select>
 
-          <select
-            v-model="groupFilter"
-            :aria-label="$t('serp.keywordsPage.groupFilterLabel')"
-            class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
-          >
+<select
+  v-model="groupFilter"
+  :aria-label="$t('serp.keywordsPage.groupFilterLabel')"
+  class="h-8 rounded-sm border border-border bg-secondary px-2 text-sm"
+>
             <option value="all">{{ $t("serp.keywordsPage.groupFilterAll") }}</option>
             <option value="ungrouped">{{ $t("serp.keywordsPage.groupFilterUngrouped") }}</option>
             <option v-for="g in groupsData.groups" :key="g.id" :value="g.id">{{ g.name }}</option>
@@ -890,12 +939,14 @@ rows finally open the detail page."
 ### Task 7: Keywords listing — bulk action bar
 
 **Files:**
+
 - Create: `app/components/app/KeywordBulkActionBar.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/index.vue`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/components/app/KeywordBulkActionBar.test.ts`, `app/pages/project-serp-keywords-management.test.ts`
 
 **Interfaces:**
+
 - Consumes: the endpoints from Task 5 (`bulk-group`, `bulk-target-page`, `bulk-active`) and the existing `bulk-frequency`.
 - Produces: `<AppKeywordBulkActionBar>` with props `{ count: number; groups: { id: string; name: string }[]; pages: { id: string; url: string }[] }` and emits `assign-group` (`string | null`), `assign-target-page` (`string | null`), `set-frequency` (`SerpFetchFrequency`), `set-active` (`boolean`), `clear`.
 
@@ -929,7 +980,7 @@ describe("KeywordBulkActionBar", () => {
 
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
-    expect(source).not.toContain("Gruppe zuweisen\"");
+    expect(source).not.toContain('Gruppe zuweisen"');
   });
 });
 ```
@@ -937,14 +988,14 @@ describe("KeywordBulkActionBar", () => {
 Add to `app/pages/project-serp-keywords-management.test.ts`:
 
 ```ts
-  it("supports bulk selection and wires the bulk endpoints", () => {
-    expect(source).toContain("AppKeywordBulkActionBar");
-    expect(source).toContain("selectedIds");
-    expect(source).toContain("bulk-group");
-    expect(source).toContain("bulk-target-page");
-    expect(source).toContain("bulk-active");
-    expect(source).toContain("bulk-frequency");
-  });
+it("supports bulk selection and wires the bulk endpoints", () => {
+  expect(source).toContain("AppKeywordBulkActionBar");
+  expect(source).toContain("selectedIds");
+  expect(source).toContain("bulk-group");
+  expect(source).toContain("bulk-target-page");
+  expect(source).toContain("bulk-active");
+  expect(source).toContain("bulk-frequency");
+});
 ```
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -978,7 +1029,10 @@ Mirror in `en.ts`: `"{count} selected"`, `"Assign group"`, `"Assign target page"
 
 ```vue
 <script setup lang="ts">
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 defineProps<{
   count: number;
@@ -1033,9 +1087,15 @@ function onFrequency(event: Event) {
       :aria-label="$t('serp.keywordsPage.bulkBar.assignGroup')"
       @change="onGroup"
     >
-      <option value="">{{ $t("serp.keywordsPage.bulkBar.assignGroup") }}</option>
-      <option value="__none__">{{ $t("serp.keywordsPage.bulkBar.removeGroup") }}</option>
-      <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+      <option value="">
+        {{ $t("serp.keywordsPage.bulkBar.assignGroup") }}
+      </option>
+      <option value="__none__">
+        {{ $t("serp.keywordsPage.bulkBar.removeGroup") }}
+      </option>
+      <option v-for="g in groups" :key="g.id" :value="g.id">
+        {{ g.name }}
+      </option>
     </select>
 
     <select
@@ -1043,8 +1103,12 @@ function onFrequency(event: Event) {
       :aria-label="$t('serp.keywordsPage.bulkBar.assignTargetPage')"
       @change="onTargetPage"
     >
-      <option value="">{{ $t("serp.keywordsPage.bulkBar.assignTargetPage") }}</option>
-      <option value="__none__">{{ $t("serp.keywordsPage.bulkBar.removeTargetPage") }}</option>
+      <option value="">
+        {{ $t("serp.keywordsPage.bulkBar.assignTargetPage") }}
+      </option>
+      <option value="__none__">
+        {{ $t("serp.keywordsPage.bulkBar.removeTargetPage") }}
+      </option>
       <option v-for="p in pages" :key="p.id" :value="p.id">{{ p.url }}</option>
     </select>
 
@@ -1053,7 +1117,9 @@ function onFrequency(event: Event) {
       :aria-label="$t('serp.keywordsPage.bulkBar.setFrequency')"
       @change="onFrequency"
     >
-      <option value="">{{ $t("serp.keywordsPage.bulkBar.setFrequency") }}</option>
+      <option value="">
+        {{ $t("serp.keywordsPage.bulkBar.setFrequency") }}
+      </option>
       <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
         {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
       </option>
@@ -1106,15 +1172,19 @@ watch(visibleKeywords, (rows) => {
 });
 
 async function bulkPost(path: string, body: Record<string, unknown>) {
-  await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`, {
-    method: "POST",
-    body: { ids: selectedIds.value, ...body },
-  });
+  await $fetch(
+    `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords/${path}`,
+    {
+      method: "POST",
+      body: { ids: selectedIds.value, ...body },
+    },
+  );
   selectedIds.value = [];
   await refresh();
 }
 
-const onBulkGroup = (groupId: string | null) => bulkPost("bulk-group", { groupId });
+const onBulkGroup = (groupId: string | null) =>
+  bulkPost("bulk-group", { groupId });
 const onBulkTargetPage = (targetPageId: string | null) =>
   bulkPost("bulk-target-page", { targetPageId });
 const onBulkFrequency = (fetchFrequency: SerpFetchFrequency) =>
@@ -1139,38 +1209,38 @@ and `select: ""` to `rowFor`'s returned object.
 In the template, above the table card:
 
 ```vue
-      <AppKeywordBulkActionBar
-        v-if="selectedIds.length > 0"
-        :count="selectedIds.length"
-        :groups="groupsData.groups"
-        :pages="pageOptions.pages"
-        @assign-group="onBulkGroup"
-        @assign-target-page="onBulkTargetPage"
-        @set-frequency="onBulkFrequency"
-        @set-active="onBulkActive"
-        @clear="selectedIds = []"
-      />
+<AppKeywordBulkActionBar
+  v-if="selectedIds.length > 0"
+  :count="selectedIds.length"
+  :groups="groupsData.groups"
+  :pages="pageOptions.pages"
+  @assign-group="onBulkGroup"
+  @assign-target-page="onBulkTargetPage"
+  @set-frequency="onBulkFrequency"
+  @set-active="onBulkActive"
+  @clear="selectedIds = []"
+/>
 ```
 
 And the checkbox cell on the table — `@click.stop` is required here so ticking a box does not navigate:
 
 ```vue
-          <template #cell-select="{ row }">
-            <input
-              type="checkbox"
-              :checked="selectedIds.includes(row.id as string)"
-              :aria-label="row.keyword as string"
-              class="size-4 rounded border-border"
-              @click.stop
-              @change="toggleRow(row.id as string)"
-            />
-          </template>
+<template #cell-select="{ row }">
+  <input
+    type="checkbox"
+    :checked="selectedIds.includes(row.id as string)"
+    :aria-label="row.keyword as string"
+    class="size-4 rounded border-border"
+    @click.stop
+    @change="toggleRow(row.id as string)"
+  />
+</template>
 ```
 
 Add a select-all control in the toolbar's `#filters` slot:
 
 ```vue
-          <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+<label class="flex items-center gap-1.5 text-xs text-muted-foreground">
             <input
               type="checkbox"
               :checked="allVisibleSelected"
@@ -1206,12 +1276,14 @@ receive a write."
 The controls that left the listing land here. Detail becomes the single-keyword configuration home.
 
 **Files:**
+
 - Create: `app/components/app/KeywordTrackingPanel.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/components/app/KeywordTrackingPanel.test.ts`
 
 **Interfaces:**
+
 - Consumes: `KeywordRankingDetail.groupId`/`.groupName` (Task 3), `.targetPageUrl`, `.fetchFrequency`, `.active`, `.device`, `.locationCode`, `.languageCode`.
 - Produces: `<AppKeywordTrackingPanel>` with props `{ detail: KeywordRankingDetail; groups: { id: string; name: string }[]; pages: { id: string; url: string }[] }`, emitting `patch` with `{ groupId?: string | null; targetPageId?: string | null; fetchFrequency?: SerpFetchFrequency; active?: boolean }`.
 
@@ -1224,7 +1296,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "KeywordTrackingPanel.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "KeywordTrackingPanel.vue"),
+  "utf8",
+);
 
 describe("KeywordTrackingPanel", () => {
   it("edits target page, group, frequency and active state", () => {
@@ -1286,7 +1361,10 @@ Under `serp.detail` in `de.ts`:
 ```vue
 <script setup lang="ts">
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
-import { SERP_FETCH_FREQUENCIES, type SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  SERP_FETCH_FREQUENCIES,
+  type SerpFetchFrequency,
+} from "~~/shared/utils/serp-fetch-frequency";
 
 const props = defineProps<{
   detail: KeywordRankingDetail;
@@ -1312,7 +1390,9 @@ const currentTargetPageId = computed(
 );
 
 function onTargetPage(event: Event) {
-  emit("patch", { targetPageId: (event.target as HTMLSelectElement).value || null });
+  emit("patch", {
+    targetPageId: (event.target as HTMLSelectElement).value || null,
+  });
 }
 
 function onGroup(event: Event) {
@@ -1321,14 +1401,17 @@ function onGroup(event: Event) {
 
 function onFrequency(event: Event) {
   emit("patch", {
-    fetchFrequency: (event.target as HTMLSelectElement).value as SerpFetchFrequency,
+    fetchFrequency: (event.target as HTMLSelectElement)
+      .value as SerpFetchFrequency,
   });
 }
 </script>
 
 <template>
   <div class="prototype-card space-y-3 p-4">
-    <h2 class="text-sm font-semibold">{{ $t("serp.detail.tracking.title") }}</h2>
+    <h2 class="text-sm font-semibold">
+      {{ $t("serp.detail.tracking.title") }}
+    </h2>
 
     <div class="space-y-1">
       <label class="text-xs text-muted-foreground" for="tracking-target-page">
@@ -1340,8 +1423,12 @@ function onFrequency(event: Event) {
         :value="currentTargetPageId"
         @change="onTargetPage"
       >
-        <option value="">{{ $t("serp.detail.tracking.targetPageNone") }}</option>
-        <option v-for="p in pages" :key="p.id" :value="p.id">{{ p.url }}</option>
+        <option value="">
+          {{ $t("serp.detail.tracking.targetPageNone") }}
+        </option>
+        <option v-for="p in pages" :key="p.id" :value="p.id">
+          {{ p.url }}
+        </option>
       </select>
     </div>
 
@@ -1356,7 +1443,9 @@ function onFrequency(event: Event) {
         @change="onGroup"
       >
         <option value="">{{ $t("serp.detail.tracking.groupNone") }}</option>
-        <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+        <option v-for="g in groups" :key="g.id" :value="g.id">
+          {{ g.name }}
+        </option>
       </select>
     </div>
 
@@ -1370,7 +1459,11 @@ function onFrequency(event: Event) {
         :value="detail.fetchFrequency"
         @change="onFrequency"
       >
-        <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
+        <option
+          v-for="tier in SERP_FETCH_FREQUENCIES"
+          :key="tier"
+          :value="tier"
+        >
           {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
         </option>
       </select>
@@ -1378,12 +1471,24 @@ function onFrequency(event: Event) {
 
     <dl class="space-y-1 border-t border-border pt-3 text-xs">
       <div class="flex justify-between">
-        <dt class="text-muted-foreground">{{ $t("serp.detail.tracking.device") }}</dt>
-        <dd>{{ detail.device === "mobile" ? $t("serp.device.mobile") : $t("serp.device.desktop") }}</dd>
+        <dt class="text-muted-foreground">
+          {{ $t("serp.detail.tracking.device") }}
+        </dt>
+        <dd>
+          {{
+            detail.device === "mobile"
+              ? $t("serp.device.mobile")
+              : $t("serp.device.desktop")
+          }}
+        </dd>
       </div>
       <div class="flex justify-between">
-        <dt class="text-muted-foreground">{{ $t("serp.detail.tracking.location") }}</dt>
-        <dd class="font-mono tabular-nums">{{ detail.locationCode }} · {{ detail.languageCode }}</dd>
+        <dt class="text-muted-foreground">
+          {{ $t("serp.detail.tracking.location") }}
+        </dt>
+        <dd class="font-mono tabular-nums">
+          {{ detail.locationCode }} · {{ detail.languageCode }}
+        </dd>
       </div>
     </dl>
 
@@ -1393,7 +1498,11 @@ function onFrequency(event: Event) {
       class="w-full"
       @click="emit('patch', { active: !detail.active })"
     >
-      {{ detail.active ? $t("serp.detail.tracking.pause") : $t("serp.detail.tracking.reactivate") }}
+      {{
+        detail.active
+          ? $t("serp.detail.tracking.pause")
+          : $t("serp.detail.tracking.reactivate")
+      }}
     </Button>
   </div>
 </template>
@@ -1446,7 +1555,7 @@ const { detail, history, snapshot, refreshDetail } = useKeywordRankingDetail(
 In the template, place the panel as the first cell of the existing `md:grid-cols-3` row, and change the snapshot card from `md:col-span-2` to standalone (Task 10 moves the snapshot out entirely, so this is transitional — put the panel and the GSC comparison card side by side):
 
 ```vue
-      <div class="grid gap-4 md:grid-cols-3">
+<div class="grid gap-4 md:grid-cols-3">
         <AppKeywordTrackingPanel
           v-if="detail"
           :detail="detail"
@@ -1481,6 +1590,7 @@ now the single-keyword config home."
 ### Task 9: Keyword detail — dated extremes, clicks series, collapsed features
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/pages/project-serp-keyword-detail.test.ts` (create if absent; check with `ls app/pages/ | grep serp-keyword-detail`)
@@ -1497,6 +1607,7 @@ User verdict: the methodology explanation helps nobody. Remove it — **no toolt
 collapsed variant, no replacement copy.** Keep the data, delete the prose.
 
 Concretely:
+
 - Delete the `gscComparisonMessage` computed and the `<p>` that renders it.
 - Delete the subtitle `<p>` and its key.
 - Delete these i18n keys from BOTH locales: `gscComparisonSubtitle`,
@@ -1509,6 +1620,7 @@ Concretely:
 This is a copy deletion, not a redesign — the card's position and structure stay.
 
 **Interfaces:**
+
 - Consumes: `KeywordRankingDetail.bestPositionDate`/`.worstPositionDate` (Task 2); `RankHistoryPoint.gscClicks`.
 - Produces: nothing later tasks rely on.
 
@@ -1518,7 +1630,8 @@ This is a copy deletion, not a redesign — the card's position and structure st
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
+const pagePath =
+  "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
 const source = readFileSync(pagePath, "utf8");
 
 describe("SERP keyword detail", () => {
@@ -1572,7 +1685,9 @@ function extremeCaption(isoDate: string | null): string | undefined {
   if (!isoDate) return undefined;
   const parsed = new Date(`${isoDate}T00:00:00.000Z`);
   if (Number.isNaN(parsed.getTime())) return undefined;
-  return t("serp.detail.extremeOnDate", { date: extremeDateFormatter.format(parsed) });
+  return t("serp.detail.extremeOnDate", {
+    date: extremeDateFormatter.format(parsed),
+  });
 }
 ```
 
@@ -1600,15 +1715,15 @@ In `kpiCards`, give the best and worst entries a `caption`:
 Add `caption: undefined` to the `current` and `avg` entries so the array stays one shape, and pass it through in the template:
 
 ```vue
-        <AppMetricCard
-          v-for="card in kpiCards"
-          :key="card.key"
-          :label="card.label"
-          :value="String(card.value)"
-          :change="card.change"
-          :tone="card.tone"
-          :caption="card.caption"
-        />
+<AppMetricCard
+  v-for="card in kpiCards"
+  :key="card.key"
+  :label="card.label"
+  :value="String(card.value)"
+  :change="card.change"
+  :tone="card.tone"
+  :caption="card.caption"
+/>
 ```
 
 `AppMetricCard` already accepts `caption` — the rankings page passes it.
@@ -1630,7 +1745,7 @@ const chartTrend = computed<PerformanceTrendPoint[]>(() =>
 Then select both metrics:
 
 ```vue
-          :selected-metrics="['exactRank', 'clicks']"
+:selected-metrics="['exactRank', 'clicks']"
 ```
 
 If `PerformanceTrendPoint.clicks` is typed as a required `number`, widen it to `number | undefined` in `app/utils/project-performance-chart.ts` and confirm `AppPrototypeTrendChart` skips undefined points rather than plotting them as zero. If it does not, leave `clicks` out of `selected-metrics` and instead **delete** the `clicks` mapping entirely — a wrong series is worse than no series. Record whichever you did in the commit message.
@@ -1672,7 +1787,7 @@ Keep `featureState` — it still resolves owned/present for the badges.
 Template:
 
 ```vue
-        <div class="flex flex-wrap gap-1">
+<div class="flex flex-wrap gap-1">
           <AppSerpFeatureBadge
             v-for="flag in presentFeatures"
             :key="flag"
@@ -1719,12 +1834,14 @@ greyed out."
 ### Task 10: SERP snapshot — datestamp, interleaved features, windowing, own-domain fix
 
 **Files:**
+
 - Modify: `app/components/app/SerpSnapshotList.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/components/app/SerpSnapshotList.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpSnapshot` (`shared/types/serp-rankings.ts`) — `measuredAt`, `previousMeasuredAt`, `featureItems`, `items[].rankAbsolute`, `ownRank`, `ownDomain`.
 - Produces: nothing later tasks rely on.
 
@@ -1733,7 +1850,7 @@ greyed out."
 `app/components/app/SerpSnapshotList.test.ts` currently asserts the buggy exact-match comparison as source text:
 
 ```ts
-    expect(source).toContain("item.domain === snapshot.ownDomain");
+expect(source).toContain("item.domain === snapshot.ownDomain");
 ```
 
 Replace the whole file:
@@ -1743,12 +1860,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "SerpSnapshotList.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "SerpSnapshotList.vue"),
+  "utf8",
+);
 
 describe("SerpSnapshotList", () => {
   it("matches own results the same way the features card does — www and subdomains included", () => {
     expect(source).toContain("isOwnDomain");
-    expect(source).toContain('replace(/^www\\./');
+    expect(source).toContain("replace(/^www\\./");
     expect(source).toContain("endsWith(");
     expect(source).not.toContain("item.domain === snapshot.ownDomain");
   });
@@ -1814,7 +1934,9 @@ const ownNeedle = computed(() =>
 function isOwnDomain(domain: string | null | undefined): boolean {
   if (!domain) return false;
   const normalized = domain.replace(/^www\./, "").toLowerCase();
-  return normalized === ownNeedle.value || normalized.endsWith(`.${ownNeedle.value}`);
+  return (
+    normalized === ownNeedle.value || normalized.endsWith(`.${ownNeedle.value}`)
+  );
 }
 ```
 
@@ -1831,7 +1953,9 @@ const snapshotDateFormatter = new Intl.DateTimeFormat("de-DE", {
 function formatSnapshotDate(iso: string | null): string | null {
   if (!iso) return null;
   const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? null : snapshotDateFormatter.format(parsed);
+  return Number.isNaN(parsed.getTime())
+    ? null
+    : snapshotDateFormatter.format(parsed);
 }
 
 const measuredHeading = computed(() => {
@@ -1850,7 +1974,9 @@ const comparisonCaption = computed(() => {
 Template, above the domain-aggregate chips:
 
 ```vue
-    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
+<div
+  class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2"
+>
       <h3 v-if="measuredHeading" class="text-sm font-semibold">{{ measuredHeading }}</h3>
       <p class="text-xs text-muted-foreground">{{ comparisonCaption }}</p>
     </div>
@@ -1908,7 +2034,8 @@ const visibleRows = computed(() =>
 );
 
 const ownRowIsHidden = computed(
-  () => props.snapshot.ownRank !== null && props.snapshot.ownRank > VISIBLE_LIMIT,
+  () =>
+    props.snapshot.ownRank !== null && props.snapshot.ownRank > VISIBLE_LIMIT,
 );
 
 const ownRowId = "serp-snapshot-own-result";
@@ -1944,7 +2071,9 @@ Inside, branch on `row.kind`: feature rows show the `SERP-Feature` label, `row.f
 Below the list:
 
 ```vue
-    <div class="flex items-center justify-between gap-2 border-t border-border px-3 py-2">
+<div
+  class="flex items-center justify-between gap-2 border-t border-border px-3 py-2"
+>
       <button
         v-if="ownRowIsHidden && !showAll"
         type="button"
@@ -1974,7 +2103,7 @@ Update `domainAggregates` to count via `isOwnDomain` where it currently keys on 
 In `rankings/[keyword].vue`, move the snapshot card out of the `md:grid-cols-3` row into its own full-width section below it:
 
 ```vue
-      <div class="prototype-card space-y-2 p-4">
+<div class="prototype-card space-y-2 p-4">
         <AppSerpSnapshotList v-if="snapshot" :snapshot="snapshot" />
         <p v-else class="text-xs text-muted-foreground">
           {{ $t("serp.detail.noSnapshot") }}
@@ -2011,11 +2140,13 @@ subdomain rendered as a competitor and as owned simultaneously."
 ### Task 11: Gruppen — aggregate table
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/keywords/groups/index.vue`
 - Modify: `i18n/locales/de.ts`, `i18n/locales/en.ts`
 - Test: `app/pages/project-serp-keyword-groups-index.test.ts`
 
 **Interfaces:**
+
 - Consumes: `TrackedKeywordGroupDto` including `rules` (Task 4), `change` and `rankedCount`.
 - Produces: nothing later tasks rely on.
 
@@ -2024,34 +2155,34 @@ subdomain rendered as a competitor and as owned simultaneously."
 In `app/pages/project-serp-keyword-groups-index.test.ts`, **replace** this test — it asserts the card grid the redesign removes:
 
 ```ts
-  it("renders a card grid, not a table", () => {
-    expect(source).toContain("grid");
-    expect(source).not.toContain("<table");
-  });
+it("renders a card grid, not a table", () => {
+  expect(source).toContain("grid");
+  expect(source).not.toContain("<table");
+});
 ```
 
 with:
 
 ```ts
-  it("renders a sortable aggregate table, not a card grid", () => {
-    expect(source).toContain("AppPrototypeDataTable");
-    expect(source).not.toContain("sm:grid-cols-2");
-  });
+it("renders a sortable aggregate table, not a card grid", () => {
+  expect(source).toContain("AppPrototypeDataTable");
+  expect(source).not.toContain("sm:grid-cols-2");
+});
 
-  it("shows the trend and coverage the DTO already carried", () => {
-    expect(source).toContain("AppRankDeltaCell");
-    expect(source).toContain("rankedCount");
-  });
+it("shows the trend and coverage the DTO already carried", () => {
+  expect(source).toContain("AppRankDeltaCell");
+  expect(source).toContain("rankedCount");
+});
 
-  it("summarises each group's rules so rule-driven groups are distinguishable", () => {
-    expect(source).toContain("ruleSummary");
-    expect(source).toContain("rules");
-  });
+it("summarises each group's rules so rule-driven groups are distinguishable", () => {
+  expect(source).toContain("ruleSummary");
+  expect(source).toContain("rules");
+});
 
-  it("offers edit and delete per row", () => {
-    expect(source).toContain("onDelete");
-    expect(source).toContain("DELETE");
-  });
+it("offers edit and delete per row", () => {
+  expect(source).toContain("onDelete");
+  expect(source).toContain("DELETE");
+});
 ```
 
 Keep the other tests. `"links each card to the group detail route"` still passes — `rowTo` builds `keywords/groups/`; rename its title to `"links each row to the group detail route"` for accuracy. `"shows an avg-position coverage caption per card"` asserts `kpiAvgPositionCoverage` and `rankedCount`; keep `rankedCount` via the new coverage column and drop the `kpiAvgPositionCoverage` assertion, since the table renders coverage as its own column rather than a caption.
@@ -2105,10 +2236,26 @@ Add columns, rows and the delete handler:
 ```ts
 const groupColumns = computed(() => [
   { key: "name", label: t("serp.groups.columns.name") },
-  { key: "keywordCount", label: t("serp.groups.columns.keywordCount"), align: "right" as const },
-  { key: "avgPosition", label: t("serp.groups.columns.avgPosition"), align: "right" as const },
-  { key: "change", label: t("serp.groups.columns.change"), align: "right" as const },
-  { key: "coverage", label: t("serp.groups.columns.coverage"), align: "right" as const },
+  {
+    key: "keywordCount",
+    label: t("serp.groups.columns.keywordCount"),
+    align: "right" as const,
+  },
+  {
+    key: "avgPosition",
+    label: t("serp.groups.columns.avgPosition"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.groups.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "coverage",
+    label: t("serp.groups.columns.coverage"),
+    align: "right" as const,
+  },
   { key: "rules", label: t("serp.groups.columns.rules") },
   { key: "actions", label: t("serp.groups.columns.actions") },
 ]);
@@ -2135,7 +2282,9 @@ const groupRows = computed(() =>
 );
 
 function rowTo(row: Record<string, unknown>) {
-  return localePath(`/project/${projectId}/serp-tracking/keywords/groups/${row.id as string}`);
+  return localePath(
+    `/project/${projectId}/serp-tracking/keywords/groups/${row.id as string}`,
+  );
 }
 
 async function onDelete(groupId: string, name: string) {
@@ -2155,7 +2304,7 @@ async function onDelete(groupId: string, name: string) {
 Replace the card grid in the template — keep the `AppEmptyState` branch exactly as it is:
 
 ```vue
-      <div v-else class="prototype-card overflow-hidden">
+<div v-else class="prototype-card overflow-hidden">
         <AppPrototypeDataTable
           :columns="groupColumns"
           :rows="groupRows"
@@ -2229,6 +2378,7 @@ Expected: no errors. Fix anything reported in files this plan touched.
 - [ ] **Step 5: Manual check against the running app**
 
 With the dev server on port 9999, walk the four routes and confirm:
+
 - Rankings shows KPIs, chart and three aggregate cards, and **no** keyword table at the bottom.
 - Keywords shows the ten columns, the status and group filters work, a row click opens detail, and selecting rows reveals the bulk bar.
 - Detail shows the tracking panel, dated best/worst, and a features row without a wall of greyed badges.
@@ -2249,6 +2399,7 @@ git commit -m "fix(serp): resolve regressions surfaced by the full suite"
 **The tests in this repo assert source text, not behaviour.** `expect(source).toContain("...")` breaks whenever a string moves, even when the behaviour is right. When a test fails after a change this plan asked for, read the assertion before assuming the code is wrong — several of them exist specifically to lock in the design being replaced, and each such case is named in the task that removes it.
 
 **Four tests actively assert the old design** and are rewritten by the tasks that supersede them:
+
 - `project-serp-rankings-list.test.ts` — "surfaces the ranking URL and a cannibalization signal per keyword" (Task 1)
 - `project-serp-keywords-management.test.ts` — four inline-settings tests (Task 6)
 - `project-serp-keyword-groups-index.test.ts` — "renders a card grid, not a table" (Task 11)

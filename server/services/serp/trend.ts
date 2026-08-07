@@ -9,7 +9,11 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import { avgPosition } from "~~/shared/utils/serp-position";
-import { toItems, unweightedVisibilityScore, visibilityScore } from "./ranking-shapes";
+import {
+  toItems,
+  unweightedVisibilityScore,
+  visibilityScore,
+} from "./ranking-shapes";
 
 /**
  * Project-wide SERP trend for the rankings chart: one point per day that has
@@ -44,12 +48,20 @@ export async function getProjectSerpTrend(
 
   const byDate = new Map<
     string,
-    { measured: number; ranks: (number | null)[]; pagesTop3: Set<string>; pagesTop10: Set<string> }
+    {
+      measured: number;
+      ranks: (number | null)[];
+      pagesTop3: Set<string>;
+      pagesTop10: Set<string>;
+    }
   >();
   for (const row of rows) {
-    const bucket =
-      byDate.get(row.date) ??
-      { measured: 0, ranks: [], pagesTop3: new Set(), pagesTop10: new Set() };
+    const bucket = byDate.get(row.date) ?? {
+      measured: 0,
+      ranks: [],
+      pagesTop3: new Set(),
+      pagesTop10: new Set(),
+    };
     bucket.measured += 1;
     const item = ownItemForDomain(toItems(row.items), domain);
     bucket.ranks.push(item?.rank ?? null);
@@ -61,9 +73,7 @@ export async function getProjectSerpTrend(
   return [...byDate.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, bucket]) => {
-      const rankedOnly = bucket.ranks.filter(
-        (r): r is number => r !== null,
-      );
+      const rankedOnly = bucket.ranks.filter((r): r is number => r !== null);
       return {
         date,
         trackedCount: bucket.measured,
@@ -200,17 +210,24 @@ export async function getProjectSerpWindowSummary(
   }
 
   const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
-  const normalizedKeywords = [...new Set(keywordRows.map((k) => k.normalizedKeyword))];
-  const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
+  const normalizedKeywords = [
+    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
+  ];
+  const volumeRows =
+    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
   const volumeByKey = new Map(
-    volumeRows.map((v) => [`${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`, v]),
+    volumeRows.map((v) => [
+      `${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`,
+      v,
+    ]),
   );
 
   const perKeywordAvgRank = keywordRows.map((unit) => {
     const ranks = ranksByKeyword.get(unit.id) ?? [];
     const volume =
-      volumeByKey.get(`${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`)
-        ?.searchVolume ?? null;
+      volumeByKey.get(
+        `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
+      )?.searchVolume ?? null;
     return { rank: avgPosition(ranks).value, volume };
   });
 
@@ -218,7 +235,10 @@ export async function getProjectSerpWindowSummary(
   const visibility = visibilityScore(perKeywordAvgRank);
 
   const dailyAvgPositions = [...dailyRanks.values()]
-    .map((ranks) => avgPosition(ranks.filter((r): r is number => r !== null)).value)
+    .map(
+      (ranks) =>
+        avgPosition(ranks.filter((r): r is number => r !== null)).value,
+    )
     .filter((v): v is number => v !== null);
 
   return {
@@ -261,18 +281,35 @@ export async function getProjectSerpComparison(
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
   const [summary, comparisonSummary] = await Promise.all([
-    getProjectSerpWindowSummary(projectId, domain, filters.startDate, filters.endDate),
-    getProjectSerpWindowSummary(projectId, domain, comparisonRange.startDate, comparisonRange.endDate),
+    getProjectSerpWindowSummary(
+      projectId,
+      domain,
+      filters.startDate,
+      filters.endDate,
+    ),
+    getProjectSerpWindowSummary(
+      projectId,
+      domain,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+    ),
   ]);
 
   const avgPositionDelta =
     summary.avgPosition !== null && comparisonSummary.avgPosition !== null
-      ? Math.round((summary.avgPosition - comparisonSummary.avgPosition) * 10) / 10
+      ? Math.round((summary.avgPosition - comparisonSummary.avgPosition) * 10) /
+        10
       : null;
   const visibilityScoreDelta =
     summary.rankedCount > 0 && comparisonSummary.rankedCount > 0
-      ? Math.round((summary.visibilityScore - comparisonSummary.visibilityScore) * 10) / 10
+      ? Math.round(
+          (summary.visibilityScore - comparisonSummary.visibilityScore) * 10,
+        ) / 10
       : null;
 
-  return { summary, comparisonSummary, deltas: { avgPositionDelta, visibilityScoreDelta } };
+  return {
+    summary,
+    comparisonSummary,
+    deltas: { avgPositionDelta, visibilityScoreDelta },
+  };
 }

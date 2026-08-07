@@ -22,31 +22,34 @@ vi.mock("#server/utils/auth", () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
 
-describeIntegration("GET /api/projects/[cuid]/overview.get param plumbing", () => {
-  let handler: typeof import("#server/api/projects/[cuid]/overview.get").default;
+describeIntegration(
+  "GET /api/projects/[cuid]/overview.get param plumbing",
+  () => {
+    let handler: typeof import("#server/api/projects/[cuid]/overview.get").default;
 
-  beforeAll(async () => {
-    handler = (await import("#server/api/projects/[cuid]/overview.get"))
-      .default;
-  });
-
-  it("loads the module and returns 404 for a project owned by a different user", async () => {
-    await withCleanDb(async () => {
-      const owner = await makeUser({ id: "overview-owner" });
-      const otherUser = await makeUser({ id: "overview-other-user" });
-
-      const project = await makeProject({
-        userId: owner.id,
-        cuid: "overview-params-project",
-        name: "Overview Params Project",
-        rootUrl: "https://overview-params.example.com",
-      });
-
-      await mockSession(otherUser.id);
-
-      await expect(
-        callEndpoint(handler, { params: { cuid: project.cuid } }),
-      ).rejects.toMatchObject({ statusCode: 404 });
+    beforeAll(async () => {
+      handler = (await import("#server/api/projects/[cuid]/overview.get"))
+        .default;
     });
-  });
-});
+
+    it("loads the module and returns 404 for a project owned by a different user", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "overview-owner" });
+        const otherUser = await makeUser({ id: "overview-other-user" });
+
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "overview-params-project",
+          name: "Overview Params Project",
+          rootUrl: "https://overview-params.example.com",
+        });
+
+        await mockSession(otherUser.id);
+
+        await expect(
+          callEndpoint(handler, { params: { cuid: project.cuid } }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+      });
+    });
+  },
+);

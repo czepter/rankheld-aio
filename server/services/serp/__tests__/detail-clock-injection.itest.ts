@@ -37,7 +37,10 @@ describeIntegration("getTrackedKeywordDetail clock injection", () => {
         query: "clock keyword",
         normalizedQuery: "clock keyword",
       });
-      const property = await makeGscProperty({ projectId: project.id, userId: owner.id });
+      const property = await makeGscProperty({
+        projectId: project.id,
+        userId: owner.id,
+      });
 
       // Fixture is deliberately anchored around an INJECTED `now` far from the
       // real wall clock (today, ~2026-07-27) — inside the injected window,

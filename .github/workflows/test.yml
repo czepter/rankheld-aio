@@ -150,7 +150,6 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-
   test:
     name: unit + integration
     runs-on: ubuntu-24.04

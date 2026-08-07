@@ -6,8 +6,7 @@ import { componentLogger } from "#server/infra/logger";
 const log = componentLogger("serpReprocess");
 
 export type ReprocessOutcome =
-  | { ok: true }
-  | { ok: false; reason: "raw-missing" | "parse-error" };
+  { ok: true } | { ok: false; reason: "raw-missing" | "parse-error" };
 
 /**
  * Backfill: re-parse one already-stored raw DataForSEO payload and update
@@ -31,7 +30,11 @@ export async function reprocessStoredRawPayload(row: {
   const raw = await getSerpRawStorage().getItem(row.rawStorageKey);
   if (raw === null || raw === undefined || raw === "") {
     log.warn(
-      { serpKeywordId: row.serpKeywordId, date: row.date, key: row.rawStorageKey },
+      {
+        serpKeywordId: row.serpKeywordId,
+        date: row.date,
+        key: row.rawStorageKey,
+      },
       "reprocess: raw payload missing from storage",
     );
     return { ok: false, reason: "raw-missing" };

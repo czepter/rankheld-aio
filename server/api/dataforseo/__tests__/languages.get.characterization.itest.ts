@@ -5,7 +5,11 @@
 
 import { beforeAll, expect, it, vi } from "vitest";
 
-import { callEndpoint, installNitroGlobals, mockSession } from "#server/test/endpoint";
+import {
+  callEndpoint,
+  installNitroGlobals,
+  mockSession,
+} from "#server/test/endpoint";
 import { makeDataforseoLanguage, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
@@ -28,9 +32,18 @@ describeIntegration("GET /api/dataforseo/languages characterization", () => {
 
       // Inserted out of alphabetical order — proves the ORDER BY is on name,
       // not on insertion order or languageCode.
-      await makeDataforseoLanguage({ languageCode: "zh", languageName: "Zulu" });
-      await makeDataforseoLanguage({ languageCode: "en", languageName: "English" });
-      await makeDataforseoLanguage({ languageCode: "de", languageName: "German" });
+      await makeDataforseoLanguage({
+        languageCode: "zh",
+        languageName: "Zulu",
+      });
+      await makeDataforseoLanguage({
+        languageCode: "en",
+        languageName: "English",
+      });
+      await makeDataforseoLanguage({
+        languageCode: "de",
+        languageName: "German",
+      });
 
       await mockSession(owner.id);
       const result = await callEndpoint<{
@@ -50,7 +63,9 @@ describeIntegration("GET /api/dataforseo/languages characterization", () => {
   it("401s an unauthenticated request", async () => {
     await withCleanDb(async () => {
       await mockSession(null);
-      await expect(callEndpoint(handler)).rejects.toMatchObject({ statusCode: 401 });
+      await expect(callEndpoint(handler)).rejects.toMatchObject({
+        statusCode: 401,
+      });
     });
   });
 });

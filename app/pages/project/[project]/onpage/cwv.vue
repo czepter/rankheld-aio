@@ -268,7 +268,7 @@ const cwvColumns = [
         >
           <h2 class="text-sm font-semibold">URL-Status nach Core Web Vitals</h2>
         </div>
-          <div class="overflow-x-auto">
+        <div class="overflow-x-auto">
           <AppPrototypeDataTable
             :columns="cwvColumns"
             :rows="cwvRows"

@@ -51,9 +51,10 @@ export async function sumByDateRange(
 
   const [row] = await db
     .select({
-      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
-        Number,
-      ),
+      clicks:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+          Number,
+        ),
       impressions:
         sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
           Number,
@@ -97,7 +98,9 @@ export async function dailyClicksTrendByDateRange(
   return db
     .select({
       date: sql<string>`${unassignedKeywordDaily.date}`,
-      clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`.mapWith(Number),
+      clicks: sql<number>`SUM(${unassignedKeywordDaily.clicks})`.mapWith(
+        Number,
+      ),
     })
     .from(unassignedKeywordDaily)
     .where(
@@ -137,9 +140,10 @@ export async function dailyMetricsTrendByDateRange(
   return (await db
     .select({
       date: sql<string>`${unassignedKeywordDaily.date}`,
-      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
-        Number,
-      ),
+      clicks:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+          Number,
+        ),
       impressions:
         sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
           Number,
@@ -188,9 +192,10 @@ export async function sumWithSeenRangeByDateRange(
 
   const [row] = await db
     .select({
-      clicks: sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
-        Number,
-      ),
+      clicks:
+        sql<number>`COALESCE(SUM(${unassignedKeywordDaily.clicks}), 0)`.mapWith(
+          Number,
+        ),
       impressions:
         sql<number>`COALESCE(SUM(${unassignedKeywordDaily.impressions}), 0)`.mapWith(
           Number,

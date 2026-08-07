@@ -89,9 +89,7 @@ describeIntegration("gsc-daily-page.repo", () => {
         "2026-07-01",
       );
 
-      expect(rows.map((r) => r.pageUrl)).toEqual([
-        "https://example.com/mine",
-      ]);
+      expect(rows.map((r) => r.pageUrl)).toEqual(["https://example.com/mine"]);
     });
   });
 
@@ -383,8 +381,14 @@ describeIntegration("gsc-daily-page.repo", () => {
           country: "deu",
         });
 
-        const pageA = await makePage({ projectId: project.id, url: "https://example.com/a" });
-        const pageB = await makePage({ projectId: project.id, url: "https://example.com/b" });
+        const pageA = await makePage({
+          projectId: project.id,
+          url: "https://example.com/a",
+        });
+        const pageB = await makePage({
+          projectId: project.id,
+          url: "https://example.com/b",
+        });
         const urlToPageId = new Map([
           ["https://example.com/a", pageA.id],
           ["https://example.com/b", pageB.id],

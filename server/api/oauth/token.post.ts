@@ -2,7 +2,10 @@ import {
   exchangeAuthorizationCode,
   refreshMcpAccessToken,
 } from "#server/utils/mcp/oauth";
-import { oauthError, toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
+import {
+  oauthError,
+  toOAuthErrorResponse,
+} from "#server/utils/mcp/oauth-error";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
 

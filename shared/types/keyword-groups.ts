@@ -25,8 +25,7 @@ export type KeywordGroupRuleInputGroup = {
  * Tree-aware group input payload used by create/edit forms.
  */
 export type KeywordGroupRuleInput =
-  | KeywordGroupRuleInputLeaf
-  | KeywordGroupRuleInputGroup;
+  KeywordGroupRuleInputLeaf | KeywordGroupRuleInputGroup;
 
 /** Rule as returned by the API (term is the original text the user typed). */
 export type KeywordGroupRuleDto = {
@@ -45,8 +44,7 @@ export type KeywordGroupRuleGroupDto = {
 };
 
 export type KeywordGroupRuleNodeDto =
-  | (KeywordGroupRuleDto & { kind?: "rule" })
-  | KeywordGroupRuleGroupDto;
+  (KeywordGroupRuleDto & { kind?: "rule" }) | KeywordGroupRuleGroupDto;
 
 /**
  * Daily point for a group's trend chart. Matches the server's

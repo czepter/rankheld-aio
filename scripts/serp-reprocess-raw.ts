@@ -56,10 +56,15 @@ async function main() {
   let processed = 0;
 
   for (;;) {
-    const remaining = limit === null ? PAGE_SIZE : Math.min(PAGE_SIZE, limit - processed);
+    const remaining =
+      limit === null ? PAGE_SIZE : Math.min(PAGE_SIZE, limit - processed);
     if (remaining <= 0) break;
 
-    const page = await serpRankingRepo.listWithRawStorageKeyAfter(cursor, remaining, since);
+    const page = await serpRankingRepo.listWithRawStorageKeyAfter(
+      cursor,
+      remaining,
+      since,
+    );
     if (page.length === 0) break;
 
     for (const row of page) {
@@ -67,7 +72,9 @@ async function main() {
       // Dry run still reads + parses so bad fixtures surface, it just skips
       // the write (dryRunOutcome mirrors reprocessStoredRawPayload minus the
       // updateRankingPayloadExtras call).
-      const outcome = dryRun ? await dryRunOutcome(row) : await reprocessStoredRawPayload(row);
+      const outcome = dryRun
+        ? await dryRunOutcome(row)
+        : await reprocessStoredRawPayload(row);
 
       if (outcome.ok) updated += 1;
       else if (outcome.reason === "raw-missing") rawMissing += 1;

@@ -35,6 +35,7 @@
 ### Task 1: Reproduce Claude Lifecycle Failure With a Failing Unit Test
 
 **Files:**
+
 - Modify: `server/api/mcp/__tests__/tools-list.test.ts`
 
 - [ ] **Step 1: Add the failing notification test**
@@ -59,14 +60,14 @@ with the multi-line import above.
 Add this test inside `describe("MCP JSON-RPC skeleton", () => { ... })`, immediately after the existing `lists registered tools for a valid token` test:
 
 ```ts
-  it("accepts the initialized lifecycle notification without a JSON-RPC response", async () => {
-    const result = await handleMcpJsonRpc(
-      { jsonrpc: "2.0", method: "notifications/initialized" },
-      await createAuth(["rankheld:project:read"]),
-    );
+it("accepts the initialized lifecycle notification without a JSON-RPC response", async () => {
+  const result = await handleMcpJsonRpc(
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    await createAuth(["rankheld:project:read"]),
+  );
 
-    expect(result).toBe(MCP_JSON_RPC_NO_RESPONSE);
-  });
+  expect(result).toBe(MCP_JSON_RPC_NO_RESPONSE);
+});
 ```
 
 - [ ] **Step 2: Run the focused test and confirm it fails**
@@ -84,6 +85,7 @@ Expected: FAIL because `MCP_JSON_RPC_NO_RESPONSE` is not exported, or because `n
 ### Task 2: Implement JSON-RPC Notification No-Response Handling
 
 **Files:**
+
 - Modify: `server/utils/mcp/server.ts`
 - Test: `server/api/mcp/__tests__/tools-list.test.ts`
 
@@ -112,9 +114,9 @@ function isJsonRpcNotification(request: JsonRpcRequest) {
 In `handleMcpJsonRpc`, after bearer auth succeeds and before the `initialize` branch, add:
 
 ```ts
-  if (isJsonRpcNotification(request)) {
-    return MCP_JSON_RPC_NO_RESPONSE;
-  }
+if (isJsonRpcNotification(request)) {
+  return MCP_JSON_RPC_NO_RESPONSE;
+}
 ```
 
 The top of `handleMcpJsonRpc` should read:
@@ -166,6 +168,7 @@ Expected: commit succeeds with only these two files staged.
 ### Task 3: Map MCP Notifications to HTTP 202 in the POST Route
 
 **Files:**
+
 - Modify: `server/api/mcp/index.post.ts`
 - Create: `server/api/mcp/__tests__/streamable-http.test.ts`
 
@@ -261,9 +264,10 @@ describe("POST /api/mcp streamable HTTP behavior", () => {
 
   it("returns HTTP 202 with no body for JSON-RPC notifications", async () => {
     const handler = await loadHandler();
-    const event = createEvent(
-      { jsonrpc: "2.0", method: "notifications/initialized" },
-    );
+    const event = createEvent({
+      jsonrpc: "2.0",
+      method: "notifications/initialized",
+    });
 
     const result = await handler(event);
 
@@ -306,19 +310,19 @@ import {
 Replace the current `return await handleMcpJsonRpc(...)` block with:
 
 ```ts
-    const response = await handleMcpJsonRpc(await readBody(event), {
-      authorization: getHeader(event, "authorization") ?? undefined,
-      store: createPostgresMcpOAuthStore(),
-      tokenOptions: getMcpTokenIssuerOptions(config),
-      metadataUrl: protectedResourceMetadataUrl(baseUrl),
-      toolHandlers: createRankheldMcpToolHandlers(),
-    });
+const response = await handleMcpJsonRpc(await readBody(event), {
+  authorization: getHeader(event, "authorization") ?? undefined,
+  store: createPostgresMcpOAuthStore(),
+  tokenOptions: getMcpTokenIssuerOptions(config),
+  metadataUrl: protectedResourceMetadataUrl(baseUrl),
+  toolHandlers: createRankheldMcpToolHandlers(),
+});
 
-    if (isMcpJsonRpcNoResponse(response)) {
-      return sendNoContent(event, 202);
-    }
+if (isMcpJsonRpcNoResponse(response)) {
+  return sendNoContent(event, 202);
+}
 
-    return response;
+return response;
 ```
 
 - [ ] **Step 4: Run route and utility tests**
@@ -347,6 +351,7 @@ Expected: commit succeeds with only the route and route test staged.
 ### Task 4: Make Tool Discovery Match Granted Scopes
 
 **Files:**
+
 - Modify: `server/utils/mcp/server.ts`
 - Modify: `server/api/mcp/__tests__/tools-list.test.ts`
 
@@ -355,37 +360,37 @@ Expected: commit succeeds with only the route and route test staged.
 In `server/api/mcp/__tests__/tools-list.test.ts`, replace the first test body:
 
 ```ts
-  it("lists registered tools for a valid token", async () => {
-    const result = await handleMcpJsonRpc(
-      { jsonrpc: "2.0", id: 1, method: "tools/list" },
-      await createAuth(["rankheld:project:read"]),
-    );
+it("lists registered tools for a valid token", async () => {
+  const result = await handleMcpJsonRpc(
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    await createAuth(["rankheld:project:read"]),
+  );
 
-    expect(result).toMatchObject({ jsonrpc: "2.0", id: 1 });
-    expect(
-      result.result.tools.map((tool: { name: string }) => tool.name),
-    ).toContain("rankheld_list_projects");
-  });
+  expect(result).toMatchObject({ jsonrpc: "2.0", id: 1 });
+  expect(
+    result.result.tools.map((tool: { name: string }) => tool.name),
+  ).toContain("rankheld_list_projects");
+});
 ```
 
 with:
 
 ```ts
-  it("lists only tools allowed by the access token scopes", async () => {
-    const result = await handleMcpJsonRpc(
-      { jsonrpc: "2.0", id: 1, method: "tools/list" },
-      await createAuth(["rankheld:project:read"]),
-    );
+it("lists only tools allowed by the access token scopes", async () => {
+  const result = await handleMcpJsonRpc(
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    await createAuth(["rankheld:project:read"]),
+  );
 
-    expect(result).toMatchObject({ jsonrpc: "2.0", id: 1 });
-    const toolNames = result.result.tools.map(
-      (tool: { name: string }) => tool.name,
-    );
-    expect(toolNames).toContain("rankheld_list_projects");
-    expect(toolNames).toContain("rankheld_get_project_context");
-    expect(toolNames).not.toContain("rankheld_create_annotation");
-    expect(toolNames).not.toContain("rankheld_set_keyword_target_page");
-  });
+  expect(result).toMatchObject({ jsonrpc: "2.0", id: 1 });
+  const toolNames = result.result.tools.map(
+    (tool: { name: string }) => tool.name,
+  );
+  expect(toolNames).toContain("rankheld_list_projects");
+  expect(toolNames).toContain("rankheld_get_project_context");
+  expect(toolNames).not.toContain("rankheld_create_annotation");
+  expect(toolNames).not.toContain("rankheld_set_keyword_target_page");
+});
 ```
 
 Update the keyword selector test to request the keyword write scope:
@@ -461,6 +466,7 @@ Expected: commit succeeds with only the server utility and JSON-RPC tests staged
 ### Task 5: Validate OAuth Requested Scopes Against Registered Client Scopes
 
 **Files:**
+
 - Modify: `server/utils/mcp/oauth.ts`
 - Modify: `server/api/oauth/authorize.get.ts`
 - Modify: `server/api/oauth/__tests__/register.test.ts`
@@ -480,41 +486,41 @@ import {
 Add these tests inside `describe("MCP OAuth dynamic client registration", () => { ... })`:
 
 ```ts
-  it("rejects unsupported scopes during dynamic registration", async () => {
-    const store = createMemoryMcpOAuthStore();
+it("rejects unsupported scopes during dynamic registration", async () => {
+  const store = createMemoryMcpOAuthStore();
 
-    await expect(
-      registerMcpClient(
-        {
-          client_name: "Bad Scope Client",
-          redirect_uris: ["https://client.example.com/callback"],
-          scope: "rankheld:project:read rankheld:admin",
-        },
-        store,
-      ),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      message: "Unsupported scope: rankheld:admin",
-    });
+  await expect(
+    registerMcpClient(
+      {
+        client_name: "Bad Scope Client",
+        redirect_uris: ["https://client.example.com/callback"],
+        scope: "rankheld:project:read rankheld:admin",
+      },
+      store,
+    ),
+  ).rejects.toMatchObject({
+    statusCode: 400,
+    message: "Unsupported scope: rankheld:admin",
   });
+});
 
-  it("keeps requested authorization scopes within registered client scopes", () => {
-    expect(
-      resolveMcpRequestedScope(
-        "rankheld:project:read",
-        "rankheld:project:read offline_access",
-      ),
-    ).toBe("rankheld:project:read");
+it("keeps requested authorization scopes within registered client scopes", () => {
+  expect(
+    resolveMcpRequestedScope(
+      "rankheld:project:read",
+      "rankheld:project:read offline_access",
+    ),
+  ).toBe("rankheld:project:read");
 
-    expect(() =>
-      resolveMcpRequestedScope(
-        "rankheld:keyword:write",
-        "rankheld:project:read offline_access",
-      ),
-    ).toThrow(
-      "Scope is not registered for this OAuth client: rankheld:keyword:write",
-    );
-  });
+  expect(() =>
+    resolveMcpRequestedScope(
+      "rankheld:keyword:write",
+      "rankheld:project:read offline_access",
+    ),
+  ).toThrow(
+    "Scope is not registered for this OAuth client: rankheld:keyword:write",
+  );
+});
 ```
 
 - [ ] **Step 2: Run the OAuth registration tests and confirm they fail**
@@ -571,16 +577,16 @@ import { resolveMcpRequestedScope } from "#server/utils/mcp/oauth";
 Replace:
 
 ```ts
-  const scope = queryString(query, "scope") ?? client.scope;
+const scope = queryString(query, "scope") ?? client.scope;
 ```
 
 with:
 
 ```ts
-  const scope = resolveMcpRequestedScope(
-    queryString(query, "scope"),
-    client.scope,
-  );
+const scope = resolveMcpRequestedScope(
+  queryString(query, "scope"),
+  client.scope,
+);
 ```
 
 - [ ] **Step 5: Run OAuth tests**
@@ -609,6 +615,7 @@ Expected: commit succeeds with only OAuth files staged.
 ### Task 6: Document Claude Custom Connector Reconnect Procedure
 
 **Files:**
+
 - Modify: `docs/architecture/mcp-client-setup.md`
 - Test: `server/utils/mcp/__tests__/client-setup-doc.test.ts`
 
@@ -617,12 +624,14 @@ Expected: commit succeeds with only OAuth files staged.
 In `server/utils/mcp/__tests__/client-setup-doc.test.ts`, add this test after the existing ChatGPT app OAuth setup test:
 
 ```ts
-  it("documents Claude Custom Connector OAuth setup", () => {
-    expect(setupGuide).toContain("## Claude Custom Connector");
-    expect(setupGuide).toContain("URL: `https://aio.rankheld.de/api/mcp`");
-    expect(setupGuide).toContain("Do not configure a static Authorization header");
-    expect(setupGuide).toContain("disconnect and reconnect the connector");
-  });
+it("documents Claude Custom Connector OAuth setup", () => {
+  expect(setupGuide).toContain("## Claude Custom Connector");
+  expect(setupGuide).toContain("URL: `https://aio.rankheld.de/api/mcp`");
+  expect(setupGuide).toContain(
+    "Do not configure a static Authorization header",
+  );
+  expect(setupGuide).toContain("disconnect and reconnect the connector");
+});
 ```
 
 - [ ] **Step 2: Run the doc test and confirm it fails**
@@ -685,6 +694,7 @@ Expected: commit succeeds with only docs and docs-test files staged.
 ### Task 7: Full Verification Without Starting Local Runtime Instances
 
 **Files:**
+
 - Verify only; no file edits.
 
 - [ ] **Step 1: Run focused MCP and OAuth tests**

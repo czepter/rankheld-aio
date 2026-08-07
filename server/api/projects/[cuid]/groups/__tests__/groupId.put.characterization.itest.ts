@@ -42,7 +42,9 @@ async function loadPersistedGroup(projectId: number, cuid: string) {
   const [row] = await db
     .select()
     .from(keywordGroups)
-    .where(and(eq(keywordGroups.cuid, cuid), eq(keywordGroups.projectId, projectId)))
+    .where(
+      and(eq(keywordGroups.cuid, cuid), eq(keywordGroups.projectId, projectId)),
+    )
     .limit(1);
   if (!row) return null;
 
@@ -73,7 +75,11 @@ async function createGroup(
 // before snapshotting, same as the top-level group.id.
 function redactRuleIds(nodes: readonly Record<string, unknown>[]): unknown[] {
   return nodes.map((node) => {
-    const { id: _id, rules, ...rest } = node as {
+    const {
+      id: _id,
+      rules,
+      ...rest
+    } = node as {
       id: unknown;
       rules?: Record<string, unknown>[];
     };
@@ -163,7 +169,12 @@ describeIntegration(
             kind: "group",
             operator: "or",
             rules: [
-              { kind: "rule", mode: "contains", term: "boot", normalizedTerm: "boot" },
+              {
+                kind: "rule",
+                mode: "contains",
+                term: "boot",
+                normalizedTerm: "boot",
+              },
             ],
           });
         });
@@ -242,7 +253,10 @@ describeIntegration(
           await callEndpoint(handler, {
             method: "PUT",
             params: { cuid: project.cuid, groupId: original.group.id },
-            body: { name: "Taken", rules: [{ mode: "contains", term: "sandal" }] },
+            body: {
+              name: "Taken",
+              rules: [{ mode: "contains", term: "sandal" }],
+            },
           });
         } catch (error) {
           caught = error;

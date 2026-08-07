@@ -1,19 +1,27 @@
 import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { trackedKeywordGroupRules, trackedKeywordGroups } from "#server/db/schema.postgres";
+import {
+  trackedKeywordGroupRules,
+  trackedKeywordGroups,
+} from "#server/db/schema.postgres";
 
 export type TrackedKeywordGroupRow = typeof trackedKeywordGroups.$inferSelect;
-export type NewTrackedKeywordGroupRow = typeof trackedKeywordGroups.$inferInsert;
-export type TrackedKeywordGroupRuleRow = typeof trackedKeywordGroupRules.$inferSelect;
-export type NewTrackedKeywordGroupRuleRow = typeof trackedKeywordGroupRules.$inferInsert;
+export type NewTrackedKeywordGroupRow =
+  typeof trackedKeywordGroups.$inferInsert;
+export type TrackedKeywordGroupRuleRow =
+  typeof trackedKeywordGroupRules.$inferSelect;
+export type NewTrackedKeywordGroupRuleRow =
+  typeof trackedKeywordGroupRules.$inferInsert;
 
 /**
  * Every tracked-keyword group for a project, ordered `(createdAt, id)` —
  * matches `loadTrackedKeywordGroupsWithRules`'s tie-break so groups with an
  * identical `createdAt` (e.g. seeded together) still sort deterministically.
  */
-export async function listByProject(projectId: number): Promise<TrackedKeywordGroupRow[]> {
+export async function listByProject(
+  projectId: number,
+): Promise<TrackedKeywordGroupRow[]> {
   return db
     .select()
     .from(trackedKeywordGroups)
@@ -30,7 +38,10 @@ export async function findByProjectAndCuid(
     .select()
     .from(trackedKeywordGroups)
     .where(
-      and(eq(trackedKeywordGroups.cuid, cuid), eq(trackedKeywordGroups.projectId, projectId)),
+      and(
+        eq(trackedKeywordGroups.cuid, cuid),
+        eq(trackedKeywordGroups.projectId, projectId),
+      ),
     )
     .limit(1);
 
@@ -63,14 +74,22 @@ export async function deleteById(id: number): Promise<void> {
  * an existing, working group of its rules. Both pairs are one transaction now,
  * and the granular statements are no longer exported.
  */
-export type GroupWriteTransaction = Pick<typeof db, "insert" | "update" | "delete">;
+export type GroupWriteTransaction = Pick<
+  typeof db,
+  "insert" | "update" | "delete"
+>;
 
 export type GroupWriteDatabase = {
-  transaction<T>(callback: (tx: GroupWriteTransaction) => Promise<T>): Promise<T>;
+  transaction<T>(
+    callback: (tx: GroupWriteTransaction) => Promise<T>,
+  ): Promise<T>;
 };
 
 /** Rule payload without `groupId` — the caller cannot know it before the group row exists. */
-export type TrackedKeywordGroupRuleValues = Omit<NewTrackedKeywordGroupRuleRow, "groupId">;
+export type TrackedKeywordGroupRuleValues = Omit<
+  NewTrackedKeywordGroupRuleRow,
+  "groupId"
+>;
 
 async function insertRules(
   tx: GroupWriteTransaction,

@@ -7,6 +7,7 @@ The OAuth-user MCP server is stateful and must be deployed across multiple insta
 Each container must set a unique `MCP_INSTANCE_ID` environment variable. This value is used to track session ownership across the fleet and is recorded in Redis when a session initializes. If not set, the instance falls back to `process.pid`, which is process-scoped and not suitable for production deployments.
 
 Example:
+
 ```bash
 MCP_INSTANCE_ID=$HOSTNAME  # or use a container orchestration label
 ```
@@ -30,6 +31,7 @@ If a request for an existing session lands on a non-owner instance (e.g. due to 
 The client must treat a 404 as a signal to reinitialize the session: send a new `POST /api/mcp` request with NO `Mcp-Session-Id` header (there is no separate `/api/mcp/user/initialize` route). The server will provision a fresh session and return its ID; the new session will be owned by whichever instance handles that request.
 
 This behavior is implemented in `server/utils/mcp/sdk/session-manager.ts`:
+
 - `getOrCreateTransport()` checks the local `Map<string, StreamableHTTPServerTransport>` for an in-process session transport
 - If the session ID is not found locally but exists in Redis (owned by another instance), the error is thrown rather than fabricating a duplicate transport
 - The calling route handler in `server/utils/mcp/user/session.ts` catches `SessionNotFoundHere` and returns 404
@@ -45,6 +47,7 @@ REDIS_URL=redis://redis-host:6379
 ### Session Record Structure
 
 Each session record is stored at `mcp:user:session:{sessionId}` and contains:
+
 - `principal`: authenticated user identity (userId, clientId, scopes)
 - `ownerInstanceId`: the instance ID holding the live transport
 - `createdAt`: session initialization timestamp

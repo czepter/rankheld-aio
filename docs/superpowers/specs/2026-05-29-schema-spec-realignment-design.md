@@ -9,13 +9,13 @@ The data-model-design spec (`2026-05-28-data-model-design.md`) describes the int
 
 ## 2. Decision Log
 
-| Decision | Choice | Rationale |
-|---|---|---|
-| Source of truth | Spec | Current code was "ship-fast interim," not intentional design |
-| Migration strategy | Option A: rewrite in-place + drop DB | Pre-production, no external migration consumers; avoids transitional ALTER SQL |
-| JSONB vs columns for cwv metrics | Typed columns per spec | t2-derive already does `(metrics->>'lcp')::float`; direct column AVG is ~10-100× faster on compressed hypertable |
-| Synthetic PK on T2 tables | Drop bigserial id | T2 tables are append-only bitemporal; identity = `(project_id, valid_for_date, calculated_at)`; id blocks `create_hypertable()` |
-| sitemap event tables | Create empty with correct shape | No workers yet; tables created now so schema is complete |
+| Decision                         | Choice                               | Rationale                                                                                                                       |
+| -------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Source of truth                  | Spec                                 | Current code was "ship-fast interim," not intentional design                                                                    |
+| Migration strategy               | Option A: rewrite in-place + drop DB | Pre-production, no external migration consumers; avoids transitional ALTER SQL                                                  |
+| JSONB vs columns for cwv metrics | Typed columns per spec               | t2-derive already does `(metrics->>'lcp')::float`; direct column AVG is ~10-100× faster on compressed hypertable                |
+| Synthetic PK on T2 tables        | Drop bigserial id                    | T2 tables are append-only bitemporal; identity = `(project_id, valid_for_date, calculated_at)`; id blocks `create_hypertable()` |
+| sitemap event tables             | Create empty with correct shape      | No workers yet; tables created now so schema is complete                                                                        |
 
 ## 3. Per-Migration Changes
 
@@ -62,6 +62,7 @@ Remove: `event_type text NOT NULL`, `metadata jsonb`
 Add: `project_id integer NOT NULL FK(projects.id, ON DELETE CASCADE)`, rename `timestamp timestamptz` → `captured_at timestamptz NOT NULL DEFAULT now()`, `status_code integer`, `redirect_chain jsonb`, `final_url text`, `error_message text`
 
 Add hypertable conversion:
+
 ```sql
 SELECT create_hypertable('page_state_events', 'captured_at', chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE);
 ALTER TABLE page_state_events SET (
@@ -91,6 +92,7 @@ Drop: bigserial `id` — use `cuid` as external identifier; cwvRuns has no inbou
 Wait — schema.postgres.ts declares `cwvRunsRelations` with `one(pages)` and `one(projects)` — those reference the FK columns, not `id`. And workers reference `cwvRun[0]?.id` only for logging. So dropping `id` is safe; replace log reference with `cwvRun[0]?.cuid`.
 
 Add hypertable + compression:
+
 ```sql
 SELECT create_hypertable('cwv_runs', 'captured_at', chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE);
 ALTER TABLE cwv_runs SET (
@@ -140,14 +142,14 @@ All changes mirror Section 3. Key items:
 
 ## 5. Worker Code Changes
 
-| File | What changes |
-|---|---|
-| `gsc-incremental.ts` | 3 INSERT calls: `page:` → `pageUrl:`, add `pageId: null`; upsert conflict targets updated to `pageUrl` column |
-| `page-status-check.ts` | 2 INSERT calls to `pageStateEvents`: replace `eventType`/`metadata` with typed columns (`statusCode`, `finalUrl`, `errorMessage`, add `projectId`); add `capturedAt` |
-| `page-discovery.ts` | 1 INSERT call to `pageStateEvents`: replace `eventType: 'discovery'` / metadata with typed columns |
-| `cwv-on-discovery.ts` | INSERT: `runType` removed, `timestamp` → `capturedAt`, `metrics` removed, add `lcp`/`inp`/`cls`/`fcp` from existing `extractMetrics()` output, `pwaScore` removed; log reference `cwvRun[0]?.id` → `.cuid` |
-| `cwv-scheduled.ts` | Same as cwv-on-discovery |
-| `t2-derive.ts` | CWV aggregation: `(cwvRuns.metrics->>'lcp')::float` → `cwvRuns.lcp`; same for `fid`/`cls`/`inp`/`performanceScore`; filter on `cwvRuns.capturedAt` (was `timestamp`); 4 INSERT calls: rename `date` → `validForDate`, remove `snapshotAt`/`createdAt`/`updatedAt`, add `calculatedAt`; remove `trend30d`/`volatilityScore` from `querySnapshots` + `pageSnapshots` INSERTs; update `queryVolatilities` INSERT column names (`positionDelta`/`clicksDelta`/`impressionsDelta`/`volatilityScore`, add `windowDays: 30`) |
+| File                   | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gsc-incremental.ts`   | 3 INSERT calls: `page:` → `pageUrl:`, add `pageId: null`; upsert conflict targets updated to `pageUrl` column                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `page-status-check.ts` | 2 INSERT calls to `pageStateEvents`: replace `eventType`/`metadata` with typed columns (`statusCode`, `finalUrl`, `errorMessage`, add `projectId`); add `capturedAt`                                                                                                                                                                                                                                                                                                                                                  |
+| `page-discovery.ts`    | 1 INSERT call to `pageStateEvents`: replace `eventType: 'discovery'` / metadata with typed columns                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `cwv-on-discovery.ts`  | INSERT: `runType` removed, `timestamp` → `capturedAt`, `metrics` removed, add `lcp`/`inp`/`cls`/`fcp` from existing `extractMetrics()` output, `pwaScore` removed; log reference `cwvRun[0]?.id` → `.cuid`                                                                                                                                                                                                                                                                                                            |
+| `cwv-scheduled.ts`     | Same as cwv-on-discovery                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `t2-derive.ts`         | CWV aggregation: `(cwvRuns.metrics->>'lcp')::float` → `cwvRuns.lcp`; same for `fid`/`cls`/`inp`/`performanceScore`; filter on `cwvRuns.capturedAt` (was `timestamp`); 4 INSERT calls: rename `date` → `validForDate`, remove `snapshotAt`/`createdAt`/`updatedAt`, add `calculatedAt`; remove `trend30d`/`volatilityScore` from `querySnapshots` + `pageSnapshots` INSERTs; update `queryVolatilities` INSERT column names (`positionDelta`/`clicksDelta`/`impressionsDelta`/`volatilityScore`, add `windowDays: 30`) |
 
 ## 6. Execution Order
 

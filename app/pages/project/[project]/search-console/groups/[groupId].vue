@@ -107,13 +107,17 @@ const crumbs = computed(() => [
   },
   {
     label: "Gruppen",
-    to: localePath(`/project/${projectId}/search-console/groups?${filterQueryString.value}`),
+    to: localePath(
+      `/project/${projectId}/search-console/groups?${filterQueryString.value}`,
+    ),
   },
   { label: title.value },
 ]);
 
 const backPath = computed(() =>
-  localePath(`/project/${projectId}/search-console/groups?${filterQueryString.value}`),
+  localePath(
+    `/project/${projectId}/search-console/groups?${filterQueryString.value}`,
+  ),
 );
 
 const updatePerformanceFilters = async (

@@ -44,9 +44,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/performance/daily-details.get"
-        )
+        await import("#server/api/projects/[cuid]/performance/daily-details.get")
       ).default;
     });
 

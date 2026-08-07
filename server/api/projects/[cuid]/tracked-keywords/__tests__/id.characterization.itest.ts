@@ -78,21 +78,36 @@ describeIntegration(
             serpKeywordId: unit.id,
             date: "2026-07-13",
             items: [
-              { rank: 5, url: "https://detail.example.com/alpha", domain: "detail.example.com", title: "Alpha" },
+              {
+                rank: 5,
+                url: "https://detail.example.com/alpha",
+                domain: "detail.example.com",
+                title: "Alpha",
+              },
             ],
           });
           await makeSerpRanking({
             serpKeywordId: unit.id,
             date: "2026-07-14",
             items: [
-              { rank: 3, url: "https://detail.example.com/alpha", domain: "detail.example.com", title: "Alpha" },
+              {
+                rank: 3,
+                url: "https://detail.example.com/alpha",
+                domain: "detail.example.com",
+                title: "Alpha",
+              },
             ],
           });
           await makeSerpRanking({
             serpKeywordId: unit.id,
             date: "2026-07-15",
             items: [
-              { rank: 2, url: "https://detail.example.com/alpha", domain: "detail.example.com", title: "Alpha" },
+              {
+                rank: 2,
+                url: "https://detail.example.com/alpha",
+                domain: "detail.example.com",
+                title: "Alpha",
+              },
             ],
             features: ["featured_snippet"],
             fetchedAt: new Date("2026-07-15T04:00:00.000Z"),
@@ -162,10 +177,9 @@ describeIntegration(
           // FIXED_NOW resolves to [2026-04-16, 2026-07-15] — wide enough to
           // include all 3 ranking rows below, same set the old fixed
           // "last 90 rows" fetch would have returned.
-          const result = await callEndpoint<Record<string, unknown>>(
-            handler,
-            { params: { cuid: project.cuid, id: tracked.cuid } },
-          );
+          const result = await callEndpoint<Record<string, unknown>>(handler, {
+            params: { cuid: project.cuid, id: tracked.cuid },
+          });
 
           // Hand-check recentRows = 06-17 + 07-05: gscClicks = 10+5 = 15.
           // weightedPosition = 2*100 + 4*50 = 400; totalImpressions = 150 ->

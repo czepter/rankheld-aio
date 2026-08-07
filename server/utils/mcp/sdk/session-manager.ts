@@ -46,7 +46,10 @@ type Deps = {
  * `SessionNotFoundHere` (404) rather than silently fabricating a new session.
  */
 export class McpSessionManager {
-  private readonly transports = new Map<string, StreamableHTTPServerTransport>();
+  private readonly transports = new Map<
+    string,
+    StreamableHTTPServerTransport
+  >();
   constructor(private readonly deps: Deps) {}
 
   private key(id: string) {

@@ -274,7 +274,9 @@ const projectDomain = computed(() => project.value?.domain ?? null);
 
 const normalizeTargetPageUrl = (url: string) => url.trim().replace(/\/+$/, "");
 
-const toTargetPageDisplayRow = (page: ProjectPageListItem): TargetPageDisplayRow => {
+const toTargetPageDisplayRow = (
+  page: ProjectPageListItem,
+): TargetPageDisplayRow => {
   const shortenedUrl = displayProjectRelativeUrl(page.url, projectDomain.value);
   const title = page.title?.trim() || "Ohne Titel";
 
@@ -306,7 +308,8 @@ const isCurrentTargetPage = (page: ProjectPageListItem) => {
   );
 };
 
-const isTargetRankingRow = (page: ProjectPageListItem) => isCurrentTargetPage(page);
+const isTargetRankingRow = (page: ProjectPageListItem) =>
+  isCurrentTargetPage(page);
 
 const targetPageRanks = computed(() =>
   rankedPages.value.some((page) => isTargetRankingRow(page)),
@@ -447,7 +450,7 @@ const queryPerformanceTrend = computed<PerformanceTrendPoint[]>(() =>
       typeof point.ctr === "number"
         ? point.ctr
         : typeof point.impressions === "number" && point.impressions > 0
-          ? point.clicks / point.impressions
+          ? (point.clicks ?? 0) / point.impressions
           : undefined,
   })),
 );
