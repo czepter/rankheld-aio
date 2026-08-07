@@ -61,16 +61,18 @@ const ownershipLabel = computed(() => {
         class="truncate text-xs"
       >
         <span class="font-medium text-foreground">{{
-          item.title || item.domain
+          item.title || item.domain || item.cid
         }}</span>
         <span
           v-if="item.title && item.domain"
           class="ml-1 text-muted-foreground"
           >{{ item.domain }}</span
         >
-        <span v-if="item.rating" class="ml-1 text-muted-foreground">
-          ★ {{ item.rating.value.toFixed(1) }} ({{ item.rating.votesCount }})
-        </span>
+        <span v-if="item.rating" class="ml-1 text-muted-foreground"
+          >★ {{ item.rating.value.toFixed(1) }} ({{
+            item.rating.votesCount
+          }})</span
+        >
       </li>
     </ul>
   </div>

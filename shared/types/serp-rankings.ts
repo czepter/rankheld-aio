@@ -58,16 +58,22 @@ export type SerpFeatureItem = {
   title: string | null;
   /** The block's absolute position on the page, distinct from `rank` which is
    * the item's index inside its own block. Null on rows measured before this
-   * was captured. */
+   * was captured. Exception: local_pack businesses have no wrapper block, so
+   * `rank` there is the business's position within the pack (its
+   * `rank_group`) and `blockRankAbsolute` is that same business's own
+   * absolute page position, not a shared parent block's value. */
   blockRankAbsolute: number | null;
-  /** Google rating. Only ever populated for local_pack entries — DataForSEO
-   * doesn't return this for other feature types. Both-or-nothing: a rating
-   * without a vote count isn't a usable signal. */
+  /** Google rating. In practice only populated for local_pack entries —
+   * DataForSEO doesn't document this field for the other feature types we
+   * extract. Both-or-nothing: a rating without a vote count isn't a usable
+   * signal. */
   rating: { value: number; votesCount: number } | null;
-  /** Only ever populated for local_pack entries. */
+  /** In practice only populated for local_pack entries — DataForSEO doesn't
+   * document this field for the other feature types we extract. */
   phone: string | null;
-  /** Google-defined client id, usable with the Google Reviews API. Only ever
-   * populated for local_pack entries. */
+  /** Google-defined client id, usable with the Google Reviews API. In
+   * practice only populated for local_pack entries — DataForSEO doesn't
+   * document this field for the other feature types we extract. */
   cid: string | null;
 };
 
