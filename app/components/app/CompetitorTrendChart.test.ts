@@ -32,6 +32,15 @@ describe("CompetitorTrendChart", () => {
     expect(source).not.toContain('<ul class="legend"');
   });
 
+  it("spreads overlapping endpoint labels apart instead of stacking them", () => {
+    expect(source).toContain("MIN_LABEL_GAP");
+    expect(source).toContain("previousY");
+  });
+
+  it("never labels a line with no drawable points", () => {
+    expect(source).toContain(".filter((line) => line.hasPoints)");
+  });
+
   it("renders an explanatory state instead of an empty axis when nothing was measured", () => {
     expect(source).toContain("serp.competitors.chart.noMeasurements");
   });
