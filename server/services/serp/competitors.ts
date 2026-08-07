@@ -94,11 +94,32 @@ export async function latestSerpItemsByKeyword(
   return result;
 }
 
-export function resolveCompetitorRanking(
+export type CompetitorKeywordItem = {
+  trackedKeywordCuid: string;
+  keyword: string;
+  rank: number | null;
+  url: string | null;
+  title: string | null;
+  volume: number | null;
+};
+
+/**
+ * Keeps url and title alongside the rank — resolveCompetitorRanking below
+ * throws both away, which is fine for the board's summary numbers but not
+ * for the detail page, where "which page" is the point. A sister function
+ * rather than widening resolveCompetitorRanking's return type, because that
+ * type has 2 in-repo callers (listCompetitorsWithSummary,
+ * suggestCompetitorDomains) and neither needs the extra fields. This
+ * function itself is currently unused outside its own test and the
+ * resolveCompetitorRanking wrapper below — the detail service
+ * (competitor-detail.ts) ended up reimplementing domain-matching itself via
+ * its own rankFor rather than calling this.
+ */
+export function resolveCompetitorItems(
   byKeyword: ReadonlyMap<string, KeywordEntry>,
   normalizedDomain: string,
-): CompetitorKeywordRank[] {
-  const results: CompetitorKeywordRank[] = [];
+): CompetitorKeywordItem[] {
+  const results: CompetitorKeywordItem[] = [];
   for (const { keyword, cuid, items, volume } of byKeyword.values()) {
     const match = items.find(
       (item) => normalizeDomain(item.domain) === normalizedDomain,
@@ -107,10 +128,26 @@ export function resolveCompetitorRanking(
       trackedKeywordCuid: cuid,
       keyword,
       rank: match?.rank ?? null,
+      url: match?.url ?? null,
+      title: match?.title ?? null,
       volume,
     });
   }
   return results;
+}
+
+export function resolveCompetitorRanking(
+  byKeyword: ReadonlyMap<string, KeywordEntry>,
+  normalizedDomain: string,
+): CompetitorKeywordRank[] {
+  return resolveCompetitorItems(byKeyword, normalizedDomain).map(
+    ({ trackedKeywordCuid, keyword, rank, volume }) => ({
+      trackedKeywordCuid,
+      keyword,
+      rank,
+      volume,
+    }),
+  );
 }
 
 export type CompetitorSummary = {
@@ -207,7 +244,13 @@ export async function suggestCompetitorDomains(
   projectId: number,
   rootUrl: string,
 ): Promise<
-  { domain: string; occurrenceCount: number; avgPosition: number | null }[]
+  {
+    domain: string;
+    occurrenceCount: number;
+    totalKeywordCount: number;
+    avgPosition: number | null;
+    kind: "site" | "directory";
+  }[]
 > {
   const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
 
@@ -236,6 +279,16 @@ export async function suggestCompetitorDomains(
 
   // byKeyword is already in memory from the occurrence pass above — reuse it
   // for the per-suggestion avgPosition rather than re-querying per domain.
+  /**
+   * Directories rank broadly but shallowly: present for most of a project's
+   * keywords, rarely inside the top ten. That pattern is the only signal
+   * available without a curated list, so it is what the label is based on —
+   * and the suggestion is still shown, only marked.
+   */
+  const DIRECTORY_COVERAGE = 0.6;
+  const DIRECTORY_MIN_AVG_POSITION = 10;
+  const totalKeywordCount = byKeyword.size;
+
   return [...occurrenceByDomain.entries()]
     .filter(([, count]) => count >= 3)
     .map(([domain, occurrenceCount]) => {
@@ -243,10 +296,18 @@ export async function suggestCompetitorDomains(
       const ranked = rankings
         .filter((r) => typeof r.rank === "number")
         .map((r) => r.rank);
+      const average = avgPosition(ranked).value;
+      const broad =
+        totalKeywordCount > 0 &&
+        occurrenceCount / totalKeywordCount >= DIRECTORY_COVERAGE;
+      const shallow = average !== null && average > DIRECTORY_MIN_AVG_POSITION;
+
       return {
         domain,
         occurrenceCount,
-        avgPosition: avgPosition(ranked).value,
+        totalKeywordCount,
+        avgPosition: average,
+        kind: broad && shallow ? ("directory" as const) : ("site" as const),
       };
     })
     .sort((a, b) => b.occurrenceCount - a.occurrenceCount);

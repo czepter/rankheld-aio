@@ -37,6 +37,8 @@ const props = withDefaults(
     ) => TableCellValue | null | undefined;
     /** Rows answering true sort to the end in every sort state — for "no result yet", which is not a rank. */
     rowSortsLast?: (row: DataRow) => boolean;
+    /** Rows answering true stay first in every sort state — for the viewer's own row, which is a reference point rather than an entry. */
+    rowSortsFirst?: (row: DataRow) => boolean;
     /** Sort applied on first render. */
     initialSort?: { columnKey: string; direction: SortDirection };
   }>(),
@@ -80,7 +82,7 @@ const sortValueFor = (row: DataRow, columnKey: string) => {
 };
 
 const sortedRows = computed(() => {
-  const hasPinned = Boolean(props.rowSortsLast);
+  const hasPinned = Boolean(props.rowSortsLast || props.rowSortsFirst);
   if (!sortState.value.columnKey && !hasPinned) {
     return props.rows;
   }
@@ -88,6 +90,13 @@ const sortedRows = computed(() => {
   const rowsWithIndex = props.rows.map((row, index) => ({ row, index }));
 
   rowsWithIndex.sort((left, right) => {
+    // Pinned-first rows are a reference point, not a competitor for a place.
+    // Ordering them here rather than with CSS keeps DOM order equal to visual
+    // order, so keyboard and screen-reader traversal match what is on screen.
+    const leftFirst = props.rowSortsFirst?.(left.row) ?? false;
+    const rightFirst = props.rowSortsFirst?.(right.row) ?? false;
+    if (leftFirst !== rightFirst) return leftFirst ? -1 : 1;
+
     // Pinned rows leave the ranking entirely: "not measured yet" is a missing
     // result, not a bad one, so it stays last in both directions.
     const leftLast = props.rowSortsLast?.(left.row) ?? false;

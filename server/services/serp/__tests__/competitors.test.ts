@@ -77,6 +77,7 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 const {
   summarizeCompetitor,
   resolveCompetitorRanking,
+  resolveCompetitorItems,
   suggestCompetitorDomains,
   listCompetitorsWithSummary,
 } = await import("../competitors");
@@ -222,6 +223,85 @@ describe("resolveCompetitorRanking", () => {
   });
 });
 
+// Shared by both describes below: resolveCompetitorItems's own tests and the
+// regression check that resolveCompetitorRanking, reimplemented on top of
+// it, still returns exactly its original four fields over the same map.
+const itemsWrapperFixture = new Map([
+  [
+    "kw-a",
+    {
+      keyword: "fotograf jena",
+      cuid: "kw-a",
+      items: [
+        {
+          rank: 5,
+          url: "https://allefotografen.de/jena",
+          domain: "allefotografen.de",
+          title: "Fotografen in Jena",
+        },
+      ],
+      volume: 2400,
+    },
+  ],
+  [
+    "kw-b",
+    {
+      keyword: "babyfotos jena",
+      cuid: "kw-b",
+      items: [],
+      volume: 320,
+    },
+  ],
+]);
+
+describe("resolveCompetitorItems", () => {
+  const byKeyword = itemsWrapperFixture;
+
+  it("keeps url and title alongside the rank", () => {
+    const items = resolveCompetitorItems(byKeyword, "allefotografen.de");
+    const hit = items.find((i) => i.trackedKeywordCuid === "kw-a");
+    expect(hit).toMatchObject({
+      rank: 5,
+      url: "https://allefotografen.de/jena",
+      title: "Fotografen in Jena",
+      volume: 2400,
+    });
+  });
+
+  it("reports null url and title when the domain does not rank there", () => {
+    const items = resolveCompetitorItems(byKeyword, "allefotografen.de");
+    const miss = items.find((i) => i.trackedKeywordCuid === "kw-b");
+    expect(miss).toMatchObject({ rank: null, url: null, title: null });
+  });
+
+  it("stays the same length as the keyword map regardless of matches", () => {
+    expect(resolveCompetitorItems(byKeyword, "nobody.example")).toHaveLength(2);
+  });
+});
+
+describe("resolveCompetitorRanking as a resolveCompetitorItems wrapper", () => {
+  it("still returns exactly rank, keyword, cuid and volume", () => {
+    const rankings = resolveCompetitorRanking(
+      itemsWrapperFixture,
+      "allefotografen.de",
+    );
+    expect(rankings).toEqual([
+      {
+        trackedKeywordCuid: "kw-a",
+        keyword: "fotograf jena",
+        rank: 5,
+        volume: 2400,
+      },
+      {
+        trackedKeywordCuid: "kw-b",
+        keyword: "babyfotos jena",
+        rank: null,
+        volume: 320,
+      },
+    ]);
+  });
+});
+
 describe("suggestCompetitorDomains", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -342,6 +422,262 @@ describe("suggestCompetitorDomains", () => {
     expect(otherDomainSuggestion?.occurrenceCount).toBe(3);
     // other.com ranks 2, 3, 4 across the three keywords -> avg 3.
     expect(otherDomainSuggestion?.avgPosition).toBe(3);
+  });
+});
+
+describe("suggestCompetitorDomains enrichment", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.dbResults = {
+      existing: [],
+      declined: [],
+      // Eight tracked keywords: bridebook.com appears in all eight (broad
+      // coverage) at positions in the twenties (shallow), fotograf-jena.com
+      // appears in exactly three (still >= the 3-occurrence suggestion
+      // threshold) at positions under 10 (focused, not shallow), and
+      // hochzeitsportal24.de appears in exactly three of the eight (below
+      // the 0.6 breadth threshold) at positions in the teens (also shallow)
+      // — the last domain isolates the breadth axis: it is deep-ranking like
+      // a directory but not broadly present, so it must stay "site" even
+      // though it clears the depth condition alone.
+      tracked: [
+        {
+          cuid: "kw1",
+          keyword: "hochzeitsfotograf jena",
+          serpKeywordId: 201,
+          active: true,
+        },
+        {
+          cuid: "kw2",
+          keyword: "hochzeitsfotograf thüringen",
+          serpKeywordId: 202,
+          active: true,
+        },
+        {
+          cuid: "kw3",
+          keyword: "fotograf jena hochzeit",
+          serpKeywordId: 203,
+          active: true,
+        },
+        {
+          cuid: "kw4",
+          keyword: "hochzeitsfotos jena",
+          serpKeywordId: 204,
+          active: true,
+        },
+        {
+          cuid: "kw5",
+          keyword: "hochzeitsfotograf preise",
+          serpKeywordId: 205,
+          active: true,
+        },
+        {
+          cuid: "kw6",
+          keyword: "hochzeitslocation jena",
+          serpKeywordId: 206,
+          active: true,
+        },
+        {
+          cuid: "kw7",
+          keyword: "hochzeitsplaner jena",
+          serpKeywordId: 207,
+          active: true,
+        },
+        {
+          cuid: "kw8",
+          keyword: "hochzeitsanbieter thüringen",
+          serpKeywordId: 208,
+          active: true,
+        },
+      ],
+      rankings: [
+        {
+          serpKeywordId: 201,
+          items: [
+            {
+              rank: 21,
+              url: "https://bridebook.com/vendor1",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 5,
+              url: "https://fotograf-jena.com/",
+              domain: "fotograf-jena.com",
+              title: "Fotograf Jena",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 202,
+          items: [
+            {
+              rank: 23,
+              url: "https://bridebook.com/vendor2",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 8,
+              url: "https://fotograf-jena.com/",
+              domain: "fotograf-jena.com",
+              title: "Fotograf Jena",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 203,
+          items: [
+            {
+              rank: 25,
+              url: "https://bridebook.com/vendor3",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 3,
+              url: "https://fotograf-jena.com/",
+              domain: "fotograf-jena.com",
+              title: "Fotograf Jena",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 204,
+          items: [
+            {
+              rank: 27,
+              url: "https://bridebook.com/vendor4",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 205,
+          items: [
+            {
+              rank: 29,
+              url: "https://bridebook.com/vendor5",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 206,
+          items: [
+            {
+              rank: 22,
+              url: "https://bridebook.com/vendor6",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 15,
+              url: "https://hochzeitsportal24.de/anbieter1",
+              domain: "hochzeitsportal24.de",
+              title: "Hochzeitsportal24",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 207,
+          items: [
+            {
+              rank: 24,
+              url: "https://bridebook.com/vendor7",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 17,
+              url: "https://hochzeitsportal24.de/anbieter2",
+              domain: "hochzeitsportal24.de",
+              title: "Hochzeitsportal24",
+            },
+          ],
+          date: "2026-08-01",
+        },
+        {
+          serpKeywordId: 208,
+          items: [
+            {
+              rank: 26,
+              url: "https://bridebook.com/vendor8",
+              domain: "bridebook.com",
+              title: "Bridebook",
+            },
+            {
+              rank: 19,
+              url: "https://hochzeitsportal24.de/anbieter3",
+              domain: "hochzeitsportal24.de",
+              title: "Hochzeitsportal24",
+            },
+          ],
+          date: "2026-08-01",
+        },
+      ],
+      serpKeywords: [],
+      volumes: [],
+    };
+  });
+
+  it("reports how many keywords the suggestion was measured against", async () => {
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    expect(suggestions[0]?.totalKeywordCount).toBeGreaterThan(0);
+    expect(suggestions[0]?.occurrenceCount).toBeLessThanOrEqual(
+      suggestions[0]?.totalKeywordCount ?? 0,
+    );
+  });
+
+  it("marks a broadly present, mid-ranking domain as a directory", async () => {
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    const directory = suggestions.find((s) => s.domain === "bridebook.com");
+    expect(directory?.kind).toBe("directory");
+  });
+
+  it("leaves a focused competitor marked as an ordinary site", async () => {
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    const site = suggestions.find((s) => s.domain === "fotograf-jena.com");
+    expect(site?.kind).toBe("site");
+  });
+
+  it("keeps a deep-ranking but narrowly-present domain a site, not a directory", async () => {
+    // hochzeitsportal24.de clears the depth condition alone (avg position in
+    // the teens, > the 10 shallow threshold) exactly like bridebook.com
+    // does, but it only appears in 3 of the 8 tracked keywords (0.375
+    // coverage, below the 0.6 breadth threshold) instead of all 8. If the
+    // `broad &&` clause were ever dropped from the classification, this
+    // domain would flip to "directory" — proving breadth is independently
+    // load-bearing, not merely implied by the depth check.
+    const suggestions = await suggestCompetitorDomains(
+      1,
+      "https://meine-domain.de",
+    );
+    const narrow = suggestions.find((s) => s.domain === "hochzeitsportal24.de");
+    expect(narrow?.occurrenceCount).toBe(3);
+    expect(narrow?.totalKeywordCount).toBe(8);
+    expect(
+      (narrow?.occurrenceCount ?? 0) / (narrow?.totalKeywordCount ?? 1),
+    ).toBeLessThan(0.6);
+    expect(narrow?.avgPosition).toBeGreaterThan(10);
+    expect(narrow?.kind).toBe("site");
   });
 });
 
