@@ -5,7 +5,14 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
   "keywords": [
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": 3,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [
         "featured_snippet",
@@ -21,6 +28,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "locationCode": 2276,
       "pending": false,
       "position": 2,
+      "rankingTitle": "Alpha",
       "rankingUrl": "https://rankings.example.com/alpha",
       "searchVolume": 1200,
       "source": "manual",
@@ -28,7 +36,14 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     },
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [],
       "fetchFrequency": "medium",
@@ -42,6 +57,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "locationCode": 2276,
       "pending": false,
       "position": null,
+      "rankingTitle": null,
       "rankingUrl": null,
       "searchVolume": null,
       "source": "manual",
@@ -49,7 +65,14 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     },
     {
       "active": true,
+      "cannibalizationUrls": [],
       "change": null,
+      "competitors": {
+        "ahead": 0,
+        "onSerp": 0,
+        "top": null,
+        "tracked": 0,
+      },
       "device": "desktop",
       "features": [],
       "fetchFrequency": "medium",
@@ -63,6 +86,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "locationCode": 2276,
       "pending": true,
       "position": null,
+      "rankingTitle": null,
       "rankingUrl": null,
       "searchVolume": null,
       "source": "manual",
@@ -79,7 +103,9 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
     "top10": 1,
     "top3": 1,
     "trackedCount": 3,
-    "visibilityScore": 20,
+    "visibilityKeywordsWithVolume": 1,
+    "visibilityScore": 60,
+    "visibilityWeighted": true,
   },
 }
 `;

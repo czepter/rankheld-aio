@@ -61,14 +61,12 @@ async function insertAnnotation(input: {
   const annotation = row!;
 
   if (input.keywords?.length) {
-    await db
-      .insert(performanceAnnotationKeywords)
-      .values(
-        input.keywords.map((keyword) => ({
-          annotationId: annotation.id,
-          keyword,
-        })),
-      );
+    await db.insert(performanceAnnotationKeywords).values(
+      input.keywords.map((keyword) => ({
+        annotationId: annotation.id,
+        keyword,
+      })),
+    );
   }
   if (input.pages?.length) {
     await db
@@ -108,15 +106,11 @@ async function loadPersistedAnnotation(cuid: string) {
 describeIntegration(
   "PUT /api/projects/[cuid]/annotations/[annotationCuid] characterization",
   () => {
-    let handler: typeof import(
-      "#server/api/projects/[cuid]/annotations/[annotationCuid].put"
-    ).default;
+    let handler: typeof import("#server/api/projects/[cuid]/annotations/[annotationCuid].put").default;
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/annotations/[annotationCuid].put"
-        )
+        await import("#server/api/projects/[cuid]/annotations/[annotationCuid].put")
       ).default;
     });
 
@@ -152,7 +146,10 @@ describeIntegration(
         await mockSession(owner.id);
         const result = await callEndpoint<UpdateResponse>(handler, {
           method: "PUT",
-          params: { cuid: "annput-project", annotationCuid: "annput-annotation" },
+          params: {
+            cuid: "annput-project",
+            annotationCuid: "annput-annotation",
+          },
           body: {
             date: "2026-07-15",
             note: "Updated note",
@@ -194,9 +191,9 @@ describeIntegration(
         });
         expect(persisted!.keywords).toEqual(["new-keyword"]);
         expect(persisted!.pages).toEqual(["/new-page"]);
-        expect(
-          persisted!.row.updatedAt.getTime(),
-        ).toBeGreaterThan(original.updatedAt.getTime());
+        expect(persisted!.row.updatedAt.getTime()).toBeGreaterThan(
+          original.updatedAt.getTime(),
+        );
         expect(persisted!.row.createdAt.getTime()).toBe(
           original.createdAt.getTime(),
         );

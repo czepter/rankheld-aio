@@ -51,8 +51,7 @@ const idSeed = ref(0);
 const simpleMode = ref(true);
 const draft = ref<DraftKeywordGroupRuleGroup | null>(null);
 
-const nextNodeId = (prefix: "group" | "rule") =>
-  `${prefix}-${++idSeed.value}`;
+const nextNodeId = (prefix: "group" | "rule") => `${prefix}-${++idSeed.value}`;
 
 const createLeaf = (): DraftKeywordGroupRuleLeaf => ({
   kind: "rule",
@@ -72,7 +71,9 @@ const createGroup = (
   rules: [createLeaf()],
 });
 
-const normalizeDraft = (node: DraftKeywordGroupRuleNode): DraftKeywordGroupRuleNode => {
+const normalizeDraft = (
+  node: DraftKeywordGroupRuleNode,
+): DraftKeywordGroupRuleNode => {
   if (node.kind === "group") {
     if (node.rules.length === 0) node.rules.push(createLeaf());
     node.rules = node.rules.map((child) => normalizeDraft(child));
@@ -140,7 +141,9 @@ const cloneLegacyRules = (
   };
 };
 
-const buildNewDraft = (isSimple = simpleMode.value): DraftKeywordGroupRuleGroup => {
+const buildNewDraft = (
+  isSimple = simpleMode.value,
+): DraftKeywordGroupRuleGroup => {
   idSeed.value = 0;
   if (isSimple) {
     return {
@@ -187,8 +190,7 @@ const normalizeSimpleDraft = (
     not: leaf.not,
   }));
 
-  const normalizedOperator =
-    source.kind === "group" ? source.operator : "and";
+  const normalizedOperator = source.kind === "group" ? source.operator : "and";
   const not = source.kind === "group" ? source.not : false;
 
   return {
@@ -202,7 +204,9 @@ const normalizeSimpleDraft = (
 
 const setInitialDraft = (initial?: KeywordGroupDetail | null) => {
   idSeed.value = 0;
-  const baseDraft = initial ? cloneLegacyRules(initial) : buildNewDraft(simpleMode.value);
+  const baseDraft = initial
+    ? cloneLegacyRules(initial)
+    : buildNewDraft(simpleMode.value);
   draft.value = simpleMode.value ? normalizeSimpleDraft(baseDraft) : baseDraft;
   name.value = initial?.name ?? "";
 };
@@ -232,9 +236,7 @@ const getNode = (path: number[]): DraftKeywordGroupRuleNode | null => {
   return current;
 };
 
-const getParentGroup = (
-  path: number[],
-): DraftKeywordGroupRuleGroup | null => {
+const getParentGroup = (path: number[]): DraftKeywordGroupRuleGroup | null => {
   if (path.length === 0 || !draft.value) return null;
   const parentPath = path.slice(0, -1);
   const parent = getNode(parentPath);
@@ -300,10 +302,7 @@ const toggleGroupNot = (path: number[]) => {
   group.not = !group.not;
 };
 
-const setRuleMode = (
-  path: number[],
-  mode: KeywordGroupRuleMode,
-) => {
+const setRuleMode = (path: number[], mode: KeywordGroupRuleMode) => {
   const rule = getNode(path);
   if (!rule || rule.kind !== "rule") return;
   rule.mode = mode;
@@ -391,18 +390,26 @@ const toPayloadNode = (
 };
 
 const matcherNodes = computed(() =>
-  draft.value ? [toMatcherNode(draft.value)].filter((node): node is KeywordGroupRuleTreeNode => node !== null) : [],
+  draft.value
+    ? [toMatcherNode(draft.value)].filter(
+        (node): node is KeywordGroupRuleTreeNode => node !== null,
+      )
+    : [],
 );
 
 const payloadRules = computed(() =>
   draft.value
-    ? [toPayloadNode(draft.value)].filter((rule): rule is KeywordGroupRuleInput => rule !== null)
+    ? [toPayloadNode(draft.value)].filter(
+        (rule): rule is KeywordGroupRuleInput => rule !== null,
+      )
     : [],
 );
 
 const simpleRuleCount = computed(() =>
   simpleMode.value && draft.value
-    ? collectSimpleLeaves(draft.value).filter((rule) => rule.term.trim().length > 0).length
+    ? collectSimpleLeaves(draft.value).filter(
+        (rule) => rule.term.trim().length > 0,
+      ).length
     : 0,
 );
 
@@ -421,7 +428,8 @@ const preview = computed(() =>
 );
 
 const previewLabel = computed(() => {
-  if (matcherNodes.value.length === 0) return "Noch keine gültige Regel definiert";
+  if (matcherNodes.value.length === 0)
+    return "Noch keine gültige Regel definiert";
   const count = preview.value.matched.length;
   const prefix = preview.value.capped ? "≥ " : "≈ ";
   return `${prefix}${formatInt(count)} passende Keywords`;
@@ -475,15 +483,9 @@ const submit = () => {
       </div>
 
       <div class="space-y-2">
-        <span class="text-xs font-medium text-muted-foreground">
-          Regeln
-        </span>
+        <span class="text-xs font-medium text-muted-foreground"> Regeln </span>
         <label class="inline-flex items-center gap-2 text-xs">
-          <input
-            v-model="simpleMode"
-            type="checkbox"
-            class="size-4"
-          />
+          <input v-model="simpleMode" type="checkbox" class="size-4" />
           <span>Einfacher Modus</span>
         </label>
         <p class="text-xs text-muted-foreground">
@@ -499,12 +501,17 @@ const submit = () => {
             </template>
           </template>
           <template v-else>
-            Knoten können mit {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }} verknüpft
-            werden. "nicht" negiert das Ergebnis der Teilregel oder -gruppe.
+            Knoten können mit
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
+            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
+            verknüpft werden. "nicht" negiert das Ergebnis der Teilregel oder
+            -gruppe.
           </template>
         </p>
-        <p v-if="simpleMode && simpleRuleCount < 1" class="text-xs text-warning">
+        <p
+          v-if="simpleMode && simpleRuleCount < 1"
+          class="text-xs text-warning"
+        >
           Mindestens ein gefüllter Suchbegriff erforderlich.
         </p>
         <AppKeywordGroupRuleBuilderNode

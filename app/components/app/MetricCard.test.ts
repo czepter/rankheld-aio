@@ -7,7 +7,9 @@ const componentPath = resolve(import.meta.dirname, "MetricCard.vue");
 describe("MetricCard", () => {
   it("leaves KPI grid borders to the parent container", () => {
     const source = readFileSync(componentPath, "utf8");
-    const cardClass = source.match(/const cardClass = computed\(\(\) => \[\s*"([^"]+)"/s)?.[1];
+    const cardClass = source.match(
+      /const cardClass = computed\(\(\) => \[\s*"([^"]+)"/s,
+    )?.[1];
     const cardClassTokens = cardClass?.split(/\s+/) ?? [];
 
     expect(cardClass).toBeDefined();

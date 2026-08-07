@@ -9,18 +9,20 @@ A confirmed production bug (fixed separately, commit `14d946c`) made the DataFor
 ## Scope
 
 Covers both DataForSEO task families that use the postback/task-queue mechanism:
+
 - SERP rank tracking (`/v3/serp/google/organic/*`)
 - Search volume / Keywords Data (`/v3/keywords_data/google_ads/search_volume/*`)
 
 ## Architecture
 
-Two independent sweeps, run by one processor (`processSerpReconcile`), on a 30-minute cron. Both sweeps import results through the *same* parsing/upsert code path the postback handler uses today — extracted into shared helpers so there is exactly one way rankings/volume data enters the database, not two.
+Two independent sweeps, run by one processor (`processSerpReconcile`), on a 30-minute cron. Both sweeps import results through the _same_ parsing/upsert code path the postback handler uses today — extracted into shared helpers so there is exactly one way rankings/volume data enters the database, not two.
 
 ### Sweep 1 — `tasks_ready` (primary; covers SERP + volume)
 
 DataForSEO's Standard queue exposes a `tasks_ready` endpoint per task family: it lists every completed-but-not-yet-retrieved task account-wide. A task stays on this list until `task_get` is called on it — it is DataForSEO's own "you never picked this up" registry, so this sweep needs no bookkeeping of our own.
 
 Each run:
+
 1. `GET /v3/serp/google/organic/tasks_ready` → for each `{id, tag}` returned, call `GET /v3/serp/google/organic/task_get/advanced/{id}`, parse with the existing `parseSerpPayload`, and import via a new shared `importSerpResult(payload)` helper (extracted from the postback handler's current inline logic: raw-storage write, `serp_rankings` upsert, `serp_keywords.last_measured_at` update, `worker_task_events` audit row, `serp-measurement-complete` event fan-out to tracking projects).
 2. `GET /v3/keywords_data/google_ads/search_volume/tasks_ready` → for each ready task, call the matching `task_get/advanced/{id}`, parse with `parseVolumePayload`, and import via a new shared `importVolumeResult(payload)` helper (extracted from the postback handler's volume branch: per-row `keyword_search_volume` upsert, skip-and-warn on missing location/language, `worker_task_events` audit row).
 
@@ -55,10 +57,11 @@ Not extended to volume: volume tasks batch many keywords per task with no natura
 ### Idempotency
 
 Both sweeps write through the exact `onConflictDoUpdate` keys the postback handler already uses:
+
 - `serp_rankings` on `(serp_keyword_id, date)`
 - `keyword_search_volume` on `(normalized_keyword, location_code, language_code)`
 
-A task reconciled here that *also* eventually arrives via a working postback (or vice versa) is a harmless overwrite with identical data, not a duplicate row.
+A task reconciled here that _also_ eventually arrives via a working postback (or vice versa) is a harmless overwrite with identical data, not a duplicate row.
 
 ### Error handling
 
@@ -67,6 +70,7 @@ Each sweep loop wraps its per-task `task_get` + import in try/catch — one malf
 ### Refactor: shared import helpers
 
 `server/api/serp/postback/[secret].post.ts` currently inlines both the SERP and volume import logic directly in the route handler. This spec extracts:
+
 - `importSerpResult(payload: unknown): Promise<{ ok: true } | { ok: false; reason: "unresolved-tag" }>` — the current SERP branch (raw-storage write, `serp_rankings` upsert, `serp_keywords` update, audit, event fan-out), unchanged in behavior.
 - `importVolumeResult(payload: unknown): Promise<{ rows: number; upserted: number }>` — the current volume branch.
 

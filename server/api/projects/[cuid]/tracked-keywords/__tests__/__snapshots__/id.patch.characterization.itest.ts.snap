@@ -4,11 +4,16 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
 {
   "active": true,
   "avgPosition": null,
+  "avgPositionDelta": null,
   "bestPosition": null,
+  "bestPositionDate": null,
   "change": null,
   "device": "desktop",
   "features": [],
   "fetchFrequency": "high",
+  "groupId": "test-tracked-keyword-group-0006",
+  "groupIsManual": true,
+  "groupName": "Brand",
   "gscAvgPosition": null,
   "gscClicks": null,
   "gscClicksChangePercent": null,
@@ -22,5 +27,6 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "searchVolume": null,
   "targetPageUrl": "/alpha",
   "worstPosition": null,
+  "worstPositionDate": null,
 }
 `;

@@ -1,4 +1,5 @@
-export type AdminMcpAuditStatus = "ok" | "error" | "dry_run" | "confirm_rejected";
+export type AdminMcpAuditStatus =
+  "ok" | "error" | "dry_run" | "confirm_rejected";
 
 export type AdminMcpAuditInput = {
   sessionId: string | null;

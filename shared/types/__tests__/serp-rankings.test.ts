@@ -16,11 +16,17 @@ describe("serp-rankings detail DTOs", () => {
       languageCode: "de",
       targetPageUrl: null,
       active: true,
+      groupId: "grp_brand",
+      groupName: "Brand",
+      groupIsManual: true,
       fetchFrequency: "medium",
       position: 4,
       bestPosition: 3,
+      bestPositionDate: "2026-07-10",
       worstPosition: 9,
+      worstPositionDate: "2026-07-05",
       avgPosition: 5.2,
+      avgPositionDelta: -1.1,
       change: 2,
       features: ["featured_snippet"],
       searchVolume: 1200,
@@ -38,6 +44,14 @@ describe("serp-rankings detail DTOs", () => {
       date: "2026-07-01",
       exactRank: 5,
       gscClicks: null,
+      competitorsPresent: null,
+      serpMovement: null,
+      featureCount: null,
+      searchVolume: null,
+      avgRankRolling: null,
+      bestRankRolling: null,
+      worstRankRolling: null,
+      rankRangeRolling: null,
     };
     expect(point.gscClicks).toBeNull();
   });
@@ -60,12 +74,28 @@ describe("serp-rankings detail DTOs", () => {
       lastMeasuredAt: "2026-07-18T06:00:00.000Z",
       pending: false,
       rankingUrl: "https://acme.de/tools",
+      rankingTitle: "Hochzeitsfotograf Jena — 50mm freunde",
+      competitors: {
+        top: {
+          domain: "sophie-zahn.com",
+          label: null,
+          rank: 4,
+          placesAhead: 14,
+        },
+        ahead: 3,
+        onSerp: 5,
+        tracked: 5,
+      },
+      cannibalizationUrls: [],
       groupId: "grp_brand",
       groupName: "Brand",
       groupIsManual: true,
     };
     expect(dto.groupId).toBe("grp_brand");
     expect(dto.groupIsManual).toBe(true);
+    expect(dto.rankingTitle).toBe("Hochzeitsfotograf Jena — 50mm freunde");
+    expect(dto.competitors.top?.rank).toBe(4);
+    expect(dto.competitors.ahead).toBe(3);
   });
 
   it("shapes a SerpSnapshot with an ownRank marker", () => {
@@ -75,6 +105,12 @@ describe("serp-rankings detail DTOs", () => {
       ownRank: 4,
       items: [{ rank: 1, url: "https://x.de", domain: "x.de", title: "X" }],
       features: ["people_also_ask"],
+      featureItems: [],
+      featureOwnership: {},
+      previousMeasuredAt: null,
+      previousItems: [],
+      competitors: [],
+      movement: { entered: 0, left: 0 },
     };
     expect(snapshot.items[0]!.rank).toBe(1);
   });

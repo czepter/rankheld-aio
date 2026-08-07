@@ -84,7 +84,9 @@ function extractCandidateTerms(
   minTermLength: number,
   stopwords: ReadonlySet<string>,
 ): Set<string> {
-  const tokens = normalizedQuery.split(/\s+/).filter((token) => token.length > 0);
+  const tokens = normalizedQuery
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
   const terms = new Set<string>();
 
   for (let index = 0; index < tokens.length; index++) {
@@ -151,7 +153,8 @@ export function buildKeywordGroupSuggestions(args: {
   return Array.from(accumulators.values())
     .filter(
       (candidate) =>
-        candidate.matchedQueryCount >= minQueryCount && !isCovered(candidate.term),
+        candidate.matchedQueryCount >= minQueryCount &&
+        !isCovered(candidate.term),
     )
     .sort(
       (a, b) =>

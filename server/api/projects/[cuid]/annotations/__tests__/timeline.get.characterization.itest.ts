@@ -115,9 +115,7 @@ async function insertDailyPage(input: {
 describeIntegration(
   "GET /api/projects/[cuid]/annotations/timeline characterization",
   () => {
-    let handler: typeof import(
-      "#server/api/projects/[cuid]/annotations/timeline.get"
-    ).default;
+    let handler: typeof import("#server/api/projects/[cuid]/annotations/timeline.get").default;
 
     beforeAll(async () => {
       handler = (

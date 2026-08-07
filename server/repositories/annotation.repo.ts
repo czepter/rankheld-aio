@@ -1,4 +1,15 @@
-import { and, count, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -188,7 +199,10 @@ export async function listByProjectAndUserPaged(
     conditions.push(
       or(
         lt(performanceAnnotations.date, date),
-        and(eq(performanceAnnotations.date, date), lt(performanceAnnotations.id, id)),
+        and(
+          eq(performanceAnnotations.date, date),
+          lt(performanceAnnotations.id, id),
+        ),
       )!,
     );
   }

@@ -22,7 +22,12 @@ type RuleModeOption = {
 
 const RULE_MODE_OPTIONS: RuleModeOption[] = [
   { value: "contains", mode: "contains", not: false, label: "enthält" },
-  { value: "not:contains", mode: "contains", not: true, label: "enthält nicht" },
+  {
+    value: "not:contains",
+    mode: "contains",
+    not: true,
+    label: "enthält nicht",
+  },
   {
     value: "starts_with",
     mode: "starts_with",
@@ -36,7 +41,12 @@ const RULE_MODE_OPTIONS: RuleModeOption[] = [
     label: "beginnt nicht mit",
   },
   { value: "ends_with", mode: "ends_with", not: false, label: "endet mit" },
-  { value: "not:ends_with", mode: "ends_with", not: true, label: "endet nicht mit" },
+  {
+    value: "not:ends_with",
+    mode: "ends_with",
+    not: true,
+    label: "endet nicht mit",
+  },
   { value: "exact", mode: "exact", not: false, label: "exakt" },
   { value: "not:exact", mode: "exact", not: true, label: "exakt nicht" },
 ];
@@ -67,10 +77,7 @@ const setRuleModeWithNot = (
   }
 };
 
-const showGroupOperator = computed(() =>
-  props.showOperator ?? true,
-);
-
+const showGroupOperator = computed(() => props.showOperator ?? true);
 </script>
 
 <template>
@@ -95,14 +102,11 @@ const showGroupOperator = computed(() =>
           class="inline-flex min-h-8 items-center gap-2 rounded-sm border border-border bg-background px-2 text-xs"
         >
           <span class="text-muted-foreground">Gruppenlogik:</span>
-        <Select
-          :model-value="node.operator"
-          aria-label="Gruppenlogik"
+          <Select
+            :model-value="node.operator"
+            aria-label="Gruppenlogik"
             @update:model-value="
-            actions.setGroupOperator(
-              path,
-                ($event as 'and' | 'or') ?? 'and',
-              )
+              actions.setGroupOperator(path, ($event as 'and' | 'or') ?? 'and')
             "
           >
             <SelectTrigger class="w-32 bg-transparent text-xs">
@@ -112,7 +116,7 @@ const showGroupOperator = computed(() =>
               <SelectItem value="and">UND</SelectItem>
               <SelectItem value="or">ODER</SelectItem>
             </SelectContent>
-        </Select>
+          </Select>
         </div>
 
         <label
@@ -166,10 +170,7 @@ const showGroupOperator = computed(() =>
       </div>
     </div>
 
-    <div
-      v-else
-      class="flex flex-wrap items-center gap-2"
-    >
+    <div v-else class="flex flex-wrap items-center gap-2">
       <button
         v-if="canDelete"
         type="button"
@@ -180,11 +181,11 @@ const showGroupOperator = computed(() =>
         <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
       </button>
 
-        <div class="inline-flex min-h-8 min-w-0 flex-1 overflow-hidden rounded-sm border border-border bg-background">
+      <div
+        class="inline-flex min-h-8 min-w-0 flex-1 overflow-hidden rounded-sm border border-border bg-background"
+      >
         <Select
-          :model-value="
-            ruleModeValueForNode(node as DraftKeywordGroupRuleLeaf)
-          "
+          :model-value="ruleModeValueForNode(node as DraftKeywordGroupRuleLeaf)"
           :aria-label="`Regelmodus`"
           size="sm"
           class="z-10"
@@ -196,7 +197,9 @@ const showGroupOperator = computed(() =>
             )
           "
         >
-          <SelectTrigger class="h-8 w-48 border-0 border-r border-border bg-transparent px-2 text-xs">
+          <SelectTrigger
+            class="h-8 w-48 border-0 border-r border-border bg-transparent px-2 text-xs"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="start">

@@ -62,9 +62,8 @@ describeIntegration(
     let handler: typeof import("#server/api/projects/[cuid]/annotations.post").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/projects/[cuid]/annotations.post")
-      ).default;
+      handler = (await import("#server/api/projects/[cuid]/annotations.post"))
+        .default;
     });
 
     it("persists an annotation with both keyword and page links populated, and defaults the untouched columns", async () => {
@@ -210,7 +209,12 @@ describeIntegration(
           callEndpoint(handler, {
             method: "POST",
             params: { cuid: "annpost-404-project" },
-            body: { date: "2026-07-09", note: "Should 404", keywords: [], pages: [] },
+            body: {
+              date: "2026-07-09",
+              note: "Should 404",
+              keywords: [],
+              pages: [],
+            },
           }),
         ).rejects.toMatchObject({ statusCode: 404 });
       });

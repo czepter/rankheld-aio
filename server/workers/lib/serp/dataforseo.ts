@@ -1,6 +1,8 @@
 import type {
   SerpFeatureFlag,
+  SerpFeatureItem,
   SerpResultItem,
+  SerpSitelink,
 } from "~~/shared/types/serp-rankings";
 import type {
   KeywordVolumeProvider,
@@ -66,6 +68,158 @@ function asNumberOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(asString).filter((s) => s.length > 0);
+}
+
+/**
+ * Non-organic block types we extract owner/position data from (beyond the
+ * bare presence flag in FEATURE_TYPE_MAP). `related_searches` is deliberately
+ * excluded — it's suggestion chips with no owner domain to attribute.
+ */
+const FEATURE_ITEM_BLOCK_TYPES = new Set<SerpFeatureFlag>([
+  "local_pack",
+  "images",
+  "video",
+  "shopping",
+  "top_stories",
+  "knowledge_graph",
+  "people_also_ask",
+  "ai_overview",
+]);
+
+/**
+ * One nested entry (or the block itself, for knowledge_graph and local_pack)
+ * → a SerpFeatureItem, or null when it carries nothing to attribute.
+ *
+ * By default an entry needs a url or domain to be worth keeping. local_pack
+ * passes `requireUrlOrDomain: false`: DataForSEO frequently returns a local
+ * business with neither (no captured website, just a Google Business
+ * Profile) — those are often the smallest, most locally-relevant
+ * competitors, and dropping them defeats the point of showing local_pack at
+ * all. A title or Google's own client id (`cid`) is enough identity to show
+ * something.
+ */
+function toFeatureItem(
+  type: SerpFeatureFlag,
+  rank: number | null,
+  entry: Record<string, unknown>,
+  blockRankAbsolute: number | null,
+  requireUrlOrDomain: boolean = true,
+): SerpFeatureItem | null {
+  const url = asString(entry.url) || asString(entry.website) || null;
+  const domain = asString(entry.domain) || null;
+  const title = asString(entry.title) || null;
+  const cid = asString(entry.cid) || null;
+
+  if (requireUrlOrDomain) {
+    if (!url && !domain) return null;
+  } else if (!title && !cid) {
+    return null;
+  }
+
+  const ratingValue = isRecord(entry.rating)
+    ? asNumberOrNull(entry.rating.value)
+    : null;
+  const ratingVotes = isRecord(entry.rating)
+    ? asNumberOrNull(entry.rating.votes_count)
+    : null;
+
+  return {
+    type,
+    rank,
+    domain,
+    url,
+    title,
+    blockRankAbsolute,
+    // Both-or-nothing: a rating without a vote count (or vice versa) isn't
+    // a usable signal, so it collapses to null rather than a half-filled
+    // object the UI would have to guard against separately.
+    rating:
+      ratingValue !== null && ratingVotes !== null
+        ? { value: ratingValue, votesCount: ratingVotes }
+        : null,
+    phone: asString(entry.phone) || null,
+    cid,
+  };
+}
+
+/**
+ * Flatten a non-organic block's nested entries into SerpFeatureItem rows.
+ * Field names follow DataForSEO's documented Advanced SERP schema; every
+ * access is guarded (isRecord/Array.isArray) so an unexpected shape yields
+ * an empty array rather than throwing — validate against a real captured
+ * payload (raw_storage_key) before depending on ownership data in the UI.
+ *
+ * Like organic items, every block in `items[]` carries its own
+ * `rank_absolute` (page position including all SERP blocks) — read once per
+ * block and stamped onto every item the block produces, since `rank` here is
+ * only the item's index within its own block, not a page position.
+ */
+function parseFeatureItems(
+  type: SerpFeatureFlag,
+  rawItem: Record<string, unknown>,
+): SerpFeatureItem[] {
+  const blockRankAbsolute = asNumberOrNull(rawItem.rank_absolute);
+
+  if (type === "knowledge_graph") {
+    const item = toFeatureItem(type, 1, rawItem, blockRankAbsolute);
+    return item ? [item] : [];
+  }
+
+  if (type === "people_also_ask") {
+    if (!Array.isArray(rawItem.items)) return [];
+    const out: SerpFeatureItem[] = [];
+    rawItem.items.forEach((question, index) => {
+      if (!isRecord(question)) return;
+      const expanded = Array.isArray(question.expanded_element)
+        ? question.expanded_element
+        : [];
+      const source = expanded.find(isRecord);
+      if (!source) return;
+      const item = toFeatureItem(type, index + 1, source, blockRankAbsolute);
+      if (item) out.push(item);
+    });
+    return out;
+  }
+
+  if (type === "ai_overview") {
+    const citations = [
+      ...(Array.isArray(rawItem.references) ? rawItem.references : []),
+      ...(Array.isArray(rawItem.items) ? rawItem.items : []),
+    ];
+    const out: SerpFeatureItem[] = [];
+    citations.forEach((citation, index) => {
+      if (!isRecord(citation)) return;
+      const item = toFeatureItem(type, index + 1, citation, blockRankAbsolute);
+      if (item) out.push(item);
+    });
+    return out;
+  }
+
+  // local_pack: each business is its own flat item with type "local_pack"
+  // and its own rank_group — there is no wrapper block to look inside, so
+  // rawItem IS the business, same as knowledge_graph above but with a real
+  // per-item rank instead of a hardcoded 1.
+  if (type === "local_pack") {
+    const rank = asNumberOrNull(rawItem.rank_group);
+    const item = toFeatureItem(type, rank, rawItem, blockRankAbsolute, false);
+    return item ? [item] : [];
+  }
+
+  // images, video, shopping, top_stories: nested `items` array, no
+  // individual rank field — position within the block is the ordinal.
+  if (!Array.isArray(rawItem.items)) return [];
+  const out: SerpFeatureItem[] = [];
+  rawItem.items.forEach((entry, index) => {
+    if (!isRecord(entry)) return;
+    const item = toFeatureItem(type, index + 1, entry, blockRankAbsolute);
+    if (item) out.push(item);
+  });
+  return out;
+}
+
 /** Extract the single task object from a postback body (or accept a task). */
 function firstTask(payload: unknown): Record<string, unknown> | null {
   if (!isRecord(payload)) return null;
@@ -126,6 +280,18 @@ function taskMeasuredDate(task: Record<string, unknown> | null): string | null {
  * Parse a SERP postback into normalized organic rankings + present features.
  * Pure — unit-tested against fixtures.
  */
+function parseSitelinks(value: unknown): SerpSitelink[] {
+  if (!Array.isArray(value)) return [];
+  const out: SerpSitelink[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const url = asString(entry.url);
+    if (!url) continue;
+    out.push({ title: asString(entry.title), url });
+  }
+  return out;
+}
+
 export function parseSerpPayload(payload: unknown): SerpResult {
   const task = firstTask(payload);
   const tag = asString(task?.tag);
@@ -133,25 +299,64 @@ export function parseSerpPayload(payload: unknown): SerpResult {
 
   const items: SerpResultItem[] = [];
   const features = new Set<SerpFeatureFlag>();
+  const featureItems: SerpFeatureItem[] = [];
+  let seResultsCount: number | null = null;
+  let checkUrl: string | null = null;
+  const itemTypes = new Set<string>();
+  let spellCorrection: string | null = null;
+  let refinementChips: string[] = [];
 
   for (const row of resultRows(task)) {
-    if (!isRecord(row) || !Array.isArray(row.items)) continue;
+    if (!isRecord(row)) continue;
+
+    // SERP-level fields — read once per result row, first non-empty wins
+    // (a task normally has exactly one result row).
+    if (seResultsCount === null) {
+      seResultsCount = asNumberOrNull(row.se_results_count);
+    }
+    if (checkUrl === null) {
+      checkUrl = asString(row.check_url) || null;
+    }
+    for (const t of asStringArray(row.item_types)) itemTypes.add(t);
+    if (spellCorrection === null && isRecord(row.spell)) {
+      spellCorrection = asString(row.spell.keyword) || null;
+    }
+    if (refinementChips.length === 0 && Array.isArray(row.refinement_chips)) {
+      refinementChips = row.refinement_chips
+        .map((c) => (isRecord(c) ? asString(c.title) : asString(c)))
+        .filter((t) => t.length > 0);
+    }
+
+    if (!Array.isArray(row.items)) continue;
     for (const rawItem of row.items) {
       if (!isRecord(rawItem)) continue;
       const type = asString(rawItem.type);
 
       const feature = FEATURE_TYPE_MAP[type];
-      if (feature) features.add(feature);
+      if (feature) {
+        features.add(feature);
+        if (FEATURE_ITEM_BLOCK_TYPES.has(feature)) {
+          featureItems.push(...parseFeatureItems(feature, rawItem));
+        }
+      }
 
       if (type !== "organic") continue;
       const rank = asNumberOrNull(rawItem.rank_group);
       const url = asString(rawItem.url);
       if (rank === null || !url) continue;
+      const links = parseSitelinks(rawItem.links);
+      if (links.length > 0) features.add("sitelinks");
       items.push({
         rank,
         url,
         domain: asString(rawItem.domain),
         title: asString(rawItem.title),
+        description: asString(rawItem.description) || null,
+        breadcrumb: asString(rawItem.breadcrumb) || null,
+        rankAbsolute: asNumberOrNull(rawItem.rank_absolute),
+        isFeaturedSnippet: Boolean(rawItem.is_featured_snippet),
+        highlighted: asStringArray(rawItem.highlighted),
+        links,
       });
     }
   }
@@ -162,7 +367,13 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     tag,
     items,
     features: [...features].sort(),
+    featureItems,
     resultCount: items.length,
+    seResultsCount,
+    checkUrl,
+    itemTypes: [...itemTypes].sort(),
+    spellCorrection,
+    refinementChips,
     providerTaskId,
     cost: asNumberOrNull(task?.cost) ?? 0,
     unitKey: taskUnitKey(task),
@@ -252,6 +463,9 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
       searchVolume: asNumberOrNull(row.search_volume),
       cpc: asNumberOrNull(row.cpc),
       competitionIndex: asNumberOrNull(row.competition_index),
+      competition: asString(row.competition) || null,
+      lowTopOfPageBid: asNumberOrNull(row.low_top_of_page_bid),
+      highTopOfPageBid: asNumberOrNull(row.high_top_of_page_bid),
       monthlySearches: monthly,
     });
   }

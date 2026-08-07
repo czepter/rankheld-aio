@@ -11,7 +11,9 @@ export function deriveName(email: string): string {
   const tokens = local
     .split(/[._+-]+/)
     .filter(Boolean)
-    .map((token) => token.charAt(0).toUpperCase() + token.slice(1).toLowerCase());
+    .map(
+      (token) => token.charAt(0).toUpperCase() + token.slice(1).toLowerCase(),
+    );
 
   return tokens.join(" ") || local || email;
 }

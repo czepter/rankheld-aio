@@ -24,7 +24,7 @@ allow screen," we established, end-to-end against prod and local dev:
   `server/utils/mcp/__tests__/oauth-client-flow-repro.test.ts`.
 
 The same end-to-end run surfaced **two conformance bugs in the hand-rolled
-transport** that break tool *use* after auth succeeds:
+transport** that break tool _use_ after auth succeeds:
 
 1. **Invalid content type:** `tools/call` returns `content: [{ type: "json", … }]`.
    MCP allows only `text | image | audio | resource | resource_link`; clients drop
@@ -111,7 +111,7 @@ serialized across instances. Chosen approach:
   Traefik sticky routing keyed on the `Mcp-Session-Id` header (documented in the
   plan; falls back to cookie stickiness if header hashing is unavailable).
 - **Redis session record** `mcp:session:{id} → { userId, ownerInstanceId,
-  createdAt, lastSeenAt }` with a sliding TTL. Any instance can validate a session
+createdAt, lastSeenAt }` with a sliding TTL. Any instance can validate a session
   id, detect a mis-routed request (owner mismatch), observe/expire sessions, and
   reject a token whose `sub` ≠ the session's `userId`.
 - **Redis EventStore** implements the SDK `EventStore` interface so a dropped SSE
@@ -148,7 +148,7 @@ outputSchema, annotations }, wrapped)`:
 - `wrapped`: `requireMcpScope(auth.scopes, def.requiredScope)` → call the existing
   `createRankheldMcpToolHandlers()[name]({ input, auth })` (logic untouched) →
   return `{ content: [{ type: "text", text: JSON.stringify(result) }],
-  structuredContent: result }`. **Fixes the `type:"json"` bug.**
+structuredContent: result }`. **Fixes the `type:"json"` bug.**
 - Errors thrown in a handler become proper JSON-RPC error frames (or a tool result
   with `isError: true`). **Fixes the 404 + stack-leak bug.**
 - Existing per-tool audit (`recordMcpToolInvocation`) is preserved in the wrapper.

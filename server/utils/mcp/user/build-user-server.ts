@@ -9,7 +9,10 @@ import { createUserMcpAuditRepository } from "./audit";
 import { registerRankheldPrompts } from "./prompts";
 import { registerRankheldResources } from "./resources";
 
-export function buildUserMcpServer(record: McpSessionRecord, sessionId: string): McpServer {
+export function buildUserMcpServer(
+  record: McpSessionRecord,
+  sessionId: string,
+): McpServer {
   if (record.principal.kind !== "user") {
     throw new Error("buildUserMcpServer requires a user principal");
   }

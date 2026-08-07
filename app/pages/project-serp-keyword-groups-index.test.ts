@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/keywords/groups/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/keywords/groups/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );
@@ -19,16 +22,65 @@ describe("tracked keyword groups index page", () => {
     expect(source).toContain("/tracked-keyword-groups");
   });
 
-  it("renders a card grid, not a table", () => {
-    expect(source).toContain("grid");
-    expect(source).not.toContain("<table");
+  it("forwards SSR cookies so a direct/refresh load doesn't 401 into an empty list", () => {
+    expect(source).toContain('useRequestHeaders(["cookie"])');
+  });
+
+  it("renders a sortable aggregate table, not a card grid", () => {
+    expect(source).toContain("AppPrototypeDataTable");
+    expect(source).not.toContain("sm:grid-cols-2");
+  });
+
+  it("shows the trend and coverage the DTO already carried", () => {
+    expect(source).toContain("AppRankDeltaCell");
+    expect(source).toContain("rankedCount");
+  });
+
+  it("summarises each group's rules so rule-driven groups are distinguishable", () => {
+    expect(source).toContain("ruleSummary");
+    expect(source).toContain("rules");
+  });
+
+  it("offers edit and delete per row", () => {
+    expect(source).toContain("onDelete");
+    expect(source).toContain("DELETE");
+  });
+
+  it("confirms before deleting a group", () => {
+    expect(source).toContain("confirm(");
+    expect(source).toMatch(/if \(!confirm\(.*\)\)\s*return;/);
+  });
+
+  it("stops the delete click from also navigating the row", () => {
+    expect(source).toMatch(/@click\.stop="onDelete\(/);
   });
 
   it("opens TrackedKeywordGroupForm to create a group", () => {
     expect(source).toContain("TrackedKeywordGroupForm");
   });
 
-  it("links each card to the group detail route", () => {
+  it("links each row to the group detail route", () => {
     expect(source).toContain("keywords/groups/");
+  });
+
+  it("uses i18n for all page copy, not hardcoded German", () => {
+    expect(source).toMatch(/\$t\(|t\(/);
+    expect(source).not.toContain(
+      "Noch keine Gruppen. Erstelle oben eine neue Gruppe.",
+    );
+  });
+
+  it("shows an empty state instead of a bare paragraph", () => {
+    expect(source).toContain("AppEmptyState");
+  });
+
+  it("gives the label-less actions column an accessible sort-button name", () => {
+    // label is deliberately "" (a header reading "Aktion" over a delete
+    // button reads oddly), but PrototypeDataTable's sort button then has no
+    // accessible name at all unless ariaLabel is set — same fix Task 7 made
+    // for the keywords page's select column.
+    expect(source).toContain(
+      'ariaLabel: t("serp.groups.actionsColumnAriaLabel")',
+    );
   });
 });

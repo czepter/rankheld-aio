@@ -20,22 +20,11 @@ const log = componentLogger("workerTaskAudit");
 export const WORKER_TASK_EVENTS_CHANNEL = "admin:worker-task-events";
 
 export type WorkerTaskEventSource =
-  | "cron"
-  | "queue"
-  | "admin"
-  | "api"
-  | "worker";
+  "cron" | "queue" | "admin" | "api" | "worker";
 export type WorkerTaskEventType =
-  | "scheduled"
-  | "queued"
-  | "started"
-  | "completed"
-  | "failed";
+  "scheduled" | "queued" | "started" | "completed" | "failed";
 export type WorkerTaskEventStatus =
-  | "pending"
-  | "running"
-  | "success"
-  | "failure";
+  "pending" | "running" | "success" | "failure";
 
 export type WorkerTaskAuditEvent = {
   source: WorkerTaskEventSource;

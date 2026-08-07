@@ -1,4 +1,9 @@
-import { createError, defineEventHandler, getRouterParam, readValidatedBody } from "h3";
+import {
+  createError,
+  defineEventHandler,
+  getRouterParam,
+  readValidatedBody,
+} from "h3";
 import { z } from "zod";
 
 import { updateUser } from "#server/services/admin/users";

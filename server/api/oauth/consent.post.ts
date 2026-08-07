@@ -5,7 +5,10 @@ import {
   issueAuthorizationCode,
   validateAuthorizationRequest,
 } from "#server/utils/mcp/oauth";
-import { oauthError, toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
+import {
+  oauthError,
+  toOAuthErrorResponse,
+} from "#server/utils/mcp/oauth-error";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 

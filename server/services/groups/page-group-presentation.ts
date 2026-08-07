@@ -204,7 +204,9 @@ export function buildPageGroupSummary(args: {
   return {
     id: args.group.cuid,
     name: args.group.name,
-    ruleCount: countPageGroupRuleTreeLeaves(toPageGroupRuleNodes(args.group.rules)),
+    ruleCount: countPageGroupRuleTreeLeaves(
+      toPageGroupRuleNodes(args.group.rules),
+    ),
     matchedPageCount: args.matched.length,
     capped: args.capped,
     clicks,
@@ -232,9 +234,9 @@ export function buildPageGroupDetail(args: {
   const comparisonCoverage = summarizePageGroupCoverage(comparisonMatched);
   const bestPage =
     args.matched.length > 0
-      ? toPageGroupPageRows(args.matched)
+      ? (toPageGroupPageRows(args.matched)
           .filter((page) => page.position !== null)
-          .sort((a, b) => a.position! - b.position!)[0] ?? null
+          .sort((a, b) => a.position! - b.position!)[0] ?? null)
       : null;
 
   return {

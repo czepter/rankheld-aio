@@ -36,9 +36,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keyword-groups/[groupId].get"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keyword-groups/[groupId].get")
       ).default;
     });
 
@@ -80,7 +78,12 @@ describeIntegration(
             serpKeywordId: memberUnit.id,
             date: "2026-07-15",
             items: [
-              { rank: 10, url: "https://group-detail.example.com/running", domain: "group-detail.example.com", title: "Running" },
+              {
+                rank: 10,
+                url: "https://group-detail.example.com/running",
+                domain: "group-detail.example.com",
+                title: "Running",
+              },
             ],
           });
 

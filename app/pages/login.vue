@@ -236,7 +236,10 @@ async function devAutoLogin() {
         </NuxtLink>
       </p>
 
-      <div v-if="isDevMode" class="mt-4 border-t border-dashed border-border pt-4">
+      <div
+        v-if="isDevMode"
+        class="mt-4 border-t border-dashed border-border pt-4"
+      >
         <Button
           type="button"
           variant="outline"
@@ -244,7 +247,7 @@ async function devAutoLogin() {
           :loading="devAutoLoginLoading"
           @click="devAutoLogin"
         >
-          Dev-Login (christian@czepter.de)
+          Dev-Login (christian@50mm-freunde.de)
         </Button>
       </div>
     </div>

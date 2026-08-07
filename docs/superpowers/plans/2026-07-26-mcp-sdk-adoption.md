@@ -25,6 +25,7 @@
 ## File Structure
 
 Created:
+
 - `server/utils/mcp/sdk/tool-defs.ts` — per-tool `{ inputSchema (Zod), outputSchema (Zod), requiredScope, annotations }`.
 - `server/utils/mcp/sdk/register-tools.ts` — the wrapper that binds auth, enforces scope, calls existing handlers, shapes content/errors, and audits.
 - `server/utils/mcp/sdk/build-server.ts` — `buildRankheldMcpServer(auth)` → `McpServer` with tools + prompts + resources + completions.
@@ -37,11 +38,13 @@ Created:
 - `docs/mcp/deployment.md` — Traefik sticky-routing config.
 
 Modified:
+
 - `server/api/mcp/index.post.ts` — rewrite to auth → session-manager → transport.
 - `package.json`, `nuxt.config.ts` — deps + build config.
 - `app/pages/oauth-consent.vue` — submit via `$fetch` (header-fragility fix).
 
 Removed (final task):
+
 - `handleMcpJsonRpc`, `RANKHELD_MCP_TOOLS`, and related JSON-RPC types in `server/utils/mcp/server.ts` (keep the `RANKHELD_MCP_INSTRUCTIONS` export). Update/rewrite the tests that target them.
 
 ---
@@ -49,15 +52,18 @@ Removed (final task):
 ## Task 1: Swap dependencies and build config
 
 **Files:**
+
 - Modify: `package.json`
 - Modify: `nuxt.config.ts`
 
 **Interfaces:**
+
 - Produces: `@modelcontextprotocol/sdk` resolvable at `@modelcontextprotocol/sdk/server/mcp.js`, `/server/streamableHttp.js`, `/types.js`.
 
 - [ ] **Step 1: Remove alphas, add stable SDK**
 
 Run:
+
 ```bash
 pnpm remove @modelcontextprotocol/server @modelcontextprotocol/node
 pnpm add @modelcontextprotocol/sdk@^1.29.0
@@ -66,15 +72,18 @@ pnpm add @modelcontextprotocol/sdk@^1.29.0
 - [ ] **Step 2: Confirm the subpath exports resolve**
 
 Run:
+
 ```bash
 node -e "import('@modelcontextprotocol/sdk/server/mcp.js').then(m=>console.log(Object.keys(m))).catch(e=>{console.error(e);process.exit(1)})"
 node -e "import('@modelcontextprotocol/sdk/server/streamableHttp.js').then(m=>console.log(Object.keys(m))).catch(e=>{console.error(e);process.exit(1)})"
 ```
+
 Expected: prints exported names incl. `McpServer` and `StreamableHTTPServerTransport`. If it throws `ERR_PACKAGE_PATH_NOT_EXPORTED`, stop and re-check the version.
 
 - [ ] **Step 3: Allow Nitro to bundle the SDK (ESM subpaths)**
 
 In `nuxt.config.ts`, add a `nitro` block (merge if one exists):
+
 ```ts
   nitro: {
     externals: {
@@ -100,24 +109,36 @@ git commit -m "build(mcp): add @modelcontextprotocol/sdk 1.x, drop 2.0 alphas"
 ## Task 2: Tool definitions (Zod schemas + scope + annotations)
 
 **Files:**
+
 - Create: `server/utils/mcp/sdk/tool-defs.ts`
 - Test: `server/utils/mcp/sdk/__tests__/tool-defs.test.ts`
 
 **Interfaces:**
+
 - Consumes: `McpScope` from `server/utils/mcp/metadata.ts`.
 - Produces:
+
   ```ts
   export type RankheldToolName =
-    | "rankheld_list_projects" | "rankheld_get_project_context"
-    | "rankheld_analyze_performance" | "rankheld_list_sync_events"
-    | "rankheld_get_annotation_timeline" | "rankheld_get_measure_board"
-    | "rankheld_create_annotation" | "rankheld_update_annotation"
-    | "rankheld_set_project_context" | "rankheld_set_keyword_target_page";
+    | "rankheld_list_projects"
+    | "rankheld_get_project_context"
+    | "rankheld_analyze_performance"
+    | "rankheld_list_sync_events"
+    | "rankheld_get_annotation_timeline"
+    | "rankheld_get_measure_board"
+    | "rankheld_create_annotation"
+    | "rankheld_update_annotation"
+    | "rankheld_set_project_context"
+    | "rankheld_set_keyword_target_page";
   export type ToolDef = {
     description: string;
     requiredScope: McpScope;
-    inputSchema: z.ZodRawShape;   // registerTool expects a raw shape, not z.object(...)
-    annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+    inputSchema: z.ZodRawShape; // registerTool expects a raw shape, not z.object(...)
+    annotations: {
+      readOnlyHint?: boolean;
+      destructiveHint?: boolean;
+      idempotentHint?: boolean;
+    };
   };
   export const RANKHELD_TOOL_DEFS: Record<RankheldToolName, ToolDef>;
   ```
@@ -143,12 +164,18 @@ describe("RANKHELD_TOOL_DEFS", () => {
   });
 
   it("marks read tools readOnly and write tools destructive", () => {
-    expect(RANKHELD_TOOL_DEFS.rankheld_list_projects.annotations.readOnlyHint).toBe(true);
-    expect(RANKHELD_TOOL_DEFS.rankheld_create_annotation.annotations.destructiveHint).toBe(true);
+    expect(
+      RANKHELD_TOOL_DEFS.rankheld_list_projects.annotations.readOnlyHint,
+    ).toBe(true);
+    expect(
+      RANKHELD_TOOL_DEFS.rankheld_create_annotation.annotations.destructiveHint,
+    ).toBe(true);
   });
 
   it("validates list_projects input (limit bounds, optional cursor)", () => {
-    const shape = z.object(RANKHELD_TOOL_DEFS.rankheld_list_projects.inputSchema);
+    const shape = z.object(
+      RANKHELD_TOOL_DEFS.rankheld_list_projects.inputSchema,
+    );
     expect(shape.safeParse({ limit: 5 }).success).toBe(true);
     expect(shape.safeParse({ limit: 0 }).success).toBe(false);
     expect(shape.safeParse({}).success).toBe(true);
@@ -171,17 +198,26 @@ import { z } from "zod";
 import type { McpScope } from "../metadata";
 
 export type RankheldToolName =
-  | "rankheld_list_projects" | "rankheld_get_project_context"
-  | "rankheld_analyze_performance" | "rankheld_list_sync_events"
-  | "rankheld_get_annotation_timeline" | "rankheld_get_measure_board"
-  | "rankheld_create_annotation" | "rankheld_update_annotation"
-  | "rankheld_set_project_context" | "rankheld_set_keyword_target_page";
+  | "rankheld_list_projects"
+  | "rankheld_get_project_context"
+  | "rankheld_analyze_performance"
+  | "rankheld_list_sync_events"
+  | "rankheld_get_annotation_timeline"
+  | "rankheld_get_measure_board"
+  | "rankheld_create_annotation"
+  | "rankheld_update_annotation"
+  | "rankheld_set_project_context"
+  | "rankheld_set_keyword_target_page";
 
 export type ToolDef = {
   description: string;
   requiredScope: McpScope;
   inputSchema: z.ZodRawShape;
-  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  annotations: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+  };
 };
 
 const cuid = z.string().min(1);
@@ -198,7 +234,8 @@ export const RANKHELD_TOOL_DEFS: Record<RankheldToolName, ToolDef> = {
     },
   },
   rankheld_get_project_context: {
-    description: "Return compact project metadata and available metric context.",
+    description:
+      "Return compact project metadata and available metric context.",
     requiredScope: "rankheld:project:read",
     annotations: { readOnlyHint: true },
     inputSchema: { project_cuid: cuid },
@@ -321,18 +358,25 @@ git commit -m "feat(mcp): Zod tool definitions with scopes and annotations"
 ## Task 3: Tool wrapper + build-server (tools only)
 
 **Files:**
+
 - Create: `server/utils/mcp/sdk/register-tools.ts`
 - Create: `server/utils/mcp/sdk/build-server.ts`
 - Test: `server/utils/mcp/sdk/__tests__/register-tools.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RANKHELD_TOOL_DEFS` (Task 2); `createRankheldMcpToolHandlers` from `server/utils/mcp/tools/handlers.ts`; `requireMcpScope` from `server/utils/mcp/scope.ts`; `McpRequestAuth` from `server/utils/mcp/auth.ts`; `recordMcpToolInvocation` + `buildMcpToolInvocationAudit` + `createPostgresMcpAuditRepository` from `server/utils/mcp/audit.ts`.
 - Produces:
   ```ts
   // register-tools.ts
-  export function registerRankheldTools(server: McpServer, auth: McpRequestAuth,
-    deps?: { handlers?: ReturnType<typeof createRankheldMcpToolHandlers>;
-             audit?: McpToolInvocationAuditRepository }): void;
+  export function registerRankheldTools(
+    server: McpServer,
+    auth: McpRequestAuth,
+    deps?: {
+      handlers?: ReturnType<typeof createRankheldMcpToolHandlers>;
+      audit?: McpToolInvocationAuditRepository;
+    },
+  ): void;
   // build-server.ts
   export function buildRankheldMcpServer(auth: McpRequestAuth): McpServer;
   ```
@@ -348,60 +392,103 @@ import { registerRankheldTools } from "../register-tools";
 import type { McpRequestAuth } from "../../auth";
 
 function auth(scopes: string[]): McpRequestAuth {
-  return { userId: "u1", clientId: "c1", scopes: scopes as never, resource: "r", tokenId: "t1" };
+  return {
+    userId: "u1",
+    clientId: "c1",
+    scopes: scopes as never,
+    resource: "r",
+    tokenId: "t1",
+  };
 }
 
-async function callTool(server: McpServer, name: string, args: Record<string, unknown>) {
+async function callTool(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+) {
   // McpServer exposes the registered tool callbacks; drive them directly.
   // (Uses the public server.server request handler; see SDK InMemoryTransport
   //  in the SDK test utils if a fuller path is preferred.)
-  return (server as unknown as {
-    _registeredTools: Record<string, { callback: (a: unknown, extra: unknown) => Promise<unknown> }>;
-  })._registeredTools[name].callback(args, {});
+  return (
+    server as unknown as {
+      _registeredTools: Record<
+        string,
+        { callback: (a: unknown, extra: unknown) => Promise<unknown> }
+      >;
+    }
+  )._registeredTools[name].callback(args, {});
 }
 
 describe("registerRankheldTools", () => {
   it("returns text + structuredContent (never type:json)", async () => {
     const handlers = {
-      rankheld_list_projects: vi.fn().mockResolvedValue({ items: [{ cuid: "p1" }], nextCursor: null }),
+      rankheld_list_projects: vi
+        .fn()
+        .mockResolvedValue({ items: [{ cuid: "p1" }], nextCursor: null }),
     } as never;
     const server = new McpServer({ name: "t", version: "0" });
     registerRankheldTools(server, auth(["rankheld:project:read"]), {
-      handlers, audit: { insertToolInvocationAudit: vi.fn() },
+      handlers,
+      audit: { insertToolInvocationAudit: vi.fn() },
     });
-    const res = (await callTool(server, "rankheld_list_projects", { limit: 5 })) as {
-      content: { type: string; text: string }[]; structuredContent: unknown;
+    const res = (await callTool(server, "rankheld_list_projects", {
+      limit: 5,
+    })) as {
+      content: { type: string; text: string }[];
+      structuredContent: unknown;
     };
     expect(res.content[0].type).toBe("text");
-    expect(JSON.parse(res.content[0].text)).toEqual({ items: [{ cuid: "p1" }], nextCursor: null });
-    expect(res.structuredContent).toEqual({ items: [{ cuid: "p1" }], nextCursor: null });
+    expect(JSON.parse(res.content[0].text)).toEqual({
+      items: [{ cuid: "p1" }],
+      nextCursor: null,
+    });
+    expect(res.structuredContent).toEqual({
+      items: [{ cuid: "p1" }],
+      nextCursor: null,
+    });
   });
 
   it("rejects a tool whose required scope is missing", async () => {
     const handlers = { rankheld_create_annotation: vi.fn() } as never;
     const server = new McpServer({ name: "t", version: "0" });
     registerRankheldTools(server, auth(["rankheld:project:read"]), {
-      handlers, audit: { insertToolInvocationAudit: vi.fn() },
+      handlers,
+      audit: { insertToolInvocationAudit: vi.fn() },
     });
     const res = (await callTool(server, "rankheld_create_annotation", {
-      project_cuid: "p", date: "2026-01-01", note: "n", kind: "measure",
+      project_cuid: "p",
+      date: "2026-01-01",
+      note: "n",
+      kind: "measure",
     })) as { isError?: boolean };
     expect(res.isError).toBe(true);
-    expect((handlers as never as { rankheld_create_annotation: ReturnType<typeof vi.fn> })
-      .rankheld_create_annotation).not.toHaveBeenCalled();
+    expect(
+      (
+        handlers as never as {
+          rankheld_create_annotation: ReturnType<typeof vi.fn>;
+        }
+      ).rankheld_create_annotation,
+    ).not.toHaveBeenCalled();
   });
 
   it("returns isError (not a thrown 404 envelope) when the handler throws", async () => {
     const handlers = {
-      rankheld_get_project_context: vi.fn().mockRejectedValue(
-        Object.assign(new Error("Project not found"), { statusCode: 404 })),
+      rankheld_get_project_context: vi
+        .fn()
+        .mockRejectedValue(
+          Object.assign(new Error("Project not found"), { statusCode: 404 }),
+        ),
     } as never;
     const server = new McpServer({ name: "t", version: "0" });
     registerRankheldTools(server, auth(["rankheld:project:read"]), {
-      handlers, audit: { insertToolInvocationAudit: vi.fn() },
+      handlers,
+      audit: { insertToolInvocationAudit: vi.fn() },
     });
-    const res = (await callTool(server, "rankheld_get_project_context", { project_cuid: "x" })) as {
-      isError?: boolean; content: { text: string }[];
+    const res = (await callTool(server, "rankheld_get_project_context", {
+      project_cuid: "x",
+    })) as {
+      isError?: boolean;
+      content: { text: string }[];
     };
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("Project not found");
@@ -447,7 +534,10 @@ function textResult(payload: unknown) {
 function errorResult(message: string) {
   // JSON-RPC-framed tool error: isError keeps the session alive and leaks no
   // stack/HTTP envelope. Auth (401) is handled earlier, outside the transport.
-  return { content: [{ type: "text" as const, text: message }], isError: true as const };
+  return {
+    content: [{ type: "text" as const, text: message }],
+    isError: true as const,
+  };
 }
 
 export function registerRankheldTools(
@@ -475,18 +565,31 @@ export function registerRankheldTools(
           const output = await handler({ input, auth });
           await recordMcpToolInvocation(
             buildMcpToolInvocationAudit({
-              userId: auth.userId, clientId: auth.clientId, toolName: name,
-              requestId, scopes: auth.scopes, status: "ok", input, output,
+              userId: auth.userId,
+              clientId: auth.clientId,
+              toolName: name,
+              requestId,
+              scopes: auth.scopes,
+              status: "ok",
+              input,
+              output,
             }),
             audit,
           ).catch(() => {});
           return textResult(output);
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Tool call failed";
+          const message =
+            error instanceof Error ? error.message : "Tool call failed";
           await recordMcpToolInvocation(
             buildMcpToolInvocationAudit({
-              userId: auth.userId, clientId: auth.clientId, toolName: name,
-              requestId, scopes: auth.scopes, status: "error", input, errorMessage: message,
+              userId: auth.userId,
+              clientId: auth.clientId,
+              toolName: name,
+              requestId,
+              scopes: auth.scopes,
+              status: "error",
+              input,
+              errorMessage: message,
             }),
             audit,
           ).catch(() => {});
@@ -538,10 +641,12 @@ git commit -m "feat(mcp): SDK tool wrapper (text+structuredContent, scope, audit
 ## Task 4: Redis EventStore (SSE resumability)
 
 **Files:**
+
 - Create: `server/utils/mcp/sdk/redis-event-store.ts`
 - Test: `server/utils/mcp/sdk/__tests__/redis-event-store.test.ts`
 
 **Interfaces:**
+
 - Implements the SDK `EventStore` interface (from `@modelcontextprotocol/sdk/server/streamableHttp.js`): `storeEvent(streamId, message): Promise<string /* eventId */>` and `replayEventsAfter(lastEventId, { send }): Promise<string /* streamId */>`.
 - Produces: `export function createRedisEventStore(redis: Redis, opts?: { ttlSeconds?: number }): EventStore;`
 - Test uses `ioredis-mock` (add as devDep if not present: `pnpm add -D ioredis-mock`).
@@ -558,11 +663,21 @@ describe("createRedisEventStore", () => {
   it("stores events and replays only those after lastEventId in order", async () => {
     const redis = new RedisMock();
     const store = createRedisEventStore(redis as never);
-    const id1 = await store.storeEvent("s1", { jsonrpc: "2.0", id: 1, result: {} } as never);
-    const id2 = await store.storeEvent("s1", { jsonrpc: "2.0", id: 2, result: {} } as never);
+    const id1 = await store.storeEvent("s1", {
+      jsonrpc: "2.0",
+      id: 1,
+      result: {},
+    } as never);
+    const id2 = await store.storeEvent("s1", {
+      jsonrpc: "2.0",
+      id: 2,
+      result: {},
+    } as never);
     const seen: unknown[] = [];
     const streamId = await store.replayEventsAfter(id1, {
-      send: async (_eventId: string, msg: unknown) => { seen.push(msg); },
+      send: async (_eventId: string, msg: unknown) => {
+        seen.push(msg);
+      },
     });
     expect(streamId).toBe("s1");
     expect(seen).toHaveLength(1);
@@ -589,8 +704,12 @@ import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 
 const DEFAULT_TTL = 60 * 30; // 30 min — matches session TTL
 
-function key(streamId: string) { return `mcp:events:${streamId}`; }
-function seqKey(streamId: string) { return `mcp:events:${streamId}:seq`; }
+function key(streamId: string) {
+  return `mcp:events:${streamId}`;
+}
+function seqKey(streamId: string) {
+  return `mcp:events:${streamId}:seq`;
+}
 
 export function createRedisEventStore(
   redis: Redis,
@@ -601,7 +720,11 @@ export function createRedisEventStore(
     async storeEvent(streamId, message) {
       const seq = await redis.incr(seqKey(streamId));
       const eventId = `${streamId}:${seq}`;
-      await redis.zadd(key(streamId), seq, JSON.stringify({ eventId, message }));
+      await redis.zadd(
+        key(streamId),
+        seq,
+        JSON.stringify({ eventId, message }),
+      );
       await redis.expire(key(streamId), ttl);
       await redis.expire(seqKey(streamId), ttl);
       return eventId;
@@ -613,7 +736,8 @@ export function createRedisEventStore(
       const rows = await redis.zrangebyscore(key(streamId), after + 1, "+inf");
       for (const raw of rows) {
         const { eventId, message } = JSON.parse(raw) as {
-          eventId: string; message: JSONRPCMessage;
+          eventId: string;
+          message: JSONRPCMessage;
         };
         await send(eventId, message);
       }
@@ -641,21 +765,37 @@ git commit -m "feat(mcp): Redis-backed EventStore for SSE resumability"
 ## Task 5: Session manager (transports + Redis session records)
 
 **Files:**
+
 - Create: `server/utils/mcp/sdk/session-manager.ts`
 - Test: `server/utils/mcp/sdk/__tests__/session-manager.test.ts`
 
 **Interfaces:**
+
 - Consumes: `buildRankheldMcpServer` (Task 3), `createRedisEventStore` (Task 4), `StreamableHTTPServerTransport`.
 - Produces:
   ```ts
-  export type McpSessionRecord = { sessionId: string; userId: string; ownerInstanceId: string; createdAt: number; lastSeenAt: number };
+  export type McpSessionRecord = {
+    sessionId: string;
+    userId: string;
+    ownerInstanceId: string;
+    createdAt: number;
+    lastSeenAt: number;
+  };
   export type SessionManager = {
-    getOrCreateTransport(input: { sessionId?: string; auth: McpRequestAuth }):
-      Promise<{ transport: StreamableHTTPServerTransport; created: boolean } | { error: "owner-mismatch" | "not-found" | "forbidden" }>;
+    getOrCreateTransport(input: {
+      sessionId?: string;
+      auth: McpRequestAuth;
+    }): Promise<
+      | { transport: StreamableHTTPServerTransport; created: boolean }
+      | { error: "owner-mismatch" | "not-found" | "forbidden" }
+    >;
     getTransport(sessionId: string): StreamableHTTPServerTransport | undefined;
     closeSession(sessionId: string): Promise<void>;
   };
-  export function createSessionManager(deps?: { redis?: Redis; instanceId?: string }): SessionManager;
+  export function createSessionManager(deps?: {
+    redis?: Redis;
+    instanceId?: string;
+  }): SessionManager;
   ```
 - Session record lives at Redis key `mcp:session:{id}` (JSON, sliding TTL 30 min). The live transport is held in an in-process `Map` on the owner instance.
 
@@ -668,18 +808,28 @@ import RedisMock from "ioredis-mock";
 import { createSessionManager } from "../session-manager";
 import type { McpRequestAuth } from "../../auth";
 
-const auth = (userId = "u1"): McpRequestAuth =>
-  ({ userId, clientId: "c1", scopes: ["rankheld:project:read"] as never, resource: "r", tokenId: "t1" });
+const auth = (userId = "u1"): McpRequestAuth => ({
+  userId,
+  clientId: "c1",
+  scopes: ["rankheld:project:read"] as never,
+  resource: "r",
+  tokenId: "t1",
+});
 
 describe("createSessionManager", () => {
   it("creates a session, persists the record, and reuses the transport by id", async () => {
     const redis = new RedisMock();
-    const mgr = createSessionManager({ redis: redis as never, instanceId: "A" });
+    const mgr = createSessionManager({
+      redis: redis as never,
+      instanceId: "A",
+    });
     const first = await mgr.getOrCreateTransport({ auth: auth() });
     expect("transport" in first && first.created).toBe(true);
-    const sessionId = (first as { transport: { sessionId?: string } }).transport.sessionId
-      ?? [...(redis as never as { data: Map<string, unknown> }).data.keys()]
-           .find((k) => String(k).startsWith("mcp:session:"))!.replace("mcp:session:", "");
+    const sessionId =
+      (first as { transport: { sessionId?: string } }).transport.sessionId ??
+      [...(redis as never as { data: Map<string, unknown> }).data.keys()]
+        .find((k) => String(k).startsWith("mcp:session:"))!
+        .replace("mcp:session:", "");
     const record = JSON.parse((await redis.get(`mcp:session:${sessionId}`))!);
     expect(record.userId).toBe("u1");
     expect(record.ownerInstanceId).toBe("A");
@@ -687,21 +837,47 @@ describe("createSessionManager", () => {
 
   it("rejects a request whose token user differs from the session owner", async () => {
     const redis = new RedisMock();
-    const mgr = createSessionManager({ redis: redis as never, instanceId: "A" });
-    await redis.set("mcp:session:s1", JSON.stringify({
-      sessionId: "s1", userId: "owner", ownerInstanceId: "A", createdAt: 1, lastSeenAt: 1,
-    }));
-    const res = await mgr.getOrCreateTransport({ sessionId: "s1", auth: auth("intruder") });
+    const mgr = createSessionManager({
+      redis: redis as never,
+      instanceId: "A",
+    });
+    await redis.set(
+      "mcp:session:s1",
+      JSON.stringify({
+        sessionId: "s1",
+        userId: "owner",
+        ownerInstanceId: "A",
+        createdAt: 1,
+        lastSeenAt: 1,
+      }),
+    );
+    const res = await mgr.getOrCreateTransport({
+      sessionId: "s1",
+      auth: auth("intruder"),
+    });
     expect(res).toEqual({ error: "forbidden" });
   });
 
   it("reports owner-mismatch when the session belongs to another instance and is not in-process", async () => {
     const redis = new RedisMock();
-    const mgr = createSessionManager({ redis: redis as never, instanceId: "B" });
-    await redis.set("mcp:session:s2", JSON.stringify({
-      sessionId: "s2", userId: "u1", ownerInstanceId: "A", createdAt: 1, lastSeenAt: 1,
-    }));
-    const res = await mgr.getOrCreateTransport({ sessionId: "s2", auth: auth("u1") });
+    const mgr = createSessionManager({
+      redis: redis as never,
+      instanceId: "B",
+    });
+    await redis.set(
+      "mcp:session:s2",
+      JSON.stringify({
+        sessionId: "s2",
+        userId: "u1",
+        ownerInstanceId: "A",
+        createdAt: 1,
+        lastSeenAt: 1,
+      }),
+    );
+    const res = await mgr.getOrCreateTransport({
+      sessionId: "s2",
+      auth: auth("u1"),
+    });
     expect(res).toEqual({ error: "owner-mismatch" });
   });
 });
@@ -727,12 +903,18 @@ const SESSION_TTL = 60 * 30;
 const sessionKey = (id: string) => `mcp:session:${id}`;
 
 export type McpSessionRecord = {
-  sessionId: string; userId: string; ownerInstanceId: string;
-  createdAt: number; lastSeenAt: number;
+  sessionId: string;
+  userId: string;
+  ownerInstanceId: string;
+  createdAt: number;
+  lastSeenAt: number;
 };
 
 export type SessionManager = {
-  getOrCreateTransport(input: { sessionId?: string; auth: McpRequestAuth }): Promise<
+  getOrCreateTransport(input: {
+    sessionId?: string;
+    auth: McpRequestAuth;
+  }): Promise<
     | { transport: StreamableHTTPServerTransport; created: boolean }
     | { error: "owner-mismatch" | "not-found" | "forbidden" }
   >;
@@ -752,7 +934,8 @@ export function createSessionManager(
   deps: { redis?: Redis; instanceId?: string } = {},
 ): SessionManager {
   const redis = deps.redis ?? defaultRedis();
-  const instanceId = deps.instanceId ?? process.env.MCP_INSTANCE_ID ?? process.pid.toString();
+  const instanceId =
+    deps.instanceId ?? process.env.MCP_INSTANCE_ID ?? process.pid.toString();
   const local = new Map<string, StreamableHTTPServerTransport>();
   const eventStore = createRedisEventStore(redis);
 
@@ -762,7 +945,12 @@ export function createSessionManager(
   }
   async function touch(record: McpSessionRecord) {
     record.lastSeenAt = Date.now();
-    await redis.set(sessionKey(record.sessionId), JSON.stringify(record), "EX", SESSION_TTL);
+    await redis.set(
+      sessionKey(record.sessionId),
+      JSON.stringify(record),
+      "EX",
+      SESSION_TTL,
+    );
   }
 
   return {
@@ -784,13 +972,23 @@ export function createSessionManager(
         onsessioninitialized: async (id: string) => {
           local.set(id, transport);
           const record: McpSessionRecord = {
-            sessionId: id, userId: auth.userId, ownerInstanceId: instanceId,
-            createdAt: Date.now(), lastSeenAt: Date.now(),
+            sessionId: id,
+            userId: auth.userId,
+            ownerInstanceId: instanceId,
+            createdAt: Date.now(),
+            lastSeenAt: Date.now(),
           };
-          await redis.set(sessionKey(id), JSON.stringify(record), "EX", SESSION_TTL);
+          await redis.set(
+            sessionKey(id),
+            JSON.stringify(record),
+            "EX",
+            SESSION_TTL,
+          );
         },
       });
-      transport.onclose = () => { if (transport.sessionId) local.delete(transport.sessionId); };
+      transport.onclose = () => {
+        if (transport.sessionId) local.delete(transport.sessionId);
+      };
       const server = buildRankheldMcpServer(auth);
       await server.connect(transport);
       return { transport, created: true };
@@ -828,6 +1026,7 @@ git commit -m "feat(mcp): stateful session manager with Redis records + owner gu
 ## Task 6: Nitro adapters (POST / GET / DELETE)
 
 **Files:**
+
 - Modify: `server/api/mcp/index.post.ts`
 - Create: `server/api/mcp/index.get.ts`
 - Create: `server/api/mcp/index.delete.ts`
@@ -835,6 +1034,7 @@ git commit -m "feat(mcp): stateful session manager with Redis records + owner gu
 - Test: `server/utils/mcp/sdk/__tests__/handle-mcp-request.test.ts`
 
 **Interfaces:**
+
 - Consumes: `requireMcpBearerAuth` (`server/utils/mcp/auth.ts`), `createSessionManager` (Task 5).
 - Produces: `export async function handleMcpRequest(event: H3Event, manager: SessionManager): Promise<void>;` — authenticates, resolves the session, calls `transport.handleRequest(event.node.req, event.node.res, body?)`, and marks `event._handled` so Nitro does not re-send.
 - A module-level singleton `SessionManager` is created once (`server/utils/mcp/sdk/manager-singleton.ts`) and shared by all three routes.
@@ -851,9 +1051,22 @@ vi.mock("../../auth", () => ({
 import { requireMcpBearerAuth } from "../../auth";
 import { handleMcpRequest } from "../handle-mcp-request";
 
-function fakeEvent(method: string, headers: Record<string, string>, body?: unknown) {
-  const res = { statusCode: 200, ended: false, headers: {} as Record<string, string>,
-    setHeader(k: string, v: string) { this.headers[k] = v; }, end() { this.ended = true; } };
+function fakeEvent(
+  method: string,
+  headers: Record<string, string>,
+  body?: unknown,
+) {
+  const res = {
+    statusCode: 200,
+    ended: false,
+    headers: {} as Record<string, string>,
+    setHeader(k: string, v: string) {
+      this.headers[k] = v;
+    },
+    end() {
+      this.ended = true;
+    },
+  };
   return {
     method,
     node: { req: { method, headers }, res },
@@ -864,24 +1077,48 @@ function fakeEvent(method: string, headers: Record<string, string>, body?: unkno
 
 describe("handleMcpRequest", () => {
   it("returns 401 with WWW-Authenticate when auth fails", async () => {
-    (requireMcpBearerAuth as never as ReturnType<typeof vi.fn>).mockRejectedValue(
+    (
+      requireMcpBearerAuth as never as ReturnType<typeof vi.fn>
+    ).mockRejectedValue(
       Object.assign(new Error("Missing MCP bearer token"), {
-        statusCode: 401, headers: { "WWW-Authenticate": 'Bearer resource_metadata="x"' },
-      }));
-    const manager = { getOrCreateTransport: vi.fn(), getTransport: vi.fn(), closeSession: vi.fn() };
+        statusCode: 401,
+        headers: { "WWW-Authenticate": 'Bearer resource_metadata="x"' },
+      }),
+    );
+    const manager = {
+      getOrCreateTransport: vi.fn(),
+      getTransport: vi.fn(),
+      closeSession: vi.fn(),
+    };
     const event = fakeEvent("POST", {});
-    await expect(handleMcpRequest(event, manager as never)).rejects.toMatchObject({ statusCode: 401 });
+    await expect(
+      handleMcpRequest(event, manager as never),
+    ).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it("routes a POST with a valid session to the transport", async () => {
-    (requireMcpBearerAuth as never as ReturnType<typeof vi.fn>).mockResolvedValue(
-      { userId: "u1", clientId: "c1", scopes: [], resource: "r", tokenId: "t1" });
+    (
+      requireMcpBearerAuth as never as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      userId: "u1",
+      clientId: "c1",
+      scopes: [],
+      resource: "r",
+      tokenId: "t1",
+    });
     const handleRequest = vi.fn().mockResolvedValue(undefined);
     const manager = {
-      getOrCreateTransport: vi.fn().mockResolvedValue({ transport: { handleRequest }, created: false }),
-      getTransport: vi.fn(), closeSession: vi.fn(),
+      getOrCreateTransport: vi
+        .fn()
+        .mockResolvedValue({ transport: { handleRequest }, created: false }),
+      getTransport: vi.fn(),
+      closeSession: vi.fn(),
     };
-    const event = fakeEvent("POST", { "mcp-session-id": "s1" }, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const event = fakeEvent(
+      "POST",
+      { "mcp-session-id": "s1" },
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    );
     await handleMcpRequest(event, manager as never);
     expect(handleRequest).toHaveBeenCalledOnce();
   });
@@ -909,9 +1146,15 @@ function metadataUrl(baseUrl: string) {
   return `${canonicalIssuer(baseUrl)}/.well-known/oauth-protected-resource`;
 }
 
-export async function handleMcpRequest(event: H3Event, manager: SessionManager): Promise<void> {
+export async function handleMcpRequest(
+  event: H3Event,
+  manager: SessionManager,
+): Promise<void> {
   const config = useRuntimeConfig();
-  const baseUrl = config.public.betterAuthUrl || process.env.BETTER_AUTH_URL || "http://localhost:9999";
+  const baseUrl =
+    config.public.betterAuthUrl ||
+    process.env.BETTER_AUTH_URL ||
+    "http://localhost:9999";
 
   const auth = await requireMcpBearerAuth(
     getHeader(event, "authorization") ?? undefined,
@@ -929,7 +1172,10 @@ export async function handleMcpRequest(event: H3Event, manager: SessionManager):
     return;
   }
 
-  const body = method === "POST" ? await readBody(event).catch(() => undefined) : undefined;
+  const body =
+    method === "POST"
+      ? await readBody(event).catch(() => undefined)
+      : undefined;
   const resolved = await manager.getOrCreateTransport({ sessionId, auth });
 
   if ("error" in resolved) {
@@ -967,9 +1213,16 @@ export default defineEventHandler(async (event) => {
   try {
     await handleMcpRequest(event, mcpSessionManager());
   } catch (error) {
-    const typed = error as Error & { statusCode?: number; headers?: Record<string, string> };
-    for (const [k, v] of Object.entries(typed.headers ?? {})) setHeader(event, k, v);
-    throw createError({ statusCode: typed.statusCode ?? 500, message: typed.message });
+    const typed = error as Error & {
+      statusCode?: number;
+      headers?: Record<string, string>;
+    };
+    for (const [k, v] of Object.entries(typed.headers ?? {}))
+      setHeader(event, k, v);
+    throw createError({
+      statusCode: typed.statusCode ?? 500,
+      message: typed.message,
+    });
   }
 });
 ```
@@ -983,9 +1236,16 @@ export default defineEventHandler(async (event) => {
   try {
     await handleMcpRequest(event, mcpSessionManager());
   } catch (error) {
-    const typed = error as Error & { statusCode?: number; headers?: Record<string, string> };
-    for (const [k, v] of Object.entries(typed.headers ?? {})) setHeader(event, k, v);
-    throw createError({ statusCode: typed.statusCode ?? 500, message: typed.message });
+    const typed = error as Error & {
+      statusCode?: number;
+      headers?: Record<string, string>;
+    };
+    for (const [k, v] of Object.entries(typed.headers ?? {}))
+      setHeader(event, k, v);
+    throw createError({
+      statusCode: typed.statusCode ?? 500,
+      message: typed.message,
+    });
   }
 });
 ```
@@ -999,9 +1259,16 @@ export default defineEventHandler(async (event) => {
   try {
     await handleMcpRequest(event, mcpSessionManager());
   } catch (error) {
-    const typed = error as Error & { statusCode?: number; headers?: Record<string, string> };
-    for (const [k, v] of Object.entries(typed.headers ?? {})) setHeader(event, k, v);
-    throw createError({ statusCode: typed.statusCode ?? 500, message: typed.message });
+    const typed = error as Error & {
+      statusCode?: number;
+      headers?: Record<string, string>;
+    };
+    for (const [k, v] of Object.entries(typed.headers ?? {}))
+      setHeader(event, k, v);
+    throw createError({
+      statusCode: typed.statusCode ?? 500,
+      message: typed.message,
+    });
   }
 });
 ```
@@ -1023,10 +1290,12 @@ git commit -m "feat(mcp): Nitro POST/GET/DELETE adapters over SDK transport"
 ## Task 7: End-to-end integration test (stateful, real server)
 
 **Files:**
+
 - Create: `scripts/mcp/e2e.sh` (promoted from `.tmp/mcp-e2e.sh`, updated for session id + text content)
 - Create: `server/api/mcp/__tests__/streamable-http-e2e.test.ts` (skips if `MCP_E2E=1` not set + server not reachable)
 
 **Interfaces:**
+
 - Consumes: the running dev server + the dev auto-login (`/api/dev/auto-login`).
 - Produces: a repeatable proof that initialize → tools/list → tools/call returns `structuredContent` and that `Mcp-Session-Id` is issued and reused.
 
@@ -1079,11 +1348,14 @@ describe.skipIf(!run)("MCP streamable HTTP e2e", () => {
   it("initialize → tools/call returns text+structuredContent", async () => {
     // Drives scripts/mcp/e2e.sh via child_process and asserts on stdout.
     const { execFileSync } = await import("node:child_process");
-    const out = execFileSync("bash", ["scripts/mcp/e2e.sh"], { encoding: "utf8" });
+    const out = execFileSync("bash", ["scripts/mcp/e2e.sh"], {
+      encoding: "utf8",
+    });
     if (!out.includes('"type": "text"') && !out.includes('"type":"text"')) {
       throw new Error(`expected text content, got:\n${out}`);
     }
-    if (out.includes('"type":"json"')) throw new Error("regression: type:json content");
+    if (out.includes('"type":"json"'))
+      throw new Error("regression: type:json content");
   });
 });
 ```
@@ -1100,11 +1372,13 @@ git commit -m "test(mcp): promote stateful e2e flow to a repeatable script + gua
 ## Task 8: Prompts
 
 **Files:**
+
 - Create: `server/utils/mcp/sdk/prompts.ts`
 - Modify: `server/utils/mcp/sdk/build-server.ts` (call `registerRankheldPrompts`)
 - Test: `server/utils/mcp/sdk/__tests__/prompts.test.ts`
 
 **Interfaces:**
+
 - Produces: `export function registerRankheldPrompts(server: McpServer): void;`
 - Prompts: `analyze-seo-drop` (args: `project_cuid`, `from`, `to`) and `weekly-performance-review` (arg: `project_cuid`). Each returns messages that instruct the model to call the read tools in sequence.
 
@@ -1116,10 +1390,16 @@ import { describe, expect, it } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRankheldPrompts } from "../prompts";
 
-function getPrompt(server: McpServer, name: string, args: Record<string, unknown>) {
-  return (server as unknown as {
-    _registeredPrompts: Record<string, { callback: (a: unknown) => unknown }>;
-  })._registeredPrompts[name].callback(args);
+function getPrompt(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  return (
+    server as unknown as {
+      _registeredPrompts: Record<string, { callback: (a: unknown) => unknown }>;
+    }
+  )._registeredPrompts[name].callback(args);
 }
 
 describe("registerRankheldPrompts", () => {
@@ -1127,7 +1407,9 @@ describe("registerRankheldPrompts", () => {
     const server = new McpServer({ name: "t", version: "0" });
     registerRankheldPrompts(server);
     const result = (await getPrompt(server, "analyze-seo-drop", {
-      project_cuid: "p1", from: "2026-01-01", to: "2026-02-01",
+      project_cuid: "p1",
+      from: "2026-01-01",
+      to: "2026-02-01",
     })) as { messages: { content: { text: string } }[] };
     expect(result.messages[0].content.text).toContain("p1");
     expect(result.messages[0].content.text).toContain("2026-01-01");
@@ -1150,7 +1432,8 @@ export function registerRankheldPrompts(server: McpServer): void {
   server.registerPrompt(
     "analyze-seo-drop",
     {
-      description: "Investigate a ranking/traffic drop for a project over a date range.",
+      description:
+        "Investigate a ranking/traffic drop for a project over a date range.",
       argsSchema: {
         project_cuid: z.string().min(1),
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -1158,17 +1441,19 @@ export function registerRankheldPrompts(server: McpServer): void {
       },
     },
     ({ project_cuid, from, to }) => ({
-      messages: [{
-        role: "user",
-        content: {
-          type: "text",
-          text:
-            `Investigate the SEO performance drop for project ${project_cuid} between ` +
-            `${from} and ${to}. Steps: (1) call rankheld_analyze_performance with focus="mixed" ` +
-            `for that range; (2) call rankheld_get_annotation_timeline to see what changed; ` +
-            `(3) summarize the biggest losers (queries and pages) and the most likely causes.`,
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text:
+              `Investigate the SEO performance drop for project ${project_cuid} between ` +
+              `${from} and ${to}. Steps: (1) call rankheld_analyze_performance with focus="mixed" ` +
+              `for that range; (2) call rankheld_get_annotation_timeline to see what changed; ` +
+              `(3) summarize the biggest losers (queries and pages) and the most likely causes.`,
+          },
         },
-      }],
+      ],
     }),
   );
 
@@ -1179,17 +1464,19 @@ export function registerRankheldPrompts(server: McpServer): void {
       argsSchema: { project_cuid: z.string().min(1) },
     },
     ({ project_cuid }) => ({
-      messages: [{
-        role: "user",
-        content: {
-          type: "text",
-          text:
-            `Produce a weekly performance review for project ${project_cuid}: call ` +
-            `rankheld_analyze_performance for the last 7 days, rankheld_get_measure_board for ` +
-            `open measures, and rankheld_list_sync_events for data freshness. Summarize wins, ` +
-            `regressions, and recommended next measures.`,
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text:
+              `Produce a weekly performance review for project ${project_cuid}: call ` +
+              `rankheld_analyze_performance for the last 7 days, rankheld_get_measure_board for ` +
+              `open measures, and rankheld_list_sync_events for data freshness. Summarize wins, ` +
+              `regressions, and recommended next measures.`,
+          },
         },
-      }],
+      ],
     }),
   );
 }
@@ -1200,13 +1487,17 @@ export function registerRankheldPrompts(server: McpServer): void {
 - [ ] **Step 4: Wire into build-server.ts**
 
 Add to `buildRankheldMcpServer`, after `registerRankheldTools(server, auth)`:
+
 ```ts
-  registerRankheldPrompts(server);
+registerRankheldPrompts(server);
 ```
+
 and the import:
+
 ```ts
 import { registerRankheldPrompts } from "./prompts";
 ```
+
 Add `prompts: {}` to the server capabilities object.
 
 - [ ] **Step 5: Run tests to verify they pass**
@@ -1225,11 +1516,13 @@ git commit -m "feat(mcp): guided-workflow prompts (analyze-seo-drop, weekly-perf
 ## Task 9: Resources
 
 **Files:**
+
 - Create: `server/utils/mcp/sdk/resources.ts`
 - Modify: `server/utils/mcp/sdk/build-server.ts`
 - Test: `server/utils/mcp/sdk/__tests__/resources.test.ts`
 
 **Interfaces:**
+
 - Consumes: the same repositories used by tools (call `createRankheldMcpToolHandlers()` and reuse `rankheld_get_project_context`), plus the caller `auth`.
 - Produces: `export function registerRankheldResources(server: McpServer, auth: McpRequestAuth, deps?: { handlers?: Handlers }): void;`
 - Resource: `project-context://{project_cuid}` returns the same payload as the `rankheld_get_project_context` tool, as a `text` resource contents entry.
@@ -1243,23 +1536,45 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRankheldResources } from "../resources";
 import type { McpRequestAuth } from "../../auth";
 
-const auth: McpRequestAuth =
-  { userId: "u1", clientId: "c1", scopes: ["rankheld:project:read"] as never, resource: "r", tokenId: "t1" };
+const auth: McpRequestAuth = {
+  userId: "u1",
+  clientId: "c1",
+  scopes: ["rankheld:project:read"] as never,
+  resource: "r",
+  tokenId: "t1",
+};
 
 describe("registerRankheldResources", () => {
   it("project-context resource returns the project context payload as text", async () => {
     const handlers = {
-      rankheld_get_project_context: vi.fn().mockResolvedValue({ cuid: "p1", name: "Demo" }),
+      rankheld_get_project_context: vi
+        .fn()
+        .mockResolvedValue({ cuid: "p1", name: "Demo" }),
     } as never;
     const server = new McpServer({ name: "t", version: "0" });
     registerRankheldResources(server, auth, { handlers });
-    const entry = (server as unknown as {
-      _registeredResourceTemplates: Record<string, { readCallback: (u: URL, v: Record<string, string>) => Promise<unknown> }>;
-    })._registeredResourceTemplates["project-context"];
-    const res = (await entry.readCallback(new URL("project-context://p1"), { project_cuid: "p1" })) as {
+    const entry = (
+      server as unknown as {
+        _registeredResourceTemplates: Record<
+          string,
+          {
+            readCallback: (
+              u: URL,
+              v: Record<string, string>,
+            ) => Promise<unknown>;
+          }
+        >;
+      }
+    )._registeredResourceTemplates["project-context"];
+    const res = (await entry.readCallback(new URL("project-context://p1"), {
+      project_cuid: "p1",
+    })) as {
       contents: { text: string }[];
     };
-    expect(JSON.parse(res.contents[0].text)).toEqual({ cuid: "p1", name: "Demo" });
+    expect(JSON.parse(res.contents[0].text)).toEqual({
+      cuid: "p1",
+      name: "Demo",
+    });
   });
 });
 ```
@@ -1272,7 +1587,10 @@ Run: `npx vitest run server/utils/mcp/sdk/__tests__/resources.test.ts` — Expec
 
 ```ts
 // server/utils/mcp/sdk/resources.ts
-import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  ResourceTemplate,
+  type McpServer,
+} from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import type { McpRequestAuth } from "../auth";
 import { createRankheldMcpToolHandlers } from "../tools/handlers";
@@ -1288,15 +1606,27 @@ export function registerRankheldResources(
 
   server.registerResource(
     "project-context",
-    new ResourceTemplate("project-context://{project_cuid}", { list: undefined }),
-    { description: "Compact project metadata and metric context.", mimeType: "application/json" },
+    new ResourceTemplate("project-context://{project_cuid}", {
+      list: undefined,
+    }),
+    {
+      description: "Compact project metadata and metric context.",
+      mimeType: "application/json",
+    },
     async (uri: URL, variables: Record<string, string | string[]>) => {
       const projectCuid = String(variables.project_cuid);
       const payload = await handlers.rankheld_get_project_context({
-        input: { project_cuid: projectCuid }, auth,
+        input: { project_cuid: projectCuid },
+        auth,
       });
       return {
-        contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(payload) }],
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify(payload),
+          },
+        ],
       };
     },
   );
@@ -1323,10 +1653,12 @@ git commit -m "feat(mcp): project-context resource"
 ## Task 10: Completions (tool-argument autocomplete)
 
 **Files:**
+
 - Modify: `server/utils/mcp/sdk/resources.ts` (attach a `complete` callback for `project_cuid` on the resource template) and/or prompts.
 - Test: `server/utils/mcp/sdk/__tests__/completions.test.ts`
 
 **Interfaces:**
+
 - Consumes: `createRankheldMcpToolHandlers().rankheld_list_projects` + `auth`.
 - Produces: completion callback returning up to 20 matching project cuids for a partial value.
 
@@ -1338,14 +1670,20 @@ import { describe, expect, it, vi } from "vitest";
 import { buildProjectCuidCompletion } from "../resources";
 import type { McpRequestAuth } from "../../auth";
 
-const auth: McpRequestAuth =
-  { userId: "u1", clientId: "c1", scopes: ["rankheld:project:read"] as never, resource: "r", tokenId: "t1" };
+const auth: McpRequestAuth = {
+  userId: "u1",
+  clientId: "c1",
+  scopes: ["rankheld:project:read"] as never,
+  resource: "r",
+  tokenId: "t1",
+};
 
 describe("buildProjectCuidCompletion", () => {
   it("returns matching cuids filtered by prefix", async () => {
     const handlers = {
       rankheld_list_projects: vi.fn().mockResolvedValue({
-        items: [{ cuid: "abc1" }, { cuid: "abd2" }, { cuid: "xyz9" }], nextCursor: null,
+        items: [{ cuid: "abc1" }, { cuid: "abd2" }, { cuid: "xyz9" }],
+        nextCursor: null,
       }),
     } as never;
     const complete = buildProjectCuidCompletion(auth, { handlers });
@@ -1370,7 +1708,8 @@ export function buildProjectCuidCompletion(
   const handlers = deps.handlers ?? createRankheldMcpToolHandlers();
   return async (value: string) => {
     const { items } = (await handlers.rankheld_list_projects({
-      input: { limit: 100 }, auth,
+      input: { limit: 100 },
+      auth,
     })) as { items: { cuid: string }[] };
     const values = items
       .map((p) => p.cuid)
@@ -1382,6 +1721,7 @@ export function buildProjectCuidCompletion(
 ```
 
 Attach it to the `ResourceTemplate` completion for `project_cuid` (replace the template construction):
+
 ```ts
     new ResourceTemplate("project-context://{project_cuid}", {
       list: undefined,
@@ -1407,10 +1747,12 @@ git commit -m "feat(mcp): project_cuid argument completion"
 ## Task 11: Progress notifications on analyze_performance
 
 **Files:**
+
 - Modify: `server/utils/mcp/sdk/register-tools.ts` (pass the SDK `extra` through and emit progress for the analyze tool)
 - Test: `server/utils/mcp/sdk/__tests__/progress.test.ts`
 
 **Interfaces:**
+
 - The SDK passes an `extra` object (2nd tool-callback arg) carrying `sendNotification` and the client's `progressToken` (if any). When a `progressToken` is present for `rankheld_analyze_performance`, emit at least a start (0/1) and a completion (1/1) progress notification.
 
 - [ ] **Step 1: Write the failing test**
@@ -1422,26 +1764,48 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRankheldTools } from "../register-tools";
 import type { McpRequestAuth } from "../../auth";
 
-const auth: McpRequestAuth =
-  { userId: "u1", clientId: "c1", scopes: ["rankheld:analysis:read"] as never, resource: "r", tokenId: "t1" };
+const auth: McpRequestAuth = {
+  userId: "u1",
+  clientId: "c1",
+  scopes: ["rankheld:analysis:read"] as never,
+  resource: "r",
+  tokenId: "t1",
+};
 
 describe("progress on rankheld_analyze_performance", () => {
   it("emits progress notifications when a progressToken is supplied", async () => {
     const handlers = {
-      rankheld_analyze_performance: vi.fn().mockResolvedValue({ winners: [], losers: [], warnings: [] }),
+      rankheld_analyze_performance: vi
+        .fn()
+        .mockResolvedValue({ winners: [], losers: [], warnings: [] }),
     } as never;
     const sendNotification = vi.fn().mockResolvedValue(undefined);
     const server = new McpServer({ name: "t", version: "0" });
-    registerRankheldTools(server, auth, { handlers, audit: { insertToolInvocationAudit: vi.fn() } });
-    const cb = (server as unknown as {
-      _registeredTools: Record<string, { callback: (a: unknown, extra: unknown) => Promise<unknown> }>;
-    })._registeredTools["rankheld_analyze_performance"].callback;
+    registerRankheldTools(server, auth, {
+      handlers,
+      audit: { insertToolInvocationAudit: vi.fn() },
+    });
+    const cb = (
+      server as unknown as {
+        _registeredTools: Record<
+          string,
+          { callback: (a: unknown, extra: unknown) => Promise<unknown> }
+        >;
+      }
+    )._registeredTools["rankheld_analyze_performance"].callback;
     await cb(
-      { project_cuid: "p1", from: "2026-01-01", to: "2026-02-01", focus: "mixed" },
+      {
+        project_cuid: "p1",
+        from: "2026-01-01",
+        to: "2026-02-01",
+        focus: "mixed",
+      },
       { sendNotification, _meta: { progressToken: "pt1" } },
     );
     expect(sendNotification).toHaveBeenCalled();
-    const kinds = sendNotification.mock.calls.map((c) => (c[0] as { method: string }).method);
+    const kinds = sendNotification.mock.calls.map(
+      (c) => (c[0] as { method: string }).method,
+    );
     expect(kinds).toContain("notifications/progress");
   });
 });
@@ -1501,6 +1865,7 @@ git commit -m "feat(mcp): progress notifications for analyze_performance"
 ## Task 12: Remove the hand-rolled handler + update legacy tests
 
 **Files:**
+
 - Modify: `server/utils/mcp/server.ts` (delete `RANKHELD_MCP_TOOLS`, `handleMcpJsonRpc`, JSON-RPC types, `MCP_JSON_RPC_NO_RESPONSE`; keep `RANKHELD_MCP_INSTRUCTIONS`).
 - Delete/rewrite: `server/api/mcp/__tests__/streamable-http.test.ts`, `server/api/mcp/__tests__/tools-list.test.ts` (they target the removed handler).
 - Keep: `server/api/mcp/__tests__/auth.test.ts` if it asserts the 401 challenge via the route (update imports as needed).
@@ -1513,17 +1878,22 @@ Expected: only `server/utils/mcp/server.ts` and the two legacy test files.
 - [ ] **Step 2: Delete the dead exports from server.ts**
 
 Remove the listed exports; keep only:
+
 ```ts
-export const RANKHELD_MCP_INSTRUCTIONS = "Use Rankheld MCP tools only for the authenticated user's projects. …";
+export const RANKHELD_MCP_INSTRUCTIONS =
+  "Use Rankheld MCP tools only for the authenticated user's projects. …";
 ```
+
 (Leave the existing full string intact.)
 
 - [ ] **Step 3: Remove the obsolete tests**
 
 Run:
+
 ```bash
 git rm server/api/mcp/__tests__/streamable-http.test.ts server/api/mcp/__tests__/tools-list.test.ts
 ```
+
 Rationale: `tools/list` and streamable behavior are now covered by Task 3 (`register-tools.test.ts`) and Task 7 (e2e).
 
 - [ ] **Step 4: Typecheck + full MCP/OAuth suite**
@@ -1543,10 +1913,12 @@ git commit -m "refactor(mcp): remove hand-rolled JSON-RPC handler (superseded by
 ## Task 13: Consent form robustness (kill header fragility)
 
 **Files:**
+
 - Modify: `app/pages/oauth-consent.vue` (submit via `$fetch` so `Origin` is always sent, independent of referrer policy)
 - Test: `app/pages/oauth-consent.test.ts` (extend existing)
 
 **Interfaces:**
+
 - The Allow/Deny buttons trigger a `$fetch("/api/oauth/consent", { method: "POST", body })`; on the returned redirect target, navigate with `window.location.assign(...)`. `/api/oauth/consent` already redirects (302) with a `Location`; a `$fetch` will not follow it, so return the location for manual navigation.
 
 > This makes the earlier `nuxt.config.ts` referrer-policy workaround belt-and-suspenders rather than load-bearing. Keep the routeRule — it costs nothing and helps any non-JS fallback.
@@ -1563,7 +1935,9 @@ import { describe, expect, it, vi } from "vitest";
 // Assert the Allow button calls $fetch to /api/oauth/consent with decision=approve
 // (mirror the existing test's mounting helper in this file).
 it("submits consent via fetch with decision=approve", async () => {
-  const fetchMock = vi.fn().mockResolvedValue({ redirect: "http://localhost:5599/callback?code=x" });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue({ redirect: "http://localhost:5599/callback?code=x" });
   vi.stubGlobal("$fetch", fetchMock);
   // …mount oauth-consent.vue with query params, click Allow…
   // expect(fetchMock).toHaveBeenCalledWith("/api/oauth/consent", expect.objectContaining({ method: "POST" }));
@@ -1579,16 +1953,20 @@ Run: `npx vitest run app/pages/oauth-consent.test.ts` — Expected: FAIL.
 - [ ] **Step 4: Convert the form to a $fetch submit**
 
 Replace the `<form method="post" action="/api/oauth/consent">` with buttons bound to a handler:
+
 ```ts
 async function submitConsent(decision: "approve" | "deny") {
   const body: Record<string, string> = { decision };
   for (const field of HIDDEN_FIELDS) body[field] = queryString(field);
   const res = await $fetch<{ redirect: string }>("/api/oauth/consent", {
-    method: "POST", body, headers: { "X-Requested-With": "fetch" },
+    method: "POST",
+    body,
+    headers: { "X-Requested-With": "fetch" },
   });
   window.location.assign(res.redirect);
 }
 ```
+
 Buttons: `@click="submitConsent('approve')"` / `@click="submitConsent('deny')"`.
 
 - [ ] **Step 5: Run test + typecheck**
@@ -1608,6 +1986,7 @@ git commit -m "fix(mcp): submit OAuth consent via fetch so Origin is always pres
 ## Task 14: Deployment docs (sticky routing)
 
 **Files:**
+
 - Create: `docs/mcp/deployment.md`
 
 - [ ] **Step 1: Write the deployment note**
@@ -1618,20 +1997,24 @@ Document: (a) set `MCP_INSTANCE_ID` per container (Coolify env, e.g. the hostnam
 # MCP deployment
 
 ## Sticky routing (required for multi-instance)
+
 The MCP transport keeps a session's live SSE stream in-process on the instance
 that handled `initialize`. Route by the `Mcp-Session-Id` header so every request
 for a session lands on that instance.
 
 Traefik (Coolify labels), illustrative:
+
 - traefik.http.services.aio.loadbalancer.sticky.cookie=false
 - Use a header-hash / consistent-hash plugin keyed on `Mcp-Session-Id`, or
   enable cookie stickiness as a fallback (MCP clients that persist cookies).
 
 ## Env
+
 - MCP_INSTANCE_ID: unique per container (e.g. $HOSTNAME).
 - REDIS_URL: shared across all instances (session records + SSE replay).
 
 ## Failure mode
+
 A request that reaches a non-owner instance returns 404; the client
 reinitializes and gets a fresh session on the instance it lands on. No data is
 lost (tool calls are idempotent per their annotations).
@@ -1649,6 +2032,7 @@ git commit -m "docs(mcp): sticky-routing + multi-instance deployment notes"
 ## Self-Review
 
 **Spec coverage:**
+
 - SDK swap + build config → Task 1. ✓
 - Stateful Streamable HTTP transport → Tasks 5, 6. ✓
 - Multi-instance (Redis records, EventStore, sticky, mis-route 404) → Tasks 4, 5, 6, 14. ✓

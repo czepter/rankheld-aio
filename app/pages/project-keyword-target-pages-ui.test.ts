@@ -10,7 +10,9 @@ function readAppFile(path: string) {
 
 describe("keyword target page UI contract", () => {
   it("renders target status in the query list", () => {
-    const source = readAppFile("app/pages/project/[project]/search-console/queries.vue");
+    const source = readAppFile(
+      "app/pages/project/[project]/search-console/queries.vue",
+    );
 
     expect(source).toContain("targetStatusLabel");
     expect(source).toContain('{ key: "targetStatus", label: "Zielstatus"');

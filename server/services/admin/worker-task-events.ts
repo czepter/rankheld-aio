@@ -32,7 +32,10 @@ export async function listWorkerTaskEvents(query: WorkerTaskEventQuery) {
   );
 
   return {
-    rows: rows.map((row) => ({ ...row, createdAt: normalizeDate(row.createdAt) })),
+    rows: rows.map((row) => ({
+      ...row,
+      createdAt: normalizeDate(row.createdAt),
+    })),
     page,
     pageSize,
   };

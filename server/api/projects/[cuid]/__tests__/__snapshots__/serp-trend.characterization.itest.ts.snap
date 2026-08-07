@@ -1,7 +1,29 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`GET /api/projects/:cuid/serp-trend characterization > matches the committed response contract for a non-default days window 1`] = `
+exports[`GET /api/projects/:cuid/serp-trend characterization > matches the committed response contract for an explicit 7-day window 1`] = `
 {
+  "comparisonSummary": {
+    "avgPosition": 4,
+    "rankedCount": 1,
+    "trackedCount": 1,
+    "visibilityKeywordsWithVolume": 0,
+    "visibilityScore": 30,
+    "visibilityWeighted": false,
+    "volatility": null,
+  },
+  "deltas": {
+    "avgPositionDelta": 1,
+    "visibilityScoreDelta": -8,
+  },
+  "summary": {
+    "avgPosition": 5,
+    "rankedCount": 1,
+    "trackedCount": 1,
+    "visibilityKeywordsWithVolume": 0,
+    "visibilityScore": 22,
+    "visibilityWeighted": false,
+    "volatility": null,
+  },
   "trend": [
     {
       "avgPosition": 5,

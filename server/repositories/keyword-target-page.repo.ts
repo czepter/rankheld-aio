@@ -32,7 +32,10 @@ export async function findKeywordQueryByProjectAndCuid(
     .select()
     .from(keywordQueries)
     .where(
-      and(eq(keywordQueries.projectId, projectId), eq(keywordQueries.cuid, cuid)),
+      and(
+        eq(keywordQueries.projectId, projectId),
+        eq(keywordQueries.cuid, cuid),
+      ),
     )
     .limit(1);
 

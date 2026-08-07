@@ -412,17 +412,14 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-event-filter">{{
               $t("admin.workers.filters.eventType")
             }}</Label>
-            <Select
-              v-model="filters.eventType"
-            >
-              <SelectTrigger
-                id="worker-event-filter"
-                class="w-full"
-              >
+            <Select v-model="filters.eventType">
+              <SelectTrigger id="worker-event-filter" class="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="">{{ $t("admin.workers.filters.all") }}</SelectItem>
+                <SelectItem value="">{{
+                  $t("admin.workers.filters.all")
+                }}</SelectItem>
                 <SelectItem value="scheduled">scheduled</SelectItem>
                 <SelectItem value="queued">queued</SelectItem>
                 <SelectItem value="started">started</SelectItem>
@@ -435,17 +432,14 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-status-filter">{{
               $t("admin.workers.filters.status")
             }}</Label>
-            <Select
-              v-model="filters.status"
-            >
-              <SelectTrigger
-                id="worker-status-filter"
-                class="w-full"
-              >
+            <Select v-model="filters.status">
+              <SelectTrigger id="worker-status-filter" class="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="">{{ $t("admin.workers.filters.all") }}</SelectItem>
+                <SelectItem value="">{{
+                  $t("admin.workers.filters.all")
+                }}</SelectItem>
                 <SelectItem value="pending">pending</SelectItem>
                 <SelectItem value="running">running</SelectItem>
                 <SelectItem value="success">success</SelectItem>
@@ -457,17 +451,14 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <Label for="worker-source-filter">{{
               $t("admin.workers.filters.source")
             }}</Label>
-            <Select
-              v-model="filters.source"
-            >
-              <SelectTrigger
-                id="worker-source-filter"
-                class="w-full"
-              >
+            <Select v-model="filters.source">
+              <SelectTrigger id="worker-source-filter" class="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="">{{ $t("admin.workers.filters.all") }}</SelectItem>
+                <SelectItem value="">{{
+                  $t("admin.workers.filters.all")
+                }}</SelectItem>
                 <SelectItem value="cron">cron</SelectItem>
                 <SelectItem value="queue">queue</SelectItem>
                 <SelectItem value="admin">admin</SelectItem>
@@ -572,8 +563,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                   <pre
                     v-if="row.summary"
                     class="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-3 text-xs"
-                    >{{ formatSummary(row.summary) }}</pre
-                  >
+                    >{{ formatSummary(row.summary) }}</pre>
                 </details>
                 <span v-else class="text-xs text-muted-foreground">—</span>
               </td>

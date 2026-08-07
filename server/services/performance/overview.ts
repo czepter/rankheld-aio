@@ -114,13 +114,12 @@ export async function getProjectOverview(
     endDate,
     filters.country,
   );
-  const previousDailyRows =
-    await gscDailyRepo.dailyAggregateByDateRangeChunked(
-      propertyIds,
-      comparisonRange.startDate,
-      comparisonRange.endDate,
-      filters.country,
-    );
+  const previousDailyRows = await gscDailyRepo.dailyAggregateByDateRangeChunked(
+    propertyIds,
+    comparisonRange.startDate,
+    comparisonRange.endDate,
+    filters.country,
+  );
   const dailyRows = normalizeDailyAggregateRows(currentDailyRows);
   const previousDailyRowsAggregated =
     normalizeDailyAggregateRows(previousDailyRows);
@@ -141,12 +140,13 @@ export async function getProjectOverview(
   // Per-day ranking-visibility counts (distinct entities whose that-day's
   // position falls inside the bucket). COUNT(DISTINCT ...) dedupes an entity
   // that appears under multiple GSC properties on the same day.
-  const rankingKeywordDailyRows = (await gscDailyQueryRepo.rankingKeywordDailyCounts(
-    propertyIds,
-    since,
-    endDate,
-    filters.country,
-  )) as RankingKeywordCountRow[];
+  const rankingKeywordDailyRows =
+    (await gscDailyQueryRepo.rankingKeywordDailyCounts(
+      propertyIds,
+      since,
+      endDate,
+      filters.country,
+    )) as RankingKeywordCountRow[];
 
   const rankingPageDailyRows = (await gscDailyPageRepo.rankingPageDailyCounts(
     propertyIds,

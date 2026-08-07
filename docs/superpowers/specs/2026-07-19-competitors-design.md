@@ -12,26 +12,44 @@ Replace the empty `serp-tracking/competitors/index.vue` stub with a real feature
 Two new plain relational tables (not hypertables), following `idColumns`/`timestamps` convention:
 
 ```ts
-export const trackedCompetitors = pgTable("tracked_competitors", {
-  ...idColumns("tracked_competitors"),
-  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  domain: text("domain").notNull(),
-  label: text("label"),
-  ...timestamps,
-}, (table) => ({
-  projectDomainUnique: uniqueIndex("tracked_competitors_project_domain_unique").on(table.projectId, table.domain),
-  projectIdx: index("tracked_competitors_project_idx").on(table.projectId),
-}));
+export const trackedCompetitors = pgTable(
+  "tracked_competitors",
+  {
+    ...idColumns("tracked_competitors"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    label: text("label"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDomainUnique: uniqueIndex(
+      "tracked_competitors_project_domain_unique",
+    ).on(table.projectId, table.domain),
+    projectIdx: index("tracked_competitors_project_idx").on(table.projectId),
+  }),
+);
 
-export const trackedCompetitorDeclines = pgTable("tracked_competitor_declines", {
-  ...idColumns("tracked_competitor_declines"),
-  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  domain: text("domain").notNull(),
-  ...timestamps,
-}, (table) => ({
-  projectDomainUnique: uniqueIndex("tracked_competitor_declines_project_domain_unique").on(table.projectId, table.domain),
-  projectIdx: index("tracked_competitor_declines_project_idx").on(table.projectId),
-}));
+export const trackedCompetitorDeclines = pgTable(
+  "tracked_competitor_declines",
+  {
+    ...idColumns("tracked_competitor_declines"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    projectDomainUnique: uniqueIndex(
+      "tracked_competitor_declines_project_domain_unique",
+    ).on(table.projectId, table.domain),
+    projectIdx: index("tracked_competitor_declines_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
 ```
 
 Domain values are stored normalized (lowercase, no `www.`, no scheme/path — same normalization applied when matching against `serp_rankings.items[].domain`).
@@ -46,9 +64,20 @@ New constant in `shared/utils/aggregator-domain-blocklist.ts`:
 
 ```ts
 export const AGGREGATOR_DOMAIN_BLOCKLIST = [
-  "facebook.com", "instagram.com", "linkedin.com", "youtube.com",
-  "wikipedia.org", "yelp.com", "bark.com", "amazon.com", "amazon.de",
-  "tripadvisor.com", "tripadvisor.de", "x.com", "twitter.com", "pinterest.com",
+  "facebook.com",
+  "instagram.com",
+  "linkedin.com",
+  "youtube.com",
+  "wikipedia.org",
+  "yelp.com",
+  "bark.com",
+  "amazon.com",
+  "amazon.de",
+  "tripadvisor.com",
+  "tripadvisor.de",
+  "x.com",
+  "twitter.com",
+  "pinterest.com",
 ] as const;
 ```
 
@@ -74,6 +103,7 @@ New server util function `suggestCompetitorDomains(projectId)`:
 ## Backend endpoints
 
 `server/api/projects/[cuid]/competitors/`:
+
 - `GET /` → `{ competitors: CompetitorDto[] }` (`id, domain, label, avgPosition, visibilityPct, overlapCount`).
 - `POST /` → body `{ domain: string; label?: string }`, normalizes domain, inserts (409/ignore on duplicate).
 - `DELETE /[id]`.

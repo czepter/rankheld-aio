@@ -27,7 +27,8 @@ const sessionEmail = ref("");
 // stale `vep_email` cookie can never override the real signed-in user — the
 // cookie is only the fallback for the hard-gate case where no session exists.
 const email = computed(
-  () => user.value?.email || sessionEmail.value || pendingEmailCookie.value || "",
+  () =>
+    user.value?.email || sessionEmail.value || pendingEmailCookie.value || "",
 );
 
 const state = ref<

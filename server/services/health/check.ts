@@ -80,7 +80,10 @@ async function withTimeout<T>(label: string, work: Promise<T>): Promise<T> {
     return await Promise.race([
       work,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new ProbeTimeoutError(label)), PROBE_TIMEOUT_MS);
+        timer = setTimeout(
+          () => reject(new ProbeTimeoutError(label)),
+          PROBE_TIMEOUT_MS,
+        );
       }),
     ]);
   } finally {
@@ -92,13 +95,20 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function probe(label: string, work: () => Promise<void>): Promise<ProbeResult> {
+async function probe(
+  label: string,
+  work: () => Promise<void>,
+): Promise<ProbeResult> {
   const started = Date.now();
   try {
     await withTimeout(label, work());
     return { ok: true, latencyMs: Date.now() - started };
   } catch (error) {
-    return { ok: false, latencyMs: Date.now() - started, error: describe(error) };
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: describe(error),
+    };
   }
 }
 
@@ -108,7 +118,10 @@ function toIso(epochMs: number | null): string | null {
 
 async function readMigrations(): Promise<HealthSnapshot["migrations"]> {
   try {
-    const state = await withTimeout("migrations", healthRepo.readMigrationState());
+    const state = await withTimeout(
+      "migrations",
+      healthRepo.readMigrationState(),
+    );
     return {
       applied: state.applied,
       latestHash: state.latestHash,

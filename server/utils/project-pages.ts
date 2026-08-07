@@ -72,7 +72,7 @@ const emptyHttpStatusDistribution = (): ProjectPageHttpStatusDistribution => ({
   unknown: 0,
 });
 
-function statusBucket(
+export function statusBucket(
   statusCode: number | null | undefined,
 ): ProjectPageHttpStatusFilter {
   if (typeof statusCode !== "number") return "unknown";
@@ -81,6 +81,28 @@ function statusBucket(
   if (statusCode >= 400 && statusCode < 500) return "4xx";
   if (statusCode >= 500 && statusCode < 600) return "5xx";
   return "unknown";
+}
+
+/**
+ * "pages" is the bridge entity connecting GSC, CWV, and SERP tracking — this
+ * classifies a page's real-world lifecycle state on top of it, without
+ * forking a parallel page concept. "existing" rescues a non-2xx status via a
+ * live sitemap-membership signal (the page may still resolve, just not via
+ * the last crawl); "pending" is the not-yet-confirmed case (never crawled,
+ * no sitemap signal either) and is deliberately distinct from "virtual"
+ * (crawled and confirmed dead/redirected) even though both are excluded from
+ * page-picker dropdowns today.
+ */
+export type ProjectPageLifecycleState = "existing" | "pending" | "virtual";
+
+export function classifyProjectPageLifecycle(
+  statusCode: number | null | undefined,
+  hasLiveSitemapMembership: boolean,
+): ProjectPageLifecycleState {
+  const bucket = statusBucket(statusCode);
+  if (bucket === "2xx" || hasLiveSitemapMembership) return "existing";
+  if (bucket === "unknown") return "pending";
+  return "virtual";
 }
 
 export function normalizeProjectPageHttpStatusFilter(

@@ -45,11 +45,17 @@ export function toOAuthErrorResponse(error: unknown): {
   if (isOAuthError(error)) {
     return {
       statusCode: error.statusCode,
-      body: { error: error.oauthError, error_description: error.errorDescription },
+      body: {
+        error: error.oauthError,
+        error_description: error.errorDescription,
+      },
     };
   }
   return {
     statusCode: 500,
-    body: { error: "server_error", error_description: "Unexpected OAuth error" },
+    body: {
+      error: "server_error",
+      error_description: "Unexpected OAuth error",
+    },
   };
 }

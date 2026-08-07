@@ -54,7 +54,9 @@ async function main() {
     await sql.unsafe(
       `ALTER ROLE ${roleName} PASSWORD ${quote(printedPassword)}`,
     );
-    console.log(`role ${roleName} exists; password rotated from AGENT_DB_PASSWORD`);
+    console.log(
+      `role ${roleName} exists; password rotated from AGENT_DB_PASSWORD`,
+    );
   } else {
     // Re-running to refresh grants must not silently invalidate the url
     // already sitting in .env.
@@ -64,9 +66,13 @@ async function main() {
     );
   }
 
-  await sql.unsafe(`GRANT CONNECT ON DATABASE "${databaseName}" TO ${roleName}`);
+  await sql.unsafe(
+    `GRANT CONNECT ON DATABASE "${databaseName}" TO ${roleName}`,
+  );
   await sql.unsafe(`GRANT USAGE ON SCHEMA public TO ${roleName}`);
-  await sql.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${roleName}`);
+  await sql.unsafe(
+    `GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${roleName}`,
+  );
   await sql.unsafe(
     `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ${roleName}`,
   );

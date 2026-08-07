@@ -28,8 +28,13 @@ export type NewKeywordGroupRuleRow = typeof keywordGroupRules.$inferInsert;
 
 // ---- group + rule CRUD --------------------------------------------------
 
-export async function listGroupsByProject(projectId: number): Promise<KeywordGroupRow[]> {
-  return db.select().from(keywordGroups).where(eq(keywordGroups.projectId, projectId));
+export async function listGroupsByProject(
+  projectId: number,
+): Promise<KeywordGroupRow[]> {
+  return db
+    .select()
+    .from(keywordGroups)
+    .where(eq(keywordGroups.projectId, projectId));
 }
 
 export async function findGroupByProjectAndCuid(
@@ -39,27 +44,44 @@ export async function findGroupByProjectAndCuid(
   const rows = await db
     .select()
     .from(keywordGroups)
-    .where(and(eq(keywordGroups.projectId, projectId), eq(keywordGroups.cuid, cuid)))
+    .where(
+      and(eq(keywordGroups.projectId, projectId), eq(keywordGroups.cuid, cuid)),
+    )
     .limit(1);
 
   return rows[0];
 }
 
 /** Rules for a fixed set of groups. Returns `[]` without querying when `groupIds` is empty. */
-export async function listRulesByGroupIds(groupIds: number[]): Promise<KeywordGroupRuleRow[]> {
+export async function listRulesByGroupIds(
+  groupIds: number[],
+): Promise<KeywordGroupRuleRow[]> {
   if (groupIds.length === 0) return [];
-  return db.select().from(keywordGroupRules).where(inArray(keywordGroupRules.groupId, groupIds));
+  return db
+    .select()
+    .from(keywordGroupRules)
+    .where(inArray(keywordGroupRules.groupId, groupIds));
 }
 
 /** Rules for a single group. Consumed by `loadKeywordGroupByCuid`. */
-export async function listRulesByGroupId(groupId: number): Promise<KeywordGroupRuleRow[]> {
-  return db.select().from(keywordGroupRules).where(eq(keywordGroupRules.groupId, groupId));
+export async function listRulesByGroupId(
+  groupId: number,
+): Promise<KeywordGroupRuleRow[]> {
+  return db
+    .select()
+    .from(keywordGroupRules)
+    .where(eq(keywordGroupRules.groupId, groupId));
 }
 
-export async function deleteGroupByIdAndProject(id: number, projectId: number): Promise<void> {
+export async function deleteGroupByIdAndProject(
+  id: number,
+  projectId: number,
+): Promise<void> {
   await db
     .delete(keywordGroups)
-    .where(and(eq(keywordGroups.id, id), eq(keywordGroups.projectId, projectId)));
+    .where(
+      and(eq(keywordGroups.id, id), eq(keywordGroups.projectId, projectId)),
+    );
 }
 
 // ---- transactional group+rule writes ------------------------------------
@@ -83,10 +105,15 @@ export async function deleteGroupByIdAndProject(id: number, projectId: number): 
  * boundary itself can be asserted without a live Postgres — see
  * server/repositories/__tests__/group-writes-transactional.test.ts.
  */
-export type GroupWriteTransaction = Pick<typeof db, "insert" | "update" | "delete">;
+export type GroupWriteTransaction = Pick<
+  typeof db,
+  "insert" | "update" | "delete"
+>;
 
 export type GroupWriteDatabase = {
-  transaction<T>(callback: (tx: GroupWriteTransaction) => Promise<T>): Promise<T>;
+  transaction<T>(
+    callback: (tx: GroupWriteTransaction) => Promise<T>,
+  ): Promise<T>;
 };
 
 /** Rule payload without `groupId` — the caller cannot know it before the group row exists. */
@@ -115,7 +142,11 @@ export async function insertGroupWithRules(
     const rows = await tx
       .insert(keywordGroups)
       .values(values)
-      .returning({ id: keywordGroups.id, cuid: keywordGroups.cuid, name: keywordGroups.name })
+      .returning({
+        id: keywordGroups.id,
+        cuid: keywordGroups.cuid,
+        name: keywordGroups.name,
+      })
       .execute();
     const group = rows[0]!;
 
@@ -139,7 +170,10 @@ export async function renameGroupAndReplaceRules(
       .set({ name, updatedAt })
       .where(eq(keywordGroups.id, id))
       .execute();
-    await tx.delete(keywordGroupRules).where(eq(keywordGroupRules.groupId, id)).execute();
+    await tx
+      .delete(keywordGroupRules)
+      .where(eq(keywordGroupRules.groupId, id))
+      .execute();
     await insertRules(tx, id, rules);
   });
 }
@@ -147,7 +181,9 @@ export async function renameGroupAndReplaceRules(
 // ---- GSC property / query-candidate lookups -----------------------------
 
 /** GSC property ids attached to the project (used to scope hypertable reads). */
-export async function listProjectGscPropertyIds(projectId: number): Promise<number[]> {
+export async function listProjectGscPropertyIds(
+  projectId: number,
+): Promise<number[]> {
   const rows = await db
     .select({ id: sql<number>`${projectGscProperties.id}` })
     .from(projectGscProperties)
@@ -155,7 +191,11 @@ export async function listProjectGscPropertyIds(projectId: number): Promise<numb
   return rows.map((row) => row.id);
 }
 
-export type KeywordQueryCandidateRow = { query: string; normalizedQuery: string; cuid: string };
+export type KeywordQueryCandidateRow = {
+  query: string;
+  normalizedQuery: string;
+  cuid: string;
+};
 
 /** Project's deduped queries, already carrying their stored normalized form. */
 export async function listQueryCandidatesByProject(
@@ -249,7 +289,12 @@ export async function queryMetricsByQueries(
     .execute()) as KeywordGroupQueryMetricRow[];
 }
 
-export type DailyQueryTrendRow = { date: string; clicks: unknown; impressions: unknown; position: unknown };
+export type DailyQueryTrendRow = {
+  date: string;
+  clicks: unknown;
+  impressions: unknown;
+  position: unknown;
+};
 
 /** Daily group trend over the matched query set (summed per date). Consumed by `fetchKeywordGroupTrendRows`. */
 export async function trendRowsByQueries(
@@ -380,7 +425,11 @@ export async function historicalPageRowsByQueries(
     .execute()) as HistoricalQueryPageRow[];
 }
 
-export type QuerySuggestionInputRow = { query: string; clicks: unknown; impressions: unknown };
+export type QuerySuggestionInputRow = {
+  query: string;
+  clicks: unknown;
+  impressions: unknown;
+};
 
 /** Per-query clicks/impressions for the project's top queries by clicks, capped at `limit`. Consumed by `fetchProjectQuerySuggestionInputs`. */
 export async function querySuggestionInputRows(

@@ -35,4 +35,18 @@ describe("MCP OAuth metadata", () => {
     expect(metadata.scopes_supported).toContain("rankheld:project:read");
     expect(metadata.scopes_supported).toContain("rankheld:keyword:write");
   });
+
+  it("supports protected-resource metadata for explicit resource paths", () => {
+    const metadata = buildMcpProtectedResourceMetadata(
+      "https://rankheld.example.com",
+      "/api/admin/mcp",
+    );
+
+    expect(metadata.resource).toBe(
+      "https://rankheld.example.com/api/admin/mcp",
+    );
+    expect(metadata.authorization_servers).toEqual([
+      "https://rankheld.example.com",
+    ]);
+  });
 });

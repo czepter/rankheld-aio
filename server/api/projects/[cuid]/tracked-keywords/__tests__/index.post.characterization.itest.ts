@@ -62,11 +62,14 @@ describeIntegration(
         });
 
         await mockSession(owner.id);
-        const result = await callEndpoint<CreateTrackedKeywordsResponse>(handler, {
-          method: "POST",
-          params: { cuid: project.cuid },
-          body: { keywords: "alpha keyword\nbeta keyword" },
-        });
+        const result = await callEndpoint<CreateTrackedKeywordsResponse>(
+          handler,
+          {
+            method: "POST",
+            params: { cuid: project.cuid },
+            body: { keywords: "alpha keyword\nbeta keyword" },
+          },
+        );
 
         expect(result.created).toBe(2);
         expect(result.skipped).toBe(0);

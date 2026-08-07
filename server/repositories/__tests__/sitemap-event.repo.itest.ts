@@ -91,11 +91,74 @@ describeIntegration("sitemap-event.repo", () => {
 
   it("findMembershipEventsByProjectAndSitemapIds returns [] without querying when sitemapIds is empty", async () => {
     await withCleanDb(async () => {
-      const rows = await repo.findMembershipEventsByProjectAndSitemapIds(
-        1,
-        [],
-      );
+      const rows = await repo.findMembershipEventsByProjectAndSitemapIds(1, []);
       expect(rows).toEqual([]);
+    });
+  });
+
+  it("insertFetchEvent writes a row readable back via findFetchEventsByProjectId", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+
+      await repo.insertFetchEvent({
+        projectId: project.id,
+        sitemapId: "https://example.com/sitemap.xml",
+        fetchStatus: "ok",
+        urlCount: 5,
+        newUrls: 2,
+        removedUrls: 1,
+      });
+
+      const rows = await repo.findFetchEventsByProjectId(project.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toEqual(
+        expect.objectContaining({
+          sitemapId: "https://example.com/sitemap.xml",
+          fetchStatus: "ok",
+          urlCount: 5,
+          newUrls: 2,
+          removedUrls: 1,
+        }),
+      );
+    });
+  });
+
+  it("insertMembershipEvents writes rows readable back via findMembershipEventsByProjectAndSitemapIds", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+
+      await repo.insertMembershipEvents([
+        {
+          projectId: project.id,
+          sitemapId: "sm-1",
+          pageUrl: "https://example.com/a",
+          event: "added",
+        },
+        {
+          projectId: project.id,
+          sitemapId: "sm-1",
+          pageUrl: "https://example.com/b",
+          event: "removed",
+        },
+      ]);
+
+      const rows = await repo.findMembershipEventsByProjectAndSitemapIds(
+        project.id,
+        ["sm-1"],
+      );
+      const byUrl = Object.fromEntries(rows.map((r) => [r.pageUrl, r.event]));
+      expect(byUrl).toEqual({
+        "https://example.com/a": "added",
+        "https://example.com/b": "removed",
+      });
+    });
+  });
+
+  it("insertMembershipEvents is a no-op on an empty array", async () => {
+    await withCleanDb(async () => {
+      await expect(repo.insertMembershipEvents([])).resolves.toBeUndefined();
     });
   });
 });

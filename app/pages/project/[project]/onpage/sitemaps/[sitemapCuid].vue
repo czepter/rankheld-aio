@@ -16,7 +16,10 @@ const selectedSitemap = computed<SitemapRow | null>(
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Sitemaps", to: localePath(`/project/${projectId}/search-console/sitemaps`) },
+  {
+    label: "Sitemaps",
+    to: localePath(`/project/${projectId}/onpage/sitemaps`),
+  },
   { label: "Details" },
 ]);
 
@@ -125,7 +128,9 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
           </div>
           <div>
             <dt class="text-xs text-muted-foreground">Eingereicht</dt>
-            <dd class="mt-1 text-foreground">{{ selectedSitemap.submitted }}</dd>
+            <dd class="mt-1 text-foreground">
+              {{ selectedSitemap.submitted }}
+            </dd>
           </div>
           <div>
             <dt class="text-xs text-muted-foreground">Abrufstatus</dt>
@@ -134,7 +139,10 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
         </dl>
       </div>
 
-      <div v-else class="prototype-card px-4 py-8 text-sm text-muted-foreground">
+      <div
+        v-else
+        class="prototype-card px-4 py-8 text-sm text-muted-foreground"
+      >
         Sitemap nicht gefunden.
       </div>
     </section>

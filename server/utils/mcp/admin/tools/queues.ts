@@ -39,27 +39,29 @@ const inspectInput = z.object({
   end: z.number().int().min(0).max(200).default(50),
 });
 
-export const adminInspectFailedJobsDef: ToolDef<z.infer<typeof inspectInput>> = {
-  name: "admin_inspect_failed_jobs",
-  description: "List failed jobs in a queue (id, name, failedReason, attempts, timestamp).",
-  inputSchema: inspectInput,
-  outputSchema: z.object({ jobs: z.array(z.any()) }),
-  destructive: false,
-  annotations: { readOnlyHint: true },
-  async run({ input }) {
-    const queues = await getQueues();
-    const queue = resolveQueue(queues, input.queueName);
-    const failed = await queue.getFailed(input.start, input.end);
-    const jobs = failed.map((job: Job) => ({
-      id: job.id,
-      name: job.name,
-      failedReason: job.failedReason,
-      attemptsMade: job.attemptsMade,
-      timestamp: job.timestamp,
-    }));
-    return { jobs };
-  },
-};
+export const adminInspectFailedJobsDef: ToolDef<z.infer<typeof inspectInput>> =
+  {
+    name: "admin_inspect_failed_jobs",
+    description:
+      "List failed jobs in a queue (id, name, failedReason, attempts, timestamp).",
+    inputSchema: inspectInput,
+    outputSchema: z.object({ jobs: z.array(z.any()) }),
+    destructive: false,
+    annotations: { readOnlyHint: true },
+    async run({ input }) {
+      const queues = await getQueues();
+      const queue = resolveQueue(queues, input.queueName);
+      const failed = await queue.getFailed(input.start, input.end);
+      const jobs = failed.map((job: Job) => ({
+        id: job.id,
+        name: job.name,
+        failedReason: job.failedReason,
+        attemptsMade: job.attemptsMade,
+        timestamp: job.timestamp,
+      }));
+      return { jobs };
+    },
+  };
 
 const RETRY_ALL_CAP = 1000;
 
@@ -74,7 +76,11 @@ export const adminRetryFailedJobsDef: ToolDef<z.infer<typeof retryInput>> = {
   description:
     "Retry failed jobs in a queue, by explicit jobIds or all failed. Destructive: requires a confirmToken.",
   inputSchema: retryInput,
-  outputSchema: z.object({ queueName: z.string(), retried: z.number(), truncated: z.boolean() }),
+  outputSchema: z.object({
+    queueName: z.string(),
+    retried: z.number(),
+    truncated: z.boolean(),
+  }),
   destructive: true,
   annotations: { destructiveHint: true },
   async run({ input }) {

@@ -83,6 +83,21 @@ export const formatTrendChange = (change: number | null) => {
   return "0";
 };
 
+/**
+ * Same German-formatted, explicitly-signed number as formatTrendChange, but
+ * without the ↑/↓ prefix. Everywhere else in this UI those arrows mean
+ * "improved"/"worsened" for a metric with a direction; a bare arithmetic
+ * difference (e.g. GSC avg. position minus exact SERP rank, labelled
+ * "Differenz") doesn't carry that meaning and shouldn't borrow the glyph.
+ */
+export const formatSignedNumber = (value: number | null) => {
+  if (value === null) return "—";
+
+  const formatted = germanTrendFormatter.format(value);
+  if (value > 0) return `+${formatted}`;
+  return formatted;
+};
+
 export type MetricTone = "default" | "success" | "danger" | "warning";
 
 const signedDeltaSign = (change: string | number | undefined) => {

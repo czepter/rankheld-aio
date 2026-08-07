@@ -46,9 +46,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/competitors/suggestions/[domain]/decline.post"
-        )
+        await import("#server/api/projects/[cuid]/competitors/suggestions/[domain]/decline.post")
       ).default;
     });
 
@@ -63,7 +61,10 @@ describeIntegration(
         await mockSession(owner.id);
         const result = await callEndpoint<{ ok: boolean }>(handler, {
           method: "POST",
-          params: { cuid: project.cuid, domain: encodeURIComponent("rival.com") },
+          params: {
+            cuid: project.cuid,
+            domain: encodeURIComponent("rival.com"),
+          },
         });
 
         expect(result).toEqual({ ok: true });

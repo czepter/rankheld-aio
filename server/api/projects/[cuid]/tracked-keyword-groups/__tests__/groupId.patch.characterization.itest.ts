@@ -68,9 +68,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keyword-groups/[groupId].patch"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keyword-groups/[groupId].patch")
       ).default;
     });
 

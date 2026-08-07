@@ -2,7 +2,10 @@ import { defineEventHandler, getRouterParam, readRawBody } from "h3";
 import { gunzipSync } from "node:zlib";
 
 import { isVolumePostback } from "#server/workers/lib/serp/dataforseo";
-import { importSerpResult, importVolumeResult } from "#server/services/serp/import";
+import {
+  importSerpResult,
+  importVolumeResult,
+} from "#server/services/serp/import";
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path

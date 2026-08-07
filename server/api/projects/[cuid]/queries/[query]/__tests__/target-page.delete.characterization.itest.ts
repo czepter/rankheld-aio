@@ -2,7 +2,10 @@ import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { keywordQueries, pages as projectPages } from "#server/db/schema.postgres";
+import {
+  keywordQueries,
+  pages as projectPages,
+} from "#server/db/schema.postgres";
 import {
   callEndpoint,
   installNitroGlobals,
@@ -66,15 +69,11 @@ async function loadPersistedKeywordQuery(cuid: string) {
 describeIntegration(
   "DELETE /api/projects/[cuid]/queries/[query]/target-page characterization",
   () => {
-    let handler: typeof import(
-      "#server/api/projects/[cuid]/queries/[query]/target-page.delete"
-    ).default;
+    let handler: typeof import("#server/api/projects/[cuid]/queries/[query]/target-page.delete").default;
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/queries/[query]/target-page.delete"
-        )
+        await import("#server/api/projects/[cuid]/queries/[query]/target-page.delete")
       ).default;
     });
 

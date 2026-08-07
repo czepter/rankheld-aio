@@ -93,8 +93,12 @@ describeIntegration("GET /api/projects/:cuid/cwv characterization", () => {
         "https://cwv.example.com/zeta",
       ]);
 
-      const zeta = result.cwvData.find((r) => r.url === "https://cwv.example.com/zeta");
-      const alpha = result.cwvData.find((r) => r.url === "https://cwv.example.com/alpha");
+      const zeta = result.cwvData.find(
+        (r) => r.url === "https://cwv.example.com/zeta",
+      );
+      const alpha = result.cwvData.find(
+        (r) => r.url === "https://cwv.example.com/alpha",
+      );
 
       // zeta uses the newer run only (lcp 2.111 -> 2.11, inp 150.6 -> 151,
       // cls 0.05), all "good".

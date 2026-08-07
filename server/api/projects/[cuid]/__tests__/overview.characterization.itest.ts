@@ -284,10 +284,7 @@ describeIntegration("GET /api/projects/:cuid/overview characterization", () => {
           query: { startDate: START_DATE, endDate: END_DATE },
         });
 
-        const sortByKey = (
-          rows: Array<Record<string, unknown>>,
-          key: string,
-        ) =>
+        const sortByKey = (rows: Array<Record<string, unknown>>, key: string) =>
           [...rows].sort((a, b) =>
             String(a[key]).localeCompare(String(b[key])),
           );

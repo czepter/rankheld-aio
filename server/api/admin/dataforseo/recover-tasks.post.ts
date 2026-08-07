@@ -12,7 +12,10 @@ export default defineEventHandler(async (event) => {
         .filter((id) => id.length > 0)
     : [];
   if (taskIds.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: "No task ids provided" });
+    throw createError({
+      statusCode: 400,
+      statusMessage: "No task ids provided",
+    });
   }
 
   const results = await recoverSerpTasksByProviderId(taskIds);

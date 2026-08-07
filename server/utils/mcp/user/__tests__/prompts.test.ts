@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRankheldPrompts } from "../prompts";
 
-function getPrompt(server: McpServer, name: string, args: Record<string, unknown>) {
+function getPrompt(
+  server: McpServer,
+  name: string,
+  args: Record<string, unknown>,
+) {
   return (
     server as unknown as {
       _registeredPrompts: Record<string, { callback: (a: unknown) => unknown }>;

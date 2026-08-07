@@ -40,9 +40,7 @@ describeIntegration(
 
     beforeAll(async () => {
       handler = (
-        await import(
-          "#server/api/projects/[cuid]/tracked-keywords/bulk-frequency.post"
-        )
+        await import("#server/api/projects/[cuid]/tracked-keywords/bulk-frequency.post")
       ).default;
     });
 

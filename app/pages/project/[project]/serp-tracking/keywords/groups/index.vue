@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Gruppen" });
+definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppen" });
+
+type NullableNumber = number | null;
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
 type TrackedKeywordGroupDto = {
@@ -12,13 +15,26 @@ type TrackedKeywordGroupDto = {
   name: string;
   keywordCount: number;
   avgPosition: number | null;
+  rankedCount: number;
+  change: number | null;
+  rules: { mode: string; term: string }[];
 };
+
+// SSR cookie forwarding — without this, a direct/refresh load of this page
+// 401s server-side (auth.api.getSession sees no session), useAsyncData's
+// `default` kicks in, and the page renders "no groups" even when groups
+// exist. Same pattern as useKeywordRankings.ts's fetchOptionsForSsr() and
+// the rankings page's inline groupsFetchOptions.
+const fetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
 
 const { data, refresh } = await useAsyncData(
   `tracked-keyword-groups:${projectId}`,
   () =>
     $fetch<{ groups: TrackedKeywordGroupDto[] }>(
       `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+      fetchOptions,
     ),
   { default: () => ({ groups: [] }) },
 );
@@ -27,18 +43,24 @@ const showForm = ref(false);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 
-async function onSubmit(payload: { name: string; rules: KeywordGroupRuleInput[] }) {
+async function onSubmit(payload: {
+  name: string;
+  rules: KeywordGroupRuleInput[];
+}) {
   submitting.value = true;
   errorMessage.value = null;
   try {
-    await $fetch(`/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`, {
-      method: "POST",
-      body: payload,
-    });
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+      {
+        method: "POST",
+        body: payload,
+      },
+    );
     showForm.value = false;
     await refresh();
   } catch {
-    errorMessage.value = "Erstellen fehlgeschlagen.";
+    errorMessage.value = t("serp.groups.errorCreate");
   } finally {
     submitting.value = false;
   }
@@ -46,25 +68,96 @@ async function onSubmit(payload: { name: string; rules: KeywordGroupRuleInput[] 
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Keyword-Gruppen" },
+  { label: t("serp.groups.title") },
 ]);
+
+const groupColumns = computed(() => [
+  { key: "name", label: t("serp.groups.columns.name") },
+  {
+    key: "keywordCount",
+    label: t("serp.groups.columns.keywordCount"),
+    align: "right" as const,
+  },
+  {
+    key: "avgPosition",
+    label: t("serp.groups.columns.avgPosition"),
+    align: "right" as const,
+  },
+  {
+    key: "change",
+    label: t("serp.groups.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "coverage",
+    label: t("serp.groups.columns.coverage"),
+    align: "right" as const,
+  },
+  { key: "rules", label: t("serp.groups.columns.rules") },
+  {
+    key: "actions",
+    label: t("serp.groups.columns.actions"),
+    ariaLabel: t("serp.groups.actionsColumnAriaLabel"),
+  },
+]);
+
+function ruleSummary(rules: { mode: string; term: string }[]): string {
+  if (rules.length === 0) return t("serp.groups.ruleSummaryNone");
+  const first = `„${rules[0]!.term}"`;
+  return rules.length === 1
+    ? first
+    : `${first} ${t("serp.groups.ruleSummaryMore", { count: rules.length - 1 })}`;
+}
+
+const groupRows = computed(() =>
+  data.value.groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    keywordCount: g.keywordCount,
+    avgPosition: g.avgPosition ?? "—",
+    change: g.change,
+    coverage: `${g.rankedCount}/${g.keywordCount}`,
+    rules: ruleSummary(g.rules),
+    actions: "",
+  })),
+);
+
+function rowTo(row: Record<string, unknown>) {
+  return localePath(
+    `/project/${projectId}/serp-tracking/keywords/groups/${row.id as string}`,
+  );
+}
+
+async function onDelete(groupId: string, name: string) {
+  if (!confirm(t("serp.groups.deleteConfirm", { name }))) return;
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups/${encodeURIComponent(groupId)}`,
+      { method: "DELETE" },
+    );
+    errorMessage.value = null;
+    await refresh();
+  } catch {
+    errorMessage.value = t("serp.groups.errorDelete");
+  }
+}
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Keyword-Gruppen" :crumbs="crumbs">
+    <AppPrototypePageHeader :title="$t('serp.groups.title')" :crumbs="crumbs">
       <template #actions>
-        <Button @click="showForm = true">+ Neue Gruppe</Button>
+        <Button @click="showForm = true">{{
+          $t("serp.groups.newGroupButton")
+        }}</Button>
       </template>
     </AppPrototypePageHeader>
     <Dialog v-model:open="showForm">
       <DialogContent class="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Neue Gruppe</DialogTitle>
+          <DialogTitle>{{ $t("serp.groups.dialogTitle") }}</DialogTitle>
           <DialogDescription>
-            Ein Keyword gehört zur Gruppe, wenn es auf mindestens eine Regel
-            passt. „exakt“ verknüpft ein einzelnes Keyword fest mit der
-            Gruppe.
+            {{ $t("serp.groups.dialogDescription") }}
           </DialogDescription>
         </DialogHeader>
         <AppTrackedKeywordGroupForm
@@ -77,25 +170,42 @@ const crumbs = computed(() => [
     </Dialog>
 
     <section class="prototype-content space-y-4">
-      <div v-if="data.groups.length > 0" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <NuxtLink
-          v-for="group in data.groups"
-          :key="group.id"
-          :to="localePath(`/project/${projectId}/serp-tracking/keywords/groups/${group.id}`)"
-          class="prototype-card block p-4 hover:border-primary"
+      <AppEmptyState
+        v-if="data.groups.length === 0"
+        icon="lucide:folder"
+        :title="$t('serp.groups.emptyStateTitle')"
+        :description="$t('serp.groups.empty')"
+      />
+      <template v-else>
+        <p
+          v-if="errorMessage && !showForm"
+          role="alert"
+          class="text-xs text-destructive"
         >
-          <h3 class="text-sm font-semibold">{{ group.name }}</h3>
-          <p class="mt-2 text-xs text-muted-foreground">{{ group.keywordCount }} Keyword(s)</p>
-          <p class="text-xs text-muted-foreground">
-            Ø Position: {{ group.avgPosition === null ? "—" : group.avgPosition }}
-          </p>
-        </NuxtLink>
-      </div>
-      <div v-else class="prototype-card">
-        <p class="px-4 py-6 text-sm text-muted-foreground">
-          Noch keine Gruppen. Erstelle oben eine neue Gruppe.
+          {{ errorMessage }}
         </p>
-      </div>
+        <div class="prototype-card overflow-hidden">
+          <AppPrototypeDataTable
+            :columns="groupColumns"
+            :rows="groupRows"
+            :row-to="rowTo"
+            :empty-text="$t('serp.groups.empty')"
+          >
+            <template #cell-change="{ row }">
+              <AppRankDeltaCell :change="row.change as NullableNumber" />
+            </template>
+            <template #cell-actions="{ row }">
+              <Button
+                variant="outline"
+                size="sm"
+                @click.stop="onDelete(row.id as string, row.name as string)"
+              >
+                {{ $t("serp.groups.deleteButton") }}
+              </Button>
+            </template>
+          </AppPrototypeDataTable>
+        </div>
+      </template>
     </section>
   </div>
 </template>

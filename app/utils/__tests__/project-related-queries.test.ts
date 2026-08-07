@@ -65,10 +65,7 @@ describe("getRelatedProjectQueries", () => {
       }),
     ]);
 
-    expect(related.map((row) => row.id)).toEqual([
-      "same-page",
-      "lexical-only",
-    ]);
+    expect(related.map((row) => row.id)).toEqual(["same-page", "lexical-only"]);
   });
 
   it("matches target pages by URL when no page id exists", () => {

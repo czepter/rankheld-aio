@@ -1,9 +1,11 @@
+import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
+import { avgPosition } from "~~/shared/utils/serp-position";
 import { projectDomain } from "./constants";
-import { toItems } from "./ranking-shapes";
+import { toItems, visibilityScore } from "./ranking-shapes";
 
 /**
  * Relocated from server/utils/tracked-competitors.ts (Task 6 of the
@@ -18,6 +20,7 @@ export type CompetitorKeywordRank = {
   trackedKeywordCuid: string;
   keyword: string;
   rank: number | null;
+  volume: number | null;
 };
 
 export function normalizeDomain(input: string): string {
@@ -25,72 +28,180 @@ export function normalizeDomain(input: string): string {
 }
 
 type SerpItem = { rank: number; url: string; domain: string; title: string };
+type KeywordEntry = {
+  keyword: string;
+  cuid: string;
+  items: SerpItem[];
+  volume: number | null;
+};
 
 export async function latestSerpItemsByKeyword(
   projectId: number,
-): Promise<Map<string, { keyword: string; cuid: string; items: SerpItem[] }>> {
+): Promise<Map<string, KeywordEntry>> {
   const tracked = await trackedKeywordRepo.listByProject(projectId);
 
   const activeTracked = tracked.filter((t) => t.active);
   if (activeTracked.length === 0) return new Map();
 
-  const serpKeywordIds = [...new Set(activeTracked.map((t) => t.serpKeywordId))];
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
-    serpKeywordIds,
-    serpRankingRepo.recentRankingsLowerBound(),
-  );
+  const serpKeywordIds = [
+    ...new Set(activeTracked.map((t) => t.serpKeywordId)),
+  ];
+  const [rankingRows, keywordRows] = await Promise.all([
+    serpRankingRepo.listBySerpKeywordIds(
+      serpKeywordIds,
+      serpRankingRepo.recentRankingsLowerBound(),
+    ),
+    serpKeywordRepo.findByIds(serpKeywordIds),
+  ]);
 
   const latestBySerpKeywordId = new Map<number, SerpItem[]>();
   for (const row of rankingRows) {
     if (latestBySerpKeywordId.has(row.serpKeywordId)) continue;
-    latestBySerpKeywordId.set(row.serpKeywordId, toItems(row.items) as SerpItem[]);
+    latestBySerpKeywordId.set(
+      row.serpKeywordId,
+      toItems(row.items) as SerpItem[],
+    );
   }
 
-  const result = new Map<string, { keyword: string; cuid: string; items: SerpItem[] }>();
+  const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
+  const normalizedKeywords = [
+    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
+  ];
+  const volumeRows =
+    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
+  const volumeByKey = new Map(
+    volumeRows.map((v) => [
+      `${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`,
+      v,
+    ]),
+  );
+
+  const result = new Map<string, KeywordEntry>();
   for (const t of activeTracked) {
+    const unit = keywordById.get(t.serpKeywordId);
+    const volume = unit
+      ? (volumeByKey.get(
+          `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
+        )?.searchVolume ?? null)
+      : null;
     result.set(t.cuid, {
       keyword: t.keyword,
       cuid: t.cuid,
       items: latestBySerpKeywordId.get(t.serpKeywordId) ?? [],
+      volume,
     });
   }
   return result;
 }
 
-export function resolveCompetitorRanking(
-  byKeyword: ReadonlyMap<string, { keyword: string; cuid: string; items: SerpItem[] }>,
+export type CompetitorKeywordItem = {
+  trackedKeywordCuid: string;
+  keyword: string;
+  rank: number | null;
+  url: string | null;
+  title: string | null;
+  volume: number | null;
+};
+
+/**
+ * Keeps url and title alongside the rank — resolveCompetitorRanking below
+ * throws both away, which is fine for the board's summary numbers but not
+ * for the detail page, where "which page" is the point. A sister function
+ * rather than widening resolveCompetitorRanking's return type, because that
+ * type has 2 in-repo callers (listCompetitorsWithSummary,
+ * suggestCompetitorDomains) and neither needs the extra fields. This
+ * function itself is currently unused outside its own test and the
+ * resolveCompetitorRanking wrapper below — the detail service
+ * (competitor-detail.ts) ended up reimplementing domain-matching itself via
+ * its own rankFor rather than calling this.
+ */
+export function resolveCompetitorItems(
+  byKeyword: ReadonlyMap<string, KeywordEntry>,
   normalizedDomain: string,
-): CompetitorKeywordRank[] {
-  const results: CompetitorKeywordRank[] = [];
-  for (const { keyword, cuid, items } of byKeyword.values()) {
-    const match = items.find((item) => normalizeDomain(item.domain) === normalizedDomain);
-    results.push({ trackedKeywordCuid: cuid, keyword, rank: match?.rank ?? null });
+): CompetitorKeywordItem[] {
+  const results: CompetitorKeywordItem[] = [];
+  for (const { keyword, cuid, items, volume } of byKeyword.values()) {
+    const match = items.find(
+      (item) => normalizeDomain(item.domain) === normalizedDomain,
+    );
+    results.push({
+      trackedKeywordCuid: cuid,
+      keyword,
+      rank: match?.rank ?? null,
+      url: match?.url ?? null,
+      title: match?.title ?? null,
+      volume,
+    });
   }
   return results;
 }
 
-export function summarizeCompetitor(rankings: readonly CompetitorKeywordRank[]): {
+export function resolveCompetitorRanking(
+  byKeyword: ReadonlyMap<string, KeywordEntry>,
+  normalizedDomain: string,
+): CompetitorKeywordRank[] {
+  return resolveCompetitorItems(byKeyword, normalizedDomain).map(
+    ({ trackedKeywordCuid, keyword, rank, volume }) => ({
+      trackedKeywordCuid,
+      keyword,
+      rank,
+      volume,
+    }),
+  );
+}
+
+export type CompetitorSummary = {
   avgPosition: number | null;
-  visibilityPct: number;
+  /** % of tracked keywords this competitor appears in the SERP for at all (renamed from visibilityPct — a bare appearance count, not weighted). */
+  coveragePct: number;
+  /** Same volume-weighted CTR-curve score as the project's own visibility KPI — directly comparable. */
+  visibilityScore: number;
+  visibilityWeighted: boolean;
   overlapCount: number;
-} {
-  if (rankings.length === 0) return { avgPosition: null, visibilityPct: 0, overlapCount: 0 };
+};
+
+export function summarizeCompetitor(
+  rankings: readonly CompetitorKeywordRank[],
+): CompetitorSummary {
+  if (rankings.length === 0) {
+    return {
+      avgPosition: null,
+      coveragePct: 0,
+      visibilityScore: 0,
+      visibilityWeighted: false,
+      overlapCount: 0,
+    };
+  }
 
   const ranked = rankings.filter((r) => typeof r.rank === "number");
-  const avgPosition =
-    ranked.length > 0
-      ? Math.round((ranked.reduce((sum, r) => sum + (r.rank as number), 0) / ranked.length) * 10) / 10
-      : null;
-  const visibilityPct = Math.round((ranked.length / rankings.length) * 1000) / 10;
+  const position = avgPosition(ranked.map((r) => r.rank));
+  const coveragePct = Math.round((ranked.length / rankings.length) * 1000) / 10;
+  const visibility = visibilityScore(
+    rankings.map((r) => ({ rank: r.rank, volume: r.volume })),
+  );
 
-  return { avgPosition, visibilityPct, overlapCount: ranked.length };
+  return {
+    avgPosition: position.value,
+    coveragePct,
+    visibilityScore: visibility.score,
+    visibilityWeighted: visibility.weighted,
+    overlapCount: ranked.length,
+  };
 }
 
 /** A project's tracked competitors, joined with their live SERP-derived summary. */
-export async function listCompetitorsWithSummary(projectId: number): Promise<
-  { id: string; domain: string; label: string | null; avgPosition: number | null; visibilityPct: number; overlapCount: number }[]
+export async function listCompetitorsWithSummary(
+  projectId: number,
+): Promise<
+  ({ id: string; domain: string; label: string | null } & CompetitorSummary)[]
 > {
   const rows = await trackedCompetitorRepo.listByProject(projectId);
+  // Skip the 90-day fan-out (latestSerpItemsByKeyword selects every active
+  // tracked keyword's full items JSON) when there's nothing to summarize —
+  // this now runs on every keyword-detail page load via snapshot.ts, not
+  // just the dedicated competitors page.
+  if (rows.length === 0) return [];
+
   const byKeyword = await latestSerpItemsByKeyword(projectId);
 
   return rows.map((row) => {
@@ -115,7 +226,8 @@ export async function addCompetitor(
   return { id: row.cuid, domain: row.domain, label: row.label };
 }
 
-export type RemoveCompetitorResult = { ok: true } | { ok: false; reason: "not_found" };
+export type RemoveCompetitorResult =
+  { ok: true } | { ok: false; reason: "not_found" };
 
 export async function removeCompetitor(
   projectId: number,
@@ -131,7 +243,15 @@ export async function removeCompetitor(
 export async function suggestCompetitorDomains(
   projectId: number,
   rootUrl: string,
-): Promise<{ domain: string; occurrenceCount: number }[]> {
+): Promise<
+  {
+    domain: string;
+    occurrenceCount: number;
+    totalKeywordCount: number;
+    avgPosition: number | null;
+    kind: "site" | "directory";
+  }[]
+> {
   const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
 
   const [existing, declined] = await Promise.all([
@@ -148,19 +268,54 @@ export async function suggestCompetitorDomains(
   const byKeyword = await latestSerpItemsByKeyword(projectId);
   const occurrenceByDomain = new Map<string, number>();
   for (const { items } of byKeyword.values()) {
-    const domainsSeenThisKeyword = new Set(items.map((item) => normalizeDomain(item.domain)));
+    const domainsSeenThisKeyword = new Set(
+      items.map((item) => normalizeDomain(item.domain)),
+    );
     for (const domain of domainsSeenThisKeyword) {
       if (excluded.has(domain)) continue;
       occurrenceByDomain.set(domain, (occurrenceByDomain.get(domain) ?? 0) + 1);
     }
   }
 
+  // byKeyword is already in memory from the occurrence pass above — reuse it
+  // for the per-suggestion avgPosition rather than re-querying per domain.
+  /**
+   * Directories rank broadly but shallowly: present for most of a project's
+   * keywords, rarely inside the top ten. That pattern is the only signal
+   * available without a curated list, so it is what the label is based on —
+   * and the suggestion is still shown, only marked.
+   */
+  const DIRECTORY_COVERAGE = 0.6;
+  const DIRECTORY_MIN_AVG_POSITION = 10;
+  const totalKeywordCount = byKeyword.size;
+
   return [...occurrenceByDomain.entries()]
     .filter(([, count]) => count >= 3)
-    .map(([domain, occurrenceCount]) => ({ domain, occurrenceCount }))
+    .map(([domain, occurrenceCount]) => {
+      const rankings = resolveCompetitorRanking(byKeyword, domain);
+      const ranked = rankings
+        .filter((r) => typeof r.rank === "number")
+        .map((r) => r.rank);
+      const average = avgPosition(ranked).value;
+      const broad =
+        totalKeywordCount > 0 &&
+        occurrenceCount / totalKeywordCount >= DIRECTORY_COVERAGE;
+      const shallow = average !== null && average > DIRECTORY_MIN_AVG_POSITION;
+
+      return {
+        domain,
+        occurrenceCount,
+        totalKeywordCount,
+        avgPosition: average,
+        kind: broad && shallow ? ("directory" as const) : ("site" as const),
+      };
+    })
     .sort((a, b) => b.occurrenceCount - a.occurrenceCount);
 }
 
-export async function declineCompetitorDomain(projectId: number, domain: string): Promise<void> {
+export async function declineCompetitorDomain(
+  projectId: number,
+  domain: string,
+): Promise<void> {
   await trackedCompetitorRepo.insertDeclineIgnoringDuplicate(projectId, domain);
 }

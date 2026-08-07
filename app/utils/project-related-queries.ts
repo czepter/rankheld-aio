@@ -134,8 +134,7 @@ function tokenizeQuery(query: string) {
     normalizeQueryText(query)
       .split(" ")
       .filter(
-        (token) =>
-          token.length >= MIN_TOKEN_LENGTH && !STOP_WORDS.has(token),
+        (token) => token.length >= MIN_TOKEN_LENGTH && !STOP_WORDS.has(token),
       ),
   );
 }
