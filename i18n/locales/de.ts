@@ -613,7 +613,7 @@ export default {
         searchVolumeUnit: "/ Mon",
         gscClicks: "GSC {clicks} Klicks · 28 Tage",
         gscClicksLabel: "GSC Klicks",
-        gscClicksRangeUnit: "im Zeitraum",
+        gscClicksRangeUnit: "an Messtagen",
         serpFeatures: "SERP-Features",
         featuresPresent: "vorhanden",
         featuresOwned: "{count} deins",
