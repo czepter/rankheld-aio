@@ -84,3 +84,28 @@ describe("PrototypeDataTable row links", () => {
     expect(component()).toContain("navigateToRow");
   });
 });
+
+describe("PrototypeDataTable pinned-first rows", () => {
+  const source = readFileSync(
+    "app/components/app/PrototypeDataTable.vue",
+    "utf8",
+  );
+
+  it("declares a rowSortsFirst prop mirroring rowSortsLast", () => {
+    expect(source).toContain("rowSortsFirst?: (row: DataRow) => boolean");
+  });
+
+  it("applies pinning before the sorted comparison, so the pinned row is first in the DOM", () => {
+    expect(source).toContain("props.rowSortsFirst?.(left.row)");
+    expect(source).toContain("props.rowSortsFirst?.(right.row)");
+    expect(source).toContain(
+      "if (leftFirst !== rightFirst) return leftFirst ? -1 : 1;",
+    );
+  });
+
+  it("still sorts when rowSortsFirst is the only reason to reorder", () => {
+    expect(source).toContain(
+      "const hasPinned = Boolean(props.rowSortsLast || props.rowSortsFirst);",
+    );
+  });
+});

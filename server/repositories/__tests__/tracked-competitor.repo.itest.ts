@@ -30,6 +30,36 @@ describeIntegration("tracked-competitor.repo", () => {
     });
   });
 
+  it("listByProject returns rows ordered by id (creation order), not insertion-order-agnostic", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      // Domain names deliberately reverse-alphabetical vs. insertion order, so
+      // a test that merely happened to pass under an alphabetical or a
+      // Postgres-heap-default ordering would be caught by this assertion.
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "zeta.example",
+      });
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "alpha.example",
+      });
+      await makeTrackedCompetitor({
+        projectId: project.id,
+        domain: "mid.example",
+      });
+
+      const rows = await repo.listByProject(project.id);
+
+      expect(rows.map((r) => r.domain)).toEqual([
+        "zeta.example",
+        "alpha.example",
+        "mid.example",
+      ]);
+    });
+  });
+
   it("findByProjectAndCuid returns undefined for another project's competitor", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();
