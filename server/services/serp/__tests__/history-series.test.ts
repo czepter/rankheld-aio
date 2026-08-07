@@ -110,6 +110,90 @@ describe("buildRankHistoryPoints", () => {
     });
   });
 
+  it("never fills the rolling window from weekly-spaced measurements alone, since rollingRankWindows counts array position not calendar days", () => {
+    // Seven measurements, one per week, span ~49 calendar days. Feeding
+    // rollingRankWindows one slot per MEASUREMENT would treat these seven
+    // rows as "7 days" and fill the window at the 7th row — wrong, because
+    // the calendar days in between were never actually measured.
+    const points = buildRankHistoryPoints({
+      days: [
+        day("2026-06-15", 10, []),
+        day("2026-06-22", 11, []),
+        day("2026-06-29", 12, []),
+        day("2026-07-06", 13, []),
+        day("2026-07-13", 14, []),
+        day("2026-07-20", 15, []),
+        day("2026-07-27", 16, []),
+      ],
+      clicksByDate: new Map(),
+      trackedCompetitors: [],
+      volumeByMonth: new Map(),
+      windowSize: 7,
+    });
+
+    for (const point of points) {
+      expect(point.avgRankRolling).toBeNull();
+      expect(point.bestRankRolling).toBeNull();
+      expect(point.worstRankRolling).toBeNull();
+      expect(point.rankRangeRolling).toBeNull();
+    }
+  });
+
+  it("voids the rolling window for the calendar days after a one-day gap until a full run without gaps has accumulated", () => {
+    // Days 1-3 present, day 4 missing, days 5-10 present. With windowSize 3,
+    // any window that would span the gap (the windows ending on days 4-6)
+    // must stay null; the window fills again once three consecutive
+    // gap-free measured days have accumulated (ending day 7).
+    const points = buildRankHistoryPoints({
+      days: [
+        day("2026-08-01", 1, []),
+        day("2026-08-02", 2, []),
+        day("2026-08-03", 3, []),
+        // 2026-08-04 missing
+        day("2026-08-05", 5, []),
+        day("2026-08-06", 6, []),
+        day("2026-08-07", 7, []),
+        day("2026-08-08", 8, []),
+        day("2026-08-09", 9, []),
+        day("2026-08-10", 10, []),
+      ],
+      clicksByDate: new Map(),
+      trackedCompetitors: [],
+      volumeByMonth: new Map(),
+      windowSize: 3,
+    });
+
+    const byDate = new Map(points.map((point) => [point.date, point]));
+
+    // The window ending 08-03 (08-01, 08-02, 08-03) is a full, gap-free
+    // three-day run and fills normally.
+    expect(byDate.get("2026-08-03")).toMatchObject({
+      avgRankRolling: 2,
+      bestRankRolling: 1,
+      worstRankRolling: 3,
+      rankRangeRolling: 2,
+    });
+    // The windows ending 08-05 and 08-06 both span the missing 08-04 and
+    // must stay null.
+    expect(byDate.get("2026-08-05")?.avgRankRolling).toBeNull();
+    expect(byDate.get("2026-08-06")?.avgRankRolling).toBeNull();
+
+    // 08-05, 08-06, 08-07 is a full three-day gap-free run: the window
+    // ending 08-07 fills.
+    expect(byDate.get("2026-08-07")).toMatchObject({
+      avgRankRolling: 6,
+      bestRankRolling: 5,
+      worstRankRolling: 7,
+      rankRangeRolling: 2,
+    });
+    expect(byDate.get("2026-08-10")).toMatchObject({
+      avgRankRolling: 9,
+      bestRankRolling: 8,
+      worstRankRolling: 10,
+      rankRangeRolling: 2,
+    });
+  });
+
   it("carries the per-day feature count straight through", () => {
     const points = buildRankHistoryPoints({
       days: [day("2026-08-03", 4, [], ["featured_snippet", "images"])],
