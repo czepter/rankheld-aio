@@ -108,7 +108,12 @@ export type CompetitorKeywordItem = {
  * throws both away, which is fine for the board's summary numbers but not
  * for the detail page, where "which page" is the point. A sister function
  * rather than widening resolveCompetitorRanking's return type, because that
- * type has four callers and none of them need the extra fields.
+ * type has 2 in-repo callers (listCompetitorsWithSummary,
+ * suggestCompetitorDomains) and neither needs the extra fields. This
+ * function itself is currently unused outside its own test and the
+ * resolveCompetitorRanking wrapper below — the detail service
+ * (competitor-detail.ts) ended up reimplementing domain-matching itself via
+ * its own rankFor rather than calling this.
  */
 export function resolveCompetitorItems(
   byKeyword: ReadonlyMap<string, KeywordEntry>,

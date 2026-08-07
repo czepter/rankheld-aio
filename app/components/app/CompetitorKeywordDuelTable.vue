@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
+import { classifyCompetitorCell } from "~~/shared/utils/competitor-board";
 
 type Side = {
   position: number | null;
@@ -15,7 +16,7 @@ type Row = {
   gap: number | null;
   gapScore: number;
 };
-type SortMode = "gap" | "volume" | "change";
+type SortMode = "gap" | "volume";
 type PageOption = { id: string; url: string };
 
 const props = defineProps<{
@@ -66,13 +67,16 @@ const sortedRows = computed(() => {
   return rows;
 });
 
-function gapClass(gap: number | null) {
-  if (gap === null) return "text-muted-foreground";
-  return gap > 0
-    ? "text-emerald-400"
-    : gap < 0
-      ? "text-destructive"
-      : "text-muted-foreground";
+/**
+ * Reuses the shared ±2 tie band instead of a raw gap-sign check, so this
+ * cell's colour agrees with the duel strip's head-to-head tally and the
+ * board's matrix for the same keyword — all three now read one threshold.
+ */
+function gapClass(row: Row) {
+  const state = classifyCompetitorCell(row.own.position, row.rival.position);
+  if (state === "ahead") return "text-emerald-400";
+  if (state === "behind") return "text-destructive";
+  return "text-muted-foreground"; // tie or absent
 }
 </script>
 
@@ -154,7 +158,7 @@ function gapClass(gap: number | null) {
             </td>
             <td
               class="px-3 py-2 text-right font-mono tabular-nums"
-              :class="gapClass(row.gap)"
+              :class="gapClass(row)"
             >
               {{ formatGap(row.gap) }}
             </td>

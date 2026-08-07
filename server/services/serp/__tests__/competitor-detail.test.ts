@@ -135,6 +135,9 @@ beforeEach(() => {
           "https://allefotografen.de/jena",
           "Fotografen in Jena",
         ),
+        // fotojana.de (c-2) also shows up here, but only weakly (rank 8) —
+        // see the field-visibility arithmetic in the two rank tests below.
+        item(8, "fotojana.de", "https://fotojana.de/jena", "Fotografin Jena"),
       ],
     },
     {
@@ -147,6 +150,7 @@ beforeEach(() => {
           "https://allefotografen.de/baby",
           "Babyfotografen in Jena",
         ),
+        item(5, "fotojana.de", "https://fotojana.de/baby", "Babyfotos"),
       ],
     },
     {
@@ -165,6 +169,10 @@ beforeEach(() => {
           "https://allefotografen.de/studios",
           "Fotostudios in Thüringen",
         ),
+        // fotojana.de leads this keyword outright (rank 1, beating c-1's
+        // rank 9 by a wide margin) — the "visibly stronger on at least one
+        // keyword" case the rank tests below rely on.
+        item(1, "fotojana.de", "https://fotojana.de/studio", "Fotostudio"),
       ],
     },
   ];
@@ -210,10 +218,17 @@ describe("buildCompetitorDetail", () => {
     );
     expect(detail?.competitor.domain).toBe("allefotografen.de");
     expect(detail?.competitor.participantCount).toBe(3); // own + 2 competitors
-    // Own domain occupies field position 1, c-1 is listed first among
-    // competitors (repo order, now stabilized by an explicit ORDER BY id),
-    // so it holds field position 2.
-    expect(detail?.competitor.rank).toBe(2);
+    // Real field-visibility ranking, not repo/creation order. Volume-weighted
+    // CTR score (weights: 1->100, 2->60, 5->22, 6->16, 8->9, 9->7; volumes:
+    // kw-a=2400, kw-b=320, kw-c=880; total volume=3600):
+    //   own            = (2400*30 + 320*0   + 880*16 ) / 3600 = 86080/3600  = 23.9
+    //   c-1 (allef.)   = (2400*60 + 320*100 + 880*7  ) / 3600 = 182160/3600 = 50.6
+    //   c-2 (fotojana) = (2400*9  + 320*22  + 880*100) / 3600 = 116640/3600 = 32.4
+    // Sorted descending: c-1 (50.6) > c-2 (32.4) > own (23.9) -> c-1 holds
+    // field rank 1. This is the case the old creation-order code could never
+    // produce, because it always reserved slot 1 for the project's own
+    // domain regardless of actual standing.
+    expect(detail?.competitor.rank).toBe(1);
   });
 
   it("reports a stable, distinct rank for a second competitor in the same field", async () => {
@@ -225,10 +240,12 @@ describe("buildCompetitorDetail", () => {
     );
     expect(detail?.competitor.domain).toBe("fotojana.de");
     expect(detail?.competitor.participantCount).toBe(3); // own + 2 competitors
-    // c-2 is listed second among competitors, so it holds field position 3 —
-    // distinct from c-1's rank 2, and stable across repeated calls now that
-    // listByProject orders by id.
-    expect(detail?.competitor.rank).toBe(3);
+    // Same field-visibility scores as above: c-2 (fotojana.de, 32.4) beats
+    // the project's own domain (23.9) — it leads outright on fotostudio jena
+    // (rank 1 vs c-1's rank 9 there) — but trails c-1 (50.6) overall, so it
+    // holds field rank 2. Distinct from c-1's rank 1, and driven entirely by
+    // the visibility math rather than tracked_competitor insertion order.
+    expect(detail?.competitor.rank).toBe(2);
   });
 
   it("counts overlap only where both sides were measured", async () => {
