@@ -84,6 +84,7 @@ existing `enqueueSerpFirstMeasurement(result.serpKeywordIds)`. Enqueues a
 `serpVolume` job carrying the explicit `serpKeywordIds`.
 
 **Processor `processSerpVolumeEnqueue`** (`server/workers/processors/serp-volume-enqueue.ts`):
+
 1. If `job.data.serpKeywordIds` present → resolve those; else → all active.
 2. Reduce to pending triples via `selectPendingVolumeUnits` (month-guard always
    applied — even the explicit add path skips triples already fetched this month).
@@ -143,12 +144,14 @@ and `monthly-dataforseo-locations-sync` cards:
 ## Files
 
 **New:**
+
 - `server/workers/processors/serp-volume-enqueue.ts` — `processSerpVolumeEnqueue`
 - `server/utils/serp-volume-enqueue.ts` — `enqueueVolumeFirstMeasurement`
 - pending-units query helper `selectPendingVolumeUnits` (in the processor file or
   a sibling `server/utils/serp-volume-pending.ts`)
 
 **Modified:**
+
 - `server/workers/lib/cron-scheduler.ts` — `scheduleDailySearchVolume`
 - `server/workers/index.ts` — register worker + cron
 - `server/api/projects/[cuid]/tracked-keywords/index.post.ts` — add volume first fetch

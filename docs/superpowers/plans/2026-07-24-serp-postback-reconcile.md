@@ -22,11 +22,13 @@
 ## Task 1: DataForSEO client — tasks_ready, task_get, aligned enqueue
 
 **Files:**
+
 - Modify: `server/workers/lib/serp/dataforseo.ts`
 - Modify: `server/workers/lib/serp/provider.ts`
 - Test: `server/workers/lib/serp/__tests__/dataforseo-provider.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: nothing new (pure additions to the existing `DataForSeoSerpProvider` class and its module-level helpers).
 - Produces: `parseReadyTasks(payload: unknown): { id: string; tag: string }[]` (exported from `dataforseo.ts`); `DataForSeoSerpProvider.fetchReadySerpTasks(): Promise<{ id: string; tag: string }[]>`; `DataForSeoSerpProvider.fetchSerpTaskResult(providerTaskId: string): Promise<unknown>`; `DataForSeoSerpProvider.fetchReadyVolumeTasks(): Promise<{ id: string; tag: string }[]>`; `DataForSeoSerpProvider.fetchVolumeTaskResult(providerTaskId: string): Promise<unknown>`; `DataForSeoSerpProvider.enqueue(inputs): Promise<{ providerTaskId: string | null }[]>` (return type changed from `{ providerTaskId: string }[]` — now one entry per input, `null` where DataForSEO didn't return an id for that slot, so callers can correlate by array index).
 
@@ -43,8 +45,16 @@ const readyTasksPayload = {
     {
       id: "outer-task-id",
       result: [
-        { id: "ready-1", tag: "run-abc:42", endpoint: "/v3/serp/google/organic/task_get/advanced/ready-1" },
-        { id: "ready-2", tag: "run-abc:43", endpoint: "/v3/serp/google/organic/task_get/advanced/ready-2" },
+        {
+          id: "ready-1",
+          tag: "run-abc:42",
+          endpoint: "/v3/serp/google/organic/task_get/advanced/ready-1",
+        },
+        {
+          id: "ready-2",
+          tag: "run-abc:43",
+          endpoint: "/v3/serp/google/organic/task_get/advanced/ready-2",
+        },
         { id: "", tag: "run-abc:44" },
       ],
     },
@@ -129,22 +139,42 @@ describe("DataForSeoSerpProvider — tasks_ready / task_get", () => {
 describe("DataForSeoSerpProvider.enqueue — aligned return", () => {
   it("returns one entry per input, null where DataForSEO omitted an id", async () => {
     const payload = {
-      tasks: [
-        { id: "id-1" },
-        { id: "" },
-        { id: "id-3" },
-      ],
+      tasks: [{ id: "id-1" }, { id: "" }, { id: "id-3" }],
     };
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(payload)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(payload)),
+    );
     process.env.DATAFORSEO_LOGIN = "user";
     process.env.DATAFORSEO_PASSWORD = "pass";
     process.env.DATAFORSEO_BASE_URL = "https://api.dataforseo.com";
 
     const provider = new DataForSeoSerpProvider();
     const result = await provider.enqueue([
-      { keyword: "a", locationCode: 1, languageCode: "de", device: "desktop", depth: 20, tag: "t:1" },
-      { keyword: "b", locationCode: 1, languageCode: "de", device: "desktop", depth: 20, tag: "t:2" },
-      { keyword: "c", locationCode: 1, languageCode: "de", device: "desktop", depth: 20, tag: "t:3" },
+      {
+        keyword: "a",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        depth: 20,
+        tag: "t:1",
+      },
+      {
+        keyword: "b",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        depth: 20,
+        tag: "t:2",
+      },
+      {
+        keyword: "c",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        depth: 20,
+        tag: "t:3",
+      },
     ]);
 
     expect(result).toEqual([
@@ -278,7 +308,9 @@ In `server/workers/lib/serp/provider.ts`, update the `SerpProvider` interface's 
 ```typescript
 export interface SerpProvider {
   /** Standard task_post; returns one entry per input in request order, null where DataForSEO omitted an id for that slot. */
-  enqueue(inputs: SerpFetchInput[]): Promise<{ providerTaskId: string | null }[]>;
+  enqueue(
+    inputs: SerpFetchInput[],
+  ): Promise<{ providerTaskId: string | null }[]>;
   /** Normalize a single postback task result into a SerpResult. */
   parse(payload: unknown): SerpResult;
 }
@@ -306,11 +338,13 @@ git commit -m "feat(serp): add tasks_ready/task_get client methods and aligned e
 ## Task 2: serp_task_log table + migration
 
 **Files:**
+
 - Modify: `server/db/schema.postgres.ts`
 - Create: `server/db/migrations/postgres/0030_serp_task_log.sql`
 - Modify: `server/db/migrations/postgres/meta/_journal.json`
 
 **Interfaces:**
+
 - Produces: `serpTaskLog` Drizzle table export from `server/db/schema.postgres.ts` with columns `id` (bigserial PK), `serpKeywordId` (integer, FK to `serpKeywords.id`, cascade delete), `providerTaskId` (text, not null), `enqueuedAt` (timestamptz, not null, default now), `retrievedAt` (timestamptz, nullable), `createdAt` (timestamptz, not null, default now).
 
 - [ ] **Step 1: Add the table to the schema**
@@ -383,13 +417,13 @@ CREATE INDEX IF NOT EXISTS "serp_task_log_open_idx" ON "serp_task_log" ("enqueue
 In `server/db/migrations/postgres/meta/_journal.json`, add after the `0029_serp_fetch_frequency` entry (idx 29), following the established `when`-spacing pattern (previous entry's `when` + 600000):
 
 ```json
-    {
-      "idx": 30,
-      "version": "7",
-      "when": 1786800000000,
-      "tag": "0030_serp_task_log",
-      "breakpoints": true
-    }
+{
+  "idx": 30,
+  "version": "7",
+  "when": 1786800000000,
+  "tag": "0030_serp_task_log",
+  "breakpoints": true
+}
 ```
 
 - [ ] **Step 4: Apply and verify the migration against the live dev DB**
@@ -419,12 +453,14 @@ git commit -m "feat(serp): add serp_task_log table for postback reconcile tracki
 ## Task 3: Shared import helpers + postback handler refactor
 
 **Files:**
+
 - Create: `server/utils/serp-import.ts`
 - Modify: `server/api/serp/postback/[secret].post.ts`
 - Test: `server/utils/__tests__/serp-import.test.ts` (new)
 - Modify: `server/api/serp/postback/__tests__/cost-audit.test.ts` (verify unchanged behavior)
 
 **Interfaces:**
+
 - Consumes: `parseSerpPayload`, `parseVolumePayload`, `isVolumePostback` from `#server/workers/lib/serp/dataforseo` (unchanged); `serpTaskLog` from `#server/db/schema.postgres` (Task 2).
 - Produces: `importSerpResult(payload: unknown, rawText: string): Promise<{ ok: true } | { ok: false; reason: "unresolved-tag" }>`; `importVolumeResult(payload: unknown): Promise<{ rows: number; upserted: number }>`. Both exported from `server/utils/serp-import.ts`. `importSerpResult` additionally marks the matching `serp_task_log` row's `retrieved_at`.
 
@@ -769,7 +805,10 @@ import { defineEventHandler, getRouterParam, readRawBody } from "h3";
 import { gunzipSync } from "node:zlib";
 
 import { isVolumePostback } from "#server/workers/lib/serp/dataforseo";
-import { importSerpResult, importVolumeResult } from "#server/utils/serp-import";
+import {
+  importSerpResult,
+  importVolumeResult,
+} from "#server/utils/serp-import";
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path
@@ -842,11 +881,13 @@ git commit -m "refactor(serp): extract shared SERP/volume import helpers from po
 ## Task 4: Log dispatched tasks from serp-enqueue
 
 **Files:**
+
 - Modify: `server/workers/processors/serp-enqueue.ts`
 - Modify: `server/workers/processors/__tests__/serp-enqueue.test.ts`
 - Modify: `server/workers/processors/__tests__/serp-enqueue-cadence.test.ts`
 
 **Interfaces:**
+
 - Consumes: `DataForSeoSerpProvider.enqueue` now returning `{ providerTaskId: string | null }[]` (Task 1); `serpTaskLog` from `#server/db/schema.postgres` (Task 2).
 - Produces: `processSerpEnqueue` inserts one `serp_task_log` row per successfully dispatched task (skipping `null` provider ids).
 
@@ -855,16 +896,16 @@ git commit -m "refactor(serp): extract shared SERP/volume import helpers from po
 In `server/workers/processors/__tests__/serp-enqueue-cadence.test.ts`, find this line (currently around line 31):
 
 ```typescript
-  mocks.enqueue.mockResolvedValue(undefined);
+mocks.enqueue.mockResolvedValue(undefined);
 ```
 
 Replace it with:
 
 ```typescript
-  mocks.enqueue.mockResolvedValue([]);
+mocks.enqueue.mockResolvedValue([]);
 ```
 
-(The processor is about to start consuming `enqueue`'s return value — `undefined` would now throw on `.map`; an empty array is a safe default for this test, which only asserts on the *input* batch passed to `enqueue`, not on log rows.)
+(The processor is about to start consuming `enqueue`'s return value — `undefined` would now throw on `.map`; an empty array is a safe default for this test, which only asserts on the _input_ batch passed to `enqueue`, not on log rows.)
 
 - [ ] **Step 2: Write the failing test**
 
@@ -881,8 +922,24 @@ it("inserts a serp_task_log row per dispatched task, skipping null provider ids"
   ]);
   mocks.db.select.mockReturnValueOnce(
     selectChain([
-      { id: 10, normalizedKeyword: "a", locationCode: 1, languageCode: "de", device: "desktop", fetchFrequency: "high", lastEnqueuedAt: null },
-      { id: 11, normalizedKeyword: "b", locationCode: 1, languageCode: "de", device: "desktop", fetchFrequency: "high", lastEnqueuedAt: null },
+      {
+        id: 10,
+        normalizedKeyword: "a",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        fetchFrequency: "high",
+        lastEnqueuedAt: null,
+      },
+      {
+        id: 11,
+        normalizedKeyword: "b",
+        locationCode: 1,
+        languageCode: "de",
+        device: "desktop",
+        fetchFrequency: "high",
+        lastEnqueuedAt: null,
+      },
     ]),
   );
   mocks.db.update.mockReturnValueOnce(updateChain());
@@ -916,37 +973,37 @@ import { serpKeywords, serpTaskLog } from "#server/db/schema.postgres";
 Replace the enqueue-and-batch loop (currently):
 
 ```typescript
-  let enqueued = 0;
-  for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
-    const batch = inputs.slice(i, i + BATCH_SIZE);
-    await provider.enqueue(batch);
-    enqueued += batch.length;
-  }
+let enqueued = 0;
+for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
+  const batch = inputs.slice(i, i + BATCH_SIZE);
+  await provider.enqueue(batch);
+  enqueued += batch.length;
+}
 ```
 
 with:
 
 ```typescript
-  let enqueued = 0;
-  for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
-    const batch = inputs.slice(i, i + BATCH_SIZE);
-    const results = await provider.enqueue(batch);
+let enqueued = 0;
+for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
+  const batch = inputs.slice(i, i + BATCH_SIZE);
+  const results = await provider.enqueue(batch);
 
-    const logRows = batch
-      .map((input, index) => ({
-        serpKeywordId: Number(input.tag.split(":")[1]),
-        providerTaskId: results[index]?.providerTaskId ?? null,
-      }))
-      .filter(
-        (row): row is { serpKeywordId: number; providerTaskId: string } =>
-          row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
-      );
-    if (logRows.length > 0) {
-      await db.insert(serpTaskLog).values(logRows);
-    }
-
-    enqueued += batch.length;
+  const logRows = batch
+    .map((input, index) => ({
+      serpKeywordId: Number(input.tag.split(":")[1]),
+      providerTaskId: results[index]?.providerTaskId ?? null,
+    }))
+    .filter(
+      (row): row is { serpKeywordId: number; providerTaskId: string } =>
+        row.providerTaskId !== null && Number.isFinite(row.serpKeywordId),
+    );
+  if (logRows.length > 0) {
+    await db.insert(serpTaskLog).values(logRows);
   }
+
+  enqueued += batch.length;
+}
 ```
 
 - [ ] **Step 5: Run tests to verify they pass**
@@ -971,10 +1028,12 @@ git commit -m "feat(serp): log dispatched tasks to serp_task_log from serp-enque
 ## Task 5: Reconcile processor (both sweeps)
 
 **Files:**
+
 - Create: `server/workers/processors/serp-reconcile.ts`
 - Test: `server/workers/processors/__tests__/serp-reconcile.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `DataForSeoSerpProvider.fetchReadySerpTasks`, `fetchSerpTaskResult`, `fetchReadyVolumeTasks`, `fetchVolumeTaskResult` (Task 1); `importSerpResult`, `importVolumeResult` (Task 3); `serpTaskLog` (Task 2).
 - Produces: `processSerpReconcile(job: { data?: { triggeredBy?: string } }): Promise<{ tasksReadySerp: number; tasksReadyVolume: number; staleDirect: number; failures: number }>`.
 
@@ -1089,7 +1148,10 @@ import { and, isNull, lt } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpTaskLog } from "#server/db/schema.postgres";
-import { importSerpResult, importVolumeResult } from "#server/utils/serp-import";
+import {
+  importSerpResult,
+  importVolumeResult,
+} from "#server/utils/serp-import";
 import { recordWorkerTaskEvent } from "#server/utils/worker-task-audit";
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 
@@ -1104,7 +1166,10 @@ async function logFailure(
   providerTaskId: string,
   error: unknown,
 ): Promise<void> {
-  console.error(`[serp-reconcile] ${taskName} failed for ${providerTaskId}:`, error);
+  console.error(
+    `[serp-reconcile] ${taskName} failed for ${providerTaskId}:`,
+    error,
+  );
   await recordWorkerTaskEvent({
     source: "queue",
     eventType: "failed",
@@ -1162,7 +1227,10 @@ export async function processSerpReconcile(job: SerpReconcileJob) {
     .select({ providerTaskId: serpTaskLog.providerTaskId })
     .from(serpTaskLog)
     .where(
-      and(isNull(serpTaskLog.retrievedAt), lt(serpTaskLog.enqueuedAt, staleCutoff)),
+      and(
+        isNull(serpTaskLog.retrievedAt),
+        lt(serpTaskLog.enqueuedAt, staleCutoff),
+      ),
     );
 
   for (const row of staleRows) {
@@ -1202,10 +1270,12 @@ git commit -m "feat(serp): add reconcile processor (tasks_ready sweep + stale di
 ## Task 6: Wire up the queue, worker, and cron schedule
 
 **Files:**
+
 - Modify: `server/workers/index.ts`
 - Modify: `server/workers/lib/cron-scheduler.ts`
 
 **Interfaces:**
+
 - Consumes: `processSerpReconcile` (Task 5); `queues.serpReconcile` (already exists in `server/workers/queues.ts`, unmodified).
 - Produces: `scheduleSerpReconcile(): Promise<CronSchedule>` exported from `cron-scheduler.ts`; a registered `serp-reconcile` BullMQ worker in `startWorkers()`.
 
@@ -1225,9 +1295,7 @@ Add the schedule function, following the exact structure of `scheduleDailySerpTr
  * successfully postbacked. Every 30 minutes.
  */
 export async function scheduleSerpReconcile() {
-  console.log(
-    "[Cron] Setting up SERP reconcile schedule (every 30 minutes)",
-  );
+  console.log("[Cron] Setting up SERP reconcile schedule (every 30 minutes)");
 
   const cron = new Cron(SERP_RECONCILE_CRON, async () => {
     console.log("[Cron] SERP reconcile trigger fired");
@@ -1306,14 +1374,14 @@ import {
 Register the worker (after the existing `dataforseo-locations-sync` worker registration, around line 88):
 
 ```typescript
-  queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
+queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
 ```
 
 Register the cron (after `dataforseoLocationsSyncCron`, around line 110):
 
 ```typescript
-    const serpReconcileCron = await scheduleSerpReconcile();
-    cronJobs.push(serpReconcileCron);
+const serpReconcileCron = await scheduleSerpReconcile();
+cronJobs.push(serpReconcileCron);
 ```
 
 - [ ] **Step 3: Type-check**
@@ -1338,6 +1406,7 @@ git commit -m "feat(serp): schedule reconcile sweep every 30 minutes and registe
 ## Task 7: Admin manual trigger
 
 **Files:**
+
 - Create: `server/api/admin/dataforseo/reconcile.post.ts`
 - Modify: `app/pages/admin/dataforseo.vue`
 - Modify: `i18n/locales/en.ts`
@@ -1345,6 +1414,7 @@ git commit -m "feat(serp): schedule reconcile sweep every 30 minutes and registe
 - Test: `server/api/admin/__tests__/dataforseo-reconcile.test.ts` (new)
 
 **Interfaces:**
+
 - Consumes: `requireAdmin` from `~~/server/utils/require-admin`; `queues.serpReconcile` from `~~/server/workers/queues`.
 - Produces: `POST /api/admin/dataforseo/reconcile` — no body, returns `{ queued: true, jobId: string }`.
 
@@ -1467,9 +1537,9 @@ async function reconcileNow() {
 Find the template button for `syncLocationsAndLanguages` (search for `syncLocationsAndLanguages` in the `<template>` section) and add a sibling button right after it:
 
 ```html
-<Button :disabled="reconcilePending" @click="reconcileNow">
+<button :disabled="reconcilePending" @click="reconcileNow">
   {{ $t("admin.dataforseo.reconcileNow") }}
-</Button>
+</button>
 ```
 
 - [ ] **Step 7: Run the i18n parity check and full admin test directory**

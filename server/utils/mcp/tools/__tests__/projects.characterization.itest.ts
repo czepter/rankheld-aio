@@ -4,11 +4,7 @@ import { db } from "#server/db";
 import { mcpProjectContexts } from "#server/db/schema.postgres";
 import type { McpRequestAuth } from "#server/utils/mcp/auth";
 import { createRankheldMcpToolHandlers } from "#server/utils/mcp/tools/handlers";
-import {
-  makeGscProperty,
-  makeProject,
-  makeUser,
-} from "#server/test/factories";
+import { makeGscProperty, makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 const authFor = (userId: string): McpRequestAuth => ({

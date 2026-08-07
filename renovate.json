@@ -64,7 +64,11 @@
         "AUTOMERGE POLICY, part 2 of 2: production dependencies always get a human.",
         "This is multi-tenant; a bad runtime dependency is a data-isolation incident, not a red build."
       ],
-      "matchDepTypes": ["dependencies", "optionalDependencies", "peerDependencies"],
+      "matchDepTypes": [
+        "dependencies",
+        "optionalDependencies",
+        "peerDependencies"
+      ],
       "automerge": false
     },
     {

@@ -3,7 +3,9 @@ import type { DateValue } from "@internationalized/date";
 import { parseDate } from "@internationalized/date";
 import { useElementSize } from "@vueuse/core";
 import {
+  alignPerformanceTrendToDateRange,
   buildPerformanceAnnotationMarkers,
+  buildPerformanceChartBandSegments,
   buildPerformanceChartBars,
   buildPerformanceChartPointCoordinates,
   buildPerformanceChartPoints,
@@ -28,7 +30,6 @@ import {
   resolvePerformanceChartScale,
   resolvePerformanceChartTooltipX,
   resolvePerformanceChartWidth,
-  scalePerformanceTrend,
   type PerformanceAnnotationMarker,
   type PerformanceChartAnnotation,
   type PerformanceChartMetric,
@@ -189,7 +190,11 @@ const sourceTrend = computed(() =>
 );
 
 const chartTrend = computed(() =>
-  scalePerformanceTrend(sourceTrend.value, selectedChartScale.value),
+  alignPerformanceTrendToDateRange(
+    sourceTrend.value,
+    props.dateRange,
+    selectedChartScale.value,
+  ),
 );
 
 const activeMetricKeys = computed(() =>
@@ -226,32 +231,6 @@ const axisLabels = computed(() => {
   ];
 });
 
-function buildDateRangeTickTrend(range: { start: string; end: string }) {
-  const start = new Date(`${range.start}T00:00:00.000Z`);
-  const end = new Date(`${range.end}T00:00:00.000Z`);
-
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return [];
-  }
-
-  const tickCount = Math.min(
-    xTickCount,
-    Math.max(2, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1),
-  );
-
-  return Array.from({ length: tickCount }, (_, index) => {
-    const ratio = tickCount === 1 ? 0 : index / (tickCount - 1);
-    const date = new Date(
-      start.getTime() + (end.getTime() - start.getTime()) * ratio,
-    );
-
-    return {
-      date: date.toISOString().slice(0, 10),
-      clicks: 0,
-    };
-  });
-}
-
 const yTickPositions = computed(() =>
   Array.from({ length: yTickCount }, (_, index) => {
     const ratio = yTickCount === 1 ? 0 : index / (yTickCount - 1);
@@ -270,13 +249,21 @@ const barWidth = computed(() => {
 
 const series = computed(() =>
   activeMetricDefinitions.value
+    .filter((metric) => metric.chartType !== "band")
     .map((metric) => {
       const values = chartTrend.value.map((point) =>
         getPerformanceTrendMetricValue(point, metric.key),
       );
-      const inverted = metric.key === "position" || metric.key === "exactRank";
-      const fixedDomain =
-        metric.key === "exactRank" ? { minValue: 1, maxValue: 100 } : {};
+      // Cast to allow optional inverted and domain fields which are defined on
+      // specific registry entries but not all (per the as const narrowing).
+      const m = metric as typeof metric & {
+        inverted?: boolean;
+        domain?: { min: number; max: number };
+      };
+      const inverted = m.inverted === true;
+      const fixedDomain = m.domain
+        ? { minValue: m.domain.min, maxValue: m.domain.max }
+        : {};
       const isBar = metric.chartType === "bar";
       const coordinates = buildPerformanceChartPointCoordinates(values, {
         width: chartWidth.value,
@@ -337,21 +324,41 @@ const series = computed(() =>
     ),
 );
 
-const xAxisTicks = computed(() => {
-  if (props.dateRange) {
-    return buildPerformanceChartXAxisTicks(
-      scalePerformanceTrend(
-        buildDateRangeTickTrend(props.dateRange),
-        selectedChartScale.value,
-      ),
-      {
+const bands = computed(() =>
+  activeMetricDefinitions.value
+    .filter((metric) => metric.chartType === "band")
+    .flatMap((metric) => {
+      const [upperKey, lowerKey] = metric.bandKeys;
+      const options = {
         width: chartWidth.value,
         padding,
-        maxTicks: xTickCount,
-      },
-    );
-  }
+        top: chartTop,
+        bottom: chartBottom,
+        inverted: metric.inverted === true,
+        ...(metric.domain
+          ? { minValue: metric.domain.min, maxValue: metric.domain.max }
+          : {}),
+      };
 
+      // Upper edge of the drawn area is the BEST rank: the axis is inverted,
+      // so the smaller number sits higher on screen.
+      return buildPerformanceChartBandSegments(
+        chartTrend.value.map((point) =>
+          getPerformanceTrendMetricValue(point, upperKey),
+        ),
+        chartTrend.value.map((point) =>
+          getPerformanceTrendMetricValue(point, lowerKey),
+        ),
+        options,
+      ).map((points, index) => ({
+        key: `${metric.key}-${index}`,
+        color: metric.color,
+        points,
+      }));
+    }),
+);
+
+const xAxisTicks = computed(() => {
   const dateTicks = buildPerformanceChartXAxisTicks(chartTrend.value, {
     width: chartWidth.value,
     padding,
@@ -401,7 +408,9 @@ const hasSecondaryAxis = computed(
 );
 
 const hasSeveralSeries = computed(() => series.value.length > 1);
-const hasVisibleSeries = computed(() => series.value.length > 0);
+const hasVisibleSeries = computed(
+  () => series.value.length > 0 || bands.value.length > 0,
+);
 
 const strokeOpacity = computed(() => (hasSeveralSeries.value ? 0.95 : 1));
 
@@ -1024,11 +1033,7 @@ defineExpose({
           aria-label="Trend-Linie anzeigen"
           @click="toggleTrendLine"
         >
-          <Icon
-            name="lucide:trending-up"
-            class="size-3.5"
-            aria-hidden="true"
-          />
+          <Icon name="lucide:trending-up" class="size-3.5" aria-hidden="true" />
           <span class="hidden sm:inline">Trend</span>
         </Button>
         <Select
@@ -1119,6 +1124,14 @@ defineExpose({
             {{ secondaryYAxisTicks[index]!.label }}
           </text>
         </g>
+        <polygon
+          v-for="band in bands"
+          :key="band.key"
+          :points="band.points"
+          :fill="band.color"
+          fill-opacity="0.12"
+          stroke="none"
+        />
         <template
           v-for="metricSeries in series"
           :key="`bars-${metricSeries.key}`"

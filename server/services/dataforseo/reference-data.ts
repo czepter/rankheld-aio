@@ -35,5 +35,9 @@ export async function searchLocations(
     return [];
   }
 
-  return dataforseoLocationRepo.search(countryIsoCode, query, SEARCH_RESULT_LIMIT);
+  return dataforseoLocationRepo.search(
+    countryIsoCode,
+    query,
+    SEARCH_RESULT_LIMIT,
+  );
 }

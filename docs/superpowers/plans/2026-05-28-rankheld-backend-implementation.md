@@ -347,10 +347,7 @@ export type GscLevel =
 export interface GscSite {
   siteUrl: string;
   permissionLevel:
-    | "siteOwner"
-    | "siteFullUser"
-    | "siteRestrictedUser"
-    | "siteUnverifiedUser";
+    "siteOwner" | "siteFullUser" | "siteRestrictedUser" | "siteUnverifiedUser";
   isOwner?: boolean;
 }
 
@@ -1639,6 +1636,7 @@ Estimated: ~11-15 detailed tasks.
 # Phase 5 Status: COMPLETE ✓
 
 All P5.1-P5.8 tasks implemented:
+
 - P5.1-P5.3: Cache warming processor (cache-warm) triggered after t2-derive, pre-populates Redis with project/query/page snapshots (24h TTL)
 - P5.4-P5.5: GSC rate limiting via token bucket algorithm (1000 tokens/3600s) with Lua atomicity, idempotency keys to prevent duplicate syncs
 - P5.6-P5.8: Observability metrics (worker runtime, SSE connections, cache hit ratio), admin metrics endpoint, structured logging with Pino

@@ -23,6 +23,7 @@ Recompute trigger: whenever a `tracked_keywords` row is inserted, has its `fetch
 Backfill: all existing rows on both tables get `fetch_frequency = 'medium'` via the column default.
 
 Meaning:
+
 - `high` = daily (current behavior, unchanged)
 - `medium` = weekly
 - `low` = monthly

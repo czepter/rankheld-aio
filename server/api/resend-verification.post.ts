@@ -33,7 +33,11 @@ export default defineEventHandler(async (event) => {
     {};
 
   try {
-    return await resendVerification(body, baseURL, process.env.BETTER_AUTH_SECRET);
+    return await resendVerification(
+      body,
+      baseURL,
+      process.env.BETTER_AUTH_SECRET,
+    );
   } catch (error) {
     if (error instanceof ServiceError) {
       if (error.statusCode === 400) {

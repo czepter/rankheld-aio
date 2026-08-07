@@ -41,9 +41,7 @@ describe("POST /api/admin/dataforseo/recover-tasks", () => {
   it("rejects an empty taskIds array with a 400", async () => {
     const handler = (await import("../dataforseo/recover-tasks.post")).default;
 
-    await expect(
-      handler({ body: { taskIds: [] } } as never),
-    ).rejects.toThrow();
+    await expect(handler({ body: { taskIds: [] } } as never)).rejects.toThrow();
     expect(recoverMock).not.toHaveBeenCalled();
   });
 

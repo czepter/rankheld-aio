@@ -88,7 +88,11 @@ export async function getProjectSyncStatuses(
 
     status.gscProperty = property.propertyUrl;
     status.syncStatus = property.lastSyncStatus ?? "not-started";
-    recordLatest(latestSyncAtByProject, property.projectId, property.lastSyncAt);
+    recordLatest(
+      latestSyncAtByProject,
+      property.projectId,
+      property.lastSyncAt,
+    );
   }
 
   const propertyIds = properties.map((property) => property.id);

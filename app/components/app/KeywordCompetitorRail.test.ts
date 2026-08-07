@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "KeywordCompetitorRail.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "KeywordCompetitorRail.vue"),
+  "utf8",
+);
 
 describe("KeywordCompetitorRail", () => {
   it("shows each competitor's position here against their project-wide average", () => {

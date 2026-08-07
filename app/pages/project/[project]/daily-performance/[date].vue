@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DateValue} from "@internationalized/date";
+import type { DateValue } from "@internationalized/date";
 import { parseDate } from "@internationalized/date";
 import {
   displayUrl,
@@ -13,7 +13,11 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 import { Calendar } from "~/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "~/components/ui/popover";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -40,17 +44,23 @@ const currentDate = computed(() => parseDate(date));
 
 const formattedDate = computed(() => {
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
-  return Number.isNaN(parsedDate.getTime()) ? date : dateFormatter.format(parsedDate);
+  return Number.isNaN(parsedDate.getTime())
+    ? date
+    : dateFormatter.format(parsedDate);
 });
 
 const canGoPrevDay = computed(() => {
   if (!performanceFilters.value.startDate) return true;
-  return currentDate.value.compare(parseDate(performanceFilters.value.startDate)) > 0;
+  return (
+    currentDate.value.compare(parseDate(performanceFilters.value.startDate)) > 0
+  );
 });
 
 const canGoNextDay = computed(() => {
   if (!performanceFilters.value.endDate) return true;
-  return currentDate.value.compare(parseDate(performanceFilters.value.endDate)) < 0;
+  return (
+    currentDate.value.compare(parseDate(performanceFilters.value.endDate)) < 0
+  );
 });
 
 const navigateToDate = (targetDate: DateValue) => {
@@ -167,9 +177,13 @@ async function loadDetails() {
   }
 }
 
-watch(detailsPath, () => {
-  void loadDetails();
-}, { immediate: true });
+watch(
+  detailsPath,
+  () => {
+    void loadDetails();
+  },
+  { immediate: true },
+);
 
 const filterQueryString = computed(() =>
   projectPerformanceFiltersToQuery(performanceFilters.value),
@@ -264,7 +278,11 @@ const groupedRows = computed<GroupedRow[]>(() => {
             :disabled="!canGoPrevDay"
             @click="goToPrevDay"
           >
-            <Icon name="lucide:chevron-left" class="size-4" aria-hidden="true" />
+            <Icon
+              name="lucide:chevron-left"
+              class="size-4"
+              aria-hidden="true"
+            />
           </Button>
           <Popover>
             <PopoverTrigger as-child>
@@ -279,8 +297,16 @@ const groupedRows = computed<GroupedRow[]>(() => {
             <PopoverContent class="w-auto p-0" align="center">
               <Calendar
                 v-model="selectedDate"
-                :min-value="performanceFilters.startDate ? parseDate(performanceFilters.startDate) : undefined"
-                :max-value="performanceFilters.endDate ? parseDate(performanceFilters.endDate) : undefined"
+                :min-value="
+                  performanceFilters.startDate
+                    ? parseDate(performanceFilters.startDate)
+                    : undefined
+                "
+                :max-value="
+                  performanceFilters.endDate
+                    ? parseDate(performanceFilters.endDate)
+                    : undefined
+                "
                 @update:model-value="handleDateSelect"
               />
             </PopoverContent>
@@ -293,7 +319,11 @@ const groupedRows = computed<GroupedRow[]>(() => {
             :disabled="!canGoNextDay"
             @click="goToNextDay"
           >
-            <Icon name="lucide:chevron-right" class="size-4" aria-hidden="true" />
+            <Icon
+              name="lucide:chevron-right"
+              class="size-4"
+              aria-hidden="true"
+            />
           </Button>
         </div>
       </template>
@@ -355,7 +385,9 @@ const groupedRows = computed<GroupedRow[]>(() => {
         <div>
           <div class="mb-2 flex items-center justify-between gap-3">
             <h2 class="text-sm font-semibold">Treiber an diesem Tag</h2>
-            <div class="flex items-center gap-1 rounded-md border border-border p-0.5">
+            <div
+              class="flex items-center gap-1 rounded-md border border-border p-0.5"
+            >
               <button
                 type="button"
                 :class="[
@@ -383,7 +415,10 @@ const groupedRows = computed<GroupedRow[]>(() => {
             </div>
           </div>
 
-          <div v-if="viewMode === 'split'" class="overflow-hidden rounded-md border border-border">
+          <div
+            v-if="viewMode === 'split'"
+            class="overflow-hidden rounded-md border border-border"
+          >
             <table class="w-full text-sm">
               <colgroup>
                 <col class="min-w-0" />
@@ -487,15 +522,26 @@ const groupedRows = computed<GroupedRow[]>(() => {
                 </tr>
               </thead>
               <tbody>
-                <template v-for="(group, idx) in groupedRows" :key="`group-${group.pageUrl ?? 'anonymous'}-${idx}`">
+                <template
+                  v-for="(group, idx) in groupedRows"
+                  :key="`group-${group.pageUrl ?? 'anonymous'}-${idx}`"
+                >
                   <tr
                     class="cursor-pointer bg-secondary/50 hover:bg-secondary/70"
-                    @click="toggleGroup(`${group.pageUrl ?? 'anonymous'}-${idx}`)"
+                    @click="
+                      toggleGroup(`${group.pageUrl ?? 'anonymous'}-${idx}`)
+                    "
                   >
                     <td class="min-w-0 px-3 py-2">
                       <div class="flex items-center gap-2">
                         <Icon
-                          :name="collapsedGroups.has(`${group.pageUrl ?? 'anonymous'}-${idx}`) ? 'lucide:chevron-right' : 'lucide:chevron-down'"
+                          :name="
+                            collapsedGroups.has(
+                              `${group.pageUrl ?? 'anonymous'}-${idx}`,
+                            )
+                              ? 'lucide:chevron-right'
+                              : 'lucide:chevron-down'
+                          "
                           class="size-3.5 shrink-0 text-muted-foreground"
                           aria-hidden="true"
                         />
@@ -509,11 +555,17 @@ const groupedRows = computed<GroupedRow[]>(() => {
                           v-else
                           class="truncate text-[13px] font-semibold text-muted-foreground"
                         >
-                          {{ group.isAnonymized ? "keine Query von Google" : "alle Seiten" }}
+                          {{
+                            group.isAnonymized
+                              ? "keine Query von Google"
+                              : "alle Seiten"
+                          }}
                         </div>
                       </div>
                     </td>
-                    <td class="px-2 py-2 text-right font-mono text-[13px] font-semibold">
+                    <td
+                      class="px-2 py-2 text-right font-mono text-[13px] font-semibold"
+                    >
                       {{ formatInt(group.totalClicks) }}
                     </td>
                     <td
@@ -524,7 +576,9 @@ const groupedRows = computed<GroupedRow[]>(() => {
                     >
                       {{ formatSignedNumber(group.totalClicksDelta7d) }}
                     </td>
-                    <td class="px-2 py-2 text-right font-mono text-[13px] font-semibold">
+                    <td
+                      class="px-2 py-2 text-right font-mono text-[13px] font-semibold"
+                    >
                       {{ formatInt(group.totalImpressions) }}
                     </td>
                     <td
@@ -538,7 +592,11 @@ const groupedRows = computed<GroupedRow[]>(() => {
                   </tr>
                   <tr
                     v-for="q in group.queries"
-                    v-show="!collapsedGroups.has(`${group.pageUrl ?? 'anonymous'}-${idx}`)"
+                    v-show="
+                      !collapsedGroups.has(
+                        `${group.pageUrl ?? 'anonymous'}-${idx}`,
+                      )
+                    "
                     :key="q.query"
                     class="border-b border-border last:border-0"
                   >

@@ -105,7 +105,12 @@ export async function findMembershipEventsByProjectAndSitemapIds(
  * `services/sitemaps/write.ts` (diffing a new crawl against prior state).
  */
 export function reduceLiveMembership(
-  rows: Array<Pick<SitemapUrlMembershipEventRow, "sitemapId" | "pageUrl" | "event" | "capturedAt">>,
+  rows: Array<
+    Pick<
+      SitemapUrlMembershipEventRow,
+      "sitemapId" | "pageUrl" | "event" | "capturedAt"
+    >
+  >,
 ): Map<string, { sitemapId: string; pageUrl: string; capturedAt: Date }> {
   const latestEventByKey = new Map<
     string,

@@ -131,7 +131,11 @@ export async function findByIdWithProjectId(
  * ported: it has no observable effect on behavior.
  */
 export async function findById(pageId: number): Promise<PageRow | null> {
-  const rows = await db.select().from(pages).where(eq(pages.id, pageId)).limit(1);
+  const rows = await db
+    .select()
+    .from(pages)
+    .where(eq(pages.id, pageId))
+    .limit(1);
   return rows[0] ?? null;
 }
 
@@ -356,7 +360,10 @@ export async function findLatestSitemapMembership(
       and(
         eq(sitemapUrlMembershipEvents.projectId, projectId),
         inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
-        gte(sitemapUrlMembershipEvents.capturedAt, sitemapMembershipLowerBound()),
+        gte(
+          sitemapUrlMembershipEvents.capturedAt,
+          sitemapMembershipLowerBound(),
+        ),
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
@@ -395,7 +402,10 @@ export async function findLiveSitemapMembershipUrlSet(
       and(
         eq(sitemapUrlMembershipEvents.projectId, projectId),
         inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
-        gte(sitemapUrlMembershipEvents.capturedAt, sitemapMembershipLowerBound()),
+        gte(
+          sitemapUrlMembershipEvents.capturedAt,
+          sitemapMembershipLowerBound(),
+        ),
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))

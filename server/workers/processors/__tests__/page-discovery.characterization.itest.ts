@@ -432,7 +432,7 @@ describeIntegration("processPageDiscovery", () => {
     );
   });
 
-  it("second sitemap crawl: a URL missing from the new fetch gets a \"removed\" membership event, a URL still present does not get re-added", async () => {
+  it('second sitemap crawl: a URL missing from the new fetch gets a "removed" membership event, a URL still present does not get re-added', async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {

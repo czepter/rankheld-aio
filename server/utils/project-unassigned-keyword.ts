@@ -1,6 +1,4 @@
-import {
-  UNASSIGNED_KEYWORD_COUNTRY_ALL,
-} from "~~/shared/utils/project-unassigned-keyword";
+import { UNASSIGNED_KEYWORD_COUNTRY_ALL } from "~~/shared/utils/project-unassigned-keyword";
 
 type NumberLike = number | string | null | undefined;
 
@@ -50,7 +48,9 @@ function toNumber(value: NumberLike) {
 }
 
 function roundCtr(clicks: number, impressions: number) {
-  return impressions > 0 ? Math.round((clicks / impressions) * 10000) / 10000 : 0;
+  return impressions > 0
+    ? Math.round((clicks / impressions) * 10000) / 10000
+    : 0;
 }
 
 function dailyKey(row: {
@@ -78,7 +78,10 @@ export function buildUnassignedKeywordDailyRows(args: {
   totalRows: UnassignedKeywordTotalRow[];
   assignedRows: UnassignedKeywordTotalRow[];
 }): MaterializedUnassignedKeywordDailyRow[] {
-  const assignedByKey = new Map<string, { clicks: number; impressions: number }>();
+  const assignedByKey = new Map<
+    string,
+    { clicks: number; impressions: number }
+  >();
 
   for (const row of args.assignedRows) {
     const key = dailyKey(row);
@@ -125,7 +128,10 @@ export function buildUnassignedKeywordPageDailyRows(args: {
   totalRows: UnassignedKeywordPageTotalRow[];
   assignedRows: UnassignedKeywordPageTotalRow[];
 }): MaterializedUnassignedKeywordPageDailyRow[] {
-  const assignedByKey = new Map<string, { clicks: number; impressions: number }>();
+  const assignedByKey = new Map<
+    string,
+    { clicks: number; impressions: number }
+  >();
 
   for (const row of args.assignedRows) {
     const key = pageDailyKey(row);

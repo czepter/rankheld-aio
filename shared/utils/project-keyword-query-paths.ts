@@ -3,7 +3,16 @@ export type ProjectKeywordQueryPathRow = {
   query: string;
 };
 
-type Uint64Bytes = [number, number, number, number, number, number, number, number];
+type Uint64Bytes = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
 
 const FNV_OFFSET_BASIS_BYTES: Uint64Bytes = [
   0x25, 0x23, 0x22, 0x84, 0xe4, 0x9c, 0xf2, 0xcb,
@@ -28,7 +37,10 @@ function fnv1a64(value: string) {
     .join("");
 }
 
-function multiplyUint64Bytes(left: Uint64Bytes, right: Uint64Bytes): Uint64Bytes {
+function multiplyUint64Bytes(
+  left: Uint64Bytes,
+  right: Uint64Bytes,
+): Uint64Bytes {
   const product: Uint64Bytes = [0, 0, 0, 0, 0, 0, 0, 0];
 
   for (let leftIndex = 0; leftIndex < 8; leftIndex++) {

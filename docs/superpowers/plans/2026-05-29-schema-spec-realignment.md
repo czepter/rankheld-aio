@@ -12,22 +12,22 @@
 
 ## File Map
 
-| File | Change |
-|---|---|
-| `server/db/migrations/postgres/0002_initial_projects_gsc.sql` | Append `create_hypertable` for `gsc_daily` + `gsc_daily_query` |
-| `server/db/migrations/postgres/0003_gsc_hypertables_p2.sql` | Rename `page→page_url`, add `page_id integer nullable FK` in 3 tables; update unique indexes + compression orderby |
-| `server/db/migrations/postgres/0004_melted_unus.sql` | Restructure `page_state_events`: typed columns, add `project_id`, rename `timestamp→captured_at`; hypertable |
-| `server/db/migrations/postgres/0005_great_gambit.sql` | Restructure `cwv_runs`: drop bigserial `id`, `run_type`, `metrics jsonb`, `pwa_score`; add typed CWV columns; hypertable |
-| `server/db/migrations/postgres/0006_yielding_lilith.sql` | Restructure 4 T2 tables: drop `id`/`cuid`/`created_at`/`updated_at`; rename `date→valid_for_date`; add `calculated_at`; update `query_volatilities` column names; hypertables |
-| `server/db/migrations/postgres/0007_sitemap_events.sql` | **New** — `sitemap_fetch_events` + `sitemap_url_membership_events` hypertables |
-| `server/db/migrations/postgres/meta/_journal.json` | Add 0007 entry |
-| `server/db/schema.postgres.ts` | Mirror all column changes; add sitemap table exports + relations |
-| `server/workers/processors/gsc-incremental.ts` | `page:` → `pageUrl:`, add `pageId: null`, update conflict targets |
-| `server/workers/processors/page-status-check.ts` | 2 INSERTs: replace `eventType`/`metadata` with typed columns; add `projectId` |
-| `server/workers/processors/page-discovery.ts` | 1 INSERT: replace `eventType`/`metadata` with typed columns; add `projectId` |
-| `server/workers/processors/cwv-on-discovery.ts` | Replace `runType`/`metrics`/`timestamp`/`pwaScore` with spec columns; `cwvRun[0]?.id` → `.cuid` |
-| `server/workers/processors/cwv-scheduled.ts` | Same as cwv-on-discovery |
-| `server/workers/processors/t2-derive.ts` | CWV agg uses columns not JSONB; all 4 T2 INSERTs + DELETEs updated; drop `trend30d` from snapshots; fix `queryVolatilities` column names |
+| File                                                          | Change                                                                                                                                                                        |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/db/migrations/postgres/0002_initial_projects_gsc.sql` | Append `create_hypertable` for `gsc_daily` + `gsc_daily_query`                                                                                                                |
+| `server/db/migrations/postgres/0003_gsc_hypertables_p2.sql`   | Rename `page→page_url`, add `page_id integer nullable FK` in 3 tables; update unique indexes + compression orderby                                                            |
+| `server/db/migrations/postgres/0004_melted_unus.sql`          | Restructure `page_state_events`: typed columns, add `project_id`, rename `timestamp→captured_at`; hypertable                                                                  |
+| `server/db/migrations/postgres/0005_great_gambit.sql`         | Restructure `cwv_runs`: drop bigserial `id`, `run_type`, `metrics jsonb`, `pwa_score`; add typed CWV columns; hypertable                                                      |
+| `server/db/migrations/postgres/0006_yielding_lilith.sql`      | Restructure 4 T2 tables: drop `id`/`cuid`/`created_at`/`updated_at`; rename `date→valid_for_date`; add `calculated_at`; update `query_volatilities` column names; hypertables |
+| `server/db/migrations/postgres/0007_sitemap_events.sql`       | **New** — `sitemap_fetch_events` + `sitemap_url_membership_events` hypertables                                                                                                |
+| `server/db/migrations/postgres/meta/_journal.json`            | Add 0007 entry                                                                                                                                                                |
+| `server/db/schema.postgres.ts`                                | Mirror all column changes; add sitemap table exports + relations                                                                                                              |
+| `server/workers/processors/gsc-incremental.ts`                | `page:` → `pageUrl:`, add `pageId: null`, update conflict targets                                                                                                             |
+| `server/workers/processors/page-status-check.ts`              | 2 INSERTs: replace `eventType`/`metadata` with typed columns; add `projectId`                                                                                                 |
+| `server/workers/processors/page-discovery.ts`                 | 1 INSERT: replace `eventType`/`metadata` with typed columns; add `projectId`                                                                                                  |
+| `server/workers/processors/cwv-on-discovery.ts`               | Replace `runType`/`metrics`/`timestamp`/`pwaScore` with spec columns; `cwvRun[0]?.id` → `.cuid`                                                                               |
+| `server/workers/processors/cwv-scheduled.ts`                  | Same as cwv-on-discovery                                                                                                                                                      |
+| `server/workers/processors/t2-derive.ts`                      | CWV agg uses columns not JSONB; all 4 T2 INSERTs + DELETEs updated; drop `trend30d` from snapshots; fix `queryVolatilities` column names                                      |
 
 ---
 
@@ -635,6 +635,7 @@ The full file should become:
 Replace the three page-dimension table definitions. Find by `export const gscDailyPage` (line ~227), `gscDailyQueryPage` (~250), `gscDailyPageCountry` (~323).
 
 Replace `gscDailyPage`:
+
 ```ts
 export const gscDailyPage = pgTable(
   "gsc_daily_page",
@@ -664,6 +665,7 @@ export const gscDailyPage = pgTable(
 ```
 
 Replace `gscDailyQueryPage`:
+
 ```ts
 export const gscDailyQueryPage = pgTable(
   "gsc_daily_query_page",
@@ -695,6 +697,7 @@ export const gscDailyQueryPage = pgTable(
 ```
 
 Replace `gscDailyPageCountry`:
+
 ```ts
 export const gscDailyPageCountry = pgTable(
   "gsc_daily_page_country",
@@ -802,6 +805,7 @@ export const cwvRuns = pgTable(
 Note: `cwvRuns` no longer uses `...idColumns(...)` so the `createId` import must be added at the top of the file if not already present. Check line ~1 for existing imports — `createId` comes from `@paralleldrive/cuid2`.
 
 Add to imports at top of schema.postgres.ts:
+
 ```ts
 import { createId } from "@paralleldrive/cuid2";
 ```
@@ -982,9 +986,11 @@ export const sitemapUrlMembershipEvents = pgTable(
     event: text("event").notNull(),
   },
   (table) => ({
-    projectSitemapIdx: index(
-      "sitemap_url_membership_project_sitemap_idx",
-    ).on(table.projectId, table.sitemapId, table.capturedAt.desc()),
+    projectSitemapIdx: index("sitemap_url_membership_project_sitemap_idx").on(
+      table.projectId,
+      table.sitemapId,
+      table.capturedAt.desc(),
+    ),
     projectUrlIdx: index("sitemap_url_membership_project_url_idx").on(
       table.projectId,
       table.pageUrl,
@@ -1001,9 +1007,11 @@ Find `snapshotRelations` or any relations that reference `.id` on the T2 tables.
 - [ ] **Step 7: Verify createId import exists**
 
 Check the top of `schema.postgres.ts` for:
+
 ```ts
 import { createId } from "@paralleldrive/cuid2";
 ```
+
 If missing, add it. The `cwvRuns` table uses it directly for `cuid`.
 
 ---
@@ -1017,6 +1025,7 @@ If missing, add it. The `cwvRuns` table uses it directly for `cuid`.
 Find all occurrences of the pattern `page: row.keys?.[N]` in gsc-incremental.ts (3 INSERT calls for gsc_daily_page, gsc_daily_query_page, gsc_daily_page_country).
 
 For `daily_page` INSERT (around line 175–200):
+
 ```ts
 rows.map((row) => ({
   projectGscPropertyId: property.id,
@@ -1033,6 +1042,7 @@ rows.map((row) => ({
 Also update the `onConflictDoUpdate` target from `gscDailyPage.page` to `gscDailyPage.pageUrl`.
 
 For `daily_query_page` INSERT (around line 203–230):
+
 ```ts
 rows.map((row) => ({
   projectGscPropertyId: property.id,
@@ -1050,6 +1060,7 @@ rows.map((row) => ({
 Update conflict target: `gscDailyQueryPage.pageUrl` instead of `gscDailyQueryPage.page`.
 
 For `daily_page_country` INSERT (around line 299–320):
+
 ```ts
 rows.map((row) => ({
   projectGscPropertyId: property.id,
@@ -1077,6 +1088,7 @@ Update conflict target: `gscDailyPageCountry.pageUrl` instead of `gscDailyPageCo
 The `projectId` variable is in scope at line 162: `const projectId = page.projectId`.
 
 Replace:
+
 ```ts
 await db
   .insert(pageStateEvents)
@@ -1094,6 +1106,7 @@ await db
 ```
 
 With:
+
 ```ts
 await db
   .insert(pageStateEvents)
@@ -1109,6 +1122,7 @@ await db
 - [ ] **Step 2: Update page-status-check.ts — status_check_error event INSERT** (around line 408–418)
 
 Replace:
+
 ```ts
 await db
   .insert(pageStateEvents)
@@ -1124,6 +1138,7 @@ await db
 ```
 
 With:
+
 ```ts
 await db
   .insert(pageStateEvents)
@@ -1138,6 +1153,7 @@ await db
 - [ ] **Step 3: Update page-discovery.ts — discovery event INSERT** (around line 421–431)
 
 The `projectId` variable is in scope (used in the `pages` query above). Replace:
+
 ```ts
 await db
   .insert(pageStateEvents)
@@ -1153,6 +1169,7 @@ await db
 ```
 
 With:
+
 ```ts
 await db
   .insert(pageStateEvents)
@@ -1196,12 +1213,15 @@ const cwvRun = await db
 - [ ] **Step 2: Update cwv-on-discovery.ts log line** (around line 190)
 
 Change:
+
 ```ts
-`[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.id} for page ${pageId}`
+`[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.id} for page ${pageId}`;
 ```
+
 To:
+
 ```ts
-`[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.cuid} for page ${pageId}`
+`[cwvOnDiscovery] Stored CWV run ${cwvRun[0]?.cuid} for page ${pageId}`;
 ```
 
 - [ ] **Step 3: Update cwv-scheduled.ts INSERT** (around line 221–235)
@@ -1231,12 +1251,15 @@ const cwvRun = await db
 - [ ] **Step 4: Update cwv-scheduled.ts log line** (around line 238)
 
 Change:
+
 ```ts
-`[cwvScheduled] Stored CWV run ${cwvRun[0]?.id} for page ${page.id}`
+`[cwvScheduled] Stored CWV run ${cwvRun[0]?.id} for page ${page.id}`;
 ```
+
 To:
+
 ```ts
-`[cwvScheduled] Stored CWV run ${cwvRun[0]?.cuid} for page ${page.id}`
+`[cwvScheduled] Stored CWV run ${cwvRun[0]?.cuid} for page ${page.id}`;
 ```
 
 ---
@@ -1254,17 +1277,17 @@ The query currently uses JSONB extraction. Replace the `.select({ ... })` block:
 ```ts
 const result = await db
   .select({
-    avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith(
-      (val) => (val ? parseFloat(val) : undefined),
+    avgLcp: sql<number>`COALESCE(AVG(${cwvRuns.lcp}), null)`.mapWith((val) =>
+      val ? parseFloat(val) : undefined,
     ),
-    avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith(
-      (val) => (val ? parseFloat(val) : undefined),
+    avgFid: sql<number>`COALESCE(AVG(${cwvRuns.fid}), null)`.mapWith((val) =>
+      val ? parseFloat(val) : undefined,
     ),
-    avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith(
-      (val) => (val ? parseFloat(val) : undefined),
+    avgCls: sql<number>`COALESCE(AVG(${cwvRuns.cls}), null)`.mapWith((val) =>
+      val ? parseFloat(val) : undefined,
     ),
-    avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith(
-      (val) => (val ? parseFloat(val) : undefined),
+    avgInp: sql<number>`COALESCE(AVG(${cwvRuns.inp}), null)`.mapWith((val) =>
+      val ? parseFloat(val) : undefined,
     ),
     avgPerformanceScore:
       sql<number>`COALESCE(AVG(${cwvRuns.performanceScore}), null)`.mapWith(
@@ -1459,6 +1482,7 @@ docker exec databases-postgres-1 psql -U adonisjs -d rankheld_aio -c "SELECT hyp
 ```
 
 Expected: 9 hypertables listed:
+
 ```
 gsc_daily
 gsc_daily_country

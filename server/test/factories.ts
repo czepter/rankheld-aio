@@ -52,7 +52,9 @@ export function resetFactorySequence() {
   sequence = 0;
 }
 
-export async function makeUser(overrides: { id?: string; email?: string } = {}) {
+export async function makeUser(
+  overrides: { id?: string; email?: string } = {},
+) {
   const suffix = nextSuffix();
   const id = overrides.id ?? `test-user-${suffix}`;
 

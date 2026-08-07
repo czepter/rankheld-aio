@@ -51,16 +51,15 @@ export async function getSitemapsReport(
     );
 
     return {
-      sitemaps: buildDetectedSitemapRows(inspectedSitemaps, inspectedAt, (url) =>
-        projectSitemapCuid(projectCuid, url),
+      sitemaps: buildDetectedSitemapRows(
+        inspectedSitemaps,
+        inspectedAt,
+        (url) => projectSitemapCuid(projectCuid, url),
       ),
     };
   }
 
-  const latestBySitemap = new Map<
-    string,
-    (typeof fetchRows)[number]
-  >();
+  const latestBySitemap = new Map<string, (typeof fetchRows)[number]>();
   for (const row of fetchRows) {
     if (!latestBySitemap.has(row.sitemapId)) {
       latestBySitemap.set(row.sitemapId, row);
@@ -80,7 +79,10 @@ export async function getSitemapsReport(
   for (const row of membershipRows) {
     const key = `${row.sitemapId}::${row.pageUrl}`;
     if (!latestMembershipByKey.has(key)) {
-      latestMembershipByKey.set(key, row.event === "removed" ? "remove" : "add");
+      latestMembershipByKey.set(
+        key,
+        row.event === "removed" ? "remove" : "add",
+      );
     }
   }
 

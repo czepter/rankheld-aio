@@ -1,4 +1,7 @@
-import type { SerpFeatureItem, SerpResultItem } from "~~/shared/types/serp-rankings";
+import type {
+  SerpFeatureItem,
+  SerpResultItem,
+} from "~~/shared/types/serp-rankings";
 
 export type MergedRow =
   | { kind: "organic"; sort: number; key: string; item: SerpResultItem }

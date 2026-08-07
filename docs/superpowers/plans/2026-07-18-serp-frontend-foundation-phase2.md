@@ -54,34 +54,35 @@ this plan does **not** build because nothing in Foundation+Phase 2 consumes it).
 
 ## File Structure
 
-| File | Status | Responsibility |
-| --- | --- | --- |
-| `shared/utils/project-performance-chart.ts` | modify | add `exactRank` metric + fixed 1–100 inverted domain override |
-| `app/components/app/PrototypeTrendChart.vue` | modify | wire `exactRank` into the existing inverted-metric branch + fixed-domain option |
-| `shared/types/serp-rankings.ts` | modify | add `KeywordRankingDetail`, `RankHistoryPoint`, `SerpSnapshot` DTOs |
-| `server/api/projects/[cuid]/tracked-keywords/[id].get.ts` | create | keyword detail aggregate |
-| `server/api/projects/[cuid]/tracked-keywords/[id]/history.get.ts` | create | rank + GSC-clicks history series |
-| `server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get.ts` | create | latest top-100 snapshot |
-| `server/utils/serp-keywords.ts` | modify | add `getTrackedKeywordDetail`, `getTrackedKeywordHistory`, `getTrackedKeywordSnapshot` helpers |
-| `shared/types/events.ts` | modify | add `SerpMeasurementCompleteEvent` |
-| `server/utils/events.ts` | modify | add `createSerpMeasurementCompleteEvent` factory |
-| `server/api/serp/postback/[secret].post.ts` | modify | publish the new event to every project tracking the measured unit |
-| `app/composables/useKeywordRankings.ts` | create | `useKeywordRankings` + `useKeywordRankingDetail` composables |
-| `i18n/locales/de.ts`, `i18n/locales/en.ts` | modify | add `serp` namespace |
-| `app/components/app/RankDeltaCell.vue` | create | colored Δ cell |
-| `app/components/app/SearchVolumeCell.vue` | create | volume number + sparkline |
-| `app/components/app/SerpFeatureBadge.vue` | create | feature chip |
-| `app/components/app/SerpSnapshotList.vue` | create | top-100 list, own-domain highlight |
-| `app/components/app/TrackKeywordDialog.vue` | create | add-keyword slide-over |
-| `app/pages/project/[project]/rankings/index.vue` | modify | clickable rows, bucket bar, real toolbar, new cells |
-| `app/pages/project/[project]/rankings/[keyword].vue` | create | keyword detail page |
-| `app/pages/project/[project]/settings/serp-tracking.vue` | modify | SSE-driven pending state instead of static refresh-only |
+| File                                                               | Status | Responsibility                                                                                 |
+| ------------------------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------- |
+| `shared/utils/project-performance-chart.ts`                        | modify | add `exactRank` metric + fixed 1–100 inverted domain override                                  |
+| `app/components/app/PrototypeTrendChart.vue`                       | modify | wire `exactRank` into the existing inverted-metric branch + fixed-domain option                |
+| `shared/types/serp-rankings.ts`                                    | modify | add `KeywordRankingDetail`, `RankHistoryPoint`, `SerpSnapshot` DTOs                            |
+| `server/api/projects/[cuid]/tracked-keywords/[id].get.ts`          | create | keyword detail aggregate                                                                       |
+| `server/api/projects/[cuid]/tracked-keywords/[id]/history.get.ts`  | create | rank + GSC-clicks history series                                                               |
+| `server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get.ts` | create | latest top-100 snapshot                                                                        |
+| `server/utils/serp-keywords.ts`                                    | modify | add `getTrackedKeywordDetail`, `getTrackedKeywordHistory`, `getTrackedKeywordSnapshot` helpers |
+| `shared/types/events.ts`                                           | modify | add `SerpMeasurementCompleteEvent`                                                             |
+| `server/utils/events.ts`                                           | modify | add `createSerpMeasurementCompleteEvent` factory                                               |
+| `server/api/serp/postback/[secret].post.ts`                        | modify | publish the new event to every project tracking the measured unit                              |
+| `app/composables/useKeywordRankings.ts`                            | create | `useKeywordRankings` + `useKeywordRankingDetail` composables                                   |
+| `i18n/locales/de.ts`, `i18n/locales/en.ts`                         | modify | add `serp` namespace                                                                           |
+| `app/components/app/RankDeltaCell.vue`                             | create | colored Δ cell                                                                                 |
+| `app/components/app/SearchVolumeCell.vue`                          | create | volume number + sparkline                                                                      |
+| `app/components/app/SerpFeatureBadge.vue`                          | create | feature chip                                                                                   |
+| `app/components/app/SerpSnapshotList.vue`                          | create | top-100 list, own-domain highlight                                                             |
+| `app/components/app/TrackKeywordDialog.vue`                        | create | add-keyword slide-over                                                                         |
+| `app/pages/project/[project]/rankings/index.vue`                   | modify | clickable rows, bucket bar, real toolbar, new cells                                            |
+| `app/pages/project/[project]/rankings/[keyword].vue`               | create | keyword detail page                                                                            |
+| `app/pages/project/[project]/settings/serp-tracking.vue`           | modify | SSE-driven pending state instead of static refresh-only                                        |
 
 ---
 
 ### Task 1: Chart engine — fixed 1–100 inverted domain for `exactRank`
 
 **Files:**
+
 - Modify: `shared/utils/project-performance-chart.ts:157-163` (type), `:677-686`
   (`chartValueDomain`), `:15-100` area (`PERFORMANCE_CHART_METRICS` array),
   `:729-751` (`getPerformanceTrendMetricValue`)
@@ -91,9 +92,10 @@ this plan does **not** build because nothing in Foundation+Phase 2 consumes it).
 - Test: `app/utils/__tests__/project-performance-chart.test.ts`
 
 **Interfaces:**
+
 - Produces: `PerformanceChartPointOptions` gains optional `minValue?: number`,
   `maxValue?: number`. `chartValueDomain(values, { inverted?, minValue?, maxValue?
-  })` returns the override when both are provided, else existing auto-scale
+})` returns the override when both are provided, else existing auto-scale
   behavior (unchanged when omitted — GSC `position` metric keeps auto-scaling).
   New metric key `"exactRank"` added to `PerformanceChartMetric` union.
   `PerformanceTrendPoint.exactRank?: number` field added.
@@ -147,7 +149,9 @@ it("exposes exactRank as a chart metric with a getter", async () => {
   if (!chartUtils) return;
 
   expect(
-    chartUtils.PERFORMANCE_CHART_METRICS.some((m: { key: string }) => m.key === "exactRank"),
+    chartUtils.PERFORMANCE_CHART_METRICS.some(
+      (m: { key: string }) => m.key === "exactRank",
+    ),
   ).toBe(true);
 
   expect(
@@ -190,7 +194,10 @@ function chartValueDomain(
   values: readonly number[],
   options: { inverted?: boolean; minValue?: number; maxValue?: number } = {},
 ) {
-  if (typeof options.minValue === "number" && typeof options.maxValue === "number") {
+  if (
+    typeof options.minValue === "number" &&
+    typeof options.maxValue === "number"
+  ) {
     return { minValue: options.minValue, maxValue: options.maxValue };
   }
   const baseline = options.inverted ? 1 : 0;
@@ -228,7 +235,7 @@ Add the getter branch in `getPerformanceTrendMetricValue` (insert before the fin
 `return finiteOrNull(point.clicks);` fallback at `:748-750`):
 
 ```ts
-  if (metric === "exactRank") return finiteOrNull(point.exactRank);
+if (metric === "exactRank") return finiteOrNull(point.exactRank);
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -250,12 +257,14 @@ git commit -m "feat(chart): add fixed 1-100 inverted domain for exact SERP rank"
 ### Task 2: Chart component — wire `exactRank` into inversion + fixed domain
 
 **Files:**
+
 - Modify: `app/components/app/PrototypeTrendChart.vue:277-332` (the `series`
   computed)
 - Test: `app/components/app/PrototypeTrendChart.test.ts` (create — no test file
   exists yet for this component; follow the `readFileSync` convention)
 
 **Interfaces:**
+
 - Consumes: `PerformanceChartPointOptions.minValue`/`maxValue` (Task 1).
 - Produces: nothing new consumed by later tasks (Task 15's detail page just
   passes `selectedMetrics: ["exactRank"]` as a plain prop — no new export needed).
@@ -298,15 +307,15 @@ In `app/components/app/PrototypeTrendChart.vue`, inside the `series` computed
 (around line 277), replace:
 
 ```ts
-      const inverted = metric.key === "position";
+const inverted = metric.key === "position";
 ```
 
 with:
 
 ```ts
-      const inverted = metric.key === "position" || metric.key === "exactRank";
-      const fixedDomain =
-        metric.key === "exactRank" ? { minValue: 1, maxValue: 100 } : {};
+const inverted = metric.key === "position" || metric.key === "exactRank";
+const fixedDomain =
+  metric.key === "exactRank" ? { minValue: 1, maxValue: 100 } : {};
 ```
 
 Then add `...fixedDomain` to the options object literal passed to each of the
@@ -315,14 +324,14 @@ four builder calls in that same computed (`buildPerformanceChartPointCoordinates
 `buildPerformanceChartYAxisTicks`) — e.g. the first call becomes:
 
 ```ts
-      const coordinates = buildPerformanceChartPointCoordinates(values, {
-        width: chartWidth.value,
-        padding,
-        top: chartTop,
-        bottom: chartBottom,
-        inverted,
-        ...fixedDomain,
-      });
+const coordinates = buildPerformanceChartPointCoordinates(values, {
+  width: chartWidth.value,
+  padding,
+  top: chartTop,
+  bottom: chartBottom,
+  inverted,
+  ...fixedDomain,
+});
 ```
 
 Apply the same `...fixedDomain` spread to the `points`, `trendPoints`, and
@@ -345,10 +354,12 @@ git commit -m "feat(chart): render exactRank on a fixed inverted 1-100 axis"
 ### Task 3: Shared DTOs for detail, history, snapshot
 
 **Files:**
+
 - Modify: `shared/types/serp-rankings.ts`
 - Test: `shared/types/__tests__/serp-rankings.test.ts` (create)
 
 **Interfaces:**
+
 - Produces: `KeywordRankingDetail`, `RankHistoryPoint`, `SerpSnapshot`,
   `SerpSnapshotItem` types, used by Tasks 4–6 (server) and Tasks 8, 15 (frontend).
 
@@ -487,18 +498,20 @@ git commit -m "feat(serp): add detail/history/snapshot DTOs"
 ### Task 4: Server helper + endpoint — keyword detail
 
 **Files:**
+
 - Modify: `server/utils/serp-keywords.ts` (add `getTrackedKeywordDetail`)
 - Create: `server/api/projects/[cuid]/tracked-keywords/[id].get.ts`
 - Test: `server/utils/__tests__/serp-keywords-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `ownRankForDomain` (`server/workers/lib/serp/dataforseo.ts`),
   `projectDomain`, `DEFAULT_SERP_LOCATION_CODE`/`DEFAULT_SERP_LANGUAGE` (all
   already in `serp-keywords.ts`), schema tables `trackedKeywords`, `serpKeywords`,
   `serpRankings`, `keywordSearchVolume`, `keywordQueries`, `gscDailyQuery`
   (`server/db/schema.postgres.ts`).
 - Produces: `getTrackedKeywordDetail(projectId: number, domain: string,
-  trackedKeywordCuid: string): Promise<KeywordRankingDetail | null>` — consumed
+trackedKeywordCuid: string): Promise<KeywordRankingDetail | null>` — consumed
   directly by the new endpoint (Task 4) and indirectly documents the join shape
   Task 5/6 helpers reuse.
 
@@ -703,7 +716,9 @@ export async function getTrackedKeywordDetail(
   return {
     id: tracked.cuid,
     keyword: tracked.keyword,
-    device: (unit.device === "mobile" ? "mobile" : "desktop") as SerpKeywordDevice,
+    device: (unit.device === "mobile"
+      ? "mobile"
+      : "desktop") as SerpKeywordDevice,
     locationCode: unit.locationCode,
     languageCode: unit.languageCode,
     targetPageUrl: tracked.targetPageUrl ?? null,
@@ -737,7 +752,10 @@ import { and, eq } from "drizzle-orm";
 import { db } from "#server/db";
 import { projects } from "#server/db/schema.postgres";
 import { auth } from "#server/utils/auth";
-import { getTrackedKeywordDetail, projectDomain } from "#server/utils/serp-keywords";
+import {
+  getTrackedKeywordDetail,
+  projectDomain,
+} from "#server/utils/serp-keywords";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 
 export default defineEventHandler(
@@ -787,16 +805,18 @@ git commit -m "feat(serp): add keyword detail endpoint with best-effort GSC over
 ### Task 5: Server endpoint — rank + GSC-clicks history
 
 **Files:**
+
 - Modify: `server/utils/serp-keywords.ts` (add `getTrackedKeywordHistory`)
 - Create: `server/api/projects/[cuid]/tracked-keywords/[id]/history.get.ts`
 - Test: `server/utils/__tests__/serp-keywords-history.test.ts`
 
 **Interfaces:**
+
 - Consumes: `aggregateRankHistory`'s row-mapping approach from Task 4 (same
   `ownRankForDomain` per-day derivation), `trackedKeywords`/`serpKeywords`/
   `serpRankings`/`gscDailyQuery` tables.
 - Produces: `getTrackedKeywordHistory(projectId, domain, trackedKeywordCuid, days:
-  number): Promise<RankHistoryPoint[] | null>` — consumed by Task 15 (detail page).
+number): Promise<RankHistoryPoint[] | null>` — consumed by Task 15 (detail page).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -918,7 +938,10 @@ export async function getTrackedKeywordHistory(
         ),
       );
     for (const row of clickRows) {
-      clicksByDate.set(row.date, (clicksByDate.get(row.date) ?? 0) + row.clicks);
+      clicksByDate.set(
+        row.date,
+        (clicksByDate.get(row.date) ?? 0) + row.clicks,
+      );
     }
   }
 
@@ -995,15 +1018,17 @@ git commit -m "feat(serp): add rank/GSC-clicks history endpoint (SERP backbone, 
 ### Task 6: Server endpoint — SERP snapshot (top-100)
 
 **Files:**
+
 - Modify: `server/utils/serp-keywords.ts` (add `getTrackedKeywordSnapshot`)
 - Create: `server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get.ts`
 - Test: `server/utils/__tests__/serp-keywords-snapshot.test.ts`
 
 **Interfaces:**
+
 - Consumes: `ownRankForDomain`, `toItems`/`toFeatures` (already private in
   `serp-keywords.ts` — reused as-is, no signature change).
 - Produces: `getTrackedKeywordSnapshot(projectId, domain, trackedKeywordCuid):
-  Promise<SerpSnapshot | null>` — consumed by Task 15 (`SerpSnapshotList`).
+Promise<SerpSnapshot | null>` — consumed by Task 15 (`SerpSnapshotList`).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1151,14 +1176,16 @@ git commit -m "feat(serp): add SERP snapshot (top-100) endpoint"
 ### Task 7: SSE — `serp-measurement-complete` event
 
 **Files:**
+
 - Modify: `shared/types/events.ts`
 - Modify: `server/utils/events.ts`
 - Modify: `server/api/serp/postback/[secret].post.ts`
 - Test: `server/utils/__tests__/events-serp.test.ts`
 
 **Interfaces:**
+
 - Produces: `SerpMeasurementCompleteEvent` type, `createSerpMeasurementCompleteEvent
-  (serpKeywordId: number, date: string): ProjectEvent` factory — consumed by Task
+(serpKeywordId: number, date: string): ProjectEvent` factory — consumed by Task
   17 (`serp-tracking.vue` SSE wiring) via the generic `useProjectEvents` stream.
 
 - [ ] **Step 1: Write the failing test**
@@ -1226,31 +1253,31 @@ export function createSerpMeasurementCompleteEvent(
 Also add a branch in `mapProjectEventToLog` (`:20-58`, before the final `return`):
 
 ```ts
-  if (event.type === "serp-measurement-complete") {
-    return {
-      title: "SERP-Messung abgeschlossen",
-      detail: `Keyword-Einheit ${event.metadata.serp_keyword_id}`,
-    };
-  }
+if (event.type === "serp-measurement-complete") {
+  return {
+    title: "SERP-Messung abgeschlossen",
+    detail: `Keyword-Einheit ${event.metadata.serp_keyword_id}`,
+  };
+}
 ```
 
 In `server/api/serp/postback/[secret].post.ts`, after the `serpKeywords` update
 (`:70-73`), fan the event out to every project tracking this unit:
 
 ```ts
-  const trackingProjects = await db
-    .select({ projectId: trackedKeywords.projectId })
-    .from(trackedKeywords)
-    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+const trackingProjects = await db
+  .select({ projectId: trackedKeywords.projectId })
+  .from(trackedKeywords)
+  .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
 
-  await Promise.all(
-    trackingProjects.map((row) =>
-      publishProjectEvent(
-        row.projectId,
-        createSerpMeasurementCompleteEvent(serpKeywordId, date),
-      ),
+await Promise.all(
+  trackingProjects.map((row) =>
+    publishProjectEvent(
+      row.projectId,
+      createSerpMeasurementCompleteEvent(serpKeywordId, date),
     ),
-  );
+  ),
+);
 ```
 
 Add the required imports at the top of that file: `trackedKeywords` alongside
@@ -1273,16 +1300,18 @@ git commit -m "feat(serp): emit serp-measurement-complete SSE event on postback"
 ### Task 8: Composables — `useKeywordRankings` / `useKeywordRankingDetail`
 
 **Files:**
+
 - Create: `app/composables/useKeywordRankings.ts`
 - Test: `app/composables/useKeywordRankings.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RankingsListResponse`, `KeywordRankingDetail`, `RankHistoryResponse`,
   `SerpSnapshot`, `TrackedKeywordListResponse` (`shared/types/serp-rankings.ts`).
 - Produces: `useKeywordRankings(projectId: string): { data, refresh }` (wraps
   `GET .../rankings`), `useKeywordRankingDetail(projectId: string, keywordId:
-  MaybeRefOrGetter<string>, range: MaybeRefOrGetter<"7d"|"90d"|"1y">): { detail,
-  history, snapshot, refresh }` — consumed by Task 15 (`rankings/[keyword].vue`)
+MaybeRefOrGetter<string>, range: MaybeRefOrGetter<"7d"|"90d"|"1y">): { detail,
+history, snapshot, refresh }` — consumed by Task 15 (`rankings/[keyword].vue`)
   and Task 17 (list page could reuse `useKeywordRankings`, optional).
 
 - [ ] **Step 1: Write the failing test**
@@ -1299,7 +1328,9 @@ describe("useKeywordRankings composable cache keys", () => {
     );
     // The history key MUST vary with range, or switching 7d/90d/1y would serve
     // stale cached data — the exact bug useProjectData.ts:363-368 documents.
-    expect(source).toMatch(/history:\$\{projectId\}:\$\{[^}]*keywordId[^}]*\}:\$\{[^}]*range/);
+    expect(source).toMatch(
+      /history:\$\{projectId\}:\$\{[^}]*keywordId[^}]*\}:\$\{[^}]*range/,
+    );
   });
 });
 ```
@@ -1382,8 +1413,7 @@ export function useKeywordRankingDetail(
   // response fetched for a different range (the useProjectData "query-filter
   // trap", useProjectData.ts:363-368).
   const historyKey = computed(
-    () =>
-      `history:${projectId}:${toValue(keywordId)}:${toValue(range)}`,
+    () => `history:${projectId}:${toValue(keywordId)}:${toValue(range)}`,
   );
   const { data: history, refresh: refreshHistory } = useAsyncData(
     historyKey,
@@ -1440,11 +1470,13 @@ git commit -m "feat(serp): add useKeywordRankings/useKeywordRankingDetail compos
 ### Task 9: i18n — `serp` namespace
 
 **Files:**
+
 - Modify: `i18n/locales/de.ts`
 - Modify: `i18n/locales/en.ts`
 - Test: `i18n/__tests__/serp-namespace.test.ts`
 
 **Interfaces:**
+
 - Produces: `serp.*` translation keys consumed by Tasks 10–17 templates via `$t()`.
 
 - [ ] **Step 1: Write the failing test**
@@ -1588,10 +1620,12 @@ git commit -m "feat(i18n): add serp namespace for rankings/detail/track-dialog"
 ### Task 10: `RankDeltaCell` component
 
 **Files:**
+
 - Create: `app/components/app/RankDeltaCell.vue`
 - Test: `app/components/app/RankDeltaCell.test.ts`
 
 **Interfaces:**
+
 - Consumes: `metricChangeTone` (`app/utils/prototype-format.ts`, already exported),
   `formatTrendChange`.
 - Produces: `<AppRankDeltaCell :change="number | null" />` — consumed by Task 14.
@@ -1646,10 +1680,9 @@ const toneClass: Record<string, string> = {
 </script>
 
 <template>
-  <span
-    class="tnum text-xs font-medium"
-    :class="toneClass[tone]"
-  >{{ label }}</span>
+  <span class="tnum text-xs font-medium" :class="toneClass[tone]">{{
+    label
+  }}</span>
 </template>
 ```
 
@@ -1670,10 +1703,12 @@ git commit -m "feat(serp): add RankDeltaCell component"
 ### Task 11: `SearchVolumeCell` component
 
 **Files:**
+
 - Create: `app/components/app/SearchVolumeCell.vue`
 - Test: `app/components/app/SearchVolumeCell.test.ts`
 
 **Interfaces:**
+
 - Consumes: `formatInt` (`app/utils/prototype-format.ts`).
 - Produces: `<AppSearchVolumeCell :volume="number | null" />` — consumed by Task 14.
   (No 12-month sparkline data exists yet from the backend — Phase 0/1 only stores
@@ -1742,10 +1777,12 @@ git commit -m "feat(serp): add SearchVolumeCell component"
 ### Task 12: `SerpFeatureBadge` component
 
 **Files:**
+
 - Create: `app/components/app/SerpFeatureBadge.vue`
 - Test: `app/components/app/SerpFeatureBadge.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpFeatureFlag` (`shared/types/serp-rankings.ts`).
 - Produces: `<AppSerpFeatureBadge :feature="SerpFeatureFlag" :present="boolean" />`
   — consumed by Task 14 (rankings list, compact) and Task 15 (detail, full chip
@@ -1834,7 +1871,8 @@ const label = computed(() => FEATURE_LABELS[props.feature]);
         ? 'border-primary/30 bg-primary/10 text-primary'
         : 'border-border text-muted-foreground line-through'
     "
-  >{{ label }}</span>
+    >{{ label }}</span
+  >
 </template>
 ```
 
@@ -1855,14 +1893,15 @@ git commit -m "feat(serp): add SerpFeatureBadge component"
 ### Task 13: `SerpSnapshotList` component
 
 **Files:**
+
 - Create: `app/components/app/SerpSnapshotList.vue`
 - Test: `app/components/app/SerpSnapshotList.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpSnapshot` (`shared/types/serp-rankings.ts`), `displayUrl`
   (`app/utils/prototype-format.ts`).
-- Produces: `<AppSerpSnapshotList :snapshot="SerpSnapshot" />` — consumed by Task
-  15.
+- Produces: `<AppSerpSnapshotList :snapshot="SerpSnapshot" />` — consumed by Task 15.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1906,9 +1945,7 @@ defineProps<{ snapshot: SerpSnapshot }>();
       v-for="item in snapshot.items"
       :key="`${item.rank}-${item.url}`"
       class="flex items-center gap-3 px-3 py-2 text-sm"
-      :class="
-        item.domain === snapshot.ownDomain ? 'bg-primary/5' : ''
-      "
+      :class="item.domain === snapshot.ownDomain ? 'bg-primary/5' : ''"
     >
       <span class="tnum w-8 shrink-0 text-xs text-muted-foreground">{{
         item.rank
@@ -1917,7 +1954,8 @@ defineProps<{ snapshot: SerpSnapshot }>();
       <span
         v-if="item.domain === snapshot.ownDomain"
         class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-      >deine Domain</span>
+        >deine Domain</span
+      >
     </li>
   </ul>
 </template>
@@ -1940,10 +1978,12 @@ git commit -m "feat(serp): add SerpSnapshotList component"
 ### Task 14: Upgrade `rankings/index.vue`
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/rankings/index.vue`
 - Test: `app/pages/project-serp-rankings-list.test.ts` (create)
 
 **Interfaces:**
+
 - Consumes: `useKeywordRankings` (Task 8), `AppRankDeltaCell` (Task 10),
   `AppSearchVolumeCell` (Task 11), `AppSerpFeatureBadge` (Task 12),
   `AppPrototypeDistributionBar` (existing, props `good`/`needsImprovement`/`poor`).
@@ -2023,8 +2063,16 @@ const crumbs = computed(() => [
 const summaryCards = computed(() => {
   const s = data.value.summary;
   return [
-    { key: "tracked", label: "Getrackte Keywords", value: formatInt(s.trackedCount) },
-    { key: "avg", label: "Ø Rang (exakt)", value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1) },
+    {
+      key: "tracked",
+      label: "Getrackte Keywords",
+      value: formatInt(s.trackedCount),
+    },
+    {
+      key: "avg",
+      label: "Ø Rang (exakt)",
+      value: s.avgPosition === null ? "—" : s.avgPosition.toFixed(1),
+    },
     { key: "top3", label: "Top 3", value: formatInt(s.top3) },
     { key: "top10", label: "Top 10", value: formatInt(s.top10) },
   ];
@@ -2036,7 +2084,9 @@ const summaryCards = computed(() => {
 // fourth slot — see design doc §6 "Rang-Buckets fest").
 const distribution = computed(() => {
   const rows = filtered.value;
-  const top3 = rows.filter((k) => typeof k.position === "number" && k.position <= 3).length;
+  const top3 = rows.filter(
+    (k) => typeof k.position === "number" && k.position <= 3,
+  ).length;
   const top10 = rows.filter(
     (k) => typeof k.position === "number" && k.position > 3 && k.position <= 10,
   ).length;
@@ -2086,7 +2136,9 @@ const trackingSettingsPath = computed(() =>
       </template>
     </AppPrototypePageHeader>
     <section class="prototype-content space-y-4">
-      <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
+      <div
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
+      >
         <AppMetricCard
           v-for="card in summaryCards"
           :key="card.key"
@@ -2143,7 +2195,11 @@ const trackingSettingsPath = computed(() =>
                 :key="feature"
                 :feature="feature"
               />
-              <span v-if="row.features.length === 0" class="text-xs text-muted-foreground">—</span>
+              <span
+                v-if="row.features.length === 0"
+                class="text-xs text-muted-foreground"
+                >—</span
+              >
             </div>
           </template>
         </AppPrototypeDataTable>
@@ -2158,8 +2214,8 @@ does not currently expose per-column named slots (`#cell-change` etc.) — verif
 this against the component's current template before assuming it works. If the
 slot doesn't exist, add it to `PrototypeDataTable.vue` as part of this task: wrap
 the existing cell-rendering `<span>` in a `<slot :name="\`cell-${column.key}\`"
-:row="row" :column="column">` with the current rendering as the slot's default
-content, so every other page consuming `AppPrototypeDataTable` keeps working
+:row="row" :column="column">`with the current rendering as the slot's default
+content, so every other page consuming`AppPrototypeDataTable` keeps working
 unchanged when it doesn't use the slot.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -2180,10 +2236,12 @@ git commit -m "feat(serp): upgrade rankings list with clickable rows, buckets, n
 ### Task 15: Keyword detail page `rankings/[keyword].vue`
 
 **Files:**
+
 - Create: `app/pages/project/[project]/rankings/[keyword].vue`
 - Test: `app/pages/project-serp-rankings-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `useKeywordRankingDetail` (Task 8), `AppPrototypeTrendChart` with
   `selectedMetrics: ["exactRank"]` (Task 2), `AppSerpSnapshotList` (Task 13),
   `AppSerpFeatureBadge` (Task 12).
@@ -2257,7 +2315,11 @@ const kpiCards = computed(() => {
   return [
     { key: "current", label: "Aktueller Rang", value: d.position ?? "—" },
     { key: "best", label: "Beste Position", value: d.bestPosition ?? "—" },
-    { key: "worst", label: "Schlechteste Position", value: d.worstPosition ?? "—" },
+    {
+      key: "worst",
+      label: "Schlechteste Position",
+      value: d.worstPosition ?? "—",
+    },
     { key: "avg", label: "Ø Position", value: d.avgPosition ?? "—" },
   ];
 });
@@ -2274,7 +2336,8 @@ const dateRange = computed(() => {
   const points = history.value.history;
   return {
     start: points[0]?.date ?? new Date().toISOString().slice(0, 10),
-    end: points[points.length - 1]?.date ?? new Date().toISOString().slice(0, 10),
+    end:
+      points[points.length - 1]?.date ?? new Date().toISOString().slice(0, 10),
   };
 });
 
@@ -2290,9 +2353,14 @@ const gscComparison = computed(() => {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader :title="detail?.keyword ?? keywordId" :crumbs="crumbs" />
+    <AppPrototypePageHeader
+      :title="detail?.keyword ?? keywordId"
+      :crumbs="crumbs"
+    />
     <section class="prototype-content space-y-4">
-      <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
+      <div
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
+      >
         <AppMetricCard
           v-for="card in kpiCards"
           :key="card.key"
@@ -2313,8 +2381,8 @@ const gscComparison = computed(() => {
         <div class="prototype-card space-y-2 p-4">
           <h2 class="text-sm font-semibold">Realitäts-Check</h2>
           <p class="text-xs text-muted-foreground">
-            GSC mittelt über Geräte, Standorte und Zeit — SERP-Tracking misst den
-            exakten Tagesrang.
+            GSC mittelt über Geräte, Standorte und Zeit — SERP-Tracking misst
+            den exakten Tagesrang.
           </p>
           <dl v-if="gscComparison" class="space-y-1 text-sm">
             <div class="flex justify-between">
@@ -2374,12 +2442,14 @@ git commit -m "feat(serp): add keyword detail page with inverted rank chart"
 ### Task 16: `TrackKeywordDialog` component + wire into rankings list
 
 **Files:**
+
 - Create: `app/components/app/TrackKeywordDialog.vue`
 - Modify: `app/pages/project/[project]/rankings/index.vue` (swap the static
   "Keyword hinzufügen" link-button for the dialog)
 - Test: `app/components/app/TrackKeywordDialog.test.ts`
 
 **Interfaces:**
+
 - Consumes: `CreateTrackedKeywordsResponse`, `SerpKeywordDevice` (existing types),
   the POST endpoint already shipped in Phase 0/1
   (`server/api/projects/[cuid]/tracked-keywords/index.post.ts`).
@@ -2418,9 +2488,7 @@ Create `app/components/app/TrackKeywordDialog.vue`:
 
 ```vue
 <script setup lang="ts">
-import type {
-  CreateTrackedKeywordsResponse,
-} from "~~/shared/types/serp-rankings";
+import type { CreateTrackedKeywordsResponse } from "~~/shared/types/serp-rankings";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 
 const props = defineProps<{ projectId: string }>();
@@ -2449,7 +2517,10 @@ async function submit() {
   try {
     await $fetch<CreateTrackedKeywordsResponse>(
       `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords`,
-      { method: "POST", body: { keywords: parsedKeywords.value, device: device.value } },
+      {
+        method: "POST",
+        body: { keywords: parsedKeywords.value, device: device.value },
+      },
     );
     keywordsInput.value = "";
     open.value = false;
@@ -2485,7 +2556,9 @@ async function submit() {
           <option value="desktop">Desktop</option>
           <option value="mobile">Mobil</option>
         </select>
-        <p v-if="errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+        <p v-if="errorMessage" class="text-xs text-destructive">
+          {{ errorMessage }}
+        </p>
         <div class="flex justify-end gap-2">
           <Button variant="outline" @click="open = false">Abbrechen</Button>
           <Button :disabled="submitting" @click="submit">
@@ -2503,7 +2576,7 @@ Wire it into `app/pages/project/[project]/rankings/index.vue`: replace the
 (`<Button as="a" :href="trackingSettingsPath">Keyword hinzufügen</Button>`) with:
 
 ```vue
-        <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
+<AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
 ```
 
 and destructure `refresh` from `useKeywordRankings(projectId)` (the composable
@@ -2527,10 +2600,12 @@ git commit -m "feat(serp): add TrackKeywordDialog and wire into rankings list"
 ### Task 17: Live pending state in `settings/serp-tracking.vue` via SSE
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/settings/serp-tracking.vue`
 - Test: `app/pages/project-serp-tracking-sse.test.ts`
 
 **Interfaces:**
+
 - Consumes: `useProjectEvents(projectCuid: string)` (existing composable,
   `app/composables/useProjectEvents.ts`), the new `serp-measurement-complete`
   event type (Task 7).

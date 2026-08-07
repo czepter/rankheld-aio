@@ -36,7 +36,9 @@ describe("oauth-consent page", () => {
   it("builds the fetch body from decision plus every hidden field", () => {
     const page = read("app/pages/oauth-consent.vue");
     expect(page).toContain("const body: Record<string, string> = { decision }");
-    expect(page).toContain("for (const field of HIDDEN_FIELDS) body[field] = queryString(field)");
+    expect(page).toContain(
+      "for (const field of HIDDEN_FIELDS) body[field] = queryString(field)",
+    );
   });
 
   it("carries every original authorize param as a hidden field", () => {

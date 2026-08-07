@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { buildMcpServer } from "../build-server";
-import { ADMIN_MCP_TOOL_DEFS, ADMIN_MCP_INSTRUCTIONS } from "#server/utils/mcp/admin/tool-defs";
+import {
+  ADMIN_MCP_TOOL_DEFS,
+  ADMIN_MCP_INSTRUCTIONS,
+} from "#server/utils/mcp/admin/tool-defs";
 
 describe("buildMcpServer", () => {
   it("registers every admin tool def on the server", () => {

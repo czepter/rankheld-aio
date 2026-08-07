@@ -91,10 +91,7 @@ describeIntegration("sitemap-event.repo", () => {
 
   it("findMembershipEventsByProjectAndSitemapIds returns [] without querying when sitemapIds is empty", async () => {
     await withCleanDb(async () => {
-      const rows = await repo.findMembershipEventsByProjectAndSitemapIds(
-        1,
-        [],
-      );
+      const rows = await repo.findMembershipEventsByProjectAndSitemapIds(1, []);
       expect(rows).toEqual([]);
     });
   });

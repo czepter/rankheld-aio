@@ -22,22 +22,22 @@
 
 Sub-project 5 was originally scoped as "15 worker files + flip lint to error". An audit during sub-project 2 found that incomplete: **~6 adapters belong to no planned sub-project at all** and must be cleaned before a repository-wide flip is possible.
 
-| Group | Files | Notes |
-|---|---|---|
-| Worker processors | 15 | `t2-derive` (836), `page-status-check` (754), `gsc-backfill` (666), `gsc-incremental`, `serp-*`, `cwv-*`, plus `lib/cron-scheduler.ts` (792) |
-| GSC OAuth & connections | 3 | `gsc/oauth-start.get`, `gsc/oauth-callback.get`, `gsc/connections/[id]/sites.get` — token handling, treat carefully |
-| Miscellaneous adapters | ~4 | `projects/[cuid]/cwv.get`, `events.get` (SSE), `sitemaps.get`, `admin/page-status-checks.post`, `account/mcp/consents/[id].delete` |
+| Group                   | Files | Notes                                                                                                                                        |
+| ----------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker processors       | 15    | `t2-derive` (836), `page-status-check` (754), `gsc-backfill` (666), `gsc-incremental`, `serp-*`, `cwv-*`, plus `lib/cron-scheduler.ts` (792) |
+| GSC OAuth & connections | 3     | `gsc/oauth-start.get`, `gsc/oauth-callback.get`, `gsc/connections/[id]/sites.get` — token handling, treat carefully                          |
+| Miscellaneous adapters  | ~4    | `projects/[cuid]/cwv.get`, `events.get` (SSE), `sitemaps.get`, `admin/page-status-checks.post`, `account/mcp/consents/[id].delete`           |
 
 ### Measured inventory, 2026-07-28
 
 The estimate above understated it. With the lint config made honest (`5914e5a`),
 the real figure is **46 files / 83 import sites**:
 
-| Directory | Files | Sites |
-|---|---|---|
-| `server/api` | 27 | 48 |
-| `server/utils/mcp` | 4 | 7 |
-| `server/workers` | 15 | 28 |
+| Directory          | Files | Sites |
+| ------------------ | ----- | ----- |
+| `server/api`       | 27    | 48    |
+| `server/utils/mcp` | 4     | 7     |
+| `server/workers`   | 15    | 28    |
 
 The api figure is roughly double the "~6 unplanned adapters" this plan assumed,
 because whole families were never counted: `admin/users/*`, `admin/dataforseo/*`,
@@ -49,7 +49,7 @@ imports a Drizzle table, no repository imports a service — and the audit found
 no file in the inventory that needs an architecture decision. Roughly 40 are
 mechanical rewires onto repositories that already exist.
 
-Budget extra care for one: **`page-status-check.ts` has two *dynamic*
+Budget extra care for one: **`page-status-check.ts` has two _dynamic_
 `await import("#server/db/schema.postgres")` calls inside function bodies**
 (around lines 694 and 734). Find out why they are dynamic before converting them
 — a mid-function dynamic import usually signals a deliberate lazy load, often to
@@ -111,7 +111,7 @@ The unplanned files — **31, not ~6** (27 under `server/api`, 4 under
 Both were carried as open questions needing a decision. Neither does.
 
 **`admin/dataforseo/tracked-keywords/[id].patch.ts` does not need `asSystem`.**
-The system context exists to bypass *project-ownership* resolution for callers
+The system context exists to bypass _project-ownership_ resolution for callers
 that hold a project cuid but no user. This endpoint has no project cuid at all —
 it addresses a `trackedKeywords.id` directly, behind `requireAdmin`. There is no
 ownership check to bypass, so routing it through `requireOwnedProject` would be
@@ -149,6 +149,7 @@ adapters from `resolveOwnedProject` to `requireOwnedProject`.
 The point of the entire programme.
 
 Preconditions, all verifiable:
+
 1. `npx eslint server/api server/utils/mcp server/workers` reports **zero** `no-restricted-imports` warnings.
 2. Every service and repository respects its own direction (services import no tables; repositories import no services).
 
@@ -164,7 +165,7 @@ Preconditions, all verifiable:
 > - The relative form (`../../db`) evaded too.
 >
 > `5914e5a` closes all three and probes each in both directions. **The mechanism
-> generalises: `paths` bans a specifier *string*, not a module.** Every alias for
+> generalises: `paths` bans a specifier _string_, not a module.** Every alias for
 > the same module is a separate hole, so banning a module by name only works if
 > you enumerate every name it can be reached by — that is what `patterns` is for.
 >

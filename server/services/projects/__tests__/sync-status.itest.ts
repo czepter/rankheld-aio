@@ -141,9 +141,7 @@ describeIntegration("getProjectSyncStatus", () => {
       });
 
       const status = await getProjectSyncStatus(project.id, NOW);
-      expect(status.latestSyncAt?.toISOString()).toBe(
-        newerFetch.toISOString(),
-      );
+      expect(status.latestSyncAt?.toISOString()).toBe(newerFetch.toISOString());
     });
   });
 

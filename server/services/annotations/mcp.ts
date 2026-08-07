@@ -165,10 +165,7 @@ export async function findAnnotationByIdempotencyKey(input: {
   projectCuid: string;
   idempotencyKey: string;
 }): Promise<McpAnnotationDto | null> {
-  const project = await findOwnedProjectOrNull(
-    input.userId,
-    input.projectCuid,
-  );
+  const project = await findOwnedProjectOrNull(input.userId, input.projectCuid);
   if (!project) return null;
 
   const row = await annotationRepo.findByIdempotencyKey(

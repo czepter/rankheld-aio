@@ -96,22 +96,25 @@ describe("MCP keyword target page tool", () => {
     ["target_page_cuid", { target_page_cuid: "" }],
     ["keyword_query", { keyword_query: "   " }],
     ["keyword_query_cuid", { keyword_query_cuid: "" }],
-  ])("rejects malformed %s before calling the repository", async (_name, patch) => {
-    const repo = { setKeywordTargetPageForUser: vi.fn() };
+  ])(
+    "rejects malformed %s before calling the repository",
+    async (_name, patch) => {
+      const repo = { setKeywordTargetPageForUser: vi.fn() };
 
-    await expect(
-      rankheldSetKeywordTargetPage(
-        {
-          project_cuid: "project_1",
-          keyword_query: "hochzeitsfotograf jena",
-          target_page_cuid: "page_1",
-          ...patch,
-        } as never,
-        auth,
-        repo,
-      ),
-    ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(
+        rankheldSetKeywordTargetPage(
+          {
+            project_cuid: "project_1",
+            keyword_query: "hochzeitsfotograf jena",
+            target_page_cuid: "page_1",
+            ...patch,
+          } as never,
+          auth,
+          repo,
+        ),
+      ).rejects.toMatchObject({ statusCode: 400 });
 
-    expect(repo.setKeywordTargetPageForUser).not.toHaveBeenCalled();
-  });
+      expect(repo.setKeywordTargetPageForUser).not.toHaveBeenCalled();
+    },
+  );
 });

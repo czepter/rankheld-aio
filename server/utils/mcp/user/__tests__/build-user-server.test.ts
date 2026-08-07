@@ -11,14 +11,24 @@ beforeEach(() => {
 });
 
 const record: McpSessionRecord = {
-  principal: { kind: "user", userId: "u1", clientId: "c1", scopes: ["rankheld:project:read"] },
-  ownerInstanceId: "A", createdAt: 0, lastSeenAt: 0,
+  principal: {
+    kind: "user",
+    userId: "u1",
+    clientId: "c1",
+    scopes: ["rankheld:project:read"],
+  },
+  ownerInstanceId: "A",
+  createdAt: 0,
+  lastSeenAt: 0,
 };
 
 describe("buildUserMcpServer", () => {
   it("registers the 10 user tools on a rankheld-named server", () => {
     const server = buildUserMcpServer(record, "s1");
-    const names = Object.keys((server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
+    const names = Object.keys(
+      (server as unknown as { _registeredTools: Record<string, unknown> })
+        ._registeredTools,
+    );
     expect(names).toContain("rankheld_list_projects");
     expect(names).toHaveLength(10);
   });

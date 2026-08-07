@@ -25,10 +25,12 @@
 ### Task 1: Test database scripts and documentation
 
 **Files:**
+
 - Modify: `package.json` scripts block (after `"db:studio"`)
 - Create: `.env.test.example`
 
 **Interfaces:**
+
 - Consumes: nothing (first task).
 - Produces: the scripts `db:test:migrate` and `test:integration`, and a documented `TEST_DATABASE_URL`.
 
@@ -82,10 +84,12 @@ git commit -m "test: add test database scripts and env documentation"
 ### Task 2: Test environment guard
 
 **Files:**
+
 - Create: `server/test/env.ts`
 - Create: `server/test/__tests__/env.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `resolveTestDatabaseUrl(env: NodeJS.ProcessEnv): string | null` — returns the test URL, returns `null` when unset outside CI, throws when unset in CI, and throws when it equals `DATABASE_URL`.
 
@@ -247,12 +251,14 @@ git commit -m "test: add test database environment guard"
 ### Task 3: Vitest integration project with migrated database
 
 **Files:**
+
 - Modify: `vitest.config.ts` (whole `test` block, lines 8-21)
 - Create: `server/test/global-setup.ts`
 - Create: `server/test/setup-integration.ts`
 - Create: `server/test/__tests__/canary.itest.ts`
 
 **Interfaces:**
+
 - Consumes: `resolveTestDatabaseUrl` from Task 2.
 - Produces: two Vitest projects named `unit` and `integration`; the `integration` project has `DATABASE_URL` rewritten to the test URL before any module import, and migrations applied once per run.
 
@@ -441,10 +447,12 @@ git commit -m "test: add integration vitest project backed by test database"
 ### Task 4: Deterministic fixture factories
 
 **Files:**
+
 - Create: `server/test/factories.ts`
 - Create: `server/test/__tests__/factories.itest.ts`
 
 **Interfaces:**
+
 - Consumes: the `integration` Vitest project from Task 3.
 - Produces:
   - `makeUser(overrides?: Partial<NewUser>): Promise<{ id: string }>`
@@ -535,7 +543,9 @@ export function resetFactorySequence() {
   sequence = 0;
 }
 
-export async function makeUser(overrides: { id?: string; email?: string } = {}) {
+export async function makeUser(
+  overrides: { id?: string; email?: string } = {},
+) {
   const suffix = nextSuffix();
   const id = overrides.id ?? `test-user-${suffix}`;
 
@@ -664,9 +674,11 @@ git commit -m "test: add deterministic fixture factories"
 ### Task 5: withCleanDb harness
 
 **Files:**
+
 - Create: `server/test/harness.ts`
 
 **Interfaces:**
+
 - Consumes: `resetFactorySequence` from Task 4.
 - Produces: `withCleanDb<T>(fn: () => Promise<T>): Promise<T>` — truncates all application tables, resets the factory sequence, runs `fn`.
 - Produces: `describeIntegration` — a `describe` that skips with a printed warning when `TEST_DATABASE_URL` is unset.
@@ -773,11 +785,13 @@ git commit -m "test: add withCleanDb harness and integration describe guard"
 ### Task 6: In-process endpoint invocation shim
 
 **Files:**
+
 - Modify: `package.json` (devDependencies — add `h3`)
 - Create: `server/test/endpoint.ts`
 - Create: `server/test/__tests__/endpoint.itest.ts`
 
 **Interfaces:**
+
 - Consumes: `withCleanDb`, factories.
 - Produces:
   - `installNitroGlobals(): void` — installs h3 functions as globals so endpoint modules can be imported under Vitest.
@@ -1006,9 +1020,11 @@ git commit -m "test: add in-process endpoint invocation shim"
 ### Task 7: Characterization snapshot for the project list endpoint
 
 **Files:**
+
 - Create: `server/api/projects/__tests__/index.characterization.itest.ts`
 
 **Interfaces:**
+
 - Consumes: `callEndpoint`, `mockSession`, factories, `withCleanDb`.
 - Produces: a committed snapshot of `GET /api/projects` that sub-project 1 must reproduce byte-for-byte after extracting `getProjectSyncStatuses` into a service.
 
@@ -1146,10 +1162,12 @@ git commit -m "test: characterize GET /api/projects response contract"
 ### Task 8: Migrate the silently-skipping seeded tests
 
 **Files:**
+
 - Modify: `server/api/projects/__tests__/overview.test.ts` → rename to `overview.itest.ts`
 - Audit and migrate: any other file under `server/**/__tests__/` that imports `#server/db` and wraps setup in try/catch
 
 **Interfaces:**
+
 - Consumes: `withCleanDb`, factories, `describeIntegration`.
 - Produces: seeded suites that fail loudly instead of passing when the database is unreachable.
 
@@ -1171,6 +1189,7 @@ git mv server/api/projects/__tests__/overview.test.ts server/api/projects/__test
 ```
 
 In the renamed file:
+
 - Replace `describe(` with `describeIntegration(` and import it from `#server/test/harness`.
 - Delete the `try { ... } catch { ... }` wrapper inside `beforeAll` so a seeding failure propagates.
 - Replace hand-rolled inserts with the factories where they map cleanly; keep bespoke inserts where the test asserts something the factories do not model.
@@ -1219,10 +1238,12 @@ git commit -m "test: migrate seeded suites onto the integration harness"
 ### Task 9: ESLint layering boundaries in warn mode
 
 **Files:**
+
 - Modify: `eslint.config.mjs`
 - Create: `docs/superpowers/notes/2026-07-26-layering-violations.md`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: warnings on every `#server/db` import in `server/api/**` and `server/utils/mcp/**`, plus a committed baseline count that sub-projects 1–3 drive to zero.
 
@@ -1322,9 +1343,11 @@ git commit -m "chore(lint): add layering boundary rules in warn mode"
 ### Task 10: CI workflow running both test projects
 
 **Files:**
+
 - Create: `.github/workflows/test.yml`
 
 **Interfaces:**
+
 - Consumes: everything above.
 - Produces: CI that fails when integration tests cannot run.
 

@@ -2,7 +2,11 @@ import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
-import { getClsStatus, getInpStatus, getLcpStatus } from "#server/services/cwv/report";
+import {
+  getClsStatus,
+  getInpStatus,
+  getLcpStatus,
+} from "#server/services/cwv/report";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
@@ -294,10 +298,10 @@ export type ProjectPagesTechnicalResult = {
   };
 };
 
-function worstCwvStatus(
-  statuses: Array<CwvStatus | null>,
-): CwvStatus | null {
-  const present = statuses.filter((status): status is CwvStatus => status !== null);
+function worstCwvStatus(statuses: Array<CwvStatus | null>): CwvStatus | null {
+  const present = statuses.filter(
+    (status): status is CwvStatus => status !== null,
+  );
   if (present.length === 0) return null;
   if (present.includes("poor")) return "poor";
   if (present.includes("needs-improvement")) return "needs-improvement";

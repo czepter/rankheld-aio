@@ -1,3 +1,4 @@
+import { addDaysIso } from "#server/utils/date-window";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type {
   RankHistoryPoint,
@@ -7,6 +8,10 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+} from "./keyword-competitors";
 
 /**
  * Pure shaping helpers relocated UNCHANGED from server/utils/serp-keywords.ts
@@ -71,7 +76,12 @@ export function visibilityScore(
 ): VisibilityResult {
   const totalKeywords = entries.length;
   if (totalKeywords === 0) {
-    return { score: 0, weighted: false, keywordsWithVolume: 0, totalKeywords: 0 };
+    return {
+      score: 0,
+      weighted: false,
+      keywordsWithVolume: 0,
+      totalKeywords: 0,
+    };
   }
 
   const withVolume = entries.filter(
@@ -254,13 +264,188 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
   };
 }
 
-export function mergeRankAndClicksByDate(
-  rankDays: readonly { date: string; rank: number | null }[],
-  clicksByDate: ReadonlyMap<string, number>,
+export type RankHistoryDay = {
+  date: string;
+  rank: number | null;
+  items: readonly SerpResultItem[];
+  featureCount: number;
+};
+
+export type RankHistoryInput = {
+  days: readonly RankHistoryDay[];
+  clicksByDate: ReadonlyMap<string, number>;
+  trackedCompetitors: readonly { domain: string; label: string | null }[];
+  /** Keyed by `YYYY-MM`. */
+  volumeByMonth: ReadonlyMap<string, number>;
+  windowSize?: number;
+};
+
+/**
+ * Turns one measured day per entry into the full chart series.
+ *
+ * SERP is the backbone: every measured day gets a point. Everything that can
+ * only be absent — GSC clicks, a month without volume, the first day's
+ * movement, an incomplete rolling window — stays null rather than becoming 0.
+ */
+export function buildRankHistoryPoints(
+  input: RankHistoryInput,
 ): RankHistoryPoint[] {
-  return rankDays.map((day) => ({
-    date: day.date,
-    exactRank: day.rank,
-    gscClicks: clicksByDate.has(day.date) ? clicksByDate.get(day.date)! : null,
-  }));
+  const { days, clicksByDate, trackedCompetitors, volumeByMonth } = input;
+
+  const rollingByDate = buildRollingRankWindowsByDate(
+    days,
+    input.windowSize ?? ROLLING_RANK_WINDOW_DAYS,
+  );
+
+  return days.map((day, index) => {
+    const previous = index > 0 ? days[index - 1] : null;
+    const movement = previous
+      ? computeSerpMovement(day.items, previous.items)
+      : null;
+
+    // ownRank and the average-position map feed only fields this count does
+    // not read, so a null rank and an empty map are correct inputs here.
+    const competitors = matchKeywordCompetitors(
+      trackedCompetitors,
+      day.items,
+      null,
+      new Map(),
+    );
+
+    const window = rollingByDate.get(day.date) ?? EMPTY_WINDOW;
+
+    return {
+      date: day.date,
+      exactRank: day.rank,
+      gscClicks: clicksByDate.has(day.date)
+        ? clicksByDate.get(day.date)!
+        : null,
+      competitorsPresent: competitors.filter((c) => c.rank !== null).length,
+      serpMovement: movement ? movement.entered + movement.left : null,
+      featureCount: day.featureCount,
+      searchVolume: volumeByMonth.get(day.date.slice(0, 7)) ?? null,
+      avgRankRolling: window.avg,
+      bestRankRolling: window.best,
+      worstRankRolling: window.worst,
+      rankRangeRolling: window.range,
+    };
+  });
+}
+
+/**
+ * Densifies `days` (one entry per SERP measurement, sparse under any cadence
+ * slower than daily) into one slot per calendar day before windowing, then
+ * maps the per-day result back onto each measured date.
+ *
+ * rollingRankWindows walks its input by array position, so feeding it the
+ * sparse per-measurement array would treat 7 consecutive MEASUREMENTS as "7
+ * days" — for the default `medium` fetch cadence (roughly one fetch a week)
+ * that is closer to 7 weeks, and the window would rarely fill within a
+ * typical viewing range. Filling the calendar gaps with `null` first means a
+ * day with no measurement voids the window exactly like an unranked day
+ * already does, and "7 Tage" in the UI stays true regardless of fetch
+ * cadence.
+ */
+function buildRollingRankWindowsByDate(
+  days: readonly RankHistoryDay[],
+  windowSize: number,
+): ReadonlyMap<string, RollingRankWindow> {
+  const byDate = new Map<string, number | null>();
+  for (const day of days) byDate.set(day.date, day.rank);
+
+  const first = days[0]?.date;
+  const last = days[days.length - 1]?.date;
+  if (!first || !last) return new Map();
+
+  const denseDates: string[] = [];
+  for (let cursor = first; cursor <= last; cursor = addDaysIso(cursor, 1)) {
+    denseDates.push(cursor);
+  }
+
+  const denseRanks = denseDates.map((date) => byDate.get(date) ?? null);
+  const windows = rollingRankWindows(denseRanks, windowSize);
+
+  const result = new Map<string, RollingRankWindow>();
+  denseDates.forEach((date, index) => {
+    result.set(date, windows[index] ?? EMPTY_WINDOW);
+  });
+  return result;
+}
+
+/** Days in the rolling window behind the aggregate KPI tiles. Fixed rather
+ * than configurable: there is no UI that sets it, and a query parameter no
+ * caller varies is contract weight for nothing. */
+export const ROLLING_RANK_WINDOW_DAYS = 7;
+
+export type RollingRankWindow = {
+  avg: number | null;
+  best: number | null;
+  worst: number | null;
+  range: number | null;
+};
+
+const EMPTY_WINDOW: RollingRankWindow = {
+  avg: null,
+  best: null,
+  worst: null,
+  range: null,
+};
+
+/**
+ * Trailing rolling statistics over a rank series, one entry per input day.
+ *
+ * A window reports values only when it holds `windowSize` consecutive days
+ * that all ranked. An incomplete window — too early in the range, or holding
+ * a day where the domain did not rank at all — reports null across the board
+ * rather than averaging over whatever happened to be there: a mean over four
+ * days and a mean over seven are not the same measurement, and a chart cannot
+ * tell them apart.
+ */
+export function rollingRankWindows(
+  ranks: readonly (number | null)[],
+  windowSize: number = ROLLING_RANK_WINDOW_DAYS,
+): RollingRankWindow[] {
+  return ranks.map((_, index) => {
+    if (index + 1 < windowSize) return { ...EMPTY_WINDOW };
+
+    const window = ranks.slice(index + 1 - windowSize, index + 1);
+    if (window.some((rank) => typeof rank !== "number")) {
+      return { ...EMPTY_WINDOW };
+    }
+
+    const values = window as number[];
+    const best = Math.min(...values);
+    const worst = Math.max(...values);
+    const total = values.reduce((sum, rank) => sum + rank, 0);
+
+    return {
+      avg: Math.round((total / values.length) * 10) / 10,
+      best,
+      worst,
+      range: worst - best,
+    };
+  });
+}
+
+/**
+ * Indexes DataForSEO's monthly_searches array by `YYYY-MM`.
+ *
+ * The column lives on keyword_search_volume, keyed by the
+ * (normalizedKeyword, locationCode, languageCode) unit — not on the tracked
+ * keyword. Rows written before the field existed have it null.
+ */
+export function monthlySearchesByMonth(value: unknown): Map<string, number> {
+  const byMonth = new Map<string, number>();
+  if (!Array.isArray(value)) return byMonth;
+
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { year, month, searchVolume } = entry as Record<string, unknown>;
+    if (typeof year !== "number" || typeof month !== "number") continue;
+    if (typeof searchVolume !== "number") continue;
+
+    byMonth.set(`${year}-${String(month).padStart(2, "0")}`, searchVolume);
+  }
+
+  return byMonth;
 }

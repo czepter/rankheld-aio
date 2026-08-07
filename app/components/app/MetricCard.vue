@@ -111,6 +111,8 @@ const onToggle = () => {
         {{ displayChange(change) }}
       </span>
     </div>
-    <p v-if="caption" class="text-[10px] text-muted-foreground/70">{{ caption }}</p>
+    <p v-if="caption" class="text-[10px] text-muted-foreground/70">
+      {{ caption }}
+    </p>
   </component>
 </template>

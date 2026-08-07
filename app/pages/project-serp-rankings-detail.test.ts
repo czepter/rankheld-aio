@@ -1,16 +1,22 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const pagePath = "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
+const pagePath =
+  "app/pages/project/[project]/serp-tracking/rankings/[keyword].vue";
 
 describe("SERP keyword detail page", () => {
   // The KPI cards now drive the chart (toggleChartMetric), the same pattern
   // as rankings/index.vue — so the chart's selected metrics are no longer a
   // fixed literal, they track whichever selectable cards are toggled on.
-  // exactRank stays the default (mirrors the old fixed-axis behaviour).
+  // exactRank stays the default (mirrors the old fixed-axis behaviour), now
+  // sourced from DEFAULT_SERP_KEYWORD_DETAIL_METRICS when no metric
+  // selection has been persisted yet (see project-serp-keyword-detail.test.ts
+  // for the persistence coverage).
   it("feeds the trend chart the interactively selected KPI metrics, defaulting to exactRank", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain('ref<PerformanceChartMetric[]>(["exactRank"])');
+    expect(source).toMatch(
+      /DEFAULT_SERP_KEYWORD_DETAIL_METRICS\s*=\s*\[\s*"exactRank"/,
+    );
     expect(source).toMatch(/:selected-metrics="selectedChartMetrics"/);
   });
 

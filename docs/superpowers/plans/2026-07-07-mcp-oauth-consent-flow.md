@@ -21,11 +21,13 @@
 ### Task 1: Add `verified_origin` column to `mcp_oauth_clients`
 
 **Files:**
+
 - Modify: `server/db/schema.postgres.ts:326-356` (the `mcpOauthClients` table)
 - Create: `server/db/migrations/postgres/0023_mcp_oauth_verified_origin.sql`
 - Modify: `server/db/migrations/postgres/meta/_journal.json`
 
 **Interfaces:**
+
 - Produces: `mcpOauthClients.verifiedOrigin` column (`text`, nullable), available to every later task that reads/writes client rows.
 
 - [ ] **Step 1: Write the migration SQL**
@@ -41,13 +43,13 @@ ALTER TABLE "mcp_oauth_clients" ADD COLUMN "verified_origin" text;
 Open `server/db/migrations/postgres/meta/_journal.json` and add a new entry to the `entries` array, after the `0022_annotation_timeline_target_indexes` entry:
 
 ```json
-    {
-      "idx": 23,
-      "version": "7",
-      "when": 1782600000000,
-      "tag": "0023_mcp_oauth_verified_origin",
-      "breakpoints": true
-    }
+{
+  "idx": 23,
+  "version": "7",
+  "when": 1782600000000,
+  "tag": "0023_mcp_oauth_verified_origin",
+  "breakpoints": true
+}
 ```
 
 - [ ] **Step 3: Update the Drizzle schema**
@@ -77,10 +79,12 @@ git commit -m "feat(mcp): add verified_origin column to mcp_oauth_clients"
 ### Task 2: Known-client origin registry
 
 **Files:**
+
 - Create: `server/utils/mcp/known-clients.ts`
 - Create: `server/utils/mcp/__tests__/known-clients.test.ts`
 
 **Interfaces:**
+
 - Produces: `matchKnownOrigin(value: string | undefined): string | null` — used by Task 5 (`register.post.ts`).
 
 - [ ] **Step 1: Write the failing test**
@@ -96,9 +100,7 @@ describe("matchKnownOrigin", () => {
   });
 
   it("matches a known origin from a full referer URL with a path", () => {
-    expect(matchKnownOrigin("https://claude.ai/some/path?x=1")).toBe(
-      "Claude",
-    );
+    expect(matchKnownOrigin("https://claude.ai/some/path?x=1")).toBe("Claude");
   });
 
   it("does not match on substring", () => {
@@ -162,10 +164,12 @@ git commit -m "feat(mcp): add known MCP client origin registry"
 ### Task 3: `validateAuthorizationRequest` and `issueAuthorizationCode` in `oauth.ts`
 
 **Files:**
+
 - Modify: `server/utils/mcp/oauth.ts`
 - Create: `server/utils/mcp/__tests__/oauth.test.ts`
 
 **Interfaces:**
+
 - Consumes: `McpOAuthStore.findClient`, `McpOAuthStore.createAuthorizationCode` (existing), `oauthError` from `./oauth-error` (existing).
 - Produces:
   - `type AuthorizationRequestParams = { responseType?: string; clientId?: string; redirectUri?: string; codeChallenge?: string; codeChallengeMethod?: string; state?: string; scope?: string; resource?: string; prompt?: string }`
@@ -195,7 +199,9 @@ const resource = "https://rankheld.example.com/api/mcp";
 const secret = "test-secret-with-at-least-32-characters";
 const tokenOptions = { issuer, audience: resource, secret };
 
-async function registeredClient(store: ReturnType<typeof createMemoryMcpOAuthStore>) {
+async function registeredClient(
+  store: ReturnType<typeof createMemoryMcpOAuthStore>,
+) {
   return registerMcpClient(
     {
       client_name: "Codex",
@@ -542,11 +548,13 @@ git commit -m "feat(mcp): extract validateAuthorizationRequest and issueAuthoriz
 ### Task 4: Consent store methods
 
 **Files:**
+
 - Modify: `server/utils/mcp/oauth.ts` (add `ConsentRecord` type and store interface methods)
 - Modify: `server/utils/mcp/oauth-store.ts` (Postgres implementation)
 - Modify: `server/utils/mcp/__tests__/oauth.test.ts` (or a new co-located test — see Step 1)
 
 **Interfaces:**
+
 - Consumes: `mcpOauthConsents`, `mcpOauthClients`, `mcpOauthRefreshTokens` from `#server/db/schema.postgres` (existing tables).
 - Produces:
   - `type ConsentRecord = { id: number; clientId: string; userId: string; resource: string; scope: string; createdAt: Date; revokedAt: Date | null }`
@@ -563,7 +571,9 @@ Add to `server/utils/mcp/__tests__/oauth.test.ts` (new `describe` block at the e
 describe("consent store methods (memory store)", () => {
   it("returns null when no active consent exists", async () => {
     const store = createMemoryMcpOAuthStore();
-    expect(await store.findActiveConsent("client_1", "user_1", resource)).toBeNull();
+    expect(
+      await store.findActiveConsent("client_1", "user_1", resource),
+    ).toBeNull();
   });
 
   it("createConsent revokes any prior active row before inserting a fresh one", async () => {
@@ -582,7 +592,11 @@ describe("consent store methods (memory store)", () => {
     });
 
     expect(second.id).not.toBe(first.id);
-    const active = await store.findActiveConsent("client_1", "user_1", resource);
+    const active = await store.findActiveConsent(
+      "client_1",
+      "user_1",
+      resource,
+    );
     expect(active?.id).toBe(second.id);
     expect(active?.scope).toBe("rankheld:project:read offline_access");
   });
@@ -607,7 +621,9 @@ describe("consent store methods (memory store)", () => {
 
     await store.revokeConsentAndTokens("client_1", "user_1");
 
-    expect(await store.findActiveConsent("client_1", "user_1", resource)).toBeNull();
+    expect(
+      await store.findActiveConsent("client_1", "user_1", resource),
+    ).toBeNull();
     const token = await store.findRefreshTokenByHash("hash_1");
     expect(token?.revokedAt).toBeTruthy();
   });
@@ -1008,10 +1024,12 @@ git commit -m "feat(mcp): add consent store methods (find, create, revoke, list)
 ### Task 5: Capture verified origin at client registration
 
 **Files:**
+
 - Modify: `server/api/oauth/register.post.ts`
 - Modify: `server/api/oauth/__tests__/register.test.ts`
 
 **Interfaces:**
+
 - Consumes: `matchKnownOrigin` (Task 2), `registerMcpClient(body, store, verifiedOrigin?)` (Task 3).
 
 - [ ] **Step 1: Write the failing test**
@@ -1103,9 +1121,11 @@ git commit -m "feat(mcp): capture verified client origin at registration"
 ### Task 6: Rewire `authorize.get.ts` to check consent
 
 **Files:**
+
 - Modify: `server/api/oauth/authorize.get.ts`
 
 **Interfaces:**
+
 - Consumes: `validateAuthorizationRequest`, `issueAuthorizationCode` (Task 3), `store.findActiveConsent` (Task 4), `toOAuthErrorResponse` (existing).
 
 - [ ] **Step 1: Replace the handler**
@@ -1223,13 +1243,15 @@ git commit -m "feat(mcp): check consent before issuing authorization codes"
 ### Task 7: `POST /api/oauth/consent`
 
 **Files:**
+
 - Create: `server/api/oauth/consent.post.ts`
 - Create: `server/api/oauth/__tests__/consent.test.ts`
 
 **Interfaces:**
+
 - Consumes: `validateAuthorizationRequest`, `issueAuthorizationCode` (Task 3), `store.createConsent` (Task 4), `oauthError`/`toOAuthErrorResponse` (existing), `auth.api.getSession` (existing, `#server/utils/auth`).
 
-This task's core logic (`validateAuthorizationRequest` + `issueAuthorizationCode` + `store.createConsent`) is exercised indirectly through Task 3/4's tests. The handler itself wires session + Origin checks around that logic; since this repo doesn't unit-test route handlers directly (confirmed during the `authorize.get.ts` bug investigation earlier), this task's test targets the two things that are *not* already covered: the Origin check and the approve/deny branching, by testing them as extracted logic rather than through raw HTTP.
+This task's core logic (`validateAuthorizationRequest` + `issueAuthorizationCode` + `store.createConsent`) is exercised indirectly through Task 3/4's tests. The handler itself wires session + Origin checks around that logic; since this repo doesn't unit-test route handlers directly (confirmed during the `authorize.get.ts` bug investigation earlier), this task's test targets the two things that are _not_ already covered: the Origin check and the approve/deny branching, by testing them as extracted logic rather than through raw HTTP.
 
 - [ ] **Step 1: Write the failing test for the origin-check helper**
 
@@ -1281,7 +1303,10 @@ import {
   issueAuthorizationCode,
   validateAuthorizationRequest,
 } from "#server/utils/mcp/oauth";
-import { oauthError, toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
+import {
+  oauthError,
+  toOAuthErrorResponse,
+} from "#server/utils/mcp/oauth-error";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 
@@ -1405,11 +1430,13 @@ git commit -m "feat(mcp): add POST /api/oauth/consent approve/deny endpoint"
 ### Task 8: Account-facing consent list and revoke endpoints
 
 **Files:**
+
 - Create: `server/api/account/mcp/consents/index.get.ts`
 - Create: `server/api/account/mcp/consents/[id].delete.ts`
 - Create: `server/api/account/mcp/__tests__/consents.test.ts`
 
 **Interfaces:**
+
 - Consumes: `store.listActiveConsentsForUser`, `store.revokeConsentAndTokens` (Task 4).
 - Produces: `GET /api/account/mcp/consents` → `{ consents: Array<{ id, clientId, clientName, verifiedOrigin, scope, createdAt }> }`; `DELETE /api/account/mcp/consents/:id` → `{ ok: true }` or 404.
 
@@ -1426,15 +1453,11 @@ import { consentBelongsToUser } from "#server/api/account/mcp/consents/[id].dele
 
 describe("consentBelongsToUser", () => {
   it("returns true when the consent's userId matches the session user", () => {
-    expect(
-      consentBelongsToUser({ userId: "user_1" }, "user_1"),
-    ).toBe(true);
+    expect(consentBelongsToUser({ userId: "user_1" }, "user_1")).toBe(true);
   });
 
   it("returns false when the consent belongs to another user", () => {
-    expect(
-      consentBelongsToUser({ userId: "user_2" }, "user_1"),
-    ).toBe(false);
+    expect(consentBelongsToUser({ userId: "user_2" }, "user_1")).toBe(false);
   });
 
   it("returns false when no consent row was found", () => {
@@ -1458,9 +1481,10 @@ export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) throw createError({ statusCode: 401 });
 
-  const consents = await createPostgresMcpOAuthStore().listActiveConsentsForUser(
-    session.user.id,
-  );
+  const consents =
+    await createPostgresMcpOAuthStore().listActiveConsentsForUser(
+      session.user.id,
+    );
 
   return {
     consents: consents.map((consent) => ({
@@ -1542,10 +1566,12 @@ git commit -m "feat(mcp): add account-facing consent list and revoke endpoints"
 ### Task 9: `oauth-consent.vue` page
 
 **Files:**
+
 - Create: `app/pages/oauth-consent.vue`
 - Create: `app/pages/oauth-consent.test.ts`
 
 **Interfaces:**
+
 - Consumes: query params from `authorize.get.ts`'s redirect (Task 6): `response_type`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method`, `state`, `scope`, `resource`, `prompt`, `client_name`, `verified_origin`.
 - Produces: a plain HTML form POST to `/api/oauth/consent` (Task 7) — no `fetch`/`$fetch`, so the browser handles the resulting cross-origin redirect to the MCP client's own callback URL natively, avoiding CORS on a redirect-following `fetch`.
 
@@ -1569,7 +1595,7 @@ describe("oauth-consent page", () => {
     const page = read("app/pages/oauth-consent.vue");
     expect(page).toContain('action="/api/oauth/consent"');
     expect(page).toContain('method="post"');
-    expect(page).not.toContain("$fetch(\"/api/oauth/consent\"");
+    expect(page).not.toContain('$fetch("/api/oauth/consent"');
     expect(page).not.toContain("$fetch('/api/oauth/consent'");
   });
 
@@ -1655,7 +1681,7 @@ const SCOPE_LABELS: Record<string, string> = {
   "rankheld:annotation:write": "Create and edit performance annotations",
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write": "Create and edit keyword targets",
-  "offline_access": "Stay connected between sessions",
+  offline_access: "Stay connected between sessions",
 };
 
 function scopeLabel(scope: string) {
@@ -1695,9 +1721,7 @@ const HIDDEN_FIELDS = [
           wants to access your Rankheld account.
         </p>
         <div>
-          <p
-            class="mb-2 text-xs font-semibold uppercase text-muted-foreground"
-          >
+          <p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">
             This will allow it to:
           </p>
           <ul class="space-y-1 text-sm text-foreground">
@@ -1723,9 +1747,7 @@ const HIDDEN_FIELDS = [
           <Button type="submit" name="decision" value="deny" variant="outline">
             Deny
           </Button>
-          <Button type="submit" name="decision" value="approve">
-            Allow
-          </Button>
+          <Button type="submit" name="decision" value="approve"> Allow </Button>
         </form>
       </CardFooter>
     </Card>
@@ -1750,10 +1772,12 @@ git commit -m "feat(mcp): add OAuth consent screen page"
 ### Task 10: Wire up "Connected clients" in account settings
 
 **Files:**
+
 - Modify: `app/pages/account/mcp/index.vue`
 - Modify: `app/pages/account-settings.test.ts`
 
 **Interfaces:**
+
 - Consumes: `GET /api/account/mcp/consents`, `DELETE /api/account/mcp/consents/:id` (Task 8).
 
 - [ ] **Step 1: Write the failing test**
@@ -1814,7 +1838,7 @@ const revokeConsent = async (id: number) => {
 Replace the placeholder "Connected clients" `<Card>` (the last one in the template) with:
 
 ```vue
-      <Card>
+<Card>
         <CardHeader>
           <CardTitle>Connected clients</CardTitle>
           <CardDescription>

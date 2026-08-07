@@ -30,13 +30,17 @@ function gapFor(competitor: KeywordCompetitor): Gap | null {
   if (competitor.placesAhead === null || props.ownRank === null) return null;
   if (competitor.placesAhead > 0) {
     return {
-      label: t("serp.detail.rail.placesAhead", { count: competitor.placesAhead }),
+      label: t("serp.detail.rail.placesAhead", {
+        count: competitor.placesAhead,
+      }),
       behind: false,
     };
   }
   if (competitor.placesAhead < 0) {
     return {
-      label: t("serp.detail.rail.placesBehind", { count: Math.abs(competitor.placesAhead) }),
+      label: t("serp.detail.rail.placesBehind", {
+        count: Math.abs(competitor.placesAhead),
+      }),
       behind: true,
     };
   }
@@ -46,7 +50,9 @@ function gapFor(competitor: KeywordCompetitor): Gap | null {
 
 <template>
   <div v-if="competitors.length > 0">
-    <h2 class="text-sm font-semibold">{{ t("serp.detail.rail.competitorsTitle") }}</h2>
+    <h2 class="text-sm font-semibold">
+      {{ t("serp.detail.rail.competitorsTitle") }}
+    </h2>
     <ul class="mt-2 space-y-2">
       <li
         v-for="competitor in sortedCompetitors"
@@ -55,19 +61,31 @@ function gapFor(competitor: KeywordCompetitor): Gap | null {
         :class="competitor.rank === null ? 'opacity-50' : ''"
       >
         <div class="min-w-0">
-          <p class="truncate font-medium text-foreground">{{ competitor.label ?? competitor.domain }}</p>
+          <p class="truncate font-medium text-foreground">
+            {{ competitor.label ?? competitor.domain }}
+          </p>
           <p class="text-[11px] text-muted-foreground">
-            {{ t("serp.detail.rail.projectAvg", { value: competitor.avgPosition ?? "—" }) }}
+            {{
+              t("serp.detail.rail.projectAvg", {
+                value: competitor.avgPosition ?? "—",
+              })
+            }}
           </p>
         </div>
         <div class="shrink-0 text-right">
           <p class="font-mono tabular-nums">
-            {{ competitor.rank !== null ? competitor.rank : t("serp.detail.rail.notHere") }}
+            {{
+              competitor.rank !== null
+                ? competitor.rank
+                : t("serp.detail.rail.notHere")
+            }}
           </p>
           <p
             v-if="gapFor(competitor)"
             class="text-[11px]"
-            :class="gapFor(competitor)?.behind ? 'text-destructive' : 'text-success'"
+            :class="
+              gapFor(competitor)?.behind ? 'text-destructive' : 'text-success'
+            "
           >
             {{ gapFor(competitor)?.label }}
           </p>

@@ -49,7 +49,10 @@ export async function rankheldSetKeywordTargetPage(
     input.target_page_cuid,
     "target_page_cuid",
   );
-  const keywordQuery = optionalStringInput(input.keyword_query, "keyword_query");
+  const keywordQuery = optionalStringInput(
+    input.keyword_query,
+    "keyword_query",
+  );
   const keywordQueryCuid = optionalStringInput(
     input.keyword_query_cuid,
     "keyword_query_cuid",

@@ -199,24 +199,21 @@ export function buildTrend(rows: readonly DailyPerformanceRow[]): TrendPoint[] {
 
   return Array.from(trendMap.values())
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(
-      (point): TrendPoint => ({
-        date: point.date,
-        clicks: point.clicks,
-        impressions: point.impressions,
-        ctr:
-          point.impressions > 0
-            ? Math.round((point.clicks / point.impressions) * 10000) / 10000
-            : 0,
-        position:
-          point.positionWeightTotal > 0
-            ? Math.round(
-                (point.weightedPositionTotal / point.positionWeightTotal) *
-                  100,
-              ) / 100
-            : 0,
-      }),
-    );
+    .map((point): TrendPoint => ({
+      date: point.date,
+      clicks: point.clicks,
+      impressions: point.impressions,
+      ctr:
+        point.impressions > 0
+          ? Math.round((point.clicks / point.impressions) * 10000) / 10000
+          : 0,
+      position:
+        point.positionWeightTotal > 0
+          ? Math.round(
+              (point.weightedPositionTotal / point.positionWeightTotal) * 100,
+            ) / 100
+          : 0,
+    }));
 }
 
 export type KeywordQueryLookupRow = {

@@ -73,9 +73,7 @@ describe("aggregateRankHistory", () => {
     });
 
     it("returns null dates when nothing ranked", () => {
-      const result = aggregateRankHistory([
-        { date: "2026-07-01", rank: null },
-      ]);
+      const result = aggregateRankHistory([{ date: "2026-07-01", rank: null }]);
 
       expect(result.bestPositionDate).toBeNull();
       expect(result.worstPositionDate).toBeNull();

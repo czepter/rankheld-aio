@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(resolve(import.meta.dirname, "SerpFeatureBlock.vue"), "utf8");
+const source = readFileSync(
+  resolve(import.meta.dirname, "SerpFeatureBlock.vue"),
+  "utf8",
+);
 
 describe("SerpFeatureBlock", () => {
   it("renders the block's own items, not just its type", () => {
@@ -31,5 +34,12 @@ describe("SerpFeatureBlock", () => {
 
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
+  });
+
+  it("shows the rating next to a listing's title when the item carries one", () => {
+    expect(source).toContain("item.rating");
+    expect(source).toContain("item.rating.value");
+    expect(source).toContain("item.rating.votesCount");
+    expect(source).toMatch(/v-if="item\.rating"/);
   });
 });

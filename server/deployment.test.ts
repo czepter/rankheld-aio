@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const dockerfile = readFileSync("Dockerfile", "utf8");
-const runtimeStage = dockerfile.split("FROM node:24-alpine AS runtime")[1] ?? "";
+const runtimeStage =
+  dockerfile.split("FROM node:24-alpine AS runtime")[1] ?? "";
 const composeFiles = [
   "docker-compose.yml",
   "docker-compose.prod.yml",

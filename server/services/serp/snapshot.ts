@@ -2,7 +2,10 @@ import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
 import { listCompetitorsWithSummary } from "./competitors";
-import { computeSerpMovement, matchKeywordCompetitors } from "./keyword-competitors";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+} from "./keyword-competitors";
 import { buildSnapshotFromRanking } from "./ranking-shapes";
 
 /**

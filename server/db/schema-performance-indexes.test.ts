@@ -18,11 +18,7 @@ describe("performance annotation query indexes", () => {
 
     expect(schema).toContain("gscDailyQueryTargetDateIdx");
     expect(schema).toContain("gscDailyPageTargetDateIdx");
-    expect(migration).toContain(
-      "gsc_daily_query_annotation_timeline_idx",
-    );
-    expect(migration).toContain(
-      "gsc_daily_page_annotation_timeline_idx",
-    );
+    expect(migration).toContain("gsc_daily_query_annotation_timeline_idx");
+    expect(migration).toContain("gsc_daily_page_annotation_timeline_idx");
   });
 });

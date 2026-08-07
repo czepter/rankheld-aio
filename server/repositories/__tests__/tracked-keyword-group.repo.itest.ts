@@ -16,7 +16,10 @@ describeIntegration("tracked-keyword-group.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      const mine = await makeTrackedKeywordGroup({ projectId: projectA.id, name: "Shoes" });
+      const mine = await makeTrackedKeywordGroup({
+        projectId: projectA.id,
+        name: "Shoes",
+      });
       await makeTrackedKeywordGroup({ projectId: projectB.id, name: "Boots" });
 
       const rows = await repo.listByProject(projectA.id);
@@ -30,7 +33,11 @@ describeIntegration("tracked-keyword-group.repo", () => {
       const user = await makeUser();
       const projectA = await makeProject({ userId: user.id, cuid: "proj-a" });
       const projectB = await makeProject({ userId: user.id, cuid: "proj-b" });
-      await makeTrackedKeywordGroup({ projectId: projectB.id, name: "Boots", cuid: "shared" });
+      await makeTrackedKeywordGroup({
+        projectId: projectB.id,
+        name: "Boots",
+        cuid: "shared",
+      });
 
       const row = await repo.findByProjectAndCuid(projectA.id, "shared");
 
@@ -54,8 +61,14 @@ describeIntegration("tracked-keyword-group.repo", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const groupA = await makeTrackedKeywordGroup({ projectId: project.id, name: "Shoes" });
-      const groupB = await makeTrackedKeywordGroup({ projectId: project.id, name: "Boots" });
+      const groupA = await makeTrackedKeywordGroup({
+        projectId: project.id,
+        name: "Shoes",
+      });
+      const groupB = await makeTrackedKeywordGroup({
+        projectId: project.id,
+        name: "Boots",
+      });
       const mine = await makeTrackedKeywordGroupRule({
         groupId: groupA.id,
         mode: "contains",
@@ -100,7 +113,11 @@ describeIntegration("tracked-keyword-group.repo", () => {
 
       await expect(
         repo.renameGroupAndReplaceRules(group.id, "Boots", [
-          { mode: "contains", term: null as unknown as string, normalizedTerm: "boot" },
+          {
+            mode: "contains",
+            term: null as unknown as string,
+            normalizedTerm: "boot",
+          },
         ]),
       ).rejects.toThrow();
 

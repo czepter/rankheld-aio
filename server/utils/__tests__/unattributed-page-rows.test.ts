@@ -42,7 +42,11 @@ function row(overrides: Partial<DailyProjectPageRow>): DailyProjectPageRow {
 describe("summarizeUnattributedProjectPageRows", () => {
   it("accounts for every click — what is aggregated plus what is unattributed equals the input", () => {
     const rows = [
-      row({ pageUrl: "https://example.com/alpha", clicks: 10, impressions: 100 }),
+      row({
+        pageUrl: "https://example.com/alpha",
+        clicks: 10,
+        impressions: 100,
+      }),
       row({ pageUrl: "https://example.com/beta", clicks: 5, impressions: 50 }),
       // Matched by id, NOT by URL — included here on purpose, so a counter
       // that only checked the URL would break the conservation identity below
@@ -53,8 +57,16 @@ describe("summarizeUnattributedProjectPageRows", () => {
         clicks: 8,
         impressions: 80,
       }),
-      row({ pageUrl: "https://example.com/orphan", clicks: 42, impressions: 420 }),
-      row({ pageUrl: "https://other-property.example/x", clicks: 3, impressions: 9 }),
+      row({
+        pageUrl: "https://example.com/orphan",
+        clicks: 42,
+        impressions: 420,
+      }),
+      row({
+        pageUrl: "https://other-property.example/x",
+        clicks: 3,
+        impressions: 9,
+      }),
     ];
 
     const aggregated = aggregateProjectPages(rows, IDENTITIES);
@@ -70,7 +82,11 @@ describe("summarizeUnattributedProjectPageRows", () => {
 
   it("reports nothing when every row matches a page", () => {
     const rows = [
-      row({ pageUrl: "https://example.com/alpha", clicks: 10, impressions: 100 }),
+      row({
+        pageUrl: "https://example.com/alpha",
+        clicks: 10,
+        impressions: 100,
+      }),
       row({ pageUrl: "https://example.com/beta", clicks: 5, impressions: 50 }),
     ];
 
@@ -102,7 +118,12 @@ describe("summarizeUnattributedProjectPageRows", () => {
     // A page_id pointing at a row that is not in this response's identity set
     // falls back to the URL, and when that misses as well the row is dropped.
     const rows = [
-      row({ pageId: 99, pageUrl: "https://example.com/gone", clicks: 4, impressions: 40 }),
+      row({
+        pageId: 99,
+        pageUrl: "https://example.com/gone",
+        clicks: 4,
+        impressions: 40,
+      }),
     ];
 
     expect(summarizeUnattributedProjectPageRows(rows, IDENTITIES)).toEqual({

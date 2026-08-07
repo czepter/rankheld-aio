@@ -43,6 +43,7 @@ No task starts a Nuxt dev server, Docker container, worker, or other runtime ins
 ### Task 1: Shared Target Status and Pure Server Helpers
 
 **Files:**
+
 - Create: `shared/types/keyword-target-pages.ts`
 - Create: `server/utils/project-keyword-target-pages.ts`
 - Create: `server/utils/__tests__/project-keyword-target-pages.test.ts`
@@ -223,6 +224,7 @@ rtk git commit -m "feat: add keyword target page status helpers"
 ### Task 2: HTTP Target Page Assignment Endpoint
 
 **Files:**
+
 - Modify: `server/utils/project-keyword-target-pages.ts`
 - Create: `server/api/projects/[cuid]/queries/[query]/target-page.patch.ts`
 - Create: `server/api/projects/__tests__/keyword-target-page-endpoint.test.ts`
@@ -259,7 +261,9 @@ describe("keyword target page endpoint contract", () => {
     const source = readRepoFile("server/utils/project-keyword-target-pages.ts");
 
     expect(source).toContain("UNASSIGNED_KEYWORD_NORMALIZED_QUERY");
-    expect(source).toContain("Synthetic unassigned keywords cannot have target pages");
+    expect(source).toContain(
+      "Synthetic unassigned keywords cannot have target pages",
+    );
   });
 });
 ```
@@ -313,7 +317,12 @@ export async function setKeywordQueryTargetPageForUser(
   const projectRows = await db
     .select({ id: projects.id, cuid: projects.cuid })
     .from(projects)
-    .where(and(eq(projects.cuid, input.projectCuid), eq(projects.userId, input.userId)))
+    .where(
+      and(
+        eq(projects.cuid, input.projectCuid),
+        eq(projects.userId, input.userId),
+      ),
+    )
     .limit(1)
     .execute();
   const project = projectRows[0];
@@ -488,6 +497,7 @@ rtk git commit -m "feat: add keyword target page endpoint"
 ### Task 3: Read API Target Status
 
 **Files:**
+
 - Modify: `server/api/projects/[cuid]/queries.get.ts`
 - Modify: `server/api/projects/[cuid]/queries/[query].get.ts`
 - Modify: `app/composables/useProjectData.ts`
@@ -498,20 +508,20 @@ rtk git commit -m "feat: add keyword target page endpoint"
 Append to `server/api/projects/__tests__/performance-query-shape.test.ts`:
 
 ```ts
-  it("returns target status from query list and keyword detail APIs", () => {
-    const listSource = readApiFile("server/api/projects/[cuid]/queries.get.ts");
-    const detailSource = readApiFile(
-      "server/api/projects/[cuid]/queries/[query].get.ts",
-    );
-    const composableSource = readApiFile("app/composables/useProjectData.ts");
+it("returns target status from query list and keyword detail APIs", () => {
+  const listSource = readApiFile("server/api/projects/[cuid]/queries.get.ts");
+  const detailSource = readApiFile(
+    "server/api/projects/[cuid]/queries/[query].get.ts",
+  );
+  const composableSource = readApiFile("app/composables/useProjectData.ts");
 
-    expect(listSource).toContain("targetStatus");
-    expect(listSource).toContain("computeKeywordTargetStatus");
-    expect(listSource).toContain("gscDailyQueryPage");
-    expect(detailSource).toContain("targetStatus");
-    expect(detailSource).toContain("computeKeywordTargetStatus");
-    expect(composableSource).toContain("targetStatus: KeywordTargetStatus");
-  });
+  expect(listSource).toContain("targetStatus");
+  expect(listSource).toContain("computeKeywordTargetStatus");
+  expect(listSource).toContain("gscDailyQueryPage");
+  expect(detailSource).toContain("targetStatus");
+  expect(detailSource).toContain("computeKeywordTargetStatus");
+  expect(composableSource).toContain("targetStatus: KeywordTargetStatus");
+});
 ```
 
 - [ ] **Step 2: Run the query-shape test to verify it fails**
@@ -535,7 +545,7 @@ import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 Add to `QueryRow`:
 
 ```ts
-  targetStatus: KeywordTargetStatus;
+targetStatus: KeywordTargetStatus;
 ```
 
 In visual prototype query mapping, set:
@@ -561,40 +571,40 @@ For the no-property and unassigned paths, include:
 In the normal return path, build the detail object first:
 
 ```ts
-  const targetPageDto = targetPage
+const targetPageDto = targetPage
+  ? {
+      id: targetPage.cuid,
+      url: targetPage.url,
+    }
+  : keywordQuery?.targetPageUrl
     ? {
-        id: targetPage.cuid,
-        url: targetPage.url,
+        id: null,
+        url: keywordQuery.targetPageUrl,
       }
-    : keywordQuery?.targetPageUrl
-      ? {
-          id: null,
-          url: keywordQuery.targetPageUrl,
-        }
-      : null;
+    : null;
 
-  const detail = aggregateProjectQueryDetail(
-    trendRows,
-    pageRows,
-    pageIdentities,
-    historicalPageRows,
-    comparisonTrendRows,
-    comparisonPageRows,
-  );
+const detail = aggregateProjectQueryDetail(
+  trendRows,
+  pageRows,
+  pageIdentities,
+  historicalPageRows,
+  comparisonTrendRows,
+  comparisonPageRows,
+);
 
-  return {
-    keywordQuery: keywordQuery
-      ? {
-          id: keywordQuery.cuid,
-          firstSeenDate: keywordQuery.firstSeenDate,
-          lastSeenDate: keywordQuery.lastSeenDate,
-          targetPage: targetPageDto,
-        }
-      : null,
-    targetStatus: computeKeywordTargetStatus(targetPageDto, detail.pages),
-    query: queryText,
-    ...detail,
-  };
+return {
+  keywordQuery: keywordQuery
+    ? {
+        id: keywordQuery.cuid,
+        firstSeenDate: keywordQuery.firstSeenDate,
+        lastSeenDate: keywordQuery.lastSeenDate,
+        targetPage: targetPageDto,
+      }
+    : null,
+  targetStatus: computeKeywordTargetStatus(targetPageDto, detail.pages),
+  query: queryText,
+  ...detail,
+};
 ```
 
 - [ ] **Step 5: Add target status to query list API**
@@ -609,51 +619,57 @@ import { computeKeywordTargetStatus } from "#server/utils/project-keyword-target
 After `queryRows`, collect best page rows for the visible queries:
 
 ```ts
-  const queryTexts = queryRows.map((row) => String(row.query));
-  const queryPageRows =
-    queryTexts.length > 0
-      ? await db
-          .select({
-            query: sql<string>`${gscDailyQueryPage.query}`,
-            pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
-            pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
-            clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
-            impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-            position: sql<number>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
-          })
-          .from(gscDailyQueryPage)
-          .where(
-            and(
-              inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
-              gte(gscDailyQueryPage.date, filters.startDate),
-              lte(gscDailyQueryPage.date, filters.endDate),
-              inArray(gscDailyQueryPage.query, queryTexts),
-            ),
-          )
-          .groupBy(sql`${gscDailyQueryPage.query}`, sql`${gscDailyQueryPage.pageUrl}`)
-          .execute()
-      : [];
+const queryTexts = queryRows.map((row) => String(row.query));
+const queryPageRows =
+  queryTexts.length > 0
+    ? await db
+        .select({
+          query: sql<string>`${gscDailyQueryPage.query}`,
+          pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
+          pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
+          clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
+          impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
+          position: sql<number>`SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 / NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)`,
+        })
+        .from(gscDailyQueryPage)
+        .where(
+          and(
+            inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+            gte(gscDailyQueryPage.date, filters.startDate),
+            lte(gscDailyQueryPage.date, filters.endDate),
+            inArray(gscDailyQueryPage.query, queryTexts),
+          ),
+        )
+        .groupBy(
+          sql`${gscDailyQueryPage.query}`,
+          sql`${gscDailyQueryPage.pageUrl}`,
+        )
+        .execute()
+    : [];
 
-  const rankingPagesByQuery = new Map<string, Array<{
+const rankingPagesByQuery = new Map<
+  string,
+  Array<{
     id: string | null;
     url: string;
     clicks: number;
     impressions: number;
     position: number | null;
-  }>>();
-  for (const row of queryPageRows) {
-    const pageIdentity =
-      typeof row.pageId === "number" ? targetPageById.get(row.pageId) : null;
-    const list = rankingPagesByQuery.get(row.query) ?? [];
-    list.push({
-      id: pageIdentity?.cuid ?? null,
-      url: row.pageUrl,
-      clicks: toNumber(row.clicks),
-      impressions: toNumber(row.impressions),
-      position: toNullableNumber(row.position),
-    });
-    rankingPagesByQuery.set(row.query, list);
-  }
+  }>
+>();
+for (const row of queryPageRows) {
+  const pageIdentity =
+    typeof row.pageId === "number" ? targetPageById.get(row.pageId) : null;
+  const list = rankingPagesByQuery.get(row.query) ?? [];
+  list.push({
+    id: pageIdentity?.cuid ?? null,
+    url: row.pageUrl,
+    clicks: toNumber(row.clicks),
+    impressions: toNumber(row.impressions),
+    position: toNullableNumber(row.position),
+  });
+  rankingPagesByQuery.set(row.query, list);
+}
 ```
 
 When returning each query row, add:
@@ -697,6 +713,7 @@ rtk git commit -m "feat: expose keyword target status"
 ### Task 4: Query List and Keyword Detail UI
 
 **Files:**
+
 - Create: `app/utils/project-keyword-target-pages.ts`
 - Modify: `app/pages/project/[project]/queries.vue`
 - Modify: `app/pages/project/[project]/keywords/[query].vue`
@@ -821,7 +838,7 @@ import {
 Update `QueryDetailData`:
 
 ```ts
-  targetStatus: KeywordTargetStatus;
+targetStatus: KeywordTargetStatus;
 ```
 
 Update `emptyQueryDetail`:
@@ -883,8 +900,12 @@ async function saveTargetPage(pageId: string) {
       },
     );
     targetPageDialogOpen.value = false;
-    await refreshNuxtData(`project-query-detail:${projectId}:${keywordQueryId}`);
-    await refreshNuxtData(`project-data:${projectId}:queries?${filterQueryString.value}`);
+    await refreshNuxtData(
+      `project-query-detail:${projectId}:${keywordQueryId}`,
+    );
+    await refreshNuxtData(
+      `project-data:${projectId}:queries?${filterQueryString.value}`,
+    );
   } catch {
     targetPageError.value = "Zielseite konnte nicht gespeichert werden.";
   } finally {
@@ -1014,6 +1035,7 @@ rtk git commit -m "feat: add keyword target page UI"
 ### Task 5: MCP Keyword Target Page Tool
 
 **Files:**
+
 - Create: `server/utils/mcp/tools/keyword-target-pages.ts`
 - Create: `server/utils/mcp/tools/__tests__/keyword-target-pages.test.ts`
 - Modify: `server/utils/mcp/metadata.ts`
@@ -1104,25 +1126,25 @@ async function createAuth(
 Add a test:
 
 ```ts
-  it("requires keyword write scope for the keyword target page tool", async () => {
-    await expect(
-      handleMcpJsonRpc(
-        {
-          jsonrpc: "2.0",
-          id: 4,
-          method: "tools/call",
-          params: { name: "rankheld_set_keyword_target_page", arguments: {} },
-        },
-        await createAuth(["rankheld:analysis:read"]),
-      ),
-    ).rejects.toMatchObject({ statusCode: 403 });
-  });
+it("requires keyword write scope for the keyword target page tool", async () => {
+  await expect(
+    handleMcpJsonRpc(
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "rankheld_set_keyword_target_page", arguments: {} },
+      },
+      await createAuth(["rankheld:analysis:read"]),
+    ),
+  ).rejects.toMatchObject({ statusCode: 403 });
+});
 ```
 
 Update `server/utils/mcp/__tests__/metadata.test.ts`:
 
 ```ts
-    expect(metadata.scopes_supported).toContain("rankheld:keyword:write");
+expect(metadata.scopes_supported).toContain("rankheld:keyword:write");
 ```
 
 - [ ] **Step 2: Run MCP tests to verify they fail**
@@ -1146,7 +1168,7 @@ Modify `server/utils/mcp/metadata.ts`:
 Modify `server/utils/mcp/server.ts` instructions:
 
 ```ts
-  "Use Rankheld MCP tools only for the authenticated user's projects. Read tools return compact SEO/GSC/CWV context. Write tools may create or update performance annotations, project agent context, and keyword target-page mappings only when the token has the matching scope. Never request secrets in tool input.";
+"Use Rankheld MCP tools only for the authenticated user's projects. Read tools return compact SEO/GSC/CWV context. Write tools may create or update performance annotations, project agent context, and keyword target-page mappings only when the token has the matching scope. Never request secrets in tool input.";
 ```
 
 Add to `RANKHELD_MCP_TOOLS`:
@@ -1239,16 +1261,16 @@ import { rankheldSetKeywordTargetPage } from "./keyword-target-pages";
 Inside `createRankheldMcpToolHandlers`, add:
 
 ```ts
-  const keywordTargetPageRepository = {
-    async setKeywordTargetPageForUser(input: {
-      userId: string;
-      projectCuid: string;
-      keywordQueryCuidOrText: string;
-      targetPageCuid: string;
-    }) {
-      return setKeywordQueryTargetPageForUser(input);
-    },
-  };
+const keywordTargetPageRepository = {
+  async setKeywordTargetPageForUser(input: {
+    userId: string;
+    projectCuid: string;
+    keywordQueryCuidOrText: string;
+    targetPageCuid: string;
+  }) {
+    return setKeywordQueryTargetPageForUser(input);
+  },
+};
 ```
 
 Add to the returned handler map:
@@ -1284,6 +1306,7 @@ rtk git commit -m "feat: add MCP keyword target page tool"
 ### Task 6: Final Verification
 
 **Files:**
+
 - All files changed by Tasks 1-5
 
 - [ ] **Step 1: Run focused tests**

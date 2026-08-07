@@ -12,7 +12,7 @@
 
 - **Spec:** `docs/superpowers/specs/2026-08-04-keyword-detail-redesign-design.md`. Read it before starting.
 - **Branch:** `feat/serp-ui-overhaul`, continuing the 2026-08-03 redesign. Do not merge; `dev` is the integration branch.
-- **Copy rule (user-issued, absolute):** labels and data only. No copy explaining how a metric is computed, what a SERP feature is, or what the user should conclude. The user's words: *"niemanden bringt die methodik erklärung etwas! das ist schwachsinn und ai-slop!"*. Name a state ("du nicht zitiert", "hier nicht in Top 20"); never explain it. If you write a sentence rather than a noun phrase, delete it.
+- **Copy rule (user-issued, absolute):** labels and data only. No copy explaining how a metric is computed, what a SERP feature is, or what the user should conclude. The user's words: _"niemanden bringt die methodik erklärung etwas! das ist schwachsinn und ai-slop!"_. Name a state ("du nicht zitiert", "hier nicht in Top 20"); never explain it. If you write a sentence rather than a noun phrase, delete it.
 - **Test style:** `.vue` files are pinned by source-text assertions (`readFileSync` + `toContain`). Do NOT introduce `@vue/test-utils` mounting. Logic that needs real behavioral tests goes in `app/utils/*.ts` with tests in `app/utils/__tests__/` — the precedent is `app/utils/serp-snapshot-merge.ts`.
 - **i18n:** German is primary. Every new key in **both** `i18n/locales/de.ts` and `en.ts`. No hardcoded German in `.vue`. All `Intl` formatters in this codebase hardcode `"de-DE"` — follow that, do not invent a third pattern.
 - **Forbidden git commands:** `git stash`, `git stash pop`, `git checkout`, `git reset`, `git clean`, `git rebase`, `git commit --amend`. An earlier implementer ran an unscoped stash on this shared tree and entangled another process's work.
@@ -33,11 +33,13 @@
 `PrototypeTrendChart.vue:86` defaults `dateRangeLabel` to `"1. Mrz - 28. Mai 2025"`, a prototype placeholder. The detail page never passes the real label, so the header shows a fabricated range while the axis shows real dates a year apart.
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `app/components/app/PrototypeTrendChart.vue:86`
 - Test: `app/pages/project-serp-keyword-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `performanceFilters` (already on the page), `PROJECT_PERFORMANCE_PERIOD_OPTIONS`.
 - Produces: nothing later tasks rely on.
 
@@ -46,19 +48,19 @@
 Add to `app/pages/project-serp-keyword-detail.test.ts`:
 
 ```ts
-  it("passes a real date-range-label to the chart instead of the hardcoded default", () => {
-    expect(source).toContain(":date-range-label=");
-    expect(source).toContain("chartDateRangeLabel");
-  });
+it("passes a real date-range-label to the chart instead of the hardcoded default", () => {
+  expect(source).toContain(":date-range-label=");
+  expect(source).toContain("chartDateRangeLabel");
+});
 ```
 
 And in `app/components/app/PrototypeTrendChart.test.ts` (create if absent, same source-assertion style):
 
 ```ts
-  it("has no fabricated default date range — an omitted label must not render a fake date", () => {
-    const source = readFileSync(componentPath, "utf8");
-    expect(source).not.toContain("1. Mrz - 28. Mai 2025");
-  });
+it("has no fabricated default date range — an omitted label must not render a fake date", () => {
+  const source = readFileSync(componentPath, "utf8");
+  expect(source).not.toContain("1. Mrz - 28. Mai 2025");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -119,6 +121,7 @@ omission renders nothing instead of a lie."
 `PrototypeTrendChart.vue:1000` is already `<div class="prototype-card overflow-hidden">`. The detail page wraps it in a second `prototype-card p-4`. The rankings page does not.
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Test: `app/pages/project-serp-keyword-detail.test.ts`
 
@@ -127,9 +130,11 @@ omission renders nothing instead of a lie."
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("does not wrap the chart in a second card — the chart is already one", () => {
-    expect(source).not.toMatch(/<div class="prototype-card p-4">\s*<AppPrototypeTrendChart/);
-  });
+it("does not wrap the chart in a second card — the chart is already one", () => {
+  expect(source).not.toMatch(
+    /<div class="prototype-card p-4">\s*<AppPrototypeTrendChart/,
+  );
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -142,7 +147,7 @@ Expected: FAIL.
 Replace:
 
 ```vue
-      <div class="prototype-card p-4">
+<div class="prototype-card p-4">
         <AppPrototypeTrendChart ... />
       </div>
 ```
@@ -165,38 +170,40 @@ git commit -m "fix(serp): drop the duplicate card around the keyword chart"
 `buildSnapshotFromRanking` sets `measuredAt`/`previousMeasuredAt` from `fetchedAt`. `upsertRanking`'s conflict `set:` block includes `fetchedAt: new Date()`, so re-measuring or reprocessing an older day stamps that row with today — two different days render as the same date. `date` is unique per `(serpKeywordId, date)` and is the correct semantic.
 
 **Files:**
+
 - Modify: `server/services/serp/ranking-shapes.ts:178-200`
 - Modify: `server/services/serp/snapshot.ts` (pass `date` through)
 - Test: `server/services/serp/__tests__/` — the file covering `buildSnapshotFromRanking` (find with `grep -rln buildSnapshotFromRanking server/`)
 
 **Interfaces:**
+
 - Consumes: `SerpRankingRow.date`. **Verify its runtime type first** — the column is Drizzle `date("date")`, which returns a `string` (`"YYYY-MM-DD"`) unless configured with `mode: "date"`. Check `server/db/schema.postgres.ts:210` and a sample row before writing the conversion.
 - Produces: `SerpSnapshot.measuredAt` / `.previousMeasuredAt` unchanged in type (`string` / `string | null`) but now sourced from `date`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("dates the snapshot by the day it represents, not when it was fetched", () => {
-    const snapshot = buildSnapshotFromRanking(
-      {
-        date: "2026-08-02",
-        items: [],
-        features: [],
-        featureItems: [],
-        // reprocessed today — fetchedAt is deliberately a different day
-        fetchedAt: new Date("2026-08-04T09:00:00.000Z"),
-      },
-      "example.com",
-      {
-        date: "2026-08-01",
-        items: [],
-        fetchedAt: new Date("2026-08-04T09:00:00.000Z"),
-      },
-    );
+it("dates the snapshot by the day it represents, not when it was fetched", () => {
+  const snapshot = buildSnapshotFromRanking(
+    {
+      date: "2026-08-02",
+      items: [],
+      features: [],
+      featureItems: [],
+      // reprocessed today — fetchedAt is deliberately a different day
+      fetchedAt: new Date("2026-08-04T09:00:00.000Z"),
+    },
+    "example.com",
+    {
+      date: "2026-08-01",
+      items: [],
+      fetchedAt: new Date("2026-08-04T09:00:00.000Z"),
+    },
+  );
 
-    expect(snapshot.measuredAt).toBe("2026-08-02");
-    expect(snapshot.previousMeasuredAt).toBe("2026-08-01");
-  });
+  expect(snapshot.measuredAt).toBe("2026-08-02");
+  expect(snapshot.previousMeasuredAt).toBe("2026-08-01");
+});
 ```
 
 Adjust the exact argument shape to match the real signature — read it before writing.
@@ -251,12 +258,14 @@ distinct days rendered as the same date. date is unique per keyword-day."
 Two derived values the KPI strip and rail both need.
 
 **Files:**
+
 - Create: `server/services/serp/keyword-competitors.ts`
 - Modify: `shared/types/serp-rankings.ts`
 - Modify: `server/api/projects/[cuid]/tracked-keywords/[id]/snapshot.get.ts`
 - Test: `server/services/serp/__tests__/keyword-competitors.test.ts`
 
 **Interfaces:**
+
 - Consumes: `trackedCompetitorRepo.listByProject(projectId)` → rows with `domain`, `label`; `normalizeDomain(input)` from `./competitors`; `SerpSnapshot.items`, `.previousItems`, `.ownRank`.
 - Produces:
 
@@ -281,7 +290,10 @@ Both are consumed by Tasks 5, 9 and 10.
 
 ```ts
 import { describe, expect, it } from "vitest";
-import { computeSerpMovement, matchKeywordCompetitors } from "#server/services/serp/keyword-competitors";
+import {
+  computeSerpMovement,
+  matchKeywordCompetitors,
+} from "#server/services/serp/keyword-competitors";
 
 describe("matchKeywordCompetitors", () => {
   const tracked = [
@@ -313,20 +325,36 @@ describe("matchKeywordCompetitors", () => {
   it("reports null placesAhead when the own domain does not rank", () => {
     const out = matchKeywordCompetitors(tracked, items, null, new Map());
 
-    expect(out.find((c) => c.domain === "sophie-zahn.com")?.placesAhead).toBeNull();
+    expect(
+      out.find((c) => c.domain === "sophie-zahn.com")?.placesAhead,
+    ).toBeNull();
   });
 });
 
 describe("computeSerpMovement", () => {
   it("counts urls that entered and left since the previous day", () => {
-    const current = [{ rank: 1, url: "a", domain: "a.de", title: "" }, { rank: 2, url: "b", domain: "b.de", title: "" }];
-    const previous = [{ rank: 1, url: "a", domain: "a.de", title: "" }, { rank: 2, url: "c", domain: "c.de", title: "" }];
+    const current = [
+      { rank: 1, url: "a", domain: "a.de", title: "" },
+      { rank: 2, url: "b", domain: "b.de", title: "" },
+    ];
+    const previous = [
+      { rank: 1, url: "a", domain: "a.de", title: "" },
+      { rank: 2, url: "c", domain: "c.de", title: "" },
+    ];
 
-    expect(computeSerpMovement(current, previous)).toEqual({ entered: 1, left: 1 });
+    expect(computeSerpMovement(current, previous)).toEqual({
+      entered: 1,
+      left: 1,
+    });
   });
 
   it("reports no movement when there is no previous measurement", () => {
-    expect(computeSerpMovement([{ rank: 1, url: "a", domain: "a.de", title: "" }], [])).toEqual({
+    expect(
+      computeSerpMovement(
+        [{ rank: 1, url: "a", domain: "a.de", title: "" }],
+        [],
+      ),
+    ).toEqual({
       entered: 0,
       left: 0,
     });
@@ -410,7 +438,7 @@ export function computeSerpMovement(
 }
 ```
 
-Note `placesAhead` is positive when the competitor is *ahead* (lower rank number). A competitor behind you yields a negative number — the UI decides how to show that.
+Note `placesAhead` is positive when the competitor is _ahead_ (lower rank number). A competitor behind you yields a negative number — the UI decides how to show that.
 
 - [ ] **Step 4: Run to verify it passes**
 
@@ -456,34 +484,36 @@ that were already being loaded."
 ### Task 5: KPI strip — eight cards
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `i18n/locales/de.ts`, `en.ts`
 - Test: `app/pages/project-serp-keyword-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `KeywordRankingDetail` (`position`, `change`, `avgPosition`, `avgPositionDelta`, `bestPosition(Date)`, `worstPosition(Date)`, `searchVolume`, `gscClicks`, `features`), `SerpSnapshot.competitors` / `.movement` / `.featureOwnership` (Task 4).
 - Produces: nothing later tasks rely on.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("renders eight KPI cards, each answering a different question", () => {
-    expect(source).toContain("kpi.range");
-    expect(source).toContain("kpi.competitorsOnSerp");
-    expect(source).toContain("kpi.serpMovement");
-    expect(source).toContain("kpi.searchVolume");
-    expect(source).toContain("kpi.serpFeatures");
-  });
+it("renders eight KPI cards, each answering a different question", () => {
+  expect(source).toContain("kpi.range");
+  expect(source).toContain("kpi.competitorsOnSerp");
+  expect(source).toContain("kpi.serpMovement");
+  expect(source).toContain("kpi.searchVolume");
+  expect(source).toContain("kpi.serpFeatures");
+});
 
-  it("merges best and worst onto one card — it is one span, not two values", () => {
-    expect(source).toContain("kpi.bestWorst");
-    expect(source).not.toContain('key: "worst"');
-  });
+it("merges best and worst onto one card — it is one span, not two values", () => {
+  expect(source).toContain("kpi.bestWorst");
+  expect(source).not.toContain('key: "worst"');
+});
 
-  it("cards drive the chart, matching the rankings page", () => {
-    expect(source).toContain(":selectable=");
-    expect(source).toContain("toggleChartMetric");
-  });
+it("cards drive the chart, matching the rankings page", () => {
+  expect(source).toContain(":selectable=");
+  expect(source).toContain("toggleChartMetric");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -557,7 +587,9 @@ const kpiCards = computed(() => {
       label: t("serp.detail.kpi.avg"),
       value: d.avgPosition ?? "—",
       change: formatTrendChange(d.avgPositionDelta),
-      tone: metricChangeTone(d.avgPositionDelta ?? undefined, { lowerIsBetter: true }),
+      tone: metricChangeTone(d.avgPositionDelta ?? undefined, {
+        lowerIsBetter: true,
+      }),
       caption: undefined,
       metric: null,
     },
@@ -567,9 +599,13 @@ const kpiCards = computed(() => {
       value: `${d.bestPosition ?? "—"} / ${d.worstPosition ?? "—"}`,
       change: undefined,
       tone: undefined,
-      caption: [extremeCaption(d.bestPositionDate), extremeCaption(d.worstPositionDate)]
-        .filter(Boolean)
-        .join(" · ") || undefined,
+      caption:
+        [
+          extremeCaption(d.bestPositionDate),
+          extremeCaption(d.worstPositionDate),
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
       metric: null,
     },
     {
@@ -586,12 +622,15 @@ const kpiCards = computed(() => {
       key: "competitors",
       label: t("serp.detail.kpi.competitorsOnSerp"),
       value: present.length,
-      unit: t("serp.detail.kpi.competitorsTracked", { total: competitors.length }),
+      unit: t("serp.detail.kpi.competitorsTracked", {
+        total: competitors.length,
+      }),
       change: undefined,
       tone: undefined,
-      caption: ahead.length > 0
-        ? t("serp.detail.kpi.competitorsAhead", { count: ahead.length })
-        : undefined,
+      caption:
+        ahead.length > 0
+          ? t("serp.detail.kpi.competitorsAhead", { count: ahead.length })
+          : undefined,
       metric: null,
     },
     {
@@ -616,9 +655,10 @@ const kpiCards = computed(() => {
       unit: t("serp.detail.kpi.searchVolumeUnit"),
       change: undefined,
       tone: undefined,
-      caption: d.gscClicks !== null
-        ? t("serp.detail.kpi.gscClicks", { clicks: d.gscClicks })
-        : undefined,
+      caption:
+        d.gscClicks !== null
+          ? t("serp.detail.kpi.gscClicks", { clicks: d.gscClicks })
+          : undefined,
       metric: null,
     },
     {
@@ -628,9 +668,10 @@ const kpiCards = computed(() => {
       unit: t("serp.detail.kpi.featuresPresent"),
       change: undefined,
       tone: undefined,
-      caption: ownedFeatureCount > 0
-        ? t("serp.detail.kpi.featuresOwned", { count: ownedFeatureCount })
-        : undefined,
+      caption:
+        ownedFeatureCount > 0
+          ? t("serp.detail.kpi.featuresOwned", { count: ownedFeatureCount })
+          : undefined,
       metric: null,
     },
   ];
@@ -640,7 +681,9 @@ const kpiCards = computed(() => {
 Template — the 4-column grid matches the rankings page:
 
 ```vue
-      <div class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4">
+<div
+  class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4"
+>
         <AppMetricCard
           v-for="card in kpiCards"
           :key="card.key"
@@ -677,32 +720,34 @@ on this SERP, SERP movement, search volume and feature count."
 ### Task 6: Two-stage layout, tracking dialog, Realitäts-Check removal
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `i18n/locales/de.ts`, `en.ts`
 - Test: `app/pages/project-serp-keyword-detail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `AppKeywordTrackingPanel` (unchanged — it already emits `patch` and does no fetching).
 - Produces: nothing later tasks rely on.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("moves tracking configuration into a dialog, out of the page body", () => {
-    expect(source).toContain("trackingDialogOpen");
-    expect(source).toContain("<Dialog");
-    expect(source).toContain("AppKeywordTrackingPanel");
-  });
+it("moves tracking configuration into a dialog, out of the page body", () => {
+  expect(source).toContain("trackingDialogOpen");
+  expect(source).toContain("<Dialog");
+  expect(source).toContain("AppKeywordTrackingPanel");
+});
 
-  it("drops the Realitäts-Check card — GSC average becomes a line beside the rank", () => {
-    expect(source).not.toContain("gscComparisonTitle");
-    expect(source).not.toContain("gscComparison");
-  });
+it("drops the Realitäts-Check card — GSC average becomes a line beside the rank", () => {
+  expect(source).not.toContain("gscComparisonTitle");
+  expect(source).not.toContain("gscComparison");
+});
 
-  it("lays the page out in two stages", () => {
-    expect(source).toContain("md:grid-cols-[210px_1fr]");
-    expect(source).toContain("xl:grid-cols-[1fr_290px]");
-  });
+it("lays the page out in two stages", () => {
+  expect(source).toContain("md:grid-cols-[210px_1fr]");
+  expect(source).toContain("xl:grid-cols-[1fr_290px]");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -729,7 +774,7 @@ const trackingDialogOpen = ref(false);
 In the page header actions, beside the date-range filter:
 
 ```vue
-        <Button variant="outline" size="sm" @click="trackingDialogOpen = true">
+<Button variant="outline" size="sm" @click="trackingDialogOpen = true">
           {{ $t("serp.detail.trackingButton") }}
         </Button>
 ```
@@ -737,7 +782,7 @@ In the page header actions, beside the date-range filter:
 And the dialog, following `keywords/groups/index.vue`'s existing pattern:
 
 ```vue
-    <Dialog v-model:open="trackingDialogOpen">
+<Dialog v-model:open="trackingDialogOpen">
       <DialogContent class="max-w-md">
         <DialogHeader>
           <DialogTitle>{{ $t("serp.detail.trackingDialogTitle") }}</DialogTitle>
@@ -819,12 +864,14 @@ the GSC average becomes a line beside the real rank."
 `SerpSnapshotList` reads six of the twelve fields it stores. `links`, `highlighted`, `isFeaturedSnippet` and `rankAbsolute` are captured on every row and never shown.
 
 **Files:**
+
 - Create: `app/components/app/SerpResultRow.vue`
 - Create: `app/utils/serp-snippet.ts`
 - Modify: `app/components/app/SerpSnapshotList.vue`
 - Test: `app/utils/__tests__/serp-snippet.test.ts`, `app/components/app/SerpResultRow.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpResultItem` (`title`, `url`, `domain`, `description`, `breadcrumb`, `highlighted`, `links`, `isFeaturedSnippet`).
 - Produces: `<AppSerpResultRow :item :is-own :is-competitor :competitor-label>`; `splitSnippetByHighlights(text, terms): { text: string; bold: boolean }[]`.
 
@@ -836,7 +883,9 @@ import { splitSnippetByHighlights } from "~/utils/serp-snippet";
 
 describe("splitSnippetByHighlights", () => {
   it("marks highlighted terms as bold segments", () => {
-    expect(splitSnippetByHighlights("Hochzeitsfotograf in Jena", ["Jena"])).toEqual([
+    expect(
+      splitSnippetByHighlights("Hochzeitsfotograf in Jena", ["Jena"]),
+    ).toEqual([
       { text: "Hochzeitsfotograf in ", bold: false },
       { text: "Jena", bold: true },
     ]);
@@ -858,7 +907,9 @@ describe("splitSnippetByHighlights", () => {
   });
 
   it("returns one plain segment when there are no terms", () => {
-    expect(splitSnippetByHighlights("Text", [])).toEqual([{ text: "Text", bold: false }]);
+    expect(splitSnippetByHighlights("Text", [])).toEqual([
+      { text: "Text", bold: false },
+    ]);
   });
 
   it("returns an empty array for empty text", () => {
@@ -928,15 +979,15 @@ Expected: PASS.
 Its test asserts, in source-text style:
 
 ```ts
-  it("renders the fields the snapshot has always stored but never shown", () => {
-    expect(source).toContain("splitSnippetByHighlights");
-    expect(source).toContain("item.links");
-    expect(source).toContain("isFeaturedSnippet");
-  });
+it("renders the fields the snapshot has always stored but never shown", () => {
+  expect(source).toContain("splitSnippetByHighlights");
+  expect(source).toContain("item.links");
+  expect(source).toContain("isFeaturedSnippet");
+});
 
-  it("never passes third-party snippet text through v-html", () => {
-    expect(source).not.toContain("v-html");
-  });
+it("never passes third-party snippet text through v-html", () => {
+  expect(source).not.toContain("v-html");
+});
 ```
 
 - [ ] **Step 6: Swap it into the list, run, commit**
@@ -959,28 +1010,30 @@ rather than v-html — the text is third-party content."
 ### Task 8: Feature blocks carry their content
 
 **Files:**
+
 - Create: `app/components/app/SerpFeatureBlock.vue`
 - Modify: `app/components/app/SerpSnapshotList.vue`
 - Modify: `i18n/locales/de.ts`, `en.ts`
 - Test: `app/components/app/SerpFeatureBlock.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpFeatureItem[]` grouped by `type`, plus `featureOwnership[type]`.
 - Produces: `<AppSerpFeatureBlock :type :items :ownership>`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("renders the block's own items, not just its type", () => {
-    expect(source).toContain("props.items");
-    expect(source).toContain("item.title");
-    expect(source).toContain("item.domain");
-  });
+it("renders the block's own items, not just its type", () => {
+  expect(source).toContain("props.items");
+  expect(source).toContain("item.title");
+  expect(source).toContain("item.domain");
+});
 
-  it("names ownership as a state, without explaining it", () => {
-    expect(source).toContain("featureBlock.notCited");
-    expect(source).not.toMatch(/erklär|bedeutet|weil /i);
-  });
+it("names ownership as a state, without explaining it", () => {
+  expect(source).toContain("featureBlock.notCited");
+  expect(source).not.toMatch(/erklär|bedeutet|weil /i);
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -1028,20 +1081,22 @@ whether the own domain is among them. Same for local pack and PAA."
 ### Task 9: Mark tracked competitors in the SERP
 
 **Files:**
+
 - Modify: `app/components/app/SerpSnapshotList.vue`
 - Test: `app/components/app/SerpSnapshotList.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpSnapshot.competitors` (Task 4), `<AppSerpResultRow>`'s `isCompetitor` / `competitorLabel` props (Task 7).
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("marks tracked competitors in the SERP with their label", () => {
-    expect(source).toContain("competitorByDomain");
-    expect(source).toContain(":is-competitor=");
-    expect(source).toContain(":competitor-label=");
-  });
+it("marks tracked competitors in the SERP with their label", () => {
+  expect(source).toContain("competitorByDomain");
+  expect(source).toContain(":is-competitor=");
+  expect(source).toContain(":competitor-label=");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -1077,27 +1132,29 @@ git commit -m "feat(serp): mark tracked competitors in the SERP snapshot"
 ### Task 10: Competitor rail and chart line
 
 **Files:**
+
 - Create: `app/components/app/KeywordCompetitorRail.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
 - Modify: `i18n/locales/de.ts`, `en.ts`
 - Test: `app/components/app/KeywordCompetitorRail.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SerpSnapshot.competitors`, `.movement`, `.featureOwnership`.
 - Produces: `<AppKeywordCompetitorRail :competitors :movement :own-rank>`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("shows each competitor's position here against their project-wide average", () => {
-    expect(source).toContain("competitor.rank");
-    expect(source).toContain("competitor.avgPosition");
-    expect(source).toContain("rail.placesAhead");
-  });
+it("shows each competitor's position here against their project-wide average", () => {
+  expect(source).toContain("competitor.rank");
+  expect(source).toContain("competitor.avgPosition");
+  expect(source).toContain("rail.placesAhead");
+});
 
-  it("keeps competitors absent from this SERP visible", () => {
-    expect(source).toContain("rail.notHere");
-  });
+it("keeps competitors absent from this SERP visible", () => {
+  expect(source).toContain("rail.notHere");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -1150,6 +1207,7 @@ is information too."
 ### Task 11: Track a competitor from the SERP
 
 **Files:**
+
 - Modify: `app/components/app/SerpResultRow.vue`
 - Modify: `app/components/app/SerpSnapshotList.vue`
 - Modify: `app/pages/project/[project]/serp-tracking/rankings/[keyword].vue`
@@ -1157,19 +1215,20 @@ is information too."
 - Test: `app/components/app/SerpSnapshotList.test.ts`
 
 **Interfaces:**
+
 - Consumes: the existing `POST /api/projects/{cuid}/competitors` endpoint — read `competitors/index.post.ts` for its exact body shape before wiring. `AGGREGATOR_DOMAIN_BLOCKLIST` from `~~/shared/utils/aggregator-domain-blocklist`.
 
 - [ ] **Step 1: Write the failing test**
 
 ```ts
-  it("offers tracking an untracked domain straight from its row", () => {
-    expect(source).toContain("track-competitor");
-    expect(source).toContain("AGGREGATOR_DOMAIN_BLOCKLIST");
-  });
+it("offers tracking an untracked domain straight from its row", () => {
+  expect(source).toContain("track-competitor");
+  expect(source).toContain("AGGREGATOR_DOMAIN_BLOCKLIST");
+});
 
-  it("does not offer to track the own domain", () => {
-    expect(source).toContain("!isOwnDomain(");
-  });
+it("does not offer to track the own domain", () => {
+  expect(source).toContain("!isOwnDomain(");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -1226,6 +1285,7 @@ Run: `npx eslint .` — expected: 0 errors. **Do not run `pnpm lint`.**
 - [ ] **Step 4: Manual check**
 
 With the dev server on port 9999, open a keyword detail page and confirm:
+
 - The chart header date matches its own axis.
 - One border around the chart.
 - The snapshot header shows two different dates.

@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const source = readFileSync(
   fileURLToPath(
-    new URL("./project/[project]/serp-tracking/keywords/index.vue", import.meta.url),
+    new URL(
+      "./project/[project]/serp-tracking/keywords/index.vue",
+      import.meta.url,
+    ),
   ),
   "utf8",
 );

@@ -13,6 +13,7 @@
 ### Task 1: Extend Page Group Data Shape
 
 **Files:**
+
 - Modify: `shared/types/page-groups.ts`
 - Modify: `server/utils/page-groups.ts`
 - Test: `server/utils/__tests__/page-groups.test.ts`
@@ -75,6 +76,7 @@ Expected: PASS.
 ### Task 2: Wire Page Group API
 
 **Files:**
+
 - Modify: `server/api/projects/[cuid]/page-groups/[groupId].get.ts`
 - Modify: `server/api/projects/[cuid]/page-groups/index.post.ts`
 - Modify: `server/api/projects/[cuid]/page-groups/[groupId].put.ts`
@@ -118,6 +120,7 @@ Expected: both pass.
 ### Task 3: Rebuild Page Group Detail Vue Page
 
 **Files:**
+
 - Modify: `app/pages/project/[project]/pages/groups/[groupId].vue`
 
 - [ ] **Step 1: Add computed metrics like keyword group detail**
@@ -151,6 +154,7 @@ Expected: both pass.
 ### Task 4: Final Verification
 
 **Files:**
+
 - No edits unless verification reveals issues.
 
 - [ ] **Step 1: Run affected tests**

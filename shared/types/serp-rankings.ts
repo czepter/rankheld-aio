@@ -58,8 +58,36 @@ export type SerpFeatureItem = {
   title: string | null;
   /** The block's absolute position on the page, distinct from `rank` which is
    * the item's index inside its own block. Null on rows measured before this
-   * was captured. */
+   * was captured. Exception: local_pack businesses have no wrapper block, so
+   * `rank` there is the business's position within the pack (its
+   * `rank_group`) and `blockRankAbsolute` is that same business's own
+   * absolute page position, not a shared parent block's value. */
   blockRankAbsolute: number | null;
+  /** Google rating. In practice only populated for local_pack entries —
+   * DataForSEO doesn't document this field for the other feature types we
+   * extract. Both-or-nothing: a rating without a vote count isn't a usable
+   * signal. */
+  rating: { value: number; votesCount: number } | null;
+  /** In practice only populated for local_pack entries — DataForSEO doesn't
+   * document this field for the other feature types we extract. */
+  phone: string | null;
+  /** Google-defined client id, usable with the Google Reviews API. In
+   * practice only populated for local_pack entries — DataForSEO doesn't
+   * document this field for the other feature types we extract. */
+  cid: string | null;
+};
+
+/** Per-keyword competitor rollup carried on the tracked-keywords listing. */
+export type TrackedKeywordCompetitorSummary = {
+  top: {
+    domain: string;
+    label: string | null;
+    rank: number;
+    placesAhead: number | null;
+  } | null;
+  ahead: number;
+  onSerp: number;
+  tracked: number;
 };
 
 export type TrackedKeywordDto = {
@@ -83,6 +111,10 @@ export type TrackedKeywordDto = {
   pending: boolean;
   /** URL of the page actually ranking today, null if unranked/pending. */
   rankingUrl: string | null;
+  /** Title of the own result that ranks today; null when unranked or pending. */
+  rankingTitle: string | null;
+  /** Tracked competitors on this keyword's SERP. `top` is null whenever none is listed — the normal case below ~50% competitor coverage. */
+  competitors: TrackedKeywordCompetitorSummary;
   /** Other own-domain URLs also present in today's SERP alongside rankingUrl — a cannibalization signal. Empty when there's no duplication. */
   cannibalizationUrls: string[];
   /** resolved group cuid (manual pin OR rule match), null if ungrouped. */
@@ -183,6 +215,21 @@ export type RankHistoryPoint = {
   exactRank: number | null;
   /** null on days with no GSC data — never 0, so charts must not interpolate. */
   gscClicks: number | null;
+  /** Tracked competitors that stood on this SERP that day. */
+  competitorsPresent: number | null;
+  /** entered + left versus the previous measured day. Null on the first day
+   * of the range, which has no predecessor inside the query. */
+  serpMovement: number | null;
+  /** SERP features present that day. */
+  featureCount: number | null;
+  /** Search volume of this day's month, spread across its days. Null for
+   * months with no keyword_search_volume entry. */
+  searchVolume: number | null;
+  /** Trailing 7-day rank statistics. All null until the window is complete. */
+  avgRankRolling: number | null;
+  bestRankRolling: number | null;
+  worstRankRolling: number | null;
+  rankRangeRolling: number | null;
 };
 
 export type RankHistoryResponse = {

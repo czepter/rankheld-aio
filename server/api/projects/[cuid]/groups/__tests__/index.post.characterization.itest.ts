@@ -40,7 +40,9 @@ async function loadPersistedGroup(projectId: number, cuid: string) {
   const [row] = await db
     .select()
     .from(keywordGroups)
-    .where(and(eq(keywordGroups.cuid, cuid), eq(keywordGroups.projectId, projectId)))
+    .where(
+      and(eq(keywordGroups.cuid, cuid), eq(keywordGroups.projectId, projectId)),
+    )
     .limit(1);
   if (!row) return null;
 
@@ -58,7 +60,11 @@ async function loadPersistedGroup(projectId: number, cuid: string) {
 // before snapshotting, same as the top-level group.id.
 function redactRuleIds(nodes: readonly Record<string, unknown>[]): unknown[] {
   return nodes.map((node) => {
-    const { id: _id, rules, ...rest } = node as {
+    const {
+      id: _id,
+      rules,
+      ...rest
+    } = node as {
       id: unknown;
       rules?: Record<string, unknown>[];
     };
@@ -70,213 +76,214 @@ function redactRuleIds(nodes: readonly Record<string, unknown>[]): unknown[] {
   });
 }
 
-describeIntegration(
-  "POST /api/projects/[cuid]/groups characterization",
-  () => {
-    let handler: typeof import("#server/api/projects/[cuid]/groups/index.post").default;
+describeIntegration("POST /api/projects/[cuid]/groups characterization", () => {
+  let handler: typeof import("#server/api/projects/[cuid]/groups/index.post").default;
 
-    beforeAll(async () => {
-      handler = (
-        await import("#server/api/projects/[cuid]/groups/index.post")
-      ).default;
-    });
+  beforeAll(async () => {
+    handler = (await import("#server/api/projects/[cuid]/groups/index.post"))
+      .default;
+  });
 
-    it("creates a group, matches candidate queries by rule, and returns the group detail (metrics zeroed with no GSC property)", async () => {
-      vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+  it("creates a group, matches candidate queries by rule, and returns the group detail (metrics zeroed with no GSC property)", async () => {
+    vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
 
-      try {
-        await withCleanDb(async () => {
-          const owner = await makeUser({ id: "gpost-owner" });
-          const project = await makeProject({
-            userId: owner.id,
-            cuid: "gpost-project",
-          });
-          // Matches the "shoe" contains-rule.
-          await makeKeywordQuery({
-            projectId: project.id,
-            query: "running shoes",
-            normalizedQuery: "running shoes",
-          });
-          // Does not match.
-          await makeKeywordQuery({
-            projectId: project.id,
-            query: "best hats",
-            normalizedQuery: "best hats",
-          });
-
-          await mockSession(owner.id);
-          const result = await callEndpoint<KeywordGroupMutationResponse>(
-            handler,
-            {
-              method: "POST",
-              params: { cuid: project.cuid },
-              body: {
-                name: "Footwear",
-                rules: [{ mode: "contains", term: "shoe" }],
-              },
-            },
-          );
-
-          expect(result.group.name).toBe("Footwear");
-          expect(result.group.matchedQueryCount).toBe(1);
-          // No GSC property exists for this project, so
-          // fetchKeywordGroupQueryMetrics never queries (propertyIds.length
-          // === 0 short-circuits to an empty map) — metrics are all zeroed.
-          expect(result.group.clicks).toBe(0);
-          expect(result.group.impressions).toBe(0);
-
-          const normalized = {
-            group: {
-              ...result.group,
-              id: "<generated-cuid>",
-              rules: redactRuleIds(
-                result.group.rules as unknown as Record<string, unknown>[],
-              ),
-              ruleTree: redactRuleIds(
-                result.group.ruleTree as unknown as Record<string, unknown>[],
-              ),
-            },
-          };
-          expect(normalized).toMatchSnapshot();
-
-          const persisted = await loadPersistedGroup(
-            project.id,
-            result.group.id,
-          );
-          expect(persisted).not.toBeNull();
-          expect(persisted!.row).toMatchObject({
-            projectId: project.id,
-            name: "Footwear",
-          });
-          // Rules persist as a single serialized-expression row.
-          expect(persisted!.rules).toHaveLength(1);
-          expect(persisted!.rules[0]!.mode).toBe("expr");
-          expect(JSON.parse(persisted!.rules[0]!.term)).toEqual({
-            kind: "group",
-            operator: "or",
-            rules: [
-              { kind: "rule", mode: "contains", term: "shoe", normalizedTerm: "shoe" },
-            ],
-          });
-        });
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it("rejects a body with no valid rules with 400 and persists nothing", async () => {
+    try {
       await withCleanDb(async () => {
-        const owner = await makeUser({ id: "gpost-badrule-owner" });
+        const owner = await makeUser({ id: "gpost-owner" });
         const project = await makeProject({
           userId: owner.id,
-          cuid: "gpost-badrule-project",
+          cuid: "gpost-project",
+        });
+        // Matches the "shoe" contains-rule.
+        await makeKeywordQuery({
+          projectId: project.id,
+          query: "running shoes",
+          normalizedQuery: "running shoes",
+        });
+        // Does not match.
+        await makeKeywordQuery({
+          projectId: project.id,
+          query: "best hats",
+          normalizedQuery: "best hats",
         });
 
         await mockSession(owner.id);
-        await expect(
-          callEndpoint(handler, {
+        const result = await callEndpoint<KeywordGroupMutationResponse>(
+          handler,
+          {
             method: "POST",
             params: { cuid: project.cuid },
-            body: { name: "Empty", rules: [{ mode: "contains", term: "   " }] },
-          }),
-        ).rejects.toMatchObject({ statusCode: 400 });
+            body: {
+              name: "Footwear",
+              rules: [{ mode: "contains", term: "shoe" }],
+            },
+          },
+        );
 
-        const rows = await db
-          .select()
-          .from(keywordGroups)
-          .where(eq(keywordGroups.projectId, project.id));
-        expect(rows).toHaveLength(0);
-      });
-    });
+        expect(result.group.name).toBe("Footwear");
+        expect(result.group.matchedQueryCount).toBe(1);
+        // No GSC property exists for this project, so
+        // fetchKeywordGroupQueryMetrics never queries (propertyIds.length
+        // === 0 short-circuits to an empty map) — metrics are all zeroed.
+        expect(result.group.clicks).toBe(0);
+        expect(result.group.impressions).toBe(0);
 
-    // Re-recorded: this used to assert the dead-catch behaviour (a raw,
-    // uncaught insert error). The old `isUniqueViolation` tested
-    // `error.code === "23505"` and a `/unique/i` match on `error.message`,
-    // and drizzle satisfies neither — it throws a DrizzleQueryError whose own
-    // `.code` is undefined and whose own `.message` is "Failed query: insert
-    // into ...", carrying the real 23505 on `.cause`. The single
-    // `isUniqueViolation` in #server/services/errors now walks the cause
-    // chain, so the 409 this endpoint always meant to return actually
-    // returns.
-    it("answers 409 on a duplicate group name, and persists nothing for the second attempt", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "gpost-dupe-owner" });
-        const project = await makeProject({
-          userId: owner.id,
-          cuid: "gpost-dupe-project",
+        const normalized = {
+          group: {
+            ...result.group,
+            id: "<generated-cuid>",
+            rules: redactRuleIds(
+              result.group.rules as unknown as Record<string, unknown>[],
+            ),
+            ruleTree: redactRuleIds(
+              result.group.ruleTree as unknown as Record<string, unknown>[],
+            ),
+          },
+        };
+        expect(normalized).toMatchSnapshot();
+
+        const persisted = await loadPersistedGroup(project.id, result.group.id);
+        expect(persisted).not.toBeNull();
+        expect(persisted!.row).toMatchObject({
+          projectId: project.id,
+          name: "Footwear",
         });
+        // Rules persist as a single serialized-expression row.
+        expect(persisted!.rules).toHaveLength(1);
+        expect(persisted!.rules[0]!.mode).toBe("expr");
+        expect(JSON.parse(persisted!.rules[0]!.term)).toEqual({
+          kind: "group",
+          operator: "or",
+          rules: [
+            {
+              kind: "rule",
+              mode: "contains",
+              term: "shoe",
+              normalizedTerm: "shoe",
+            },
+          ],
+        });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-        await mockSession(owner.id);
+  it("rejects a body with no valid rules with 400 and persists nothing", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "gpost-badrule-owner" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "gpost-badrule-project",
+      });
+
+      await mockSession(owner.id);
+      await expect(
+        callEndpoint(handler, {
+          method: "POST",
+          params: { cuid: project.cuid },
+          body: { name: "Empty", rules: [{ mode: "contains", term: "   " }] },
+        }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      const rows = await db
+        .select()
+        .from(keywordGroups)
+        .where(eq(keywordGroups.projectId, project.id));
+      expect(rows).toHaveLength(0);
+    });
+  });
+
+  // Re-recorded: this used to assert the dead-catch behaviour (a raw,
+  // uncaught insert error). The old `isUniqueViolation` tested
+  // `error.code === "23505"` and a `/unique/i` match on `error.message`,
+  // and drizzle satisfies neither — it throws a DrizzleQueryError whose own
+  // `.code` is undefined and whose own `.message` is "Failed query: insert
+  // into ...", carrying the real 23505 on `.cause`. The single
+  // `isUniqueViolation` in #server/services/errors now walks the cause
+  // chain, so the 409 this endpoint always meant to return actually
+  // returns.
+  it("answers 409 on a duplicate group name, and persists nothing for the second attempt", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "gpost-dupe-owner" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "gpost-dupe-project",
+      });
+
+      await mockSession(owner.id);
+      await callEndpoint(handler, {
+        method: "POST",
+        params: { cuid: project.cuid },
+        body: { name: "Footwear", rules: [{ mode: "contains", term: "shoe" }] },
+      });
+
+      let caught: unknown;
+      try {
         await callEndpoint(handler, {
           method: "POST",
           params: { cuid: project.cuid },
-          body: { name: "Footwear", rules: [{ mode: "contains", term: "shoe" }] },
+          body: {
+            name: "Footwear",
+            rules: [{ mode: "contains", term: "boot" }],
+          },
         });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as { statusCode?: number }).statusCode).toBe(409);
 
-        let caught: unknown;
-        try {
-          await callEndpoint(handler, {
-            method: "POST",
-            params: { cuid: project.cuid },
-            body: { name: "Footwear", rules: [{ mode: "contains", term: "boot" }] },
-          });
-        } catch (error) {
-          caught = error;
-        }
-        expect(caught).toBeInstanceOf(Error);
-        expect((caught as { statusCode?: number }).statusCode).toBe(409);
-
-        const rows = await db
-          .select()
-          .from(keywordGroups)
-          .where(eq(keywordGroups.projectId, project.id));
-        expect(rows).toHaveLength(1);
-      });
+      const rows = await db
+        .select()
+        .from(keywordGroups)
+        .where(eq(keywordGroups.projectId, project.id));
+      expect(rows).toHaveLength(1);
     });
+  });
 
-    it("refuses a project owned by someone else with 404", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "gpost-404-owner" });
-        const intruder = await makeUser({ id: "gpost-404-intruder" });
-        const project = await makeProject({
-          userId: owner.id,
-          cuid: "gpost-404-project",
-        });
-
-        await mockSession(intruder.id);
-        await expect(
-          callEndpoint(handler, {
-            method: "POST",
-            params: { cuid: project.cuid },
-            body: { name: "X", rules: [{ mode: "contains", term: "x" }] },
-          }),
-        ).rejects.toMatchObject({ statusCode: 404 });
+  it("refuses a project owned by someone else with 404", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "gpost-404-owner" });
+      const intruder = await makeUser({ id: "gpost-404-intruder" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "gpost-404-project",
       });
+
+      await mockSession(intruder.id);
+      await expect(
+        callEndpoint(handler, {
+          method: "POST",
+          params: { cuid: project.cuid },
+          body: { name: "X", rules: [{ mode: "contains", term: "x" }] },
+        }),
+      ).rejects.toMatchObject({ statusCode: 404 });
     });
+  });
 
-    // Regression test for the Task 4 adapter rewire, which validated the
-    // request body BEFORE resolving/authorizing the project, so an invalid
-    // body against a foreign project cuid returned 400 instead of 404. The
-    // project must be resolved/authorized first — see requireOwnedProject in
-    // server/services/projects/ownership.ts.
-    it("refuses a project owned by someone else with 404 even when the body is also invalid", async () => {
-      await withCleanDb(async () => {
-        const owner = await makeUser({ id: "gpost-404-400-owner" });
-        const intruder = await makeUser({ id: "gpost-404-400-intruder" });
-        const project = await makeProject({
-          userId: owner.id,
-          cuid: "gpost-404-400-project",
-        });
-
-        await mockSession(intruder.id);
-        await expect(
-          callEndpoint(handler, {
-            method: "POST",
-            params: { cuid: project.cuid },
-            body: { name: "", rules: "not-an-array" },
-          }),
-        ).rejects.toMatchObject({ statusCode: 404 });
+  // Regression test for the Task 4 adapter rewire, which validated the
+  // request body BEFORE resolving/authorizing the project, so an invalid
+  // body against a foreign project cuid returned 400 instead of 404. The
+  // project must be resolved/authorized first — see requireOwnedProject in
+  // server/services/projects/ownership.ts.
+  it("refuses a project owned by someone else with 404 even when the body is also invalid", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser({ id: "gpost-404-400-owner" });
+      const intruder = await makeUser({ id: "gpost-404-400-intruder" });
+      const project = await makeProject({
+        userId: owner.id,
+        cuid: "gpost-404-400-project",
       });
+
+      await mockSession(intruder.id);
+      await expect(
+        callEndpoint(handler, {
+          method: "POST",
+          params: { cuid: project.cuid },
+          body: { name: "", rules: "not-an-array" },
+        }),
+      ).rejects.toMatchObject({ statusCode: 404 });
     });
-  },
-);
+  });
+});

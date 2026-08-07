@@ -25,9 +25,8 @@ describeIntegration(
     let handler: typeof import("#server/api/projects/[cuid]/serp-defaults.get").default;
 
     beforeAll(async () => {
-      handler = (
-        await import("#server/api/projects/[cuid]/serp-defaults.get")
-      ).default;
+      handler = (await import("#server/api/projects/[cuid]/serp-defaults.get"))
+        .default;
     });
 
     it("matches the committed response contract when defaults are unset", async () => {

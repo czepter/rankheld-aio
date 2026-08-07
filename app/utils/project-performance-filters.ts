@@ -45,10 +45,7 @@ export type ProjectPerformanceFilterOption<T extends string = string> = {
 };
 
 export type ProjectPerformanceQueryValue =
-  | string
-  | Array<string | null>
-  | null
-  | undefined;
+  string | Array<string | null> | null | undefined;
 
 export type ProjectPerformanceFilterQuery = Partial<
   Record<keyof ProjectPerformanceFilters, ProjectPerformanceQueryValue>

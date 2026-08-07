@@ -70,9 +70,9 @@ describe("wrapTool", () => {
     expect(res.structuredContent).toEqual(
       expect.objectContaining({ requiresConfirmation: true }),
     );
-    expect(typeof (res.structuredContent as { confirmToken?: unknown }).confirmToken).toBe(
-      "string",
-    );
+    expect(
+      typeof (res.structuredContent as { confirmToken?: unknown }).confirmToken,
+    ).toBe("string");
     expect(audit.insert).toHaveBeenCalledWith(
       expect.objectContaining({ status: "dry_run" }),
     );
@@ -88,7 +88,10 @@ describe("wrapTool", () => {
       nowMs: NOW,
     });
     const wrapped = wrapTool(writeDef, { audit });
-    const res = await wrapped({ queueName: "serp-enqueue", confirmToken }, ctx());
+    const res = await wrapped(
+      { queueName: "serp-enqueue", confirmToken },
+      ctx(),
+    );
     expect(writeDef.run).toHaveBeenCalledTimes(1);
     expect(res.structuredContent).toEqual({ drained: 4 });
     expect(audit.insert).toHaveBeenCalledWith(
@@ -120,7 +123,12 @@ describe("wrapTool", () => {
   // the original detail still lands in the audit log for operators.
   it("maps a non-ServiceError thrown error to a generic client message, never the raw text", async () => {
     const wrapped = wrapTool(
-      { ...readDef, run: async () => { throw new Error("boom"); } },
+      {
+        ...readDef,
+        run: async () => {
+          throw new Error("boom");
+        },
+      },
       { audit },
     );
     const res = await wrapped({}, ctx());

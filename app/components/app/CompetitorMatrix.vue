@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import {
+  classifyCompetitorCell,
+  type CompetitorCellState,
+} from "~~/shared/utils/competitor-board";
+
+type Matrix = {
+  keywords: {
+    cuid: string;
+    keyword: string;
+    volume: number | null;
+    gapScore: number;
+  }[];
+  domains: string[];
+  cells: (number | null)[][];
+};
+
+type SortMode = "gap" | "volume" | "alpha";
+
+const props = defineProps<{ matrix: Matrix; projectId: string }>();
+
+const localePath = useLocalePath();
+
+const sortMode = ref<SortMode>("gap");
+const onlyLosing = ref(false);
+
+const rows = computed(() =>
+  props.matrix.keywords.map((keyword, keywordIndex) => {
+    const positions = props.matrix.cells[keywordIndex] ?? [];
+    const ownPosition = positions[0] ?? null;
+    return {
+      cuid: keyword.cuid,
+      keyword: keyword.keyword,
+      volume: keyword.volume,
+      gapScore: keyword.gapScore,
+      cells: positions.map((position, columnIndex) => ({
+        position,
+        columnIndex,
+        // The own column is the anchor; it is outlined, never classified
+        // against itself.
+        state:
+          columnIndex === 0
+            ? ("own" as const)
+            : (classifyCompetitorCell(
+                ownPosition,
+                position,
+              ) as CompetitorCellState),
+      })),
+    };
+  }),
+);
+
+const visibleRows = computed(() => {
+  const filtered = onlyLosing.value
+    ? rows.value.filter((row) =>
+        row.cells.some((cell) => cell.state === "behind"),
+      )
+    : rows.value;
+
+  const sorted = [...filtered];
+  if (sortMode.value === "volume") {
+    sorted.sort((left, right) => (right.volume ?? 0) - (left.volume ?? 0));
+  } else if (sortMode.value === "alpha") {
+    sorted.sort((left, right) => left.keyword.localeCompare(right.keyword));
+  } else {
+    sorted.sort((left, right) => right.gapScore - left.gapScore);
+  }
+  return sorted;
+});
+
+const cellClass = (state: string) => {
+  const classes: Record<string, string> = {
+    own: "ring-1 ring-border font-semibold",
+    ahead: "bg-emerald-500/15 text-emerald-200",
+    behind: "bg-destructive/15 text-red-200",
+    tie: "bg-white/5 text-muted-foreground",
+    absent: "text-muted-foreground/45",
+  };
+  return classes[state] ?? "";
+};
+
+const keywordHref = (cuid: string) =>
+  localePath(`/project/${props.projectId}/serp-tracking/rankings/${cuid}`);
+</script>
+
+<template>
+  <div class="space-y-3">
+    <div class="flex items-center justify-end gap-2">
+      <div class="inline-flex overflow-hidden rounded-sm border border-border">
+        <button
+          v-for="mode in ['gap', 'volume', 'alpha'] as SortMode[]"
+          :key="mode"
+          type="button"
+          class="px-2.5 py-1 text-xs"
+          :class="
+            sortMode === mode
+              ? 'bg-secondary text-foreground'
+              : 'text-muted-foreground'
+          "
+          @click="sortMode = mode"
+        >
+          {{ $t(`serp.competitors.matrix.sort.${mode}`) }}
+        </button>
+      </div>
+      <button
+        type="button"
+        class="rounded-sm border border-border px-2.5 py-1 text-xs"
+        :class="
+          onlyLosing ? 'bg-secondary text-foreground' : 'text-muted-foreground'
+        "
+        :aria-pressed="onlyLosing"
+        @click="onlyLosing = !onlyLosing"
+      >
+        {{ $t("serp.competitors.matrix.onlyLosing") }}
+      </button>
+    </div>
+
+    <div class="prototype-card overflow-x-auto p-2">
+      <table class="w-full border-separate border-spacing-[3px] text-xs">
+        <thead>
+          <tr class="text-[11px] uppercase tracking-wide text-muted-foreground">
+            <th class="w-52 px-1 py-2 text-left">
+              {{ $t("serp.competitors.matrix.keyword") }}
+            </th>
+            <th class="w-16 px-1 py-2 text-right">
+              {{ $t("serp.competitors.matrix.volume") }}
+            </th>
+            <th
+              v-for="(domain, columnIndex) in matrix.domains"
+              :key="domain"
+              class="px-1 py-2 text-center"
+              :class="columnIndex === 0 ? 'text-foreground font-semibold' : ''"
+            >
+              {{
+                columnIndex === 0 ? $t("serp.competitors.matrix.you") : domain
+              }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in visibleRows" :key="row.cuid">
+            <td class="max-w-52 truncate px-1 py-1.5 text-left">
+              <NuxtLink :to="keywordHref(row.cuid)" class="hover:underline">{{
+                row.keyword
+              }}</NuxtLink>
+            </td>
+            <td
+              class="px-1 py-1.5 text-right tabular-nums text-muted-foreground"
+            >
+              {{ row.volume ?? "—" }}
+            </td>
+            <td
+              v-for="cell in row.cells"
+              :key="`${row.cuid}-${cell.columnIndex}`"
+              class="rounded-sm px-1 py-1.5 text-center tabular-nums"
+              :class="cellClass(cell.state)"
+            >
+              {{ cell.position ?? "—" }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <ul
+        class="flex flex-wrap gap-4 px-2 pt-2 text-[11px] text-muted-foreground"
+      >
+        <li>{{ $t("serp.competitors.matrix.legend.ahead") }}</li>
+        <li>{{ $t("serp.competitors.matrix.legend.tie") }}</li>
+        <li>{{ $t("serp.competitors.matrix.legend.behind") }}</li>
+        <li>{{ $t("serp.competitors.matrix.legend.absent") }}</li>
+      </ul>
+    </div>
+  </div>
+</template>

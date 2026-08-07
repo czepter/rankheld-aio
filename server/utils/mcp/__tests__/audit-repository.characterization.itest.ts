@@ -18,7 +18,8 @@ describeIntegration("createPostgresMcpAuditRepository characterization", () => {
   let createPostgresMcpAuditRepository: typeof import("#server/utils/mcp/audit").createPostgresMcpAuditRepository;
 
   beforeAll(async () => {
-    ({ createPostgresMcpAuditRepository } = await import("#server/utils/mcp/audit"));
+    ({ createPostgresMcpAuditRepository } =
+      await import("#server/utils/mcp/audit"));
   });
 
   it("inserts exactly the given fields, verbatim, into mcp_tool_invocations", async () => {

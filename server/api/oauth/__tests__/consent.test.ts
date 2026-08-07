@@ -40,9 +40,8 @@ vi.stubGlobal("setResponseStatus", vi.fn());
 vi.stubGlobal("sendRedirect", vi.fn());
 vi.stubGlobal("useRuntimeConfig", vi.fn());
 
-const { originIsTrusted, default: handler } = await import(
-  "#server/api/oauth/consent.post"
-);
+const { originIsTrusted, default: handler } =
+  await import("#server/api/oauth/consent.post");
 
 describe("originIsTrusted", () => {
   it("accepts a matching origin", () => {
@@ -83,15 +82,15 @@ describe("originIsTrusted", () => {
   });
 
   it("rejects a genuinely different origin against a localhost expectation", () => {
-    expect(
-      originIsTrusted("https://evil.com", "http://localhost:9999"),
-    ).toBe(false);
+    expect(originIsTrusted("https://evil.com", "http://localhost:9999")).toBe(
+      false,
+    );
   });
 
   it("rejects a genuinely different origin against a 127.0.0.1 expectation", () => {
-    expect(
-      originIsTrusted("https://evil.com", "http://127.0.0.1:9999"),
-    ).toBe(false);
+    expect(originIsTrusted("https://evil.com", "http://127.0.0.1:9999")).toBe(
+      false,
+    );
   });
 });
 

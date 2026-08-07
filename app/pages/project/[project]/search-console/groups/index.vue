@@ -142,9 +142,7 @@ const groupRows = computed(() =>
       ? `≥ ${formatInt(group.matchedQueryCount)}`
       : formatInt(group.matchedQueryCount),
     clicks: formatInt(group.clicks),
-    clicksDelta: group.deltaClicks
-      ? formatTrendChange(group.deltaClicks)
-      : "",
+    clicksDelta: group.deltaClicks ? formatTrendChange(group.deltaClicks) : "",
     impressions: formatInt(group.impressions),
     impressionsDelta: group.deltaImpressions
       ? formatTrendChange(group.deltaImpressions)
@@ -211,8 +209,9 @@ const onCreate = async (payload: {
 };
 
 function resolveGroupErrorMessage(error: unknown): string {
-  const data = (error as { data?: { statusMessage?: string; message?: string } })
-    ?.data;
+  const data = (
+    error as { data?: { statusMessage?: string; message?: string } }
+  )?.data;
   const statusMessage =
     data?.statusMessage ??
     data?.message ??
@@ -267,9 +266,7 @@ function resolveGroupErrorMessage(error: unknown): string {
         </template>
 
         <template #actions>
-          <Button :disabled="formOpen" @click="openForm">
-            Neue Gruppe
-          </Button>
+          <Button :disabled="formOpen" @click="openForm"> Neue Gruppe </Button>
         </template>
       </AppPrototypeToolbar>
 
@@ -288,10 +285,7 @@ function resolveGroupErrorMessage(error: unknown): string {
         />
       </div>
 
-      <div
-        v-if="suggestions.length > 0"
-        class="prototype-card overflow-hidden"
-      >
+      <div v-if="suggestions.length > 0" class="prototype-card overflow-hidden">
         <div class="border-b border-border px-4 py-3">
           <h2 class="text-sm font-semibold">Vorschläge</h2>
           <p class="mt-1 text-xs text-muted-foreground">

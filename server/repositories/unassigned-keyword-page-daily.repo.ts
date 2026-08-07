@@ -46,10 +46,7 @@ export async function aggregatedByDateRange(
     .from(unassignedKeywordPageDaily)
     .where(
       and(
-        inArray(
-          unassignedKeywordPageDaily.projectGscPropertyId,
-          propertyIds,
-        ),
+        inArray(unassignedKeywordPageDaily.projectGscPropertyId, propertyIds),
         gte(unassignedKeywordPageDaily.date, startDate),
         lte(unassignedKeywordPageDaily.date, endDate),
       ),
@@ -94,10 +91,7 @@ export async function historicalByDateRange(
     .from(unassignedKeywordPageDaily)
     .where(
       and(
-        inArray(
-          unassignedKeywordPageDaily.projectGscPropertyId,
-          propertyIds,
-        ),
+        inArray(unassignedKeywordPageDaily.projectGscPropertyId, propertyIds),
         gte(unassignedKeywordPageDaily.date, startDate),
         lt(unassignedKeywordPageDaily.date, beforeDate),
       ),
@@ -144,10 +138,7 @@ export async function rowsByPages(
     .from(unassignedKeywordPageDaily)
     .where(
       and(
-        inArray(
-          unassignedKeywordPageDaily.projectGscPropertyId,
-          propertyIds,
-        ),
+        inArray(unassignedKeywordPageDaily.projectGscPropertyId, propertyIds),
         gte(unassignedKeywordPageDaily.date, startDate),
         lte(unassignedKeywordPageDaily.date, endDate),
         or(
