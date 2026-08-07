@@ -60,6 +60,15 @@ export type SerpFeatureItem = {
    * the item's index inside its own block. Null on rows measured before this
    * was captured. */
   blockRankAbsolute: number | null;
+  /** Google rating. Only ever populated for local_pack entries — DataForSEO
+   * doesn't return this for other feature types. Both-or-nothing: a rating
+   * without a vote count isn't a usable signal. */
+  rating: { value: number; votesCount: number } | null;
+  /** Only ever populated for local_pack entries. */
+  phone: string | null;
+  /** Google-defined client id, usable with the Google Reviews API. Only ever
+   * populated for local_pack entries. */
+  cid: string | null;
 };
 
 /** Per-keyword competitor rollup carried on the tracked-keywords listing. */

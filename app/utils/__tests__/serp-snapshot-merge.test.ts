@@ -36,6 +36,9 @@ function feature(
     url,
     title: `${type} ${rank}`,
     blockRankAbsolute,
+    rating: null,
+    phone: null,
+    cid: null,
   };
 }
 
