@@ -150,6 +150,15 @@ function extremeCaption(isoDate: string | null): string | undefined {
 // a different window than detail.gscClicks, which is a deliberately fixed
 // rolling 28-day figure (see server/services/serp/detail.ts). Defined ahead
 // of kpiCards, which reads it, rather than beside chartTrend below.
+//
+// This undercounts on any fetch cadence slower than daily: `history` has one
+// point per SERP measurement, not one per calendar day, so GSC clicks only
+// surface on the subset of days that also happen to have a SERP measurement
+// — not every day in the range, even though GSC itself reports daily. The
+// caption (serp.detail.kpi.gscClicksRangeUnit) is worded to match ("an
+// Messtagen" / "on measured days") rather than claiming a full-range total.
+// A true full-range total would need a new field on the history endpoint
+// (server/services/serp/history.ts) — out of scope here.
 const rangeGscClicks = computed(() => {
   const measured = (history.value?.history ?? [])
     .map((point) => point.gscClicks)
