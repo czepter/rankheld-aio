@@ -107,6 +107,48 @@ function rankFor(items: ReturnType<typeof toItems>, domain: string): Side {
   };
 }
 
+/**
+ * Visibility for every tracked participant (own domain + every competitor),
+ * not just the two-participant duel — needed once, here, to compute
+ * competitor.rank against the whole field, matching how the board ranks the
+ * same domain. Reuses the rows already fetched for the duel; no extra query.
+ */
+function fieldVisibilityRanking(
+  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  keywords: readonly KeywordMeta[],
+  volumeBySerpKeywordId: ReadonlyMap<number, number | null>,
+  participantDomains: readonly string[],
+): { domain: string; visibility: number }[] {
+  const latestByKeywordAndDomain = new Map<
+    number,
+    Map<string, number | null>
+  >();
+  const seenDate = new Map<number, string>();
+  for (const row of rows) {
+    const seen = seenDate.get(row.serpKeywordId);
+    if (seen && row.date < seen) continue;
+    seenDate.set(row.serpKeywordId, row.date);
+    const items = toItems(row.items);
+    const perDomain = new Map<string, number | null>();
+    for (const domain of participantDomains) {
+      perDomain.set(domain, rankFor(items, domain).position);
+    }
+    latestByKeywordAndDomain.set(row.serpKeywordId, perDomain);
+  }
+
+  return participantDomains
+    .map((domain) => {
+      const entries = keywords.map((keyword) => ({
+        rank:
+          latestByKeywordAndDomain.get(keyword.serpKeywordId)?.get(domain) ??
+          null,
+        volume: volumeBySerpKeywordId.get(keyword.serpKeywordId) ?? null,
+      }));
+      return { domain, visibility: visibilityScore(entries).score };
+    })
+    .sort((a, b) => b.visibility - a.visibility);
+}
+
 function summarize(
   entries: readonly { rank: number | null; volume: number | null }[],
 ) {
@@ -248,11 +290,10 @@ export async function buildCompetitorDetail(
     };
   });
 
-  const rank =
-    [
-      ownDomain,
-      ...competitors.map((row) => normalizeDomain(row.domain)),
-    ].indexOf(rivalDomain) + 1;
+  const volumeBySerpKeywordId = new Map(
+    keywords.map((k) => [k.serpKeywordId, k.volume]),
+  );
+
   const emptyMeta = { overlapCount: 0, keywordCount: 0, lastMeasuredAt: null };
   const emptyDuel = {
     visibility: {
@@ -267,6 +308,15 @@ export async function buildCompetitorDetail(
   };
 
   if (serpKeywordIds.length === 0) {
+    // No active tracked keywords means no measurement data at all, so every
+    // participant is tied at 0 visibility — fieldVisibilityRanking has no
+    // rows to rank against here, so creation order is the only meaningful
+    // tie-break available in this branch.
+    const rank =
+      [
+        ownDomain,
+        ...competitors.map((row) => normalizeDomain(row.domain)),
+      ].indexOf(rivalDomain) + 1;
     return {
       ownDomain,
       competitor: {
@@ -299,6 +349,19 @@ export async function buildCompetitorDetail(
     ),
   ]);
 
+  const allParticipantDomains = [
+    ownDomain,
+    ...competitors.map((row) => normalizeDomain(row.domain)),
+  ];
+  const fieldRanking = fieldVisibilityRanking(
+    rows,
+    keywords,
+    volumeBySerpKeywordId,
+    allParticipantDomains,
+  );
+  const rank =
+    fieldRanking.findIndex((entry) => entry.domain === rivalDomain) + 1;
+
   // Latest-per-keyword state inside each window, keyed by serpKeywordId.
   function latestByKeyword(
     dateRows: readonly {
@@ -327,10 +390,6 @@ export async function buildCompetitorDetail(
 
   const current = latestByKeyword(rows);
   const previous = latestByKeyword(comparisonRows);
-
-  const volumeBySerpKeywordId = new Map(
-    keywords.map((k) => [k.serpKeywordId, k.volume]),
-  );
 
   const ownEntries = keywords.map((k) => ({
     rank: current.latest.get(k.serpKeywordId)?.own.position ?? null,

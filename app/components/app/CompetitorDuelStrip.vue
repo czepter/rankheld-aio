@@ -13,8 +13,6 @@ type Duel = {
 
 const props = defineProps<{
   duel: Duel;
-  ownDomain: string;
-  rivalDomain: string;
 }>();
 
 const { t } = useI18n();

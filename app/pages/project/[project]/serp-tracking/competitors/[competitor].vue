@@ -127,6 +127,7 @@ const { data: pageOptionsData } = await useAsyncData(
 const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
 
 const crumbs = computed(() => [
+  { label: "Performance", to: localePath(`/project/${projectId}`) },
   {
     label: t("serp.competitors.title"),
     to: localePath(`/project/${projectId}/serp-tracking/competitors`),
@@ -190,11 +191,7 @@ async function untrack() {
         <h2 class="text-sm font-semibold">
           {{ $t("serp.competitors.detail.duelTitle") }}
         </h2>
-        <AppCompetitorDuelStrip
-          :duel="detail.duel"
-          :own-domain="detail.ownDomain"
-          :rival-domain="detail.competitor.domain"
-        />
+        <AppCompetitorDuelStrip :duel="detail.duel" />
       </div>
 
       <div class="space-y-3">

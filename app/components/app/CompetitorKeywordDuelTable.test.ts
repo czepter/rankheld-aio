@@ -25,7 +25,7 @@ describe("CompetitorKeywordDuelTable", () => {
     expect(source).toContain("serp-tracking/rankings/");
   });
 
-  it("defaults to the biggest gap and offers volume and change as alternatives", () => {
+  it("defaults to the biggest gap and offers volume as an alternative", () => {
     expect(source).toContain('const sortMode = ref<SortMode>("gap")');
   });
 
