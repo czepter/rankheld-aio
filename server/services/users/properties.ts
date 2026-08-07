@@ -8,6 +8,8 @@ import {
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 } from "~~/shared/utils/project-performance-chart";
 
 /**
@@ -25,6 +27,8 @@ const allowedUserPropertyKeys = new Set([
   PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY,
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
 ]);
 
 export type UserPropertyKey =
@@ -32,7 +36,9 @@ export type UserPropertyKey =
   | typeof PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY
   | typeof PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY
   | typeof PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY
-  | typeof PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY;
+  | typeof PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  | typeof PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+  | typeof PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY;
 
 export function parseUserPropertyKey(value: unknown): UserPropertyKey | null {
   if (typeof value !== "string") return null;
@@ -48,7 +54,10 @@ export function defaultUserPropertyValue(key: UserPropertyKey) {
     return [...DEFAULT_SELECTED_PERFORMANCE_METRICS];
   }
 
-  if (key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY) {
+  if (
+    key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY ||
+    key === PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY
+  ) {
     return null;
   }
 
@@ -56,6 +65,13 @@ export function defaultUserPropertyValue(key: UserPropertyKey) {
     return false;
   }
 
+  // PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY deliberately
+  // falls through to null here rather than joining the
+  // DEFAULT_SELECTED_PERFORMANCE_METRICS branch above: that default is
+  // ["clicks", "impressions"], and the keyword detail page's own
+  // readStoredMetrics helper only applies its default of ["exactRank"] when
+  // the server hands back an empty/absent value. Defaulting it here would
+  // land new users on impressions, a metric with no series on this page.
   return null;
 }
 
@@ -66,12 +82,16 @@ export function normalizeUserPropertyValue(
   if (
     key === PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY ||
     key === PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY ||
-    key === PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY
+    key === PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY ||
+    key === PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY
   ) {
     return normalizePerformanceMetrics(value);
   }
 
-  if (key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY) {
+  if (
+    key === PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY ||
+    key === PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY
+  ) {
     return normalizePerformanceChartScale(value);
   }
 

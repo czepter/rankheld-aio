@@ -10,6 +10,8 @@ import {
   PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_PERFORMANCE_SELECTED_METRICS_PROPERTY_KEY,
   PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+  PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
 } from "~~/shared/utils/project-performance-chart";
 
 describe("user properties", () => {
@@ -26,6 +28,16 @@ describe("user properties", () => {
     expect(
       parseUserPropertyKey(PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY),
     ).toBe(PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY);
+    expect(
+      parseUserPropertyKey(
+        PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+      ),
+    ).toBe(PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY);
+    expect(
+      parseUserPropertyKey(
+        PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+      ),
+    ).toBe(PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY);
     expect(parseUserPropertyKey("unknown")).toBeNull();
   });
 
@@ -76,5 +88,42 @@ describe("user properties", () => {
         "invalid",
       ),
     ).toBe("day");
+  });
+
+  it("normalizes the persisted SERP keyword detail chart scale", () => {
+    expect(
+      defaultUserPropertyValue(
+        PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+      ),
+    ).toBeNull();
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+        "week",
+      ),
+    ).toBe("week");
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_SERP_KEYWORD_DETAIL_CHART_SCALE_PROPERTY_KEY,
+        "invalid",
+      ),
+    ).toBe("day");
+  });
+
+  it("defaults the SERP keyword detail metric selection to null, not the shared default", () => {
+    // Deliberately null, not DEFAULT_SELECTED_PERFORMANCE_METRICS: the
+    // keyword detail page's own readStoredMetrics helper only applies its
+    // ["exactRank"] default when the server hands back nothing stored yet.
+    expect(
+      defaultUserPropertyValue(
+        PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+      ),
+    ).toBeNull();
+    expect(
+      normalizeUserPropertyValue(
+        PROJECT_SERP_KEYWORD_DETAIL_SELECTED_METRICS_PROPERTY_KEY,
+        ["exactRank", "invalid", "avgRankRolling", "exactRank"],
+      ),
+    ).toEqual(["exactRank", "avgRankRolling"]);
   });
 });
