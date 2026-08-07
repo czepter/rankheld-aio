@@ -90,25 +90,58 @@ const FEATURE_ITEM_BLOCK_TYPES = new Set<SerpFeatureFlag>([
 ]);
 
 /**
- * One nested entry (or the block itself, for knowledge_graph) → a
- * SerpFeatureItem, or null when it carries no url/domain to attribute.
+ * One nested entry (or the block itself, for knowledge_graph and local_pack)
+ * → a SerpFeatureItem, or null when it carries nothing to attribute.
+ *
+ * By default an entry needs a url or domain to be worth keeping. local_pack
+ * passes `requireUrlOrDomain: false`: DataForSEO frequently returns a local
+ * business with neither (no captured website, just a Google Business
+ * Profile) — those are often the smallest, most locally-relevant
+ * competitors, and dropping them defeats the point of showing local_pack at
+ * all. A title or Google's own client id (`cid`) is enough identity to show
+ * something.
  */
 function toFeatureItem(
   type: SerpFeatureFlag,
   rank: number | null,
   entry: Record<string, unknown>,
   blockRankAbsolute: number | null,
+  requireUrlOrDomain: boolean = true,
 ): SerpFeatureItem | null {
   const url = asString(entry.url) || asString(entry.website) || null;
   const domain = asString(entry.domain) || null;
-  if (!url && !domain) return null;
+  const title = asString(entry.title) || null;
+  const cid = asString(entry.cid) || null;
+
+  if (requireUrlOrDomain) {
+    if (!url && !domain) return null;
+  } else if (!title && !cid) {
+    return null;
+  }
+
+  const ratingValue = isRecord(entry.rating)
+    ? asNumberOrNull(entry.rating.value)
+    : null;
+  const ratingVotes = isRecord(entry.rating)
+    ? asNumberOrNull(entry.rating.votes_count)
+    : null;
+
   return {
     type,
     rank,
     domain,
     url,
-    title: asString(entry.title) || null,
+    title,
     blockRankAbsolute,
+    // Both-or-nothing: a rating without a vote count (or vice versa) isn't
+    // a usable signal, so it collapses to null rather than a half-filled
+    // object the UI would have to guard against separately.
+    rating:
+      ratingValue !== null && ratingVotes !== null
+        ? { value: ratingValue, votesCount: ratingVotes }
+        : null,
+    phone: asString(entry.phone) || null,
+    cid,
   };
 }
 
@@ -165,8 +198,18 @@ function parseFeatureItems(
     return out;
   }
 
-  // local_pack, images, video, shopping, top_stories: nested `items` array,
-  // no individual rank field — position within the block is the ordinal.
+  // local_pack: each business is its own flat item with type "local_pack"
+  // and its own rank_group — there is no wrapper block to look inside, so
+  // rawItem IS the business, same as knowledge_graph above but with a real
+  // per-item rank instead of a hardcoded 1.
+  if (type === "local_pack") {
+    const rank = asNumberOrNull(rawItem.rank_group);
+    const item = toFeatureItem(type, rank, rawItem, blockRankAbsolute, false);
+    return item ? [item] : [];
+  }
+
+  // images, video, shopping, top_stories: nested `items` array, no
+  // individual rank field — position within the block is the ordinal.
   if (!Array.isArray(rawItem.items)) return [];
   const out: SerpFeatureItem[] = [];
   rawItem.items.forEach((entry, index) => {
