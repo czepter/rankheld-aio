@@ -32,9 +32,14 @@ describe("CompetitorTrendChart", () => {
     expect(source).not.toContain('<ul class="legend"');
   });
 
-  it("spreads overlapping endpoint labels apart instead of stacking them", () => {
-    expect(source).toContain("MIN_LABEL_GAP");
-    expect(source).toContain("previousY");
+  it("spreads overlapping endpoint labels apart using the tested layout helper", () => {
+    // The bounded-drift algorithm itself is covered by real assertions in
+    // shared/utils/__tests__/chart-label-layout.test.ts — a source-text
+    // check here can't catch a broken algorithm, only that it's wired in.
+    expect(source).toContain(
+      'import { layoutChartLabels } from "~~/shared/utils/chart-label-layout"',
+    );
+    expect(source).toContain("layoutChartLabels(");
   });
 
   it("never labels a line with no drawable points", () => {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { layoutChartLabels } from "~~/shared/utils/chart-label-layout";
+
 type SeriesPoint = {
   date: string;
   visibility: number;
@@ -97,34 +99,24 @@ const lines = computed(() =>
 
 const hasData = computed(() => lines.value.some((line) => line.hasPoints));
 
-/**
- * With several lines ending at similar values, raw endpoint labels stack on
- * top of each other and become unreadable. Sorting by natural y and pushing
- * down any label closer than one line-height to the previous keeps every
- * name legible without changing which value each label points at first.
- */
-const MIN_LABEL_GAP = 13;
-
-const labels = computed(() => {
-  const sorted = lines.value
-    .filter((line) => line.hasPoints)
-    .map((line) => ({
-      domain: line.domain,
-      own: line.own,
-      x: line.labelX,
-      y: line.labelY,
-    }))
-    .sort((a, b) => a.y - b.y);
-
-  let previousY = -Infinity;
-  for (const label of sorted) {
-    if (label.y < previousY + MIN_LABEL_GAP) {
-      label.y = previousY + MIN_LABEL_GAP;
-    }
-    previousY = label.y;
-  }
-  return sorted;
-});
+// Endpoint labels can tie (several domains at 0% visibility land on the
+// same y) or cluster tightly; layoutChartLabels spaces them apart while
+// guaranteeing every one stays inside the plotting area. See its own
+// doc comment for why a naive one-directional push isn't safe here.
+const labels = computed(() =>
+  layoutChartLabels(
+    lines.value
+      .filter((line) => line.hasPoints)
+      .map((line) => ({
+        domain: line.domain,
+        own: line.own,
+        x: line.labelX,
+        y: line.labelY,
+      })),
+    { top: VIEWBOX.top, bottom: VIEWBOX.bottom },
+    13,
+  ),
+);
 </script>
 
 <template>
