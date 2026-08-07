@@ -83,6 +83,8 @@ const lines = computed(() =>
   props.series.map((entry, index) => {
     const drawable = entry.points.filter((point) => valueOf(point) !== null);
     const last = drawable.at(-1);
+    const lastX = last ? xFor(last.date) : null;
+    const lastY = last ? yFor(valueOf(last) as number) : null;
     return {
       domain: entry.domain,
       own: entry.own,
@@ -90,14 +92,33 @@ const lines = computed(() =>
       points: drawable
         .map((point) => `${xFor(point.date)},${yFor(valueOf(point) as number)}`)
         .join(" "),
+      lastX,
+      lastY,
       labelX: VIEWBOX.right + 12,
-      labelY: last ? yFor(valueOf(last) as number) + 3 : VIEWBOX.top,
+      labelY: last ? (lastY as number) + 3 : VIEWBOX.top,
       hasPoints: drawable.length > 0,
     };
   }),
 );
 
 const hasData = computed(() => lines.value.some((line) => line.hasPoints));
+
+// A single-point series draws no polyline at all (a line needs two points),
+// so without an explicit marker a domain with exactly one measurement is
+// invisible on the chart — only its label floats to the right. Marking
+// every line's latest point makes it visible regardless of history length,
+// and reads as a normal "current value" marker once more days accumulate.
+const endpoints = computed(() =>
+  lines.value
+    .filter((line) => line.hasPoints)
+    .map((line) => ({
+      domain: line.domain,
+      own: line.own,
+      stroke: line.stroke,
+      x: line.lastX as number,
+      y: line.lastY as number,
+    })),
+);
 
 // Endpoint labels can tie (several domains at 0% visibility land on the
 // same y) or cluster tightly; layoutChartLabels spaces them apart while
@@ -142,6 +163,14 @@ const labels = computed(() =>
         stroke-linecap="round"
         :class="line.own ? 'stroke-[var(--primary)]' : ''"
         :data-own="line.own ? 'true' : 'false'"
+      />
+      <circle
+        v-for="point in endpoints"
+        :key="`${point.domain}-dot`"
+        :cx="point.x"
+        :cy="point.y"
+        r="3"
+        :fill="point.own ? 'var(--primary)' : point.stroke"
       />
       <text
         v-for="label in labels"
