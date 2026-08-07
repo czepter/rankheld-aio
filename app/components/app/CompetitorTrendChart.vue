@@ -96,6 +96,35 @@ const lines = computed(() =>
 );
 
 const hasData = computed(() => lines.value.some((line) => line.hasPoints));
+
+/**
+ * With several lines ending at similar values, raw endpoint labels stack on
+ * top of each other and become unreadable. Sorting by natural y and pushing
+ * down any label closer than one line-height to the previous keeps every
+ * name legible without changing which value each label points at first.
+ */
+const MIN_LABEL_GAP = 13;
+
+const labels = computed(() => {
+  const sorted = lines.value
+    .filter((line) => line.hasPoints)
+    .map((line) => ({
+      domain: line.domain,
+      own: line.own,
+      x: line.labelX,
+      y: line.labelY,
+    }))
+    .sort((a, b) => a.y - b.y);
+
+  let previousY = -Infinity;
+  for (const label of sorted) {
+    if (label.y < previousY + MIN_LABEL_GAP) {
+      label.y = previousY + MIN_LABEL_GAP;
+    }
+    previousY = label.y;
+  }
+  return sorted;
+});
 </script>
 
 <template>
@@ -123,15 +152,15 @@ const hasData = computed(() => lines.value.some((line) => line.hasPoints));
         :data-own="line.own ? 'true' : 'false'"
       />
       <text
-        v-for="line in lines"
-        :key="`${line.domain}-label`"
-        :x="line.labelX"
-        :y="line.labelY"
+        v-for="label in labels"
+        :key="`${label.domain}-label`"
+        :x="label.x"
+        :y="label.y"
         class="text-[10.5px]"
-        :fill="line.own ? 'var(--primary)' : 'var(--muted-foreground)'"
-        :font-weight="line.own ? 700 : 400"
+        :fill="label.own ? 'var(--primary)' : 'var(--muted-foreground)'"
+        :font-weight="label.own ? 700 : 400"
       >
-        {{ line.domain }}
+        {{ label.domain }}
       </text>
     </svg>
   </div>
