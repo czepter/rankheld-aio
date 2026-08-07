@@ -68,6 +68,9 @@ const ownershipLabel = computed(() => {
           class="ml-1 text-muted-foreground"
           >{{ item.domain }}</span
         >
+        <span v-if="item.rating" class="ml-1 text-muted-foreground">
+          ★ {{ item.rating.value.toFixed(1) }} ({{ item.rating.votesCount }})
+        </span>
       </li>
     </ul>
   </div>

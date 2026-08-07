@@ -35,4 +35,10 @@ describe("SerpFeatureBlock", () => {
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });
+
+  it("shows the rating next to a listing's title when the item carries one", () => {
+    expect(source).toContain("item.rating");
+    expect(source).toContain("item.rating.value");
+    expect(source).toContain("item.rating.votesCount");
+  });
 });
