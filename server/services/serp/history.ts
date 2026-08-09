@@ -7,9 +7,11 @@ import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { RankHistoryPoint } from "~~/shared/types/serp-rankings";
+import { subtractDaysIso } from "#server/utils/date-window";
 import {
   buildRankHistoryPoints,
   monthlySearchesByMonth,
+  ROLLING_RANK_WINDOW_DAYS,
   toFeatures,
   toItems,
 } from "./ranking-shapes";
@@ -39,9 +41,15 @@ export async function getTrackedKeywordHistory(
   const unit = await serpKeywordRepo.findById(tracked.serpKeywordId);
   if (!unit) return null;
 
+  // Fetch a lead-in before the requested range. The rolling fields need
+  // `ROLLING_RANK_WINDOW_DAYS` consecutive ranked days and serpMovement needs
+  // the previous day, so querying exactly [startDate, endDate] leaves both
+  // null across the whole start of every range — the KPI tiles show numbers
+  // while their charts stay empty. The warm-up days are trimmed back off in
+  // buildRankHistoryPoints.
   const rankingRows = await serpRankingRepo.listBySerpKeywordIdInRange(
     unit.id,
-    startDate,
+    subtractDaysIso(startDate, ROLLING_RANK_WINDOW_DAYS - 1),
     endDate,
   );
 
@@ -107,5 +115,7 @@ export async function getTrackedKeywordHistory(
     clicksByDate,
     trackedCompetitors,
     volumeByMonth,
+    fallbackSearchVolume: volumeRow?.searchVolume ?? null,
+    fromDate: startDate,
   });
 }

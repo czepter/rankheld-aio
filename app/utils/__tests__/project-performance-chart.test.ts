@@ -228,6 +228,37 @@ describe("project performance chart metric selection", () => {
     ).toBe("30.0,95.9 150.0,157.9 270.0,220.0");
   });
 
+  it("labels the y-axis on the same fixed domain the points are plotted on", async () => {
+    const modulePath = "../project-performance-chart";
+    const chartUtils = await import(modulePath).catch(() => null);
+
+    expect(chartUtils).not.toBeNull();
+    if (!chartUtils) return;
+
+    // Rank metrics pin the domain to the full SERP (1..100) so ranks stay
+    // comparable across keywords. The axis must use that same domain, or a
+    // rank-18 point reads as ~5 against data-derived labels.
+    expect(
+      chartUtils.buildPerformanceChartYAxisTicks([18, 19, 20], {
+        inverted: true,
+        tickCount: 5,
+        minValue: 1,
+        maxValue: 100,
+      }),
+    ).toEqual(["1", "25,8", "50,5", "75,3", "100"]);
+    expect(
+      chartUtils.buildPerformanceChartPoints([18, 19, 20], {
+        width: 300,
+        padding: 30,
+        top: 40,
+        bottom: 220,
+        inverted: true,
+        minValue: 1,
+        maxValue: 100,
+      }),
+    ).toBe("30.0,70.9 150.0,72.7 270.0,74.5");
+  });
+
   it("builds x-axis ticks from available trend dates", async () => {
     const modulePath = "../project-performance-chart";
     const chartUtils = await import(modulePath).catch(() => null);
