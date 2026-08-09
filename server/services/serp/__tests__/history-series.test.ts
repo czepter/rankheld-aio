@@ -74,6 +74,22 @@ describe("buildRankHistoryPoints", () => {
     expect(points[2]?.searchVolume).toBe(30);
   });
 
+  it("falls back to the keyword's headline volume for months the breakdown does not cover", () => {
+    // DataForSEO's monthly_searches lags the current month, so without this
+    // the SUCHVOLUMEN tile shows a number while its chart draws nothing.
+    const points = buildRankHistoryPoints({
+      days: [day("2026-06-30", 4, []), day("2026-08-02", 4, [])],
+      clicksByDate: new Map(),
+      trackedCompetitors: [],
+      volumeByMonth: new Map([["2026-06", 90]]),
+      fallbackSearchVolume: 30,
+      windowSize: 7,
+    });
+
+    expect(points[0]?.searchVolume).toBe(90);
+    expect(points[1]?.searchVolume).toBe(30);
+  });
+
   it("keeps GSC clicks null on days GSC reported nothing", () => {
     const points = buildRankHistoryPoints({
       days: [day("2026-08-03", 4, []), day("2026-08-04", 4, [])],
@@ -107,6 +123,42 @@ describe("buildRankHistoryPoints", () => {
       bestRankRolling: 10,
       worstRankRolling: 30,
       rankRangeRolling: 20,
+    });
+  });
+
+  it("derives the first returned day from warm-up days that fall before it", () => {
+    // The caller fetches `windowSize - 1` days before the requested range so
+    // the rolling fields and serpMovement have the predecessors they need,
+    // then trims the warm-up back off with `fromDate`.
+    const points = buildRankHistoryPoints({
+      days: [
+        day("2026-07-28", 16, ["https://a.de/x"]),
+        day("2026-07-29", 17, ["https://a.de/x"]),
+        day("2026-07-30", 18, ["https://a.de/x"]),
+        day("2026-07-31", 19, ["https://a.de/x"]),
+        day("2026-08-01", 20, ["https://a.de/x"]),
+        day("2026-08-02", 21, ["https://a.de/x"]),
+        day("2026-08-03", 22, ["https://b.de/y"]),
+        day("2026-08-04", 23, ["https://b.de/y"]),
+      ],
+      clicksByDate: new Map(),
+      trackedCompetitors: [],
+      volumeByMonth: new Map(),
+      windowSize: 7,
+      fromDate: "2026-08-03",
+    });
+
+    expect(points.map((point) => point.date)).toEqual([
+      "2026-08-03",
+      "2026-08-04",
+    ]);
+    expect(points[0]).toMatchObject({
+      avgRankRolling: 19,
+      bestRankRolling: 16,
+      worstRankRolling: 22,
+      rankRangeRolling: 6,
+      // a.de/x left, b.de/y entered — needs 2026-08-02 as predecessor.
+      serpMovement: 2,
     });
   });
 

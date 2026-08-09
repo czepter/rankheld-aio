@@ -277,7 +277,19 @@ export type RankHistoryInput = {
   trackedCompetitors: readonly { domain: string; label: string | null }[];
   /** Keyed by `YYYY-MM`. */
   volumeByMonth: ReadonlyMap<string, number>;
+  /**
+   * The keyword's headline search volume, used for days whose month is absent
+   * from `volumeByMonth`. DataForSEO's monthly breakdown lags the current
+   * month, and this is the same number the KPI tile shows.
+   */
+  fallbackSearchVolume?: number | null;
   windowSize?: number;
+  /**
+   * Drops points before this date from the result, after they have served as
+   * warm-up for the rolling windows and the first day's movement. Callers
+   * fetch `windowSize - 1` days of lead-in and pass the range start here.
+   */
+  fromDate?: string;
 };
 
 /**
@@ -297,7 +309,7 @@ export function buildRankHistoryPoints(
     input.windowSize ?? ROLLING_RANK_WINDOW_DAYS,
   );
 
-  return days.map((day, index) => {
+  const points = days.map((day, index) => {
     const previous = index > 0 ? days[index - 1] : null;
     const movement = previous
       ? computeSerpMovement(day.items, previous.items)
@@ -323,13 +335,19 @@ export function buildRankHistoryPoints(
       competitorsPresent: competitors.filter((c) => c.rank !== null).length,
       serpMovement: movement ? movement.entered + movement.left : null,
       featureCount: day.featureCount,
-      searchVolume: volumeByMonth.get(day.date.slice(0, 7)) ?? null,
+      searchVolume:
+        volumeByMonth.get(day.date.slice(0, 7)) ??
+        input.fallbackSearchVolume ??
+        null,
       avgRankRolling: window.avg,
       bestRankRolling: window.best,
       worstRankRolling: window.worst,
       rankRangeRolling: window.range,
     };
   });
+
+  const fromDate = input.fromDate;
+  return fromDate ? points.filter((point) => point.date >= fromDate) : points;
 }
 
 /**

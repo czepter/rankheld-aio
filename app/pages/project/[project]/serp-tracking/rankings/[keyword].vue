@@ -191,7 +191,11 @@ const kpiCards = computed(() => {
       label: t("serp.detail.kpi.current"),
       value: d.position ?? "—",
       change: formatTrendChange(d.change),
-      tone: metricChangeTone(d.change ?? undefined, { lowerIsBetter: true }),
+      // `change` is previous - current (aggregateRankHistory), so it is
+      // already signed for improvement — positive = climbed. Same reason
+      // RankDeltaCell omits it: lowerIsBetter would flip it a second time
+      // and paint a drop from 16 to 20 green.
+      tone: metricChangeTone(d.change ?? undefined),
       caption:
         d.gscAvgPosition !== null
           ? t("serp.detail.gscAvgInline", { value: d.gscAvgPosition })
