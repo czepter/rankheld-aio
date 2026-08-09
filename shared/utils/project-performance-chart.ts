@@ -364,6 +364,10 @@ export type PerformanceChartPointCoordinate = {
 export type PerformanceChartYAxisTickOptions = {
   inverted?: boolean;
   tickCount?: number;
+  /** Fixed scale bounds. Must mirror what the point builders got, or the
+   * labels describe a different scale than the line is drawn on. */
+  minValue?: number;
+  maxValue?: number;
 };
 
 export type PerformanceChartYAxisRowOptions = {
@@ -1360,6 +1364,8 @@ export function buildPerformanceChartYAxisTicks(
   const tickCount = Math.max(2, options.tickCount ?? 5);
   const { minValue, maxValue } = chartValueDomain(availableValues, {
     inverted: options.inverted,
+    minValue: options.minValue,
+    maxValue: options.maxValue,
   });
   const range = maxValue - minValue;
 
