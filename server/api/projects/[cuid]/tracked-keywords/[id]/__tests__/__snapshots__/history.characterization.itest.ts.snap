@@ -13,7 +13,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
       "gscClicks": null,
       "rankRangeRolling": null,
       "searchVolume": null,
-      "serpMovement": null,
+      "serpMovement": 0,
       "worstRankRolling": null,
     },
   ],
@@ -33,7 +33,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
       "gscClicks": 3,
       "rankRangeRolling": null,
       "searchVolume": null,
-      "serpMovement": null,
+      "serpMovement": 0,
       "worstRankRolling": null,
     },
     {

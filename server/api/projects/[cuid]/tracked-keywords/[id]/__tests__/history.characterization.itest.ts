@@ -68,7 +68,9 @@ describeIntegration(
           });
 
           // 90-day window boundary: since = 2026-04-16. 2026-04-15 is seeded
-          // to prove it's excluded (never appears in the snapshot below).
+          // to prove it's excluded (never appears in the snapshot below) —
+          // it is still fetched as warm-up, so it supplies 04-16's
+          // serpMovement without becoming a point of its own.
           await makeSerpRanking({
             serpKeywordId: unit.id,
             date: "2026-04-15",
@@ -236,7 +238,9 @@ describeIntegration(
 
           // Explicit [2026-07-08, 2026-07-15] window (bounded both sides,
           // unlike the old open-ended-above "since" query) — 07-07 seeded to
-          // prove it's excluded, 07-08 is the inclusive lower boundary.
+          // prove it's excluded from the returned points, 07-08 is the
+          // inclusive lower boundary. 07-07 is still read as warm-up, which
+          // is what gives 07-08 a non-null serpMovement.
           await makeSerpRanking({
             serpKeywordId: unit.id,
             date: "2026-07-07",

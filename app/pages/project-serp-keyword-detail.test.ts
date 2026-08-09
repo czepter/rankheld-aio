@@ -21,6 +21,19 @@ describe("SERP keyword detail", () => {
     expect(source).not.toMatch(/clicks:\s*0/);
   });
 
+  // Same trap RankDeltaCell documents: `change` is previous - current
+  // (ranking-shapes.ts aggregateRankHistory), so positive already means
+  // improved. `lowerIsBetter: true` on top of it painted a 16 → 20 drop
+  // green. avgPositionDelta is a raw current - comparison difference and
+  // does still need the flag.
+  it("does not double-invert the already-signed rank change", () => {
+    expect(source).toContain("metricChangeTone(d.change ?? undefined)");
+    expect(source).not.toMatch(/metricChangeTone\(d\.change[^)]*lowerIsBetter/s);
+    expect(source).toMatch(
+      /metricChangeTone\(d\.avgPositionDelta \?\? undefined, \{\s*lowerIsBetter: true,\s*\}\)/,
+    );
+  });
+
   it("shows only the SERP features actually present, collapsing the rest", () => {
     expect(source).toContain("presentFeatures");
     expect(source).toContain("absentFeatureCount");
