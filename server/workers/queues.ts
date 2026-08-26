@@ -134,6 +134,13 @@ const QUEUE_DEFINITIONS = {
   t2Derive: { name: "t2-derive", jobOptions: {} },
 
   /**
+   * Daily OnPage rollup. No custom retention: one job a day, and knowing
+   * whether last week's rollup ran is exactly the kind of question the default
+   * history exists to answer.
+   */
+  onpageRollup: { name: "onpage-rollup", jobOptions: {} },
+
+  /**
    * Cache warming is the one genuinely disposable queue: it recomputes a
    * derived cache that the next t2-derive completion will recompute anyway,
    * and a miss costs a slow dashboard load, not data. Two attempts, and both
@@ -276,6 +283,7 @@ export const processorConfig = {
     name: "unassigned-keyword-derive-processor",
   },
   t2Derive: { concurrency: 4, name: "t2-derive-processor" },
+  onpageRollup: { concurrency: 1, name: "onpage-rollup-processor" },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 

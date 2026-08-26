@@ -5,16 +5,14 @@ import {
   formatInt,
   formatTrendChange,
   metricChangeTone,
-  formatOptionalPosition,
   formatPct,
   formatPosition,
   mostExtremeTrendItems,
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
-import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { projectPagePath } from "~/utils/project-page-paths";
+import { formatProjectLastUpdatedText } from "~/utils/project-last-updated";
 import type { ProjectPageListItem } from "~/composables/useProjectData";
-import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -407,104 +405,6 @@ const pageTrendEmptyText = computed(() => {
   return emptyPageDataText.value;
 });
 
-const groupsFetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-const groupsKey = computed(
-  () => `project-overview-groups:${projectId}:${filterQueryString.value}`,
-);
-
-const { data: groupsData } = await useAsyncData(
-  groupsKey,
-  () =>
-    $fetch<KeywordGroupListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
-      groupsFetchOptions,
-    ),
-  { default: () => ({ groups: [] }), watch: [filterQueryString] },
-);
-
-const groups = computed(() => groupsData.value.groups);
-
-const activeGroupTrendTab = ref<TrendTab>("top");
-
-const groupTrendColumns = [
-  { key: "name", label: "Gruppe" },
-  { key: "change", label: "Trend", align: "right" as const },
-  { key: "keywords", label: "Keywords", align: "right" as const },
-  { key: "keywordDelta", label: "Δ Keywords", align: "right" as const },
-  { key: "pages", label: "Seiten", align: "right" as const },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-];
-
-const groupToRow = (group: KeywordGroupListResponse["groups"][number]) => ({
-  name: group.name,
-  change: formatTrendChange(group.change ?? 0),
-  keywords: group.capped
-    ? `≥ ${formatInt(group.matchedQueryCount)}`
-    : formatInt(group.matchedQueryCount),
-  keywordDelta: formatTrendChange(group.activeKeywordDelta ?? 0),
-  pages: formatInt(group.pageCount ?? 0),
-  clicks: formatInt(group.clicks),
-  clicksDelta: group.deltaClicks ? formatTrendChange(group.deltaClicks) : "",
-  impressions: formatInt(group.impressions),
-  impressionsDelta: group.deltaImpressions
-    ? formatTrendChange(group.deltaImpressions)
-    : "",
-  ctr: formatPct(group.ctr),
-  position: formatOptionalPosition(group.position),
-  to: localePath(
-    `${projectKeywordGroupPath(projectId, group)}?${filterQueryString.value}`,
-  ),
-});
-
-const topGroupRows = computed(() =>
-  [...groups.value]
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 8)
-    .map(groupToRow),
-);
-
-const upGroupRows = computed(() =>
-  [...groups.value]
-    .filter((group) => (group.change ?? 0) > 0)
-    .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
-    .slice(0, 8)
-    .map(groupToRow),
-);
-
-const downGroupRows = computed(() =>
-  [...groups.value]
-    .filter((group) => (group.change ?? 0) < 0)
-    .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-    .slice(0, 8)
-    .map(groupToRow),
-);
-
-const activeGroupTrendRows = computed(() => {
-  if (activeGroupTrendTab.value === "up") return upGroupRows.value;
-  if (activeGroupTrendTab.value === "down") return downGroupRows.value;
-  return topGroupRows.value;
-});
-
-const noGroupsText =
-  'Noch keine Keyword-Gruppen. Lege im Tab „Gruppen" welche an.';
-
-const groupTrendEmptyText = computed(() => {
-  if (groups.value.length === 0) return noGroupsText;
-  if (activeGroupTrendTab.value === "up") {
-    return "Keine Gruppen im Aufwärtstrend.";
-  }
-  if (activeGroupTrendTab.value === "down") {
-    return "Keine Gruppen im Abwärtstrend.";
-  }
-  return noGroupsText;
-});
-
 const trendTabClass = (active: boolean) => [
   "border-b-2 px-4 py-3 text-sm font-medium transition-colors",
   active
@@ -657,6 +557,210 @@ const openDailyPerformanceDetails = (point: PerformanceTrendPoint) => {
   });
 };
 
+/* ── The two remaining sources the Overall board needs ────────────────────── */
+
+const overviewFetchOptions = import.meta.server
+  ? { headers: useRequestHeaders(["cookie"]) }
+  : undefined;
+
+type OnpageSummary = {
+  pagesLive: number;
+  httpErrors: number;
+  cwvGoodPct: number | null;
+  cwvMeasured: number;
+  sitemapCovered: number;
+  sitemapMissing: number;
+  sitemapCoveragePct: number | null;
+};
+
+const { data: onpage } = await useAsyncData(
+  computed(() => `overview-onpage:${projectId}:${filterQueryString.value}`),
+  () =>
+    $fetch<{
+      summary: OnpageSummary | null;
+      deltas: Record<string, number | null>;
+      measuredOn: string | null;
+    }>(
+      `/api/projects/${encodeURIComponent(projectId)}/onpage-trend?${filterQueryString.value}`,
+      overviewFetchOptions,
+    ),
+  {
+    default: () => ({
+      summary: null as OnpageSummary | null,
+      deltas: {} as Record<string, number | null>,
+      measuredOn: null as string | null,
+    }),
+    watch: [filterQueryString],
+  },
+);
+
+type AttentionItem = {
+  key: string;
+  severity: "danger" | "warning" | "muted";
+  text: string;
+  count: number;
+  path: string;
+  actionLabel: string;
+};
+
+const { data: attention } = await useAsyncData(
+  `overview-attention:${projectId}`,
+  () =>
+    $fetch<{ items: AttentionItem[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/attention`,
+      overviewFetchOptions,
+    ),
+  { default: () => ({ items: [] as AttentionItem[] }) },
+);
+
+type MoverRow = {
+  key: string;
+  source: "gsc" | "serp" | "onpage";
+  label: string;
+  change: string;
+  improved: boolean;
+  current: string;
+  path: string | null;
+};
+
+const { data: moversData } = await useAsyncData(
+  computed(() => `overview-movers:${projectId}:${filterQueryString.value}`),
+  () =>
+    $fetch<{ movers: MoverRow[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/movers?${filterQueryString.value}`,
+      overviewFetchOptions,
+    ),
+  { default: () => ({ movers: [] as MoverRow[] }), watch: [filterQueryString] },
+);
+
+const SOURCE_COLORS = {
+  gsc: "#4285f4",
+  serp: "#34a853",
+  onpage: "#ff7043",
+} as const;
+
+const SOURCE_LABELS = {
+  gsc: "GSC",
+  serp: "SERP",
+  onpage: "OnPage",
+} as const;
+
+const sourceStrip = computed(() => [
+  {
+    key: "gsc",
+    label: "Search Console",
+    color: SOURCE_COLORS.gsc,
+    status: (hasGscConnection.value ? "ok" : "unknown") as
+      "ok" | "running" | "error" | "unknown",
+    meta: hasGscConnection.value
+      ? `Zuletzt synchronisiert: ${formatProjectLastUpdatedText(project.value?.lastSyncAt, new Date()) || "unbekannt"}`
+      : "Nicht verbunden",
+    to: performancePath(`/project/${projectId}/search-console`),
+  },
+  {
+    key: "serp",
+    label: "SERP Tracking",
+    color: SOURCE_COLORS.serp,
+    status: "unknown" as const,
+    meta: "Tagesmessung der getrackten Keywords",
+    to: performancePath(`/project/${projectId}/serp-tracking`),
+  },
+  {
+    key: "onpage",
+    label: "OnPage",
+    color: SOURCE_COLORS.onpage,
+    status: (onpage.value.measuredOn ? "ok" : "unknown") as
+      "ok" | "running" | "error" | "unknown",
+    meta: onpage.value.measuredOn
+      ? `Rollup vom ${onpage.value.measuredOn}`
+      : "Noch kein Rollup — der Verlauf beginnt mit dem ersten Lauf",
+    to: performancePath(`/project/${projectId}/onpage`),
+  },
+]);
+
+const onpageDelta = (key: string) => {
+  const value = onpage.value.deltas[key];
+  return typeof value === "number" && value !== 0 ? value : undefined;
+};
+
+const onpageMetricCards = computed(() => {
+  const summary = onpage.value.summary;
+
+  return [
+    {
+      key: "pagesLive" as const,
+      label: "Seiten live",
+      value: formatInt(summary?.pagesLive ?? 0),
+      change: onpageDelta("pagesLive"),
+      caption: undefined as string | undefined,
+    },
+    {
+      key: "httpErrors" as const,
+      label: "HTTP-Fehler",
+      value: formatInt(summary?.httpErrors ?? 0),
+      change: onpageDelta("httpErrors"),
+      caption: "4xx + 5xx",
+    },
+    {
+      key: "cwvGoodPct" as const,
+      label: "CWV gut",
+      value:
+        summary?.cwvGoodPct === null || summary === null
+          ? "—"
+          : `${summary.cwvGoodPct}`,
+      change: onpageDelta("cwvGoodPct"),
+      caption: summary
+        ? `${formatInt(summary.cwvMeasured)} Seiten gemessen`
+        : undefined,
+    },
+    {
+      key: "sitemapCoveragePct" as const,
+      label: "Sitemap-Abdeckung",
+      value:
+        summary?.sitemapCoveragePct === null || summary === null
+          ? "—"
+          : `${summary.sitemapCoveragePct}`,
+      change: onpageDelta("sitemapCoveragePct"),
+      caption: summary
+        ? `${formatInt(summary.sitemapCovered)} von ${formatInt(summary.sitemapCovered + summary.sitemapMissing)}`
+        : undefined,
+    },
+  ];
+});
+
+const moverColumns = [
+  { key: "label", label: "Objekt" },
+  { key: "source", label: "Quelle" },
+  { key: "change", label: "Veränderung", align: "right" as const },
+  { key: "current", label: "Stand", align: "right" as const },
+];
+
+const moverRows = computed<Record<string, TableCellValue>[]>(() =>
+  moversData.value.movers.map((mover) => ({
+    key: mover.key,
+    label: mover.label,
+    source: mover.source,
+    change: mover.change,
+    // Direction travels as a string because a table cell is a string|number;
+    // it must stay an explicit field rather than being re-derived from the
+    // sign of `change`, which is a formatted label, not a number.
+    direction: mover.improved ? "up" : "down",
+    current: mover.current,
+    to: mover.path ? performancePath(`/project/${projectId}${mover.path}`) : "",
+  })),
+);
+
+const attentionItems = computed(() =>
+  attention.value.items.map((item) => ({
+    key: item.key,
+    severity: item.severity,
+    text: item.text,
+    count: item.count,
+    to: performancePath(`/project/${projectId}${item.path}`),
+    actionLabel: item.actionLabel,
+  })),
+);
+
 const performanceMetricCards = computed(() => [
   {
     key: "clicks" as const,
@@ -777,8 +881,15 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         <span v-else> GSC-Status: {{ gscStatus }} </span>
       </div>
 
-      <div
-        class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"
+      <AppSourceStatusStrip :sources="sourceStrip" />
+
+      <AppMetricBand
+        label="Search Console"
+        color="#4285f4"
+        :meta="trendDateRangeLabel"
+        :to="performancePath(`/project/${projectId}/search-console`)"
+        cta-label="GSC-Dashboard"
+        :cols="4"
       >
         <AppMetricCard
           v-for="card in performanceMetricCards"
@@ -793,10 +904,15 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           :aria-busy="selectedPerformanceMetricsPending"
           @toggle="toggleSelectedPerformanceMetric(card.key)"
         />
-      </div>
+      </AppMetricBand>
 
-      <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 lg:grid-cols-6"
+      <AppMetricBand
+        label="SERP Tracking"
+        color="#34a853"
+        meta="Getrackte Keywords"
+        :to="performancePath(`/project/${projectId}/serp-tracking`)"
+        cta-label="SERP-Dashboard"
+        :cols="6"
       >
         <AppMetricCard
           v-for="card in rankingMetricCards"
@@ -810,7 +926,39 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           :aria-busy="selectedPerformanceMetricsPending"
           @toggle="toggleSelectedPerformanceMetric(card.key)"
         />
-      </div>
+      </AppMetricBand>
+
+      <AppMetricBand
+        label="OnPage"
+        color="#ff7043"
+        :meta="
+          onpage.measuredOn
+            ? `Rollup vom ${onpage.measuredOn}`
+            : 'Noch kein Rollup'
+        "
+        :to="performancePath(`/project/${projectId}/onpage`)"
+        cta-label="OnPage-Dashboard"
+        :cols="4"
+      >
+        <AppMetricCard
+          v-for="card in onpageMetricCards"
+          :key="card.key"
+          :label="card.label"
+          :value="card.value"
+          :change="card.change"
+          :caption="card.caption"
+          :unit="
+            card.key === 'cwvGoodPct' || card.key === 'sitemapCoveragePct'
+              ? '%'
+              : undefined
+          "
+          selectable
+          :selected="isPerformanceMetricSelected(card.key)"
+          :accent-color="metricColor(card.key)"
+          :aria-busy="selectedPerformanceMetricsPending"
+          @toggle="toggleSelectedPerformanceMetric(card.key)"
+        />
+      </AppMetricBand>
 
       <AppPrototypeTrendChart
         ref="performanceChartRef"
@@ -829,6 +977,65 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         @update:model-value="persistSelectedPerformanceChartScale"
         @update:show-trend-line="persistPerformanceTrendLine"
       />
+
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
+          >
+            <h2 class="text-sm font-semibold">Größte Bewegungen</h2>
+            <span class="text-xs text-muted-foreground">
+              je Quelle, nicht gegeneinander gewichtet
+            </span>
+          </div>
+          <AppPrototypeDataTable
+            :columns="moverColumns"
+            :rows="moverRows"
+            empty-text="Keine nennenswerten Bewegungen im Zeitraum."
+            :row-to="(row) => (row.to as string) || undefined"
+          >
+            <template #cell-source="{ row }">
+              <span
+                class="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
+              >
+                <span
+                  class="size-[7px] rounded-full"
+                  :style="{
+                    backgroundColor:
+                      SOURCE_COLORS[row.source as keyof typeof SOURCE_COLORS],
+                  }"
+                  aria-hidden="true"
+                />
+                {{ SOURCE_LABELS[row.source as keyof typeof SOURCE_LABELS] }}
+              </span>
+            </template>
+            <template #cell-change="{ row }">
+              <span
+                :class="
+                  row.direction === 'up' ? 'text-success' : 'text-destructive'
+                "
+              >
+                {{ row.change }}
+              </span>
+            </template>
+          </AppPrototypeDataTable>
+        </div>
+
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
+          >
+            <h2 class="text-sm font-semibold">Handlungsbedarf</h2>
+            <span class="text-xs text-muted-foreground">
+              quellenübergreifend, nach Schwere
+            </span>
+          </div>
+          <AppActionList
+            :items="attentionItems"
+            empty-text="Nichts Offenes — keine Fehler, keine Abstürze, keine Lücken."
+          />
+        </div>
+      </div>
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div class="prototype-card overflow-hidden">
@@ -906,60 +1113,6 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
             {{ unattributedPageClickText }}
           </div>
         </div>
-      </div>
-
-      <div class="prototype-card overflow-hidden">
-        <div
-          class="flex items-center justify-between border-b border-border px-4 py-3"
-        >
-          <h2 class="text-sm font-semibold">Keyword-Gruppen mit Trend</h2>
-          <NuxtLink
-            :to="performancePath(`/project/${projectId}/search-console/groups`)"
-            class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-          >
-            Mehr anzeigen
-          </NuxtLink>
-        </div>
-        <div class="flex border-b border-border px-2">
-          <button
-            v-for="tab in trendTabs"
-            :key="`group-${tab.key}`"
-            type="button"
-            :class="trendTabClass(activeGroupTrendTab === tab.key)"
-            @click="activeGroupTrendTab = tab.key"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
-        <AppPrototypeDataTable
-          :columns="groupTrendColumns"
-          :rows="activeGroupTrendRows"
-          :empty-text="groupTrendEmptyText"
-          :row-to="rowDestination"
-        >
-          <template #cell-clicks="{ row }">
-            <div class="flex flex-col items-end leading-tight">
-              <span>{{ row.clicks }}</span>
-              <span
-                v-if="row.clicksDelta"
-                class="text-[11px] text-muted-foreground"
-              >
-                {{ row.clicksDelta }}
-              </span>
-            </div>
-          </template>
-          <template #cell-impressions="{ row }">
-            <div class="flex flex-col items-end leading-tight">
-              <span>{{ row.impressions }}</span>
-              <span
-                v-if="row.impressionsDelta"
-                class="text-[11px] text-muted-foreground"
-              >
-                {{ row.impressionsDelta }}
-              </span>
-            </div>
-          </template>
-        </AppPrototypeDataTable>
       </div>
     </section>
   </div>

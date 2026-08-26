@@ -5,6 +5,9 @@ import { ownItemForDomain } from "#server/workers/lib/serp/dataforseo";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import type {
   RankingsSummary,
+  SerpFeatureFlag,
+  SerpLatestDayBreakdown,
+  SerpRankBuckets,
   SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
@@ -14,6 +17,116 @@ import {
   unweightedVisibilityScore,
   visibilityScore,
 } from "./ranking-shapes";
+
+const emptyRankBuckets = (): SerpRankBuckets => ({
+  top1: 0,
+  top2to3: 0,
+  top4to10: 0,
+  top11to20: 0,
+  top21to50: 0,
+  top51to100: 0,
+  unranked: 0,
+});
+
+/** Bucket boundaries are inclusive upper bounds; anything past 100 counts as unranked. */
+function bucketForRank(rank: number): keyof SerpRankBuckets {
+  if (rank <= 1) return "top1";
+  if (rank <= 3) return "top2to3";
+  if (rank <= 10) return "top4to10";
+  if (rank <= 20) return "top11to20";
+  if (rank <= 50) return "top21to50";
+  if (rank <= 100) return "top51to100";
+  return "unranked";
+}
+
+/**
+ * Rank distribution and SERP-feature counts as of the newest measured day in
+ * `[startDate, endDate]`.
+ *
+ * Deliberately latest-day, not window-aggregated: "how many keywords sit in
+ * the top 3" is a question about now, and averaging it over 28 days would
+ * produce a number matching no day that ever happened. The response carries
+ * `measuredOn` so the UI can say which day it is showing.
+ *
+ * Every active tracked keyword is counted, including ones with no row on that
+ * day — they land in `unranked` rather than silently shrinking the total.
+ */
+export async function getProjectSerpLatestDayBreakdown(
+  projectId: number,
+  domain: string,
+  startDate: string,
+  endDate: string,
+): Promise<SerpLatestDayBreakdown> {
+  const tracked =
+    await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
+  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+
+  if (serpKeywordIds.length === 0) {
+    return {
+      measuredOn: null,
+      rankBuckets: emptyRankBuckets(),
+      featureCounts: {},
+    };
+  }
+
+  const { measuredOn, rows } =
+    await serpRankingRepo.listLatestDayBySerpKeywordIds(
+      serpKeywordIds,
+      startDate,
+      endDate,
+    );
+
+  return {
+    measuredOn,
+    ...summarizeLatestDayRankings({ rows, serpKeywordIds, domain }),
+  };
+}
+
+/**
+ * Pure half of getProjectSerpLatestDayBreakdown — the bucketing and feature
+ * tally, with the repo call lifted out so it can be tested directly.
+ *
+ * `serpKeywordIds` is every ACTIVE tracked unit, not just the measured ones:
+ * the buckets must always add up to the tracked total, so a keyword with no
+ * row on that day is counted as unranked instead of vanishing.
+ */
+export function summarizeLatestDayRankings({
+  rows,
+  serpKeywordIds,
+  domain,
+}: {
+  rows: readonly {
+    serpKeywordId: number;
+    items: unknown;
+    features: string[];
+  }[];
+  serpKeywordIds: readonly number[];
+  domain: string;
+}): Omit<SerpLatestDayBreakdown, "measuredOn"> {
+  const rankBuckets = emptyRankBuckets();
+  const featureCounts: Partial<Record<SerpFeatureFlag, number>> = {};
+  const measuredKeywordIds = new Set<number>();
+
+  for (const row of rows) {
+    measuredKeywordIds.add(row.serpKeywordId);
+
+    const item = ownItemForDomain(toItems(row.items), domain);
+    rankBuckets[item ? bucketForRank(item.rank) : "unranked"] += 1;
+
+    // `features` is a text[] column; a keyword counts once per feature it
+    // shows, even if the provider repeats the flag.
+    for (const feature of new Set(row.features ?? [])) {
+      const key = feature as SerpFeatureFlag;
+      featureCounts[key] = (featureCounts[key] ?? 0) + 1;
+    }
+  }
+
+  rankBuckets.unranked += serpKeywordIds.filter(
+    (id) => !measuredKeywordIds.has(id),
+  ).length;
+
+  return { rankBuckets, featureCounts };
+}
 
 /**
  * Project-wide SERP trend for the rankings chart: one point per day that has

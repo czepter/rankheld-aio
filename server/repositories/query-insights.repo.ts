@@ -1,0 +1,147 @@
+import { inArray, sql } from "drizzle-orm";
+
+import { db } from "#server/db";
+import {
+  gscDailyQuery,
+  gscDailyQueryCountry,
+} from "#server/db/schema.postgres";
+
+export type QueryPositionBucket =
+  "top3" | "top4to10" | "top11to20" | "top21to50" | "top51plus";
+
+export type QueryPositionBucketRow = {
+  bucket: QueryPositionBucket;
+  queries: number;
+  clicks: number;
+  impressions: number;
+};
+
+export type QueryOpportunityRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+  /** Mean CTR of every query in the same position bucket — the bar this row failed to clear. */
+  bucketCtr: number;
+};
+
+/**
+ * Per-query totals for the window, aggregated IN SQL.
+ *
+ * Deliberately not built on `aggregatedQueriesByDateRange`: that one caps at
+ * 500 rows ordered by clicks, which is right for a list but wrong for a
+ * distribution — the cap would describe the strongest 500 queries and call it
+ * the project. Everything below rolls the full window up inside Postgres and
+ * returns only aggregates, so the row count leaving the database stays small
+ * no matter how many queries the property has.
+ *
+ * Position is impression-weighted, matching every other position average in
+ * this codebase; queries with no impressions in the window are excluded
+ * because their CTR would be a division by zero, not a zero.
+ */
+function perQueryTotals(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+) {
+  const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
+  const countryFilter =
+    country === "all"
+      ? sql``
+      : sql` AND ${gscDailyQueryCountry.country} = ${country}`;
+
+  return sql`
+    SELECT
+      ${table.query} AS query,
+      SUM(${table.clicks})::float AS clicks,
+      SUM(${table.impressions})::float AS impressions,
+      SUM(${table.position} * GREATEST(${table.impressions}, 1))::float
+        / NULLIF(SUM(GREATEST(${table.impressions}, 1)), 0) AS position
+    FROM ${table}
+    WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
+      AND ${table.date} >= ${startDate}
+      AND ${table.date} <= ${endDate}${countryFilter}
+    GROUP BY ${table.query}
+    HAVING SUM(${table.impressions}) > 0
+  `;
+}
+
+const bucketExpression = sql`
+  CASE
+    WHEN position <= 3 THEN 'top3'
+    WHEN position <= 10 THEN 'top4to10'
+    WHEN position <= 20 THEN 'top11to20'
+    WHEN position <= 50 THEN 'top21to50'
+    ELSE 'top51plus'
+  END
+`;
+
+export async function queryPositionBuckets(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+): Promise<QueryPositionBucketRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)})
+    SELECT
+      ${bucketExpression} AS bucket,
+      COUNT(*)::int AS queries,
+      SUM(clicks)::float AS clicks,
+      SUM(impressions)::float AS impressions
+    FROM totals
+    WHERE position IS NOT NULL
+    GROUP BY 1
+  `);
+
+  return rows as unknown as QueryPositionBucketRow[];
+}
+
+/**
+ * Queries that already rank on page one but convert worse than their peers at
+ * the same rank.
+ *
+ * The comparison is per position bucket, not against one global CTR: a query
+ * at rank 9 is not underperforming just because rank-1 queries convert better.
+ * The filter runs before the LIMIT, so the long tail — where these actually
+ * live — is inside the candidate set rather than cut off by a top-N cap.
+ */
+export async function queryCtrOpportunities(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  limit: number,
+): Promise<QueryOpportunityRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)}),
+    scored AS (
+      SELECT
+        query,
+        clicks,
+        impressions,
+        position,
+        clicks / impressions AS ctr,
+        ${bucketExpression} AS bucket
+      FROM totals
+      WHERE position IS NOT NULL AND position <= 10
+    ),
+    benchmarked AS (
+      SELECT *, AVG(ctr) OVER (PARTITION BY bucket) AS bucket_ctr
+      FROM scored
+    )
+    SELECT query, clicks, impressions, ctr, position, bucket_ctr AS "bucketCtr"
+    FROM benchmarked
+    WHERE ctr < bucket_ctr
+    ORDER BY impressions DESC
+    LIMIT ${limit}
+  `);
+
+  return rows as unknown as QueryOpportunityRow[];
+}

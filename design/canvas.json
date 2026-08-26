@@ -1,0 +1,55 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "title": "Performance (Overall)",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1780
+    },
+    {
+      "file": "SearchConsole.dc.html",
+      "title": "Search Console",
+      "x": 1560,
+      "y": 0,
+      "w": 1440,
+      "h": 1820
+    },
+    {
+      "file": "SerpTracking.dc.html",
+      "title": "SERP Tracking",
+      "x": 3120,
+      "y": 0,
+      "w": 1440,
+      "h": 1700
+    },
+    {
+      "file": "OnPage.dc.html",
+      "title": "OnPage",
+      "x": 4680,
+      "y": 0,
+      "w": 1440,
+      "h": 2000
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-overall",
+      "x": 0,
+      "y": -230,
+      "w": 1440,
+      "text": "OVERALL — was sich ändert\n\n1. Quellen-Leiste ganz oben: Sync-Status je Quelle (heute nur eine Zeile in der Sidebar).\n2. Die 10 KPI-Kacheln sind jetzt drei beschriftete Bänder — Search Console / SERP / OnPage. Man sieht, woher eine Zahl kommt, und jedes Band verlinkt sein eigenes Dashboard.\n3. OnPage ist neu auf dem Overall-Dashboard (Seiten live, HTTP-Fehler, CWV, Sitemap-Abdeckung) — ebenfalls als Chart-Serien selektierbar.\n4. Neu: „Größte Bewegungen\" quellenübergreifend + „Handlungsbedarf\" als Aufgabenliste.\n5. Entfernt: die dritte Trend-Tabelle (Keyword-Gruppen) — sie lebt jetzt im GSC-Dashboard."
+    },
+    {
+      "id": "note-areas",
+      "x": 1560,
+      "y": -230,
+      "w": 4560,
+      "text": "DIE DREI BEREICHS-DASHBOARDS — gleiches Gerüst, andere Fragen\n\nJedes folgt derselben Reihenfolge: KPI-Band → Verlauf mit Annotationen → zwei Verteilungs-/Diagnose-Karten → Detailtabellen. Dadurch bleibt der Wechsel zwischen den Bereichen kostenlos.\nIn der Sidebar bekommt jede Gruppe ein neues „Übersicht\"-Item als Einstieg (Search Console, SERP Tracking, OnPage).\n\nSearch Console fragt: wo verliere ich Klicks?  ·  SERP Tracking fragt: wo stehe ich gegen Wettbewerber?  ·  OnPage fragt: was ist technisch kaputt?\n\nDie Legend-Chips tragen L/R: nur diese beiden Serien haben eine beschriftete Achse. Weitere ausgewählte Serien werden auf ihre eigene Skala gezeichnet und sind nur über Chip und Tooltip ablesbar.\nAlle Zahlen sind Beispieldaten, aber jede Kennzahl existiert bereits in der Codebase.\n\nUMGESETZT — die Boards laufen im Code. Drei Abweichungen von diesem Entwurf, jeweils weil die Daten fehlen:\n· SERP hat 9 statt 10 Kacheln — „Neue Keywords\" existiert nicht auf SerpWindowSummary.\n· SERP filtert nur nach Zeitraum: Gerät und Standort sind keine Dimensionen der Trend-Abfrage, ein Chip dafür wäre eine Attrappe.\n· Seitengruppen zeigen Gruppe/Seiten/Klicks — PageGroupSummary führt weder HTTP-Fehler noch CWV.\n\nPlan: docs/superpowers/plans/2026-08-26-dashboard-redesign.md"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
