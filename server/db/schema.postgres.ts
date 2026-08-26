@@ -1116,6 +1116,54 @@ export const cwvRunsRelations = relations(cwvRuns, ({ one }) => ({
 // T2 Snapshots: bitemporal rollups for dashboards (4 tables for Phase 4.1-4.3)
 
 // project_snapshots: daily rollup of GSC + CWV metrics
+/**
+ * Daily OnPage rollup — one row per project per day, written by the
+ * `onpage-rollup` cron.
+ *
+ * Plain table on purpose (see migration 0037): at one row per project per day
+ * the volume never justifies a hypertable, and extra chunks are precisely what
+ * the read path has to avoid here.
+ *
+ * CWV is stored as `cwv_good` / `cwv_total` rather than a percentage so the
+ * denominator survives — a "100 % good" built from two measured pages is a
+ * different fact from one built from twelve hundred.
+ */
+export const onpageDaily = pgTable(
+  "onpage_daily",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    validForDate: date("valid_for_date").notNull(),
+    calculatedAt: timestamp("calculated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    pagesLive: integer("pages_live").notNull().default(0),
+    pagesPending: integer("pages_pending").notNull().default(0),
+    pagesUnreachable: integer("pages_unreachable").notNull().default(0),
+    http2xx: integer("http_2xx").notNull().default(0),
+    http3xx: integer("http_3xx").notNull().default(0),
+    http4xx: integer("http_4xx").notNull().default(0),
+    http5xx: integer("http_5xx").notNull().default(0),
+    httpUnknown: integer("http_unknown").notNull().default(0),
+    cwvGood: integer("cwv_good").notNull().default(0),
+    cwvTotal: integer("cwv_total").notNull().default(0),
+    sitemapCovered: integer("sitemap_covered").notNull().default(0),
+    sitemapMissing: integer("sitemap_missing").notNull().default(0),
+    sitemapOrphaned: integer("sitemap_orphaned").notNull().default(0),
+  },
+  (table) => ({
+    pk: primaryKey({
+      name: "onpage_daily_project_date_pk",
+      columns: [table.projectId, table.validForDate],
+    }),
+    projectDateIdx: index("onpage_daily_project_date_idx").on(
+      table.projectId,
+      table.validForDate.desc(),
+    ),
+  }),
+);
+
 export const projectSnapshots = pgTable(
   "project_snapshots",
   {

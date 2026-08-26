@@ -25,8 +25,10 @@ describe("SERP rankings list upgrade", () => {
 
   it("shows compare-window deltas and a volatility stat on the avg/visibility KPIs", () => {
     const source = readFileSync(pagePath, "utf8");
-    expect(source).toContain("trendData.value.deltas");
-    expect(source).toContain("kpiVolatility");
+    expect(source).toContain("useSerpKpiCards(");
+    expect(
+      readFileSync("app/composables/useSerpKpiCards.ts", "utf8"),
+    ).toContain("kpiVolatility");
   });
 
   it("passes a real date-range-label to the chart instead of the hardcoded default", () => {

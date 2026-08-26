@@ -3,7 +3,6 @@ import {
   displayUrl,
   formatInt,
   formatTrendChange,
-  metricChangeTone,
 } from "~/utils/prototype-format";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
@@ -123,105 +122,10 @@ function toggleChartMetric(metric: PerformanceChartMetric | null) {
 const metricColor = (metric: PerformanceChartMetric) =>
   getPerformanceMetricDefinition(metric).color;
 
-const summaryCards = computed(() => {
-  const s = data.value.summary;
-  const w = trendData.value.summary;
-  const d = trendData.value.deltas;
-  return [
-    {
-      key: "tracked" as const,
-      label: t("serp.rankings.kpiTracked"),
-      value: formatInt(s.trackedCount),
-      metric: null as PerformanceChartMetric | null,
-      change: undefined as string | undefined,
-      tone: undefined as
-        "default" | "success" | "danger" | "warning" | undefined,
-      caption: undefined as string | undefined,
-    },
-    {
-      key: "ranking" as const,
-      label: t("serp.rankings.kpiRankingCount"),
-      value: formatInt(s.rankingCount),
-      metric: "rankingCount" as PerformanceChartMetric,
-      change: undefined,
-      tone: undefined,
-      caption: undefined,
-    },
-    {
-      key: "avg" as const,
-      label: t("serp.rankings.kpiAvgPosition"),
-      value: w.avgPosition === null ? "—" : w.avgPosition.toFixed(1),
-      metric: "position" as PerformanceChartMetric,
-      change: formatTrendChange(d.avgPositionDelta),
-      tone: metricChangeTone(d.avgPositionDelta ?? undefined, {
-        lowerIsBetter: true,
-      }),
-      caption: t("serp.rankings.kpiAvgPositionCoverage", {
-        ranked: w.rankedCount,
-        total: w.trackedCount,
-      }),
-    },
-    {
-      key: "top3" as const,
-      label: t("serp.rankings.kpiTop3"),
-      value: formatInt(s.top3),
-      metric: "keywordsTop3" as PerformanceChartMetric,
-      change: undefined,
-      tone: undefined,
-      caption: undefined,
-    },
-    {
-      key: "top10" as const,
-      label: t("serp.rankings.kpiTop10"),
-      value: formatInt(s.top10),
-      metric: "keywordsTop10" as PerformanceChartMetric,
-      change: undefined,
-      tone: undefined,
-      caption: undefined,
-    },
-    {
-      key: "pagesTop3" as const,
-      label: t("serp.rankings.kpiPagesTop3"),
-      value: formatInt(s.pagesTop3),
-      metric: "pagesTop3" as PerformanceChartMetric,
-      change: undefined,
-      tone: undefined,
-      caption: undefined,
-    },
-    {
-      key: "pagesTop10" as const,
-      label: t("serp.rankings.kpiPagesTop10"),
-      value: formatInt(s.pagesTop10),
-      metric: "pagesTop10" as PerformanceChartMetric,
-      change: undefined,
-      tone: undefined,
-      caption: undefined,
-    },
-    {
-      key: "visibility" as const,
-      label: t("serp.rankings.kpiVisibility"),
-      value: `${w.visibilityScore.toFixed(1)}%`,
-      metric: "visibilityScore" as PerformanceChartMetric,
-      change: formatTrendChange(d.visibilityScoreDelta),
-      tone: metricChangeTone(d.visibilityScoreDelta ?? undefined),
-      caption: w.visibilityWeighted
-        ? t("serp.rankings.kpiVisibilityWeighted", {
-            count: w.visibilityKeywordsWithVolume,
-            total: w.trackedCount,
-          })
-        : t("serp.rankings.kpiVisibilityUnweighted"),
-    },
-    {
-      key: "volatility" as const,
-      label: t("serp.rankings.kpiVolatility"),
-      value: w.volatility === null ? "—" : w.volatility.toFixed(1),
-      metric: null,
-      change: undefined,
-      tone: undefined,
-      caption: t("serp.rankings.kpiVolatilityCaption"),
-    },
-  ];
-});
+const summaryCards = useSerpKpiCards(
+  () => data.value.summary,
+  () => trendData.value,
+);
 
 const chartTrend = computed<PerformanceTrendPoint[]>(() =>
   trendData.value.trend.map((point) => ({

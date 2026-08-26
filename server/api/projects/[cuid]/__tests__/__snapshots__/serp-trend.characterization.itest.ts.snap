@@ -15,6 +15,19 @@ exports[`GET /api/projects/:cuid/serp-trend characterization > matches the commi
     "avgPositionDelta": 1,
     "visibilityScoreDelta": -8,
   },
+  "latestDay": {
+    "featureCounts": {},
+    "measuredOn": "2026-07-08",
+    "rankBuckets": {
+      "top1": 0,
+      "top11to20": 0,
+      "top21to50": 0,
+      "top2to3": 0,
+      "top4to10": 1,
+      "top51to100": 0,
+      "unranked": 0,
+    },
+  },
   "summary": {
     "avgPosition": 5,
     "rankedCount": 1,
