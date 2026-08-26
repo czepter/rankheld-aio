@@ -51,3 +51,13 @@ backups/
 
 # Superpowers scratch: SDD ledgers, brainstorm mockups
 .superpowers/
+
+# Per-machine Claude Code permission allowlist; launch.json IS shared.
+.claude/settings.local.json
+
+# Generated design output. `design/build.mjs` emits the .dc.html artboards, and
+# the Claude Design seed helper wraps them into a 2.7 MB page with the editor
+# embedded. The generator is the source; both outputs are rebuilt on demand.
+# See design/README.md.
+design/*.dc.html
+design/rankheld-performance-dashboards.html

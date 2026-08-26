@@ -73,6 +73,19 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     volatility: null,
   },
   deltas: { avgPositionDelta: null, visibilityScoreDelta: null },
+  latestDay: {
+    measuredOn: null,
+    rankBuckets: {
+      top1: 0,
+      top2to3: 0,
+      top4to10: 0,
+      top11to20: 0,
+      top21to50: 0,
+      top51to100: 0,
+      unranked: 0,
+    },
+    featureCounts: {},
+  },
 };
 
 /**

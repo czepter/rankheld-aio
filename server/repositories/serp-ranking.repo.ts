@@ -306,6 +306,61 @@ export async function listDateItemsBySerpKeywordIdsInRange(
     .orderBy(serpRankings.date);
 }
 
+export type LatestDayRankingRow = {
+  serpKeywordId: number;
+  items: unknown;
+  features: string[];
+};
+
+/**
+ * Everything measured on the newest day that has any measurement inside
+ * `[startDate, endDate]`, for a fixed set of technical units. Two bounded
+ * queries: one for the day, one for that day's rows — never a scan back
+ * through the whole history. Returns `{ measuredOn: null, rows: [] }` when
+ * the window holds no measurement at all.
+ *
+ * Backs the SERP dashboard's rank distribution and SERP-feature counts,
+ * which are "as of the latest measured day" rather than window aggregates.
+ */
+export async function listLatestDayBySerpKeywordIds(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<{ measuredOn: string | null; rows: LatestDayRankingRow[] }> {
+  if (serpKeywordIds.length === 0) return { measuredOn: null, rows: [] };
+
+  const [latest] = await db
+    .select({ date: serpRankings.date })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(desc(serpRankings.date))
+    .limit(1);
+
+  if (!latest?.date) return { measuredOn: null, rows: [] };
+
+  const rows = await db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      items: serpRankings.items,
+      features: serpRankings.features,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        eq(serpRankings.date, latest.date),
+      ),
+    );
+
+  return { measuredOn: latest.date, rows };
+}
+
 export type RawStorageKeyRow = {
   serpKeywordId: number;
   date: string;

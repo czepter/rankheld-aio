@@ -272,11 +272,41 @@ export type SerpComparisonDeltas = {
   visibilityScoreDelta: number | null;
 };
 
+/**
+ * Rank distribution as of one measured day — NOT a window aggregate. Every
+ * active tracked keyword lands in exactly one bucket; `unranked` holds both
+ * "measured but our domain is not in the top 100" and "not measured that
+ * day", because from the dashboard's point of view neither is a ranking.
+ */
+export type SerpRankBuckets = {
+  top1: number;
+  top2to3: number;
+  top4to10: number;
+  top11to20: number;
+  top21to50: number;
+  top51to100: number;
+  unranked: number;
+};
+
+export type SerpLatestDayBreakdown = {
+  /** null when the requested window holds no measurement at all. */
+  measuredOn: string | null;
+  rankBuckets: SerpRankBuckets;
+  /** Tracked keywords whose SERP showed the feature on `measuredOn`. Absent key = zero. */
+  featureCounts: Partial<Record<SerpFeatureFlag, number>>;
+};
+
 export type SerpTrendResponse = {
   trend: SerpTrendPoint[];
   summary: SerpWindowSummary;
   comparisonSummary: SerpWindowSummary;
   deltas: SerpComparisonDeltas;
+  /**
+   * Latest-day snapshot living beside the window-scoped `summary`. The two
+   * scopes differ on purpose — the UI must label this one "Stand <Datum>"
+   * rather than presenting it as part of the selected period.
+   */
+  latestDay: SerpLatestDayBreakdown;
 };
 
 /** One tracked competitor paired with its position on a single keyword's SERP. */
