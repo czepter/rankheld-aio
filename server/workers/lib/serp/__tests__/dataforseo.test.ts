@@ -231,6 +231,39 @@ describe("parseSerpPayload", () => {
     expect(result.features).toContain("sitelinks");
   });
 
+  it("reads is_featured_snippet from the checks array", () => {
+    // DataForSEO removes the legacy booleans on 2027-01-20; `checks` lists
+    // only the properties that are true, and is null when none are.
+    const result = parseSerpPayload({
+      tasks: [
+        {
+          id: "t",
+          tag: "run:1",
+          result: [
+            {
+              items: [
+                {
+                  type: "organic",
+                  rank_group: 1,
+                  url: "https://example.com/",
+                  checks: ["is_featured_snippet", "is_highly_cited"],
+                },
+                {
+                  type: "organic",
+                  rank_group: 2,
+                  url: "https://other.com/",
+                  checks: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(result.items[0]?.isFeaturedSnippet).toBe(true);
+    expect(result.items[1]?.isFeaturedSnippet).toBe(false);
+  });
+
   it("old-shape organic items parse without the new optional fields", () => {
     const result = parseSerpPayload(serpPostback);
     expect(result.items[0]).toMatchObject({
