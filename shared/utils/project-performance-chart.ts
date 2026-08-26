@@ -4,6 +4,24 @@ export const PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY =
   "project.performance.chartScale";
 export const PROJECT_PERFORMANCE_TREND_LINE_PROPERTY_KEY =
   "project.performance.trendLine";
+export const PROJECT_SEARCH_CONSOLE_SELECTED_METRICS_PROPERTY_KEY =
+  "project.searchConsole.selectedMetrics";
+export const PROJECT_SEARCH_CONSOLE_CHART_SCALE_PROPERTY_KEY =
+  "project.searchConsole.chartScale";
+export const PROJECT_SEARCH_CONSOLE_TREND_LINE_PROPERTY_KEY =
+  "project.searchConsole.trendLine";
+export const PROJECT_SERP_OVERVIEW_SELECTED_METRICS_PROPERTY_KEY =
+  "project.serpOverview.selectedMetrics";
+export const PROJECT_SERP_OVERVIEW_CHART_SCALE_PROPERTY_KEY =
+  "project.serpOverview.chartScale";
+export const PROJECT_SERP_OVERVIEW_TREND_LINE_PROPERTY_KEY =
+  "project.serpOverview.trendLine";
+export const PROJECT_ONPAGE_SELECTED_METRICS_PROPERTY_KEY =
+  "project.onpage.selectedMetrics";
+export const PROJECT_ONPAGE_CHART_SCALE_PROPERTY_KEY =
+  "project.onpage.chartScale";
+export const PROJECT_ONPAGE_TREND_LINE_PROPERTY_KEY =
+  "project.onpage.trendLine";
 export const PROJECT_PAGE_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
   "project.pageDetail.selectedMetrics";
 export const PROJECT_QUERY_DETAIL_SELECTED_METRICS_PROPERTY_KEY =
@@ -285,6 +303,106 @@ export const PERFORMANCE_CHART_METRICS = [
     inverted: true,
     domain: { min: 1, max: 100 },
   },
+  // ── OnPage ────────────────────────────────────────────────────────────────
+  // APPEND-ONLY, and these must stay last. Series order follows this array
+  // (metricSortOrder), and AppPrototypeTrendChart takes its labelled primary
+  // and secondary axis from the first two series. Inserting a metric higher up
+  // silently re-labels the axes of every saved selection that contains a later
+  // metric.
+  //
+  // All of these are stock values — an inventory count on a given day, not a
+  // sum of daily events — so they resample with "last", never "sum": a week
+  // holding 1.284 pages every day has 1.284 pages, not 8.988.
+  {
+    key: "pagesLive",
+    label: "Seiten live",
+    chartLabel: "Seiten live",
+    color: "#ff7043",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "pagesPending",
+    label: "Ausstehend",
+    chartLabel: "Ausstehend",
+    color: "#ffa726",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "pagesUnreachable",
+    label: "Nicht erreichbar",
+    chartLabel: "Nicht erreichbar",
+    color: "#ef5350",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "http2xx",
+    label: "HTTP 2xx",
+    chartLabel: "HTTP 2xx",
+    color: "#26a69a",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "http3xx",
+    label: "HTTP 3xx",
+    chartLabel: "HTTP 3xx",
+    color: "#29b6f6",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "http4xx",
+    label: "HTTP 4xx",
+    chartLabel: "HTTP 4xx",
+    color: "#ab47bc",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "http5xx",
+    label: "HTTP 5xx",
+    chartLabel: "HTTP 5xx",
+    color: "#d81b60",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "httpUnknown",
+    label: "HTTP unbekannt",
+    chartLabel: "HTTP unbekannt",
+    color: "#78909c",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "httpErrors",
+    label: "HTTP-Fehler",
+    chartLabel: "HTTP-Fehler",
+    color: "#e91e63",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "cwvGoodPct",
+    label: "CWV gut",
+    chartLabel: "CWV gut",
+    color: "#66bb6a",
+    chartType: "line",
+    aggregation: "last",
+    domain: { min: 0, max: 100 },
+  },
+  {
+    key: "sitemapCoveragePct",
+    label: "Sitemap-Abdeckung",
+    chartLabel: "Sitemap-Abdeckung",
+    color: "#9ccc65",
+    chartType: "line",
+    aggregation: "last",
+    domain: { min: 0, max: 100 },
+  },
 ] as const satisfies readonly PerformanceChartMetricDefinition[];
 
 export type PerformanceChartMetric =
@@ -310,6 +428,20 @@ export type PerformanceTrendPoint = {
   pagesTop3?: number;
   pagesTop10?: number;
   visibilityScore?: number;
+  /* OnPage stock values. Optional on purpose, like every other field here: a
+   * day with no crawl is a day with no measurement, which is a different fact
+   * from "zero pages" and must not draw the same line. */
+  pagesLive?: number;
+  pagesPending?: number;
+  pagesUnreachable?: number;
+  http2xx?: number;
+  http3xx?: number;
+  http4xx?: number;
+  http5xx?: number;
+  httpUnknown?: number;
+  httpErrors?: number;
+  cwvGoodPct?: number;
+  sitemapCoveragePct?: number;
   newKeywords?: number;
   newPages?: number;
   exactRank?: number;
@@ -1059,6 +1191,19 @@ export function getPerformanceTrendMetricValue(
   if (metric === "serpMovement") return finiteOrNull(point.serpMovement);
   if (metric === "featureCount") return finiteOrNull(point.featureCount);
   if (metric === "searchVolume") return finiteOrNull(point.searchVolume);
+  if (metric === "pagesLive") return finiteOrNull(point.pagesLive);
+  if (metric === "pagesPending") return finiteOrNull(point.pagesPending);
+  if (metric === "pagesUnreachable")
+    return finiteOrNull(point.pagesUnreachable);
+  if (metric === "http2xx") return finiteOrNull(point.http2xx);
+  if (metric === "http3xx") return finiteOrNull(point.http3xx);
+  if (metric === "http4xx") return finiteOrNull(point.http4xx);
+  if (metric === "http5xx") return finiteOrNull(point.http5xx);
+  if (metric === "httpUnknown") return finiteOrNull(point.httpUnknown);
+  if (metric === "httpErrors") return finiteOrNull(point.httpErrors);
+  if (metric === "cwvGoodPct") return finiteOrNull(point.cwvGoodPct);
+  if (metric === "sitemapCoveragePct")
+    return finiteOrNull(point.sitemapCoveragePct);
   if (metric === "bestWorstBand") return null;
 
   return finiteOrNull(point.clicks);

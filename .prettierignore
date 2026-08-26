@@ -2,3 +2,8 @@ pnpm-lock.yaml
 package-lock.json
 server/db/migrations/
 screenshots/
+
+# Design canvas artboards and the seeded Claude Design payload. The seeded
+# .html embeds a minified editor whose state block prettier rewrites into an
+# unparsable page — it is generated output, not source to format.
+design/
