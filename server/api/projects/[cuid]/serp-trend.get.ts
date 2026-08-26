@@ -4,6 +4,7 @@ import { requireOwnedProject } from "#server/services/projects/ownership";
 import { projectDomain } from "#server/services/serp/constants";
 import {
   getProjectSerpComparison,
+  getProjectSerpLatestDayBreakdown,
   getProjectSerpTrend,
 } from "#server/services/serp/trend";
 import { normalizeProjectPerformanceRequestDateRange } from "#server/utils/project-performance-filters";
@@ -38,13 +39,14 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
     const compare =
       firstQueryValue(query.compare) === "year" ? "year" : "previous";
 
-    const [trend, comparison] = await Promise.all([
+    const [trend, comparison, latestDay] = await Promise.all([
       getProjectSerpTrend(project.id, domain, startDate, endDate),
       getProjectSerpComparison(project.id, domain, {
         startDate,
         endDate,
         compare,
       }),
+      getProjectSerpLatestDayBreakdown(project.id, domain, startDate, endDate),
     ]);
 
     return {
@@ -52,6 +54,7 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
       summary: comparison.summary,
       comparisonSummary: comparison.comparisonSummary,
       deltas: comparison.deltas,
+      latestDay,
     };
   } catch (error) {
     handleServiceError(error);

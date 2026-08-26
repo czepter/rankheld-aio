@@ -354,7 +354,9 @@ export function parseSerpPayload(payload: unknown): SerpResult {
         description: asString(rawItem.description) || null,
         breadcrumb: asString(rawItem.breadcrumb) || null,
         rankAbsolute: asNumberOrNull(rawItem.rank_absolute),
-        isFeaturedSnippet: Boolean(rawItem.is_featured_snippet),
+        isFeaturedSnippet:
+          Boolean(rawItem.is_featured_snippet) ||
+          asStringArray(rawItem.checks).includes("is_featured_snippet"),
         highlighted: asStringArray(rawItem.highlighted),
         links,
       });

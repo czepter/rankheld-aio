@@ -15,6 +15,11 @@ const MONTHLY_CWV_CRON = "0 3 1 * *";
 const MONTHLY_T2_DERIVATION_CRON = "0 0 1 * *";
 const DAILY_SERP_TRACKING_CRON = "0 4 * * *";
 const DAILY_SEARCH_VOLUME_CRON = "0 6 * * *";
+// 05:30 UTC: after the 02:00 page-discovery crawl and the status checks it
+// enqueues, before the 06:00 search-volume pass. A crawl still running at this
+// point lands in the NEXT day's row — accepted, and the reason this is a
+// schedule rather than a hook on the per-page crawl jobs.
+const DAILY_ONPAGE_ROLLUP_CRON = "30 5 * * *";
 const MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON = "0 5 1 * *";
 const SERP_RECONCILE_CRON = "*/30 * * * *";
 
@@ -36,6 +41,55 @@ const cronLog = componentLogger("cron");
 
 function scheduleLogger(taskName: string, cronExpression: string) {
   return cronLog.child({ taskName, cronExpression });
+}
+
+/**
+ * Schedule the daily OnPage rollup — one `onpage_daily` row per project, which
+ * is the only source the OnPage board's Verlauf chart has.
+ */
+export async function scheduleDailyOnpageRollup() {
+  const log = scheduleLogger("daily-onpage-rollup", DAILY_ONPAGE_ROLLUP_CRON);
+
+  const cron = new Cron(DAILY_ONPAGE_ROLLUP_CRON, async () => {
+    log.info("cron trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName: "daily-onpage-rollup",
+      cronExpression: DAILY_ONPAGE_ROLLUP_CRON,
+      triggeredBy: "daily-cron",
+      status: "running",
+    });
+
+    try {
+      const jobId = `onpage-rollup-cron-${Date.now()}`;
+      await queues.onpageRollup.add(jobId, { triggeredBy: "daily-cron" });
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "daily-onpage-rollup",
+        cronExpression: DAILY_ONPAGE_ROLLUP_CRON,
+        triggeredBy: "daily-cron",
+        status: "completed",
+      });
+      log.info({ jobId }, "queued onpage rollup");
+    } catch (error) {
+      log.error({ err: error }, "failed to queue onpage rollup");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName: "daily-onpage-rollup",
+        cronExpression: DAILY_ONPAGE_ROLLUP_CRON,
+        triggeredBy: "daily-cron",
+        status: "failed",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  log.info("schedule registered");
+
+  return cron;
 }
 
 /**
