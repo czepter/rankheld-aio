@@ -19,6 +19,7 @@ import { processCwvOnDiscovery } from "./processors/cwv-on-discovery";
 import { processCwvScheduled } from "./processors/cwv-scheduled";
 import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-derive";
 import { processT2Derive } from "./processors/t2-derive";
+import { processOnpageRollup } from "./processors/onpage-rollup";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
@@ -30,6 +31,7 @@ import {
   scheduleWeeklyRenderingDetection,
   scheduleMonthlyCloudCwv,
   scheduleMonthlyT2Derivation,
+  scheduleDailyOnpageRollup,
   scheduleDailySerpTracking,
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
@@ -82,6 +84,8 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
 
+  queueWorkers.push(createWorker("onpage-rollup", processOnpageRollup, 1));
+
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
@@ -112,6 +116,8 @@ export async function startWorkers() {
     cronJobs.push(cwvScheduledCron);
     const t2DeriveCron = await scheduleMonthlyT2Derivation();
     cronJobs.push(t2DeriveCron);
+    const onpageRollupCron = await scheduleDailyOnpageRollup();
+    cronJobs.push(onpageRollupCron);
     const serpTrackingCron = await scheduleDailySerpTracking();
     cronJobs.push(serpTrackingCron);
     const searchVolumeCron = await scheduleDailySearchVolume();

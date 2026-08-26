@@ -60,6 +60,12 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
     label: "SEARCH CONSOLE",
     items: [
       {
+        to: localePath(`${projectBase.value}/search-console`),
+        label: "Übersicht",
+        icon: "lucide:layout-dashboard",
+        exact: true,
+      },
+      {
         to: localePath(`${projectBase.value}/search-console/queries`),
         label: "Suchanfragen",
         icon: "lucide:search",
@@ -79,6 +85,12 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
   {
     label: "SERP TRACKING",
     items: [
+      {
+        to: localePath(`${projectBase.value}/serp-tracking`),
+        label: "Übersicht",
+        icon: "lucide:layout-dashboard",
+        exact: true,
+      },
       {
         to: localePath(`${projectBase.value}/serp-tracking/rankings`),
         label: "Rankings",
@@ -112,6 +124,12 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
   {
     label: "ONPAGE",
     items: [
+      {
+        to: localePath(`${projectBase.value}/onpage`),
+        label: "Übersicht",
+        icon: "lucide:layout-dashboard",
+        exact: true,
+      },
       {
         to: localePath(`${projectBase.value}/onpage/pages`),
         label: "Seiten",
