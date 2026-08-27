@@ -44,7 +44,7 @@
     "@nuxt/hints": "1.1.4",
     "@nuxt/image": "^2.1.0",
     "@nuxtjs/i18n": "^10.6.0",
-    "@nuxtjs/seo": "^5.3.6",
+    "@nuxtjs/seo": "^5.3.14",
     "@paralleldrive/cuid2": "^3.3.0",
     "@pinia/nuxt": "^1.0.1",
     "@sentry/node": "^10.69.0",
@@ -90,7 +90,12 @@
   "pnpm": {
     "overrides": {
       "ioredis": "5.11.1",
-      "brace-expansion": ">=5.0.8"
+      "brace-expansion": ">=5.0.8",
+      "nanoid": ">=3.3.18",
+      "js-yaml": ">=4.3.1",
+      "fast-uri": ">=3.1.5",
+      "unhead": ">=3.4.0",
+      "@unhead/vue": ">=3.4.0"
     },
     "onlyBuiltDependencies": [
       "esbuild",
