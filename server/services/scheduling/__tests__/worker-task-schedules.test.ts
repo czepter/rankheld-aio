@@ -18,6 +18,7 @@ describe("worker task schedules", () => {
       "daily-serp-tracking",
       "monthly-dataforseo-locations-sync",
       "daily-search-volume",
+      "daily-onpage-rollup",
     ]);
     expect(schedules[0]).toMatchObject({
       id: "daily-page-discovery",
