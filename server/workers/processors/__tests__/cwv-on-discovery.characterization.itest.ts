@@ -305,18 +305,28 @@ describeIntegration("processCwvOnDiscovery", () => {
           browserlessResponse(fullMetricsBody({ metrics: {} })),
         ),
       );
-      await processCwvOnDiscovery({
-        data: {
-          pageId: pageAbsent.id,
-          pageUrl: "https://example.com/absent-metrics",
-        },
-      });
+      // RE-RECORDED 2026-08-26: a response carrying no metric at all is a
+      // FAILED run, not a successful run of nulls. Storing it as success is
+      // what produced 7000+ `cwv_runs` rows in production with every metric
+      // and every score column NULL — which the CWV report then read as 0,
+      // and 0 scores "good" on all three vitals, so 155 pages that had never
+      // been measured rendered as "LCP 0.0s · Gut · 100 %".
+      await expect(
+        processCwvOnDiscovery({
+          data: {
+            pageId: pageAbsent.id,
+            pageUrl: "https://example.com/absent-metrics",
+          },
+        }),
+      ).rejects.toThrow("no Lighthouse metrics");
+
       const rowsAbsent = await db
         .select()
         .from(cwvRuns)
         .where(eq(cwvRuns.pageId, pageAbsent.id));
-      // The point of the re-record: an ABSENT metric is still null, and is now
-      // distinguishable from the genuine 0 stored above.
+      // Still null metrics, and now with the reason on the row, so the report
+      // (which filters `error_message IS NOT NULL`) drops it instead of
+      // scoring it.
       expect(rowsAbsent[0]).toEqual(
         expect.objectContaining({
           lcp: null,
@@ -324,6 +334,8 @@ describeIntegration("processCwvOnDiscovery", () => {
           cls: null,
           inp: null,
           fcp: null,
+          errorMessage:
+            "Browserless /performance returned no Lighthouse metrics",
         }),
       );
     });
