@@ -6,7 +6,10 @@ import {
   loadPropertyForDiscovery,
   touchPageLastSeen,
 } from "#server/services/pages/discovery";
-import { recordSuccessfulSitemapCrawl } from "#server/services/sitemaps/write";
+import {
+  recordFailedSitemapCrawl,
+  recordSuccessfulSitemapCrawl,
+} from "#server/services/sitemaps/write";
 import { queues } from "../queues";
 import { parseStringPromise } from "xml2js";
 import { missingRow, toJobError } from "../lib/job-failures";
@@ -175,6 +178,26 @@ async function parseSitemapXml(xmlContent: string): Promise<string[]> {
 }
 
 /**
+ * The URLs one sitemap yielded, plus why it yielded none.
+ *
+ * The reason used to exist only as a log line: every failure path here
+ * returned a bare `[]`, which the caller could not tell apart from "this
+ * guessed path is simply not a sitemap". A site whose sitemap answers 403 to
+ * our crawler therefore reported the same sitemap coverage as a site with no
+ * sitemap at all — every page "fehlt", no record of an attempt anywhere.
+ */
+type SitemapCrawlResult = { urls: string[]; error?: string };
+
+/** Both sitemap paths this worker tries are guesses, so a 404 on one of them
+ *  is the normal case, not a failure worth recording every day. */
+const isMissingSitemap = (error: string) => error.includes("HTTP 404");
+
+const sitemapFailure = (error: unknown): SitemapCrawlResult => ({
+  urls: [],
+  error: error instanceof Error ? error.message : String(error),
+});
+
+/**
  * Recursively fetch and parse all sitemaps in a sitemap index
  * Validates all URLs for SSRF protection
  */
@@ -183,8 +206,8 @@ async function fetchAllSitemapUrls(
   maxDepth: number = 2,
   currentDepth: number = 0,
   allowedDomain?: string,
-): Promise<string[]> {
-  if (currentDepth >= maxDepth) return [];
+): Promise<SitemapCrawlResult> {
+  if (currentDepth >= maxDepth) return { urls: [] };
 
   try {
     // Validate sitemap URL before fetching (pins IP for TOCTOU protection)
@@ -198,7 +221,7 @@ async function fetchAllSitemapUrls(
           { sitemapUrl, reason: "invalid-domain" },
           "rejected sitemap URL",
         );
-        return [];
+        return { urls: [], error: `invalid domain: ${sitemapUrl}` };
       }
       if (sitemapDomain !== allowedDomain) {
         log.debug(
@@ -210,7 +233,10 @@ async function fetchAllSitemapUrls(
           },
           "rejected sitemap URL",
         );
-        return [];
+        return {
+          urls: [],
+          error: `domain mismatch: ${sitemapUrl} is not on ${allowedDomain}`,
+        };
       }
     }
 
@@ -229,20 +255,33 @@ async function fetchAllSitemapUrls(
         "recursing into sitemap index",
       );
       const allUrls: string[] = [];
+      // The first child failure is kept as this index's reason. An index whose
+      // children all fail yields nothing, and "sitemap_pages.xml: HTTP 403" is
+      // the sentence that explains it — the index itself fetched fine.
+      let childError: string | undefined;
+
       for (const url of urls) {
-        const subUrls = await fetchAllSitemapUrls(
+        const child = await fetchAllSitemapUrls(
           url,
           maxDepth,
           currentDepth + 1,
           allowedDomain,
         );
-        allUrls.push(...subUrls);
+        allUrls.push(...child.urls);
+        if (childError === undefined && child.error) {
+          childError = `${url}: ${child.error}`;
+        }
       }
-      return allUrls;
+
+      return allUrls.length > 0
+        ? { urls: allUrls }
+        : { urls: [], error: childError ?? `no URLs in ${sitemapUrl}` };
     }
 
     // Otherwise, these are page URLs
-    return urls;
+    return urls.length > 0
+      ? { urls }
+      : { urls: [], error: `no <loc> entries in ${sitemapUrl}` };
   } catch (error) {
     if (error instanceof UrlValidationError) {
       log.warn(
@@ -252,7 +291,7 @@ async function fetchAllSitemapUrls(
     } else {
       log.warn({ err: error, sitemapUrl }, "sitemap fetch failed");
     }
-    return [];
+    return sitemapFailure(error);
   }
 }
 
@@ -287,6 +326,11 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     // configured against the wrong domain discovered nothing and reported
     // `urlsDiscovered: 0` — identical to a site with no pages.
     let urlsRejected = 0;
+    // Reported on the job event so "the sitemap step ran" and "the sitemap
+    // step found something" stop looking identical in the admin task log:
+    // `urlsDiscovered` mixes GSC and sitemap URLs and cannot tell them apart.
+    let sitemapUrlsFound = 0;
+    const sitemapErrors: string[] = [];
     const allowedRegistrableDomain = extractRegistrableDomain(
       property.propertyUrl,
     );
@@ -356,14 +400,15 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
           // Validate initial sitemap URL before fetching
           await validateUrl(sitemapUrl);
 
-          const fetchedSitemapUrls = await fetchAllSitemapUrls(
-            sitemapUrl,
-            3,
-            0,
-            allowedRegistrableDomain,
-          );
+          const { urls: fetchedSitemapUrls, error: sitemapError } =
+            await fetchAllSitemapUrls(
+              sitemapUrl,
+              3,
+              0,
+              allowedRegistrableDomain,
+            );
           log.debug(
-            { sitemapUrl, urls: fetchedSitemapUrls.length },
+            { sitemapUrl, urls: fetchedSitemapUrls.length, sitemapError },
             "read sitemap",
           );
 
@@ -402,10 +447,9 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
 
           // Record real sitemap-membership tracking for this candidate.
           // `fetchedSitemapUrls.length > 0` is the signal that this candidate
-          // is an actual sitemap, not a 404 miss on a guessed path (a fetch
-          // failure or empty response is swallowed inside
-          // `fetchAllSitemapUrls` and never throws out to this try/catch).
+          // is an actual sitemap, not a 404 miss on a guessed path.
           if (fetchedSitemapUrls.length > 0) {
+            sitemapUrlsFound += fetchedSitemapUrls.length;
             try {
               await recordSuccessfulSitemapCrawl(
                 projectId,
@@ -416,6 +460,30 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
               log.warn(
                 { err: error, sitemapUrl },
                 "failed to record sitemap crawl",
+              );
+            }
+          } else if (sitemapError && !isMissingSitemap(sitemapError)) {
+            // A sitemap that exists but gave us nothing — 403 from a bot
+            // filter, a parse failure, a sub-sitemap that died. Without this
+            // row the only symptom is every page reading "not in sitemap",
+            // with nothing anywhere saying why. A 404 is excluded on purpose:
+            // both paths above are guesses, and a miss on a guess is not an
+            // error worth a daily row.
+            sitemapErrors.push(`${sitemapUrl}: ${sitemapError}`);
+            log.warn(
+              { sitemapUrl, reason: sitemapError },
+              "sitemap candidate produced no URLs",
+            );
+            try {
+              await recordFailedSitemapCrawl(
+                projectId,
+                sitemapUrl,
+                sitemapError,
+              );
+            } catch (error) {
+              log.warn(
+                { err: error, sitemapUrl },
+                "failed to record the failed sitemap crawl",
               );
             }
           }
@@ -534,6 +602,8 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         projectId,
         urlsDiscovered: urlsToProcess.length,
         urlsRejected,
+        sitemapUrlsFound,
+        sitemapErrors,
         newPagesCreated,
         existingPagesUpdated,
         sourcesProcessed,
@@ -546,6 +616,8 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
       projectGscPropertyId,
       urlsDiscovered: urlsToProcess.length,
       urlsRejected,
+      sitemapUrlsFound,
+      sitemapErrors,
       newPagesCreated,
       existingPagesUpdated,
       sourcesProcessed,
