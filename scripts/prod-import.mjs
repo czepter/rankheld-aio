@@ -7,7 +7,7 @@
 // hypertables still reference it, which fails. The supported sequence,
 // against a FRESH database, is:
 //
-//   CREATE EXTENSION timescaledb;
+//   CREATE EXTENSION timescaledb VERSION '<the dump's version>';
 //   SELECT timescaledb_pre_restore();
 //   pg_restore --no-owner --no-privileges -d <db> dump.file   (no --clean)
 //   SELECT timescaledb_post_restore();
@@ -26,6 +26,13 @@
 //   pnpm prod:import backups/prod-export-<stamp>.tar.gz
 //   pnpm prod:import backups/prod-export-<stamp>.tar.gz --yes
 //   pnpm prod:import backups/prod-export-<stamp>.tar.gz --db app_import_test
+//
+// The target defaults to the docker-compose.yml `timescaledb` service and the
+// database named in DATABASE_URL. If Postgres runs in some other local
+// container (a shared dev stack, say), name it and its superuser explicitly —
+// then docker-compose.yml is never consulted:
+//
+//   pnpm prod:import <archive> --container databases-postgres-1 --user adonisjs
 
 import "dotenv/config";
 
@@ -46,14 +53,26 @@ const args = process.argv.slice(2);
 const archivePathArg = args.find((a) => !a.startsWith("--"));
 const autoYes = args.includes("--yes");
 const dbFlagIndex = args.indexOf("--db");
-const targetDb = dbFlagIndex !== -1 ? args[dbFlagIndex + 1] : "app";
-const isDefaultDb = targetDb === "app";
+const containerFlagIndex = args.indexOf("--container");
+const containerOverride =
+  containerFlagIndex !== -1 ? args[containerFlagIndex + 1] : undefined;
+const userFlagIndex = args.indexOf("--user");
+const pgUser = userFlagIndex !== -1 ? args[userFlagIndex + 1] : "app";
+
+// The database dev actually talks to, so a bare `prod:import` restores into it
+// rather than a hardcoded name that may not be what DATABASE_URL points at.
+const envDbName = process.env.DATABASE_URL?.split("/").pop()?.split("?")[0];
+const defaultDb = envDbName || "app";
+const targetDb = dbFlagIndex !== -1 ? args[dbFlagIndex + 1] : defaultDb;
+// serp-raw files belong to dev proper, not to a scratch --db import.
+const isDefaultDb = targetDb === defaultDb;
 
 process.exitCode = 1;
 
 if (!archivePathArg) {
   console.error(
-    "Usage: pnpm prod:import <archive.tar.gz> [--yes] [--db <name>]",
+    "Usage: pnpm prod:import <archive.tar.gz> [--yes] [--db <name>] " +
+      "[--container <name>] [--user <postgres-superuser>]",
   );
   process.exit(1);
 }
@@ -104,7 +123,7 @@ function psql(containerId, db, sql) {
     "-v",
     "ON_ERROR_STOP=1",
     "-U",
-    "app",
+    pgUser,
     "-d",
     db,
     "-c",
@@ -116,7 +135,7 @@ function psqlScalar(containerId, db, sql) {
   return dockerExec(containerId, [
     "psql",
     "-U",
-    "app",
+    pgUser,
     "-d",
     db,
     "-tA",
@@ -183,19 +202,38 @@ async function main() {
   }
 
   // --- Guard: resolve local timescaledb container --------------------------
-  const composeResult = await run("docker", [
-    "compose",
-    "ps",
-    "-q",
-    "timescaledb",
-  ]);
-  const containerId = composeResult.stdout.trim().split("\n")[0];
-  if (composeResult.code !== 0 || !containerId) {
-    console.error(
-      "Could not find a running local timescaledb container. Start the local " +
-        "stack first: docker compose up -d timescaledb",
-    );
-    process.exit(1);
+  // With --container we ask the daemon directly: docker-compose.yml may not
+  // even interpolate (it requires deploy-time secrets) when Postgres lives in
+  // a container this project's compose file does not describe.
+  let containerId;
+  if (containerOverride) {
+    const inspect = await run("docker", [
+      "inspect",
+      "-f",
+      "{{.State.Running}}",
+      containerOverride,
+    ]);
+    if (inspect.code !== 0 || inspect.stdout.trim() !== "true") {
+      console.error(`Container "${containerOverride}" is not running.`);
+      process.exit(1);
+    }
+    containerId = containerOverride;
+  } else {
+    const composeResult = await run("docker", [
+      "compose",
+      "ps",
+      "-q",
+      "timescaledb",
+    ]);
+    containerId = composeResult.stdout.trim().split("\n")[0];
+    if (composeResult.code !== 0 || !containerId) {
+      console.error(
+        "Could not find a running local timescaledb container. Start the local " +
+          "stack first: docker compose up -d timescaledb — or point at an " +
+          "existing one with --container <name> --user <postgres-superuser>.",
+      );
+      process.exit(1);
+    }
   }
 
   // --- Guard: refuse if target env looks like prod --------------------------
@@ -273,22 +311,31 @@ async function main() {
     process.exit(1);
   }
 
-  // --- Guard: TimescaleDB extension version (best-effort; only if the target
-  // database already exists with the extension installed) ------------------
-  const existingExtVersion = await psqlScalar(
+  // --- Guard: TimescaleDB extension version --------------------------------
+  // The dump carries the prod catalog of _timescaledb_catalog tables, which is
+  // versioned: restoring it under a different extension version makes
+  // timescaledb_post_restore() abort with "catalog version mismatch" and
+  // leaves the database in restore mode. So the extension must be created at
+  // the dump's exact version, not at whatever the image defaults to — a
+  // timescaledb image ships every older version's SQL alongside the newest.
+  const wantedExtVersion = manifest.timescaledbExtVersion;
+  if (!/^[\d.]+$/.test(wantedExtVersion ?? "")) {
+    console.error(
+      `Manifest timescaledbExtVersion "${wantedExtVersion}" is not a version number. Refusing.`,
+    );
+    process.exit(1);
+  }
+  const extAvailable = await psqlScalar(
     containerId,
-    targetDb,
-    "select extversion from pg_extension where extname='timescaledb';",
+    "postgres",
+    `select 1 from pg_available_extension_versions where name='timescaledb' and version='${wantedExtVersion}';`,
   );
-  if (existingExtVersion.code === 0) {
-    const localExtVersion = existingExtVersion.stdout.trim();
-    if (localExtVersion && localExtVersion !== manifest.timescaledbExtVersion) {
-      console.error(
-        `TimescaleDB extension version mismatch: local=${localExtVersion} manifest=${manifest.timescaledbExtVersion}. ` +
-          "docker pull a matching timescaledb image, or ALTER EXTENSION timescaledb UPDATE, then retry.",
-      );
-      process.exit(1);
-    }
+  if (extAvailable.stdout.trim() !== "1") {
+    console.error(
+      `TimescaleDB ${wantedExtVersion} (the dump's version) is not installable in this container. ` +
+        "docker pull a timescaledb image that ships it, then retry.",
+    );
+    process.exit(1);
   }
 
   // --- Confirmation ----------------------------------------------------------
@@ -335,11 +382,11 @@ async function main() {
       throw new Error(`CREATE DATABASE failed for "${targetDb}"`);
 
     // --- Restore bracket ------------------------------------------------------
-    console.log("Creating timescaledb extension...");
+    console.log(`Creating timescaledb extension (${wantedExtVersion})...`);
     const extResult = await psql(
       containerId,
       targetDb,
-      "CREATE EXTENSION IF NOT EXISTS timescaledb;",
+      `CREATE EXTENSION IF NOT EXISTS timescaledb VERSION '${wantedExtVersion}';`,
     );
     if (extResult.code !== 0)
       throw new Error("CREATE EXTENSION timescaledb failed");
@@ -365,15 +412,18 @@ async function main() {
       if (cpResult.code !== 0)
         throw new Error("docker cp of dump into container failed");
 
-      console.log("Restoring (pg_restore, parallel)...");
+      // Serial on purpose. `-j` gives each worker its own connection and
+      // pg_dump records no dependency edges between data items, so the
+      // _timescaledb_catalog tables load in arbitrary order and trip the
+      // foreign keys CREATE EXTENSION just installed (dimension ->
+      // hypertable, chunk_constraint -> chunk). TOC order is parents-first.
+      console.log("Restoring (pg_restore)...");
       const restoreResult = await dockerExec(containerId, [
         "pg_restore",
         "--no-owner",
         "--no-privileges",
-        "-j",
-        "4",
         "-U",
-        "app",
+        pgUser,
         "-d",
         targetDb,
         "/tmp/app.dump",

@@ -23,6 +23,7 @@ type WorkerQueues = {
   serpEnqueue: QueueAddOnly;
   dataforseoLocationsSync: QueueAddOnly;
   serpVolume: QueueAddOnly;
+  onpageRollup: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -73,6 +74,16 @@ export const workerTaskScheduleDefinitions = [
     label: "Daily search volume",
     taskName: "daily-search-volume",
     cronExpression: "0 6 * * *",
+  },
+  // Registered here as well as in cron-scheduler.ts: this list is what the
+  // admin surface lists and triggers, and a job missing from it has no
+  // last-run status and no manual re-run — which is how the OnPage board sat
+  // at "Noch kein Rollup" with no way to see whether the job had ever fired.
+  {
+    id: "daily-onpage-rollup",
+    label: "Daily OnPage rollup",
+    taskName: "daily-onpage-rollup",
+    cronExpression: "30 5 * * *",
   },
 ] as const;
 
@@ -127,6 +138,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-serp-tracking": ["serp-enqueue"],
   "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
   "daily-search-volume": ["serp-volume"],
+  "daily-onpage-rollup": ["onpage-rollup"],
 };
 
 /**
@@ -516,7 +528,8 @@ export async function triggerWorkerTaskSchedule(
     } else if (
       schedule.id === "daily-serp-tracking" ||
       schedule.id === "monthly-dataforseo-locations-sync" ||
-      schedule.id === "daily-search-volume"
+      schedule.id === "daily-search-volume" ||
+      schedule.id === "daily-onpage-rollup"
     ) {
       const fanOutConfig =
         schedule.id === "daily-serp-tracking"
@@ -531,11 +544,17 @@ export async function triggerWorkerTaskSchedule(
                 queueName: "dataforseo-locations-sync",
                 jobPrefix: "dataforseo-locations-sync-manual",
               }
-            : {
-                queue: taskQueues.serpVolume,
-                queueName: "serp-volume",
-                jobPrefix: "serp-volume-manual",
-              };
+            : schedule.id === "daily-search-volume"
+              ? {
+                  queue: taskQueues.serpVolume,
+                  queueName: "serp-volume",
+                  jobPrefix: "serp-volume-manual",
+                }
+              : {
+                  queue: taskQueues.onpageRollup,
+                  queueName: "onpage-rollup",
+                  jobPrefix: "onpage-rollup-manual",
+                };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });

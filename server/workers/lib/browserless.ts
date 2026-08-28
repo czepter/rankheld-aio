@@ -194,3 +194,150 @@ export function createBrowserlessPerformancePayload(
     },
   };
 }
+
+/* ── Lighthouse response parsing ─────────────────────────────────────────── */
+
+export type BrowserlessPerformanceMetrics = {
+  /** seconds */
+  lcp: number | null;
+  /** milliseconds */
+  fid: number | null;
+  cls: number | null;
+  /** milliseconds */
+  inp: number | null;
+  /** milliseconds */
+  ttfb: number | null;
+  /** seconds */
+  fcp: number | null;
+  /** milliseconds */
+  si: number | null;
+};
+
+export type BrowserlessLighthouseScores = {
+  performanceScore: number | null;
+  accessibilityScore: number | null;
+  bestPracticesScore: number | null;
+  seoScore: number | null;
+  pwaScore: number | null;
+};
+
+const numeric = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+/** Lighthouse reports every timing in milliseconds; the thresholds in
+ *  `services/cwv/report.ts` read LCP/FCP in seconds. */
+const toSeconds = (ms: number | null) =>
+  ms === null ? null : Math.round(ms) / 1000;
+
+/** The first audit of `ids` that carries a numeric value. Audit ids moved
+ *  between Lighthouse majors (INP was `experimental-interaction-to-next-paint`
+ *  before 11), so each metric names every id it has ever had. */
+const auditValue = (
+  audits: Record<string, unknown> | undefined,
+  ids: string[],
+): number | null => {
+  for (const id of ids) {
+    const value = numeric(asRecord(audits?.[id])?.numericValue);
+    if (value !== null) return value;
+  }
+  return null;
+};
+
+/** Category scores come back as 0–1; `cwv_runs.*_score` is an integer 0–100. */
+const categoryScore = (
+  categories: Record<string, unknown> | undefined,
+  id: string,
+): number | null => {
+  const score = numeric(asRecord(categories?.[id])?.score);
+  return score === null ? null : Math.round(score * 100);
+};
+
+/**
+ * Metrics and Lighthouse scores out of a Browserless `/performance` response.
+ *
+ * Reads the Lighthouse Result itself (`audits` / `categories`), optionally
+ * wrapped in `data`. The previous readers looked for `data.metrics.lcp` and
+ * `data.lighthouse.scores.performance` — a shape Browserless does not return,
+ * which is why every one of the 7000+ `cwv_runs` rows in production carries
+ * NULL in every metric AND every score column while the job reported success.
+ *
+ * That older shape is still read as a fallback: it costs three lines, and it
+ * is the only shape the existing characterization suite can prove anything
+ * about.
+ */
+export function extractBrowserlessPerformance(response: unknown): {
+  metrics: BrowserlessPerformanceMetrics;
+  scores: BrowserlessLighthouseScores;
+} {
+  const envelope = asRecord(response);
+  const root = asRecord(envelope?.data) ?? envelope;
+
+  const legacyMetrics = asRecord(root?.metrics);
+  const legacyScores = asRecord(asRecord(root?.lighthouse)?.scores);
+
+  if (legacyMetrics || legacyScores) {
+    return {
+      metrics: {
+        // `?? null`, not `|| null`: a Core Web Vital of exactly 0 is a real
+        // measurement, and the falsy check discarded it.
+        lcp: numeric(legacyMetrics?.lcp),
+        fid: numeric(legacyMetrics?.fid),
+        cls: numeric(legacyMetrics?.cls),
+        inp: numeric(legacyMetrics?.inp),
+        ttfb: numeric(legacyMetrics?.ttfb),
+        fcp: numeric(legacyMetrics?.fcp),
+        si: numeric(legacyMetrics?.si),
+      },
+      scores: {
+        performanceScore: numeric(legacyScores?.performance),
+        accessibilityScore: numeric(legacyScores?.accessibility),
+        bestPracticesScore: numeric(legacyScores?.["best-practices"]),
+        seoScore: numeric(legacyScores?.seo),
+        pwaScore: numeric(legacyScores?.pwa),
+      },
+    };
+  }
+
+  const audits = asRecord(root?.audits);
+  const categories = asRecord(root?.categories);
+
+  return {
+    metrics: {
+      lcp: toSeconds(auditValue(audits, ["largest-contentful-paint"])),
+      fid: auditValue(audits, ["max-potential-fid"]),
+      cls: auditValue(audits, ["cumulative-layout-shift"]),
+      inp: auditValue(audits, [
+        "interaction-to-next-paint",
+        "experimental-interaction-to-next-paint",
+      ]),
+      ttfb: auditValue(audits, ["server-response-time"]),
+      fcp: toSeconds(auditValue(audits, ["first-contentful-paint"])),
+      si: auditValue(audits, ["speed-index"]),
+    },
+    scores: {
+      performanceScore: categoryScore(categories, "performance"),
+      accessibilityScore: categoryScore(categories, "accessibility"),
+      bestPracticesScore: categoryScore(categories, "best-practices"),
+      seoScore: categoryScore(categories, "seo"),
+      pwaScore: categoryScore(categories, "pwa"),
+    },
+  };
+}
+
+/**
+ * Whether a response yielded any measurement at all.
+ *
+ * A run with nothing in it must be recorded as a failure, not as a row of
+ * NULLs: `getCwvReport` used to read those NULLs as 0, and 0 scores "good" on
+ * all three vitals — a page that was never measured rendered as a perfect one.
+ */
+export function hasAnyPerformanceMetric(
+  metrics: BrowserlessPerformanceMetrics,
+): boolean {
+  return Object.values(metrics).some((value) => value !== null);
+}
