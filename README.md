@@ -179,8 +179,17 @@ pnpm prod:export                 # -> backups/prod-export-<timestamp>.tar.gz
 # recommended: test the restore into a scratch database first
 pnpm prod:import backups/prod-export-<timestamp>.tar.gz --db app_import_test
 
-# then restore into dev proper (drops and recreates the "app" database)
+# then restore into dev proper (drops and recreates the DATABASE_URL database)
 pnpm prod:import backups/prod-export-<timestamp>.tar.gz
+```
+
+If Postgres runs somewhere other than this repo's compose stack — a shared
+local dev stack, for instance — name the container and its superuser, and
+`docker-compose.yml` is skipped entirely:
+
+```bash
+pnpm prod:import backups/prod-export-<timestamp>.tar.gz \
+  --container databases-postgres-1 --user adonisjs
 ```
 
 What's included: full Postgres/TimescaleDB dump, `serp-raw` files (raw

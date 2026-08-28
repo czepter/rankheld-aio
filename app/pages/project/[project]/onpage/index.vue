@@ -230,12 +230,12 @@ const hasSeries = computed(() => onpageTrend.value.trend.length > 0);
 
 type CwvRow = {
   url: string;
-  lcp: number;
-  lcpStatus: CwvStatus;
-  inp: number;
-  inpStatus: CwvStatus;
-  cls: number;
-  clsStatus: CwvStatus;
+  lcp: number | null;
+  lcpStatus: CwvStatus | null;
+  inp: number | null;
+  inpStatus: CwvStatus | null;
+  cls: number | null;
+  clsStatus: CwvStatus | null;
 };
 
 const { data: cwv } = await useAsyncData(
@@ -258,6 +258,14 @@ const p75 = (values: number[]) => {
   );
   return sorted[Math.max(0, index)] ?? null;
 };
+
+/** Unmeasured metrics are null, and must stay out of both the p75 and the
+ *  distribution — counting them would put a page with no reading into the
+ *  "good" bucket. */
+const measured = (values: (number | null)[]) =>
+  values.filter((value): value is number => value !== null);
+const measuredStatuses = (values: (CwvStatus | null)[]) =>
+  values.filter((value): value is CwvStatus => value !== null);
 
 const cwvMetrics = computed(() => {
   const rows = cwv.value.cwvData;
@@ -288,23 +296,23 @@ const cwvMetrics = computed(() => {
     build(
       "LCP",
       "s",
-      p75(rows.map((row) => row.lcp)),
+      p75(measured(rows.map((row) => row.lcp))),
       1,
-      rows.map((row) => row.lcpStatus),
+      measuredStatuses(rows.map((row) => row.lcpStatus)),
     ),
     build(
       "INP",
       "ms",
-      p75(rows.map((row) => row.inp)),
+      p75(measured(rows.map((row) => row.inp))),
       0,
-      rows.map((row) => row.inpStatus),
+      measuredStatuses(rows.map((row) => row.inpStatus)),
     ),
     build(
       "CLS",
       "",
-      p75(rows.map((row) => row.cls)),
+      p75(measured(rows.map((row) => row.cls))),
       2,
-      rows.map((row) => row.clsStatus),
+      measuredStatuses(rows.map((row) => row.clsStatus)),
     ),
   ];
 });

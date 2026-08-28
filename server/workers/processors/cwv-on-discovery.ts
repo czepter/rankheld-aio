@@ -17,86 +17,18 @@ import {
   browserlessTimeoutMessage,
   createBrowserlessPerformancePayload,
   createBrowserlessRequest,
+  extractBrowserlessPerformance,
   getBrowserlessMissingConfigMessage,
+  hasAnyPerformanceMetric,
   isBrowserlessConfigured,
 } from "../lib/browserless";
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvOnDiscovery");
 
-interface BrowserlessPerformanceResponse {
-  data?: {
-    statusCode?: number;
-    finalUrl?: string;
-    lighthouse?: {
-      scores?: {
-        performance?: number;
-        accessibility?: number;
-        "best-practices"?: number;
-        seo?: number;
-        pwa?: number;
-      };
-    };
-    metrics?: {
-      lcp?: number;
-      fid?: number;
-      cls?: number;
-      inp?: number;
-      ttfb?: number;
-      fcp?: number;
-      si?: number;
-    };
-  };
-}
-
 interface CwvOnDiscoveryJob {
   data: {
     pageId: number;
     pageUrl: string;
-  };
-}
-
-/**
- * Extract Core Web Vitals metrics from Browserless /performance response
- * Returns standardized metrics object for storage in cwv_runs.metrics JSONB
- */
-function extractMetrics(
-  response: BrowserlessPerformanceResponse,
-): Record<string, number | null> {
-  const metrics = response.data?.metrics || {};
-
-  // `?? null`, not `|| null`: a Core Web Vital of exactly 0 is a real
-  // measurement, and the falsy check discarded it — storing a genuine 0
-  // identically to "this page was never measured".
-  return {
-    lcp: metrics.lcp ?? null,
-    fid: metrics.fid ?? null,
-    cls: metrics.cls ?? null,
-    inp: metrics.inp ?? null,
-    ttfb: metrics.ttfb ?? null,
-    fcp: metrics.fcp ?? null,
-    si: metrics.si ?? null,
-  };
-}
-
-/**
- * Extract Lighthouse scores from Browserless /performance response
- * Returns individual score columns and metrics JSONB
- */
-function extractLighthouseScores(response: BrowserlessPerformanceResponse): {
-  performanceScore: number | null;
-  accessibilityScore: number | null;
-  bestPracticesScore: number | null;
-  seoScore: number | null;
-  pwaScore: number | null;
-} {
-  const scores = response.data?.lighthouse?.scores || {};
-
-  return {
-    performanceScore: scores.performance ?? null,
-    accessibilityScore: scores.accessibility ?? null,
-    bestPracticesScore: scores["best-practices"] ?? null,
-    seoScore: scores.seo ?? null,
-    pwaScore: scores.pwa ?? null,
   };
 }
 
@@ -107,7 +39,7 @@ function extractLighthouseScores(response: BrowserlessPerformanceResponse): {
 async function fetchBrowserlessPerformance(
   pageUrl: string,
   timeoutMs: number = BROWSERLESS_PERFORMANCE_TIMEOUT_MS,
-): Promise<BrowserlessPerformanceResponse> {
+): Promise<unknown> {
   if (!isBrowserlessConfigured()) {
     throw new Error(getBrowserlessMissingConfigMessage());
   }
@@ -145,8 +77,7 @@ async function fetchBrowserlessPerformance(
       );
     }
 
-    const data = (await response.json()) as BrowserlessPerformanceResponse;
-    return data;
+    return await response.json();
   } catch (error: unknown) {
     const err = error as Error & { name?: string };
     log.warn({ err: error }, "Browserless /performance failed");
@@ -190,8 +121,19 @@ export async function processCwvOnDiscovery(job: CwvOnDiscoveryJob) {
     const browserlessResponse = await fetchBrowserlessPerformance(pageUrl);
 
     // Extract metrics and scores
-    const metrics = extractMetrics(browserlessResponse);
-    const scores = extractLighthouseScores(browserlessResponse);
+    const { metrics, scores } =
+      extractBrowserlessPerformance(browserlessResponse);
+
+    // A response we cannot read a single metric out of is a failed run, not a
+    // measurement of nothing: stored as null columns it is indistinguishable
+    // from a page that was never measured, and the CWV report used to read
+    // those nulls as 0 — which scores "good" on every vital. Falls through to
+    // the catch below, which writes the row with an `errorMessage` on it.
+    if (!hasAnyPerformanceMetric(metrics)) {
+      throw new Error(
+        "Browserless /performance returned no Lighthouse metrics",
+      );
+    }
 
     // Upsert into cwv_runs
     const cwvRun = await insertCwvRun({

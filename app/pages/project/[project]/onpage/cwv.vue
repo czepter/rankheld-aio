@@ -86,13 +86,17 @@ const metricStatus = (distribution: {
   return "good";
 };
 
+/** Averages only over pages that carry a reading for that metric — an
+ *  unmeasured page is null, and treating it as 0 dragged every average
+ *  towards a perfect score. */
 const average = (metric: "lcp" | "inp" | "cls") => {
-  if (cwvData.value.length === 0) return null;
+  const values = cwvData.value
+    .map((row) => row[metric])
+    .filter((value): value is number => value !== null);
 
-  return (
-    cwvData.value.reduce((sum, row) => sum + row[metric], 0) /
-    cwvData.value.length
-  );
+  if (values.length === 0) return null;
+
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
 };
 
 const averageLcp = computed(() => {
@@ -116,21 +120,23 @@ const averageCls = computed(() => {
   return value === null ? "—" : value.toFixed(2);
 });
 
-const cwvStatusText = (status: "good" | "needs-improvement" | "poor") =>
-  status === "good"
-    ? "Gut"
-    : status === "needs-improvement"
-      ? "Verbesserung nötig"
-      : "Schlecht";
+const cwvStatusText = (status: CwvStatus | null) =>
+  status === null
+    ? "—"
+    : status === "good"
+      ? "Gut"
+      : status === "needs-improvement"
+        ? "Verbesserung nötig"
+        : "Schlecht";
 
 const cwvRows = computed(() =>
   cwvData.value.map((entry) => ({
     url: entry.url,
-    lcp: `${entry.lcp}s`,
+    lcp: entry.lcp === null ? "—" : `${entry.lcp}s`,
     lcpStatus: cwvStatusText(entry.lcpStatus),
-    inp: `${entry.inp}ms`,
+    inp: entry.inp === null ? "—" : `${entry.inp}ms`,
     inpStatus: cwvStatusText(entry.inpStatus),
-    cls: String(entry.cls),
+    cls: entry.cls === null ? "—" : String(entry.cls),
     clsStatus: cwvStatusText(entry.clsStatus),
     device: "Mobil",
   })),
