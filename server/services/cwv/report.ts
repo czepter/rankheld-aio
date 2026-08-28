@@ -13,14 +13,21 @@ import type { Actor } from "#server/services/context";
 
 export type CwvStatus = "good" | "needs-improvement" | "poor";
 
+/**
+ * A metric is `null` when that run carries no measurement for it — Lighthouse
+ * has no lab INP audit on most runs, so a partially measured page is normal.
+ * Null, never 0: `getLcpStatus(0)` is "good", so the old `row.lcp ?? 0` made
+ * every unmeasured page render as a perfect one (this is what put "LCP 0.0s ·
+ * Gut · 100 %" on the OnPage board for 155 pages that had never been measured).
+ */
 export type CwvDataRow = {
   url: string;
-  lcp: number;
-  lcpStatus: CwvStatus;
-  inp: number;
-  inpStatus: CwvStatus;
-  cls: number;
-  clsStatus: CwvStatus;
+  lcp: number | null;
+  lcpStatus: CwvStatus | null;
+  inp: number | null;
+  inpStatus: CwvStatus | null;
+  cls: number | null;
+  clsStatus: CwvStatus | null;
 };
 
 export function getLcpStatus(value: number): CwvStatus {
@@ -65,21 +72,19 @@ export async function getCwvReport(
   }
 
   const cwvData = Array.from(latestPerPage.values())
-    .map((row) => {
-      const lcp = row.lcp ?? 0;
-      const inp = row.inp ?? 0;
-      const cls = row.cls ?? 0;
-
-      return {
-        url: pageUrlById.get(row.pageId) ?? "",
-        lcp: Math.round(lcp * 100) / 100,
-        lcpStatus: getLcpStatus(lcp),
-        inp: Math.round(inp),
-        inpStatus: getInpStatus(inp),
-        cls: Math.round(cls * 1000) / 1000,
-        clsStatus: getClsStatus(cls),
-      };
-    })
+    // A run with no metric at all is not a measurement of zero — it is a page
+    // this project has no reading for, and it must not enter the report's
+    // distributions or its p75.
+    .filter((row) => row.lcp != null || row.inp != null || row.cls != null)
+    .map((row) => ({
+      url: pageUrlById.get(row.pageId) ?? "",
+      lcp: row.lcp == null ? null : Math.round(row.lcp * 100) / 100,
+      lcpStatus: row.lcp == null ? null : getLcpStatus(row.lcp),
+      inp: row.inp == null ? null : Math.round(row.inp),
+      inpStatus: row.inp == null ? null : getInpStatus(row.inp),
+      cls: row.cls == null ? null : Math.round(row.cls * 1000) / 1000,
+      clsStatus: row.cls == null ? null : getClsStatus(row.cls),
+    }))
     .filter((row) => row.url.length > 0)
     .sort((a, b) => a.url.localeCompare(b.url));
 

@@ -88,14 +88,16 @@ const emptyUnattributedPageRows = (): UnattributedPageRows => ({
 
 export type CwvStatus = "good" | "needs-improvement" | "poor";
 
+/** Nullable per metric: a page can be measured for LCP/CLS and not for INP,
+ *  and an absent metric must never be read as 0 (0 scores "good"). */
 export type CwvRow = {
   url: string;
-  lcp: number;
-  lcpStatus: CwvStatus;
-  inp: number;
-  inpStatus: CwvStatus;
-  cls: number;
-  clsStatus: CwvStatus;
+  lcp: number | null;
+  lcpStatus: CwvStatus | null;
+  inp: number | null;
+  inpStatus: CwvStatus | null;
+  cls: number | null;
+  clsStatus: CwvStatus | null;
 };
 
 export type SitemapStatus = "ok" | "warn" | "error";
