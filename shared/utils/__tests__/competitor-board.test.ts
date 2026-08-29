@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   CELL_TIE_THRESHOLD,
   classifyCompetitorCell,
+  competitorCoverageGap,
   competitorGapScore,
   detectLeadChange,
+  headToHeadRecord,
   shouldDownsampleToWeeks,
   UNRANKED_POSITION,
   weekStartIso,
@@ -109,5 +111,57 @@ describe("detectLeadChange", () => {
   it("reports nothing when the state did not change", () => {
     expect(detectLeadChange("ahead", "ahead")).toBeNull();
     expect(detectLeadChange("behind", "behind")).toBeNull();
+  });
+});
+
+describe("headToHeadRecord", () => {
+  it("counts only keywords where both domains rank", () => {
+    const record = headToHeadRecord([10, null, 30, null], [20, 5, 40, null]);
+    expect(record.duels).toBe(2);
+  });
+
+  it("splits duels into wins, ties, and losses on the shared threshold", () => {
+    const record = headToHeadRecord([10, 10, 10], [20, 12, 3]);
+    expect(record).toEqual({ won: 1, tied: 1, lost: 1, duels: 3 });
+  });
+
+  it("stays empty when the project ranks for nothing", () => {
+    expect(headToHeadRecord([null, null], [1, 2])).toEqual({
+      won: 0,
+      tied: 0,
+      lost: 0,
+      duels: 0,
+    });
+  });
+});
+
+describe("competitorCoverageGap", () => {
+  const keywords = [
+    { volume: 590 },
+    { volume: 390 },
+    { volume: 90 },
+    { volume: null },
+  ];
+
+  it("separates the volume behind ranked keywords from the volume behind missed ones", () => {
+    const gap = competitorCoverageGap(keywords, [null, null, 23, 4]);
+    expect(gap).toEqual({
+      rankedCount: 2,
+      keywordCount: 4,
+      missingVolume: 980,
+      totalVolume: 1070,
+    });
+  });
+
+  it("counts unknown volume as zero, so the missed figure is a floor", () => {
+    const gap = competitorCoverageGap([{ volume: null }], [null]);
+    expect(gap.missingVolume).toBe(0);
+    expect(gap.totalVolume).toBe(0);
+  });
+
+  it("reports nothing missed when the project ranks everywhere", () => {
+    const gap = competitorCoverageGap(keywords, [1, 2, 3, 4]);
+    expect(gap.rankedCount).toBe(4);
+    expect(gap.missingVolume).toBe(0);
   });
 });

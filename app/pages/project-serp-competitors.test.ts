@@ -80,3 +80,35 @@ describe("competitors page layout", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
 });
+
+describe("competitors page diagnosis", () => {
+  it("explains a low visibility score with the volume behind unranked keywords", () => {
+    // Coverage counts keywords, visibility weights them: the page has to
+    // reconcile the two, or the reader is left with two numbers that look
+    // contradictory.
+    expect(source).toContain("competitorCoverageGap");
+    expect(source).toContain("serp.competitors.diagnosis.headline");
+    expect(source).toContain("missingVolumeShare");
+  });
+
+  it("hides the diagnosis when the project ranks for every keyword", () => {
+    expect(source).toContain('v-if="missingCount > 0"');
+  });
+
+  it("leads with the standing before the chart", () => {
+    const kpi = source.indexOf("serp.competitors.kpi.place");
+    const chart = source.indexOf("AppCompetitorTrendChart");
+    expect(kpi).toBeGreaterThan(-1);
+    expect(chart).toBeGreaterThan(kpi);
+  });
+
+  it("names the keyword with the biggest volume-weighted gap", () => {
+    expect(source).toContain("biggestGap");
+    expect(source).toContain("serp.competitors.kpi.biggestGapDetail");
+  });
+
+  it("feeds the ranking table the series and matrix it needs for trend and duels", () => {
+    expect(source).toContain(':series="board.series"');
+    expect(source).toContain(':matrix="board.matrix"');
+  });
+});

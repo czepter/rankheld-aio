@@ -45,3 +45,28 @@ describe("CompetitorRankingTable", () => {
     expect(source).toContain("!row.own && row.id");
   });
 });
+
+describe("CompetitorRankingTable density", () => {
+  it("scales visibility bars against the leader, not against 100%", () => {
+    // Visibility is a volume-weighted score, not a percentage of anything:
+    // single-digit values are normal, so a bar out of 100 would be a sliver.
+    expect(source).toContain("maxVisibility");
+  });
+
+  it("shows each domain's trend inline rather than only in the chart", () => {
+    expect(source).toContain("sparklineFor");
+  });
+
+  it("reuses the chart's competitor greys so a row and its line match", () => {
+    expect(source).toContain("COMPETITOR_STROKES");
+  });
+
+  it("derives head-to-head from the shared helper, not an inline threshold", () => {
+    expect(source).toContain("headToHeadRecord");
+    expect(source).not.toMatch(/[<>]=?\s*2\b.*\bdiff\b/);
+  });
+
+  it("counts ranked keywords off the matrix instead of the coverage percentage", () => {
+    expect(source).toContain("rankedCountByDomain");
+  });
+});
