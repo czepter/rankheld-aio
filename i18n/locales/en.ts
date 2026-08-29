@@ -729,6 +729,20 @@ export default {
       title: "Competitors",
       dateRangeLabel: "Period",
       meta: "{competitors} competitors · {keywords} keywords · last measured {measuredAt}",
+      diagnosis: {
+        headline:
+          "Your visibility sits at {visibility} because you do not rank for {missing} of {total} keywords",
+        detail:
+          "Untapped: {missingVolume} of {totalVolume} monthly search volume ({share}).",
+      },
+      kpi: {
+        place: "Your place",
+        share: "Share of visibility",
+        leader: "Leader: {domain} · {visibility}",
+        coverage: "Keyword coverage",
+        biggestGap: "Biggest gap",
+        biggestGapDetail: "{volume} vol. · you {own} · {domain} at {position}",
+      },
       addButton: "Add competitor",
       dialogTitle: "Add competitor",
       dialogDescription:
@@ -748,7 +762,7 @@ export default {
         avgPosition: "Avg. position",
         coverage: "Coverage",
         visibility: "Visibility",
-        overlap: "Overlap",
+        duel: "Head-to-head",
       },
       chart: {
         title: "Visibility over time",
@@ -761,6 +775,8 @@ export default {
         },
         ariaLabel: "Visibility over time, one line per domain",
         noMeasurements: "No measurement exists for this period yet.",
+        legendLabel: "Domains with current value and change over the period",
+        legendChange: "current · Δ",
       },
       ranking: {
         title: "Ranking",
@@ -771,6 +787,8 @@ export default {
         deltaPrevious: "Δ vs. previous period",
         deltaYear: "Δ vs. last year",
         actionsColumn: "Actions",
+        duelSummary: "{won} won · {tied} level · {lost} lost",
+        noDuels: "no shared keyword",
       },
       matrix: {
         title: "Keyword × competitor",
@@ -778,6 +796,7 @@ export default {
         keyword: "Keyword",
         volume: "Vol.",
         you: "you",
+        coverageOf: "{count}/{total} keywords",
         onlyLosing: "only where I lose",
         sort: { gap: "biggest gap", volume: "Volume", alpha: "A–Z" },
         legend: {
@@ -785,6 +804,7 @@ export default {
           tie: "level (±2)",
           behind: "you trail",
           absent: "not in the top 100",
+          yours: "your position",
         },
       },
       suggestions: {
