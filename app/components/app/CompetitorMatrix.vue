@@ -2,6 +2,7 @@
 import {
   classifyCompetitorCell,
   type CompetitorCellState,
+  headToHeadRecord,
 } from "~~/shared/utils/competitor-board";
 
 type Matrix = {
@@ -68,9 +69,40 @@ const visibleRows = computed(() => {
   return sorted;
 });
 
+/**
+ * Each column header carries the balance of that column, so the grid answers
+ * "how do I stand against this domain" without the reader counting cells.
+ * The own column reports coverage instead — it has no opponent to score.
+ */
+const columnSummaries = computed(() => {
+  const ownPositions = props.matrix.cells.map((row) => row[0] ?? null);
+
+  return props.matrix.domains.map((domain, columnIndex) => {
+    if (columnIndex === 0) {
+      return {
+        domain,
+        own: true,
+        record: null,
+        rankedCount: ownPositions.filter((position) => position !== null)
+          .length,
+      };
+    }
+
+    return {
+      domain,
+      own: false,
+      record: headToHeadRecord(
+        ownPositions,
+        props.matrix.cells.map((row) => row[columnIndex] ?? null),
+      ),
+      rankedCount: 0,
+    };
+  });
+});
+
 const cellClass = (state: string) => {
   const classes: Record<string, string> = {
-    own: "ring-1 ring-border font-semibold",
+    own: "ring-1 ring-primary/50 font-semibold",
     ahead: "bg-emerald-500/15 text-emerald-200",
     behind: "bg-destructive/15 text-red-200",
     tie: "bg-white/5 text-muted-foreground",
@@ -126,14 +158,44 @@ const keywordHref = (cuid: string) =>
               {{ $t("serp.competitors.matrix.volume") }}
             </th>
             <th
-              v-for="(domain, columnIndex) in matrix.domains"
-              :key="domain"
-              class="px-1 py-2 text-center"
-              :class="columnIndex === 0 ? 'text-foreground font-semibold' : ''"
+              v-for="column in columnSummaries"
+              :key="column.domain"
+              class="px-1 py-2 text-center align-top"
             >
-              {{
-                columnIndex === 0 ? $t("serp.competitors.matrix.you") : domain
-              }}
+              <span
+                class="block truncate"
+                :class="column.own ? 'font-semibold text-primary' : ''"
+              >
+                {{
+                  column.own ? $t("serp.competitors.matrix.you") : column.domain
+                }}
+              </span>
+              <span
+                v-if="column.own"
+                class="mt-0.5 block font-mono text-[10.5px] normal-case tracking-normal"
+              >
+                {{
+                  $t("serp.competitors.matrix.coverageOf", {
+                    count: column.rankedCount,
+                    total: matrix.keywords.length,
+                  })
+                }}
+              </span>
+              <span
+                v-else-if="column.record"
+                class="mt-0.5 block font-mono text-[10.5px] normal-case tracking-normal"
+                :title="
+                  $t('serp.competitors.ranking.duelSummary', {
+                    won: column.record.won,
+                    tied: column.record.tied,
+                    lost: column.record.lost,
+                  })
+                "
+              >
+                <span class="text-success">{{ column.record.won }}</span>
+                <span aria-hidden="true"> · </span>
+                <span class="text-destructive">{{ column.record.lost }}</span>
+              </span>
             </th>
           </tr>
         </thead>
@@ -162,12 +224,32 @@ const keywordHref = (cuid: string) =>
       </table>
 
       <ul
-        class="flex flex-wrap gap-4 px-2 pt-2 text-[11px] text-muted-foreground"
+        class="mt-2 flex flex-wrap items-center gap-4 border-t border-border/50 px-2 pt-3 text-[11px] text-muted-foreground"
       >
-        <li>{{ $t("serp.competitors.matrix.legend.ahead") }}</li>
-        <li>{{ $t("serp.competitors.matrix.legend.tie") }}</li>
-        <li>{{ $t("serp.competitors.matrix.legend.behind") }}</li>
-        <li>{{ $t("serp.competitors.matrix.legend.absent") }}</li>
+        <li class="flex items-center gap-1.5">
+          <span class="size-3.5 rounded-sm bg-emerald-500/15" />
+          {{ $t("serp.competitors.matrix.legend.ahead") }}
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="size-3.5 rounded-sm bg-white/5" />
+          {{ $t("serp.competitors.matrix.legend.tie") }}
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="size-3.5 rounded-sm bg-destructive/15" />
+          {{ $t("serp.competitors.matrix.legend.behind") }}
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span
+            class="flex size-3.5 items-center justify-center text-muted-foreground/45"
+            aria-hidden="true"
+            >—</span
+          >
+          {{ $t("serp.competitors.matrix.legend.absent") }}
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="size-3.5 rounded-sm ring-1 ring-inset ring-primary/50" />
+          {{ $t("serp.competitors.matrix.legend.yours") }}
+        </li>
       </ul>
     </div>
   </div>

@@ -14,12 +14,19 @@ describe("CompetitorTrendChart", () => {
   });
 
   it("gives the project's own line the only colour on the chart", () => {
-    expect(source).toContain("stroke-[var(--primary)]");
+    expect(source).toContain("var(--primary)");
     expect(source).toContain("line.own");
   });
 
   it("greys competitors by rank instead of assigning each a hue", () => {
-    expect(source).toContain("competitorStroke");
+    expect(source).toContain("COMPETITOR_STROKES");
+  });
+
+  it("separates competitor lines by dash pattern too, not luminance alone", () => {
+    // Five grey steps at 1.5px on a black surface were the original
+    // readability bug: the lines were there, but not tellable apart.
+    expect(source).toContain("COMPETITOR_DASHES");
+    expect(source).toContain("stroke-dasharray");
   });
 
   it("inverts the axis for average position, where 1 is the best value", () => {
@@ -27,29 +34,29 @@ describe("CompetitorTrendChart", () => {
     expect(source).toContain("inverted");
   });
 
-  it("labels each line at its end rather than in a separate legend", () => {
-    expect(source).toContain("labelX");
-    expect(source).not.toContain('<ul class="legend"');
+  it("prints a value scale, so a line's height carries a number", () => {
+    expect(source).toContain("gridLines");
+    expect(source).toContain("niceCeiling");
   });
 
-  it("spreads overlapping endpoint labels apart using the tested layout helper", () => {
-    // The bounded-drift algorithm itself is covered by real assertions in
-    // shared/utils/__tests__/chart-label-layout.test.ts — a source-text
-    // check here can't catch a broken algorithm, only that it's wired in.
-    expect(source).toContain(
-      'import { layoutChartLabels } from "~~/shared/utils/chart-label-layout"',
-    );
-    expect(source).toContain("layoutChartLabels(");
+  it("prints a date axis, so a bend can be placed in time", () => {
+    expect(source).toContain("dateTicks");
+    expect(source).toContain("MAX_DATE_TICKS");
   });
 
-  it("never labels a line with no drawable points", () => {
+  it("names each line in a legend carrying its current value and change", () => {
+    expect(source).toContain("const legend = computed");
+    expect(source).toContain("latestLabel");
+    expect(source).toContain("formatDelta");
+  });
+
+  it("never lists a line with no drawable points", () => {
     expect(source).toContain(".filter((line) => line.hasPoints)");
   });
 
   it("marks every line's latest point, so a single measurement is still visible", () => {
     // A polyline needs two points to render at all — a domain with exactly
-    // one day of history draws no line, only a floating label, unless its
-    // current value is marked explicitly.
+    // one day of history draws no line unless its current value is marked.
     expect(source).toContain("<circle");
     expect(source).toContain('v-for="point in endpoints"');
   });

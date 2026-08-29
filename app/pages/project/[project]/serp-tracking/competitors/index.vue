@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { competitorCoverageGap } from "~~/shared/utils/competitor-board";
 import {
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
@@ -60,7 +61,7 @@ type Suggestion = {
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 
 // Same filter mechanism as every GSC and SERP page — the page owns no time
@@ -130,6 +131,86 @@ const topSuggestions = computed(() =>
   suggestionsData.value.suggestions.slice(0, 3),
 );
 const hasCompetitors = computed(() => board.value.meta.competitorCount > 0);
+
+/**
+ * The board's headline numbers only make sense together: coverage counts
+ * keywords, visibility weights them by volume. A project can rank for nearly
+ * half its keywords and still score zero, and until the page said why, the
+ * reader had to reconcile the two columns themselves.
+ */
+const ownPositions = computed(() =>
+  board.value.matrix.cells.map((row) => row[0] ?? null),
+);
+
+const coverage = computed(() =>
+  competitorCoverageGap(board.value.matrix.keywords, ownPositions.value),
+);
+
+const ownRow = computed(
+  () => board.value.ranking.find((row) => row.own) ?? null,
+);
+
+const leaderRow = computed(
+  () => board.value.ranking.find((row) => !row.own) ?? null,
+);
+
+const visibilityShare = computed(() => {
+  const total = board.value.ranking.reduce(
+    (sum, row) => sum + row.visibility,
+    0,
+  );
+  if (total <= 0) return [];
+  return board.value.ranking.map((row) => ({
+    domain: row.domain,
+    own: row.own,
+    pct: Math.round((row.visibility / total) * 1000) / 10,
+  }));
+});
+
+const missingCount = computed(
+  () => coverage.value.keywordCount - coverage.value.rankedCount,
+);
+
+const missingVolumeShare = computed(() =>
+  coverage.value.totalVolume > 0
+    ? Math.round(
+        (coverage.value.missingVolume / coverage.value.totalVolume) * 100,
+      )
+    : 0,
+);
+
+/**
+ * The keyword the board already ranks first by volume-weighted gap, paired
+ * with the competitor sitting best on it — the single most useful next move.
+ */
+const biggestGap = computed(() => {
+  const keyword = board.value.matrix.keywords[0];
+  const cells = board.value.matrix.cells[0];
+  if (!keyword || !cells) return null;
+
+  let bestDomain: string | null = null;
+  let bestPosition: number | null = null;
+  cells.forEach((position, columnIndex) => {
+    if (columnIndex === 0 || position === null) return;
+    if (bestPosition === null || position < bestPosition) {
+      bestPosition = position;
+      bestDomain = board.value.matrix.domains[columnIndex] ?? null;
+    }
+  });
+
+  return {
+    keyword: keyword.keyword,
+    cuid: keyword.cuid,
+    volume: keyword.volume,
+    ownPosition: cells[0] ?? null,
+    bestDomain,
+    bestPosition,
+  };
+});
+
+const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
+const formatVolume = (value: number | null) =>
+  value === null ? "\u2014" : numberFormat.value.format(value);
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -312,6 +393,131 @@ async function declineSuggestion(domain: string) {
       </div>
 
       <template v-else>
+        <div
+          v-if="missingCount > 0"
+          class="flex items-center gap-3 rounded-md border border-primary/35 bg-primary/[0.05] px-4 py-3"
+        >
+          <Icon
+            name="lucide:triangle-alert"
+            class="size-4 shrink-0 text-primary"
+          />
+          <p class="text-[13px] leading-relaxed">
+            <span class="font-semibold">
+              {{
+                $t("serp.competitors.diagnosis.headline", {
+                  visibility: `${(ownRow?.visibility ?? 0).toFixed(1)} %`,
+                  missing: missingCount,
+                  total: coverage.keywordCount,
+                })
+              }}
+            </span>
+            <span class="text-muted-foreground">
+              {{
+                $t("serp.competitors.diagnosis.detail", {
+                  missingVolume: formatVolume(coverage.missingVolume),
+                  totalVolume: formatVolume(coverage.totalVolume),
+                  share: `${missingVolumeShare} %`,
+                })
+              }}
+            </span>
+          </p>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="prototype-card p-4">
+            <p
+              class="text-[11px] uppercase tracking-wider text-muted-foreground"
+            >
+              {{ $t("serp.competitors.kpi.place") }}
+            </p>
+            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
+              {{ ownRow?.rank ?? "—" }}
+              <span class="text-base text-muted-foreground"
+                >/ {{ board.ranking.length }}</span
+              >
+            </p>
+          </div>
+
+          <div class="prototype-card p-4">
+            <p
+              class="text-[11px] uppercase tracking-wider text-muted-foreground"
+            >
+              {{ $t("serp.competitors.kpi.share") }}
+            </p>
+            <p
+              class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-primary"
+            >
+              {{ (ownRow?.visibility ?? 0).toFixed(1) }} %
+            </p>
+            <div
+              v-if="visibilityShare.length > 0"
+              class="mt-2 flex h-1.5 gap-0.5"
+            >
+              <span
+                v-for="entry in visibilityShare"
+                :key="`share-${entry.domain}`"
+                class="rounded-full"
+                :class="entry.own ? 'bg-primary' : 'bg-muted-foreground/60'"
+                :style="{ width: `${entry.pct}%` }"
+              />
+            </div>
+            <p class="mt-1.5 text-xs text-muted-foreground">
+              {{
+                $t("serp.competitors.kpi.leader", {
+                  domain: leaderRow?.domain ?? "—",
+                  visibility: `${(leaderRow?.visibility ?? 0).toFixed(1)} %`,
+                })
+              }}
+            </p>
+          </div>
+
+          <div class="prototype-card p-4">
+            <p
+              class="text-[11px] uppercase tracking-wider text-muted-foreground"
+            >
+              {{ $t("serp.competitors.kpi.coverage") }}
+            </p>
+            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
+              {{ coverage.rankedCount }}
+              <span class="text-base text-muted-foreground"
+                >/ {{ coverage.keywordCount }}</span
+              >
+            </p>
+            <div class="mt-2 flex gap-0.5">
+              <span
+                v-for="(position, index) in ownPositions"
+                :key="`coverage-${index}`"
+                class="h-1.5 flex-1 rounded-full"
+                :class="position === null ? 'bg-secondary' : 'bg-primary'"
+              />
+            </div>
+          </div>
+
+          <div class="prototype-card p-4">
+            <p
+              class="text-[11px] uppercase tracking-wider text-muted-foreground"
+            >
+              {{ $t("serp.competitors.kpi.biggestGap") }}
+            </p>
+            <template v-if="biggestGap">
+              <p class="mt-1.5 truncate text-[15px] font-semibold">
+                {{ biggestGap.keyword }}
+              </p>
+              <p class="mt-1 text-xs text-muted-foreground">
+                {{
+                  $t("serp.competitors.kpi.biggestGapDetail", {
+                    volume: formatVolume(biggestGap.volume),
+                    own: biggestGap.ownPosition ?? "—",
+                    domain: biggestGap.bestDomain ?? "—",
+                    position: biggestGap.bestPosition ?? "—",
+                  })
+                }}
+              </p>
+            </template>
+            <p v-else class="mt-1.5 text-sm text-muted-foreground">—</p>
+          </div>
+        </div>
+
         <div class="space-y-3">
           <div class="flex items-end justify-between gap-4">
             <div>
@@ -354,6 +560,8 @@ async function declineSuggestion(domain: string) {
           </h2>
           <AppCompetitorRankingTable
             :rows="board.ranking"
+            :series="board.series"
+            :matrix="board.matrix"
             :compare="performanceFilters.compare"
             :project-id="projectId"
             @remove="removeCompetitor"

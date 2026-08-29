@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { headToHeadRecord } from "~~/shared/utils/competitor-board";
+
 type RankingRow = {
   id: string | null;
   domain: string;
@@ -12,8 +14,14 @@ type RankingRow = {
   overlapCount: number | null;
 };
 
+type SeriesPoint = { date: string; visibility: number };
+type Series = { domain: string; own: boolean; points: SeriesPoint[] };
+type Matrix = { domains: string[]; cells: (number | null)[][] };
+
 const props = defineProps<{
   rows: RankingRow[];
+  series: Series[];
+  matrix: Matrix;
   compare: "previous" | "year";
   projectId: string;
 }>();
@@ -38,27 +46,15 @@ const deltaLabel = computed(() =>
 const columns = computed(() => [
   { key: "place", label: t("serp.competitors.ranking.place") },
   { key: "domain", label: t("serp.competitors.ranking.domain") },
-  {
-    key: "visibility",
-    label: t("serp.competitors.columns.visibility"),
-    align: "right" as const,
-  },
+  { key: "visibility", label: t("serp.competitors.columns.visibility") },
   { key: "delta", label: deltaLabel.value, align: "right" as const },
   {
     key: "avgPosition",
     label: t("serp.competitors.columns.avgPosition"),
     align: "right" as const,
   },
-  {
-    key: "coverage",
-    label: t("serp.competitors.columns.coverage"),
-    align: "right" as const,
-  },
-  {
-    key: "overlap",
-    label: t("serp.competitors.columns.overlap"),
-    align: "right" as const,
-  },
+  { key: "coverage", label: t("serp.competitors.columns.coverage") },
+  { key: "duel", label: t("serp.competitors.columns.duel") },
   {
     key: "actions",
     label: "",
@@ -70,34 +66,149 @@ const columns = computed(() => [
 function formatDelta(value: number | null) {
   if (value === null) return "—";
   if (value === 0) return "±0";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(1)}`;
+  return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
 }
 
+/**
+ * Visibility bars are scaled against the leader, not against 100%: the metric
+ * is a volume-weighted score where single-digit values are normal, so a
+ * percent-of-100 bar would render every domain as an invisible sliver.
+ */
+const maxVisibility = computed(() =>
+  Math.max(...props.rows.map((row) => row.visibility), 0.0001),
+);
+
+const SPARK = { width: 60, height: 18 };
+
+const sparklineFor = (domain: string) => {
+  const points =
+    props.series.find((entry) => entry.domain === domain)?.points ?? [];
+  if (points.length === 0) return "";
+
+  const max = Math.max(...points.map((point) => point.visibility), 0.0001);
+  const step =
+    points.length > 1 ? SPARK.width / (points.length - 1) : SPARK.width;
+
+  return points
+    .map((point, index) => {
+      const x = points.length > 1 ? index * step : SPARK.width / 2;
+      const y =
+        SPARK.height - 1 - (point.visibility / max) * (SPARK.height - 2);
+      return `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`;
+    })
+    .join(" ");
+};
+
+/**
+ * Competitor greys, kept in step with CompetitorTrendChart so a row and its
+ * line read as the same domain.
+ */
+const COMPETITOR_STROKES = [
+  "#e8e8e3",
+  "#b9b9b2",
+  "#8f8f88",
+  "#6d6d67",
+  "#52524d",
+] as const;
+
+const strokeByDomain = computed(() => {
+  const map = new Map<string, string>();
+  let index = -1;
+  for (const entry of props.series) {
+    if (entry.own) {
+      map.set(entry.domain, "var(--primary)");
+      continue;
+    }
+    index += 1;
+    map.set(
+      entry.domain,
+      COMPETITOR_STROKES[
+        Math.min(index, COMPETITOR_STROKES.length - 1)
+      ] as string,
+    );
+  }
+  return map;
+});
+
+/**
+ * Head-to-head comes out of the matrix the board already ships — the column
+ * order of `matrix.cells` mirrors `matrix.domains`, with the project first.
+ */
+const duelByDomain = computed(() => {
+  const ownPositions = props.matrix.cells.map((row) => row[0] ?? null);
+  const map = new Map<string, ReturnType<typeof headToHeadRecord>>();
+
+  props.matrix.domains.forEach((domain, columnIndex) => {
+    if (columnIndex === 0) return;
+    map.set(
+      domain,
+      headToHeadRecord(
+        ownPositions,
+        props.matrix.cells.map((row) => row[columnIndex] ?? null),
+      ),
+    );
+  });
+
+  return map;
+});
+
+/** Ranked keyword count per domain, read off the matrix rather than
+ * back-computed from the coverage percentage, which loses the count on any
+ * keyword total that does not divide cleanly. */
+const rankedCountByDomain = computed(() => {
+  const map = new Map<string, number>();
+  props.matrix.domains.forEach((domain, columnIndex) => {
+    map.set(
+      domain,
+      props.matrix.cells.filter((row) => (row[columnIndex] ?? null) !== null)
+        .length,
+    );
+  });
+  return map;
+});
+
 const tableRows = computed(() =>
-  props.rows.map((row) => ({
-    id: row.id ?? "",
-    own: row.own ? 1 : 0,
-    place: row.own
-      ? t("serp.competitors.ranking.placeOf", {
-          rank: row.rank,
-          total: props.rows.length,
-        })
-      : String(row.rank),
-    domain: row.label ? `${row.domain} (${row.label})` : row.domain,
-    visibility: `${row.visibility.toFixed(1)} %`,
-    delta: formatDelta(row.visibilityDelta),
-    deltaValue: row.visibilityDelta,
-    avgPosition: row.avgPosition ?? "—",
-    coverage: `${row.coveragePct.toFixed(1)} %`,
-    overlap: row.overlapCount ?? "—",
-  })),
+  props.rows.map((row) => {
+    const duel = duelByDomain.value.get(row.domain);
+    const rankedCount = rankedCountByDomain.value.get(row.domain) ?? 0;
+
+    return {
+      id: row.id ?? "",
+      own: row.own ? 1 : 0,
+      place: row.own
+        ? t("serp.competitors.ranking.placeOf", {
+            rank: row.rank,
+            total: props.rows.length,
+          })
+        : String(row.rank),
+      domain: row.label ? `${row.domain} (${row.label})` : row.domain,
+      rawDomain: row.domain,
+      visibility: `${row.visibility.toFixed(1)} %`,
+      visibilityValue: row.visibility,
+      barPct: Math.round((row.visibility / maxVisibility.value) * 1000) / 10,
+      spark: sparklineFor(row.domain),
+      stroke: strokeByDomain.value.get(row.domain) ?? "var(--muted-foreground)",
+      delta: formatDelta(row.visibilityDelta),
+      deltaValue: row.visibilityDelta,
+      avgPosition: row.avgPosition ?? "—",
+      coverage: `${row.coveragePct.toFixed(1)} %`,
+      coveragePct: row.coveragePct,
+      coverageCount: `${rankedCount} / ${props.matrix.cells.length}`,
+      duelWon: duel?.won ?? 0,
+      duelTied: duel?.tied ?? 0,
+      duelLost: duel?.lost ?? 0,
+      duel: duel?.duels ?? 0,
+    };
+  }),
 );
 
 const deltaClass = (value: unknown) => {
   if (typeof value !== "number" || value === 0) return "text-muted-foreground";
-  return value > 0 ? "text-emerald-400" : "text-destructive";
+  return value > 0 ? "text-success" : "text-destructive";
 };
+
+const duelWidth = (part: number, total: number) =>
+  total > 0 ? `${(part / total) * 100}%` : "0%";
 </script>
 
 <template>
@@ -106,6 +217,16 @@ const deltaClass = (value: unknown) => {
       :columns="columns"
       :rows="tableRows"
       :row-sorts-first="(row) => row.own === 1"
+      :sort-value-for="
+        (row, columnKey) =>
+          columnKey === 'visibility'
+            ? (row.visibilityValue as number)
+            : columnKey === 'coverage'
+              ? (row.coveragePct as number)
+              : columnKey === 'duel'
+                ? (row.duelWon as number)
+                : undefined
+      "
     >
       <template #cell-domain="{ row }">
         <NuxtLink
@@ -122,11 +243,50 @@ const deltaClass = (value: unknown) => {
         >
         <span
           v-if="row.own"
-          class="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground"
+          class="ml-2 text-[10px] uppercase tracking-wider text-primary"
         >
           {{ $t("serp.competitors.ranking.yourDomain") }}
         </span>
       </template>
+
+      <template #cell-visibility="{ row }">
+        <div class="flex items-center gap-2">
+          <span
+            class="w-12 shrink-0 font-mono tabular-nums"
+            :class="row.own ? 'font-semibold' : ''"
+            >{{ row.visibility }}</span
+          >
+          <span
+            class="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-secondary"
+          >
+            <span
+              class="block h-full rounded-full"
+              :style="{
+                width: `${row.barPct}%`,
+                background: String(row.stroke),
+              }"
+            />
+          </span>
+          <svg
+            v-if="row.spark"
+            :width="SPARK.width"
+            :height="SPARK.height"
+            :viewBox="`0 0 ${SPARK.width} ${SPARK.height}`"
+            class="shrink-0 overflow-visible"
+            aria-hidden="true"
+          >
+            <polyline
+              :points="String(row.spark)"
+              fill="none"
+              :stroke="String(row.stroke)"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+      </template>
+
       <template #cell-delta="{ row }">
         <span
           class="font-mono tabular-nums"
@@ -134,6 +294,81 @@ const deltaClass = (value: unknown) => {
           >{{ row.delta }}</span
         >
       </template>
+
+      <template #cell-coverage="{ row }">
+        <div class="flex items-center gap-2">
+          <span
+            class="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-secondary"
+          >
+            <span
+              class="block h-full rounded-full bg-muted-foreground"
+              :style="{ width: `${row.coveragePct}%` }"
+            />
+          </span>
+          <span class="shrink-0 font-mono text-xs tabular-nums">{{
+            row.coverageCount
+          }}</span>
+        </div>
+      </template>
+
+      <template #cell-duel="{ row }">
+        <div v-if="row.own" class="text-muted-foreground">—</div>
+        <div v-else-if="row.duel === 0" class="text-xs text-muted-foreground">
+          {{ $t("serp.competitors.ranking.noDuels") }}
+        </div>
+        <div
+          v-else
+          :title="
+            $t('serp.competitors.ranking.duelSummary', {
+              won: row.duelWon,
+              tied: row.duelTied,
+              lost: row.duelLost,
+            })
+          "
+        >
+          <div class="flex items-center gap-1.5">
+            <span class="font-mono text-xs tabular-nums text-success">{{
+              row.duelWon
+            }}</span>
+            <span class="flex h-1.5 min-w-10 flex-1 gap-0.5">
+              <span
+                v-if="row.duelWon"
+                class="rounded-full bg-success"
+                :style="{
+                  width: duelWidth(Number(row.duelWon), Number(row.duel)),
+                }"
+              />
+              <span
+                v-if="row.duelTied"
+                class="rounded-full bg-muted-foreground/60"
+                :style="{
+                  width: duelWidth(Number(row.duelTied), Number(row.duel)),
+                }"
+              />
+              <span
+                v-if="row.duelLost"
+                class="rounded-full bg-destructive"
+                :style="{
+                  width: duelWidth(Number(row.duelLost), Number(row.duel)),
+                }"
+              />
+            </span>
+            <span class="font-mono text-xs tabular-nums text-destructive">{{
+              row.duelLost
+            }}</span>
+          </div>
+          <p class="mt-1 text-[11px] text-muted-foreground">
+            {{
+              $t("serp.competitors.ranking.duelSummary", {
+                won: row.duelWon,
+                tied: row.duelTied,
+                lost: row.duelLost,
+              })
+            }}
+          </p>
+        </div>
+      </template>
+
       <template #cell-actions="{ row }">
         <span class="flex justify-end">
           <Button
