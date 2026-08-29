@@ -90,3 +90,76 @@ export function detectLeadChange(
   if (before === "ahead" && after === "behind") return "lost";
   return null;
 }
+
+export type HeadToHeadRecord = {
+  won: number;
+  tied: number;
+  lost: number;
+  duels: number;
+};
+
+/**
+ * The board's ranking columns say who is bigger; this says who wins when the
+ * two actually meet. A duel is a keyword where BOTH domains rank — a keyword
+ * only the competitor holds is a coverage gap, and counting it as a loss here
+ * would double-count it against the coverage column and make every record
+ * look hopeless.
+ */
+export function headToHeadRecord(
+  ownPositions: readonly (number | null)[],
+  competitorPositions: readonly (number | null)[],
+): HeadToHeadRecord {
+  const record = { won: 0, tied: 0, lost: 0, duels: 0 };
+
+  ownPositions.forEach((own, index) => {
+    const other = competitorPositions[index] ?? null;
+    if (own === null || other === null) return;
+
+    record.duels += 1;
+    const state = classifyCompetitorCell(own, other);
+    if (state === "ahead") record.won += 1;
+    else if (state === "behind") record.lost += 1;
+    else record.tied += 1;
+  });
+
+  return record;
+}
+
+export type CompetitorCoverageGap = {
+  rankedCount: number;
+  keywordCount: number;
+  /** Monthly search volume of the keywords the project does not rank for. */
+  missingVolume: number;
+  totalVolume: number;
+};
+
+/**
+ * Why a project can sit at 44% coverage and still score 0% visibility: the
+ * keywords it misses are the ones carrying the volume. Coverage counts
+ * keywords, visibility weights them — this pairs the two so the board can say
+ * it in one sentence instead of leaving the reader to reconcile the numbers.
+ * Unknown volume counts as 0 rather than as an average, so the figure is a
+ * floor and never overstates the loss.
+ */
+export function competitorCoverageGap(
+  keywords: readonly { volume: number | null }[],
+  ownPositions: readonly (number | null)[],
+): CompetitorCoverageGap {
+  let rankedCount = 0;
+  let missingVolume = 0;
+  let totalVolume = 0;
+
+  keywords.forEach((keyword, index) => {
+    const volume = keyword.volume ?? 0;
+    totalVolume += volume;
+    if ((ownPositions[index] ?? null) !== null) rankedCount += 1;
+    else missingVolume += volume;
+  });
+
+  return {
+    rankedCount,
+    keywordCount: keywords.length,
+    missingVolume,
+    totalVolume,
+  };
+}

@@ -742,6 +742,20 @@ export default {
       title: "Competitors",
       dateRangeLabel: "Zeitraum",
       meta: "{competitors} Konkurrenten · {keywords} Keywords · zuletzt gemessen {measuredAt}",
+      diagnosis: {
+        headline:
+          "Deine Sichtbarkeit liegt bei {visibility}, weil du bei {missing} von {total} Keywords nicht rankst",
+        detail:
+          "Ungenutzt: {missingVolume} von {totalVolume} monatlichem Suchvolumen ({share}).",
+      },
+      kpi: {
+        place: "Dein Platz",
+        share: "Sichtbarkeits-Anteil",
+        leader: "Marktführer: {domain} · {visibility}",
+        coverage: "Keyword-Abdeckung",
+        biggestGap: "Größte Lücke",
+        biggestGapDetail: "{volume} Vol. · du {own} · {domain} auf {position}",
+      },
       addButton: "Konkurrent hinzufügen",
       dialogTitle: "Konkurrenten hinzufügen",
       dialogDescription:
@@ -762,7 +776,7 @@ export default {
         avgPosition: "Ø-Position",
         coverage: "Abdeckung",
         visibility: "Sichtbarkeit",
-        overlap: "Overlap",
+        duel: "Direkte Duelle",
       },
       chart: {
         title: "Sichtbarkeit im Verlauf",
@@ -775,6 +789,8 @@ export default {
         },
         ariaLabel: "Sichtbarkeit im Verlauf, eine Linie je Domain",
         noMeasurements: "Für diesen Zeitraum liegt noch keine Messung vor.",
+        legendLabel: "Domains mit aktuellem Wert und Veränderung im Zeitraum",
+        legendChange: "aktuell · Δ",
       },
       ranking: {
         title: "Rangliste",
@@ -785,6 +801,8 @@ export default {
         deltaPrevious: "Δ vs. Vorperiode",
         deltaYear: "Δ vs. Vorjahr",
         actionsColumn: "Aktionen",
+        duelSummary: "{won} gewonnen · {tied} gleichauf · {lost} verloren",
+        noDuels: "kein gemeinsames Keyword",
       },
       matrix: {
         title: "Keyword × Konkurrent",
@@ -793,6 +811,7 @@ export default {
         keyword: "Keyword",
         volume: "Vol.",
         you: "du",
+        coverageOf: "{count}/{total} Keywords",
         onlyLosing: "nur wo ich verliere",
         sort: { gap: "größte Lücke", volume: "Volumen", alpha: "A–Z" },
         legend: {
@@ -800,6 +819,7 @@ export default {
           tie: "gleichauf (±2)",
           behind: "du liegst hinten",
           absent: "nicht in den Top 100",
+          yours: "deine Position",
         },
       },
       suggestions: {

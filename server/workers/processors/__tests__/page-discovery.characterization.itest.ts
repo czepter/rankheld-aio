@@ -293,6 +293,14 @@ describeIntegration("processPageDiscovery", () => {
       projectGscPropertyId: propertyId,
       urlsDiscovered: 3, // pricing (deduped across sources), from-gsc, from-sitemap
       urlsRejected: 0, // reported now instead of being dropped silently
+      // ADDITIVE: `urlsDiscovered` merges both sources, so it could never
+      // answer "did the sitemap step find anything" — which is the question
+      // when every page reports "not in sitemap".
+      sitemapUrlsFound: 2,
+      // The `/sitemap_index.xml` candidate 404s here, and a miss on a guessed
+      // path is not an error — only a sitemap that answers and still yields
+      // nothing (403, parse failure, dead sub-sitemap) lands in this list.
+      sitemapErrors: [],
       newPagesCreated: 2, // pricing, from-sitemap
       existingPagesUpdated: 1, // from-gsc
       sourcesProcessed: ["gsc", "sitemap"],
@@ -430,6 +438,68 @@ describeIntegration("processPageDiscovery", () => {
         event: "added",
       }),
     );
+  });
+
+  // NEW: a sitemap that answers but yields nothing used to leave no trace at
+  // all — `fetchAllSitemapUrls` swallowed the reason and returned `[]`, and
+  // the caller only wrote an event when that array was non-empty. The whole
+  // symptom was "every page reads: not in sitemap", with nothing anywhere
+  // saying why.
+  it("a sitemap that answers but yields no URLs is recorded as a failed crawl, with the reason on the row", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input.toString();
+        // The index resolves, its only child is forbidden — a bot filter in
+        // front of the sub-sitemap, which is what a 403 usually is.
+        if (url === "https://example.com/sitemap.xml") {
+          return xmlResponse(
+            sitemapIndex(["https://example.com/sitemap_pages.xml"]),
+          );
+        }
+        if (url === "https://example.com/sitemap_pages.xml") {
+          return new Response("Forbidden", { status: 403 });
+        }
+        if (url === "https://example.com/sitemap_index.xml") return notFound();
+        throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+
+    const result = await processPageDiscovery(
+      job({ discoverySources: ["sitemap"] }),
+    );
+
+    expect(result).toMatchObject({
+      sitemapUrlsFound: 0,
+      sitemapErrors: [
+        "https://example.com/sitemap.xml: https://example.com/sitemap_pages.xml: HTTP 403: ",
+      ],
+    });
+
+    const fetchEvents = await db
+      .select()
+      .from(sitemapFetchEvents)
+      .where(eq(sitemapFetchEvents.projectId, projectId));
+
+    // One row for the sitemap that failed; nothing for the 404 candidate,
+    // which is only ever a guess.
+    expect(fetchEvents).toHaveLength(1);
+    expect(fetchEvents[0]).toEqual(
+      expect.objectContaining({
+        sitemapId: "https://example.com/sitemap.xml",
+        fetchStatus: "error",
+        urlCount: null,
+      }),
+    );
+    expect(fetchEvents[0]?.errorMessage).toContain("HTTP 403");
+
+    // No membership events: a failed fetch says nothing about whether the
+    // sitemap's URLs still exist.
+    const membership = await db
+      .select()
+      .from(sitemapUrlMembershipEvents)
+      .where(eq(sitemapUrlMembershipEvents.projectId, projectId));
+    expect(membership).toHaveLength(0);
   });
 
   it('second sitemap crawl: a URL missing from the new fetch gets a "removed" membership event, a URL still present does not get re-added', async () => {
@@ -1030,6 +1100,10 @@ describeIntegration("processPageDiscovery", () => {
       projectGscPropertyId: propertyId,
       urlsDiscovered: 0,
       urlsRejected: 0,
+      // Both candidate paths 404: a miss on a guessed path, not a failure, so
+      // no `sitemap_fetch_events` error row is written for it either.
+      sitemapUrlsFound: 0,
+      sitemapErrors: [],
       newPagesCreated: 0,
       existingPagesUpdated: 0,
       sourcesProcessed: ["gsc", "sitemap"],
