@@ -42,3 +42,19 @@ describe("CompetitorMatrix", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
 });
+
+describe("CompetitorMatrix column headers", () => {
+  it("carries each competitor's head-to-head balance in its column header", () => {
+    expect(source).toContain("columnSummaries");
+    expect(source).toContain("headToHeadRecord");
+  });
+
+  it("reports coverage rather than a balance in the project's own column", () => {
+    expect(source).toContain("serp.competitors.matrix.coverageOf");
+  });
+
+  it("gives the colour legend actual swatches, not colour names in words", () => {
+    expect(source).toContain("size-3.5 rounded-sm bg-emerald-500/15");
+    expect(source).toContain("serp.competitors.matrix.legend.yours");
+  });
+});
