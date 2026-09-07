@@ -717,3 +717,29 @@ export async function existsForProperty(
 
   return rows.length > 0;
 }
+
+/**
+ * Newest `gsc_daily.date` for a project, or null when the project has no GSC
+ * rows at all.
+ *
+ * The weekly ranking mail prints the Search Console period it actually
+ * covers, and that period has to end here rather than at "today minus three
+ * days": Google's lag is not constant — it is why gsc-freshness-probe runs
+ * every three hours — so a computed end date regularly includes a day with no
+ * rows and under-reports the week's clicks.
+ */
+export async function latestDateByProjectId(
+  projectId: number,
+): Promise<string | null> {
+  const rows = await db
+    .select({ latestDate: sql<string | null>`MAX(${gscDaily.date})` })
+    .from(gscDaily)
+    .innerJoin(
+      projectGscProperties,
+      eq(gscDaily.projectGscPropertyId, projectGscProperties.id),
+    )
+    .where(eq(projectGscProperties.projectId, projectId))
+    .execute();
+
+  return rows[0]?.latestDate ?? null;
+}
