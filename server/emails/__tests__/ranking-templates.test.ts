@@ -1,0 +1,242 @@
+import mjml2html from "mjml";
+import { describe, expect, it } from "vitest";
+
+import {
+  rankingAlert,
+  rankingAlertSubject,
+  type RankingAlertProps,
+} from "#server/emails/templates/rankingAlert";
+import {
+  rankingSummary,
+  rankingSummarySubject,
+  type RankingSummaryProps,
+} from "#server/emails/templates/rankingSummary";
+
+/**
+ * These two templates hand-write far more markup than the transactional ones
+ * — tables inside <mj-text>, per-cell inline styles, a two-by-two stat grid.
+ * A typo there does not throw, it renders a broken email, so every case here
+ * compiles the MJML and asserts on the HTML that comes out.
+ */
+async function render(source: string) {
+  const result = await mjml2html(source, { validationLevel: "strict" });
+  expect(result.errors ?? []).toEqual([]);
+  return result.html;
+}
+
+const keyword = (
+  name: string,
+  position: number | null,
+  previousPosition: number | null,
+  searchVolume: number | null = 2400,
+) => ({
+  keyword: name,
+  position,
+  previousPosition,
+  change:
+    position !== null && previousPosition !== null
+      ? previousPosition - position
+      : null,
+  searchVolume,
+});
+
+const summaryProps: RankingSummaryProps = {
+  projectName: "meinshop.de",
+  weekNumber: 36,
+  periodStart: "2026-08-31",
+  periodEnd: "2026-09-06",
+  link: "https://aio.rankheld.de/project/proj_1/serp-tracking/rankings",
+  serp: {
+    trackedCount: 312,
+    visibility: 42.8,
+    visibilityDelta: 1.9,
+    avgPosition: 14.2,
+    avgPositionDelta: -0.8,
+    top10: 87,
+    top10Delta: 6,
+    topRankings: [
+      keyword("laufsocken merino", 1, 1, 320),
+      keyword("wanderschuhe test 2026", 3, 11, 1900),
+    ],
+    winners: [keyword("laufschuhe damen sale", 6, 18)],
+    losers: [keyword("laufschuhe herren", 17, 4, 5400)],
+    enteredTop10: 6,
+    enteredTop3: 1,
+    leftTop10: 2,
+    quiet: false,
+    quietThreshold: 3,
+  },
+  gsc: {
+    periodStart: "2026-08-28",
+    periodEnd: "2026-09-03",
+    clicks: 3412,
+    clicksDelta: 12.4,
+    impressions: 118940,
+    impressionsDelta: 8.1,
+    ctr: 0.0287,
+    ctrDelta: 0.0011,
+    position: 12.4,
+    positionDelta: -0.8,
+    topQueries: [
+      {
+        query: "laufschuhe herren",
+        clicks: 842,
+        ctr: 0.041,
+        position: 6.2,
+        positionDelta: 1.4,
+      },
+    ],
+  },
+};
+
+describe("rankingSummary", () => {
+  it("compiles to valid email HTML", async () => {
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "de" }),
+    );
+
+    expect(html).toContain("Rankings 31.08.2026 – 06.09.2026");
+    expect(html).toContain("laufschuhe damen sale");
+    expect(html).toContain("Top-Rankings");
+  });
+
+  it("prints the Search Console period it actually covers, not the report week", async () => {
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "de" }),
+    );
+
+    // The GSC block ends three days before the report week — that difference
+    // is the point of printing the range at all.
+    expect(html).toContain("28.08.2026 – 03.09.2026");
+  });
+
+  it("renders average position as an improvement, never as a bare minus", async () => {
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "de" }),
+    );
+
+    expect(html).toContain("0,8 besser");
+    expect(html).not.toContain("−0,8<");
+  });
+
+  it("shows the top rankings in a quiet week and drops the movement blocks", async () => {
+    const html = await render(
+      rankingSummary({
+        ...summaryProps,
+        locale: "de",
+        serp: { ...summaryProps.serp, quiet: true },
+      }),
+    );
+
+    expect(html).toContain("Ruhige Woche");
+    expect(html).toContain("Top-Rankings");
+    expect(html).toContain("wanderschuhe test 2026");
+    expect(html).not.toContain("Größte Gewinner");
+  });
+
+  it("drops the whole Search Console block for a project without GSC data", async () => {
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "de", gsc: null }),
+    );
+
+    expect(html).not.toContain("Search Console");
+    expect(html).toContain("Top-Rankings");
+  });
+
+  it("renders English without leaking German labels", async () => {
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "en" }),
+    );
+
+    expect(html).toContain("Top rankings");
+    expect(html).not.toContain("Größte");
+  });
+
+  it("puts the week's headline number in the subject", () => {
+    expect(rankingSummarySubject(summaryProps, "de")).toBe(
+      "Wochenbericht meinshop.de: Sichtbarkeit +1,9",
+    );
+  });
+
+  it("escapes a keyword that would otherwise close a tag", async () => {
+    const html = await render(
+      rankingSummary({
+        ...summaryProps,
+        locale: "de",
+        serp: {
+          ...summaryProps.serp,
+          topRankings: [keyword("</td><script>x()</script>", 1, 1)],
+        },
+      }),
+    );
+
+    expect(html).not.toContain("<script>x()</script>");
+    expect(html).toContain("&lt;/td&gt;");
+  });
+});
+
+const alertProps: RankingAlertProps = {
+  projectName: "meinshop.de",
+  timestamp: "06.09.26, 06:12",
+  link: "https://aio.rankheld.de/project/proj_1/serp-tracking/rankings",
+  threshold: 10,
+  alerts: [
+    {
+      kind: "left_top10",
+      keyword: "laufschuhe herren",
+      previousPosition: 4,
+      position: 17,
+      searchVolume: 5400,
+    },
+    {
+      kind: "overtaken",
+      keyword: "outdoor jacke damen",
+      previousPosition: 5,
+      position: 6,
+      searchVolume: 880,
+      competitorDomain: "konkurrent.de",
+      competitorPosition: 4,
+    },
+    {
+      kind: "entered_top3",
+      keyword: "wanderschuhe test 2026",
+      previousPosition: 6,
+      position: 3,
+      searchVolume: null,
+    },
+  ],
+};
+
+describe("rankingAlert", () => {
+  it("compiles to valid email HTML with one row per alert", async () => {
+    const html = await render(rankingAlert({ ...alertProps, locale: "de" }));
+
+    expect(html).toContain("3 Veränderungen bei meinshop.de");
+    expect(html).toContain("Top 10 verlassen");
+    expect(html).toContain("Konkurrent überholt");
+    expect(html).toContain("konkurrent.de steht jetzt auf 4, du auf 6");
+    expect(html).toContain("Neu in Top 3");
+  });
+
+  it("says 'kein Suchvolumen' rather than an empty line", async () => {
+    const html = await render(rankingAlert({ ...alertProps, locale: "de" }));
+    expect(html).toContain("kein Suchvolumen hinterlegt");
+  });
+
+  it("uses the singular heading for a single alert", async () => {
+    const html = await render(
+      rankingAlert({
+        ...alertProps,
+        locale: "de",
+        alerts: [alertProps.alerts[0]!],
+      }),
+    );
+    expect(html).toContain("1 Veränderung bei meinshop.de");
+  });
+
+  it("names the worst alert in the subject and counts the rest", () => {
+    expect(rankingAlertSubject(alertProps, "de")).toBe(
+      "meinshop.de: laufschuhe herren 4 → 17 · 2 weitere Veränderungen",
+    );
+  });
+});

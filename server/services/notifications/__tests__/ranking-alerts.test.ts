@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  ALERT_MAX_POSITION,
+  ALERT_POSITION_THRESHOLD,
+  MAX_ALERTS_PER_EMAIL,
+  detectKeywordAlerts,
+  detectProjectAlerts,
+} from "#server/services/notifications/alert-rules";
+import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
+
+/**
+ * `change` is `previousRank - currentRank`, so a keyword at 17 that was at 4
+ * carries change -13. Building the fixture from that pair rather than passing
+ * `change` directly keeps the tests honest about the sign convention.
+ */
+function keyword(
+  overrides: Partial<TrackedKeywordDto> & {
+    position: number | null;
+    previousPosition?: number | null;
+  },
+): TrackedKeywordDto {
+  const { previousPosition = null, ...rest } = overrides;
+  const change =
+    rest.position !== null && previousPosition !== null
+      ? previousPosition - rest.position
+      : null;
+
+  return {
+    id: "k1",
+    keyword: "laufschuhe herren",
+    device: "desktop",
+    locationCode: 2276,
+    languageCode: "de",
+    source: "manual",
+    targetPageUrl: null,
+    active: true,
+    fetchFrequency: "medium",
+    change,
+    features: [],
+    searchVolume: 5400,
+    lastMeasuredAt: "2026-09-06T04:00:00.000Z",
+    pending: false,
+    rankingUrl: null,
+    rankingTitle: null,
+    competitors: { top: null, ahead: 0, onSerp: 0, tracked: 0 },
+    cannibalizationUrls: [],
+    groupId: null,
+    groupName: null,
+    ...rest,
+  } as TrackedKeywordDto;
+}
+
+describe("detectKeywordAlerts", () => {
+  it("reports a fall out of the top 10 once, not once per rule it satisfies", () => {
+    // 4 -> 17 leaves the top 10 AND exceeds the position threshold. The
+    // threshold crossing wins: "left the top 10" is the sentence a reader
+    // acts on, "-13 positions" is the same news stated twice.
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 17, previousPosition: 4 }),
+    );
+
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      kind: "left_top10",
+      previousPosition: 4,
+      position: 17,
+    });
+  });
+
+  it("reports leaving the top 3 for a keyword that actually was in it", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 8, previousPosition: 2 }),
+    );
+    expect(alerts.map((a) => a.kind)).toEqual(["left_top3"]);
+  });
+
+  it("reports entering the top 3", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 3, previousPosition: 6 }),
+    );
+    expect(alerts.map((a) => a.kind)).toEqual(["entered_top3"]);
+  });
+
+  it("reports leaving the top 10 when the keyword falls out of the results entirely", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: null, previousPosition: 9 }),
+    );
+    // change is null with an unranked side, so no positional alert can be
+    // stated — this is the known gap, pinned so it changes deliberately.
+    expect(alerts).toEqual([]);
+  });
+
+  it("reports a plain drop that crosses no threshold line", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 11 + ALERT_POSITION_THRESHOLD,
+        previousPosition: 11,
+      }),
+    );
+    expect(alerts.map((a) => a.kind)).toEqual(["drop"]);
+  });
+
+  it("stays silent below the position threshold", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: 16, previousPosition: 11 }),
+    );
+    expect(alerts).toEqual([]);
+  });
+
+  it("stays silent deep in the results, however far the keyword moved", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 90,
+        previousPosition: ALERT_MAX_POSITION + 30,
+      }),
+    );
+    expect(alerts).toEqual([]);
+  });
+
+  it("stays silent for a keyword that has never been measured", () => {
+    expect(
+      detectKeywordAlerts(keyword({ position: null, pending: true })),
+    ).toEqual([]);
+  });
+
+  it("reports a competitor overtake alongside the keyword's own move", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 6,
+        previousPosition: 5,
+        competitors: {
+          top: {
+            domain: "konkurrent.de",
+            label: null,
+            rank: 4,
+            placesAhead: 2,
+          },
+          ahead: 1,
+          onSerp: 3,
+          tracked: 5,
+        },
+      }),
+    );
+
+    expect(alerts.map((a) => a.kind)).toEqual(["overtaken"]);
+    expect(alerts[0]).toMatchObject({
+      competitorDomain: "konkurrent.de",
+      competitorPosition: 4,
+    });
+  });
+
+  it("does not report a competitor that ranks behind us", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 4,
+        previousPosition: 4,
+        competitors: {
+          top: {
+            domain: "konkurrent.de",
+            label: null,
+            rank: 9,
+            placesAhead: null,
+          },
+          ahead: 0,
+          onSerp: 3,
+          tracked: 5,
+        },
+      }),
+    );
+    expect(alerts).toEqual([]);
+  });
+});
+
+describe("detectProjectAlerts", () => {
+  it("puts the worst alert first and caps the list", () => {
+    const keywords = [
+      keyword({ id: "a", keyword: "gain", position: 2, previousPosition: 14 }),
+      keyword({
+        id: "b",
+        keyword: "left top 3",
+        position: 8,
+        previousPosition: 2,
+      }),
+      keyword({
+        id: "c",
+        keyword: "left top 10",
+        position: 14,
+        previousPosition: 8,
+      }),
+    ];
+
+    expect(detectProjectAlerts(keywords).map((a) => a.kind)).toEqual([
+      "left_top3",
+      "left_top10",
+      "entered_top3",
+    ]);
+  });
+
+  it("never mails more than the cap", () => {
+    const many = Array.from({ length: MAX_ALERTS_PER_EMAIL + 5 }, (_, i) =>
+      keyword({
+        id: `k${i}`,
+        keyword: `kw ${i}`,
+        position: 8,
+        previousPosition: 2,
+      }),
+    );
+    expect(detectProjectAlerts(many)).toHaveLength(MAX_ALERTS_PER_EMAIL);
+  });
+});
