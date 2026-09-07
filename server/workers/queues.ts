@@ -141,6 +141,16 @@ const QUEUE_DEFINITIONS = {
   onpageRollup: { name: "onpage-rollup", jobOptions: {} },
 
   /**
+   * The two notification fan-outs. Both send email, so a retry that re-walks
+   * the projects must not re-send: the per-project Redis reservation in
+   * server/services/notifications/dedupe.ts is what makes `attempts: 3` safe
+   * here. Retention is the default — "did last Monday's report go out" is
+   * exactly the question the history exists to answer.
+   */
+  rankingSummary: { name: "ranking-summary", jobOptions: {} },
+  rankingAlerts: { name: "ranking-alerts", jobOptions: {} },
+
+  /**
    * Cache warming is the one genuinely disposable queue: it recomputes a
    * derived cache that the next t2-derive completion will recompute anyway,
    * and a miss costs a slow dashboard load, not data. Two attempts, and both
@@ -284,6 +294,8 @@ export const processorConfig = {
   },
   t2Derive: { concurrency: 4, name: "t2-derive-processor" },
   onpageRollup: { concurrency: 1, name: "onpage-rollup-processor" },
+  rankingSummary: { concurrency: 1, name: "ranking-summary-processor" },
+  rankingAlerts: { concurrency: 1, name: "ranking-alerts-processor" },
   cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 

@@ -61,3 +61,8 @@ backups/
 # See design/README.md.
 design/*.dc.html
 design/rankheld-performance-dashboards.html
+
+# Generated email design output. `design/emails/build.mjs` emits the artboards;
+# the seeded canvas carries the ~2.7 MB editor. See design/emails/README.md.
+design/emails/*.dc.html
+design/emails/rankheld-ranking-emails.html

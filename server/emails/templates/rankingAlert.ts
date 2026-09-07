@@ -1,0 +1,161 @@
+import { emailStrings, fmt, type EmailLocale } from "../i18n";
+import { layout } from "./layout";
+import {
+  alertRow,
+  button,
+  footNote,
+  head,
+  type AlertTone,
+} from "./ranking-parts";
+
+/**
+ * The seven things a ranking alert can be. Deliberately a union in code, not
+ * a database enum — see the project's no-DB-enums rule.
+ */
+export type RankingAlertKind =
+  | "drop"
+  | "gain"
+  | "entered_top3"
+  | "left_top3"
+  | "entered_top10"
+  | "left_top10"
+  | "overtaken";
+
+export type RankingAlertItem = {
+  kind: RankingAlertKind;
+  keyword: string;
+  /** null when the keyword was unranked before or after the move. */
+  previousPosition: number | null;
+  position: number | null;
+  searchVolume: number | null;
+  /** Set only on `overtaken`. */
+  competitorDomain?: string;
+  competitorPosition?: number;
+};
+
+export type RankingAlertProps = {
+  projectName: string;
+  /** Already formatted for the owner's locale by the caller. */
+  timestamp: string;
+  link: string;
+  threshold: number;
+  alerts: RankingAlertItem[];
+};
+
+const TONES: Record<RankingAlertKind, AlertTone> = {
+  drop: "down",
+  gain: "up",
+  entered_top3: "up",
+  left_top3: "down",
+  entered_top10: "up",
+  left_top10: "down",
+  overtaken: "warn",
+};
+
+const LABEL_KEYS = {
+  drop: "typeDrop",
+  gain: "typeGain",
+  entered_top3: "typeEnteredTop3",
+  left_top3: "typeLeftTop3",
+  entered_top10: "typeEnteredTop10",
+  left_top10: "typeLeftTop10",
+  overtaken: "typeOvertaken",
+} as const satisfies Record<RankingAlertKind, string>;
+
+const dash = "—";
+
+const num = (locale: EmailLocale, value: number) =>
+  new Intl.NumberFormat(locale === "de" ? "de-DE" : "en-GB").format(value);
+
+const pos = (locale: EmailLocale, value: number | null) =>
+  value === null ? dash : num(locale, value);
+
+/** "4 → 17" — the whole alert in five characters, which is what the eye lands on. */
+const move = (locale: EmailLocale, item: RankingAlertItem) =>
+  `${pos(locale, item.previousPosition)} → ${pos(locale, item.position)}`;
+
+function detail(
+  locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingAlert"],
+  item: RankingAlertItem,
+): string {
+  if (item.kind === "overtaken") {
+    return fmt(t.detailOvertake, {
+      competitor: item.competitorDomain ?? dash,
+      competitorPosition: pos(locale, item.competitorPosition ?? null),
+      position: pos(locale, item.position),
+    });
+  }
+  return item.searchVolume === null
+    ? t.detailNoVolume
+    : fmt(t.detailVolume, { volume: num(locale, item.searchVolume) });
+}
+
+/**
+ * The subject names the single worst alert and counts the rest, so a phone
+ * notification is actionable without opening anything.
+ */
+export function rankingAlertSubject(
+  props: RankingAlertProps,
+  locale: EmailLocale,
+): string {
+  const t = emailStrings[locale].rankingAlert;
+  const [first, ...rest] = props.alerts;
+  if (!first) {
+    return fmt(t.subject, {
+      projectName: props.projectName,
+      headline: t.context,
+    });
+  }
+
+  const lead = fmt(t.headlineDrop, {
+    keyword: first.keyword,
+    from: pos(locale, first.previousPosition),
+    to: pos(locale, first.position),
+  });
+  const headline =
+    rest.length === 0
+      ? lead
+      : fmt(t.headlineMore, { headline: lead, count: rest.length });
+
+  return fmt(t.subject, { projectName: props.projectName, headline });
+}
+
+export function rankingAlert(
+  props: RankingAlertProps & { locale?: EmailLocale },
+): string {
+  const locale: EmailLocale = props.locale ?? "en";
+  const t = emailStrings[locale].rankingAlert;
+
+  const rows = props.alerts
+    .map((item) =>
+      alertRow({
+        type: t[LABEL_KEYS[item.kind]],
+        tone: TONES[item.kind],
+        keyword: item.keyword,
+        detail: detail(locale, t, item),
+        right: move(locale, item),
+      }),
+    )
+    .join("\n");
+
+  return layout({
+    locale,
+    accent: true,
+    preview: rankingAlertSubject(props, locale),
+    body: `${head({
+      eyebrow: fmt(t.eyebrow, { timestamp: props.timestamp }),
+      title:
+        props.alerts.length === 1
+          ? fmt(t.headingOne, { projectName: props.projectName })
+          : fmt(t.headingMany, {
+              count: props.alerts.length,
+              projectName: props.projectName,
+            }),
+      context: t.context,
+    })}
+${rows}
+${button(t.cta, props.link)}
+${footNote(fmt(t.footer, { threshold: props.threshold }))}`,
+  });
+}
