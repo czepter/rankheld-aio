@@ -20,6 +20,8 @@ import { processCwvScheduled } from "./processors/cwv-scheduled";
 import { processUnassignedKeywordDerive } from "./processors/unassigned-keyword-derive";
 import { processT2Derive } from "./processors/t2-derive";
 import { processOnpageRollup } from "./processors/onpage-rollup";
+import { processRankingSummary } from "./processors/ranking-summary";
+import { processRankingAlerts } from "./processors/ranking-alerts";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
@@ -32,6 +34,8 @@ import {
   scheduleMonthlyCloudCwv,
   scheduleMonthlyT2Derivation,
   scheduleDailyOnpageRollup,
+  scheduleDailyRankingAlerts,
+  scheduleWeeklyRankingSummary,
   scheduleDailySerpTracking,
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
@@ -86,6 +90,10 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("onpage-rollup", processOnpageRollup, 1));
 
+  queueWorkers.push(createWorker("ranking-summary", processRankingSummary, 1));
+
+  queueWorkers.push(createWorker("ranking-alerts", processRankingAlerts, 1));
+
   queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
 
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
@@ -127,6 +135,10 @@ export async function startWorkers() {
     cronJobs.push(dataforseoLocationsSyncCron);
     const serpReconcileCron = await scheduleSerpReconcile();
     cronJobs.push(serpReconcileCron);
+    const rankingAlertsCron = await scheduleDailyRankingAlerts();
+    cronJobs.push(rankingAlertsCron);
+    const rankingSummaryCron = await scheduleWeeklyRankingSummary();
+    cronJobs.push(rankingSummaryCron);
     log.info({ schedules: cronJobs.length }, "cron schedules registered");
   } catch (error) {
     log.error({ err: error }, "failed to set up cron schedules");

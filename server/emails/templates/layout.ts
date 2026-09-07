@@ -11,9 +11,16 @@ export type LayoutArgs = {
   locale: string;
   preview: string;
   body: string;
+  /**
+   * Draws the brand rule across the top of the card. Its own section because
+   * the body section carries 32px of padding, which would inset the rule and
+   * turn a full-bleed edge into a floating yellow line. Opt-in so the five
+   * transactional templates that predate it render byte-identical.
+   */
+  accent?: boolean;
 };
 
-export function layout({ locale, preview, body }: LayoutArgs): string {
+export function layout({ locale, preview, body, accent }: LayoutArgs): string {
   return `<mjml lang="${locale}">
   <mj-head>
     <mj-title>${preview}</mj-title>
@@ -23,8 +30,17 @@ export function layout({ locale, preview, body }: LayoutArgs): string {
       <mj-text line-height="1.5" />
     </mj-attributes>
   </mj-head>
-  <mj-body background-color="#f6f7fb" width="520px">
-    <mj-section background-color="#ffffff" border-radius="12px" padding="32px">
+  <mj-body background-color="#f6f7fb" width="520px">${
+    accent
+      ? `
+    <mj-section background-color="#c6cc00" border-radius="12px 12px 0 0" padding="0">
+      <mj-column>
+        <mj-spacer height="3px" />
+      </mj-column>
+    </mj-section>`
+      : ""
+  }
+    <mj-section background-color="#ffffff" border-radius="${accent ? "0 0 12px 12px" : "12px"}" padding="32px">
       <mj-column>
         ${body}
       </mj-column>
