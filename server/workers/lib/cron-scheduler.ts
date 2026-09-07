@@ -22,6 +22,13 @@ const DAILY_SEARCH_VOLUME_CRON = "0 6 * * *";
 const DAILY_ONPAGE_ROLLUP_CRON = "30 5 * * *";
 const MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON = "0 5 1 * *";
 const SERP_RECONCILE_CRON = "*/30 * * * *";
+// 06:15 UTC: after the 04:00 SERP dispatch and the postbacks that follow it,
+// and before the 06:00 volume pass has had time to matter. Results still in
+// flight at this point are alerted on tomorrow — accepted, because DataForSEO
+// delivers by postback and there is no "the run finished" moment to hook.
+const DAILY_RANKING_ALERTS_CRON = "15 6 * * *";
+// Monday 07:00 UTC, reporting the Monday-to-Sunday week that just ended.
+const WEEKLY_RANKING_SUMMARY_CRON = "0 7 * * 1";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -41,6 +48,94 @@ const cronLog = componentLogger("cron");
 
 function scheduleLogger(taskName: string, cronExpression: string) {
   return cronLog.child({ taskName, cronExpression });
+}
+
+/**
+ * A schedule that enqueues exactly ONE fan-out job and records the audit pair
+ * around it.
+ *
+ * The schedules above each spell this out by hand, which is ~45 lines apiece
+ * of identical try/catch and event bookkeeping. New schedules of this shape
+ * go through here instead; the existing ones are left alone because their
+ * characterization tests pin the exact events they emit.
+ */
+async function scheduleSingleFanoutJob({
+  taskName,
+  cronExpression,
+  triggeredBy,
+  queue,
+  jobPrefix,
+}: {
+  taskName: string;
+  cronExpression: string;
+  triggeredBy: string;
+  queue: { add: (name: string, data: unknown) => Promise<unknown> };
+  jobPrefix: string;
+}) {
+  const log = scheduleLogger(taskName, cronExpression);
+
+  const cron = new Cron(cronExpression, async () => {
+    log.info("cron trigger fired");
+    await recordWorkerTaskEvent({
+      source: "cron",
+      eventType: "scheduled",
+      taskName,
+      cronExpression,
+      triggeredBy,
+      status: "running",
+    });
+
+    try {
+      const jobId = `${jobPrefix}-cron-${Date.now()}`;
+      await queue.add(jobId, { triggeredBy });
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName,
+        cronExpression,
+        triggeredBy,
+        status: "success",
+        summary: { queued: 1 },
+      });
+      log.info({ jobId }, "queued fan-out job");
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "failed",
+        taskName,
+        cronExpression,
+        triggeredBy,
+        status: "failure",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  log.info("cron schedule activated");
+  return cron;
+}
+
+/** Nightly ranking alerts for every project. */
+export async function scheduleDailyRankingAlerts() {
+  return scheduleSingleFanoutJob({
+    taskName: "daily-ranking-alerts",
+    cronExpression: DAILY_RANKING_ALERTS_CRON,
+    triggeredBy: "daily-cron",
+    queue: queues.rankingAlerts,
+    jobPrefix: "ranking-alerts",
+  });
+}
+
+/** Monday morning ranking report for every project. */
+export async function scheduleWeeklyRankingSummary() {
+  return scheduleSingleFanoutJob({
+    taskName: "weekly-ranking-summary",
+    cronExpression: WEEKLY_RANKING_SUMMARY_CRON,
+    triggeredBy: "weekly-cron",
+    queue: queues.rankingSummary,
+    jobPrefix: "ranking-summary",
+  });
 }
 
 /**

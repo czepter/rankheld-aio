@@ -1,7 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projects } from "#server/db/schema.postgres";
+import { projects, user } from "#server/db/schema.postgres";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
@@ -154,4 +154,40 @@ export async function insertProject(
   values: NewProjectInsert,
 ): Promise<ProjectRow[]> {
   return db.insert(projects).values(values).returning();
+}
+
+export type ProjectNotificationContextRow = {
+  projectId: number;
+  projectCuid: string;
+  projectName: string;
+  rootUrl: string;
+  ownerEmail: string;
+  ownerName: string;
+  ownerLocale: "de" | "en" | null;
+};
+
+/**
+ * Every project with the address its ranking mail goes to.
+ *
+ * One query rather than a per-project owner lookup: both notification jobs
+ * are single fan-out jobs over all projects (see the ranking-summary and
+ * ranking-alerts processors), so the alternative is N round trips to `user`
+ * for a join the planner does once.
+ */
+export async function listNotificationContexts(): Promise<
+  ProjectNotificationContextRow[]
+> {
+  return db
+    .select({
+      projectId: projects.id,
+      projectCuid: projects.cuid,
+      projectName: projects.name,
+      rootUrl: projects.rootUrl,
+      ownerEmail: user.email,
+      ownerName: user.name,
+      ownerLocale: user.locale,
+    })
+    .from(projects)
+    .innerJoin(user, eq(projects.userId, user.id))
+    .execute();
 }

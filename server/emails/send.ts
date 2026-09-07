@@ -24,6 +24,11 @@ import {
   gscAuthExpired,
   type GscAuthExpiredProps,
 } from "./templates/gscAuthExpired";
+import {
+  rankingSummary,
+  type RankingSummaryProps,
+} from "./templates/rankingSummary";
+import { rankingAlert, type RankingAlertProps } from "./templates/rankingAlert";
 import { emailStrings, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
@@ -44,6 +49,14 @@ type TemplateMap = {
     props: GscAuthExpiredProps;
     subjectKey: "gscAuthExpired";
   };
+  RankingSummary: {
+    props: RankingSummaryProps;
+    subjectKey: "rankingSummary";
+  };
+  RankingAlert: {
+    props: RankingAlertProps;
+    subjectKey: "rankingAlert";
+  };
 };
 
 type TemplateName = keyof TemplateMap;
@@ -58,6 +71,8 @@ const renderers: {
   Welcome: welcome,
   EmailChange: emailChange,
   GscAuthExpired: gscAuthExpired,
+  RankingSummary: rankingSummary,
+  RankingAlert: rankingAlert,
 };
 
 const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
@@ -66,6 +81,8 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   Welcome: "welcome",
   EmailChange: "emailChange",
   GscAuthExpired: "gscAuthExpired",
+  RankingSummary: "rankingSummary",
+  RankingAlert: "rankingAlert",
 };
 
 let cachedTransporter: Transporter | null = null;
@@ -132,13 +149,21 @@ export async function sendEmail<T extends TemplateName>(args: {
   to: string;
   locale?: EmailLocale;
   props: TemplateMap[T]["props"];
+  /**
+   * Overrides the template's static subject. The transactional emails all say
+   * the same thing every time ("Reset your password"); a ranking mail has to
+   * carry the week's number or the alert's keyword, or the inbox line is
+   * identical every Monday and gets filtered away unread.
+   */
+  subject?: string;
 }) {
   const locale: EmailLocale = args.locale ?? "en";
   const render = renderers[args.template];
   const mjmlSource = render({ ...args.props, locale } as never);
   const html = await compileMjml(mjmlSource);
 
-  const subject = emailStrings[locale][subjectKeys[args.template]].subject;
+  const subject =
+    args.subject ?? emailStrings[locale][subjectKeys[args.template]].subject;
   const from =
     process.env.MAIL_FROM ??
     process.env.NUXT_MAIL_FROM ??

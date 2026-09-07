@@ -1,0 +1,54 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "title": "Wochenbericht",
+      "x": 0,
+      "y": 0,
+      "w": 680,
+      "h": 2300
+    },
+    {
+      "file": "Alert.dc.html",
+      "title": "Ranking-Alarm",
+      "x": 800,
+      "y": 0,
+      "w": 680,
+      "h": 900
+    },
+    {
+      "file": "States.dc.html",
+      "title": "Randfälle",
+      "x": 1600,
+      "y": 0,
+      "w": 1240,
+      "h": 1780
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-summary",
+      "x": 0,
+      "y": -300,
+      "w": 680,
+      "text": "Wöchentlich, montags 07:00. Zwei Quellen, deutlich getrennt.\n\nSERP-Tracking zuerst: die drei Kennzahlen beantworten \"steht es besser oder schlechter\" ohne Klick; Ø Position verbessert sich, wenn die Zahl fällt — deshalb \"−0,8 besser\" statt eines nackten Minus. Top-Rankings vor Gewinnern und Verlusten, mit derselben Sortierung und denselben vier Spalten wie der \"Top\"-Tab im Rankings-Dashboard.\n\nJede Quellen-Leiste nennt die Periode ihrer eigenen Zahlen. Die GSC-Periode endet früher als die Berichtswoche, weil gsc_daily früher endet — also steht dort 28.08.–03.09. und nicht die Kopfzeile. Beide Perioden sind volle 7 Tage, nur verschoben.\n\nDie zwei Ø-Positionen (12,4 GSC, 14,2 SERP) messen Unterschiedliches: GSC mittelt über alle Suchanfragen mit Impressionen, SERP über 312 getrackte Keywords. Die Leisten trennen sie.\n\nVier GSC-Zahlen im 2×2-Raster statt in einer Reihe: 118.940 passt bei 456 px Inhaltsbreite nicht in ein Viertel."
+    },
+    {
+      "id": "note-alert",
+      "x": 800,
+      "y": -300,
+      "w": 680,
+      "text": "Ereignisgesteuert, direkt nach dem nächtlichen SERP-Lauf — und bewusst SERP-only.\n\nEine Mail pro Projekt und Tag, alle Alarme darin gebündelt, nicht eine Mail pro Keyword.\n\nAuslöser: ±10 Positionen, Top-10-/Top-3-Ein- und -Austritt, Überholung durch verfolgten Wettbewerber. GSC taugt hier nicht: ein Alarm, der 3 Tage nach dem Einbruch kommt, ist kein Alarm.\n\nGrün ist erlaubt: eine Alarm-Mail, die nur schlechte Nachrichten bringt, wird weggeklickt."
+    },
+    {
+      "id": "note-states",
+      "x": 1600,
+      "y": -300,
+      "w": 1240,
+      "text": "Links: der Wochenbericht ohne Bewegung. Top-Rankings und die GSC-Zahlen stehen auch hier — sie sind der Grund, die Mail zu öffnen, wenn es nichts zu melden gibt. Das Ausbleiben der Mail ist dann das Signal, dass das Tracking steht.\n\nRechts: der Alarm bei nur einem Ereignis. Gleiche Bausteine, keine Sonderlayouts — was die Serie zusammenhält."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
