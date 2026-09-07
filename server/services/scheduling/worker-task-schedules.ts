@@ -24,6 +24,8 @@ type WorkerQueues = {
   dataforseoLocationsSync: QueueAddOnly;
   serpVolume: QueueAddOnly;
   onpageRollup: QueueAddOnly;
+  rankingSummary: QueueAddOnly;
+  rankingAlerts: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -68,6 +70,18 @@ export const workerTaskScheduleDefinitions = [
     label: "Monthly DataForSEO locations/languages sync",
     taskName: "monthly-dataforseo-locations-sync",
     cronExpression: "0 5 1 * *",
+  },
+  {
+    id: "daily-ranking-alerts",
+    label: "Daily ranking alerts",
+    taskName: "daily-ranking-alerts",
+    cronExpression: "15 6 * * *",
+  },
+  {
+    id: "weekly-ranking-summary",
+    label: "Weekly ranking summary",
+    taskName: "weekly-ranking-summary",
+    cronExpression: "0 7 * * 1",
   },
   {
     id: "daily-search-volume",
@@ -139,6 +153,8 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
   "daily-search-volume": ["serp-volume"],
   "daily-onpage-rollup": ["onpage-rollup"],
+  "daily-ranking-alerts": ["ranking-alerts"],
+  "weekly-ranking-summary": ["ranking-summary"],
 };
 
 /**
@@ -529,7 +545,9 @@ export async function triggerWorkerTaskSchedule(
       schedule.id === "daily-serp-tracking" ||
       schedule.id === "monthly-dataforseo-locations-sync" ||
       schedule.id === "daily-search-volume" ||
-      schedule.id === "daily-onpage-rollup"
+      schedule.id === "daily-onpage-rollup" ||
+      schedule.id === "daily-ranking-alerts" ||
+      schedule.id === "weekly-ranking-summary"
     ) {
       const fanOutConfig =
         schedule.id === "daily-serp-tracking"
@@ -550,11 +568,23 @@ export async function triggerWorkerTaskSchedule(
                   queueName: "serp-volume",
                   jobPrefix: "serp-volume-manual",
                 }
-              : {
-                  queue: taskQueues.onpageRollup,
-                  queueName: "onpage-rollup",
-                  jobPrefix: "onpage-rollup-manual",
-                };
+              : schedule.id === "daily-onpage-rollup"
+                ? {
+                    queue: taskQueues.onpageRollup,
+                    queueName: "onpage-rollup",
+                    jobPrefix: "onpage-rollup-manual",
+                  }
+                : schedule.id === "daily-ranking-alerts"
+                  ? {
+                      queue: taskQueues.rankingAlerts,
+                      queueName: "ranking-alerts",
+                      jobPrefix: "ranking-alerts-manual",
+                    }
+                  : {
+                      queue: taskQueues.rankingSummary,
+                      queueName: "ranking-summary",
+                      jobPrefix: "ranking-summary-manual",
+                    };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });
