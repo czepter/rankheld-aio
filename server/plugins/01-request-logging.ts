@@ -117,6 +117,11 @@ export default defineNitroPlugin((nitroApp) => {
 
     log.error({ err: error, method: event?.method, path }, "request failed");
 
+    // 4xx is the client's problem (scanner 404s, rate-limit 429s, 401s) and
+    // buried the real 5xx in the tracker; the log line above still has them.
+    const status = (error as { statusCode?: number }).statusCode ?? 500;
+    if (status < 500) return;
+
     captureError(error, {
       requestId: event?.context.requestId,
       tags: { method: event?.method, path },

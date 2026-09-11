@@ -93,12 +93,12 @@ const boardKey = computed(() => {
 const { data: board } = await useAsyncData(
   boardKey,
   () =>
-    $fetch<{ rankings: CompetitorBoardRow[] }>(
+    $fetch<{ ranking: CompetitorBoardRow[] }>(
       `/api/projects/${encodeURIComponent(projectId)}/competitors/board`,
       { ...fetchOptions, query: performanceFilters.value },
     ),
   {
-    default: () => ({ rankings: [] as CompetitorBoardRow[] }),
+    default: () => ({ ranking: [] as CompetitorBoardRow[] }),
     watch: [performanceFilters],
   },
 );
@@ -212,7 +212,7 @@ const latestDayLabel = computed(() =>
 /* ── Competitor visibility ───────────────────────────────────────────────── */
 
 const competitorRows = computed(() =>
-  [...board.value.rankings]
+  [...board.value.ranking]
     .sort((a, b) => b.visibility - a.visibility)
     .slice(0, 8)
     .map((row) => ({
