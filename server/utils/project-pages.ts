@@ -341,6 +341,55 @@ function indexProjectPageIdentities(
   };
 }
 
+/**
+ * Resolves a URL measured outside the crawl (a SERP result) to the canonical
+ * project page. Tolerates the variants a crawl and a SERP disagree on — trailing
+ * slash, `www.` prefix, a variant row whose canonical points elsewhere — so the
+ * page shows up as the entity (title + detail link), never as a bare URL.
+ */
+export function createProjectPageResolver(
+  pageIdentities: ProjectPageIdentity[],
+) {
+  const index = indexProjectPageIdentities(pageIdentities);
+  // Among rows sharing one URL key (`/foo` 301 vs `/foo/` 200), the live one.
+  const preferLive = (
+    current: ProjectPageIdentity | undefined,
+    candidate: ProjectPageIdentity,
+  ) => {
+    if (!current) return candidate;
+    const currentLive = statusBucket(current.statusCode) === "2xx";
+    const candidateLive = statusBucket(candidate.statusCode) === "2xx";
+    if (currentLive !== candidateLive) return candidateLive ? candidate : current;
+    return preferredPageIdentity(current, candidate);
+  };
+  const byUrlKey = new Map<string, ProjectPageIdentity>();
+  for (const page of pageIdentities) {
+    const key = pageIdentityKey(page.url);
+    if (key) byUrlKey.set(key, preferLive(byUrlKey.get(key), page));
+  }
+  // The page living AT the canonical URL wins over other rows that merely
+  // declare it as canonical — e.g. an old slug that now 301s to it.
+  const toCanonical = (page: ProjectPageIdentity) => {
+    const key = canonicalPageIdentityKey(page) ?? "";
+    return byUrlKey.get(key) ?? index.canonicalByKey.get(key) ?? page;
+  };
+
+  return (url: string): ProjectPageIdentity | undefined => {
+    const exact = index.byUrl.get(url);
+    if (exact) return toCanonical(exact);
+
+    const key = pageIdentityKey(url);
+    if (!key) return undefined;
+    const altKey = key.startsWith("www.") ? key.slice(4) : `www.${key}`;
+    const match =
+      byUrlKey.get(key) ??
+      index.canonicalByKey.get(key) ??
+      byUrlKey.get(altKey) ??
+      index.canonicalByKey.get(altKey);
+    return match && toCanonical(match);
+  };
+}
+
 /** The page a GSC row is attributed to, or `undefined` when it is attributed to none — in which case the row's clicks and impressions are dropped. */
 function matchProjectPageIdentity(
   row: DailyProjectPageRow,

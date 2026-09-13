@@ -78,11 +78,6 @@ const serpDateFilters = computed(() => ({
 const { data: rankingsData, refresh: refreshRankings } =
   useKeywordRankings(projectId);
 const { data: trendData } = useSerpTrend(projectId, serpDateFilters);
-// Same page entity the GSC pages trend renders (project overview): title with a
-// URL fallback, linked to /onpage/pages/:cuid. Shares useProjectData's cache key
-// with the overview, so this is a join against already-fetched rows, not a new
-// page model.
-const { pages } = await useProjectData(projectId, serpDateFilters);
 
 type CompetitorBoardRow = {
   domain: string;
@@ -368,27 +363,27 @@ const average = (values: number[]) =>
   values.length > 0
     ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) / 10
     : null;
-const pageByUrl = computed(
-  () => new Map(pages.value.map((p) => [normalizePageUrl(p.url), p])),
-);
 const pageTrendAggregates = computed<PageTrendAgg[]>(() => {
-  const byUrl = new Map<string, TrackedKeywordDto[]>();
+  // Grouped by the server-resolved page (canonical, www/slash-tolerant), so URL
+  // variants of one page roll up into one row carrying its title and link.
+  const byPage = new Map<string, TrackedKeywordDto[]>();
   for (const k of rankingsData.value.keywords) {
     if (!k.rankingUrl) continue;
-    const key = normalizePageUrl(k.rankingUrl);
-    const list = byUrl.get(key) ?? [];
+    const key = k.rankingPage?.id ?? normalizePageUrl(k.rankingUrl);
+    const list = byPage.get(key) ?? [];
     list.push(k);
-    byUrl.set(key, list);
+    byPage.set(key, list);
   }
-  return [...byUrl.entries()].map(([url, members]) => {
-    // A ranking URL with no page row (never crawled, or no GSC impressions in
-    // the window) still belongs in the trend — it just has no title and no
-    // detail page to link to.
-    const page = pageByUrl.value.get(url);
+  return [...byPage.values()].map((members) => {
+    const first = members[0]!;
+    const page = first.rankingPage;
     return {
       id: page?.id ?? null,
-      url: page?.url ?? url,
-      title: page?.title ?? null,
+      url: page?.url ?? first.rankingUrl!,
+      // No page row at all (never discovered): the SERP result title still
+      // names the page better than its URL.
+      title:
+        page?.title ?? members.find((m) => m.rankingTitle)?.rankingTitle ?? null,
       keywordCount: members.length,
       position: average(
         members

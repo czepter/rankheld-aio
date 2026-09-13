@@ -113,6 +113,8 @@ export type TrackedKeywordDto = {
   rankingUrl: string | null;
   /** Title of the own result that ranks today; null when unranked or pending. */
   rankingTitle: string | null;
+  /** Project page the ranking URL resolves to (canonical, www/slash-tolerant); null when no page row matches. Render this, not the raw URL. */
+  rankingPage: { id: string; url: string; title: string | null } | null;
   /** Tracked competitors on this keyword's SERP. `top` is null whenever none is listed — the normal case below ~50% competitor coverage. */
   competitors: TrackedKeywordCompetitorSummary;
   /** Other own-domain URLs also present in today's SERP alongside rankingUrl — a cannibalization signal. Empty when there's no duplication. */
