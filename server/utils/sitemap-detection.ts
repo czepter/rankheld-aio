@@ -1,5 +1,5 @@
 import { parseStringPromise } from "xml2js";
-import { validateAndFetchUrl } from "#server/workers/lib/url-validator";
+import { fetchWithRedirectValidation } from "#server/workers/lib/url-validator";
 
 export const COMMON_SITEMAP_PATHS = [
   "/sitemap_index.xml",
@@ -79,16 +79,17 @@ export function parseRobotsSitemapUrls(
  * Default fetcher for every real (non-test) call in this module. Every URL
  * fetched here — robots.txt, common sitemap candidates, sitemap-index
  * children — is derived from a project's user-supplied `rootUrl`, so it goes
- * through `validateAndFetchUrl`'s SSRF guard (rejects private/reserved-range
- * targets, e.g. cloud metadata or the app's own Redis) and its TOCTOU pinned-IP
- * check (rejects DNS-rebinding) rather than a bare `fetch`. Tests inject their
+ * through `fetchWithRedirectValidation`'s SSRF guard (rejects private/reserved-
+ * range targets, e.g. cloud metadata or the app's own Redis) and its pinned-IP
+ * connection (rejects DNS-rebinding) rather than a bare `fetch`. Every redirect
+ * hop is re-validated, so an http→https or www redirect still resolves. Tests inject their
  * own `fetcher` and never exercise this path against the network.
  */
 async function ssrfSafeFetch(
   url: string,
   init?: RequestInit,
 ): Promise<FetchResult> {
-  return validateAndFetchUrl(url, init);
+  return fetchWithRedirectValidation(url, init);
 }
 
 function commonPathSource(path: string): string {
