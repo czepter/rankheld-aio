@@ -143,8 +143,8 @@ export async function getProjectAttention(
       source: "onpage",
       text: "Seiten mit Core Web Vitals „Schlecht“",
       count: cwvPoor,
-      path: "/onpage/cwv",
-      actionLabel: "Core Web Vitals",
+      path: "/onpage/pages",
+      actionLabel: "Seiten",
     },
     {
       key: "sitemap-missing",

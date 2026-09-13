@@ -143,11 +143,6 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         label: "Sitemaps",
         icon: "lucide:map",
       },
-      {
-        to: localePath(`${projectBase.value}/onpage/cwv`),
-        label: "Core Web Vitals",
-        icon: "lucide:gauge",
-      },
     ],
   },
   {

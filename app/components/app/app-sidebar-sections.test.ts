@@ -38,10 +38,10 @@ describe("AppSidebar five-section nav", () => {
       "/onpage/pages",
       "/onpage/pages/groups",
       "/onpage/sitemaps",
-      "/onpage/cwv",
     ]) {
       expect(source).toContain(path);
     }
+    expect(source).not.toContain("/onpage/cwv");
   });
 
   it("links serp tracking items under the serp-tracking folder", () => {

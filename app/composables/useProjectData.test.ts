@@ -142,10 +142,6 @@ describe("useProjectData performance summary", () => {
         };
       }
 
-      if (url === "/api/projects/project-1/cwv") {
-        return { cwvData: [] };
-      }
-
       if (url === "/api/projects/project-1/sitemaps") {
         return { sitemaps: [] };
       }
@@ -184,7 +180,6 @@ describe("useProjectData cache keys", () => {
       if (url.includes("/overview")) return null;
       if (url.includes("/queries")) return { queries: [] };
       if (url.includes("/pages")) return { pages: [], summary: undefined };
-      if (url.includes("/cwv")) return { cwvData: [] };
       if (url.includes("/sitemaps")) return { sitemaps: [] };
       throw new Error(`Unexpected fetch URL: ${url}`);
     });
@@ -256,7 +251,7 @@ describe("useProjectData cache keys", () => {
       compare: "previous",
     });
 
-    for (const resource of ["cwv", "sitemaps"]) {
+    for (const resource of ["sitemaps"]) {
       const k3 = threeMonthKeys.find((key) => key.includes(`:${resource}`));
       const k6 = sixMonthKeys.find((key) => key.includes(`:${resource}`));
       expect(k3).toBeDefined();

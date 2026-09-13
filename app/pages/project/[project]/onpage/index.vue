@@ -667,10 +667,10 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
           >
             <h2 class="text-sm font-semibold">Core Web Vitals</h2>
             <NuxtLink
-              :to="localePath(`/project/${projectId}/onpage/cwv`)"
+              :to="localePath(`/project/${projectId}/onpage/pages`)"
               class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
-              Alle Messwerte
+              Alle Seiten
             </NuxtLink>
           </div>
           <AppCwvDistribution :metrics="cwvMetrics" />
