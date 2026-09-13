@@ -1,8 +1,14 @@
+import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
+import {
+  buildCwvP75Series,
+  CWV_STALE_AFTER_DAYS,
+  type CwvP75Point,
+} from "#server/services/cwv/p75-series";
 import { buildOnpageDailySnapshot } from "#server/services/pages/onpage-rollup";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { withDbRetry } from "#server/utils/db-retry";
-import { subtractDaysIso } from "#server/utils/date-window";
+import { addDaysIso, subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type {
   OnpageDailyInsert,
@@ -25,6 +31,10 @@ export type OnpageTrendSummary = {
   /** null when no page has a CWV measurement — not 0, which would read as "nothing is good". */
   cwvGoodPct: number | null;
   cwvMeasured: number;
+  /** p75 across each page's newest run; null without a fresh reading. */
+  lcpP75: number | null;
+  inpP75: number | null;
+  clsP75: number | null;
   sitemapCovered: number;
   sitemapMissing: number;
   sitemapOrphaned: number;
@@ -49,7 +59,10 @@ const share = (part: number, total: number) =>
  * same reduction. Every counter is `NOT NULL DEFAULT 0` in the table, so the
  * `?? 0`s only cover the insert type's optionality.
  */
-const toSummary = (row: OnpageDailyInsert): OnpageTrendSummary => {
+const toSummary = (
+  row: OnpageDailyInsert,
+  cwv: CwvP75Point | undefined,
+): OnpageTrendSummary => {
   const http4xx = row.http4xx ?? 0;
   const http5xx = row.http5xx ?? 0;
   const sitemapCovered = row.sitemapCovered ?? 0;
@@ -67,6 +80,9 @@ const toSummary = (row: OnpageDailyInsert): OnpageTrendSummary => {
     httpErrors: http4xx + http5xx,
     cwvGoodPct: share(row.cwvGood ?? 0, row.cwvTotal ?? 0),
     cwvMeasured: row.cwvTotal ?? 0,
+    lcpP75: cwv?.lcpP75 ?? null,
+    inpP75: cwv?.inpP75 ?? null,
+    clsP75: cwv?.clsP75 ?? null,
     sitemapCovered,
     sitemapMissing,
     sitemapOrphaned: row.sitemapOrphaned ?? 0,
@@ -92,6 +108,30 @@ const toTrendPoint = (row: OnpageDailyRow): PerformanceTrendPoint => ({
 });
 
 /**
+ * The vitals come straight from `cwv_runs`, which keeps every run, so their
+ * line reaches back before the rollup started. Days only one source measured
+ * carry only that source's fields.
+ */
+const mergeTrend = (
+  rows: OnpageDailyRow[],
+  cwv: CwvP75Point[],
+): PerformanceTrendPoint[] => {
+  const byDate = new Map<string, PerformanceTrendPoint>();
+  for (const row of rows) byDate.set(row.validForDate, toTrendPoint(row));
+  for (const point of cwv) {
+    byDate.set(point.date, { ...byDate.get(point.date), ...point });
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+};
+
+// CLS lives in hundredths and LCP in tenths of a second; the default 0.1
+// rounding would flatten every real CLS change to 0.
+const DELTA_PRECISION: Partial<Record<keyof OnpageTrendSummary, number>> = {
+  lcpP75: 100,
+  clsP75: 1000,
+};
+
+/**
  * The OnPage board's Verlauf series, straight out of `onpage_daily`.
  *
  * The series starts the day the rollup cron first ran — there is no backfill,
@@ -108,9 +148,22 @@ export async function getProjectOnpageTrend(
   const earliest = subtractDaysIso(filters.endDate, MAX_LOOKBACK_DAYS);
   const startDate = filters.startDate < earliest ? earliest : filters.startDate;
 
-  const rows = await withDbRetry(() =>
-    onpageDailyRepo.listByDateRange(project.id, startDate, filters.endDate),
-  );
+  const [rows, vitals] = await Promise.all([
+    withDbRetry(() =>
+      onpageDailyRepo.listByDateRange(project.id, startDate, filters.endDate),
+    ),
+    withDbRetry(() =>
+      cwvRunRepo.listVitalsByProjectInRange(
+        project.id,
+        new Date(
+          `${subtractDaysIso(startDate, CWV_STALE_AFTER_DAYS)}T00:00:00.000Z`,
+        ),
+        new Date(`${addDaysIso(filters.endDate, 1)}T00:00:00.000Z`),
+      ),
+    ),
+  ]);
+
+  const cwvSeries = buildCwvP75Series(vitals, startDate, filters.endDate);
 
   if (rows.length === 0) {
     // No rollup row yet — the nightly job has not run for this project since
@@ -119,8 +172,8 @@ export async function getProjectOnpageTrend(
     // and their sitemap membership are all in the database right now.
     //
     // So compute the same snapshot the rollup writes, live, for the window's
-    // last day. The Verlauf series stays empty (there genuinely is no
-    // history), and the first cron run takes over.
+    // last day. Only the vitals have history here (cwv_runs keeps every run),
+    // and the first cron run takes over the rest.
     //
     // ponytail: recomputed on every board load while the table is empty —
     // it is the rollup's own query set for a single project. If that ever
@@ -130,8 +183,8 @@ export async function getProjectOnpageTrend(
     );
 
     return {
-      trend: [],
-      summary: toSummary(snapshot),
+      trend: mergeTrend([], cwvSeries),
+      summary: toSummary(snapshot, cwvSeries.at(-1)),
       deltas: {},
       measuredOn: filters.endDate,
     };
@@ -139,8 +192,8 @@ export async function getProjectOnpageTrend(
 
   const latest = rows[rows.length - 1]!;
   const first = rows[0]!;
-  const summary = toSummary(latest);
-  const baseline = toSummary(first);
+  const summary = toSummary(latest, cwvSeries.at(-1));
+  const baseline = toSummary(first, cwvSeries[0]);
 
   // Delta across the window that was actually measured — first row to last —
   // rather than against a comparison window the rollup may not reach back to.
@@ -148,17 +201,18 @@ export async function getProjectOnpageTrend(
     (Object.keys(summary) as (keyof OnpageTrendSummary)[]).map((key) => {
       const now = summary[key];
       const before = baseline[key];
+      const precision = DELTA_PRECISION[key] ?? 10;
       return [
         key,
         typeof now === "number" && typeof before === "number"
-          ? Math.round((now - before) * 10) / 10
+          ? Math.round((now - before) * precision) / precision
           : null,
       ];
     }),
   ) as OnpageTrendResult["deltas"];
 
   return {
-    trend: rows.map(toTrendPoint),
+    trend: mergeTrend(rows, cwvSeries),
     summary,
     deltas,
     measuredOn: latest.validForDate,

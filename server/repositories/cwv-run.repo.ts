@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { cwvRuns } from "#server/db/schema.postgres";
@@ -75,6 +75,36 @@ export async function listByProjectIdOrderedByCapturedAtDesc(
       ),
     )
     .orderBy(desc(cwvRuns.capturedAt))
+    .execute();
+}
+
+/**
+ * Successful runs of a project captured in `[from, to)`, reduced to the
+ * three vitals — the OnPage Verlauf's p75 series. Bounded on both ends: the
+ * caller passes its window plus the staleness lookback, never "all history".
+ */
+export async function listVitalsByProjectInRange(
+  projectId: number,
+  from: Date,
+  to: Date,
+) {
+  return db
+    .select({
+      pageId: cwvRuns.pageId,
+      capturedAt: cwvRuns.capturedAt,
+      lcp: cwvRuns.lcp,
+      inp: cwvRuns.inp,
+      cls: cwvRuns.cls,
+    })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        gte(cwvRuns.capturedAt, from),
+        lt(cwvRuns.capturedAt, to),
+        isNull(cwvRuns.errorMessage),
+      ),
+    )
     .execute();
 }
 

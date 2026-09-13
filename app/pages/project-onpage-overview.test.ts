@@ -7,7 +7,7 @@ const source = () => readFileSync(pagePath, "utf8");
 describe("OnPage Übersicht", () => {
   it("puts the Verlauf chart directly under the KPI rows, like every other board", () => {
     const page = source();
-    const httpGrid = page.indexOf("card in httpCards");
+    const httpGrid = page.indexOf("card in qualityCards");
     const chart = page.indexOf("AppPrototypeTrendChart");
     const cwv = page.indexOf("AppCwvDistribution");
 
@@ -21,8 +21,18 @@ describe("OnPage Übersicht", () => {
 
     expect(page).toContain("useChartMetricPreferences(");
     expect(page).toContain("PROJECT_ONPAGE_SELECTED_METRICS_PROPERTY_KEY");
-    // Both KPI rows, not just the lifecycle one.
-    expect(page.match(/@toggle="toggleMetric\(card\.key\)"/g)).toHaveLength(2);
+    // Every KPI row — lifecycle, HTTP and quality (errors, CWV, sitemap).
+    expect(page.match(/@toggle="toggleMetric\(card\.key\)"/g)).toHaveLength(3);
+    for (const key of [
+      "httpErrors",
+      "cwvGoodPct",
+      "lcpP75",
+      "inpP75",
+      "clsP75",
+      "sitemapCoveragePct",
+    ]) {
+      expect(page).toContain(`key: "${key}"`);
+    }
   });
 
   it("shows an empty state instead of a line back to zero before the first rollup", () => {
