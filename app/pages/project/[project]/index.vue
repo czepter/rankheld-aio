@@ -577,6 +577,7 @@ const { data: onpage } = await useAsyncData(
   computed(() => `overview-onpage:${projectId}:${filterQueryString.value}`),
   () =>
     $fetch<{
+      trend: PerformanceTrendPoint[];
       summary: OnpageSummary | null;
       deltas: Record<string, number | null>;
       measuredOn: string | null;
@@ -586,6 +587,7 @@ const { data: onpage } = await useAsyncData(
     ),
   {
     default: () => ({
+      trend: [] as PerformanceTrendPoint[],
       summary: null as OnpageSummary | null,
       deltas: {} as Record<string, number | null>,
       measuredOn: null as string | null,
@@ -794,47 +796,58 @@ const performanceMetricCards = computed(() => [
   },
 ]);
 
-const rankingMetricCards = computed(() => {
-  const data = overview.value;
+// The SERP band shows the SERP board's own tiles (tracked-keyword measurements),
+// not the GSC-derived ranking counts `overview` still carries.
+const { data: rankingsData } = useKeywordRankings(projectId);
+const { data: serpTrendData } = useSerpTrend(projectId, () => ({
+  startDate: performanceFilters.value.startDate,
+  endDate: performanceFilters.value.endDate,
+  compare: performanceFilters.value.compare,
+}));
+const serpKpiCards = useSerpKpiCards(
+  () => rankingsData.value.summary,
+  () => serpTrendData.value,
+);
+// Tiles without a daily series drop out.
+const serpMetricCards = computed(() =>
+  serpKpiCards.value.filter(
+    (card): card is typeof card & { metric: PerformanceChartMetric } =>
+      card.metric !== null,
+  ),
+);
 
-  return [
-    {
-      key: "keywordsTop1" as const,
-      label: "Keywords Top 1",
-      value: formatInt(data?.keywordsTop1Total ?? 0),
-      change: data?.keywordsTop1Delta ?? 0,
-    },
-    {
-      key: "keywordsTop3" as const,
-      label: "Keywords Top 3",
-      value: formatInt(data?.keywordsTop3Total ?? 0),
-      change: data?.keywordsTop3Delta ?? 0,
-    },
-    {
-      key: "keywordsTop10" as const,
-      label: "Keywords Top 10",
-      value: formatInt(data?.keywordsTop10Total ?? 0),
-      change: data?.keywordsTop10Delta ?? 0,
-    },
-    {
-      key: "pagesTop10" as const,
-      label: "Seiten Top 10",
-      value: formatInt(data?.pagesTop10Total ?? 0),
-      change: data?.pagesTop10Delta ?? 0,
-    },
-    {
-      key: "newKeywords" as const,
-      label: "Neue Keywords",
-      value: formatInt(data?.newKeywordsTotal ?? 0),
-      change: data?.newKeywordsDelta ?? 0,
-    },
-    {
-      key: "newPages" as const,
-      label: "Neue Seiten",
-      value: formatInt(data?.newPagesTotal ?? 0),
-      change: data?.newPagesDelta ?? 0,
-    },
-  ];
+// One chart, three sources, joined by day. GSC's own ranking counts are
+// dropped so the SERP series is the only one behind those metric keys.
+const chartTrend = computed<PerformanceTrendPoint[]>(() => {
+  const byDate = new Map<string, PerformanceTrendPoint>();
+  const add = (point: PerformanceTrendPoint) =>
+    byDate.set(point.date, { ...byDate.get(point.date), ...point });
+
+  for (const {
+    keywordsTop1: _top1,
+    keywordsTop3: _top3,
+    keywordsTop10: _top10,
+    pagesTop10: _pagesTop10,
+    ...gscPoint
+  } of overview.value?.trend ?? []) {
+    add(gscPoint);
+  }
+  for (const point of serpTrendData.value.trend) {
+    add({
+      date: point.date,
+      serpPosition: point.avgPosition ?? undefined,
+      rankingCount: point.rankingCount,
+      keywordsTop1: point.top1,
+      keywordsTop3: point.top3,
+      keywordsTop10: point.top10,
+      pagesTop3: point.pagesTop3,
+      pagesTop10: point.pagesTop10,
+      visibilityScore: point.visibilityScore,
+    });
+  }
+  for (const point of onpage.value.trend) add(point);
+
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 });
 
 const metricColor = (metric: PerformanceChartMetric) =>
@@ -909,22 +922,25 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
       <AppMetricBand
         label="SERP Tracking"
         color="#34a853"
-        meta="Getrackte Keywords"
+        :meta="`${formatInt(rankingsData.summary.trackedCount)} getrackte Keywords`"
         :to="performancePath(`/project/${projectId}/serp-tracking`)"
         cta-label="SERP-Dashboard"
-        :cols="6"
+        :cols="serpMetricCards.length"
       >
         <AppMetricCard
-          v-for="card in rankingMetricCards"
+          v-for="card in serpMetricCards"
           :key="card.key"
           :label="card.label"
           :value="card.value"
           :change="card.change"
+          :tone="card.tone"
+          :caption="card.caption"
+          :info="card.info"
           selectable
-          :selected="isPerformanceMetricSelected(card.key)"
-          :accent-color="metricColor(card.key)"
+          :selected="isPerformanceMetricSelected(card.metric)"
+          :accent-color="metricColor(card.metric)"
           :aria-busy="selectedPerformanceMetricsPending"
-          @toggle="toggleSelectedPerformanceMetric(card.key)"
+          @toggle="toggleSelectedPerformanceMetric(card.metric)"
         />
       </AppMetricBand>
 
@@ -962,7 +978,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
 
       <AppPrototypeTrendChart
         ref="performanceChartRef"
-        :trend="overview?.trend ?? []"
+        :trend="chartTrend"
         :date-range="performanceDateRange"
         :date-range-label="trendDateRangeLabel"
         :model-value="selectedPerformanceChartScale"
@@ -984,9 +1000,6 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
             class="flex items-center justify-between border-b border-border px-4 py-3"
           >
             <h2 class="text-sm font-semibold">Größte Bewegungen</h2>
-            <span class="text-xs text-muted-foreground">
-              je Quelle, nicht gegeneinander gewichtet
-            </span>
           </div>
           <AppPrototypeDataTable
             :columns="moverColumns"
@@ -1026,9 +1039,6 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
             class="flex items-center justify-between border-b border-border px-4 py-3"
           >
             <h2 class="text-sm font-semibold">Handlungsbedarf</h2>
-            <span class="text-xs text-muted-foreground">
-              quellenübergreifend, nach Schwere
-            </span>
           </div>
           <AppActionList
             :items="attentionItems"

@@ -403,6 +403,18 @@ export const PERFORMANCE_CHART_METRICS = [
     aggregation: "last",
     domain: { min: 0, max: 100 },
   },
+  {
+    // Tracked-keyword SERP position — a separate key from GSC's `position`,
+    // which is impression-weighted and must never draw under the same line.
+    // Appended, not placed next to `position`: registry order is axis order.
+    key: "serpPosition",
+    label: "Ø SERP-Position",
+    chartLabel: "SERP-Position",
+    color: "#8d6e63",
+    chartType: "line",
+    aggregation: "avg",
+    inverted: true,
+  },
 ] as const satisfies readonly PerformanceChartMetricDefinition[];
 
 export type PerformanceChartMetric =
@@ -417,6 +429,7 @@ export type PerformanceTrendPoint = {
   impressions?: number;
   ctr?: number;
   position?: number;
+  serpPosition?: number;
   queries?: number;
   queriesTop1?: number;
   queriesTop3?: number;
@@ -1166,6 +1179,7 @@ export function getPerformanceTrendMetricValue(
     return ctr === null ? null : ctr * 100;
   }
   if (metric === "position") return finiteOrNull(point.position);
+  if (metric === "serpPosition") return finiteOrNull(point.serpPosition);
   if (metric === "queries") return finiteOrNull(point.queries);
   if (metric === "queriesTop1") return finiteOrNull(point.queriesTop1);
   if (metric === "queriesTop3") return finiteOrNull(point.queriesTop3);
