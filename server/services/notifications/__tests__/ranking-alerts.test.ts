@@ -43,6 +43,7 @@ function keyword(
     pending: false,
     rankingUrl: null,
     rankingTitle: null,
+    rankingPage: null,
     competitors: { top: null, ahead: 0, onSerp: 0, tracked: 0 },
     cannibalizationUrls: [],
     groupId: null,
