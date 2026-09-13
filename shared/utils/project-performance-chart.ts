@@ -415,6 +415,32 @@ export const PERFORMANCE_CHART_METRICS = [
     aggregation: "avg",
     inverted: true,
   },
+  // OnPage vitals: p75 across each page's newest CWV run as of that day — a
+  // stock like the other OnPage metrics, so "last".
+  {
+    key: "lcpP75",
+    label: "LCP p75",
+    chartLabel: "LCP (s)",
+    color: "#42a5f5",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "inpP75",
+    label: "INP p75",
+    chartLabel: "INP (ms)",
+    color: "#ffca28",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "clsP75",
+    label: "CLS p75",
+    chartLabel: "CLS",
+    color: "#ec407a",
+    chartType: "line",
+    aggregation: "last",
+  },
 ] as const satisfies readonly PerformanceChartMetricDefinition[];
 
 export type PerformanceChartMetric =
@@ -455,6 +481,9 @@ export type PerformanceTrendPoint = {
   httpErrors?: number;
   cwvGoodPct?: number;
   sitemapCoveragePct?: number;
+  lcpP75?: number;
+  inpP75?: number;
+  clsP75?: number;
   newKeywords?: number;
   newPages?: number;
   exactRank?: number;
@@ -1165,6 +1194,10 @@ const tooltipValueFormatter = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 1,
 });
 
+const clsTooltipFormatter = new Intl.NumberFormat("de-DE", {
+  maximumFractionDigits: 3,
+});
+
 function roundedChartNumber(value: number) {
   return Math.round(value * 10) / 10;
 }
@@ -1218,6 +1251,9 @@ export function getPerformanceTrendMetricValue(
   if (metric === "cwvGoodPct") return finiteOrNull(point.cwvGoodPct);
   if (metric === "sitemapCoveragePct")
     return finiteOrNull(point.sitemapCoveragePct);
+  if (metric === "lcpP75") return finiteOrNull(point.lcpP75);
+  if (metric === "inpP75") return finiteOrNull(point.inpP75);
+  if (metric === "clsP75") return finiteOrNull(point.clsP75);
   if (metric === "bestWorstBand") return null;
 
   return finiteOrNull(point.clicks);
@@ -1313,7 +1349,17 @@ export function formatPerformanceChartTooltipValue(
 ) {
   if (value === null || !Number.isFinite(value)) return "-";
 
-  const suffix = metric === "ctr" ? " %" : "";
+  // CLS lives in hundredths; one fraction digit would print 0.05 as "0,1".
+  if (metric === "clsP75") return clsTooltipFormatter.format(value);
+
+  const suffix =
+    metric === "ctr"
+      ? " %"
+      : metric === "lcpP75"
+        ? " s"
+        : metric === "inpP75"
+          ? " ms"
+          : "";
   return `${tooltipValueFormatter.format(value)}${suffix}`;
 }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import { displayUrl, formatInt } from "~/utils/prototype-format";
+import { displayUrl, formatInt, formatPct } from "~/utils/prototype-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 import type { CwvStatus } from "~/composables/useProjectData";
 import type { PageGroupListResponse } from "~~/shared/types/page-groups";
@@ -81,6 +81,9 @@ type OnpageTrendResponse = {
     httpErrors: number;
     cwvGoodPct: number | null;
     cwvMeasured: number;
+    lcpP75: number | null;
+    inpP75: number | null;
+    clsP75: number | null;
     sitemapCovered: number;
     sitemapMissing: number;
     sitemapOrphaned: number;
@@ -198,6 +201,82 @@ const httpCards = computed(() => {
       label: "Unbekannt",
       value: formatInt(summary?.httpUnknown ?? 0),
       tone: undefined,
+    },
+  ];
+});
+
+const vitalFormatter = (digits: number) =>
+  new Intl.NumberFormat("de-DE", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+/** p75 of each page's newest CWV run. Lower is better, so a rising value is
+ *  the red delta — the card's default sign-based colouring would invert it. */
+const vitalCards = (summary: OnpageTrendResponse["summary"]) =>
+  (
+    [
+      { key: "lcpP75", label: "LCP p75", unit: "s", digits: 1, target: "≤ 2,5 s" },
+      { key: "inpP75", label: "INP p75", unit: "ms", digits: 0, target: "≤ 200 ms" },
+      { key: "clsP75", label: "CLS p75", unit: undefined, digits: 2, target: "≤ 0,1" },
+    ] as const
+  ).map((vital) => {
+    const value = summary?.[vital.key] ?? null;
+    const change = delta(vital.key);
+    return {
+      key: vital.key,
+      label: vital.label,
+      value: value === null ? "—" : vitalFormatter(vital.digits).format(value),
+      unit: value === null ? undefined : vital.unit,
+      change,
+      caption: `Ziel ${vital.target}`,
+      tone:
+        change === undefined
+          ? undefined
+          : change > 0
+            ? ("danger" as const)
+            : ("success" as const),
+    };
+  });
+
+// The CWV and sitemap panels below break these down; the tiles carry the one
+// number the chart can draw a line for.
+const qualityCards = computed(() => {
+  const summary = onpageTrend.value.summary;
+  const pct = (value: number | null | undefined) =>
+    typeof value === "number" ? formatPct(value) : "—";
+  const sitemapTotal =
+    (summary?.sitemapCovered ?? 0) + (summary?.sitemapMissing ?? 0);
+
+  return [
+    {
+      key: "httpErrors" as const,
+      label: "HTTP-Fehler",
+      value: formatInt(summary?.httpErrors ?? 0),
+      unit: undefined,
+      change: delta("httpErrors"),
+      caption: "4xx + 5xx",
+      tone: (summary?.httpErrors ?? 0) > 0 ? ("danger" as const) : undefined,
+    },
+    {
+      key: "cwvGoodPct" as const,
+      label: "CWV gut",
+      value: pct(summary?.cwvGoodPct),
+      unit: undefined,
+      change: delta("cwvGoodPct"),
+      caption: `${formatInt(summary?.cwvMeasured ?? 0)} Seiten gemessen`,
+      tone: undefined,
+    },
+    ...vitalCards(summary),
+    {
+      key: "sitemapCoveragePct" as const,
+      label: "Sitemap-Abdeckung",
+      value: pct(summary?.sitemapCoveragePct),
+      unit: undefined,
+      change: delta("sitemapCoveragePct"),
+      caption: `${formatInt(summary?.sitemapCovered ?? 0)} von ${formatInt(sitemapTotal)} Seiten`,
+      tone:
+        (summary?.sitemapMissing ?? 0) > 0 ? ("warning" as const) : undefined,
     },
   ];
 });
@@ -519,6 +598,26 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
           :key="card.key"
           :label="card.label"
           :value="card.value"
+          :tone="card.tone"
+          selectable
+          :selected="selectedMetrics.includes(card.key)"
+          :accent-color="metricColor(card.key)"
+          :aria-busy="metricsPending"
+          @toggle="toggleMetric(card.key)"
+        />
+      </div>
+
+      <div
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 xl:grid-cols-6"
+      >
+        <AppMetricCard
+          v-for="card in qualityCards"
+          :key="card.key"
+          :label="card.label"
+          :value="card.value"
+          :unit="card.unit"
+          :change="card.change"
+          :caption="card.caption"
           :tone="card.tone"
           selectable
           :selected="selectedMetrics.includes(card.key)"

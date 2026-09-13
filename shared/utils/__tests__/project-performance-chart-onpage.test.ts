@@ -38,6 +38,9 @@ const ONPAGE_METRICS = [
   "httpErrors",
   "cwvGoodPct",
   "sitemapCoveragePct",
+  "lcpP75",
+  "inpP75",
+  "clsP75",
 ] as const;
 
 describe("OnPage chart metrics", () => {
@@ -47,10 +50,14 @@ describe("OnPage chart metrics", () => {
     ).toEqual(PINNED_HEAD);
   });
 
-  it("appends the OnPage metrics at the very end", () => {
-    const keys = PERFORMANCE_CHART_METRICS.map((metric) => metric.key);
+  it("appends the OnPage metrics after the pre-OnPage registry, in order", () => {
+    const keys: string[] = PERFORMANCE_CHART_METRICS.map((metric) => metric.key);
+    const indices = ONPAGE_METRICS.map((key) => keys.indexOf(key));
 
-    expect(keys.slice(-ONPAGE_METRICS.length)).toEqual([...ONPAGE_METRICS]);
+    // Later boards may append their own metrics in between — append-only is
+    // the invariant, not contiguity.
+    expect(indices[0]).toBe(keys.indexOf("bestWorstBand") + 1);
+    expect(indices).toEqual([...indices].sort((a, b) => a - b));
   });
 
   it("resamples stock values with `last`, never `sum`", () => {
