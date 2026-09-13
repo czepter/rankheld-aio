@@ -12,6 +12,7 @@ import {
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppe" });
 
 type NullableNumber = number | null;
+type NullableString = string | null;
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -158,12 +159,11 @@ const rows = computed(() => data.value.keywords.map(rowFor));
           </template>
           <template #cell-rankingUrl="{ row }">
             <AppRankingPageCell
-              :url="row.rankingUrl as string | null"
-              :title="row.rankingTitle as string | null"
-              :to="row.rankingPageTo as string | null"
+              :url="row.rankingUrl as NullableString"
+              :title="row.rankingTitle as NullableString"
+              :to="row.rankingPageTo as NullableString"
               :cannibalization-urls="row.cannibalizationUrls as string[]"
             />
-            <span v-else class="text-xs text-muted-foreground">—</span>
           </template>
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">
