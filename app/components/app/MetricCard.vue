@@ -6,6 +6,8 @@ const props = defineProps<{
   tone?: "default" | "success" | "danger" | "warning";
   /** Small muted line under the value/change, e.g. a coverage or basis note. Renders alongside `change`, not instead of it. */
   caption?: string;
+  /** Explanation behind an (i) next to the label, opened on click. */
+  info?: string;
   unit?: string;
   selectable?: boolean;
   selected?: boolean;
@@ -68,6 +70,10 @@ const checkboxStyle = computed(() => ({
 const onToggle = () => {
   if (props.selectable) emit("toggle");
 };
+
+// The card itself is a <button> when selectable, so the (i) trigger is a span
+// with its own click/keyboard handling that never reaches the card's toggle.
+const infoOpen = ref(false);
 </script>
 
 <template>
@@ -97,6 +103,24 @@ const onToggle = () => {
       >
         {{ label }}
       </p>
+      <Popover v-if="info" v-model:open="infoOpen">
+        <PopoverTrigger as-child>
+          <span
+            role="button"
+            tabindex="0"
+            :aria-label="`Info: ${label}`"
+            class="inline-flex text-muted-foreground opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            @click.stop
+            @keydown.enter.stop.prevent="infoOpen = !infoOpen"
+            @keydown.space.stop.prevent="infoOpen = !infoOpen"
+          >
+            <Icon name="lucide:info" class="size-3.5" aria-hidden="true" />
+          </span>
+        </PopoverTrigger>
+        <PopoverContent class="w-64 p-3 text-xs" @click.stop>
+          {{ info }}
+        </PopoverContent>
+      </Popover>
     </div>
     <p class="font-mono text-2xl font-bold tracking-tight text-foreground">
       {{ value

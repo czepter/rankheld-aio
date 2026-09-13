@@ -129,7 +129,7 @@ const {
     chartScale: PROJECT_SERP_OVERVIEW_CHART_SCALE_PROPERTY_KEY,
     trendLine: PROJECT_SERP_OVERVIEW_TREND_LINE_PROPERTY_KEY,
   },
-  { metrics: ["position", "visibilityScore"] },
+  { metrics: ["serpPosition", "visibilityScore"] },
 );
 
 const metricColor = (metric: PerformanceChartMetric) =>
@@ -138,7 +138,7 @@ const metricColor = (metric: PerformanceChartMetric) =>
 const chartTrend = computed<PerformanceTrendPoint[]>(() =>
   trendData.value.trend.map((point) => ({
     date: point.date,
-    position: point.avgPosition ?? undefined,
+    serpPosition: point.avgPosition ?? undefined,
     rankingCount: point.rankingCount,
     keywordsTop1: point.top1,
     keywordsTop3: point.top3,
@@ -349,6 +349,7 @@ const hasTrackedKeywords = computed(
             :change="card.change"
             :tone="card.tone"
             :caption="card.caption"
+            :info="card.info"
             :selectable="card.metric !== null"
             :selected="
               card.metric !== null && selectedChartMetrics.includes(card.metric)
