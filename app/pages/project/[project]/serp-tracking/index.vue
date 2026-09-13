@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import { formatInt } from "~/utils/prototype-format";
+import {
+  displayUrl,
+  formatInt,
+  formatTrendChange,
+} from "~/utils/prototype-format";
+import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
 import type {
   SerpFeatureFlag,
@@ -70,8 +75,14 @@ const serpDateFilters = computed(() => ({
   compare: performanceFilters.value.compare,
 }));
 
-const { data: rankingsData } = useKeywordRankings(projectId);
+const { data: rankingsData, refresh: refreshRankings } =
+  useKeywordRankings(projectId);
 const { data: trendData } = useSerpTrend(projectId, serpDateFilters);
+// Same page entity the GSC pages trend renders (project overview): title with a
+// URL fallback, linked to /onpage/pages/:cuid. Shares useProjectData's cache key
+// with the overview, so this is a join against already-fetched rows, not a new
+// page model.
+const { pages } = await useProjectData(projectId, serpDateFilters);
 
 type CompetitorBoardRow = {
   domain: string;
@@ -79,6 +90,14 @@ type CompetitorBoardRow = {
   own: boolean;
   visibility: number;
   visibilityDelta: number | null;
+};
+
+type TrackedKeywordGroupDto = {
+  id: string;
+  name: string;
+  keywordCount: number;
+  avgPosition: number | null;
+  change: number | null;
 };
 
 const fetchOptions = import.meta.server
@@ -90,18 +109,29 @@ const boardKey = computed(() => {
   return `serp-overview-board:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
 });
 
-const { data: board } = await useAsyncData(
-  boardKey,
-  () =>
-    $fetch<{ ranking: CompetitorBoardRow[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/competitors/board`,
-      { ...fetchOptions, query: performanceFilters.value },
-    ),
-  {
-    default: () => ({ ranking: [] as CompetitorBoardRow[] }),
-    watch: [performanceFilters],
-  },
-);
+const [{ data: board }, { data: groupsData }] = await Promise.all([
+  useAsyncData(
+    boardKey,
+    () =>
+      $fetch<{ ranking: CompetitorBoardRow[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/competitors/board`,
+        { ...fetchOptions, query: performanceFilters.value },
+      ),
+    {
+      default: () => ({ ranking: [] as CompetitorBoardRow[] }),
+      watch: [performanceFilters],
+    },
+  ),
+  useAsyncData(
+    `tracked-keyword-groups:${projectId}`,
+    () =>
+      $fetch<{ groups: TrackedKeywordGroupDto[] }>(
+        `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
+        fetchOptions,
+      ),
+    { default: () => ({ groups: [] as TrackedKeywordGroupDto[] }) },
+  ),
+]);
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -226,14 +256,61 @@ const competitorRows = computed(() =>
     })),
 );
 
-/* ── Winners and losers ──────────────────────────────────────────────────── */
+/* ── Trend cards: top / up / down for keywords, pages and groups ─────────── */
 
-const keywordPath = (keyword: TrackedKeywordDto) =>
-  localePath(
-    `/project/${projectId}/serp-tracking/rankings/${encodeURIComponent(keyword.id)}`,
-  );
+type TrendTab = "top" | "up" | "down";
+const trendTabs: Array<{ key: TrendTab; label: string }> = [
+  { key: "top", label: t("serp.rankings.trend.tabTop") },
+  { key: "up", label: t("serp.rankings.trend.tabUp") },
+  { key: "down", label: t("serp.rankings.trend.tabDown") },
+];
+const trendTabClass = (active: boolean) => [
+  "border-b-2 px-4 py-3 text-sm font-medium transition-colors",
+  active
+    ? "border-primary text-foreground"
+    : "border-transparent text-muted-foreground hover:text-foreground",
+];
+const rowDestination = (row: DataRow) =>
+  typeof row.to === "string" ? row.to : undefined;
 
-const moverColumns = [
+function pickTrendRows<
+  T extends { change: number | null; position: number | null },
+>(rows: readonly T[], tab: TrendTab, limit: number): T[] {
+  if (tab === "up") {
+    return [...rows]
+      .filter((r) => (r.change ?? 0) > 0)
+      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
+      .slice(0, limit);
+  }
+  if (tab === "down") {
+    return [...rows]
+      .filter((r) => (r.change ?? 0) < 0)
+      .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
+      .slice(0, limit);
+  }
+  // "top" = best (lowest) current position first, unranked keywords last.
+  return [...rows]
+    .sort((a, b) => {
+      if (a.position === null && b.position === null) return 0;
+      if (a.position === null) return 1;
+      if (b.position === null) return -1;
+      return a.position - b.position;
+    })
+    .slice(0, limit);
+}
+
+function trendEmptyText(
+  kind: "keywords" | "pages" | "groups",
+  tab: TrendTab,
+  hasRows: boolean,
+) {
+  if (!hasRows || tab === "top") return t(`serp.rankings.trend.${kind}Empty`);
+  return t(`serp.rankings.trend.${kind}Empty${tab === "up" ? "Up" : "Down"}`);
+}
+
+// Keywords
+const activeKeywordTrendTab = ref<TrendTab>("top");
+const keywordTrendColumns = [
   { key: "keyword", label: t("serp.rankings.columns.keyword") },
   {
     key: "change",
@@ -242,7 +319,7 @@ const moverColumns = [
   },
   {
     key: "position",
-    label: t("serp.rankings.columns.position"),
+    label: t("serp.rankings.trend.columns.position"),
     align: "right" as const,
   },
   {
@@ -251,36 +328,159 @@ const moverColumns = [
     align: "right" as const,
   },
 ];
+const keywordTrendRows = computed<DataRow[]>(() =>
+  pickTrendRows(
+    rankingsData.value.keywords.map((k) => ({
+      id: k.id,
+      keyword: k.keyword,
+      change: k.change,
+      position: k.pending ? null : k.position,
+      volume: k.searchVolume,
+    })),
+    activeKeywordTrendTab.value,
+    6,
+  ).map((row) => ({
+    keyword: row.keyword,
+    // `change` is positive-is-better on this DTO; RankDeltaCell renders it with
+    // that same convention, so it must NOT be re-inverted here.
+    change: row.change ?? 0,
+    position: row.position ?? "—",
+    volume: formatInt(row.volume ?? 0),
+    to: localePath(
+      `/project/${projectId}/serp-tracking/rankings/${encodeURIComponent(row.id)}`,
+    ),
+  })),
+);
 
-const moverRow = (keyword: TrackedKeywordDto): DataRow => ({
-  id: keyword.id,
-  keyword: keyword.keyword,
-  // `change` is positive-is-better on this DTO; RankDeltaCell renders it with
-  // that same convention, so it must NOT be re-inverted here.
-  change: keyword.change ?? 0,
-  position: keyword.position ?? "—",
-  volume: formatInt(keyword.searchVolume ?? 0),
-  to: keywordPath(keyword),
+// Pages, rolled up client-side from tracked keywords by the URL that actually
+// ranks today. Not the configured target page: that field is intent ("this page
+// should rank") and is usually unset, while rankingUrl is what the SERP
+// measured — the same basis trend.ts uses for the pagesTop3/pagesTop10 KPIs.
+type PageTrendAgg = {
+  id: string | null;
+  url: string;
+  title: string | null;
+  keywordCount: number;
+  position: number | null;
+  change: number | null;
+};
+const average = (values: number[]) =>
+  values.length > 0
+    ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) / 10
+    : null;
+const pageByUrl = computed(
+  () => new Map(pages.value.map((p) => [normalizePageUrl(p.url), p])),
+);
+const pageTrendAggregates = computed<PageTrendAgg[]>(() => {
+  const byUrl = new Map<string, TrackedKeywordDto[]>();
+  for (const k of rankingsData.value.keywords) {
+    if (!k.rankingUrl) continue;
+    const key = normalizePageUrl(k.rankingUrl);
+    const list = byUrl.get(key) ?? [];
+    list.push(k);
+    byUrl.set(key, list);
+  }
+  return [...byUrl.entries()].map(([url, members]) => {
+    // A ranking URL with no page row (never crawled, or no GSC impressions in
+    // the window) still belongs in the trend — it just has no title and no
+    // detail page to link to.
+    const page = pageByUrl.value.get(url);
+    return {
+      id: page?.id ?? null,
+      url: page?.url ?? url,
+      title: page?.title ?? null,
+      keywordCount: members.length,
+      position: average(
+        members
+          .map((m) => (m.pending ? null : m.position))
+          .filter((p): p is number => typeof p === "number"),
+      ),
+      change: average(
+        members
+          .map((m) => m.change)
+          .filter((c): c is number => typeof c === "number"),
+      ),
+    };
+  });
 });
+const activePageTrendTab = ref<TrendTab>("top");
+const pageTrendColumns = [
+  { key: "page", label: t("serp.rankings.trend.columns.page") },
+  {
+    key: "change",
+    label: t("serp.rankings.trend.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "position",
+    label: t("serp.rankings.trend.columns.position"),
+    align: "right" as const,
+  },
+  {
+    key: "keywordCount",
+    label: t("serp.rankings.trend.columns.keywordCount"),
+    align: "right" as const,
+  },
+];
+const pageTrendRows = computed(() =>
+  pickTrendRows(pageTrendAggregates.value, activePageTrendTab.value, 6).map(
+    (row) => ({
+      page: row.title ?? displayUrl(row.url),
+      change: formatTrendChange(row.change),
+      position: row.position ?? "—",
+      keywordCount: formatInt(row.keywordCount),
+      ...(row.id
+        ? {
+            to: localePath(
+              projectPagePath(projectId, { id: row.id, url: row.url }),
+            ),
+          }
+        : {}),
+    }),
+  ),
+);
 
-const movers = computed(() => {
-  const ranked = rankingsData.value.keywords.filter(
-    (keyword) => typeof keyword.change === "number" && keyword.change !== 0,
-  );
-
-  return {
-    winners: [...ranked]
-      .filter((keyword) => (keyword.change ?? 0) > 0)
-      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
-      .slice(0, 6)
-      .map(moverRow),
-    losers: [...ranked]
-      .filter((keyword) => (keyword.change ?? 0) < 0)
-      .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-      .slice(0, 6)
-      .map(moverRow),
-  };
-});
+// Keyword groups
+const activeGroupTrendTab = ref<TrendTab>("top");
+const groupTrendColumns = [
+  { key: "name", label: t("serp.rankings.trend.columns.name") },
+  {
+    key: "change",
+    label: t("serp.rankings.trend.columns.change"),
+    align: "right" as const,
+  },
+  {
+    key: "position",
+    label: t("serp.rankings.trend.columns.position"),
+    align: "right" as const,
+  },
+  {
+    key: "keywordCount",
+    label: t("serp.rankings.trend.columns.keywordCount"),
+    align: "right" as const,
+  },
+];
+const groupTrendRows = computed(() =>
+  pickTrendRows(
+    groupsData.value.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      change: g.change,
+      position: g.avgPosition,
+      keywordCount: g.keywordCount,
+    })),
+    activeGroupTrendTab.value,
+    8,
+  ).map((row) => ({
+    name: row.name,
+    change: formatTrendChange(row.change),
+    position: row.position ?? "—",
+    keywordCount: formatInt(row.keywordCount),
+    to: localePath(
+      `/project/${projectId}/serp-tracking/keywords/groups/${row.id}`,
+    ),
+  })),
+);
 
 /* ── SERP features ───────────────────────────────────────────────────────── */
 
@@ -327,12 +527,17 @@ const hasTrackedKeywords = computed(
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updateFilters"
         />
+        <AppTrackKeywordDialog
+          :project-id="projectId"
+          @tracked="refreshRankings"
+        />
       </template>
     </AppPrototypePageHeader>
 
     <section class="prototype-content space-y-4">
       <AppEmptyState
         v-if="!hasTrackedKeywords"
+        icon="lucide:search"
         :title="t('serp.rankings.emptyStateTitle')"
         :description="t('serp.rankings.empty')"
       />
@@ -395,6 +600,84 @@ const hasTrackedKeywords = computed(
               class="flex items-center justify-between border-b border-border px-4 py-3"
             >
               <h2 class="text-sm font-semibold">
+                {{ t("serp.rankings.trend.keywordsTitle") }}
+              </h2>
+              <NuxtLink
+                :to="localePath(`/project/${projectId}/serp-tracking/keywords`)"
+                class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+              >
+                {{ t("serp.rankings.trend.moreLink") }}
+              </NuxtLink>
+            </div>
+            <div class="flex border-b border-border px-2">
+              <button
+                v-for="tab in trendTabs"
+                :key="`keyword-${tab.key}`"
+                type="button"
+                :class="trendTabClass(activeKeywordTrendTab === tab.key)"
+                @click="activeKeywordTrendTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <AppPrototypeDataTable
+              :columns="keywordTrendColumns"
+              :rows="keywordTrendRows"
+              :row-to="rowDestination"
+              :empty-text="
+                trendEmptyText(
+                  'keywords',
+                  activeKeywordTrendTab,
+                  rankingsData.keywords.length > 0,
+                )
+              "
+            >
+              <template #cell-change="{ row }">
+                <AppRankDeltaCell :change="Number(row.change)" />
+              </template>
+            </AppPrototypeDataTable>
+          </div>
+
+          <div class="prototype-card overflow-hidden">
+            <div
+              class="flex items-center justify-between border-b border-border px-4 py-3"
+            >
+              <h2 class="text-sm font-semibold">
+                {{ t("serp.rankings.trend.pagesTitle") }}
+              </h2>
+            </div>
+            <div class="flex border-b border-border px-2">
+              <button
+                v-for="tab in trendTabs"
+                :key="`page-${tab.key}`"
+                type="button"
+                :class="trendTabClass(activePageTrendTab === tab.key)"
+                @click="activePageTrendTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <AppPrototypeDataTable
+              :columns="pageTrendColumns"
+              :rows="pageTrendRows"
+              :row-to="rowDestination"
+              :empty-text="
+                trendEmptyText(
+                  'pages',
+                  activePageTrendTab,
+                  pageTrendAggregates.length > 0,
+                )
+              "
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div class="prototype-card overflow-hidden">
+            <div
+              class="flex items-center justify-between border-b border-border px-4 py-3"
+            >
+              <h2 class="text-sm font-semibold">
                 {{ t("serp.overview.rankBucketsTitle") }}
               </h2>
               <span class="text-xs text-muted-foreground">{{
@@ -430,42 +713,47 @@ const hasTrackedKeywords = computed(
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <div class="prototype-card overflow-hidden">
-            <div class="border-b border-border px-4 py-3">
-              <h2 class="text-sm font-semibold">
-                {{ t("serp.overview.winnersTitle") }}
-              </h2>
-            </div>
-            <AppPrototypeDataTable
-              :columns="moverColumns"
-              :rows="movers.winners"
-              :empty-text="t('serp.overview.winnersEmpty')"
-              :row-to="(row: DataRow) => row.to as string"
+        <div class="prototype-card overflow-hidden">
+          <div
+            class="flex items-center justify-between border-b border-border px-4 py-3"
+          >
+            <h2 class="text-sm font-semibold">
+              {{ t("serp.rankings.trend.groupsTitle") }}
+            </h2>
+            <NuxtLink
+              :to="
+                localePath(
+                  `/project/${projectId}/serp-tracking/keywords/groups`,
+                )
+              "
+              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
             >
-              <template #cell-change="{ row }">
-                <AppRankDeltaCell :change="Number(row.change)" />
-              </template>
-            </AppPrototypeDataTable>
+              {{ t("serp.rankings.trend.moreLink") }}
+            </NuxtLink>
           </div>
-
-          <div class="prototype-card overflow-hidden">
-            <div class="border-b border-border px-4 py-3">
-              <h2 class="text-sm font-semibold">
-                {{ t("serp.overview.losersTitle") }}
-              </h2>
-            </div>
-            <AppPrototypeDataTable
-              :columns="moverColumns"
-              :rows="movers.losers"
-              :empty-text="t('serp.overview.losersEmpty')"
-              :row-to="(row: DataRow) => row.to as string"
+          <div class="flex border-b border-border px-2">
+            <button
+              v-for="tab in trendTabs"
+              :key="`group-${tab.key}`"
+              type="button"
+              :class="trendTabClass(activeGroupTrendTab === tab.key)"
+              @click="activeGroupTrendTab = tab.key"
             >
-              <template #cell-change="{ row }">
-                <AppRankDeltaCell :change="Number(row.change)" />
-              </template>
-            </AppPrototypeDataTable>
+              {{ tab.label }}
+            </button>
           </div>
+          <AppPrototypeDataTable
+            :columns="groupTrendColumns"
+            :rows="groupTrendRows"
+            :row-to="rowDestination"
+            :empty-text="
+              trendEmptyText(
+                'groups',
+                activeGroupTrendTab,
+                groupsData.groups.length > 0,
+              )
+            "
+          />
         </div>
 
         <div class="prototype-card overflow-hidden">

@@ -134,7 +134,7 @@ export async function getProjectAttention(
       source: "serp",
       text: "Keywords aus den Top 10 gefallen",
       count: leftTop10,
-      path: "/serp-tracking/rankings",
+      path: "/serp-tracking",
       actionLabel: "SERP",
     },
     {

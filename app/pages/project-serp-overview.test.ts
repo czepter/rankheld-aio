@@ -48,6 +48,17 @@ describe("SERP Übersicht", () => {
     expect(source()).toContain("hasTrackedKeywords");
   });
 
+  it("carries the former rankings dashboard: track dialog and the three trend cards", () => {
+    const page = source();
+
+    expect(page).toContain("AppTrackKeywordDialog");
+    expect(page).toContain("trend.keywordsTitle");
+    expect(page).toContain("trend.pagesTitle");
+    expect(page).toContain("trend.groupsTitle");
+    expect(page).toContain("/serp-tracking/rankings/");
+    expect(page).toContain(":row-to=");
+  });
+
   it("marks which series own the two labelled axes", () => {
     expect(source()).toContain("AppChartSeriesLegend");
   });

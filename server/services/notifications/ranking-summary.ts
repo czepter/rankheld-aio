@@ -215,7 +215,7 @@ export type RunRankingSummaryDeps = {
 };
 
 function rankingsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking/rankings`;
+  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking`;
 }
 
 export async function runRankingSummaryForProject(

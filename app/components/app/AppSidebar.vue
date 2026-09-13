@@ -92,11 +92,6 @@ const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(() => [
         exact: true,
       },
       {
-        to: localePath(`${projectBase.value}/serp-tracking/rankings`),
-        label: "Rankings",
-        icon: "lucide:trending-up",
-      },
-      {
         to: localePath(`${projectBase.value}/serp-tracking/keywords`),
         label: "Keywords",
         icon: "lucide:key-round",
