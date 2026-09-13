@@ -15,6 +15,8 @@ import {
   canonicalProjectPageIdentities,
   classifyProjectPageLifecycle,
   filterProjectPagesByHttpStatus,
+  pageIdentityKey,
+  preferredPageIdentity,
   resolveCanonicalProjectPageIdentity,
   statusBucket,
   summarizeProjectPages,
@@ -361,9 +363,21 @@ export async function getProjectPagesTechnicalOverview(
     },
   };
 
-  const pages = pageRows
-    .map((page) => {
-      const inSitemap = liveSitemapUrls.has(page.url);
+  // `/foo` and `/foo/` are one page: the crawl stores both (one usually a 301
+  // to the other), so show a single row, preferring the variant that answers 2xx.
+  const variantsByKey = new Map<string, typeof pageRows>();
+  for (const page of pageRows) {
+    const key = pageIdentityKey(page.url) ?? page.url;
+    variantsByKey.set(key, [...(variantsByKey.get(key) ?? []), page]);
+  }
+
+  const pages = [...variantsByKey.values()]
+    .map((variants) => {
+      const live = variants.filter((v) => statusBucket(v.statusCode) === "2xx");
+      const page = (live.length > 0 ? live : variants).reduce<
+        (typeof variants)[number] | undefined
+      >(preferredPageIdentity, undefined)!;
+      const inSitemap = variants.some((v) => liveSitemapUrls.has(v.url));
       const lifecycleState = classifyProjectPageLifecycle(
         page.statusCode,
         inSitemap,
@@ -377,7 +391,12 @@ export async function getProjectPagesTechnicalOverview(
         title: page.title,
         statusCode: page.statusCode,
         lifecycleState,
-        cwvStatus: cwvStatusByPageId.get(page.id) ?? null,
+        cwvStatus:
+          cwvStatusByPageId.get(page.id) ??
+          variants
+            .map((v) => cwvStatusByPageId.get(v.id))
+            .find((status) => status != null) ??
+          null,
         inSitemap,
       };
     })

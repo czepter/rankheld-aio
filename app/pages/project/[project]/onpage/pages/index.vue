@@ -117,6 +117,7 @@ const lifecycleTone = (state: LifecycleState) =>
 const pageRows = computed(() =>
   filtered.value.map((p) => ({
     page: pageTitle(p.url, p.title),
+    url: displayUrl(p.url),
     statusCode: p.statusCode ?? "—",
     lifecycleState: p.lifecycleState,
     cwvStatus: p.cwvStatus,
@@ -127,6 +128,7 @@ const pageRows = computed(() =>
 
 const pageColumns = [
   { key: "page", label: "Seite" },
+  { key: "url", label: "URL" },
   { key: "statusCode", label: "HTTP", align: "right" as const },
   { key: "lifecycleState", label: "Status", align: "center" as const },
   { key: "cwvStatus", label: "Core Web Vitals", align: "center" as const },

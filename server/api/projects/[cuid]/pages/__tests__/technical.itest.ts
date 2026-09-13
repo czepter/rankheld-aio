@@ -73,6 +73,17 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
         url: "https://pages-technical.example.com/never-crawled",
       });
 
+      await makePage({
+        projectId: project.id,
+        url: "https://pages-technical.example.com/slash",
+        statusCode: 301,
+      });
+      await makePage({
+        projectId: project.id,
+        url: "https://pages-technical.example.com/slash/",
+        statusCode: 200,
+      });
+
       await mockSession(owner.id);
       const result = await callEndpoint<{
         pages: Array<{
@@ -120,12 +131,17 @@ describeIntegration("GET /api/projects/:cuid/pages/technical", () => {
         }),
       );
 
+      expect(byUrl["https://pages-technical.example.com/slash"]).toBeUndefined();
+      expect(byUrl["https://pages-technical.example.com/slash/"]).toEqual(
+        expect.objectContaining({ lifecycleState: "existing" }),
+      );
+
       expect(result.summary).toEqual({
-        existing: 2,
+        existing: 3,
         pending: 1,
         virtual: 1,
         httpStatusDistribution: {
-          "2xx": 1,
+          "2xx": 2,
           "3xx": 1,
           "4xx": 1,
           "5xx": 0,

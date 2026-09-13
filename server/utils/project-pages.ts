@@ -119,7 +119,7 @@ export function normalizeProjectPageHttpStatusFilter(
     : null;
 }
 
-function pageIdentityKey(value: string): string | null {
+export function pageIdentityKey(value: string): string | null {
   try {
     const url = new URL(value);
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
@@ -177,10 +177,10 @@ function usesHttps(value: string) {
   }
 }
 
-function preferredPageIdentity(
-  current: ProjectPageIdentity | undefined,
-  candidate: ProjectPageIdentity,
-) {
+export function preferredPageIdentity<T extends ProjectPageIdentity>(
+  current: T | undefined,
+  candidate: T,
+): T {
   if (!current) return candidate;
 
   const candidateIsClean = isCleanPageUrl(candidate.url);
