@@ -8,7 +8,6 @@ const projectPages = [
   "app/pages/project/[project]/search-console/pages/index.vue",
   "app/pages/project/[project]/onpage/pages/index.vue",
   "app/pages/project/[project]/onpage/pages/groups/index.vue",
-  "app/pages/project/[project]/onpage/cwv.vue",
   "app/pages/project/[project]/settings/syncs.vue",
 ];
 

@@ -428,10 +428,6 @@ export default {
       competitorsTitle: "Competitor visibility",
       competitorsLink: "Competitors",
       competitorsEmpty: "No competitors tracked yet.",
-      winnersTitle: "Winners",
-      losersTitle: "Losers",
-      winnersEmpty: "No keywords trending up.",
-      losersEmpty: "No keywords trending down.",
       featuresTitle: "SERP features",
       featuresNote:
         "Share of tracked keywords whose SERP shows the feature · as of {date}",
@@ -439,7 +435,6 @@ export default {
       featuresShare: "{share} % of keywords",
     },
     rankings: {
-      title: "SERP rankings",
       addKeyword: "Add keyword",
       searchPlaceholder: "Filter keyword",
       kpiTracked: "Tracked keywords",

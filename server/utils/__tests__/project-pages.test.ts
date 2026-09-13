@@ -4,10 +4,63 @@ import {
   aggregateProjectPages,
   canonicalProjectPageIdentities,
   classifyProjectPageLifecycle,
+  createProjectPageResolver,
   filterProjectPagesByHttpStatus,
   resolveEquivalentProjectPageIdentities,
   summarizeProjectPages,
 } from "../project-pages";
+
+describe("createProjectPageResolver", () => {
+  const canonical = {
+    id: 138,
+    cuid: "page_canonical",
+    url: "https://50mm-freunde.de/hochzeit-rittergut-positz/",
+    title: "Hochzeitsfotograf Rittergut Positz",
+    canonicalUrl: "https://50mm-freunde.de/hochzeit-rittergut-positz/",
+  };
+  const wwwVariant = {
+    id: 155,
+    cuid: "page_www",
+    url: "https://www.50mm-freunde.de/hochzeit-rittergut-positz/",
+    title: "Hochzeitsfotograf Rittergut Positz",
+    canonicalUrl: "https://50mm-freunde.de/hochzeit-rittergut-positz/",
+  };
+
+  it("resolves a www variant row to its canonical page", () => {
+    const resolve = createProjectPageResolver([wwwVariant, canonical]);
+    expect(resolve(wwwVariant.url)?.cuid).toBe("page_canonical");
+  });
+
+  it("matches across www and trailing slash when no variant row exists", () => {
+    const resolve = createProjectPageResolver([canonical]);
+    expect(
+      resolve("https://www.50mm-freunde.de/hochzeit-rittergut-positz")?.cuid,
+    ).toBe("page_canonical");
+  });
+
+  it("prefers the page at the canonical URL over an old slug redirecting to it", () => {
+    const oldSlug = {
+      id: 67,
+      cuid: "page_old_slug",
+      url: "https://50mm-freunde.de/hochzeit-auf-dem-rittergut-positz/",
+      title: "Hochzeitsfotograf Rittergut Positz",
+      canonicalUrl: "https://50mm-freunde.de/hochzeit-rittergut-positz/",
+      statusCode: 301,
+    };
+    const resolve = createProjectPageResolver([
+      oldSlug,
+      wwwVariant,
+      { ...canonical, statusCode: 200 },
+    ]);
+    expect(resolve(wwwVariant.url)?.cuid).toBe("page_canonical");
+    expect(resolve(oldSlug.url)?.cuid).toBe("page_canonical");
+  });
+
+  it("returns undefined for a URL with no page", () => {
+    const resolve = createProjectPageResolver([canonical]);
+    expect(resolve("https://50mm-freunde.de/unbekannt/")).toBeUndefined();
+  });
+});
 
 describe("aggregateProjectPages", () => {
   it("uses the discovered page cuid as the stable page identifier", () => {

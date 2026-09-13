@@ -65,9 +65,9 @@ const toRow = (k: KeywordWeek): SummaryKeywordRow => ({
 });
 
 /**
- * Best current position first, unranked last — the same order the rankings
- * dashboard's "Top" tab uses (`pickTrendRows` in
- * app/pages/project/[project]/serp-tracking/rankings/index.vue). Copied so
+ * Best current position first, unranked last — the same order the SERP
+ * overview's "Top" tab uses (`pickTrendRows` in
+ * app/pages/project/[project]/serp-tracking/index.vue). Copied so
  * the mail and the page cannot disagree about what "top" means.
  */
 export function pickTopRankings(rows: readonly KeywordWeek[]): KeywordWeek[] {

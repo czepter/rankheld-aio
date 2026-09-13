@@ -1,4 +1,3 @@
-import { cwvData as prototypeCwvData } from "~/data/cwv";
 import { pages as prototypePages } from "~/data/pages";
 import { projects as prototypeProjects } from "~/data/projects";
 import { queries as prototypeQueries } from "~/data/queries";
@@ -87,18 +86,6 @@ const emptyUnattributedPageRows = (): UnattributedPageRows => ({
 });
 
 export type CwvStatus = "good" | "needs-improvement" | "poor";
-
-/** Nullable per metric: a page can be measured for LCP/CLS and not for INP,
- *  and an absent metric must never be read as 0 (0 scores "good"). */
-export type CwvRow = {
-  url: string;
-  lcp: number | null;
-  lcpStatus: CwvStatus | null;
-  inp: number | null;
-  inpStatus: CwvStatus | null;
-  cls: number | null;
-  clsStatus: CwvStatus | null;
-};
 
 export type SitemapStatus = "ok" | "warn" | "error";
 
@@ -336,7 +323,6 @@ export async function useProjectData(
         })),
       ),
       pagesSummary: prototypePagesSummary,
-      cwvData: computed<CwvRow[]>(() => prototypeCwvData),
       sitemaps: computed<SitemapRow[]>(() =>
         prototypeSitemaps.map((sitemap) => ({
           ...sitemap,
@@ -380,7 +366,6 @@ export async function useProjectData(
       queries: computed(() => [] as QueryRow[]),
       pages: computed(() => [] as ProjectPageListItem[]),
       pagesSummary: computed(emptyPagesSummary),
-      cwvData: computed(() => [] as CwvRow[]),
       sitemaps: computed(() => [] as SitemapRow[]),
       overview: computed(() => null as ProjectOverviewData | null),
     };
@@ -408,7 +393,6 @@ export async function useProjectData(
     overviewResult,
     queriesResult,
     pagesResult,
-    cwvResult,
     sitemapsResult,
   ] = await Promise.all([
     useAsyncData(
@@ -440,15 +424,6 @@ export async function useProjectData(
         default: () => ({ pages: [], summary: emptyPagesSummary() }),
         watch: [filterQuery],
       },
-    ),
-    useAsyncData(
-      `project-data:${projectId}:cwv`,
-      () =>
-        $fetch<{ cwvData: CwvRow[] }>(
-          `/api/projects/${projectId}/cwv`,
-          fetchOptions,
-        ),
-      { default: () => ({ cwvData: [] }) },
     ),
     useAsyncData(
       `project-data:${projectId}:sitemaps`,
@@ -507,7 +482,6 @@ export async function useProjectData(
     pagesSummary: computed(() =>
       normalizePagesSummary(pagesResult.data.value.summary, loadedPages.value),
     ),
-    cwvData: computed(() => cwvResult.data.value.cwvData),
     sitemaps: computed(() => sitemapsResult.data.value.sitemaps),
     overview: computed(() => overviewResult.data.value),
   };

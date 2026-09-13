@@ -63,7 +63,7 @@ describe("keywords management page", () => {
   it("joins the ranking URL to the project page so the cell links inward", () => {
     // Without the CUID join the cell can only offer the off-site URL.
     expect(source).toContain("projectPagePath");
-    expect(source).toContain("normalizePageUrl");
+    expect(source).toContain("k.rankingPage");
     expect(source).toContain("rankingPageTo");
   });
 

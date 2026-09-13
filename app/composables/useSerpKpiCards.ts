@@ -18,6 +18,7 @@ export type SerpKpiCard = {
   change?: string;
   tone?: "default" | "success" | "danger" | "warning";
   caption?: string;
+  info?: string;
 };
 
 /**
@@ -59,7 +60,7 @@ export function useSerpKpiCards(
         key: "avg",
         label: t("serp.rankings.kpiAvgPosition"),
         value: w.avgPosition === null ? "—" : w.avgPosition.toFixed(1),
-        metric: "position",
+        metric: "serpPosition",
         change: formatTrendChange(d.avgPositionDelta),
         tone: metricChangeTone(d.avgPositionDelta ?? undefined, {
           lowerIsBetter: true,
@@ -100,7 +101,7 @@ export function useSerpKpiCards(
         metric: "visibilityScore",
         change: formatTrendChange(d.visibilityScoreDelta),
         tone: metricChangeTone(d.visibilityScoreDelta ?? undefined),
-        caption: w.visibilityWeighted
+        info: w.visibilityWeighted
           ? t("serp.rankings.kpiVisibilityWeighted", {
               count: w.visibilityKeywordsWithVolume,
               total: w.trackedCount,

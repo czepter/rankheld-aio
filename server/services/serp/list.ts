@@ -1,3 +1,4 @@
+import * as pageRepo from "#server/repositories/page.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
@@ -6,6 +7,7 @@ import {
   ownItemForDomain,
   ownRankForDomain,
 } from "#server/workers/lib/serp/dataforseo";
+import { createProjectPageResolver } from "#server/utils/project-pages";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
@@ -31,13 +33,16 @@ export async function listTrackedKeywordDtos(
   projectId: number,
   domain: string,
 ): Promise<TrackedKeywordDto[]> {
-  const [tracked, groups, trackedCompetitors] = await Promise.all([
+  const [tracked, groups, trackedCompetitors, pageRows] = await Promise.all([
     trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
     loadTrackedKeywordGroupsWithRules(projectId),
     trackedCompetitorRepo.listByProject(projectId),
+    pageRepo.listByProjectId(projectId),
   ]);
 
   if (tracked.length === 0) return [];
+
+  const resolvePage = createProjectPageResolver(pageRows);
 
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
 
@@ -117,6 +122,9 @@ export async function listTrackedKeywordDtos(
           `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
         )
       : undefined;
+    const rankingPage = currentItem?.url
+      ? resolvePage(currentItem.url)
+      : undefined;
     const resolvedGroup = resolveTrackedKeywordGroup(
       row.normalizedKeyword,
       row.groupId,
@@ -147,6 +155,13 @@ export async function listTrackedKeywordDtos(
       pending: !ranking?.current,
       rankingUrl: currentItem?.url ?? null,
       rankingTitle: currentItem?.title ?? null,
+      rankingPage: rankingPage
+        ? {
+            id: rankingPage.cuid,
+            url: rankingPage.url,
+            title: rankingPage.title ?? null,
+          }
+        : null,
       competitors,
       cannibalizationUrls: ownDuplicateUrls(currentItems, domain),
       groupId: resolvedGroup?.cuid ?? null,
