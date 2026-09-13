@@ -18,7 +18,7 @@ const log = componentLogger("rankingAlerts");
 const DEDUPE_TTL_SECONDS = 60 * 60 * 20;
 
 function keywordsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking/rankings`;
+  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking`;
 }
 
 function formatTimestamp(date: Date, locale: EmailLocale): string {

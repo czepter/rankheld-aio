@@ -3,6 +3,7 @@ import type {
   SerpFeatureFlag,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import { projectPagePath } from "~/utils/project-page-paths";
 import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
@@ -11,6 +12,7 @@ import {
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppe" });
 
 type NullableNumber = number | null;
+type NullableString = string | null;
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -102,6 +104,10 @@ function rowFor(k: TrackedKeywordDto) {
     change: k.change,
     volume: k.searchVolume,
     rankingUrl: k.rankingUrl,
+    rankingTitle: k.rankingPage?.title ?? k.rankingTitle,
+    rankingPageTo: k.rankingPage
+      ? localePath(projectPagePath(projectId, k.rankingPage))
+      : null,
     cannibalizationUrls: k.cannibalizationUrls,
     features: k.features,
     device:
@@ -152,28 +158,12 @@ const rows = computed(() => data.value.keywords.map(rowFor));
             <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
           </template>
           <template #cell-rankingUrl="{ row }">
-            <div
-              v-if="row.rankingUrl"
-              class="flex items-center gap-1.5 truncate"
-            >
-              <span
-                class="truncate text-xs text-muted-foreground"
-                :title="row.rankingUrl as string"
-              >
-                {{ (row.rankingUrl as string).replace(/^https?:\/\//i, "") }}
-              </span>
-              <Icon
-                v-if="(row.cannibalizationUrls as string[]).length > 0"
-                name="lucide:triangle-alert"
-                class="size-3 shrink-0 text-warning"
-                :title="
-                  $t('serp.rankings.cannibalizationTooltip', {
-                    url: (row.cannibalizationUrls as string[])[0],
-                  })
-                "
-              />
-            </div>
-            <span v-else class="text-xs text-muted-foreground">—</span>
+            <AppRankingPageCell
+              :url="row.rankingUrl as NullableString"
+              :title="row.rankingTitle as NullableString"
+              :to="row.rankingPageTo as NullableString"
+              :cannibalization-urls="row.cannibalizationUrls as string[]"
+            />
           </template>
           <template #cell-features="{ row }">
             <div class="flex flex-wrap gap-1">

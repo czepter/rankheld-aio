@@ -134,7 +134,7 @@ export async function getProjectAttention(
       source: "serp",
       text: "Keywords aus den Top 10 gefallen",
       count: leftTop10,
-      path: "/serp-tracking/rankings",
+      path: "/serp-tracking",
       actionLabel: "SERP",
     },
     {
@@ -143,8 +143,8 @@ export async function getProjectAttention(
       source: "onpage",
       text: "Seiten mit Core Web Vitals „Schlecht“",
       count: cwvPoor,
-      path: "/onpage/cwv",
-      actionLabel: "Core Web Vitals",
+      path: "/onpage/pages",
+      actionLabel: "Seiten",
     },
     {
       key: "sitemap-missing",

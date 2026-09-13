@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { fetchPinned } from "./pinned-fetch";
 
 /**
  * Custom error types for URL validation failures
@@ -185,68 +186,21 @@ export async function validateUrl(urlString: string): Promise<ValidatedUrl> {
 /**
  * Validates and fetches a URL with DNS rebinding protection
  *
- * Flow:
- * 1. Validates URL and pins the resolved IP
- * 2. Makes the fetch with the pinned IP
- * 3. After fetch completes, verifies response came from the pinned IP
- * 4. Throws error if response came from a different IP (DNS rebinding attack)
+ * Validates the URL, then connects to the validated IP itself (`fetchPinned`)
+ * rather than letting the request re-resolve the hostname — the TOCTOU window
+ * between "checked" and "connected" does not exist. Never follows redirects.
  *
  * @param urlString - The URL string to fetch
  * @param fetchOptions - Additional fetch options (headers, signal, etc.)
- * @returns Promise<Response> - The fetch response if IP verification passes
- * @throws UrlValidationError - if validation fails or IPs don't match
+ * @returns Promise<Response> - The response from the validated IP
+ * @throws UrlValidationError - if validation fails
  */
 export async function validateAndFetchUrl(
   urlString: string,
   fetchOptions: RequestInit = {},
 ): Promise<Response> {
-  // Validate URL and get pinned IP
-  const validated = await validateUrl(urlString);
-  const pinnedIp = validated.pinnedIp;
-
-  // Perform the fetch
-  const response = await fetch(urlString, fetchOptions);
-
-  // Verify response came from the pinned IP address
-  // Access the underlying socket to check remote address
-  const socket =
-    (response as unknown as { socket?: { remoteAddress?: string } }).socket ||
-    (
-      response.body as unknown as {
-        getReader?: () => { socket?: { remoteAddress?: string } };
-      }
-    )?.getReader?.()?.socket;
-
-  // Socket verification is MANDATORY for TOCTOU protection
-  if (!socket) {
-    throw new UrlValidationError(
-      "Unable to verify response socket - TOCTOU protection requires socket verification",
-      "SOCKET_VERIFICATION_FAILED",
-    );
-  }
-
-  if (!socket.remoteAddress) {
-    throw new UrlValidationError(
-      "Unable to determine remote address from socket - TOCTOU protection requires valid remote address",
-      "SOCKET_VERIFICATION_FAILED",
-    );
-  }
-
-  const responseIp = socket.remoteAddress as string;
-
-  // Handle IPv6-mapped IPv4 addresses (e.g., "::ffff:1.2.3.4")
-  const normalizedResponseIp = responseIp.startsWith("::ffff:")
-    ? responseIp.substring("::ffff:".length)
-    : responseIp;
-
-  if (normalizedResponseIp !== pinnedIp) {
-    throw new UrlValidationError(
-      `DNS rebinding detected: URL validated for IP ${pinnedIp} but response came from ${normalizedResponseIp}`,
-      "DNS_REBINDING_DETECTED",
-    );
-  }
-
-  return response;
+  const { pinnedIp } = await validateUrl(urlString);
+  return fetchPinned(urlString, pinnedIp, fetchOptions);
 }
 
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
@@ -282,10 +236,7 @@ export async function fetchWithRedirectValidation(
   let currentUrl = urlString;
 
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
-    const response = await validateAndFetchUrl(currentUrl, {
-      ...fetchOptions,
-      redirect: "manual",
-    });
+    const response = await validateAndFetchUrl(currentUrl, fetchOptions);
 
     if (!REDIRECT_STATUS_CODES.has(response.status)) {
       return response;
@@ -298,6 +249,9 @@ export async function fetchWithRedirectValidation(
       // behavior when a 3xx omits Location).
       return response;
     }
+
+    // The 3xx body is never read; release its socket before the next hop.
+    await response.body?.cancel();
 
     currentUrl = new URL(location, currentUrl).toString();
   }

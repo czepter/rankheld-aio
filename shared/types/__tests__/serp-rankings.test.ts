@@ -75,6 +75,7 @@ describe("serp-rankings detail DTOs", () => {
       pending: false,
       rankingUrl: "https://acme.de/tools",
       rankingTitle: "Hochzeitsfotograf Jena — 50mm freunde",
+      rankingPage: null,
       competitors: {
         top: {
           domain: "sophie-zahn.com",

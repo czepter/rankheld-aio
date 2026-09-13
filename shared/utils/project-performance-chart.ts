@@ -403,6 +403,44 @@ export const PERFORMANCE_CHART_METRICS = [
     aggregation: "last",
     domain: { min: 0, max: 100 },
   },
+  {
+    // Tracked-keyword SERP position — a separate key from GSC's `position`,
+    // which is impression-weighted and must never draw under the same line.
+    // Appended, not placed next to `position`: registry order is axis order.
+    key: "serpPosition",
+    label: "Ø SERP-Position",
+    chartLabel: "SERP-Position",
+    color: "#8d6e63",
+    chartType: "line",
+    aggregation: "avg",
+    inverted: true,
+  },
+  // OnPage vitals: p75 across each page's newest CWV run as of that day — a
+  // stock like the other OnPage metrics, so "last".
+  {
+    key: "lcpP75",
+    label: "LCP p75",
+    chartLabel: "LCP (s)",
+    color: "#42a5f5",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "inpP75",
+    label: "INP p75",
+    chartLabel: "INP (ms)",
+    color: "#ffca28",
+    chartType: "line",
+    aggregation: "last",
+  },
+  {
+    key: "clsP75",
+    label: "CLS p75",
+    chartLabel: "CLS",
+    color: "#ec407a",
+    chartType: "line",
+    aggregation: "last",
+  },
 ] as const satisfies readonly PerformanceChartMetricDefinition[];
 
 export type PerformanceChartMetric =
@@ -417,6 +455,7 @@ export type PerformanceTrendPoint = {
   impressions?: number;
   ctr?: number;
   position?: number;
+  serpPosition?: number;
   queries?: number;
   queriesTop1?: number;
   queriesTop3?: number;
@@ -442,6 +481,9 @@ export type PerformanceTrendPoint = {
   httpErrors?: number;
   cwvGoodPct?: number;
   sitemapCoveragePct?: number;
+  lcpP75?: number;
+  inpP75?: number;
+  clsP75?: number;
   newKeywords?: number;
   newPages?: number;
   exactRank?: number;
@@ -1152,6 +1194,10 @@ const tooltipValueFormatter = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 1,
 });
 
+const clsTooltipFormatter = new Intl.NumberFormat("de-DE", {
+  maximumFractionDigits: 3,
+});
+
 function roundedChartNumber(value: number) {
   return Math.round(value * 10) / 10;
 }
@@ -1166,6 +1212,7 @@ export function getPerformanceTrendMetricValue(
     return ctr === null ? null : ctr * 100;
   }
   if (metric === "position") return finiteOrNull(point.position);
+  if (metric === "serpPosition") return finiteOrNull(point.serpPosition);
   if (metric === "queries") return finiteOrNull(point.queries);
   if (metric === "queriesTop1") return finiteOrNull(point.queriesTop1);
   if (metric === "queriesTop3") return finiteOrNull(point.queriesTop3);
@@ -1204,6 +1251,9 @@ export function getPerformanceTrendMetricValue(
   if (metric === "cwvGoodPct") return finiteOrNull(point.cwvGoodPct);
   if (metric === "sitemapCoveragePct")
     return finiteOrNull(point.sitemapCoveragePct);
+  if (metric === "lcpP75") return finiteOrNull(point.lcpP75);
+  if (metric === "inpP75") return finiteOrNull(point.inpP75);
+  if (metric === "clsP75") return finiteOrNull(point.clsP75);
   if (metric === "bestWorstBand") return null;
 
   return finiteOrNull(point.clicks);
@@ -1299,7 +1349,17 @@ export function formatPerformanceChartTooltipValue(
 ) {
   if (value === null || !Number.isFinite(value)) return "-";
 
-  const suffix = metric === "ctr" ? " %" : "";
+  // CLS lives in hundredths; one fraction digit would print 0.05 as "0,1".
+  if (metric === "clsP75") return clsTooltipFormatter.format(value);
+
+  const suffix =
+    metric === "ctr"
+      ? " %"
+      : metric === "lcpP75"
+        ? " s"
+        : metric === "inpP75"
+          ? " ms"
+          : "";
   return `${tooltipValueFormatter.format(value)}${suffix}`;
 }
 
