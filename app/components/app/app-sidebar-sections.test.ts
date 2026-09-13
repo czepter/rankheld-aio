@@ -46,7 +46,7 @@ describe("AppSidebar five-section nav", () => {
 
   it("links serp tracking items under the serp-tracking folder", () => {
     for (const path of [
-      "/serp-tracking/rankings",
+      "/serp-tracking`",
       "/serp-tracking/keywords",
       "/serp-tracking/keywords/groups",
       "/serp-tracking/competitors",

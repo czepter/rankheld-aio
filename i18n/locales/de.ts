@@ -439,10 +439,6 @@ export default {
       competitorsTitle: "Competitor-Sichtbarkeit",
       competitorsLink: "Competitors",
       competitorsEmpty: "Noch keine Competitors hinterlegt.",
-      winnersTitle: "Gewinner",
-      losersTitle: "Verlierer",
-      winnersEmpty: "Keine Keywords im Aufwärtstrend.",
-      losersEmpty: "Keine Keywords im Abwärtstrend.",
       featuresTitle: "SERP-Features",
       featuresNote:
         "Anteil der getrackten Keywords, deren SERP das Feature zeigt · Stand {date}",
@@ -450,7 +446,6 @@ export default {
       featuresShare: "{share} % der Keywords",
     },
     rankings: {
-      title: "SERP-Rankings",
       addKeyword: "Keyword hinzufügen",
       searchPlaceholder: "Keyword filtern",
       kpiTracked: "Getrackte Keywords",
