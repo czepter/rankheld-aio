@@ -47,11 +47,11 @@ function summaryFor(movement: Movement) {
         <span
           :class="
             movement.direction === 'gained'
-              ? 'text-emerald-400'
+              ? 'text-success'
               : 'text-destructive'
           "
         >
-          {{ movement.direction === "gained" ? "▲" : "▼" }}
+          {{ movement.direction === "gained" ? "↑" : "↓" }}
         </span>
         <div class="min-w-0">
           <NuxtLink

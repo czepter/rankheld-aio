@@ -15,10 +15,14 @@ export type MoverRow = {
   source: MoverSource;
   /** Query text, keyword or URL — whatever the row is about. */
   label: string;
-  /** Preformatted movement, e.g. "14 Plätze" or "+842 Klicks". */
-  change: string;
-  /** true = an improvement, false = a regression. Never derived from the sign of `change`. */
-  improved: boolean;
+  /**
+   * Signed movement. gsc/serp follow the app-wide positive-is-better position
+   * convention; onpage is the raw LCP seconds delta, so the client flips its
+   * colour with `lowerIsBetter`.
+   */
+  delta: number;
+  /** Unit label rendered after the delta, e.g. "Plätze" or "s LCP". */
+  unit: string;
   /** Where the object stands now, e.g. "Pos. 4". */
   current: string;
   path: string | null;
@@ -105,8 +109,8 @@ export async function getProjectMovers(
       label: query.query,
       // GSC's `change` on a query is a position delta with the same
       // positive-is-better convention the SERP DTO uses.
-      change: `${Math.abs(change).toFixed(1)} Positionen`,
-      improved: change > 0,
+      delta: Number(change.toFixed(1)),
+      unit: "Positionen",
       current:
         query.position === null ? "—" : `Pos. ${query.position.toFixed(1)}`,
       path: null,
@@ -127,8 +131,8 @@ export async function getProjectMovers(
       key: `serp-${keyword.id}`,
       source: "serp",
       label: keyword.keyword,
-      change: `${Math.abs(change)} Plätze`,
-      improved: change > 0,
+      delta: change,
+      unit: "Plätze",
       current: keyword.position === null ? "—" : `Pos. ${keyword.position}`,
       path: `/serp-tracking/rankings/${encodeURIComponent(keyword.id)}`,
     });
@@ -162,21 +166,23 @@ export async function getProjectMovers(
       key: `onpage-lcp-${pageId}`,
       source: "onpage",
       label: urlByPageId.get(pageId) ?? `Seite ${pageId}`,
-      change: `LCP ${previous.lcp.toFixed(1)} → ${latest.lcp.toFixed(1)} s`,
-      improved: delta < 0,
-      current:
+      delta: Number(delta.toFixed(1)),
+      unit: "s LCP",
+      current: `${latest.lcp.toFixed(1)} s · ${
         getLcpStatus(latest.lcp) === "good"
           ? "Gut"
           : getLcpStatus(latest.lcp) === "needs-improvement"
             ? "Verbesserung nötig"
-            : "Schlecht",
+            : "Schlecht"
+      }`,
       path: null,
     });
   }
 
   movers.push(
     ...lcpSwings
-      .sort((a, b) => Number(a.improved) - Number(b.improved))
+      // Regressions (LCP went up) first — that's what needs attention.
+      .sort((a, b) => b.delta - a.delta)
       .slice(0, TOP_PER_SOURCE),
   );
 

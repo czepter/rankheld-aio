@@ -2,13 +2,31 @@
 import { computed } from "vue";
 import { formatTrendChange, metricChangeTone } from "~/utils/prototype-format";
 
-const props = defineProps<{ change: number | null }>();
+const props = defineProps<{
+  change: number | null;
+  /**
+   * Flip the colour for metrics where a falling number is the good news
+   * (LCP seconds, error counts). Off by default: rank/position deltas in this
+   * app are already signed for improvement (previousRank - currentRank, see
+   * server/services/serp/list.ts) — positive = better — so flipping them
+   * would render an improving rank as red.
+   */
+  lowerIsBetter?: boolean;
+  /** Unit label after the number, e.g. "Plätze" or "s LCP". */
+  suffix?: string;
+}>();
 
-// `change` is already signed for improvement (previousRank - currentRank,
-// see server/services/serp/list.ts) — positive = better. lowerIsBetter would
-// flip that a second time and render an improving rank as red.
-const tone = computed(() => metricChangeTone(props.change ?? undefined));
-const label = computed(() => formatTrendChange(props.change));
+const tone = computed(() =>
+  metricChangeTone(props.change ?? undefined, {
+    lowerIsBetter: props.lowerIsBetter,
+  }),
+);
+const label = computed(() => {
+  const formatted = formatTrendChange(props.change);
+  return props.suffix && props.change !== null
+    ? `${formatted} ${props.suffix}`
+    : formatted;
+});
 
 const toneClass: Record<string, string> = {
   default: "text-muted-foreground",

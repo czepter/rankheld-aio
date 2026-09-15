@@ -6,7 +6,6 @@ import {
   formatInt,
   formatOptionalPosition,
   formatPct,
-  formatTrendChange,
 } from "~/utils/prototype-format";
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import type {
@@ -126,9 +125,6 @@ const updatePerformanceFilters = async (
   });
 };
 
-const formatTrend = (change: number | null) =>
-  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
-
 const groupPath = (group: { id: string }) =>
   localePath(
     `${projectKeywordGroupPath(projectId, group)}?${filterQueryString.value}`,
@@ -142,14 +138,12 @@ const groupRows = computed(() =>
       ? `≥ ${formatInt(group.matchedQueryCount)}`
       : formatInt(group.matchedQueryCount),
     clicks: formatInt(group.clicks),
-    clicksDelta: group.deltaClicks ? formatTrendChange(group.deltaClicks) : "",
+    clicksDelta: group.deltaClicks || null,
     impressions: formatInt(group.impressions),
-    impressionsDelta: group.deltaImpressions
-      ? formatTrendChange(group.deltaImpressions)
-      : "",
+    impressionsDelta: group.deltaImpressions || null,
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
-    trend: formatTrend(group.change),
+    trend: group.change,
     to: groupPath(group),
   })),
 );
@@ -327,24 +321,23 @@ function resolveGroupErrorMessage(error: unknown): string {
           <template #cell-clicks="{ row }">
             <div class="flex flex-col items-end leading-tight">
               <span>{{ row.clicks }}</span>
-              <span
+              <AppRankDeltaCell
                 v-if="row.clicksDelta"
-                class="text-[11px] text-muted-foreground"
-              >
-                {{ row.clicksDelta }}
-              </span>
+                :change="row.clicksDelta as number"
+              />
             </div>
           </template>
           <template #cell-impressions="{ row }">
             <div class="flex flex-col items-end leading-tight">
               <span>{{ row.impressions }}</span>
-              <span
+              <AppRankDeltaCell
                 v-if="row.impressionsDelta"
-                class="text-[11px] text-muted-foreground"
-              >
-                {{ row.impressionsDelta }}
-              </span>
+                :change="row.impressionsDelta as number"
+              />
             </div>
+          </template>
+          <template #cell-trend="{ row }">
+            <AppRankDeltaCell :change="row.trend as number" />
           </template>
         </AppPrototypeDataTable>
       </div>

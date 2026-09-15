@@ -113,9 +113,6 @@ const keywordPath = (query: ProjectKeywordQueryPathRow) =>
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   );
 
-const formatTrend = (change: number | null) =>
-  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
-
 const queryRows = computed(() =>
   filtered.value.map((q) => ({
     query: q.query,
@@ -123,7 +120,7 @@ const queryRows = computed(() =>
     impressions: formatInt(q.impressions),
     ctr: formatPct(q.ctr),
     position: formatOptionalPosition(q.position),
-    trend: formatTrend(q.change),
+    trend: q.change,
     targetPage: q.targetPage?.url
       ? displayUrl(q.targetPage.url)
       : "Nicht verfügbar",
@@ -275,7 +272,7 @@ const groupedRows = computed(() => {
     impressions: formatInt(group.impressions),
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
-    trend: formatTrend(group.change),
+    trend: group.change,
     to: groupPath(group),
     sortClicks: group.clicks,
   }));
@@ -318,7 +315,7 @@ const groupedRows = computed(() => {
               Math.round((weightedPosition / weight) * 100) / 100,
             )
           : "—",
-      trend: "—",
+      trend: null,
       to: "",
       sortClicks: clicks,
     });
@@ -439,14 +436,22 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
           :rows="groupedRows"
           :row-to="groupRowDestination"
           empty-text="Keine Gruppen vorhanden. Lege im Tab „Gruppen“ Gruppen an, um Suchanfragen zu bündeln."
-        />
+        >
+          <template #cell-trend="{ row }">
+            <AppRankDeltaCell :change="row.trend as number" />
+          </template>
+        </AppPrototypeDataTable>
         <AppPrototypeDataTable
           v-else
           :columns="queryColumns"
           :rows="queryRows"
           :row-to="rowDestination"
           :empty-text="'Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.'"
-        />
+        >
+          <template #cell-trend="{ row }">
+            <AppRankDeltaCell :change="row.trend as number" />
+          </template>
+        </AppPrototypeDataTable>
       </div>
     </section>
   </div>

@@ -111,10 +111,7 @@ const groupRows = computed(() =>
     impressions: formatInt(group.impressions),
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
-    trend:
-      group.change === null
-        ? "—"
-        : `${group.change >= 0 ? "+" : ""}${group.change}`,
+    trend: group.change,
     to: groupPath(group),
   })),
 );
@@ -243,7 +240,11 @@ function resolveGroupErrorMessage(error: unknown): string {
           :rows="groupRows"
           :row-to="rowDestination"
           empty-text="Keine Seitengruppen gefunden."
-        />
+        >
+          <template #cell-trend="{ row }">
+            <AppRankDeltaCell :change="row.trend as number" />
+          </template>
+        </AppPrototypeDataTable>
       </div>
     </section>
   </div>

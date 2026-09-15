@@ -2,6 +2,7 @@
 import {
   displayUrl,
   formatInt,
+  formatTrendChange,
   formatOptionalPosition,
   formatPct,
 } from "~/utils/prototype-format";
@@ -59,10 +60,6 @@ const errorText = ref("");
 const dateFormatter = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "full",
 });
-const decimalFormatter = new Intl.NumberFormat("de-DE", {
-  maximumFractionDigits: 2,
-});
-
 const formattedDate = computed(() => {
   const date = new Date(`${props.date}T00:00:00.000Z`);
   return Number.isNaN(date.getTime()) ? props.date : dateFormatter.format(date);
@@ -80,14 +77,10 @@ const detailsPath = computed(() => {
   )}/performance/daily-details?${query.toString()}`;
 });
 
-const formatSignedNumber = (value: number) => {
-  if (value === 0) return "0";
-  const formatted = decimalFormatter.format(value);
-  return value > 0 ? `+${formatted}` : formatted;
-};
+const formatSignedNumber = formatTrendChange;
 
 const deltaClass = (value: number) => {
-  if (value > 0) return "text-emerald-600 dark:text-emerald-400";
+  if (value > 0) return "text-success";
   if (value < 0) return "text-destructive";
   return "text-muted-foreground";
 };

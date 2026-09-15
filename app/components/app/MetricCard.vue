@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatTrendChange } from "~/utils/prototype-format";
+
 const props = defineProps<{
   label: string;
   value: string | number;
@@ -33,15 +35,23 @@ const changeTone = (
     return toneClasses[tone];
   }
 
-  if (typeof change === "number") {
-    return change >= 0 ? toneClasses.success : toneClasses.danger;
+  if (typeof change === "number" && change !== 0) {
+    return change > 0 ? toneClasses.success : toneClasses.danger;
   }
 
   return toneClasses.default;
 };
 
-const displayChange = (change: string | number) =>
-  typeof change === "number" && change >= 0 ? `+${change}` : change;
+// Every delta in the app reads the same: arrow + sign + number. Numbers are
+// formatted here; preformatted strings only get the arrow they are missing.
+const displayChange = (change: string | number) => {
+  if (typeof change === "number") return formatTrendChange(change);
+  const trimmed = change.trim();
+  if (/^[↑↓]/.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("+")) return `↑ ${trimmed}`;
+  if (/^[-−]/.test(trimmed)) return `↓ ${trimmed}`;
+  return change;
+};
 
 const accentColor = computed(() => props.accentColor ?? "var(--primary)");
 
