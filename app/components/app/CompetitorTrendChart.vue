@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTrendChange } from "~/utils/prototype-format";
 type SeriesPoint = {
   date: string;
   visibility: number;
@@ -223,11 +224,7 @@ const legend = computed(() =>
     }),
 );
 
-const formatDelta = (value: number | null) => {
-  if (value === null) return "—";
-  if (value === 0) return "±0";
-  return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
-};
+const formatDelta = formatTrendChange;
 </script>
 
 <template>

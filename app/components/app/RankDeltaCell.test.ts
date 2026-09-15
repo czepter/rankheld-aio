@@ -11,7 +11,8 @@ describe("RankDeltaCell", () => {
   // an improving rank as red; the component must NOT pass it.
   it("does not double-invert the already-signed change value", () => {
     const source = readFileSync(componentPath, "utf8");
-    expect(source).not.toContain("{ lowerIsBetter");
+    expect(source).not.toContain("lowerIsBetter: true");
+    expect(source).toContain("lowerIsBetter?: boolean");
     expect(source).toContain("metricChangeTone(");
     expect(source).toContain("formatTrendChange(");
   });

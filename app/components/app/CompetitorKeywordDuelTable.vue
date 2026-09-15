@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
+import { formatTrendChange } from "~/utils/prototype-format";
 import { classifyCompetitorCell } from "~~/shared/utils/competitor-board";
 
 type Side = {
@@ -54,10 +55,7 @@ function keywordHref(cuid: string) {
 }
 
 /** The gap's sign is the whole finding on this table, so it is spelled out rather than left to colour alone. */
-function formatGap(gap: number | null) {
-  if (gap === null) return "—";
-  return gap > 0 ? "+" + gap : String(gap);
-}
+const formatGap = formatTrendChange;
 
 const sortedRows = computed(() => {
   const rows = [...props.rows];
@@ -74,7 +72,7 @@ const sortedRows = computed(() => {
  */
 function gapClass(row: Row) {
   const state = classifyCompetitorCell(row.own.position, row.rival.position);
-  if (state === "ahead") return "text-emerald-400";
+  if (state === "ahead") return "text-success";
   if (state === "behind") return "text-destructive";
   return "text-muted-foreground"; // tie or absent
 }
