@@ -451,11 +451,17 @@ out("Main.dc.html", {
 /* ───────────────────── SearchConsole.dc.html — GSC-Bereich ───────────────── */
 
 const gscContent = `    <section class="content">
-      <div class="card hair" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="card hair" style="grid-template-columns:repeat(5,minmax(0,1fr))">
 ${tile({ label: "Klicks", value: "34.686", deltaText: "+12,4 % vs. Vorperiode", dir: "up", selectable: true, selected: true, color: "var(--src-gsc)" })}
 ${tile({ label: "Impressionen", value: "1.147.594", deltaText: "+8,1 % vs. Vorperiode", dir: "up", selectable: true, selected: true, color: "var(--ser-violet)" })}
 ${tile({ label: "CTR", value: "3,02", unit: "%", deltaText: "+0,11 pp", dir: "up", selectable: true, color: "#00acc1" })}
 ${tile({ label: "Ø Position", value: "12,4", deltaText: "−0,8 (besser)", dir: "up", selectable: true, color: "var(--ser-amber)" })}
+${tile({ label: "Keywords Top 1", value: "128", deltaText: "+11", dir: "up", note: "Aus GSC, nicht aus dem SERP-Tracking" })}
+${tile({ label: "Keywords Top 3", value: "412", deltaText: "+24", dir: "up" })}
+${tile({ label: "Keywords Top 10", value: "1.284", deltaText: "+96", dir: "up" })}
+${tile({ label: "Seiten Top 10", value: "317", deltaText: "+12", dir: "up" })}
+${tile({ label: "Neue Keywords", value: "204", deltaText: "−18", dir: "down" })}
+${tile({ label: "Neue Seiten", value: "27", deltaText: "+4", dir: "up" })}
       </div>
 
       <div class="card">
@@ -745,7 +751,7 @@ out("SearchConsole.dc.html", {
     title: "Search Console",
     active: "gsc",
     width: 1440,
-    height: 1900,
+    height: 2020,
     head: pagehead({
       eyebrow: "SEARCH CONSOLE · rankheld.com",
       title: "Search Console",
@@ -1221,7 +1227,7 @@ const PROPERTIES = [
     flags: [
       [29, "HTTP-Fehler", "var(--destructive)"],
       [41, "CWV schlecht", "var(--warning)"],
-      [12, "Keywords ohne Tracking", "var(--src-gsc)"],
+      [12, "nicht in Sitemap", "var(--src-gsc)"],
     ],
   },
   {
@@ -1232,7 +1238,7 @@ const PROPERTIES = [
     crawled: "28.08.2026",
     flags: [
       [4, "HTTP-Fehler", "var(--destructive)"],
-      [31, "Keywords ohne Tracking", "var(--src-gsc)"],
+      [31, "nicht in Sitemap", "var(--src-gsc)"],
     ],
   },
   {
