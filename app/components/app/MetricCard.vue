@@ -96,17 +96,17 @@ const infoOpen = ref(false);
     @click="onToggle"
   >
     <!-- Marker and value share the first line; the label sits under them. -->
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-2">
       <span
         v-if="selectable"
-        class="inline-flex size-7 shrink-0 items-center justify-center rounded-sm border"
+        class="inline-flex size-4 shrink-0 items-center justify-center rounded-sm border"
         :style="checkboxStyle"
         aria-hidden="true"
       >
         <Icon
           v-if="selected"
           name="lucide:check"
-          class="size-3.5 text-primary-foreground"
+          class="size-3 text-primary-foreground"
         />
       </span>
       <p
