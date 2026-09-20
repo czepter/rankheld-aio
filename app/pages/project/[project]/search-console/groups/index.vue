@@ -297,7 +297,7 @@ function resolveGroupErrorMessage(error: unknown): string {
             class="inline-flex items-center gap-2 rounded-sm border border-border bg-secondary px-2.5 py-1.5 text-xs transition-colors hover:border-primary disabled:opacity-50"
             @click="seedGroupFromSuggestion(suggestion.term)"
           >
-            <span class="font-mono text-foreground">{{ suggestion.term }}</span>
+            <span class="text-foreground">{{ suggestion.term }}</span>
             <span class="text-muted-foreground">
               {{ formatInt(suggestion.matchedQueryCount) }} Keywords ·
               {{ formatInt(suggestion.clicks) }} Klicks

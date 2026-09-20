@@ -166,8 +166,8 @@ export default defineNuxtConfig({
   },
   fonts: {
     families: [
-      { weights: [400, 500, 600], name: "Inter", global: true },
-      { weights: [400, 700], name: "Inconsolata", global: true },
+      { weights: [400, 500, 600, 700], name: "Archivo", global: true },
+      { weights: [400, 500], name: "DM Mono", global: true },
     ],
   },
   colorMode: {

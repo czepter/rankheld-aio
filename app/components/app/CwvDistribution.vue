@@ -47,7 +47,7 @@ const hasData = computed(() =>
         <span class="w-11 shrink-0 text-[13px] font-semibold">{{
           metric.name
         }}</span>
-        <span class="font-mono text-xl font-bold tracking-tight">
+        <span class="tabular-nums text-xl font-bold tracking-tight">
           {{ metric.value
           }}<span
             v-if="metric.unit"

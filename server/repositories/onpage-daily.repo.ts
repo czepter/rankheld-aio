@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { onpageDaily } from "#server/db/schema.postgres";
@@ -35,6 +35,50 @@ export async function upsertDay(row: OnpageDailyInsert): Promise<void> {
       },
     })
     .execute();
+}
+
+export type OnpageSignalRow = {
+  projectId: number;
+  validForDate: string;
+  http4xx: number;
+  http5xx: number;
+  cwvGood: number;
+  cwvTotal: number;
+  sitemapMissing: number;
+};
+
+/**
+ * The newest rollup row per project, for the Properties list.
+ *
+ * `sinceDate` is not a filter anyone asked for, it is a floor: without it the
+ * scan walks every day this project has ever been crawled to find one row.
+ * A project whose last crawl is older than the floor reports no signals,
+ * which is the honest answer for a list that says "as of the last crawl".
+ */
+export async function findLatestSignalsByProjectIds(
+  projectIds: number[],
+  sinceDate: string,
+): Promise<OnpageSignalRow[]> {
+  if (projectIds.length === 0) return [];
+
+  return db
+    .selectDistinctOn([onpageDaily.projectId], {
+      projectId: onpageDaily.projectId,
+      validForDate: onpageDaily.validForDate,
+      http4xx: onpageDaily.http4xx,
+      http5xx: onpageDaily.http5xx,
+      cwvGood: onpageDaily.cwvGood,
+      cwvTotal: onpageDaily.cwvTotal,
+      sitemapMissing: onpageDaily.sitemapMissing,
+    })
+    .from(onpageDaily)
+    .where(
+      and(
+        inArray(onpageDaily.projectId, projectIds),
+        gte(onpageDaily.validForDate, sinceDate),
+      ),
+    )
+    .orderBy(onpageDaily.projectId, desc(onpageDaily.validForDate));
 }
 
 /** Oldest first — the chart consumes the series in chronological order. */

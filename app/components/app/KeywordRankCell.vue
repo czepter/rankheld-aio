@@ -34,7 +34,7 @@ const hint = computed(() => {
 <template>
   <span
     v-if="state === 'ranked'"
-    class="font-mono tabular-nums text-sm font-semibold text-foreground"
+    class="tabular-nums text-sm font-semibold text-foreground"
     >{{ label }}</span
   >
   <span

@@ -38,10 +38,7 @@ defineProps<{
           </template>
         </nav>
 
-        <p
-          v-if="eyebrow"
-          class="mb-1 font-mono text-[11px] font-semibold uppercase text-muted-foreground"
-        >
+        <p v-if="eyebrow" class="mb-1 text-xs text-muted-foreground">
           {{ eyebrow }}
         </p>
         <h1 class="truncate text-lg font-bold tracking-tight text-foreground">

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Job, Queue } from "bullmq";
 import type { ToolDef } from "#server/utils/mcp/sdk/tool-wrapper";
+import { getQueueSummaries } from "~~/server/utils/queue-summary";
 
 async function getQueues(): Promise<Record<string, Queue>> {
   const { queues } = await import("#server/workers/queues");
@@ -22,14 +23,7 @@ export const adminListQueuesDef: ToolDef<Record<string, never>> = {
   destructive: false,
   annotations: { readOnlyHint: true },
   async run() {
-    const queues = await getQueues();
-    const entries = await Promise.all(
-      Object.entries(queues).map(async ([queueName, queue]) => {
-        const counts = await queue.getJobCounts();
-        return { queueName, ...counts };
-      }),
-    );
-    return { queues: entries };
+    return { queues: await getQueueSummaries() };
   },
 };
 

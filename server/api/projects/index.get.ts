@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
       avgPosition: project.avgPosition,
       verifiedAt: project.createdAt.toISOString().split("T")[0],
       lastSyncAt: project.latestSyncAt?.toISOString() ?? null,
+      signals: project.signals,
     })),
   };
 });

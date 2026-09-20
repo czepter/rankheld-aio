@@ -838,7 +838,7 @@ const redirectTargets = computed(() => {
                       :status="pageDetail.cwv.lcp.status"
                     />
                   </div>
-                  <p class="mt-3 font-mono text-2xl font-bold">
+                  <p class="mt-3 text-2xl font-bold tabular-nums">
                     {{
                       pageDetail.cwv?.lcp ? `${pageDetail.cwv.lcp.value}s` : "—"
                     }}
@@ -859,7 +859,7 @@ const redirectTargets = computed(() => {
                       :status="pageDetail.cwv.inp.status"
                     />
                   </div>
-                  <p class="mt-3 font-mono text-2xl font-bold">
+                  <p class="mt-3 text-2xl font-bold tabular-nums">
                     {{
                       pageDetail.cwv?.inp
                         ? `${pageDetail.cwv.inp.value}ms`
@@ -880,7 +880,7 @@ const redirectTargets = computed(() => {
                       :status="pageDetail.cwv.cls.status"
                     />
                   </div>
-                  <p class="mt-3 font-mono text-2xl font-bold">
+                  <p class="mt-3 text-2xl font-bold tabular-nums">
                     {{ pageDetail.cwv?.cls ? pageDetail.cwv.cls.value : "—" }}
                   </p>
                   <p class="mt-1 text-xs text-muted-foreground">

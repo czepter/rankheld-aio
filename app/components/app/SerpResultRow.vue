@@ -65,7 +65,7 @@ const snippetSegments = computed(() =>
       >
       <span
         v-else-if="rankDelta !== null && rankDelta !== 0"
-        class="shrink-0 font-mono text-[11px] tabular-nums"
+        class="shrink-0 tabular-nums text-[11px]"
         :class="rankDelta > 0 ? 'text-success' : 'text-destructive'"
         >{{ formatTrendChange(rankDelta) }}</span
       >

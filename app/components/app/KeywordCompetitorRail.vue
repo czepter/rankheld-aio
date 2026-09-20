@@ -73,7 +73,7 @@ function gapFor(competitor: KeywordCompetitor): Gap | null {
           </p>
         </div>
         <div class="shrink-0 text-right">
-          <p class="font-mono tabular-nums">
+          <p class="tabular-nums">
             {{
               competitor.rank !== null
                 ? competitor.rank

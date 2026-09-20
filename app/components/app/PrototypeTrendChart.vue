@@ -1108,7 +1108,7 @@ defineExpose({
             :x="padding - 8"
             :y="primaryYAxisTicks[index]!.y + 4"
             text-anchor="end"
-            class="font-mono text-[10px] text-muted-foreground"
+            class="tabular-nums text-[10px] text-muted-foreground"
             fill="currentColor"
           >
             {{ primaryYAxisTicks[index]!.label }}
@@ -1118,7 +1118,7 @@ defineExpose({
             :x="chartWidth - padding + 8"
             :y="secondaryYAxisTicks[index]!.y + 4"
             text-anchor="start"
-            class="font-mono text-[10px] text-muted-foreground"
+            class="tabular-nums text-[10px] text-muted-foreground"
             fill="currentColor"
           >
             {{ secondaryYAxisTicks[index]!.label }}
@@ -1287,7 +1287,7 @@ defineExpose({
           :x="tick.x"
           :y="xAxisLabelY"
           :text-anchor="xTickAnchor(tick.x)"
-          class="font-mono text-[10px] text-muted-foreground"
+          class="tabular-nums text-[10px] text-muted-foreground"
           fill="currentColor"
         >
           {{ tick.label }}
