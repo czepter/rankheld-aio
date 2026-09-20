@@ -51,26 +51,38 @@ type WorkerTaskScheduleRow = {
 };
 
 const { $toast } = useNuxtApp();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const page = ref(1);
 const pageSize = 50;
 const runningScheduleId = ref<string | null>(null);
 const liveConnected = ref(false);
 const liveError = ref<string | null>(null);
+/**
+ * "all" rather than "" for the three selects: reka-ui refuses a SelectItem
+ * with an empty value, because "" is what clears a Select and shows its
+ * placeholder. An empty-valued item therefore threw on render and took the
+ * whole page down with a 500. `activeFilter` maps the sentinel back to "no
+ * filter" when the query is built.
+ */
+const NO_FILTER = "all";
+
 const filters = reactive({
   taskName: "",
-  eventType: "",
-  status: "",
-  source: "",
+  eventType: NO_FILTER,
+  status: NO_FILTER,
+  source: NO_FILTER,
 });
+
+const activeFilter = (value: string) =>
+  value && value !== NO_FILTER ? value : "";
 
 const query = computed(() => ({
   page: page.value,
   pageSize,
   ...(filters.taskName ? { taskName: filters.taskName } : {}),
-  ...(filters.eventType ? { eventType: filters.eventType } : {}),
-  ...(filters.status ? { status: filters.status } : {}),
-  ...(filters.source ? { source: filters.source } : {}),
+  ...(activeFilter(filters.eventType) ? { eventType: filters.eventType } : {}),
+  ...(activeFilter(filters.status) ? { status: filters.status } : {}),
+  ...(activeFilter(filters.source) ? { source: filters.source } : {}),
 }));
 
 const { data, pending, refresh } = await useFetch<{
@@ -102,11 +114,17 @@ function resetPage() {
 
 watch(filters, resetPage);
 
+/** A schedule added without a name key showed the raw key on the page. */
+function scheduleName(schedule: { id: string; taskName: string }) {
+  const key = `admin.workers.schedules.names.${schedule.id}`;
+  return te(key) ? t(key) : schedule.taskName;
+}
+
 function clearActivityFilters() {
   filters.taskName = "";
-  filters.eventType = "";
-  filters.status = "";
-  filters.source = "";
+  filters.eventType = NO_FILTER;
+  filters.status = NO_FILTER;
+  filters.source = NO_FILTER;
   page.value = 1;
 }
 
@@ -294,7 +312,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <h3 class="truncate text-sm font-semibold">
-                  {{ $t(`admin.workers.schedules.names.${schedule.id}`) }}
+                  {{ scheduleName(schedule) }}
                 </h3>
                 <p class="mt-1 font-mono text-xs text-muted-foreground">
                   {{ schedule.cronExpression }}
@@ -417,7 +435,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="">{{
+                <SelectItem :value="NO_FILTER">{{
                   $t("admin.workers.filters.all")
                 }}</SelectItem>
                 <SelectItem value="scheduled">scheduled</SelectItem>
@@ -437,7 +455,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="">{{
+                <SelectItem :value="NO_FILTER">{{
                   $t("admin.workers.filters.all")
                 }}</SelectItem>
                 <SelectItem value="pending">pending</SelectItem>
@@ -456,7 +474,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="">{{
+                <SelectItem :value="NO_FILTER">{{
                   $t("admin.workers.filters.all")
                 }}</SelectItem>
                 <SelectItem value="cron">cron</SelectItem>

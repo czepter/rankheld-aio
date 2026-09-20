@@ -291,6 +291,9 @@ export default {
           "monthly-dataforseo-locations-sync":
             "Monatlicher Standort-/Sprach-Sync",
           "daily-search-volume": "Tägliches Suchvolumen",
+          "daily-ranking-alerts": "Tägliche Ranking-Alerts",
+          "weekly-ranking-summary": "Wöchentliche Ranking-Zusammenfassung",
+          "daily-onpage-rollup": "Täglicher OnPage-Rollup",
         },
         lastRunStatuses: {
           success: "Erfolgreich",

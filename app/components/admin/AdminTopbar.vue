@@ -76,15 +76,6 @@ const onSignOut = async () => {
 
     <span class="flex-1" />
 
-    <Button as-child variant="outline" class="hidden sm:inline-flex">
-      <NuxtLink :to="localePath('/dashboard')">
-        <Icon name="lucide:arrow-left" class="size-4" />
-        {{ $t("admin.shell.backToApp") }}
-      </NuxtLink>
-    </Button>
-
-    <span class="mx-1 hidden h-4 w-px shrink-0 bg-border sm:block" />
-
     <ClientOnly>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>

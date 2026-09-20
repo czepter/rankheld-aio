@@ -116,5 +116,18 @@ const itemClass = (active: boolean) => [
         </NuxtLink>
       </template>
     </nav>
+
+    <div class="mt-auto shrink-0 border-t border-sidebar-border p-2">
+      <SheetClose v-if="mobile" as-child>
+        <NuxtLink :to="localePath('/dashboard')" :class="itemClass(false)">
+          <Icon name="lucide:arrow-left" class="size-4 shrink-0 opacity-70" />
+          <span>{{ $t("admin.shell.backToApp") }}</span>
+        </NuxtLink>
+      </SheetClose>
+      <NuxtLink v-else :to="localePath('/dashboard')" :class="itemClass(false)">
+        <Icon name="lucide:arrow-left" class="size-4 shrink-0 opacity-70" />
+        <span>{{ $t("admin.shell.backToApp") }}</span>
+      </NuxtLink>
+    </div>
   </aside>
 </template>
