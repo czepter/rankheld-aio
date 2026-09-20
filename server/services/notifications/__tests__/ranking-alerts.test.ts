@@ -53,6 +53,28 @@ function keyword(
   } as TrackedKeywordDto;
 }
 
+/** One tracked competitor listed ahead of (or behind) us on today's SERP. */
+function competitors({
+  rank,
+  wasAhead,
+}: {
+  rank: number;
+  wasAhead: boolean | null;
+}): TrackedKeywordDto["competitors"] {
+  return {
+    top: {
+      domain: "konkurrent.de",
+      label: null,
+      rank,
+      placesAhead: null,
+      wasAhead,
+    },
+    ahead: 1,
+    onSerp: 3,
+    tracked: 5,
+  };
+}
+
 describe("detectKeywordAlerts", () => {
   it("reports a fall out of the top 10 once, not once per rule it satisfies", () => {
     // 4 -> 17 leaves the top 10 AND exceeds the position threshold. The
@@ -139,17 +161,7 @@ describe("detectKeywordAlerts", () => {
       keyword({
         position: 6,
         previousPosition: 5,
-        competitors: {
-          top: {
-            domain: "konkurrent.de",
-            label: null,
-            rank: 4,
-            placesAhead: 2,
-          },
-          ahead: 1,
-          onSerp: 3,
-          tracked: 5,
-        },
+        competitors: competitors({ rank: 4, wasAhead: false }),
       }),
     );
 
@@ -165,17 +177,32 @@ describe("detectKeywordAlerts", () => {
       keyword({
         position: 4,
         previousPosition: 4,
-        competitors: {
-          top: {
-            domain: "konkurrent.de",
-            label: null,
-            rank: 9,
-            placesAhead: null,
-          },
-          ahead: 0,
-          onSerp: 3,
-          tracked: 5,
-        },
+        competitors: competitors({ rank: 9, wasAhead: false }),
+      }),
+    );
+    expect(alerts).toEqual([]);
+  });
+
+  it("stays quiet about a competitor that was already ahead yesterday", () => {
+    // The mail that prompted this: the same domain sat ahead for days and the
+    // alert re-sent itself every night, because "is ahead" is a state, not an
+    // event. Only the crossing is news.
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 13,
+        previousPosition: 13,
+        competitors: competitors({ rank: 5, wasAhead: true }),
+      }),
+    );
+    expect(alerts).toEqual([]);
+  });
+
+  it("stays quiet when yesterday cannot be compared at all", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 13,
+        previousPosition: null,
+        competitors: competitors({ rank: 5, wasAhead: null }),
       }),
     );
     expect(alerts).toEqual([]);
