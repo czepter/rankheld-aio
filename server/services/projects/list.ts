@@ -1,4 +1,5 @@
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
+import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
@@ -12,6 +13,34 @@ import { subtractDaysIso } from "#server/utils/date-window";
  * transiently fails with `53200 out_of_memory`.
  */
 const METRICS_WINDOW_DAYS = 30;
+
+/**
+ * How far back to look for a project's most recent OnPage rollup row. A
+ * project not crawled within the window reports no signals rather than a
+ * stale count presented as current.
+ */
+const SIGNALS_WINDOW_DAYS = 30;
+
+/**
+ * What needs attention on this property, from the newest `onpage_daily`
+ * rollup. Counting live rows per project instead would mean three more
+ * aggregate queries on a list that loads on every page; the rollup already
+ * holds these numbers.
+ *
+ * Deliberately not here: keywords without SERP tracking. That is the
+ * complement of GSC queries against tracked keywords, which no rollup holds
+ * and which would cost a cross-domain join per project.
+ */
+export type ProjectSignals = {
+  /** 4xx and 5xx together: a page that does not answer is one problem. */
+  httpErrors: number;
+  /** Measured pages that are not rated "good". */
+  cwvPoor: number;
+  /** Live pages missing from every sitemap. */
+  sitemapMissing: number;
+  /** The rollup day these came from. */
+  asOf: string;
+};
 
 export type ProjectListItem = {
   cuid: string;
@@ -29,6 +58,7 @@ export type ProjectListItem = {
   avgCtr: number;
   avgPosition: number;
   latestSyncAt: Date | null;
+  signals: ProjectSignals | null;
 };
 
 /**
@@ -57,6 +87,23 @@ export async function listProjectsForUser(
   const dailyProjectMetrics = await gscDailyRepo.sumMetricsByPropertyIds(
     propertyIds,
     sinceIsoDate,
+  );
+
+  const signalRows = await onpageDailyRepo.findLatestSignalsByProjectIds(
+    projectIds,
+    subtractDaysIso(today, SIGNALS_WINDOW_DAYS),
+  );
+
+  const signalsByProject = new Map(
+    signalRows.map((row) => [
+      row.projectId,
+      {
+        httpErrors: row.http4xx + row.http5xx,
+        cwvPoor: Math.max(row.cwvTotal - row.cwvGood, 0),
+        sitemapMissing: row.sitemapMissing,
+        asOf: row.validForDate,
+      },
+    ]),
   );
 
   const metricsByProject = new Map<
@@ -101,6 +148,7 @@ export async function listProjectsForUser(
       avgCtr: Math.round(avgCtr * 100) / 100,
       avgPosition: Math.round(avgPosition * 100) / 100,
       latestSyncAt: syncStatuses.get(project.id)?.latestSyncAt ?? null,
+      signals: signalsByProject.get(project.id) ?? null,
     };
   });
 }

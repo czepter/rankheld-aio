@@ -5,6 +5,7 @@ import {
   dataforseoLocations,
   gscConnections,
   gscDaily,
+  onpageDaily,
   gscDailyCountry,
   gscDailyPage,
   gscDailyPageCountry,
@@ -160,6 +161,29 @@ export async function makeDaily(input: {
       ctr: input.ctr ?? 0,
       position: input.position ?? 0,
       fetchedAt: input.fetchedAt ?? FIXED_NOW,
+    })
+    .onConflictDoNothing();
+}
+
+export async function makeOnpageDaily(input: {
+  projectId: number;
+  validForDate: string;
+  http4xx?: number;
+  http5xx?: number;
+  cwvGood?: number;
+  cwvTotal?: number;
+  sitemapMissing?: number;
+}) {
+  await db
+    .insert(onpageDaily)
+    .values({
+      projectId: input.projectId,
+      validForDate: input.validForDate,
+      http4xx: input.http4xx ?? 0,
+      http5xx: input.http5xx ?? 0,
+      cwvGood: input.cwvGood ?? 0,
+      cwvTotal: input.cwvTotal ?? 0,
+      sitemapMissing: input.sitemapMissing ?? 0,
     })
     .onConflictDoNothing();
 }
