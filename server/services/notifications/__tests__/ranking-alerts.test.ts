@@ -36,6 +36,7 @@ function keyword(
     targetPageUrl: null,
     active: true,
     fetchFrequency: "medium",
+    previousPosition,
     change,
     features: [],
     searchVolume: 5400,
@@ -83,15 +84,6 @@ describe("detectKeywordAlerts", () => {
     expect(alerts.map((a) => a.kind)).toEqual(["entered_top3"]);
   });
 
-  it("reports leaving the top 10 when the keyword falls out of the results entirely", () => {
-    const alerts = detectKeywordAlerts(
-      keyword({ position: null, previousPosition: 9 }),
-    );
-    // change is null with an unranked side, so no positional alert can be
-    // stated — this is the known gap, pinned so it changes deliberately.
-    expect(alerts).toEqual([]);
-  });
-
   it("reports a plain drop that crosses no threshold line", () => {
     const alerts = detectKeywordAlerts(
       keyword({
@@ -122,6 +114,23 @@ describe("detectKeywordAlerts", () => {
   it("stays silent for a keyword that has never been measured", () => {
     expect(
       detectKeywordAlerts(keyword({ position: null, pending: true })),
+    ).toEqual([]);
+  });
+
+  it("reports a keyword that fell out of the results entirely", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: null, previousPosition: 7 }),
+    );
+
+    expect(alerts.map((a) => a.kind)).toEqual(["lost"]);
+    expect(alerts[0]).toMatchObject({ previousPosition: 7, position: null });
+  });
+
+  it("does not report a keyword that was already deep before it vanished", () => {
+    expect(
+      detectKeywordAlerts(
+        keyword({ position: null, previousPosition: ALERT_MAX_POSITION + 1 }),
+      ),
     ).toEqual([]);
   });
 

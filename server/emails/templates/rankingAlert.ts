@@ -9,7 +9,7 @@ import {
 } from "./ranking-parts";
 
 /**
- * The seven things a ranking alert can be. Deliberately a union in code, not
+ * The eight things a ranking alert can be. Deliberately a union in code, not
  * a database enum — see the project's no-DB-enums rule.
  */
 export type RankingAlertKind =
@@ -19,7 +19,8 @@ export type RankingAlertKind =
   | "left_top3"
   | "entered_top10"
   | "left_top10"
-  | "overtaken";
+  | "overtaken"
+  | "lost";
 
 export type RankingAlertItem = {
   kind: RankingAlertKind;
@@ -50,6 +51,7 @@ const TONES: Record<RankingAlertKind, AlertTone> = {
   entered_top10: "up",
   left_top10: "down",
   overtaken: "warn",
+  lost: "down",
 };
 
 const LABEL_KEYS = {
@@ -60,6 +62,7 @@ const LABEL_KEYS = {
   entered_top10: "typeEnteredTop10",
   left_top10: "typeLeftTop10",
   overtaken: "typeOvertaken",
+  lost: "typeLost",
 } as const satisfies Record<RankingAlertKind, string>;
 
 const dash = "—";
@@ -70,9 +73,16 @@ const num = (locale: EmailLocale, value: number) =>
 const pos = (locale: EmailLocale, value: number | null) =>
   value === null ? dash : num(locale, value);
 
-/** "4 → 17" — the whole alert in five characters, which is what the eye lands on. */
+/**
+ * "4 → 17" — the whole alert in five characters, which is what the eye lands
+ * on. An `overtaken` row can carry an unchanged own rank (you held 13 and were
+ * passed anyway); "13 → 13" reads like a bug, so a standstill prints the bare
+ * position and lets the detail line carry the news.
+ */
 const move = (locale: EmailLocale, item: RankingAlertItem) =>
-  `${pos(locale, item.previousPosition)} → ${pos(locale, item.position)}`;
+  item.previousPosition !== null && item.previousPosition === item.position
+    ? pos(locale, item.position)
+    : `${pos(locale, item.previousPosition)} → ${pos(locale, item.position)}`;
 
 function detail(
   locale: EmailLocale,
@@ -110,8 +120,7 @@ export function rankingAlertSubject(
 
   const lead = fmt(t.headlineDrop, {
     keyword: first.keyword,
-    from: pos(locale, first.previousPosition),
-    to: pos(locale, first.position),
+    move: move(locale, first),
   });
   const headline =
     rest.length === 0

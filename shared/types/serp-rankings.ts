@@ -102,6 +102,8 @@ export type TrackedKeywordDto = {
   fetchFrequency: SerpFetchFrequency;
   /** null until the first measurement postback lands. */
   position: number | null;
+  /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
+  previousPosition: number | null;
   /** signed change vs the previous measured day (positive = improved). */
   change: number | null;
   features: SerpFeatureFlag[];

@@ -146,6 +146,7 @@ export async function listTrackedKeywordDtos(
         ? row.fetchFrequency
         : "medium",
       position: currentRank,
+      previousPosition: previousRank,
       change,
       features: ranking?.current ? toFeatures(ranking.current.features) : [],
       searchVolume: volume?.searchVolume ?? null,
