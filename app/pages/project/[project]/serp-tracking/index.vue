@@ -1,10 +1,6 @@
 <script setup lang="ts">
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import {
-  displayUrl,
-  formatInt,
-  formatTrendChange,
-} from "~/utils/prototype-format";
+import { displayUrl, formatInt } from "~/utils/prototype-format";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
 import type {
@@ -383,7 +379,9 @@ const pageTrendAggregates = computed<PageTrendAgg[]>(() => {
       // No page row at all (never discovered): the SERP result title still
       // names the page better than its URL.
       title:
-        page?.title ?? members.find((m) => m.rankingTitle)?.rankingTitle ?? null,
+        page?.title ??
+        members.find((m) => m.rankingTitle)?.rankingTitle ??
+        null,
       keywordCount: members.length,
       position: average(
         members
@@ -421,7 +419,7 @@ const pageTrendRows = computed(() =>
   pickTrendRows(pageTrendAggregates.value, activePageTrendTab.value, 6).map(
     (row) => ({
       page: row.title ?? displayUrl(row.url),
-      change: formatTrendChange(row.change),
+      change: row.change,
       position: row.position ?? "—",
       keywordCount: formatInt(row.keywordCount),
       ...(row.id
@@ -468,7 +466,7 @@ const groupTrendRows = computed(() =>
     8,
   ).map((row) => ({
     name: row.name,
-    change: formatTrendChange(row.change),
+    change: row.change,
     position: row.position ?? "—",
     keywordCount: formatInt(row.keywordCount),
     to: localePath(
@@ -663,7 +661,11 @@ const hasTrackedKeywords = computed(
                   pageTrendAggregates.length > 0,
                 )
               "
-            />
+            >
+              <template #cell-change="{ row }">
+                <AppRankDeltaCell :change="row.change as number" />
+              </template>
+            </AppPrototypeDataTable>
           </div>
         </div>
 
@@ -748,7 +750,11 @@ const hasTrackedKeywords = computed(
                 groupsData.groups.length > 0,
               )
             "
-          />
+          >
+            <template #cell-change="{ row }">
+              <AppRankDeltaCell :change="row.change as number" />
+            </template>
+          </AppPrototypeDataTable>
         </div>
 
         <div class="prototype-card overflow-hidden">

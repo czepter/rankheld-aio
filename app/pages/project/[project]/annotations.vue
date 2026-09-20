@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
+  formatTrendChange,
   formatInt,
   formatOptionalPosition,
-  formatPosition,
 } from "~/utils/prototype-format";
 
 definePageMeta({
@@ -144,17 +144,12 @@ const filteredAnnotations = computed(() => {
 
 function formatDelta(value: number | null) {
   if (value === null) return "—";
-  const formatted = formatPosition(Math.abs(value));
-  if (value > 0) return `+${formatted} Pos.`;
-  if (value < 0) return `-${formatted} Pos.`;
-  return "0 Pos.";
+  return `${formatTrendChange(value)} Pos.`;
 }
 
 function formatClickDelta(value: number | null) {
   if (value === null) return "—";
-  if (value > 0) return `+${formatInt(value)}% Klicks`;
-  if (value < 0) return `${formatInt(value)}% Klicks`;
-  return "0% Klicks";
+  return `${formatTrendChange(value)} % Klicks`;
 }
 
 function statusTone(status: AnnotationStatus) {
@@ -164,8 +159,8 @@ function statusTone(status: AnnotationStatus) {
 }
 
 function deltaTone(value: number | null) {
-  if (value === null || value === 0) return "text-foreground";
-  return value > 0 ? "text-emerald-500" : "text-destructive";
+  if (value === null || value === 0) return "text-muted-foreground";
+  return value > 0 ? "text-success" : "text-destructive";
 }
 
 function toggleExpanded(annotationId: string) {

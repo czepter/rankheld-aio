@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { headToHeadRecord } from "~~/shared/utils/competitor-board";
+import { formatTrendChange } from "~/utils/prototype-format";
 
 type RankingRow = {
   id: string | null;
@@ -63,11 +64,7 @@ const columns = computed(() => [
 ]);
 
 /** The sign carries the direction on its own, so colour never has to. */
-function formatDelta(value: number | null) {
-  if (value === null) return "—";
-  if (value === 0) return "±0";
-  return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
-}
+const formatDelta = formatTrendChange;
 
 /**
  * Visibility bars are scaled against the leader, not against 100%: the metric

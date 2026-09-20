@@ -258,11 +258,6 @@ const chartTrend = computed(() =>
   })),
 );
 
-const formatTrend = (change: number | null | undefined) =>
-  change === null || change === undefined
-    ? "—"
-    : `${change >= 0 ? "+" : ""}${change}`;
-
 const pageRows = computed(() =>
   detail.value.pages.map((page) => ({
     page: page.title ?? displayUrl(page.url),
@@ -270,7 +265,7 @@ const pageRows = computed(() =>
     impressions: formatInt(page.impressions),
     ctr: formatPct(page.ctr),
     position: formatOptionalPosition(page.position),
-    trend: formatTrend(page.change),
+    trend: page.change ?? null,
     to: localePath(
       `${projectPagePath(projectId, page)}?${filterQueryString.value}`,
     ),
@@ -644,7 +639,11 @@ function resolveGroupErrorMessage(error: unknown): string {
                   :rows="pageRows"
                   :row-to="rowDestination"
                   empty-text="Keine Seiten passen aktuell auf die Regeln dieser Gruppe."
-                />
+                >
+                  <template #cell-trend="{ row }">
+                    <AppRankDeltaCell :change="row.trend as number" />
+                  </template>
+                </AppPrototypeDataTable>
               </div>
             </div>
           </div>

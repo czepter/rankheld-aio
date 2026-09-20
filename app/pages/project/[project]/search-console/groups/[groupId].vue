@@ -253,9 +253,6 @@ const chartTrend = computed(() =>
   })),
 );
 
-const formatTrend = (change: number | null) =>
-  change === null ? "—" : `${change >= 0 ? "+" : ""}${change}`;
-
 const keywordPath = (query: ProjectKeywordQueryPathRow) =>
   localePath(
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
@@ -268,7 +265,7 @@ const memberRows = computed(() =>
     impressions: formatInt(member.impressions),
     ctr: formatPct(member.ctr),
     position: formatOptionalPosition(member.position),
-    trend: formatTrend(member.change),
+    trend: member.change,
     to: keywordPath({ id: member.id, query: member.query }),
   })),
 );
@@ -515,7 +512,11 @@ function resolveGroupErrorMessage(error: unknown): string {
                   :rows="memberRows"
                   :row-to="rowDestination"
                   empty-text="Keine Suchanfragen passen aktuell auf die Regeln dieser Gruppe."
-                />
+                >
+                  <template #cell-trend="{ row }">
+                    <AppRankDeltaCell :change="row.trend as number" />
+                  </template>
+                </AppPrototypeDataTable>
               </div>
             </div>
           </div>

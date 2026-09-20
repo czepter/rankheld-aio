@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aheadDomains,
   computeSerpMovement,
   matchKeywordCompetitors,
   summarizeKeywordCompetitors,
@@ -71,6 +72,17 @@ describe("computeSerpMovement", () => {
   });
 });
 
+describe("aheadDomains", () => {
+  it("cannot state who was ahead without a measured own rank", () => {
+    expect(aheadDomains([{ rank: 3, domain: "a.de" }], null)).toBeNull();
+    expect(aheadDomains(null, 4)).toBeNull();
+  });
+
+  it("distinguishes 'measured, nobody ahead' from 'cannot say'", () => {
+    expect(aheadDomains([{ rank: 9, domain: "a.de" }], 4)).toEqual(new Set());
+  });
+});
+
 describe("summarizeKeywordCompetitors", () => {
   const competitor = (
     domain: string,
@@ -93,7 +105,28 @@ describe("summarizeKeywordCompetitors", () => {
       label: null,
       rank: 4,
       placesAhead: 14,
+      wasAhead: null,
     });
+  });
+
+  it("marks the top competitor as freshly ahead when it was behind yesterday", () => {
+    const summary = summarizeKeywordCompetitors(
+      [competitor("sophie-zahn.com", 5, 8)],
+      13,
+      aheadDomains([{ rank: 20, domain: "sophie-zahn.com" }], 13),
+    );
+
+    expect(summary.top?.wasAhead).toBe(false);
+  });
+
+  it("marks a competitor that already stood ahead yesterday", () => {
+    const summary = summarizeKeywordCompetitors(
+      [competitor("sophie-zahn.com", 5, 8)],
+      13,
+      aheadDomains([{ rank: 6, domain: "www.sophie-zahn.com" }], 14),
+    );
+
+    expect(summary.top?.wasAhead).toBe(true);
   });
 
   it("counts only competitors ranking above the own position as ahead", () => {

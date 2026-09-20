@@ -22,25 +22,15 @@ export const MAX_ALERTS_PER_EMAIL = 12;
 
 /** Worst first: a drop out of the top 3 outranks a gain further down. */
 const SEVERITY: Record<RankingAlertItem["kind"], number> = {
-  left_top3: 0,
-  drop: 1,
-  left_top10: 2,
-  overtaken: 3,
-  entered_top3: 4,
-  entered_top10: 5,
-  gain: 6,
+  lost: 0,
+  left_top3: 1,
+  drop: 2,
+  left_top10: 3,
+  overtaken: 4,
+  entered_top3: 5,
+  entered_top10: 6,
+  gain: 7,
 };
-
-/**
- * `TrackedKeywordDto.change` is `previousRank - currentRank` (positive =
- * moved towards 1), so the previous rank is the current one plus the change.
- * Null whenever either day was unranked, which is exactly when a positional
- * alert cannot be stated honestly.
- */
-function previousPosition(keyword: TrackedKeywordDto): number | null {
-  if (keyword.position === null || keyword.change === null) return null;
-  return keyword.position + keyword.change;
-}
 
 /**
  * Every alert one keyword earned in last night's run.
@@ -56,7 +46,7 @@ export function detectKeywordAlerts(
 ): RankingAlertItem[] {
   if (keyword.pending) return [];
 
-  const previous = previousPosition(keyword);
+  const previous = keyword.previousPosition;
   const current = keyword.position;
   const base = {
     keyword: keyword.keyword,
@@ -66,6 +56,13 @@ export function detectKeywordAlerts(
   };
 
   const alerts: RankingAlertItem[] = [];
+
+  // Falling out of the result set entirely. Nothing below can fire for it —
+  // every positional rule needs two measured ranks — and it is the single
+  // loudest thing a tracker can observe, so it short-circuits the rest.
+  if (current === null && previous !== null && previous <= ALERT_MAX_POSITION) {
+    return [{ ...base, kind: "lost" }];
+  }
 
   if (previous !== null && current !== null) {
     // Ranks are only interesting near the top: a keyword moving between 60
@@ -94,9 +91,16 @@ export function detectKeywordAlerts(
   // Competitor overtake is a separate fact from own movement — you can hold
   // position 6 all week and still be passed — so it is not part of the
   // one-alert-per-move chain above.
+  //
+  // `wasAhead === false` is the whole point: "is ahead of us" is a state that
+  // persists for weeks, and alerting on the state mails the same sentence
+  // every night until the gap closes. Only the night the domain crossed us is
+  // news. `null` (no previous measurement, or we were unranked then) stays
+  // silent: an overtake cannot be claimed without the day it happened.
   const top = keyword.competitors?.top ?? null;
   if (
     top &&
+    top.wasAhead === false &&
     current !== null &&
     current <= ALERT_MAX_POSITION &&
     top.rank < current

@@ -3,7 +3,6 @@ import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import {
   displayUrl,
   formatInt,
-  formatTrendChange,
   metricChangeTone,
   formatPct,
   formatPosition,
@@ -308,7 +307,7 @@ const topQueryTrendRows = computed(() =>
     query: query.query,
     clicks: formatInt(query.clicks),
     impressions: formatInt(query.impressions),
-    change: formatTrendChange(query.change),
+    change: query.change,
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -320,7 +319,7 @@ const topQueryUpTrendRows = computed(() =>
     query: query.query,
     clicks: formatInt(query.clicks),
     impressions: formatInt(query.impressions),
-    change: formatTrendChange(query.change),
+    change: query.change,
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -332,7 +331,7 @@ const topQueryDownTrendRows = computed(() =>
     query: query.query,
     clicks: formatInt(query.clicks),
     impressions: formatInt(query.impressions),
-    change: formatTrendChange(query.change),
+    change: query.change,
     to: localePath(
       `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
     ),
@@ -363,7 +362,7 @@ const topPageTrendRows = computed(() =>
     page: page.title ?? displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
-    change: formatTrendChange(page.change ?? 0),
+    change: page.change ?? null,
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -373,7 +372,7 @@ const topPageUpTrendRows = computed(() =>
     page: page.title ?? displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
-    change: formatTrendChange(page.change ?? 0),
+    change: page.change ?? null,
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -383,7 +382,7 @@ const topPageDownTrendRows = computed(() =>
     page: page.title ?? displayUrl(page.url),
     clicks: formatInt(page.clicks),
     impressions: formatInt(page.impressions),
-    change: formatTrendChange(page.change ?? 0),
+    change: page.change ?? null,
     to: localePath(projectPagePath(projectId, page)),
   })),
 );
@@ -619,8 +618,8 @@ type MoverRow = {
   key: string;
   source: "gsc" | "serp" | "onpage";
   label: string;
-  change: string;
-  improved: boolean;
+  delta: number;
+  unit: string;
   current: string;
   path: string | null;
 };
@@ -701,6 +700,9 @@ const onpageMetricCards = computed(() => {
       label: "HTTP-Fehler",
       value: formatInt(summary?.httpErrors ?? 0),
       change: onpageDelta("httpErrors"),
+      tone: metricChangeTone(onpageDelta("httpErrors"), {
+        lowerIsBetter: true,
+      }),
       caption: "4xx + 5xx",
     },
     {
@@ -733,7 +735,7 @@ const onpageMetricCards = computed(() => {
 const moverColumns = [
   { key: "label", label: "Objekt" },
   { key: "source", label: "Quelle" },
-  { key: "change", label: "Veränderung", align: "right" as const },
+  { key: "delta", label: "Veränderung", align: "right" as const },
   { key: "current", label: "Stand", align: "right" as const },
 ];
 
@@ -742,11 +744,8 @@ const moverRows = computed<Record<string, TableCellValue>[]>(() =>
     key: mover.key,
     label: mover.label,
     source: mover.source,
-    change: mover.change,
-    // Direction travels as a string because a table cell is a string|number;
-    // it must stay an explicit field rather than being re-derived from the
-    // sign of `change`, which is a formatted label, not a number.
-    direction: mover.improved ? "up" : "down",
+    delta: mover.delta,
+    unit: mover.unit,
     current: mover.current,
     to: mover.path ? performancePath(`/project/${projectId}${mover.path}`) : "",
   })),
@@ -1022,14 +1021,12 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
                 {{ SOURCE_LABELS[row.source as keyof typeof SOURCE_LABELS] }}
               </span>
             </template>
-            <template #cell-change="{ row }">
-              <span
-                :class="
-                  row.direction === 'up' ? 'text-success' : 'text-destructive'
-                "
-              >
-                {{ row.change }}
-              </span>
+            <template #cell-delta="{ row }">
+              <AppRankDeltaCell
+                :change="row.delta as number"
+                :lower-is-better="row.source === 'onpage'"
+                :suffix="row.unit as string"
+              />
             </template>
           </AppPrototypeDataTable>
         </div>
@@ -1078,7 +1075,11 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
             :rows="activeQueryTrendRows"
             :empty-text="queryTrendEmptyText"
             :row-to="rowDestination"
-          />
+          >
+            <template #cell-change="{ row }">
+              <AppRankDeltaCell :change="row.change as number" />
+            </template>
+          </AppPrototypeDataTable>
           <div
             v-if="anonymizedQueryClicks > 0"
             class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
@@ -1115,7 +1116,11 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
             :rows="activePageTrendRows"
             :empty-text="pageTrendEmptyText"
             :row-to="rowDestination"
-          />
+          >
+            <template #cell-change="{ row }">
+              <AppRankDeltaCell :change="row.change as number" />
+            </template>
+          </AppPrototypeDataTable>
           <div
             v-if="unattributedPageClicks > 0"
             class="border-t border-border px-4 py-3 text-xs text-muted-foreground"

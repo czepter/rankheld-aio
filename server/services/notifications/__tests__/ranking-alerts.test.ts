@@ -36,6 +36,7 @@ function keyword(
     targetPageUrl: null,
     active: true,
     fetchFrequency: "medium",
+    previousPosition,
     change,
     features: [],
     searchVolume: 5400,
@@ -50,6 +51,28 @@ function keyword(
     groupName: null,
     ...rest,
   } as TrackedKeywordDto;
+}
+
+/** One tracked competitor listed ahead of (or behind) us on today's SERP. */
+function competitors({
+  rank,
+  wasAhead,
+}: {
+  rank: number;
+  wasAhead: boolean | null;
+}): TrackedKeywordDto["competitors"] {
+  return {
+    top: {
+      domain: "konkurrent.de",
+      label: null,
+      rank,
+      placesAhead: null,
+      wasAhead,
+    },
+    ahead: 1,
+    onSerp: 3,
+    tracked: 5,
+  };
 }
 
 describe("detectKeywordAlerts", () => {
@@ -81,15 +104,6 @@ describe("detectKeywordAlerts", () => {
       keyword({ position: 3, previousPosition: 6 }),
     );
     expect(alerts.map((a) => a.kind)).toEqual(["entered_top3"]);
-  });
-
-  it("reports leaving the top 10 when the keyword falls out of the results entirely", () => {
-    const alerts = detectKeywordAlerts(
-      keyword({ position: null, previousPosition: 9 }),
-    );
-    // change is null with an unranked side, so no positional alert can be
-    // stated — this is the known gap, pinned so it changes deliberately.
-    expect(alerts).toEqual([]);
   });
 
   it("reports a plain drop that crosses no threshold line", () => {
@@ -125,22 +139,29 @@ describe("detectKeywordAlerts", () => {
     ).toEqual([]);
   });
 
+  it("reports a keyword that fell out of the results entirely", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({ position: null, previousPosition: 7 }),
+    );
+
+    expect(alerts.map((a) => a.kind)).toEqual(["lost"]);
+    expect(alerts[0]).toMatchObject({ previousPosition: 7, position: null });
+  });
+
+  it("does not report a keyword that was already deep before it vanished", () => {
+    expect(
+      detectKeywordAlerts(
+        keyword({ position: null, previousPosition: ALERT_MAX_POSITION + 1 }),
+      ),
+    ).toEqual([]);
+  });
+
   it("reports a competitor overtake alongside the keyword's own move", () => {
     const alerts = detectKeywordAlerts(
       keyword({
         position: 6,
         previousPosition: 5,
-        competitors: {
-          top: {
-            domain: "konkurrent.de",
-            label: null,
-            rank: 4,
-            placesAhead: 2,
-          },
-          ahead: 1,
-          onSerp: 3,
-          tracked: 5,
-        },
+        competitors: competitors({ rank: 4, wasAhead: false }),
       }),
     );
 
@@ -156,17 +177,32 @@ describe("detectKeywordAlerts", () => {
       keyword({
         position: 4,
         previousPosition: 4,
-        competitors: {
-          top: {
-            domain: "konkurrent.de",
-            label: null,
-            rank: 9,
-            placesAhead: null,
-          },
-          ahead: 0,
-          onSerp: 3,
-          tracked: 5,
-        },
+        competitors: competitors({ rank: 9, wasAhead: false }),
+      }),
+    );
+    expect(alerts).toEqual([]);
+  });
+
+  it("stays quiet about a competitor that was already ahead yesterday", () => {
+    // The mail that prompted this: the same domain sat ahead for days and the
+    // alert re-sent itself every night, because "is ahead" is a state, not an
+    // event. Only the crossing is news.
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 13,
+        previousPosition: 13,
+        competitors: competitors({ rank: 5, wasAhead: true }),
+      }),
+    );
+    expect(alerts).toEqual([]);
+  });
+
+  it("stays quiet when yesterday cannot be compared at all", () => {
+    const alerts = detectKeywordAlerts(
+      keyword({
+        position: 13,
+        previousPosition: null,
+        competitors: competitors({ rank: 5, wasAhead: null }),
       }),
     );
     expect(alerts).toEqual([]);

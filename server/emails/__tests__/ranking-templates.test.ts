@@ -218,6 +218,50 @@ describe("rankingAlert", () => {
     expect(html).toContain("Neu in Top 3");
   });
 
+  it("prints a bare position instead of '13 → 13' when only the competitor moved", async () => {
+    const html = await render(
+      rankingAlert({
+        ...alertProps,
+        locale: "de",
+        alerts: [
+          {
+            kind: "overtaken",
+            keyword: "babybauchbilder jena",
+            previousPosition: 13,
+            position: 13,
+            searchVolume: null,
+            competitorDomain: "konkurrent.de",
+            competitorPosition: 5,
+          },
+        ],
+      }),
+    );
+
+    expect(html).not.toContain("13 → 13");
+    expect(html).toContain("konkurrent.de steht jetzt auf 5, du auf 13");
+  });
+
+  it("renders a lost keyword as a move into nothing", async () => {
+    const html = await render(
+      rankingAlert({
+        ...alertProps,
+        locale: "de",
+        alerts: [
+          {
+            kind: "lost",
+            keyword: "babybauchshooting jena",
+            previousPosition: 7,
+            position: null,
+            searchVolume: 210,
+          },
+        ],
+      }),
+    );
+
+    expect(html).toContain("Aus dem Ranking gefallen");
+    expect(html).toContain("7 → —");
+  });
+
   it("says 'kein Suchvolumen' rather than an empty line", async () => {
     const html = await render(rankingAlert({ ...alertProps, locale: "de" }));
     expect(html).toContain("kein Suchvolumen hinterlegt");

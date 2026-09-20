@@ -84,6 +84,8 @@ export type TrackedKeywordCompetitorSummary = {
     label: string | null;
     rank: number;
     placesAhead: number | null;
+    /** Whether this exact domain already stood ahead of us on the previous measured day. Null when the comparison cannot be stated — no previous measurement, or we were unranked then — which is what separates "was overtaken last night" from "has been ahead all along". */
+    wasAhead: boolean | null;
   } | null;
   ahead: number;
   onSerp: number;
@@ -102,6 +104,8 @@ export type TrackedKeywordDto = {
   fetchFrequency: SerpFetchFrequency;
   /** null until the first measurement postback lands. */
   position: number | null;
+  /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
+  previousPosition: number | null;
   /** signed change vs the previous measured day (positive = improved). */
   change: number | null;
   features: SerpFeatureFlag[];

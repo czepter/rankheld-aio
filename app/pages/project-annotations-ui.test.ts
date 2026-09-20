@@ -99,11 +99,11 @@ async function setupAnnotationPage() {
       ].join("\n"),
     )
     .replace(
-      /import \{\n\s*formatInt,\n\s*formatOptionalPosition,\n\s*formatPosition,\n\} from "~\/utils\/prototype-format";\n/,
+      /import \{\n\s*formatTrendChange,\n\s*formatInt,\n\s*formatOptionalPosition,\n\} from "~\/utils\/prototype-format";\n/,
       [
+        "const formatTrendChange = (value) => value > 0 ? `↑ +${value}` : value < 0 ? `↓ ${value}` : '0';",
         "const formatInt = (value) => String(value);",
         "const formatOptionalPosition = (value) => value === null ? '—' : String(value);",
-        "const formatPosition = (value) => String(value);",
       ].join("\n"),
     );
 
