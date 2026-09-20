@@ -9,14 +9,16 @@ describe("app layout shell", () => {
     expect(layout).toContain("overflow-y-auto");
   });
 
-  it("places the project last update label above the bottom settings divider", () => {
+  it("keeps the project last update label in the sidebar footer", () => {
     const sidebar = readFileSync("app/components/app/AppSidebar.vue", "utf8");
-    const labelIndex = sidebar.indexOf("lastUpdatedText");
-    const dividerIndex = sidebar.indexOf("<!-- Divider + bottom nav -->");
+    const template = sidebar.slice(sidebar.indexOf("<template>"));
+    const bottomNavIndex = template.indexOf('v-for="item in bottomNav"');
+    const labelIndex = template.indexOf("{{ lastUpdatedText }}");
 
+    expect(bottomNavIndex).toBeGreaterThanOrEqual(0);
     expect(labelIndex).toBeGreaterThanOrEqual(0);
-    expect(dividerIndex).toBeGreaterThanOrEqual(0);
-    expect(labelIndex).toBeLessThan(dividerIndex);
+    // The note reads as a footnote under the settings links, not above them.
+    expect(labelIndex).toBeGreaterThan(bottomNavIndex);
     expect(sidebar).toContain("formatProjectLastUpdatedText");
   });
 });

@@ -1174,6 +1174,29 @@ describe("project performance chart bucket aggregation", () => {
     expect(padded[1]?.clicks).toBeUndefined();
   });
 
+  it("resamples the Search Console ranking counts with `last`, never `sum`", async () => {
+    const { getPerformanceMetricDefinition } =
+      await import("../project-performance-chart");
+
+    // Stocks: how many keywords STOOD in that bucket on that day. They were
+    // declared `sum`, which reported seven times the keywords in a weekly
+    // bucket — the same mistake the OnPage metrics have a test against.
+    for (const key of [
+      "keywordsTop1",
+      "keywordsTop3",
+      "keywordsTop10",
+      "pagesTop3",
+      "pagesTop10",
+    ] as const) {
+      expect(getPerformanceMetricDefinition(key).aggregation, key).toBe("last");
+    }
+
+    // Flows: what appeared that day, so a week really is their total.
+    for (const key of ["newKeywords", "newPages"] as const) {
+      expect(getPerformanceMetricDefinition(key).aggregation, key).toBe("sum");
+    }
+  });
+
   it("registers the SERP keyword detail metrics with their bucket rules", async () => {
     const { getPerformanceMetricDefinition } =
       await import("../project-performance-chart");

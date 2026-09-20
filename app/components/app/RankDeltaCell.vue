@@ -37,9 +37,7 @@ const toneClass: Record<string, string> = {
 </script>
 
 <template>
-  <span
-    class="font-mono tabular-nums text-xs font-medium"
-    :class="toneClass[tone]"
-    >{{ label }}</span
-  >
+  <span class="tabular-nums text-xs font-medium" :class="toneClass[tone]">{{
+    label
+  }}</span>
 </template>

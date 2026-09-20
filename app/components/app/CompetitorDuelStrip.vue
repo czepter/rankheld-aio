@@ -114,7 +114,7 @@ const tiles = computed(() => {
       >
         {{ tile.label }}
       </p>
-      <div class="flex items-baseline justify-between font-mono tabular-nums">
+      <div class="flex items-baseline justify-between tabular-nums">
         <span class="text-xl font-semibold text-[var(--primary)]">{{
           tile.own
         }}</span>

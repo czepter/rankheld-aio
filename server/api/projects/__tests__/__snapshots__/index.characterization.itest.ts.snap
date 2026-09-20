@@ -12,6 +12,7 @@ exports[`GET /api/projects characterization > matches the committed response con
       "impressions": 0,
       "lastSyncAt": null,
       "name": "Bare Project",
+      "signals": null,
       "verifiedAt": "<created-date>",
     },
     {
@@ -23,6 +24,7 @@ exports[`GET /api/projects characterization > matches the committed response con
       "impressions": 2400,
       "lastSyncAt": "2026-07-14T03:05:00.000Z",
       "name": "Synced Project",
+      "signals": null,
       "verifiedAt": "<created-date>",
     },
   ],
@@ -47,6 +49,7 @@ exports[`GET /api/projects characterization > matches the committed response con
       "impressions": 0,
       "lastSyncAt": null,
       "name": "First Created",
+      "signals": null,
       "verifiedAt": "<created-date>",
     },
     {
@@ -58,6 +61,7 @@ exports[`GET /api/projects characterization > matches the committed response con
       "impressions": 0,
       "lastSyncAt": null,
       "name": "Second Created",
+      "signals": null,
       "verifiedAt": "<created-date>",
     },
   ],

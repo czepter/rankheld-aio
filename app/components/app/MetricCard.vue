@@ -56,7 +56,7 @@ const displayChange = (change: string | number) => {
 const accentColor = computed(() => props.accentColor ?? "var(--primary)");
 
 const cardClass = computed(() => [
-  "flex flex-col gap-2 bg-card px-4 py-3 text-left transition-all",
+  "flex flex-col gap-0.5 bg-card px-4 py-4 text-left transition-all",
   props.selectable
     ? "group cursor-pointer hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     : "",
@@ -95,6 +95,7 @@ const infoOpen = ref(false);
     :style="cardStyle"
     @click="onToggle"
   >
+    <!-- Marker and value share the first line; the label sits under them. -->
     <div class="flex items-center gap-2">
       <span
         v-if="selectable"
@@ -109,8 +110,18 @@ const infoOpen = ref(false);
         />
       </span>
       <p
-        class="text-[11px] font-semibold uppercase text-muted-foreground opacity-70"
+        class="text-2xl font-semibold tracking-tight tabular-nums text-foreground"
       >
+        {{ value
+        }}<span
+          v-if="unit"
+          class="ml-1 text-sm font-normal text-muted-foreground"
+          >{{ unit }}</span
+        >
+      </p>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <p class="text-[13px] font-medium text-foreground">
         {{ label }}
       </p>
       <Popover v-if="info" v-model:open="infoOpen">
@@ -132,20 +143,12 @@ const infoOpen = ref(false);
         </PopoverContent>
       </Popover>
     </div>
-    <p class="font-mono text-2xl font-bold tracking-tight text-foreground">
-      {{ value
-      }}<span
-        v-if="unit"
-        class="ml-1 text-sm font-normal text-muted-foreground"
-        >{{ unit }}</span
-      >
-    </p>
-    <div v-if="change !== undefined" class="text-xs">
+    <div v-if="change !== undefined" class="mt-0.5 text-xs">
       <span :class="changeTone(change, tone)">
         {{ displayChange(change) }}
       </span>
     </div>
-    <p v-if="caption" class="text-[10px] text-muted-foreground/70">
+    <p v-if="caption" class="text-xs text-muted-foreground">
       {{ caption }}
     </p>
   </component>

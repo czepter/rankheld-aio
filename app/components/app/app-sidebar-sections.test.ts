@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+// The nav lives in the composable so the sidebar and the header breadcrumb
+// share one definition; AppSidebar only renders it.
 const source = readFileSync(
-  fileURLToPath(new URL("./AppSidebar.vue", import.meta.url)),
+  fileURLToPath(new URL("../../composables/useAppNav.ts", import.meta.url)),
   "utf8",
 );
 
