@@ -996,7 +996,7 @@ function formatOptionalDate(value: string | null) {
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                   <dt class="text-muted-foreground">Erste Daten</dt>
-                  <dd class="font-mono">
+                  <dd class="tabular-nums">
                     {{
                       formatOptionalDate(
                         queryDetail.keywordQuery?.firstSeenDate ?? null,
@@ -1006,7 +1006,7 @@ function formatOptionalDate(value: string | null) {
                 </div>
                 <div class="flex justify-between gap-4 py-3">
                   <dt class="text-muted-foreground">Letzte Daten</dt>
-                  <dd class="font-mono">
+                  <dd class="tabular-nums">
                     {{
                       formatOptionalDate(
                         queryDetail.keywordQuery?.lastSeenDate ??

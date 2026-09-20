@@ -23,16 +23,17 @@ const clamp = (pct: number) => Math.max(0, Math.min(100, pct));
       :key="row.label"
       class="flex items-center gap-3 px-4 py-2"
     >
-      <span class="w-[74px] shrink-0 font-mono text-xs text-muted-foreground">{{
-        row.label
-      }}</span>
+      <span
+        class="w-[74px] shrink-0 tabular-nums text-xs text-muted-foreground"
+        >{{ row.label }}</span
+      >
       <span class="h-2 flex-1 overflow-hidden rounded-sm bg-muted">
         <span
           class="block h-2 rounded-sm"
           :style="{ width: `${clamp(row.pct)}%`, backgroundColor: row.color }"
         />
       </span>
-      <span class="w-[52px] shrink-0 text-right font-mono text-xs">{{
+      <span class="w-[52px] shrink-0 text-right tabular-nums text-xs">{{
         row.value
       }}</span>
     </div>

@@ -234,26 +234,26 @@ watch(
                     </div>
                   </td>
                   <td
-                    class="px-2 py-2 text-right font-mono text-[13px] font-semibold"
+                    class="px-2 py-2 text-right tabular-nums text-[13px] font-semibold"
                   >
                     {{ formatInt(row.clicks) }}
                   </td>
                   <td
                     :class="[
-                      'px-2 py-2 text-right font-mono text-[13px] font-semibold',
+                      'px-2 py-2 text-right tabular-nums text-[13px] font-semibold',
                       deltaClass(row.clicksDelta7d),
                     ]"
                   >
                     {{ formatSignedNumber(row.clicksDelta7d) }}
                   </td>
                   <td
-                    class="px-2 py-2 text-right font-mono text-[13px] font-semibold"
+                    class="px-2 py-2 text-right tabular-nums text-[13px] font-semibold"
                   >
                     {{ formatInt(row.impressions) }}
                   </td>
                   <td
                     :class="[
-                      'px-2 py-2 text-right font-mono text-[13px] font-semibold',
+                      'px-2 py-2 text-right tabular-nums text-[13px] font-semibold',
                       deltaClass(row.impressionsDelta7d),
                     ]"
                   >

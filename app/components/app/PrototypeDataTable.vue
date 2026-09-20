@@ -282,7 +282,7 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             'px-4 py-2 text-[13px]',
             alignmentClass(column.align),
             valueColumnClass(column.align),
-            typeof row[column.key] === 'number' ? 'font-mono' : '',
+            typeof row[column.key] === 'number' ? 'tabular-nums' : '',
             isUrlLike(row[column.key]) ? 'text-primary/90' : 'text-foreground',
             anchorMode && column.key === anchorColumnKey ? 'relative' : '',
           ]"

@@ -37,7 +37,7 @@ const severityClasses: Record<ActionSeverity, { dot: string; count: string }> =
       />
       <span class="min-w-0 flex-1 text-[13px]">{{ item.text }}</span>
       <span
-        class="font-mono text-[13px] font-semibold"
+        class="tabular-nums text-[13px] font-semibold"
         :class="severityClasses[item.severity].count"
         >{{ item.count }}</span
       >
