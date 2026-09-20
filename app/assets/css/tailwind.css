@@ -40,51 +40,79 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  /* surfaces between background and card */
+  --color-border-subtle: var(--border-subtle);
+  --color-surface-2: var(--surface-2);
+  --color-surface-raised: var(--surface-raised);
+  /* the accent at text contrast — --primary is unreadable on white */
+  --color-accent-ink: var(--accent-ink);
+  /* data series, per source */
+  --color-src-gsc: var(--src-gsc);
+  --color-src-serp: var(--src-serp);
+  --color-src-onpage: var(--src-onpage);
+  --color-ser-violet: var(--ser-violet);
+  --color-ser-magenta: var(--ser-magenta);
+  --color-ser-amber: var(--ser-amber);
 }
 
 :root {
   --radius: 0.5rem;
   color-scheme: light;
   /* core */
-  --background: #f8f8f3;
-  --foreground: #171714;
+  --background: #fafafa;
+  --foreground: #18181b;
   /* card / surface */
   --card: #ffffff;
-  --card-foreground: #171714;
+  --card-foreground: #18181b;
   /* popover */
   --popover: #ffffff;
-  --popover-foreground: #171714;
+  --popover-foreground: #18181b;
   /* primary = accent yellow */
   --primary: #c6cc00;
   --primary-foreground: #151515;
   /* secondary = surface-2 */
-  --secondary: #eeeee6;
-  --secondary-foreground: #171714;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
   /* muted */
-  --muted: #eeeee6;
-  --muted-foreground: #66665f;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
   /* accent highlight for shadcn components */
-  --accent: #eef255;
-  --accent-foreground: #151515;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  /* the accent as text — #c6cc00 on white is unreadable */
+  --accent-ink: #5f6400;
   /* destructive */
   --destructive: #dc2626;
   /* borders & inputs */
-  --border: rgb(23 23 20 / 0.14);
-  --input: rgb(23 23 20 / 0.22);
+  --border: rgb(24 24 27 / 0.12);
+  --border-subtle: rgb(24 24 27 / 0.07);
+  --input: rgb(24 24 27 / 0.18);
   --ring: #a8ad00;
   /* semantic */
   --success: #15803d;
   --success-foreground: #f0fdf4;
   --warning: #b45309;
   --warning-foreground: #fffbeb;
+  /* surfaces */
+  --surface-2: #f4f4f5;
+  --surface-raised: #ffffff;
+  --shadow-xs: 0 1px 2px 0 rgb(24 24 27 / 0.06);
+  --shadow-md: 0 10px 28px -6px rgb(24 24 27 / 0.18);
+  /* data series — the dark values sit near 3:1 on white and carry labels */
+  --src-gsc: #1a56c4;
+  --src-serp: #15803d;
+  --src-onpage: #c2410c;
+  --ser-violet: #5b21b6;
+  --ser-magenta: #9333ea;
+  --ser-amber: #b45309;
   /* sidebar */
-  --sidebar: #f8f8f3;
-  --sidebar-foreground: #171714;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #18181b;
   --sidebar-primary: #c6cc00;
   --sidebar-primary-foreground: #151515;
-  --sidebar-accent: rgb(198 204 0 / 0.12);
+  --sidebar-accent: rgb(198 204 0 / 0.16);
   --sidebar-accent-foreground: #5f6400;
-  --sidebar-border: rgb(23 23 20 / 0.14);
+  --sidebar-border: rgb(24 24 27 / 0.12);
   --sidebar-ring: #a8ad00;
 }
 
@@ -108,15 +136,34 @@
   /* muted */
   --muted: #1e1e1e;
   --muted-foreground: #a0a0a0;
-  /* accent (same as primary for shadcn components) */
-  --accent: #faff69;
-  --accent-foreground: #151515;
+  /* accent = the hover/active surface shadcn primitives paint, NOT the brand.
+     It was the lime, which made every `hover:bg-accent hover:text-accent-
+     foreground` put near-black text on a dark surface as soon as a dark-mode
+     background override won — an unreadable hover on every outline button.
+     The brand lives in --primary, which is what actually wants it. */
+  --accent: #262626;
+  --accent-foreground: #ffffff;
+  /* the accent as text — already legible on black */
+  --accent-ink: #faff69;
   /* destructive */
   --destructive: #f87171;
   /* borders & inputs */
   --border: rgb(65 65 65 / 0.8);
+  --border-subtle: rgb(65 65 65 / 0.4);
   --input: #414141;
   --ring: #faff69;
+  /* surfaces */
+  --surface-2: #101010;
+  --surface-raised: #2e2e2e;
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --shadow-md: 0 10px 28px -6px rgb(0 0 0 / 0.6);
+  /* data series */
+  --src-gsc: #4285f4;
+  --src-serp: #34a853;
+  --src-onpage: #ff7043;
+  --ser-violet: #673ab7;
+  --ser-magenta: #ab47bc;
+  --ser-amber: #f29900;
   /* semantic */
   --success: #4ade80;
   --success-foreground: #052e16;
@@ -140,7 +187,7 @@
   body {
     @apply bg-background text-foreground;
     font-family:
-      "Inter",
+      "Archivo",
       system-ui,
       -apple-system,
       sans-serif;
@@ -159,14 +206,18 @@
   }
 
   .prototype-card {
-    @apply rounded-md border border-border bg-card;
+    @apply rounded-lg border border-border bg-card shadow-xs;
   }
 
   .prototype-table th {
-    @apply border-b border-border px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground;
+    @apply border-b border-border px-4 py-2.5 text-left text-[13px] font-medium text-muted-foreground;
   }
 
   .prototype-table td {
-    @apply border-b border-border px-4 py-2 text-[13px];
+    @apply border-b border-border-subtle px-4 py-2.5 text-[13px];
+  }
+
+  .prototype-table tbody tr:last-child td {
+    @apply border-b-0;
   }
 }

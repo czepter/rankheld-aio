@@ -141,21 +141,17 @@ function gapClass(row: Row) {
                 >{{ row.keyword }}</NuxtLink
               >
             </td>
-            <td
-              class="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground"
-            >
+            <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">
               {{ row.volume ?? "—" }}
             </td>
-            <td
-              class="px-3 py-2 text-right font-mono tabular-nums text-[var(--primary)]"
-            >
+            <td class="px-3 py-2 text-right tabular-nums text-[var(--primary)]">
               {{ row.own.position ?? "—" }}
             </td>
-            <td class="px-3 py-2 text-right font-mono tabular-nums">
+            <td class="px-3 py-2 text-right tabular-nums">
               {{ row.rival.position ?? "—" }}
             </td>
             <td
-              class="px-3 py-2 text-right font-mono tabular-nums"
+              class="px-3 py-2 text-right tabular-nums"
               :class="gapClass(row)"
             >
               {{ formatGap(row.gap) }}

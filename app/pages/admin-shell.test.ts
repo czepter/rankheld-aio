@@ -34,7 +34,10 @@ describe("admin operations shell", () => {
     expect(sidebar).toContain('localePath("/admin/users")');
     expect(sidebar).toContain('localePath("/admin/workers")');
     expect(sidebar).toContain('localePath("/admin/settings")');
-    expect(sidebar).toContain("border-l-2");
+    // The active item is a filled surface, not an accent bar on the left.
+    expect(sidebar).toContain("bg-sidebar-accent");
+    expect(sidebar).toContain("rounded-sm");
+    expect(sidebar).not.toContain("border-l-2");
     expect(sidebar).toContain("SheetClose");
   });
 

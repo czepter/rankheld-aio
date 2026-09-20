@@ -210,6 +210,25 @@ export default {
       heading: "Übersicht",
       subheading: "Schneller Überblick über deine Anwendung.",
     },
+    queues: {
+      heading: "Queues",
+      description: "BullMQ — Stand beim Laden der Seite",
+      empty: "Keine Queues erreichbar.",
+      queue: "Queue",
+      waiting: "Wartend",
+      active: "Aktiv",
+      failed: "Fehler",
+      failedNote: "{count} fehlgeschlagene Jobs",
+      allClear: "Keine fehlgeschlagenen Jobs",
+      inspect: "In den Worker-Logs ansehen",
+    },
+    nextRuns: {
+      heading: "Nächste Läufe",
+      description: "{count} Zeitpläne aktiv",
+      empty: "Keine geplanten Worker-Läufe konfiguriert.",
+      all: "Worker-Logs",
+      never: "kein Termin",
+    },
     stats: {
       totalUsers: "Benutzer gesamt",
       verifiedUsers: "Bestätigte Benutzer",
@@ -272,6 +291,9 @@ export default {
           "monthly-dataforseo-locations-sync":
             "Monatlicher Standort-/Sprach-Sync",
           "daily-search-volume": "Tägliches Suchvolumen",
+          "daily-ranking-alerts": "Tägliche Ranking-Alerts",
+          "weekly-ranking-summary": "Wöchentliche Ranking-Zusammenfassung",
+          "daily-onpage-rollup": "Täglicher OnPage-Rollup",
         },
         lastRunStatuses: {
           success: "Erfolgreich",

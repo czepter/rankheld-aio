@@ -3,6 +3,13 @@ const { locale, locales } = useI18n();
 const localePath = useLocalePath();
 const { user, signOut } = useAuth();
 const router = useRouter();
+const route = useRoute();
+
+/* Pages already declare their title in definePageMeta; reuse it rather than
+   listing the admin routes a second time. */
+const pageTitle = computed(() =>
+  typeof route.meta.title === "string" ? route.meta.title : null,
+);
 
 const availableLocales = computed(() =>
   locales.value.filter(({ code }) => code !== locale.value),
@@ -50,33 +57,24 @@ const onSignOut = async () => {
       </SheetContent>
     </Sheet>
 
-    <NuxtLink
-      :to="localePath('/admin')"
-      class="flex min-w-0 items-center gap-2 no-underline"
+    <nav
+      class="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground"
+      aria-label="Breadcrumb"
     >
-      <span
-        class="flex size-7 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground"
-      >
-        <Icon name="lucide:shield" class="size-4" />
-      </span>
-      <span class="min-w-0">
-        <span class="block truncate text-sm font-semibold text-foreground">
-          {{ $t("admin.shell.controlPlane") }}
+      <span class="truncate">{{ $t("admin.shell.controlPlane") }}</span>
+      <template v-if="pageTitle">
+        <Icon
+          name="lucide:chevron-right"
+          class="size-3.5 shrink-0 opacity-50"
+          aria-hidden="true"
+        />
+        <span class="truncate font-medium text-foreground">
+          {{ $t(pageTitle) }}
         </span>
-        <span class="hidden text-xs text-muted-foreground sm:block">
-          {{ $t("admin.shell.operations") }}
-        </span>
-      </span>
-    </NuxtLink>
+      </template>
+    </nav>
 
     <span class="flex-1" />
-
-    <Button as-child variant="outline" size="sm" class="hidden sm:inline-flex">
-      <NuxtLink :to="localePath('/dashboard')">
-        <Icon name="lucide:arrow-left" class="size-4" />
-        {{ $t("admin.shell.backToApp") }}
-      </NuxtLink>
-    </Button>
 
     <ClientOnly>
       <DropdownMenu>

@@ -4,6 +4,7 @@ import { listProjectsForUser } from "#server/services/projects/list";
 import {
   makeDaily,
   makeGscProperty,
+  makeOnpageDaily,
   makeProject,
   makeUser,
 } from "#server/test/factories";
@@ -48,6 +49,62 @@ describeIntegration("listProjectsForUser", () => {
       expect(list).toHaveLength(1);
       expect(Number(list[0]!.clicks)).toBe(42);
       expect(Number(list[0]!.impressions)).toBe(1000);
+    });
+  });
+
+  it("reports the newest OnPage rollup as the property's signals", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+
+      // An older day with different numbers: if the query stops taking the
+      // newest row per project, these leak through instead.
+      await makeOnpageDaily({
+        projectId: project.id,
+        validForDate: "2026-07-01",
+        http4xx: 99,
+        http5xx: 99,
+        cwvGood: 0,
+        cwvTotal: 99,
+        sitemapMissing: 99,
+      });
+      await makeOnpageDaily({
+        projectId: project.id,
+        validForDate: "2026-07-14",
+        http4xx: 7,
+        http5xx: 2,
+        cwvGood: 40,
+        cwvTotal: 52,
+        sitemapMissing: 3,
+      });
+
+      const [listed] = await listProjectsForUser(user.id, NOW);
+
+      expect(listed?.signals).toEqual({
+        httpErrors: 9,
+        cwvPoor: 12,
+        sitemapMissing: 3,
+        asOf: "2026-07-14",
+      });
+    });
+  });
+
+  it("has no signals when the newest rollup predates the window", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+
+      // 2026-06-01 is more than 30 days before NOW: a count this old presented
+      // as current would be worse than none.
+      await makeOnpageDaily({
+        projectId: project.id,
+        validForDate: "2026-06-01",
+        http4xx: 5,
+      });
+
+      const [listed] = await listProjectsForUser(user.id, NOW);
+
+      expect(listed?.signals).toBeNull();
     });
   });
 });

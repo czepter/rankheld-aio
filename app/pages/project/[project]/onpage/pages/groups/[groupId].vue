@@ -665,7 +665,7 @@ function resolveGroupErrorMessage(error: unknown): string {
               <dl class="divide-y divide-border px-4 text-xs">
                 <div class="flex justify-between gap-4 py-3">
                   <dt class="text-muted-foreground">Seiten</dt>
-                  <dd class="font-mono">
+                  <dd class="tabular-nums">
                     {{
                       detail.capped
                         ? `≥ ${formatInt(group.matchedPageCount)}`

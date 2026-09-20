@@ -203,8 +203,77 @@ const {
 const metricColor = (metric: PerformanceChartMetric) =>
   getPerformanceMetricDefinition(metric).color;
 
+const rankingCards = computed(() => {
+  const data = overview.value;
+
+  const card = (
+    key: string,
+    label: string,
+    total?: number,
+    delta?: number,
+  ) => ({
+    selectable: true as const,
+    key,
+    label,
+    value: formatInt(total ?? 0),
+    change: delta,
+    tone: metricChangeTone(delta ?? 0),
+  });
+
+  return [
+    {
+      ...card(
+        "keywordsTop1",
+        "Keywords Top 1",
+        data?.keywordsTop1Total,
+        data?.keywordsTop1Delta,
+      ),
+      info: "Aus Search Console, nicht aus dem SERP-Tracking: gezählt werden Suchanfragen, deren impressionsgewichtete Ø Position im Zeitraum in dieser Spanne liegt.",
+    },
+    card(
+      "keywordsTop3",
+      "Keywords Top 3",
+      data?.keywordsTop3Total,
+      data?.keywordsTop3Delta,
+    ),
+    card(
+      "keywordsTop10",
+      "Keywords Top 10",
+      data?.keywordsTop10Total,
+      data?.keywordsTop10Delta,
+    ),
+    card(
+      "pagesTop10",
+      "Seiten Top 10",
+      data?.pagesTop10Total,
+      data?.pagesTop10Delta,
+    ),
+    card(
+      "newKeywords",
+      "Neue Keywords",
+      data?.newKeywordsTotal,
+      data?.newKeywordsDelta,
+    ),
+    card("newPages", "Neue Seiten", data?.newPagesTotal, data?.newPagesDelta),
+  ];
+});
+
+/**
+ * The four chart-linked metrics, then the ranking counts.
+ *
+ * The counts are GSC-derived: Search Console's own impression-weighted
+ * positions, not SERP measurements. They used to sit in the SERP Tracking
+ * band on the project overview, which is why 800b0dcc took them out of it —
+ * a band labelled SERP must show SERP data. They belong here instead, where
+ * the whole board is Search Console and the label cannot mislead. Until now
+ * the API computed them and nothing rendered them.
+ *
+ * Every card toggles a chart series: the trend already carries a per-day
+ * value for each of these, so the chart can draw them like any other metric.
+ */
 const metricCards = computed(() => [
   {
+    selectable: true,
     key: "clicks" as const,
     label: "Klicks",
     value: formatInt(performanceSummary.value.clicks),
@@ -212,6 +281,7 @@ const metricCards = computed(() => [
     tone: metricChangeTone(performanceSummary.value.clicksDelta),
   },
   {
+    selectable: true,
     key: "impressions" as const,
     label: "Impressionen",
     value: formatInt(performanceSummary.value.impressions),
@@ -219,6 +289,7 @@ const metricCards = computed(() => [
     tone: metricChangeTone(performanceSummary.value.impressionsDelta),
   },
   {
+    selectable: true,
     key: "ctr" as const,
     label: "CTR",
     value: formatPct(performanceSummary.value.ctr),
@@ -226,6 +297,7 @@ const metricCards = computed(() => [
     tone: metricChangeTone(performanceSummary.value.ctrDelta),
   },
   {
+    selectable: true,
     key: "position" as const,
     label: "Ø Position",
     value: formatPosition(performanceSummary.value.position),
@@ -234,6 +306,7 @@ const metricCards = computed(() => [
       lowerIsBetter: true,
     }),
   },
+  ...rankingCards.value,
 ]);
 
 const chartTrend = computed(() => overview.value?.trend ?? []);
@@ -259,6 +332,16 @@ const chartDateRangeLabel = computed(() => {
 /* ── Detail tables ───────────────────────────────────────────────────────── */
 
 type QueryTab = "top" | "up" | "down";
+/** The endpoint says how far back the opportunity scan reached. The card
+ *  claimed a finding without ever saying which window it looked at. */
+const scannedFromLabel = computed(() => {
+  const from = insights.value?.scannedFrom;
+  if (!from) return "";
+
+  const parsed = new Date(`${from}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? "" : dateFormatter.format(parsed);
+});
+
 const queryTab = ref<QueryTab>("top");
 const tabs: { key: QueryTab; label: string }[] = [
   { key: "top", label: "Top" },
@@ -431,7 +514,7 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
 
     <section class="prototype-content space-y-4">
       <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border lg:grid-cols-4"
+        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 lg:grid-cols-5"
       >
         <AppMetricCard
           v-for="card in metricCards"
@@ -440,11 +523,19 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
           :value="card.value"
           :change="card.change"
           :tone="card.tone"
-          selectable
-          :selected="selectedMetrics.includes(card.key)"
-          :accent-color="metricColor(card.key)"
+          :info="'info' in card ? card.info : undefined"
+          :selectable="card.selectable"
+          :selected="
+            card.selectable &&
+            selectedMetrics.includes(card.key as PerformanceChartMetric)
+          "
+          :accent-color="
+            card.selectable
+              ? metricColor(card.key as PerformanceChartMetric)
+              : undefined
+          "
           :aria-busy="metricsPending"
-          @toggle="toggleMetric(card.key)"
+          @toggle="toggleMetric(card.key as PerformanceChartMetric)"
         />
       </div>
 
@@ -496,7 +587,11 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
               Chancen: viele Impressionen, schwache CTR
             </h2>
             <span class="text-xs text-muted-foreground">
-              gemessen gegen den Rang-Durchschnitt
+              gemessen gegen den Rang-Durchschnitt<template
+                v-if="scannedFromLabel"
+              >
+                · Daten ab {{ scannedFromLabel }}</template
+              >
             </span>
           </div>
           <AppPrototypeDataTable

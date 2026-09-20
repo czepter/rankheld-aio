@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sidebar = () => readFileSync("app/components/app/AppSidebar.vue", "utf8");
+const sidebar = () => readFileSync("app/composables/useAppNav.ts", "utf8");
 
 const bereichDashboards = [
   {

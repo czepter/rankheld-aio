@@ -16,18 +16,18 @@ const GRID = [16, 70, 124, 178, 232];
 
 export const serpChart =
   () => `<svg viewBox="0 0 1152 268" width="100%" role="img" aria-label="Sichtbarkeit und durchschnittliche Position über 28 Tage">
-          <g stroke="rgba(65,65,65,.55)" stroke-width="1">
+          <g stroke="var(--border-subtle)" stroke-width="1">
 ${GRID.map((y) => `            <line x1="56" y1="${y}" x2="1102" y2="${y}"/>`).join("\n")}
           </g>
-          <g fill="#a0a0a0" font-size="10" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+          <g fill="var(--muted-foreground)" font-size="11" font-family="Archivo, system-ui, sans-serif" style="font-variant-numeric:tabular-nums">
 ${["60", "45", "30", "15", "0"].map((l, i) => `            <text x="48" y="${GRID[i] + 3}" text-anchor="end">${l}</text>`).join("\n")}
 ${["8,0", "11,0", "14,0", "17,0", "20,0"].map((l, i) => `            <text x="1110" y="${GRID[i] + 3}">${l}</text>`).join("\n")}
 ${TICKS.map(([x, l]) => `            <text x="${x}" y="252" text-anchor="middle">${l}</text>`).join("\n")}
           </g>
-          <polyline points="${POS}" fill="none" stroke="#f29900" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round"/>
-          <polyline points="${VIS}" fill="none" stroke="#34a853" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <circle cx="1102" cy="63.5" r="3.5" fill="#34a853"/>
-          <circle cx="1102" cy="88.0" r="3.5" fill="#f29900"/>
+          <polyline points="${POS}" fill="none" stroke="var(--ser-amber)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round"/>
+          <polyline points="${VIS}" fill="none" stroke="var(--src-serp)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="1102" cy="63.5" r="3.5" fill="var(--src-serp)"/>
+          <circle cx="1102" cy="88.0" r="3.5" fill="var(--ser-amber)"/>
         </svg>`;
 
 const PAGES =
@@ -45,13 +45,13 @@ const MTICKS = [
 
 export const onpageMini =
   () => `<svg viewBox="0 0 584 168" width="100%" role="img" aria-label="Crawl-Historie: erreichbare Seiten und HTTP-Fehler">
-          <g stroke="rgba(65,65,65,.55)" stroke-width="1">
+          <g stroke="var(--border-subtle)" stroke-width="1">
             <line x1="44" y1="14" x2="548" y2="14"/>
             <line x1="44" y1="52" x2="548" y2="52"/>
             <line x1="44" y1="90" x2="548" y2="90"/>
             <line x1="44" y1="128" x2="548" y2="128"/>
           </g>
-          <g fill="#a0a0a0" font-size="10" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+          <g fill="var(--muted-foreground)" font-size="11" font-family="Archivo, system-ui, sans-serif" style="font-variant-numeric:tabular-nums">
             <text x="36" y="17" text-anchor="end">1.400</text>
             <text x="36" y="55" text-anchor="end">1.267</text>
             <text x="36" y="93" text-anchor="end">1.133</text>
@@ -63,7 +63,7 @@ export const onpageMini =
 ${MTICKS.map(([x, l]) => `            <text x="${x}" y="150" text-anchor="middle">${l}</text>`).join("\n")}
           </g>
           <polyline points="${ERRS}" fill="none" stroke="#f87171" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <polyline points="${PAGES}" fill="none" stroke="#ff7043" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <polyline points="${PAGES}" fill="none" stroke="var(--src-onpage)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
         </svg>`;
 
 const OP_PAGES =
@@ -73,16 +73,16 @@ const OP_ERR =
 
 export const onpageChart =
   () => `<svg viewBox="0 0 1152 268" width="100%" role="img" aria-label="Erreichbare Seiten und HTTP-4xx-Fehler über 28 Tage">
-          <g stroke="rgba(65,65,65,.55)" stroke-width="1">
+          <g stroke="var(--border-subtle)" stroke-width="1">
 ${GRID.map((y) => `            <line x1="56" y1="${y}" x2="1102" y2="${y}"/>`).join("\n")}
           </g>
-          <g fill="#a0a0a0" font-size="10" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+          <g fill="var(--muted-foreground)" font-size="11" font-family="Archivo, system-ui, sans-serif" style="font-variant-numeric:tabular-nums">
 ${["1.400", "1.050", "700", "350", "0"].map((l, i) => `            <text x="48" y="${GRID[i] + 3}" text-anchor="end">${l}</text>`).join("\n")}
 ${["60", "45", "30", "15", "0"].map((l, i) => `            <text x="1110" y="${GRID[i] + 3}">${l}</text>`).join("\n")}
 ${TICKS.map(([x, l]) => `            <text x="${x}" y="252" text-anchor="middle">${l}</text>`).join("\n")}
           </g>
-          <polyline points="${OP_ERR}" fill="none" stroke="#ab47bc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <polyline points="${OP_PAGES}" fill="none" stroke="#ff7043" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <circle cx="1102" cy="33.7" r="3.5" fill="#ff7043"/>
-          <circle cx="1102" cy="131.2" r="3.5" fill="#ab47bc"/>
+          <polyline points="${OP_ERR}" fill="none" stroke="var(--ser-magenta)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <polyline points="${OP_PAGES}" fill="none" stroke="var(--src-onpage)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="1102" cy="33.7" r="3.5" fill="var(--src-onpage)"/>
+          <circle cx="1102" cy="131.2" r="3.5" fill="var(--ser-magenta)"/>
         </svg>`;

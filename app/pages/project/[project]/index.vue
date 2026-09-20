@@ -199,10 +199,19 @@ const anonymizedQueryClicks = computed(
   () => overview.value?.anonymizedQueryClicks ?? 0,
 );
 
-const anonymizedQueryClickText = computed(
-  () =>
-    `${formatInt(anonymizedQueryClicks.value)} Klicks sind von Google anonymisiert und keiner Suchanfrage zugeordnet.`,
-);
+// `queryClicks` — the clicks that DID land on a named query — was in the
+// payload and unused, so the note stated a number with nothing to measure it
+// against. With the denominator it reads as a share.
+const namedQueryClicks = computed(() => overview.value?.queryClicks ?? 0);
+
+const anonymizedQueryClickText = computed(() => {
+  const anonymized = anonymizedQueryClicks.value;
+  const total = anonymized + namedQueryClicks.value;
+  const share =
+    total > 0 ? ` (${Math.round((anonymized / total) * 100)} %)` : "";
+
+  return `${formatInt(anonymized)} von ${formatInt(total)} Klicks${share} sind von Google anonymisiert und keiner Suchanfrage zugeordnet.`;
+});
 
 // Spec 6.3 finding 2. The counterpart for pages: clicks on Search-Console rows
 // whose URL matches no page of this project, which are counted in the total
@@ -567,6 +576,10 @@ type OnpageSummary = {
   httpErrors: number;
   cwvGoodPct: number | null;
   cwvMeasured: number;
+  /** p75 of each page's newest CWV run. INP and CLS ride the same payload
+   *  and are shown on the OnPage board; the summary band carries the one
+   *  number that says how bad, next to the share that says how many. */
+  lcpP75: number | null;
   sitemapCovered: number;
   sitemapMissing: number;
   sitemapCoveragePct: number | null;
@@ -693,6 +706,8 @@ const onpageMetricCards = computed(() => {
       label: "Seiten live",
       value: formatInt(summary?.pagesLive ?? 0),
       change: onpageDelta("pagesLive"),
+      tone: undefined as ReturnType<typeof metricChangeTone> | undefined,
+      unit: undefined as string | undefined,
       caption: undefined as string | undefined,
     },
     {
@@ -703,6 +718,7 @@ const onpageMetricCards = computed(() => {
       tone: metricChangeTone(onpageDelta("httpErrors"), {
         lowerIsBetter: true,
       }),
+      unit: undefined,
       caption: "4xx + 5xx",
     },
     {
@@ -713,9 +729,23 @@ const onpageMetricCards = computed(() => {
           ? "—"
           : `${summary.cwvGoodPct}`,
       change: onpageDelta("cwvGoodPct"),
+      tone: undefined,
+      unit: "%",
       caption: summary
         ? `${formatInt(summary.cwvMeasured)} Seiten gemessen`
         : undefined,
+    },
+    {
+      key: "lcpP75" as const,
+      label: "LCP p75",
+      value:
+        summary?.lcpP75 == null ? "—" : lcpFormatter.format(summary.lcpP75),
+      change: onpageDelta("lcpP75"),
+      // Lower is better, so a rising value is the red delta; the card's
+      // sign-based default would paint it green.
+      tone: metricChangeTone(onpageDelta("lcpP75"), { lowerIsBetter: true }),
+      unit: summary?.lcpP75 == null ? undefined : "s",
+      caption: "Ziel ≤ 2,5 s",
     },
     {
       key: "sitemapCoveragePct" as const,
@@ -725,11 +755,18 @@ const onpageMetricCards = computed(() => {
           ? "—"
           : `${summary.sitemapCoveragePct}`,
       change: onpageDelta("sitemapCoveragePct"),
+      tone: undefined,
+      unit: "%",
       caption: summary
         ? `${formatInt(summary.sitemapCovered)} von ${formatInt(summary.sitemapCovered + summary.sitemapMissing)}`
         : undefined,
     },
   ];
+});
+
+const lcpFormatter = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
 });
 
 const moverColumns = [
@@ -953,7 +990,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         "
         :to="performancePath(`/project/${projectId}/onpage`)"
         cta-label="OnPage-Dashboard"
-        :cols="4"
+        :cols="5"
       >
         <AppMetricCard
           v-for="card in onpageMetricCards"
@@ -962,11 +999,8 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           :value="card.value"
           :change="card.change"
           :caption="card.caption"
-          :unit="
-            card.key === 'cwvGoodPct' || card.key === 'sitemapCoveragePct'
-              ? '%'
-              : undefined
-          "
+          :tone="card.tone"
+          :unit="card.unit"
           selectable
           :selected="isPerformanceMetricSelected(card.key)"
           :accent-color="metricColor(card.key)"

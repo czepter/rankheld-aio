@@ -77,10 +77,10 @@ const entries = computed(() => {
         aria-hidden="true"
       />
       <span class="text-xs text-muted-foreground">{{ entry.label }}</span>
-      <span class="font-mono text-xs font-semibold">{{ entry.value }}</span>
+      <span class="tabular-nums text-xs font-semibold">{{ entry.value }}</span>
       <span
         v-if="entry.axis"
-        class="inline-flex size-3.5 items-center justify-center rounded-sm font-mono text-[9px] font-bold"
+        class="inline-flex size-3.5 items-center justify-center rounded-sm tabular-nums text-[9px] font-bold"
         :style="{
           border: `1px solid ${entry.color}66`,
           backgroundColor: `${entry.color}1f`,
