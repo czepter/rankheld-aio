@@ -11,10 +11,12 @@ definePageMeta({
 const { projects } = await useProjectData();
 
 const search = ref("");
+const view = ref<"cards" | "table">("cards");
 const localePath = useLocalePath();
+const route = useRoute();
 const router = useRouter();
 const { $toast } = useNuxtApp();
-const showCreateForm = ref(false);
+const showCreateDialog = ref(route.query.add === "1");
 const createLoading = ref(false);
 const newProjectUrl = ref("");
 const newProjectName = ref("");
@@ -31,6 +33,14 @@ const filteredProjects = computed(() => {
   );
 });
 
+const verifiedCount = computed(
+  () => projects.value.filter((project) => project.status !== "pending").length,
+);
+
+const pendingCount = computed(
+  () => projects.value.length - verifiedCount.value,
+);
+
 const formatVerifiedAt = (value: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
 
@@ -43,10 +53,24 @@ const formatVerifiedAt = (value: string) => {
   return `${day}.${month}.${year}`;
 };
 
+const isPending = (project: (typeof projects.value)[number]) =>
+  project.status === "pending";
+
 const formatProjectMetric = (
   project: (typeof projects.value)[number],
   key: "clicks" | "impressions",
-) => (project.status === "pending" ? "—" : formatInt(project[key]));
+) => (isPending(project) ? "—" : formatInt(project[key]));
+
+const projectStatus = (project: (typeof projects.value)[number]) =>
+  isPending(project)
+    ? {
+        label: "Ausstehend",
+        class: "border-warning/30 bg-warning/10 text-warning",
+      }
+    : {
+        label: "Verifiziert",
+        class: "border-success/30 bg-success/10 text-success",
+      };
 
 const projectRows = computed(() =>
   filteredProjects.value.map((project) => {
@@ -59,7 +83,9 @@ const projectRows = computed(() =>
       statusClass: statusDetails.class,
       clicks: formatProjectMetric(project, "clicks"),
       impressions: formatProjectMetric(project, "impressions"),
-      crawled: formatVerifiedAt(project.verifiedAt),
+      crawled: isPending(project)
+        ? "noch nicht gecrawlt"
+        : formatVerifiedAt(project.verifiedAt),
       action: project.actionLabel ?? "Öffnen",
       to: localePath(`/project/${project.id}`),
     };
@@ -88,20 +114,8 @@ const projectCellContentClass = (
   key: string,
 ) =>
   key === "status" && typeof row["statusClass"] === "string"
-    ? `inline-flex rounded-sm border px-2 py-1 text-xs font-medium ${row["statusClass"]}`
+    ? `inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium ${row["statusClass"]}`
     : undefined;
-
-const projectStatus = (project: (typeof projects.value)[number]) =>
-  project.status === "pending"
-    ? {
-        label: "Ausstehend",
-        class: "border-warning/30 bg-warning/10 text-warning",
-      }
-    : {
-        label: "Verifiziert",
-        class:
-          "border-[rgba(74,222,128,0.25)] bg-[rgba(74,222,128,0.1)] text-success",
-      };
 
 const createProject = async () => {
   createLoading.value = true;
@@ -123,20 +137,42 @@ const createProject = async () => {
     createLoading.value = false;
   }
 };
+
+const viewClass = (active: boolean) => [
+  "rounded-[2px] px-2.5 py-1 text-xs font-medium transition-colors",
+  active
+    ? "bg-surface-raised text-foreground shadow-xs"
+    : "text-muted-foreground hover:text-foreground",
+];
 </script>
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Properties" />
+    <!-- The front door gets its own rhythm: the domain is the headline. -->
+    <div class="px-6 pt-9">
+      <div class="flex flex-wrap items-end justify-between gap-8">
+        <div class="min-w-0">
+          <h1 class="text-[34px] leading-none font-semibold tracking-tight">
+            Properties
+          </h1>
+          <p class="mt-2 text-sm text-muted-foreground">
+            {{ projects.length }} Properties · {{ verifiedCount }} verifiziert
+            <template v-if="pendingCount">
+              · {{ pendingCount }} wartet auf Bestätigung
+            </template>
+          </p>
+        </div>
+        <Button @click="showCreateDialog = true">
+          <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+          Property hinzufügen
+        </Button>
+      </div>
 
-    <div class="prototype-content">
-      <div
-        class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
+      <div class="mt-6 flex flex-wrap items-center gap-3">
         <div class="relative w-full sm:max-w-xs">
           <Icon
             name="lucide:search"
-            class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+            class="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <input
@@ -144,42 +180,134 @@ const createProject = async () => {
             type="text"
             aria-label="Domain suchen"
             placeholder="Domain suchen"
-            class="h-9 w-full rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            class="h-8 w-full rounded-sm border border-input bg-card py-1.5 pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </div>
 
-        <Button
-          size="sm"
-          class="text-xs"
-          @click="showCreateForm = !showCreateForm"
+        <span class="flex-1" />
+
+        <div
+          class="inline-flex items-center gap-0.5 rounded-sm bg-muted p-0.5"
+          role="group"
+          aria-label="Ansicht"
         >
-          <Icon name="lucide:plus" class="mr-1 size-3.5" aria-hidden="true" />
-          Property hinzufügen
-        </Button>
+          <button
+            type="button"
+            :class="viewClass(view === 'cards')"
+            :aria-pressed="view === 'cards'"
+            @click="view = 'cards'"
+          >
+            Karten
+          </button>
+          <button
+            type="button"
+            :class="viewClass(view === 'table')"
+            :aria-pressed="view === 'table'"
+            @click="view = 'table'"
+          >
+            Tabelle
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="prototype-content pt-4">
+      <div v-if="view === 'cards'" class="grid gap-5 md:grid-cols-2">
+        <NuxtLink
+          v-for="project in filteredProjects"
+          :key="project.id"
+          :to="localePath(`/project/${project.id}`)"
+          :class="[
+            'flex flex-col overflow-hidden rounded-lg border no-underline transition-colors',
+            isPending(project)
+              ? 'border-dashed border-border hover:border-input'
+              : 'border-border bg-card shadow-xs hover:border-input',
+          ]"
+        >
+          <span class="px-5 pt-5 pb-4">
+            <span
+              :class="[
+                'block truncate text-[22px] leading-tight font-semibold tracking-tight',
+                isPending(project)
+                  ? 'text-muted-foreground'
+                  : 'text-foreground',
+              ]"
+            >
+              {{ project.domain }}
+            </span>
+            <span
+              class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
+            >
+              <span>{{ project.propertyType ?? "Domain" }}</span>
+              <span class="opacity-40">·</span>
+              <span>
+                {{
+                  isPending(project)
+                    ? "noch nicht gecrawlt"
+                    : `gecrawlt ${formatVerifiedAt(project.verifiedAt)}`
+                }}
+              </span>
+            </span>
+          </span>
+
+          <span
+            v-if="isPending(project)"
+            class="px-5 pb-4 text-xs text-muted-foreground"
+          >
+            Verifizierung offen. Sobald die Domain in der Search Console
+            bestätigt ist, startet der erste Crawl.
+          </span>
+          <span
+            v-else
+            class="grid grid-cols-2 gap-5 border-t border-border-subtle px-5 py-4"
+          >
+            <span class="block">
+              <span
+                class="block text-[26px] font-semibold tracking-tight tabular-nums"
+              >
+                {{ formatProjectMetric(project, "clicks") }}
+              </span>
+              <span class="mt-0.5 block text-xs text-muted-foreground">
+                Klicks · 30 Tage
+              </span>
+            </span>
+            <span class="block">
+              <span
+                class="block text-[26px] font-semibold tracking-tight tabular-nums"
+              >
+                {{ formatProjectMetric(project, "impressions") }}
+              </span>
+              <span class="mt-0.5 block text-xs text-muted-foreground">
+                Impressionen · 30 Tage
+              </span>
+            </span>
+          </span>
+
+          <span
+            :class="[
+              'mt-auto flex items-center justify-between gap-3 border-t border-border-subtle px-5 py-3.5',
+              isPending(project) ? '' : 'bg-surface-2',
+            ]"
+          >
+            <span
+              :class="[
+                'inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium',
+                projectStatus(project).class,
+              ]"
+            >
+              {{ projectStatus(project).label }}
+            </span>
+            <span
+              class="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground"
+            >
+              {{ project.actionLabel ?? "Öffnen" }}
+              <Icon name="lucide:chevron-right" class="size-3.5" />
+            </span>
+          </span>
+        </NuxtLink>
       </div>
 
-      <form
-        v-if="showCreateForm"
-        class="mb-4 grid gap-3 rounded-md border border-border bg-card p-4 md:grid-cols-[1fr_1fr_auto]"
-        @submit.prevent="createProject"
-      >
-        <Input
-          v-model="newProjectUrl"
-          type="text"
-          placeholder="https://example.com"
-          required
-          aria-label="Property URL"
-        />
-        <Input
-          v-model="newProjectName"
-          type="text"
-          placeholder="Name optional"
-          aria-label="Property Name"
-        />
-        <Button type="submit" :loading="createLoading"> Erstellen </Button>
-      </form>
-
-      <div class="prototype-card overflow-hidden">
+      <div v-else class="prototype-card overflow-hidden">
         <AppPrototypeDataTable
           :columns="projectColumns"
           :rows="projectRows"
@@ -190,5 +318,48 @@ const createProject = async () => {
         />
       </div>
     </div>
+
+    <!-- One way in. The inline form was a second. -->
+    <Dialog v-model:open="showCreateDialog">
+      <DialogContent class="sm:max-w-[30rem]">
+        <DialogHeader>
+          <DialogTitle>Property hinzufügen</DialogTitle>
+          <DialogDescription>
+            Die Domain muss in der Search Console dieses Kontos bestätigt sein.
+          </DialogDescription>
+        </DialogHeader>
+        <form class="grid gap-4" @submit.prevent="createProject">
+          <div class="grid gap-2">
+            <Label for="new-property-url">Property-URL</Label>
+            <Input
+              id="new-property-url"
+              v-model="newProjectUrl"
+              type="text"
+              placeholder="https://example.com"
+              required
+            />
+          </div>
+          <div class="grid gap-2">
+            <Label for="new-property-name">Anzeigename</Label>
+            <Input
+              id="new-property-name"
+              v-model="newProjectName"
+              type="text"
+              placeholder="Optional — sonst die Domain"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              @click="showCreateDialog = false"
+            >
+              Abbrechen
+            </Button>
+            <Button type="submit" :loading="createLoading">Hinzufügen</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
