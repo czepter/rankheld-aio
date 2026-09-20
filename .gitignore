@@ -61,8 +61,16 @@ backups/
 # See design/README.md.
 design/*.dc.html
 design/rankheld-performance-dashboards.html
+design/pages/*.dc.html
+design/pages/rankheld-seiten-anker.html
+design/admin/*.dc.html
+design/admin/*.html
 
 # Generated email design output. `design/emails/build.mjs` emits the artboards;
 # the seeded canvas carries the ~2.7 MB editor. See design/emails/README.md.
 design/emails/*.dc.html
 design/emails/rankheld-ranking-emails.html
+
+# Generated "Seite als Anker" canvas. See design/pages/build.mjs.
+design/pages/*.dc.html
+design/pages/rankheld-seiten-anker.html
