@@ -138,6 +138,38 @@ const createProject = async () => {
   }
 };
 
+/**
+ * What needs attention, so the list answers "where do I go first?" rather
+ * than only "what do I have?". An empty list of flags is a result too, and
+ * says so; a property with no rollup yet shows nothing rather than zeroes.
+ */
+const flagsFor = (project: (typeof projects.value)[number]) => {
+  const signals = project.signals;
+
+  if (!signals) return [];
+
+  return [
+    {
+      key: "http",
+      count: signals.httpErrors,
+      label: "HTTP-Fehler",
+      class: "border-destructive/30 bg-destructive/10 text-destructive",
+    },
+    {
+      key: "cwv",
+      count: signals.cwvPoor,
+      label: "CWV schlecht",
+      class: "border-warning/30 bg-warning/10 text-warning",
+    },
+    {
+      key: "sitemap",
+      count: signals.sitemapMissing,
+      label: "nicht in Sitemap",
+      class: "border-src-gsc/30 bg-src-gsc/10 text-src-gsc",
+    },
+  ].filter((flag) => flag.count > 0);
+};
+
 const viewClass = (active: boolean) => [
   "rounded-[2px] px-2.5 py-1 text-xs font-medium transition-colors",
   active
@@ -225,15 +257,25 @@ const viewClass = (active: boolean) => [
           ]"
         >
           <span class="px-5 pt-5 pb-4">
-            <span
-              :class="[
-                'block truncate text-[22px] leading-tight font-semibold tracking-tight',
-                isPending(project)
-                  ? 'text-muted-foreground'
-                  : 'text-foreground',
-              ]"
-            >
-              {{ project.domain }}
+            <span class="flex items-start justify-between gap-3">
+              <span
+                :class="[
+                  'min-w-0 truncate text-[22px] leading-tight font-semibold tracking-tight',
+                  isPending(project)
+                    ? 'text-muted-foreground'
+                    : 'text-foreground',
+                ]"
+              >
+                {{ project.domain }}
+              </span>
+              <span
+                :class="[
+                  'shrink-0 rounded-sm border px-2 py-0.5 text-xs font-medium',
+                  projectStatus(project).class,
+                ]"
+              >
+                {{ projectStatus(project).label }}
+              </span>
             </span>
             <span
               class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
@@ -289,16 +331,27 @@ const viewClass = (active: boolean) => [
               isPending(project) ? '' : 'bg-surface-2',
             ]"
           >
-            <span
-              :class="[
-                'inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium',
-                projectStatus(project).class,
-              ]"
-            >
-              {{ projectStatus(project).label }}
+            <span class="flex flex-wrap gap-1.5">
+              <span
+                v-for="flag in flagsFor(project)"
+                :key="flag.key"
+                :class="[
+                  'inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-medium',
+                  flag.class,
+                ]"
+              >
+                <b class="tabular-nums">{{ flag.count }}</b>
+                {{ flag.label }}
+              </span>
+              <span
+                v-if="project.signals && !flagsFor(project).length"
+                class="text-xs text-muted-foreground"
+              >
+                Keine offenen Punkte
+              </span>
             </span>
             <span
-              class="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground"
+              class="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-muted-foreground"
             >
               {{ project.actionLabel ?? "Öffnen" }}
               <Icon name="lucide:chevron-right" class="size-3.5" />
