@@ -23,25 +23,25 @@ const RIGHT = ["60 Tsd.", "45 Tsd.", "30 Tsd.", "15 Tsd.", "0"];
 
 export const overviewChart =
   () => `<svg viewBox="0 0 1152 268" width="100%" role="img" aria-label="Verlauf Klicks und Impressionen, 28 Tage">
-          <g stroke="rgba(65,65,65,.55)" stroke-width="1">
+          <g stroke="var(--border-subtle)" stroke-width="1">
 ${GRID.map((y) => `            <line x1="56" y1="${y}" x2="1102" y2="${y}"/>`).join("\n")}
           </g>
-          <g fill="#a0a0a0" font-size="10" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+          <g fill="var(--muted-foreground)" font-size="11" font-family="Archivo, system-ui, sans-serif" style="font-variant-numeric:tabular-nums">
 ${GRID.map((y, i) => `            <text x="48" y="${y + 3}" text-anchor="end">${LEFT[i]}</text>`).join("\n")}
 ${GRID.map((y, i) => `            <text x="1110" y="${y + 3}">${RIGHT[i]}</text>`).join("\n")}
 ${TICKS.map(([x, l]) => `            <text x="${x}" y="252" text-anchor="middle">${l}</text>`).join("\n")}
           </g>
 ${ANN.map(
   ([x, l]) => `          <g>
-            <line x1="${x}" y1="16" x2="${x}" y2="232" stroke="#faff69" stroke-width="1" stroke-dasharray="3 3" opacity="0.55"/>
-            <rect x="${x - 4}" y="6" width="8" height="8" rx="2" fill="#faff69"/>
-            <text x="${x + 8}" y="14" fill="#faff69" font-size="10" font-weight="600">${l}</text>
+            <line x1="${x}" y1="16" x2="${x}" y2="232" stroke="var(--accent-ink)" stroke-width="1" stroke-dasharray="3 3" opacity="0.55"/>
+            <rect x="${x - 4}" y="6" width="8" height="8" rx="2" fill="var(--accent-ink)"/>
+            <text x="${x + 8}" y="14" fill="var(--accent-ink)" font-size="10" font-weight="600">${l}</text>
           </g>`,
 ).join("\n")}
-          <polyline points="${IMPR}" fill="none" stroke="#673ab7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <polyline points="${CLICKS}" fill="none" stroke="#4285f4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-          <circle cx="1102" cy="40.1" r="3.5" fill="#673ab7"/>
-          <circle cx="1102" cy="44.6" r="3.5" fill="#4285f4"/>
+          <polyline points="${IMPR}" fill="none" stroke="var(--ser-violet)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <polyline points="${CLICKS}" fill="none" stroke="var(--src-gsc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="1102" cy="40.1" r="3.5" fill="var(--ser-violet)"/>
+          <circle cx="1102" cy="44.6" r="3.5" fill="var(--src-gsc)"/>
         </svg>`;
 
 /* compact single-series chart, viewBox 0 0 560 168 */
@@ -52,13 +52,13 @@ export const miniChart = ({
   xLabels,
   inverted,
 }) => `<svg viewBox="0 0 560 168" width="100%" role="img" aria-label="Verlauf">
-          <g stroke="rgba(65,65,65,.55)" stroke-width="1">
+          <g stroke="var(--border-subtle)" stroke-width="1">
             <line x1="44" y1="14" x2="548" y2="14"/>
             <line x1="44" y1="52" x2="548" y2="52"/>
             <line x1="44" y1="90" x2="548" y2="90"/>
             <line x1="44" y1="128" x2="548" y2="128"/>
           </g>
-          <g fill="#a0a0a0" font-size="10" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+          <g fill="var(--muted-foreground)" font-size="11" font-family="Archivo, system-ui, sans-serif" style="font-variant-numeric:tabular-nums">
 ${gridLabels.map((l, i) => `            <text x="36" y="${17 + i * 38}" text-anchor="end">${l}</text>`).join("\n")}
 ${xLabels.map(([x, l]) => `            <text x="${x}" y="150" text-anchor="middle">${l}</text>`).join("\n")}
           </g>

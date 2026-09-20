@@ -1,23 +1,65 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
-
+/* ------------------------------------------------------------------
+   Tokens — mirrors the .dark block of app/assets/css/tailwind.css.
+   shadcn-vue variable names are authoritative; the short aliases at the
+   bottom keep older inline styles in build.mjs working.
+   ------------------------------------------------------------------ */
 :root {
-  --bg: #000000;
+  --radius: 0.5rem;
+  --radius-sm: calc(var(--radius) - 4px); /* 4px  — controls, badges, chips */
+  --radius-md: calc(var(--radius) - 2px); /* 6px  — inputs, icon boxes */
+  --radius-lg: var(--radius); /* 8px  — cards, popovers */
+  --radius-xl: calc(var(--radius) + 4px); /* 12px — nothing yet */
+
+  --background: #000000;
+  --foreground: #ffffff;
   --card: #141414;
-  --fg: #ffffff;
-  --muted: #1e1e1e;
-  --mutedfg: #a0a0a0;
+  --card-foreground: #ffffff;
+  --popover: #141414;
+  --popover-foreground: #ffffff;
   --primary: #faff69;
-  --primaryfg: #151515;
-  --border: rgba(65, 65, 65, 0.8);
-  --danger: #f87171;
+  --primary-foreground: #151515;
+  --secondary: #1e1e1e;
+  --secondary-foreground: #ffffff;
+  --muted: #1e1e1e;
+  --muted-foreground: #a0a0a0;
+  --accent: #1e1e1e;
+  --accent-foreground: #ffffff;
+  --destructive: #f87171;
   --success: #4ade80;
   --warning: #fbbf24;
+  --border: rgb(65 65 65 / 0.8);
+  --border-subtle: rgb(65 65 65 / 0.4);
+  --input: #414141;
+  --ring: #faff69;
+  --accent-ink: #faff69;
+
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #ffffff;
+  --sidebar-border: rgb(65 65 65 / 0.8);
+  --sidebar-accent: rgb(250 255 105 / 0.1);
+  --sidebar-accent-foreground: #faff69;
+
+  --surface-2: #101010;
+  --surface-raised: #2e2e2e;
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --shadow-md: 0 10px 28px -6px rgb(0 0 0 / 0.6);
+
   --src-gsc: #4285f4;
   --src-serp: #34a853;
   --src-onpage: #ff7043;
-  --mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    monospace;
+  --ser-violet: #673ab7;
+  --ser-magenta: #ab47bc;
+  --ser-amber: #f29900;
+
+  --font-sans: "Archivo", system-ui, -apple-system, sans-serif;
+  --mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* legacy aliases */
+  --bg: var(--background);
+  --fg: var(--foreground);
+  --mutedfg: var(--muted-foreground);
+  --primaryfg: var(--primary-foreground);
+  --danger: var(--destructive);
 }
 
 * {
@@ -25,73 +67,248 @@
 }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font-family:
-    "Inter",
-    system-ui,
-    -apple-system,
-    sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
   font-size: 14px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 a {
-  color: var(--primary);
+  color: inherit;
   text-decoration: none;
 }
-a:hover {
-  color: #ffffff;
-}
 
+/* ------------------------------------------------------------------
+   Shell — shadcn SidebarProvider + SidebarInset: the sidebar owns the
+   full height, the header sits inside the inset next to it.
+   ------------------------------------------------------------------ */
 .app {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 256px minmax(0, 1fr);
   grid-template-rows: 56px minmax(0, 1fr);
 }
 
-/* topbar */
-.topbar {
-  grid-column: 1 / -1;
+/* sidebar */
+.sidebar {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--sidebar-border);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+.sidebrand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   height: 56px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
+  flex: none;
+  padding: 0 12px;
 }
 .logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--radius-md);
   background: var(--primary);
-  color: var(--primaryfg);
+  color: var(--primary-foreground);
 }
 .brandname {
+  display: block;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.01em;
+}
+.brandsub {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+/* Project switcher — shadcn SidebarHeader menu button, not a header chip. */
+.sideswitch {
+  position: relative;
+  flex: none;
+  padding: 0 8px 8px;
+}
+.projectswitch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  color: var(--sidebar-foreground);
+}
+.projectswitch .pmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.projectswitch .pname {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projectswitch .pchev {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.projectswitch.is-open {
+  border-color: var(--input);
+  background: var(--secondary);
+}
+
+/* shadcn DropdownMenu — drawn open on the board where you would switch. */
+.menu {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(100% - 4px);
+  z-index: 20;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-md);
+}
+.menulabel {
+  margin: 0;
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.menuitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--popover-foreground);
+}
+.menuitem svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.menuitem.is-active {
+  background: var(--secondary);
+}
+.menuitem .tick {
+  margin-left: auto;
+  color: var(--accent-ink);
+}
+.menusep {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--border);
+}
+
+.sidescroll {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 8px;
+}
+.navgroup {
+  padding-bottom: 4px;
+}
+.navlabel {
+  margin: 0;
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.navitem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sidebar-foreground);
+}
+.navitem svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  opacity: 0.7;
+}
+.navitem.is-active {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  font-weight: 500;
+}
+.navitem.is-active svg {
+  opacity: 1;
+}
+.navfoot {
+  flex: none;
+  margin-top: auto;
+  border-top: 1px solid var(--sidebar-border);
+  padding: 8px;
+}
+.syncnote {
+  margin: 0;
+  padding: 8px 8px 0;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+/* header */
+.topbar {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
 }
 .vdiv {
   width: 1px;
-  height: 18px;
+  height: 16px;
+  margin: 0 4px;
   background: var(--border);
 }
-.projchip {
-  display: inline-flex;
+.crumbs {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--card);
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--fg);
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.crumbs .sep {
+  opacity: 0.5;
+}
+.crumbs .leaf {
+  color: var(--foreground);
+  font-weight: 500;
 }
 .avatar {
   width: 32px;
@@ -103,283 +320,153 @@ a:hover {
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  font-weight: 700;
-  color: var(--mutedfg);
+  font-weight: 600;
+  color: var(--muted-foreground);
 }
 
-/* sidebar */
-.sidebar {
-  border-right: 1px solid var(--border);
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  padding: 12px 0;
-}
-.navgroup {
-  padding-bottom: 8px;
-}
-.navlabel {
-  margin: 0;
-  padding: 8px 16px 4px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mutedfg);
-  opacity: 0.6;
-}
-.navitem {
-  display: flex;
+/* ------------------------------------------------------------------
+   Controls — shadcn Button / Badge / Tabs / ToggleGroup, all rounded-sm.
+   ------------------------------------------------------------------ */
+.btn {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  font-size: 13px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 500;
-  color: var(--mutedfg);
-  border-left: 2px solid transparent;
+  white-space: nowrap;
+  color: var(--foreground);
 }
-.navitem svg {
-  opacity: 0.6;
+.btn svg {
+  width: 16px;
+  height: 16px;
   flex: none;
 }
-.navitem.is-active {
-  color: var(--primary);
-  border-left-color: var(--primary);
-  background: rgba(250, 255, 105, 0.08);
+.btn-outline {
+  border-color: var(--input);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
 }
-.navitem.is-active svg {
-  opacity: 1;
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
-.navfoot {
-  margin-top: auto;
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
+.btn-ghost {
+  color: var(--muted-foreground);
 }
-.syncnote {
-  margin: 0;
-  padding: 0 16px 12px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--mutedfg);
+.btn-icon {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
 }
-
-/* page chrome */
-.main {
-  min-width: 0;
-  background: var(--bg);
-}
-.pagehead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--border);
-}
-.eyebrow {
-  margin: 0 0 4px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mutedfg);
-}
-.pagetitle {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.headactions {
-  display: flex;
-  align-items: center;
+.btn-sm {
+  height: 32px;
   gap: 6px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.btn-sm svg {
+  width: 14px;
+  height: 14px;
+}
+.btn-sm.btn-icon {
+  width: 32px;
+  padding: 0;
 }
 .filterchip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
   background: var(--card);
-  font-size: 12px;
-  color: var(--fg);
+  box-shadow: var(--shadow-xs);
+  font-size: 13px;
+  color: var(--foreground);
 }
 .filterchip .k {
-  color: var(--mutedfg);
+  color: var(--muted-foreground);
 }
 
-.content {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 20px 24px;
-}
-.card {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
-  overflow: hidden;
-}
-.cardhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.cardtitle {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-.cardnote {
-  font-size: 11px;
-  color: var(--mutedfg);
-}
-.morelink {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--primary);
-}
-
-/* hairline grid */
-.hair {
-  display: grid;
-  gap: 1px;
-  background: var(--border);
-}
-
-/* kpi tile */
-.tile {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 16px;
-  background: var(--card);
-}
-.tilehead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.box {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  border-radius: 3px;
-  border: 1px solid var(--border);
+.statuspill {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-}
-.tilelabel {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: var(--mutedfg);
-  opacity: 0.7;
-  letter-spacing: 0.02em;
-}
-.tileval {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.tiledelta {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-.up {
-  color: var(--success);
-}
-.down {
-  color: var(--danger);
-}
-.flat {
-  color: var(--mutedfg);
-}
-
-/* tables */
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-th {
-  padding: 8px 16px;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--mutedfg);
-  border-bottom: 1px solid var(--border);
-}
-td {
-  padding: 8px 16px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   font-size: 13px;
-  border-bottom: 1px solid var(--border);
-}
-tr:last-child td {
-  border-bottom: 0;
-}
-.num {
-  text-align: right;
-  font-family: var(--mono);
-}
-.trunc {
-  display: block;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 500;
   white-space: nowrap;
 }
 
-/* segmented */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.badge-secondary {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+.badge-outline {
+  border-color: var(--border);
+  color: var(--muted-foreground);
+}
+
+/* tabs — underline variant */
 .seg {
   display: flex;
-  gap: 0;
+  gap: 4px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
-  padding: 0 8px;
 }
 .segbtn {
-  padding: 8px 12px;
-  font-size: 12px;
+  padding: 10px 8px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--mutedfg);
+  color: var(--muted-foreground);
   border-bottom: 2px solid transparent;
 }
 .segbtn.is-active {
-  color: var(--fg);
+  color: var(--foreground);
   border-bottom-color: var(--primary);
 }
+
+/* toggle group */
 .pillset {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  overflow: hidden;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
 }
 .pill {
-  padding: 4px 10px;
+  padding: 3px 10px;
+  border-radius: 2px;
   font-size: 12px;
-  background: var(--card);
-  color: var(--mutedfg);
+  font-weight: 500;
+  color: var(--muted-foreground);
 }
 .pill.is-active {
-  background: var(--muted);
-  color: var(--fg);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: var(--shadow-xs);
 }
 
 .dot {
@@ -388,12 +475,514 @@ tr:last-child td {
   border-radius: 999px;
   flex: none;
 }
-.badge {
+
+/* ------------------------------------------------------------------
+   Page + Card
+   ------------------------------------------------------------------ */
+.main {
+  grid-column: 2;
+  min-width: 0;
+  background: var(--background);
+}
+.pagehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 24px 0;
+}
+.eyebrow {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.pagetitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.headactions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px 24px;
+}
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+.cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+}
+.cardtitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.cardnote {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.cardbody {
+  padding: 0 20px 16px;
+}
+.morelink {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* hairline grid used by the KPI bands */
+.hair {
+  display: grid;
+  gap: 1px;
+  background: var(--border-subtle);
+}
+
+/* ------------------------------------------------------------------
+   KPI tile — admincn layout: icon box and value on one line,
+   label under it, delta last.
+   ------------------------------------------------------------------ */
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px;
+  background: var(--card);
+}
+.tilehead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.box {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  font-size: 11px;
+  justify-content: center;
+}
+.tileval {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.tilelabel {
+  margin: 0;
+  font-size: 13px;
   font-weight: 500;
+  color: var(--foreground);
+}
+.tiledelta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.up {
+  color: var(--success);
+}
+.down {
+  color: var(--destructive);
+}
+.flat {
+  color: var(--muted-foreground);
+}
+
+/* ------------------------------------------------------------------
+   Table — shadcn Table: sentence-case muted headers, no uppercase.
+   ------------------------------------------------------------------ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  height: 40px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td {
+  padding: 10px 16px;
+  font-size: 13px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-subtle);
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.trunc {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tablefoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+/* ------------------------------------------------------------------
+   Forms — shadcn Input / Label / Switch / Select, and Alert.
+   ------------------------------------------------------------------ */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.input {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  font-size: 14px;
+  color: var(--foreground);
+}
+.input-sm {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.input svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.input.is-placeholder {
+  color: var(--muted-foreground);
+}
+.textarea {
+  height: auto;
+  min-height: 76px;
+  padding: 10px 12px;
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.select {
+  justify-content: space-between;
+  gap: 8px;
+}
+.select svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--input);
+}
+.switch.is-on {
+  background: var(--primary);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+}
+.switch.is-on::after {
+  left: auto;
+  right: 2px;
+  background: var(--primary-foreground);
+}
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  font-size: 13px;
+}
+.alert svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+}
+.sep {
+  height: 1px;
+  background: var(--border);
+}
+.kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.kv dt {
+  color: var(--muted-foreground);
+}
+.kv dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------
+   Properties — the front door. The domain is the headline, the numbers
+   sit under it. Full-width rows, not a grid of identical tiles.
+   ------------------------------------------------------------------ */
+.leadhead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 36px 24px 0;
+}
+.leadtitle {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+.leadcount {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.toolrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 24px 0;
+}
+
+/* Real cards: each property is its own surface, two to a row so the
+   domain and its numbers get room. */
+.propgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.propcard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  color: var(--card-foreground);
+  overflow: hidden;
+}
+.propcard-top {
+  padding: 20px 20px 16px;
+}
+.propname {
+  display: block;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.propmeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.propmeta .sep {
+  opacity: 0.4;
+}
+.propstats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+.propstat b {
+  display: block;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.propstat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.propfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+}
+.propflags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.flag b {
+  font-variant-numeric: tabular-nums;
+}
+.flag-clear {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.propopen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.propcard.is-pending {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+.propcard.is-pending .propname {
+  color: var(--muted-foreground);
+}
+.propcard.is-pending .propfoot {
+  background: transparent;
+}
+
+/* ------------------------------------------------------------------
+   Dialog — shadcn Dialog, drawn open on the board that documents it.
+   ------------------------------------------------------------------ */
+.app {
+  position: relative;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 220px;
+  background: rgb(0 0 0 / 0.55);
+}
+.dialog {
+  width: 480px;
+  max-width: calc(100% - 48px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-md);
+}
+.dialoghead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 20px 0;
+}
+.dialogtitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.dialogbody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+.dialogfoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 20px 20px;
 }

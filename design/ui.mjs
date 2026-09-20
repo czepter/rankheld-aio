@@ -1,8 +1,10 @@
 import { caret, icon } from "./icons.mjs";
 
 export const delta = (text, dir) =>
-  `<span class="tiledelta ${dir}">${caret(dir)}<span>${text}</span></span>`;
+  `<span class="tiledelta"><span class="${dir}" style="display:inline-flex;align-items:center;gap:4px">${caret(dir)}${text}</span></span>`;
 
+/* shadcn Card + admincn KPI: marker box and value share the first line,
+   the label sits under them, the delta last. */
 export const tile = ({
   label,
   value,
@@ -15,16 +17,16 @@ export const tile = ({
   color = "var(--primary)",
 }) => {
   const style = selected
-    ? ` style="background:#1a1a1a;box-shadow:inset 0 3px 0 ${color}"`
+    ? ` style="background:var(--secondary);box-shadow:inset 2px 0 0 ${color}"`
     : "";
   const box = selectable
-    ? `<span class="box" style="border-color:${color};background:${selected ? color : "transparent"};color:#151515">${selected ? icon.check12 : ""}</span>`
+    ? `<span class="box" style="border-color:${color};background:${selected ? color : "transparent"};color:var(--primary-foreground)">${selected ? icon.check12 : ""}</span>`
     : "";
   return `<div class="tile"${style}>
-            <div class="tilehead">${box}<p class="tilelabel">${label}</p></div>
-            <p class="tileval">${value}${unit ? `<span style="margin-left:4px;font-size:14px;font-weight:400;color:var(--mutedfg)">${unit}</span>` : ""}</p>
+            <div class="tilehead">${box}<p class="tileval">${value}${unit ? `<span style="margin-left:4px;font-size:13px;font-weight:400;color:var(--muted-foreground)">${unit}</span>` : ""}</p></div>
+            <p class="tilelabel">${label}</p>
             ${deltaText ? delta(deltaText, dir) : ""}
-            ${note ? `<p style="margin:0;font-size:10px;color:rgba(160,160,160,.7)">${note}</p>` : ""}
+            ${note ? `<p style="margin:0;font-size:12px;color:var(--muted-foreground)">${note}</p>` : ""}
           </div>`;
 };
 
@@ -37,14 +39,14 @@ export const band = ({
   cols,
   tiles,
 }) => `<div class="card">
-        <div style="display:grid;grid-template-columns:180px minmax(0,1fr)">
-          <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;padding:12px 16px;border-right:1px solid var(--border);background:#101010">
+        <div style="display:grid;grid-template-columns:200px minmax(0,1fr)">
+          <div style="display:flex;flex-direction:column;justify-content:center;gap:6px;padding:16px 20px;border-right:1px solid var(--border);background:var(--surface-2)">
             <div style="display:flex;align-items:center;gap:8px">
               <span class="dot" style="background:${color}"></span>
-              <span style="font-size:13px;font-weight:600">${name}</span>
+              <span style="font-size:15px;font-weight:600;letter-spacing:-0.01em">${name}</span>
             </div>
-            <p style="margin:0;font-size:11px;color:var(--mutedfg)">${meta}</p>
-            <a href="${href}" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:500">${cta} ${icon.upRight}</a>
+            <p style="margin:0;font-size:12px;color:var(--muted-foreground)">${meta}</p>
+            <a href="${href}" class="morelink" style="display:inline-flex;align-items:center;gap:4px">${cta} ${icon.upRight}</a>
           </div>
           <div class="hair" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">
 ${tiles.map((t) => `            ${t}`).join("\n")}
@@ -68,27 +70,40 @@ export const pills = (items, activeIndex) =>
     )
     .join("")}</span>`;
 
+/* shadcn Badge. A colour makes it the tinted variant, otherwise secondary. */
 export const badge = (text, color) =>
-  `<span class="badge" style="background:${color}1f;color:${color}">${text}</span>`;
+  color
+    ? `<span class="badge" style="background:color-mix(in srgb, ${color} 12%, transparent);color:${color}">${text}</span>`
+    : `<span class="badge badge-secondary">${text}</span>`;
 
-export const table = ({ head, rows }) => `<table>
-          <thead><tr>${head
-            .map(
-              (h) =>
-                `<th${h.align === "right" ? ' style="text-align:right"' : h.align === "center" ? ' style="text-align:center"' : ""}>${h.label}</th>`,
-            )
-            .join("")}</tr></thead>
+const align = (a) =>
+  a === "right"
+    ? ' style="text-align:right"'
+    : a === "center"
+      ? ' style="text-align:center"'
+      : "";
+
+const cellClass = (a) =>
+  a === "right" ? ' class="num"' : a === "center" ? ' style="text-align:center"' : "";
+
+export const table = ({ head, rows, foot }) => `<table>
+          <thead><tr>${head.map((h) => `<th${align(h.align)}>${h.label}</th>`).join("")}</tr></thead>
           <tbody>
 ${rows
   .map(
     (r) =>
       `            <tr>${r
-        .map(
-          (c, i) =>
-            `<td${head[i].align === "right" ? ' class="num"' : head[i].align === "center" ? ' style="text-align:center"' : ""}>${c}</td>`,
-        )
+        .map((c, i) => `<td${cellClass(head[i].align)}>${c}</td>`)
         .join("")}</tr>`,
   )
   .join("\n")}
           </tbody>
-        </table>`;
+        </table>${
+          foot
+            ? `
+        <div class="tablefoot"><span>${foot}</span><span style="display:flex;gap:4px">
+          <span class="btn btn-outline btn-sm">Zurück</span>
+          <span class="btn btn-outline btn-sm">Weiter</span>
+        </span></div>`
+            : ""
+        }`;

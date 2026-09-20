@@ -1,0 +1,69 @@
+{
+  "artboards": [
+    {
+      "file": "Struktur.dc.html",
+      "title": "Heute vs. Vorschlag",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 880
+    },
+    {
+      "file": "Main.dc.html",
+      "title": "Alle Seiten",
+      "x": 1560,
+      "y": 0,
+      "w": 1440,
+      "h": 1160
+    },
+    {
+      "file": "Seite.dc.html",
+      "title": "Seiten-Detail",
+      "x": 3120,
+      "y": 0,
+      "w": 1440,
+      "h": 1660
+    },
+    {
+      "file": "SeiteWeiterleitung.dc.html",
+      "title": "Seiten-Detail · Weiterleitung",
+      "x": 4680,
+      "y": 0,
+      "w": 1440,
+      "h": 1190
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-idea",
+      "x": 0,
+      "y": -220,
+      "w": 1440,
+      "text": "IDEE — die Seite ist die Entität, an der Search Console, SERP Tracking und OnPage zusammenlaufen.\n\nDarum gehört sie keiner Quelle: eigene Sidebar-Gruppe „Seiten“, eigene Route /pages, eine Liste statt zwei, ein Detail, auf das alle 11 heutigen Links zeigen.\nDie alten Routen leiten weiter, damit Lesezeichen und Mails nicht brechen."
+    },
+    {
+      "id": "note-list",
+      "x": 1560,
+      "y": -220,
+      "w": 1440,
+      "text": "ALLE SEITEN — was sich ändert\n\n1. Eine Tabelle mit Spalten aus allen drei Quellen; die Spaltenköpfe tragen die Quellfarbe.\n2. Ansichten ersetzen die beiden Menüpunkte — nur die Spalten wechseln, Filter und Suche bleiben:\n   · Übersicht: Klicks, Δ, Impr., Ø Pos., Keywords, HTTP, CWV, Sitemap, Signal\n   · Performance: Klicks, Δ, Impr., CTR, Ø Pos., Suchanfragen, Top-Suchanfrage (ersetzt Search Console › Seiten)\n   · Rankings: Keywords, bester Rang, Ø Pos., Top 3/10, fremde URL\n   · Technik: HTTP, Lebenszyklus, LCP/INP/CLS, Sitemap, Kanonisch, robots (ersetzt OnPage › Seiten)\n3. „Signale“ sind Filter, die nur quer über Quellen gehen: Fehler mit Traffic, fremde URL rankt, Traffic ohne Sitemap, Top 10 mit schlechten CWV, Impressionen ohne Tracking.\n4. Die doppelten HTTP-Kacheln fallen weg; HTTP ist ein Status-Filter und eine Spalte.\n\nNeu in den Daten: Keyword-Anzahl je Seite (SERP) und die Signal-Zähler als Aggregat."
+    },
+    {
+      "id": "note-detail",
+      "x": 3120,
+      "y": -220,
+      "w": 1440,
+      "text": "SEITEN-DETAIL — bewusst schlank: eine Frage pro Block\n\n1. Kopf: URL + Status-Zeile (HTTP, indexierbar, Sitemap, CWV). Grün = nichts zu tun.\n2. Hinweis-Zeile nur, wenn etwas kaputt ist — sonst entfällt sie.\n3. 8 Kacheln in drei Quellen-Farben (GSC: Klicks, Impressionen, CTR, Ø Position · SERP: Ø Position, Top 10 · OnPage: LCP, CLS). Alle anklickbar, Auswahl zeichnet die Serie in den Verlauf — wie im Performance-Dashboard.\n4. Verlauf mit zwei beschrifteten Achsen (Chips tragen L/R); weitere Serien zeichnen auf ihrer eigenen Skala. Annotationen und Crawl-Ereignisse als dieselbe Markierung.\n5. Keywords: GSC und SERP in einer Tabelle, Top 6. Warn-Icon = rankt mit anderer URL, „Tracken“ = noch nicht getrackt.\n6. Technik rechts als Seitenleiste wie bisher: Nachschlagewerte (Kanonisch, robots, Weiterleitung, Sitemap, CWV, Daten). Der volle Verlauf hinter „Status-Verlauf“.\n\nEntfallen gegenüber heute: CTR-Kachel, Top-1/3/10-Coverage, getrennte Karten für SERP-Rankings, Ziel-Suchanfrage, eigene Karten für Weiterleitungen und Index-Status (jetzt eine Seitenleiste)."
+    },
+    {
+      "id": "note-redirect",
+      "x": 4680,
+      "y": -220,
+      "w": 1440,
+      "text": "VARIANTE — dieselbe Seite, aber sie leitet weiter\n\nGleiches Gerüst, andere Antworten:\n1. Status-Zeile nennt direkt das Ziel; „Indexierbar“ und CWV entfallen, weil eine 301 keine hat.\n2. Hinweis ist rot und nennt die einzige sinnvolle Aktion: Zielseite der Keywords umhängen.\n3. Chart zeigt zwei Linien — diese Seite fällt, die Ziel-URL fängt den Traffic auf. Ohne die zweite Linie sieht ein 301 aus wie ein Absturz.\n4. Kacheln sagen, wie viel Traffic noch aus der Zeit vor der Weiterleitung stammt. LCP und CLS stehen auf „—“ und sind nicht wählbar: eine 301 hat keine Messwerte.\n5. Eigene Karte „Weiterleitung“ mit der Kette; darunter die Technik-Karte ohne Messwerte.\n\nAlles davon liegt schon in der Detail-Antwort: redirectChain, finalUrl, canonicalUrl, statusHistory. Die Ziel-Linie im Chart ist der Verlauf der Zielseite."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
