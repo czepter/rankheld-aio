@@ -43,19 +43,44 @@ const items = computed(() => [
 const route = useRoute();
 const isActive = (to: string, exact?: boolean) =>
   exact ? route.path === to : route.path.startsWith(to);
+
+const itemClass = (active: boolean) => [
+  "flex h-8 items-center gap-2 rounded-sm px-2 text-[13px] transition-colors",
+  active
+    ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+    : "text-sidebar-foreground hover:bg-sidebar-accent/40",
+];
 </script>
 
 <template>
   <aside
     :class="[
-      'shrink-0 border-r border-border bg-background',
-      mobile ? 'w-full border-r-0 py-3' : 'w-60 py-3',
+      'flex flex-col overflow-y-auto border-sidebar-border bg-sidebar text-sidebar-foreground',
+      mobile ? 'w-full border-r-0' : 'h-full w-64 border-r',
     ]"
   >
-    <nav class="flex flex-col">
-      <p
-        class="px-4 pb-1 pt-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground opacity-70"
+    <NuxtLink
+      v-if="!mobile"
+      :to="localePath('/admin')"
+      class="flex h-14 shrink-0 items-center gap-2 px-3 no-underline"
+    >
+      <span
+        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
       >
+        <Icon name="lucide:shield" class="size-4" />
+      </span>
+      <span class="min-w-0">
+        <span class="block truncate text-sm font-semibold">
+          {{ $t("admin.shell.controlPlane") }}
+        </span>
+        <span class="block truncate text-[11px] text-muted-foreground">
+          {{ $t("admin.shell.operations") }}
+        </span>
+      </span>
+    </NuxtLink>
+
+    <nav class="flex-1 px-2 pb-2">
+      <p class="px-2 pt-2.5 pb-1 text-[11px] text-muted-foreground">
         {{ $t("admin.nav.heading") }}
       </p>
 
@@ -63,18 +88,13 @@ const isActive = (to: string, exact?: boolean) =>
         <SheetClose v-if="mobile" as-child>
           <NuxtLink
             :to="item.to"
-            :class="[
-              'flex items-center gap-2.5 border-l-2 px-4 py-2 text-[13px] font-medium transition-colors',
-              isActive(item.to, item.exact)
-                ? 'border-primary bg-[rgb(250_255_105/0.08)] text-primary'
-                : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
-            ]"
+            :class="itemClass(isActive(item.to, item.exact))"
           >
             <Icon
               :name="item.icon"
               class="size-4 shrink-0"
               :class="
-                isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'
+                isActive(item.to, item.exact) ? 'opacity-100' : 'opacity-70'
               "
             />
             <span>{{ item.label }}</span>
@@ -83,18 +103,13 @@ const isActive = (to: string, exact?: boolean) =>
         <NuxtLink
           v-else
           :to="item.to"
-          :class="[
-            'flex items-center gap-2.5 border-l-2 px-4 py-2 text-[13px] font-medium transition-colors',
-            isActive(item.to, item.exact)
-              ? 'border-primary bg-[rgb(250_255_105/0.08)] text-primary'
-              : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground',
-          ]"
+          :class="itemClass(isActive(item.to, item.exact))"
         >
           <Icon
             :name="item.icon"
             class="size-4 shrink-0"
             :class="
-              isActive(item.to, item.exact) ? 'text-primary' : 'opacity-60'
+              isActive(item.to, item.exact) ? 'opacity-100' : 'opacity-70'
             "
           />
           <span>{{ item.label }}</span>
