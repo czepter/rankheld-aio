@@ -332,6 +332,16 @@ const chartDateRangeLabel = computed(() => {
 /* ── Detail tables ───────────────────────────────────────────────────────── */
 
 type QueryTab = "top" | "up" | "down";
+/** The endpoint says how far back the opportunity scan reached. The card
+ *  claimed a finding without ever saying which window it looked at. */
+const scannedFromLabel = computed(() => {
+  const from = insights.value?.scannedFrom;
+  if (!from) return "";
+
+  const parsed = new Date(`${from}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? "" : dateFormatter.format(parsed);
+});
+
 const queryTab = ref<QueryTab>("top");
 const tabs: { key: QueryTab; label: string }[] = [
   { key: "top", label: "Top" },
@@ -577,7 +587,11 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
               Chancen: viele Impressionen, schwache CTR
             </h2>
             <span class="text-xs text-muted-foreground">
-              gemessen gegen den Rang-Durchschnitt
+              gemessen gegen den Rang-Durchschnitt<template
+                v-if="scannedFromLabel"
+              >
+                · Daten ab {{ scannedFromLabel }}</template
+              >
             </span>
           </div>
           <AppPrototypeDataTable

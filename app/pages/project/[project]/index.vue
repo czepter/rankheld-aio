@@ -199,10 +199,19 @@ const anonymizedQueryClicks = computed(
   () => overview.value?.anonymizedQueryClicks ?? 0,
 );
 
-const anonymizedQueryClickText = computed(
-  () =>
-    `${formatInt(anonymizedQueryClicks.value)} Klicks sind von Google anonymisiert und keiner Suchanfrage zugeordnet.`,
-);
+// `queryClicks` — the clicks that DID land on a named query — was in the
+// payload and unused, so the note stated a number with nothing to measure it
+// against. With the denominator it reads as a share.
+const namedQueryClicks = computed(() => overview.value?.queryClicks ?? 0);
+
+const anonymizedQueryClickText = computed(() => {
+  const anonymized = anonymizedQueryClicks.value;
+  const total = anonymized + namedQueryClicks.value;
+  const share =
+    total > 0 ? ` (${Math.round((anonymized / total) * 100)} %)` : "";
+
+  return `${formatInt(anonymized)} von ${formatInt(total)} Klicks${share} sind von Google anonymisiert und keiner Suchanfrage zugeordnet.`;
+});
 
 // Spec 6.3 finding 2. The counterpart for pages: clicks on Search-Console rows
 // whose URL matches no page of this project, which are counted in the total
