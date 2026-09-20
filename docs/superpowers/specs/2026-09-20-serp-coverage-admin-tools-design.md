@@ -8,7 +8,7 @@
 `server/utils/mcp/admin/tool-defs.ts`, `server/services/notifications/ranking-alerts.ts`,
 `server/services/notifications/alert-rules.ts`, `server/services/performance/mcp-analyze.ts`,
 `shared/types/events.ts`
-**Status:** entworfen, abgenommen im Brainstorming
+**Status:** entworfen, abgenommen im Brainstorming, überarbeitet nach Grilling
 
 ## Problem
 
@@ -30,41 +30,94 @@ Die bestehenden Admin-Tools zeigen weder einzelne SERP-Messwerte noch Lücken.
 beides ohne Bezug zur Frage, ob ein bestimmtes Keyword an einem bestimmten Tag gemessen
 wurde.
 
-## Ausgangslage im Schema
+## Ausgangslage im Code
 
-Der Draft-Entwurf setzte drei Dinge als gespeichert voraus, die es nicht sind. Geprüft gegen
-`server/db/schema.postgres.ts`:
+Alles hier ist gegen den Code geprüft, nicht angenommen. Die Prüfung hat den ersten Entwurf
+dieser Spec an vier Stellen widerlegt; die Korrekturen stehen in den Entscheidungen unten.
+
+### Wo die Messung entsteht
+
+`enqueueSerpTasks` (`server/services/serp/enqueue.ts`) läuft beim Cron **ohne Argument**,
+also global über alle fälligen Einheiten — nicht pro Projekt (Aufruf:
+`server/workers/processors/serp-enqueue.ts:16`). Der Ablauf pro Lauf:
+
+1. Fällige Einheiten nach Kadenz (`isSerpKeywordDue`, gegen `last_enqueued_at`).
+2. **In-flight-Dedup:** Einheiten mit offener `serp_task_log`-Zeile werden übersprungen und
+   als `skippedInFlight` gezählt (`enqueue.ts:82`).
+3. POST an DataForSEO in Batches.
+4. **Nur Einheiten mit zurückgegebener Task-ID** bekommen eine `serp_task_log`-Zeile
+   (`enqueue.ts:118`) und ein `last_enqueued_at` (`enqueue.ts:156`). Die übrigen zählen als
+   `droppedNoTaskId` und landen ausschließlich in einem `log.warn` mit `unitIds`
+   (`enqueue.ts:145`).
+5. Rückgabe: `{ enqueued, skippedInFlight, droppedNoTaskId }`.
+
+Der Kommentar bei `enqueue.ts:152` beschreibt den Schaden aus Schritt 4 wörtlich: eine
+Einheit ohne Task-ID war "beides — unsichtbar für Reconcile und nicht wieder-enqueuebar", das
+Keyword hörte auf, gemessen zu werden, "und jeder Zähler ging weiterhin auf". Das ist die
+plausibelste Erklärung für 23.08. und 15.09.
+
+**Der Rückgabewert jedes Processors wird als `worker_task_events.summary` gespeichert**
+(`server/workers/queues.ts:387`). Diese drei Zahlen liegen also für jeden vergangenen Tag
+bereits in der Datenbank.
+
+### Tiefe
+
+`const DEFAULT_DEPTH = Number(process.env.DATAFORSEO_SERP_DEPTH) || 20;`
+(`enqueue.ts:17`), verwendet für jede Einheit (`enqueue.ts:98`). **Die Messtiefe ist 20, nicht
+100**, sie ist global per Umgebungsvariable gesetzt, pro Keyword nicht einstellbar, und eine
+Änderung daran ist nirgends protokolliert. Der Kommentar an `serp_rankings` ("full parsed
+organic top-100") beschreibt die Kapazität der Spalte, nicht die tatsächliche Anfrage.
+
+### Tabellen
 
 - **`serp_keywords`** ist reiner Ist-Zustand (der Tabellenkommentar sagt das ausdrücklich):
   `active`, `location_code`, `language_code`, `device`, `last_enqueued_at`,
   `last_measured_at`. Keine Historie. Welche Einheiten am 19.08. aktiv waren, steht nirgends;
-  eine Config-Änderung überschreibt die Zeile.
-- **`serp_task_log`** ist das Ereignisprotokoll daneben: eine Zeile pro dispatchtem
-  DataForSEO-Task mit `serp_keyword_id`, `provider_task_id`, `enqueued_at`, `retrieved_at`,
-  `abandoned_at`.
-- **`serp_rankings`** hält eine Zeile pro `(serp_keyword_id, date)` mit der vollen Top-100 in
-  `items`. **Keine Positionsspalte** — die Projektposition wird zur Laufzeit über
-  `ownRankForDomain(items, domain)` abgeleitet (`server/services/serp/history.ts:60`).
+  eine Config-Änderung überschreibt die Zeile. Zusätzlich ist die Tabelle **projektagnostisch
+  und dedupliziert**: eine Einheit, ein Task, eine Ranking-Zeile — geteilt von jedem Projekt,
+  das denselben Term trackt.
+- **`serp_task_log`**: eine Zeile pro erfolgreich dispatchtem Task, mit `serp_keyword_id`,
+  `provider_task_id`, `enqueued_at`, `retrieved_at`, `abandoned_at`.
+- **`serp_rankings`**: eine Zeile pro `(serp_keyword_id, date)`, Ergebnisse in `items`. **Keine
+  Positionsspalte** — die Projektposition wird zur Laufzeit über `ownRankForDomain(items,
+  domain)` abgeleitet (`server/services/serp/history.ts:60`). `date` entsteht aus
+  `new Date().toISOString().slice(0, 10)`, also **UTC** (`server/services/serp/import.ts:140`).
 - **Kosten** liegen in `worker_task_events.summary.cost`, adressiert über
   `summary.serpKeywordId`, mit 90-Tage-Fenster (`server/services/admin/dataforseo.ts:29`).
-- **`gsc_daily_query`** trägt `query` + `date` + `position` + `impressions`; die
+- **`gsc_daily_query`** trägt `query`, `date`, `position`, `impressions`; die
   impressionsgewichtete Position wird dort bereits berechnet
   (`server/repositories/gsc-daily-query.repo.ts:250`).
 
-Daraus folgen die drei Entscheidungen unten.
-
 ## Entscheidungen
 
-### E1 — Soll kommt aus `serp_task_log`, nicht aus einer Rekonstruktion
+### E1 — Soll kommt aus dem Enqueue-Lauf, die ID-Liste aus dem Task-Log
 
-`expected` eines Tages = Anzahl distinkter `serp_keyword_id` mit einer
-`serp_task_log`-Zeile, deren `enqueued_at` auf diesen Tag fällt.
+Der erste Entwurf nahm `expected` allein aus `serp_task_log`. Das ist falsch, und zwar
+genau an der Stelle, um die es geht: eine Task-Log-Zeile entsteht erst, wenn DataForSEO eine
+Task-ID zurückgab. Ein Tag, an dem der POST scheiterte oder an dem jede Einheit als
+`skippedInFlight` durchfiel, hätte `expected: 0` geliefert und die sieben verlorenen Keywords
+nirgends gezeigt.
 
-Damit ist die Soll-Zahl eine belegbare Aussage ("so viele Tasks haben wir rausgeschickt")
-statt einer Schätzung. Der Preis: ein Keyword, das nie enqueued wurde, ist hier unsichtbar.
-Genau dafür steht `cron.queued` daneben — ein Tag mit `queued >= 1` und `expected: 0` ist
-der Cron, der lief, ohne zu dispatchen. Das Ausgabefeld `expectedSource: "task_log"` macht
-diese Grenze für den Leser explizit, statt sie im Tool-Text zu verstecken.
+Stattdessen zwei Blöcke pro Tageszeile, aus zwei verschiedenen Quellen, nie vermischt:
+
+- **`run`** — die systemweite Wahrheit aus `worker_task_events.summary` der
+  `serp-enqueue`-Läufe des Tages (über mehrere Läufe summiert, weil ein manueller Enqueue
+  neben dem Cron laufen kann): `enqueued`, `skippedInFlight`, `droppedNoTaskId`, plus
+  `cron: { scheduled, queued }`. Global, nicht projektbezogen — der Cron ist es auch.
+- **`project`** — die aus dem Task-Log rekonstruierbare Projektsicht, mit IDs:
+  `dispatched`, `blockedInFlight`, `measured`, `failed`, `pending`, `missing`.
+
+`blockedInFlight` ist pro Einheit rekonstruierbar (offene Task-Log-Zeile aus einer Vornacht,
+keine neue Zeile an diesem Tag) und deshalb im Projektblock. `droppedNoTaskId` ist es heute
+nicht — die IDs stehen nur im Log.
+
+Deshalb **eine Zeile Änderung in `enqueue.ts`**: der Rückgabewert führt zusätzlich
+`droppedUnitIds: number[]`. Kein Schema-Change, `summary` ist JSONB. Ab Deploy ist die
+Blindstelle pro Projekt zuordenbar und erscheint als `project.droppedNoTaskId` mit IDs; für
+Tage davor bleibt nur `run.droppedNoTaskId` als globale Zahl.
+
+Die Ausgabe behauptet nie mehr, als sie belegen kann: `expectedSource` nennt pro Tag
+`"run_summary"` oder — fehlt das Enqueue-Event ganz — `"task_log"`.
 
 Verworfen: Ableitung aus `serp_keywords.active` + `created_at`. Für später deaktivierte oder
 gelöschte Keywords ist sie rückwirkend falsch, und zwar unbemerkbar falsch.
@@ -72,17 +125,22 @@ gelöschte Keywords ist sie rückwirkend falsch, und zwar unbemerkbar falsch.
 ### E2 — `config_hash` wandert als Spalte ins Task-Log
 
 Neue Spalte `serp_task_log.config_hash text` (nullable), beim Dispatch aus
-`location_code|language_code|device|depth` gebildet. Ab Einführung echte Historie, am
-richtigen Ort: dieselbe Zeile, die auch die Soll-Zahl trägt.
+`location_code|language_code|device|depth` gebildet.
 
-Bestandszeilen bleiben `null`. Beide Tools geben dafür `config_hash: null` aus und melden
+Die Tiefe ist dabei der eigentliche Grund. `location_code`, `language_code` und `device`
+stehen wenigstens im aktuellen Ist-Zustand der Einheit; die Tiefe steht in einer
+Umgebungsvariablen, und eine Änderung daran verschiebt jede Position jedes Keywords
+gleichzeitig, ohne eine einzige Spur zu hinterlassen. Der Hash ist die erste Aufzeichnung
+davon.
+
+Bestandszeilen bleiben `null`. Beide Tools geben dafür `configHash: null` aus und melden
 `configHashKnown: false` in der Zusammenfassung — nie den heutigen Wert rückdatiert, weil
 das eine Vergleichbarkeit behaupten würde, die niemand geprüft hat.
 
 ### E3 — Coverage zählt pipelineseitig, `not_found` lebt nur im Detail-Tool
 
-`admin_serp_coverage` soll ohne `projectCuid` über alle Projekte laufen. "Nicht in den Top N"
-braucht aber eine Projektdomain. Also:
+`admin_serp_coverage` soll ohne `projectCuid` über alle Projekte laufen. "Nicht in den
+gemessenen Ergebnissen" braucht aber eine Projektdomain. Also:
 
 - Coverage: `measured` = es existiert eine `serp_rankings`-Zeile für `(unit, date)`. Kein
   `not_found`.
@@ -92,22 +150,67 @@ braucht aber eine Projektdomain. Also:
 Damit heißt `measured` in beiden Tools dasselbe: gemessen. Coverage bleibt eine reine
 Pipeline-Aussage, wie ihr Name sagt.
 
+### E4 — Kosten nur dort ausweisen, wo sie der Rechnung entsprechen
+
+Eine Einheit ist projektübergreifend geteilt. Tracken zwei Projekte "hochzeitsfotograf jena",
+zahlt das System **einen** Task. Kosten pro Projekt auszuweisen summiert sich über alle
+Projekte hinweg über die tatsächliche Rechnung hinaus; sie anteilig zu verteilen erfindet
+eine Zahl, die auf keiner Rechnung steht.
+
+Deshalb: `cost` und `costExpected` erscheinen **nur im projektagnostischen Aufruf**. Mit
+`projectCuid` heißt das Feld `costAttributed` und trägt `sharedUnits: n` daneben — die Zahl
+der Einheiten dieses Tages, die noch mindestens ein anderes Projekt trackt. Ist `sharedUnits:
+0`, ist `costAttributed` exakt; sonst ist es eine Obergrenze, und das Feld daneben sagt es.
+
+Nur so bleibt `admin_dataforseo_status` die gegenprüfbare Referenz.
+
+### E5 — Messtiefe wird pro Zeile ausgewiesen
+
+`not_found` bei Tiefe 20 heißt "nicht unter den ersten 20 Ergebnissen". Ein Keyword auf
+Position 24 ist damit dauerhaft `not_found` und sieht in jeder Auswertung aus wie ein
+Totalverlust — plausibel als Miterklärung des Ausgangsfalls, unabhängig von jeder Lücke.
+
+Jede Measurements-Zeile trägt deshalb `depth` als Pflichtfeld, gefüllt aus `items.length`
+der gespeicherten Zeile: die real gemessene Tiefe, nicht die konfigurierte. Die
+Keyword-Zusammenfassung führt `depthChanges`, damit eine Änderung an
+`DATAFORSEO_SERP_DEPTH` als das lesbar wird, was sie ist — ein Bruch in der Vergleichbarkeit
+aller Werte davor und danach.
+
+### E6 — Alle Tagesgrenzen sind UTC
+
+`serp_rankings.date` ist bereits UTC-datiert (`import.ts:140`), `serp_task_log.enqueued_at`
+ist `timestamptz`. Coverage bucketet `enqueued_at` in UTC. Eine zweite Zone einzuführen
+würde die beiden Tabellen unvergleichbar machen — und ihr Vergleich ist das ganze Tool. Der
+Enqueue läuft gegen 04:00, also nicht weit von der Tagesgrenze; eine stillschweigend andere
+Zone würde dort Phantom-Lücken erzeugen.
+
+Jede Tool-Beschreibung und jedes `date`-Feld benennt UTC ausdrücklich.
+
 ## Ziele
 
-- Für jeden Tag und jedes Projekt ist belegbar, ob die SERP-Pipeline vollständig gemessen hat.
+- Für jeden Tag ist belegbar, ob die SERP-Pipeline vollständig gemessen hat — einschließlich
+  der beiden Wege, auf denen eine Einheit heute lautlos durchfällt (`skippedInFlight`,
+  `droppedNoTaskId`).
 - Für jedes Keyword und jeden Tag ist der gespeicherte Messwert einsehbar, Lücken eingeschlossen.
-- `not_found` (echtes Messergebnis) und `missing` (Pipelinelücke) sind überall getrennt.
-- Ranking-Alerts vergleichen nicht mehr gegen Lückentage.
+- `not_found` (echtes Messergebnis, bei bekannter Tiefe) und `missing` (Pipelinelücke) sind
+  überall getrennt.
+- Ranking-Alerts vergleichen nicht mehr gegen Lückentage — ohne dabei ganze Projekte
+  stillzulegen.
 - Eine unvollständige Nacht wird sichtbar, ohne dass jemand Admin-Tools abfragt.
 
 ## Nicht-Ziele
 
-- Rekonstruktion der Soll-Zahl für Tage vor Einführung dieser Spalte (siehe E1/E2).
+- Rekonstruktion der Soll-Zahl für Tage ohne Enqueue-Event (siehe E1).
+- Projektgenaue Zuordnung von `droppedNoTaskId` für Tage vor dem Deploy (siehe E1).
 - Änderungen an der Page-Discovery. Der Nebenbefund (eine `www.`-URL ohne Trailing Slash und
   ein Bild von `cms.50mm-freunde.de` als Seiten-Sample, `samples_analyzed: 0`) ist real,
   gehört aber in ein eigenes Ticket.
+- Eine Korrektur der Messtiefe selbst. E5 macht sie sichtbar; ob 20 die richtige Tiefe ist,
+  entscheidet sich danach, nicht hier.
 
-## 1. Migration
+## 1. Änderungen am Erfassungspfad
+
+### 1.1 Migration
 
 `server/db/migrations/postgres/0038_serp_task_log_config_hash.sql`:
 
@@ -117,14 +220,22 @@ ALTER TABLE "serp_task_log" ADD COLUMN "config_hash" text;
 
 Handgeschrieben plus Journal-Eintrag `idx: 38` in
 `server/db/migrations/postgres/meta/_journal.json`; `db:generate` ist nicht benutzbar (die
-Snapshots stehen auf 0006). Dazu das Feld in `serpTaskLog` in `schema.postgres.ts`.
+Snapshots stehen auf 0006). Dazu das Feld in `serpTaskLog` in `schema.postgres.ts`. Vor dem
+Anlegen prüfen, ob auf `dev` inzwischen eine andere 0038 liegt.
 
 Kein Index: die Spalte wird nie gefiltert, nur pro Tag als Menge gelesen.
 
-`server/services/serp/enqueue.ts` schreibt den Wert beim Anlegen der Task-Log-Zeile. Hash =
-die ersten 8 Hex-Zeichen eines SHA-256 über `${locationCode}|${languageCode}|${device}|${depth}`.
-Kurz genug zum Lesen, stabil genug zum Vergleichen; der Klartext steht ohnehin in jeder
-Measurements-Zeile daneben, der Hash ist nur der Wechselmelder.
+### 1.2 `enqueue.ts`
+
+Zwei Ergänzungen, beide klein:
+
+- `config_hash` beim Anlegen der Task-Log-Zeile: die ersten 8 Hex-Zeichen eines SHA-256 über
+  `${locationCode}|${languageCode}|${device}|${depth}`. Kurz genug zum Lesen, stabil genug
+  zum Vergleichen; der Klartext steht ohnehin in jeder Measurements-Zeile daneben, der Hash
+  ist nur der Wechselmelder.
+- `droppedUnitIds: number[]` im Rückgabewert neben `droppedNoTaskId` (siehe E1). Die Liste
+  existiert an der Stelle bereits als `droppedIds` (`enqueue.ts:143`) und wird heute nur
+  geloggt.
 
 ## 2. `admin_serp_coverage`
 
@@ -143,42 +254,63 @@ const input = z.object({
 ```
 
 camelCase, wie die übrigen Admin-Tools (`taskIds`, `pageSize`). Der Draft-Entwurf schrieb
-snake_case; das ist die Konvention der nutzerseitigen `rankheld_*`-Tools, nicht der Admin-Tools.
+snake_case; das ist die Konvention der nutzerseitigen `rankheld_*`-Tools, nicht der
+Admin-Tools.
 
 Zeitraum auf 90 Tage begrenzt — jenseits davon liefert das Kostenfenster ohnehin nichts, und
 unbegrenzte Scans über Zeitreihen-Tabellen sind hier der bekannte OOM-Pfad.
 
-### Ausgabe pro Tag und Projekt
+### Ausgabe pro Tag
 
-| Feld | Quelle |
-| --- | --- |
-| `date` | Tag |
-| `projectCuid` | `null`, wenn ohne Projektfilter aufgerufen |
-| `expected` | distinkte `serp_keyword_id` in `serp_task_log` mit `enqueued_at` an dem Tag |
-| `expectedSource` | konstant `"task_log"` |
-| `measured` | `serp_rankings`-Zeile existiert für `(unit, date)` |
-| `failed` | `abandoned_at IS NOT NULL` |
-| `pending` | `retrieved_at IS NULL AND abandoned_at IS NULL` |
-| `missing` | `expected - measured - failed - pending` |
-| `coverage` | `measured / expected`, `null` bei `expected = 0` |
-| `cost` | Summe `worker_task_events.summary.cost` dieser Einheiten an dem Tag |
-| `costExpected` | `expected × Median-Kosten pro Task im Fenster` |
-| `configHashes` | distinkte Nicht-`null`-Werte der Task-Log-Zeilen des Tages |
-| `configHashKnown` | `false`, wenn alle Zeilen des Tages `config_hash: null` tragen |
-| `cron` | `{ scheduled, queued }` aus `worker_task_events` |
-| `missingKeywordIds` | die unzugeordneten Einheiten-IDs |
+```ts
+{
+  date: "2026-09-12",              // UTC-Tag
+  projectCuid: "gdu0bfc…" | null,
+  expectedSource: "run_summary",   // | "task_log"
 
-`coverage` ist bewusst `null` und nicht `0`, wenn nichts dispatcht wurde: "nichts
-rausgeschickt" und "alles rausgeschickt, nichts angekommen" sind verschiedene Fehler, und nur
-der zweite ist ein Pipelinefehler.
+  run: {                           // systemweit, aus worker_task_events.summary
+    enqueued: 0,
+    skippedInFlight: 7,
+    droppedNoTaskId: 0,
+    cron: { scheduled: true, queued: 1 },
+  },
+
+  project: {                       // aus serp_task_log + serp_rankings
+    dispatched: 0,
+    blockedInFlight: 7,
+    measured: 0,
+    failed: 0,
+    pending: 0,
+    missing: 0,
+    droppedNoTaskId: 0,            // nur für Tage nach dem Deploy von 1.2
+    missingKeywordIds: [],
+    blockedKeywordIds: [1, 3, 5, 6, 7, 8, 9],
+  },
+
+  coverage: null,                  // measured / dispatched, null bei dispatched === 0
+  cost: 0,                         // nur ohne projectCuid
+  costExpected: 0.0168,            // nur ohne projectCuid
+  costAttributed: null,            // nur mit projectCuid
+  sharedUnits: 0,                  // nur mit projectCuid
+  configHashes: [],
+  configHashKnown: false,
+}
+```
+
+`coverage` ist `measured / project.dispatched` und bewusst `null`, wenn nichts dispatcht
+wurde: "nichts rausgeschickt" und "alles rausgeschickt, nichts angekommen" sind verschiedene
+Fehler, und nur der zweite ist ein Fehler der Messung. Der erste steht im `run`-Block, und
+das obige Beispiel — `queued: 1`, `enqueued: 0`, `skippedInFlight: 7` — ist die Form, in der
+der 12.09. sichtbar wird.
 
 `pending` bleibt von `missing` getrennt. Ein Check um 04:05 würde sonst alles als verloren
 melden, obwohl die Ergebnisse erst um 04:08 eintreffen. `missing` gilt erst, wenn der
 Reconcile-Sweep durchgelaufen ist.
 
-`costExpected` nutzt den Median statt des Mittels: ein einzelner teurer Task (höhere Tiefe,
-anderer Location-Code) würde das Mittel so verschieben, dass der Soll-Ist-Vergleich an genau
-dem Tag unbrauchbar wird, an dem sich die Config geändert hat.
+`costExpected` nutzt den Median der Kosten pro Task über den abgefragten Zeitraum statt des
+Mittels: ein einzelner teurerer Task (anderer Location-Code, geänderte Tiefe) würde das
+Mittel so verschieben, dass der Soll-Ist-Vergleich an genau dem Tag unbrauchbar wird, an dem
+sich die Config geändert hat.
 
 ### Zusammenfassung über den Zeitraum
 
@@ -188,22 +320,27 @@ dem Tag unbrauchbar wird, an dem sich die Config geändert hat.
   daysComplete: 26,
   daysPartial: 2,        // 0 < coverage < 1
   daysEmpty: 1,          // coverage === 0
-  daysNoDispatch: 1,     // expected === 0, coverage === null
-  coverageAvg: 0.93,     // Mittel über Tage mit expected > 0
-  costActual: 0.43,
-  costExpected: 0.46,
+  daysNoDispatch: 1,     // dispatched === 0, coverage === null
+  coverageAvg: 0.93,     // Mittel über Tage mit dispatched > 0
+  costActual: 0.43,      // nur ohne projectCuid
+  costExpected: 0.46,    // nur ohne projectCuid
   incompleteDates: ["2026-08-19", "2026-08-20", "2026-08-23", "2026-09-12"],
-  configChanges: [{ date: "2026-09-13", expectedBefore: 6, expectedAfter: 7, hashesBefore: ["a91f2c7d"], hashesAfter: ["c07b41e9"] }],
+  configChanges: [{
+    date: "2026-09-13",
+    dispatchedBefore: 6, dispatchedAfter: 7,
+    hashesBefore: ["a91f2c7d"], hashesAfter: ["c07b41e9"],
+  }],
+  configHashKnown: true,
 }
 ```
 
-`configChanges` entsteht aus zwei unabhängigen Deltas: der `expected`-Zahl und der
-Hash-Menge. Der Sprung von 6 auf 7 am 13.09. fällt über das erste auf, eine stille
-Tiefenänderung bei gleicher Keyword-Zahl über das zweite.
+`configChanges` entsteht aus zwei unabhängigen Deltas: der Dispatch-Zahl und der Hash-Menge.
+Der Sprung von 6 auf 7 am 13.09. fällt über das erste auf, eine stille Tiefenänderung bei
+gleicher Keyword-Zahl über das zweite.
 
-`onlyIncomplete: true` filtert die Tageszeilen auf `coverage < 1 || failed > 0`; die
-Zusammenfassung bleibt über den vollen Zeitraum gerechnet, sonst würde `daysComplete`
-immer 0 melden.
+`onlyIncomplete: true` filtert die Tageszeilen auf `coverage < 1 || failed > 0 ||
+blockedInFlight > 0`; die Zusammenfassung bleibt über den vollen Zeitraum gerechnet, sonst
+würde `daysComplete` immer 0 melden.
 
 ## 3. `admin_serp_measurements`
 
@@ -219,7 +356,7 @@ const input = z.object({
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   serpKeywordIds: z.array(z.number().int()).optional(),
   keywordQuery: z.string().optional(),     // Teilstring, case-insensitive
-  status: z.enum(["measured", "not_found", "missing", "failed", "pending"]).optional(),
+  status: z.enum(["measured", "not_found", "missing", "failed", "pending", "blocked"]).optional(),
   includeGsc: z.boolean().default(false),
 });
 ```
@@ -230,10 +367,10 @@ Eine Zeile je `(Einheit, Datum)` über den vollen Zeitraum, Lücken eingeschloss
 
 ```ts
 {
-  date: "2026-09-12",
+  date: "2026-09-12",       // UTC-Tag
   serpKeywordId: 6,
   keyword: "babybauchshooting jena",
-  status: "missing",        // measured | not_found | missing | failed | pending
+  status: "blocked",        // measured | not_found | missing | failed | pending | blocked
   position: null,           // ownRankForDomain(items, domain)
   rankingUrl: null,
   depth: null,              // items.length — die real gemessene Tiefe
@@ -247,27 +384,38 @@ Eine Zeile je `(Einheit, Datum)` über den vollen Zeitraum, Lücken eingeschloss
 }
 ```
 
-`depth` ist `items.length` der gespeicherten Zeile, nicht die konfigurierte Tiefe. Nur so
-lässt sich ein `not_found` einordnen: "nicht unter 100 gefundenen Ergebnissen" ist eine
-andere Aussage als "nicht unter 12".
+`status` klassifiziert in dieser Reihenfolge:
 
-`status` klassifiziert in dieser Reihenfolge: Ranking-Zeile vorhanden → `measured` oder
-`not_found` je nach `position`; sonst `abandoned_at` → `failed`; sonst offene Task-Log-Zeile
-→ `pending`; sonst `missing`.
+1. Ranking-Zeile vorhanden → `measured` (Position gefunden) oder `not_found` (Domain nicht
+   unter den `depth` Ergebnissen).
+2. Sonst Task-Log-Zeile mit `abandoned_at` → `failed`.
+3. Sonst offene Task-Log-Zeile von diesem Tag → `pending`.
+4. Sonst offene Task-Log-Zeile aus einer Vornacht → `blocked` (der In-flight-Dedup hat die
+   Einheit an diesem Tag übersprungen).
+5. Sonst → `missing`.
+
+`blocked` ist gegenüber dem ersten Entwurf neu und kein Detail: es ist einer der beiden Wege,
+auf denen ein Keyword heute lautlos aus der Messung fällt, und es sieht in jedem Chart genau
+aus wie `missing`, hat aber eine völlig andere Ursache und eine andere Behebung.
+
+`depth` ist `items.length` der gespeicherten Zeile, nicht die konfigurierte Tiefe (E5). Nur
+so lässt sich ein `not_found` einordnen: "nicht unter 20 gefundenen Ergebnissen" ist eine
+andere Aussage als "nicht unter 100".
 
 `missing` erscheint als eigene Zeile, statt zu fehlen. Fehlende Tage fallen sonst
 stillschweigend aus jeder Auswertung, und ein Chart verbindet die Punkte davor und danach,
 als wäre nichts gewesen.
 
-`not_found` und `missing` sind verschieden. "Nicht in den Top N" ist ein echtes
-Messergebnis, "nicht gemessen" eine Lücke in der Pipeline. Ein Alert darf nur auf das erste
-reagieren — siehe Abschnitt 4.
+`not_found` und `missing` sind verschieden. "Nicht in den gemessenen Ergebnissen" ist ein
+echtes Messergebnis, "nicht gemessen" eine Lücke in der Pipeline. Ein Alert darf nur auf das
+erste reagieren — siehe Abschnitt 4.1.
 
 `includeGsc` verbindet über die normalisierte Query und das Datum auf `gsc_daily_query`,
 eingeschränkt auf die GSC-Properties dieses Projekts. `positionWeighted` =
 `SUM(position × impressions) / SUM(impressions)`, dieselbe Formel wie
 `gsc-daily-query.repo.ts:250`. Das ist der Plausibilitätscheck: fällt die SERP-Messung auf
-31, während GSC am selben Tag 16 zeigt, spricht das für ein Messartefakt.
+`not_found`, während GSC am selben Tag 16 zeigt, spricht das für ein Messartefakt oder für
+eine zu geringe Tiefe.
 
 ### Zusammenfassung je Keyword
 
@@ -278,36 +426,45 @@ eingeschränkt auf die GSC-Properties dieses Projekts. `positionWeighted` =
   daysTotal: 30,
   daysMeasured: 27,
   daysNotFound: 1,
-  daysMissing: 2,
-  missingDates: ["2026-08-20", "2026-09-12"],
+  daysMissing: 1,
+  daysBlocked: 1,
+  missingDates: ["2026-09-12"],
+  blockedDates: ["2026-08-20"],
   configChanges: [{ date: "2026-09-13", from: "a91f2c7d", to: "c07b41e9" }],
+  depthChanges: [{ date: "2026-09-13", from: 20, to: 100 }],
   positionMedian: 15,
   positionMin: 12,
   positionMax: 31,
 }
 ```
 
-`positionMedian/Min/Max` rechnen nur über `measured`-Tage. `not_found` als "Position 101"
+`positionMedian/Min/Max` rechnen nur über `measured`-Tage. `not_found` als "Position 21"
 einzurechnen wäre eine erfundene Zahl, `missing` mitzuzählen wäre der Fehler, den dieses
-Tool aufdecken soll.
+Tool aufdecken soll. `daysNotFound` daneben verhindert, dass ein stabiler Median über drei
+verbliebene Messtage wie Stabilität aussieht.
+
+`depthChanges` kommt aus `items.length` und ist damit auch für Bestandszeilen ohne
+`config_hash` verfügbar — die einzige Config-Dimension, die sich rückwirkend belegen lässt.
 
 ## 4. Folgeänderungen
 
-### 4.1 Alerts überspringen Lückentage
+### 4.1 Alerts gaten pro Keyword, nicht pro Tag
 
 `detectProjectAlerts` (`server/services/notifications/alert-rules.ts:49`) vergleicht
 `keyword.previousPosition` gegen `keyword.position`. Ist einer der beiden Tage eine Lücke,
 entsteht ein Phantom-Drop.
 
-`server/services/notifications/ranking-alerts.ts` lädt vor dem Regellauf die Coverage der
-beiden betroffenen Tage und reicht sie als `coverageByDate` durch. `detectProjectAlerts`
-überspringt jedes Keyword, dessen aktueller oder voriger Messtag `coverage < 1` hat, und
-zählt die Übersprungenen in das Laufergebnis (`RankingAlertRunResult`), damit eine stille
-Nacht als stille Nacht sichtbar ist und nicht als "keine Alerts".
+Der naheliegende Gate über die Tages-Coverage wäre falsch: `coverage` aggregiert über alle
+Keywords des Projekts, also würde ein einziger fehlgeschlagener Task die Alerts **aller**
+Keywords für zwei Tage stilllegen. Das ist der schlechtere Fehler, weil er lautlos ist.
 
-Die Coverage-Berechnung dafür kommt aus derselben Funktion in
-`server/services/admin/serp-coverage.ts` wie das Tool — nicht als zweite Implementierung in
-der Notification-Schicht.
+Stattdessen pro Keyword: existiert für **dieses** Keyword an beiden verglichenen Tagen eine
+`serp_rankings`-Zeile? Wenn nein, kein positionsbasierter Alert für dieses Keyword; die Zahl
+der so übersprungenen Keywords geht in `RankingAlertRunResult`, damit eine stille Nacht als
+stille Nacht sichtbar ist und nicht als "keine Alerts".
+
+Damit entfällt auch die Kopplung der Notification-Schicht an den Admin-Service, die der erste
+Entwurf vorsah — weniger Code als dort, nicht mehr.
 
 ### 4.2 Sync-Event `serp-coverage-incomplete`
 
@@ -319,17 +476,19 @@ export interface SerpCoverageIncompleteEvent {
   type: "serp-coverage-incomplete";
   timestamp: string;
   metadata: {
-    date: string;
-    expected: number;
+    date: string;                    // UTC-Tag
+    dispatched: number;
     measured: number;
     missing_keyword_ids: number[];
+    blocked_keyword_ids: number[];
   };
 }
 ```
 
 Nach dem Reconcile-Sweep (`server/services/serp/reconcile.ts`) schreibt die Pipeline für den
-Vortag je Projekt mit `coverage < 1` ein solches Event. Die Lücke taucht dann in
-`rankheld_list_sync_events` auf, ohne dass jemand die Admin-Tools abfragen muss.
+Vortag je Projekt mit `coverage < 1` **oder** `blockedInFlight > 0` ein solches Event. Die
+Lücke taucht dann in `rankheld_list_sync_events` auf, ohne dass jemand die Admin-Tools
+abfragen muss.
 
 Geschrieben wird erst nach dem Sweep, nie davor: vorher ist jedes `missing` noch ein
 `pending`.
@@ -344,7 +503,10 @@ Status.
 Damit kann ein Tag wie der 12.09. nicht mehr als grün durchgehen, an dem `queued: 1` das
 Einzige war, was wirklich passiert ist.
 
-### 4.4 `rankheld_analyze_performance`: Position umbenennen
+Vor der Umsetzung prüfen, ob `admin_list_schedules` und die Cron-Health-Ansicht einen dritten
+Status vertragen; falls nicht, gehört deren Anpassung in dieselbe Änderung.
+
+### 4.4 `rankheld_analyze_performance`: Position umbenennen, mit Übergangsfenster
 
 `server/services/performance/mcp-analyze.ts:76` bildet ein ungewichtetes Tagesmittel
 (`positionTotal / positionCount`). Das zeigen die Nachkommastellen: 29,0901191333… ist eine
@@ -352,13 +514,20 @@ Division durch 30 Tage, 24,820833214… eine durch 28. Ein Tag mit einer einzige
 auf Position 50 zählt dort so viel wie ein Tag mit 10 Impressionen auf Position 20. Das
 weicht von der GSC-Oberfläche ab.
 
-Das Feld heißt künftig `position_daily_mean` — Bedeutung unverändert, Name ehrlich. Daneben
-tritt `position_weighted` (`Σ position × impressions / Σ impressions`), berechnet in
-derselben Aggregationsschleife, also ohne zweite Abfrage.
+Künftig drei Felder:
+
+- `position_daily_mean` — der bisherige Wert, ehrlich benannt.
+- `position_weighted` — `Σ position × impressions / Σ impressions`, berechnet in derselben
+  Aggregationsschleife, also ohne zweite Abfrage.
+- `position` — bleibt **eine Release lang** als Alias auf `position_daily_mean`, in der
+  Tool-Beschreibung als veraltet markiert, Entfernung in einer Folge-Änderung.
+
+Das Tool wird von Agenten konsumiert, die keine Deploy-Notes lesen; ein sofortiger Rename
+entfernt den Schlüssel kommentarlos aus der Antwort. Das Alias kostet drei Zeilen.
 
 Bewusst kein stiller Wechsel der Semantik von `position`: bestehende Annotationen und frühere
 Agent-Antworten beziehen sich auf die alten Zahlen. Ein Rename bricht sichtbar, eine stille
-Umdeutung bricht unsichtbar. Die Tool-Beschreibung nennt beide Felder und den Unterschied.
+Umdeutung bricht unsichtbar.
 
 ## Fehlerfälle
 
@@ -366,9 +535,11 @@ Umdeutung bricht unsichtbar. Die Tool-Beschreibung nennt beide Felder und den Un
   `server/utils/mcp/tools/performance.ts` — dort wird gekappt; hier wird abgelehnt, weil eine
   stillschweigend gekappte Coverage-Abfrage eine falsche Vollständigkeitsaussage wäre.
 - **`projectCuid` unbekannt:** `statusCode: 404`.
+- **Kein Enqueue-Event für einen Tag:** `expectedSource: "task_log"`, `run`-Block mit `null`s
+  statt Nullen — nicht gelaufen und null eingereiht sind verschiedene Aussagen.
 - **Projekt ohne Domain** (`projectDomain()` liefert nichts): `admin_serp_measurements`
-  antwortet mit Zeilen, deren `status` nur `measured`/`missing`/`failed`/`pending` kennt, und
-  einer Warnung — statt jede Zeile als `not_found` auszugeben.
+  antwortet mit Zeilen ohne `not_found`-Zweig und einer Warnung — statt jede Zeile als
+  `not_found` auszugeben.
 - **Kein GSC-Property bei `includeGsc: true`:** `gsc: null` pro Zeile plus eine Warnung,
   kein Fehler.
 
@@ -377,20 +548,32 @@ Umdeutung bricht unsichtbar. Die Tool-Beschreibung nennt beide Felder und den Un
 Unit (`vitest`, `test:unit`):
 
 - Coverage-Aggregation: vollständiger Tag, Teiltag, Nulltag, Tag ohne Dispatch
-  (`coverage === null`), `pending` vs. `missing`, `onlyIncomplete` lässt die Zusammenfassung
-  unangetastet.
-- `configChanges`: Wechsel allein über die Zahl, Wechsel allein über die Hash-Menge, Zeitraum
-  ganz ohne Hashes (`configHashKnown: false`).
-- Status-Klassifikation in `serp-measurements` über alle fünf Zweige.
+  (`coverage === null`), Tag ohne Enqueue-Event (`run`-Block `null`), mehrere Enqueue-Läufe
+  an einem Tag werden summiert.
+- `project` vs. `run`: ein Tag mit `skippedInFlight: 7` und `enqueued: 0` liefert
+  `blockedInFlight: 7`, `missing: 0`, `coverage: null` — die Form des 12.09.
+- Status-Klassifikation in `serp-measurements` über alle sechs Zweige, insbesondere die
+  Unterscheidung `pending` (offene Zeile von heute) gegen `blocked` (offene Zeile von
+  vorgestern).
+- `configChanges` und `depthChanges`: Wechsel allein über die Zahl, Wechsel allein über die
+  Hash-Menge, Zeitraum ganz ohne Hashes (`configHashKnown: false`), Tiefenwechsel ohne
+  Hashes.
+- Kosten: `costAttributed` mit `sharedUnits > 0` erscheint nie im projektagnostischen
+  Aufruf und umgekehrt.
 - Gewichtete Position in `mcp-analyze`: Gewichtung gegen Mittel bei ungleichen Impressionen,
-  `impressions: 0` fällt nicht durch eine Division durch null.
-- `detectProjectAlerts` unterdrückt den Drop über einen Lückentag und meldet ihn als
-  übersprungen.
+  `impressions: 0` fällt nicht durch eine Division durch null, `position` liefert denselben
+  Wert wie `position_daily_mean`.
+- `detectProjectAlerts` unterdrückt den Drop über einen Lückentag **dieses** Keywords und
+  alarmiert weiterhin für ein anderes Keyword desselben Projekts am selben Tag.
 
 Integration (`test:integration`, je ein `.itest.ts` pro Service): gegen die echte Datenbank,
-mit einem absichtlich gesetzten Lückentag, einem Teiltag und einem Config-Wechsel im Fixture.
-Die Pflicht-Prüfung ist, dass beide Tools denselben Tag gleich bewerten — Coverage meldet
-`missing: 1`, Measurements liefert dafür genau eine `missing`-Zeile.
+mit einem absichtlich gesetzten Lückentag, einem `blocked`-Tag, einem Teiltag und einem
+Config-Wechsel im Fixture. Die Pflicht-Prüfung ist, dass beide Tools denselben Tag gleich
+bewerten — Coverage meldet `missing: 1`, Measurements liefert dafür genau eine
+`missing`-Zeile mit derselben `serpKeywordId`.
+
+Dazu ein Test auf der UTC-Tagesgrenze: ein Enqueue um 23:50 UTC und die zugehörige
+Ranking-Zeile müssen auf demselben Tag landen (E6).
 
 ## Offene Punkte
 
