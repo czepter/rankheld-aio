@@ -84,6 +84,8 @@ export type TrackedKeywordCompetitorSummary = {
     label: string | null;
     rank: number;
     placesAhead: number | null;
+    /** Whether this exact domain already stood ahead of us on the previous measured day. Null when the comparison cannot be stated — no previous measurement, or we were unranked then — which is what separates "was overtaken last night" from "has been ahead all along". */
+    wasAhead: boolean | null;
   } | null;
   ahead: number;
   onSerp: number;

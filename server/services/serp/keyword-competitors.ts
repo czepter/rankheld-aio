@@ -64,9 +64,32 @@ export function computeSerpMovement(
   return { entered, left };
 }
 
+/**
+ * The competitor domains that stood ahead of us on one SERP.
+ *
+ * Null rather than an empty set whenever the question cannot be answered —
+ * no measurement that day, or we were unranked on it. An empty set means
+ * "measured, nobody was ahead", and the two must not collapse: only the
+ * first is an honest reason to stay quiet about an overtake.
+ */
+export function aheadDomains(
+  items: readonly Pick<SerpResultItem, "rank" | "domain">[] | null,
+  ownRank: number | null,
+): Set<string> | null {
+  if (items === null || ownRank === null) return null;
+
+  const ahead = new Set<string>();
+  for (const item of items) {
+    if (item.rank < ownRank) ahead.add(normalizeDomain(item.domain));
+  }
+  return ahead;
+}
+
 export function summarizeKeywordCompetitors(
   competitors: readonly KeywordCompetitor[],
   ownRank: number | null,
+  /** Output of `aheadDomains` for the previous measured day; null when it cannot be stated. */
+  previouslyAhead: ReadonlySet<string> | null = null,
 ): TrackedKeywordCompetitorSummary {
   const listed = competitors.filter(
     (competitor): competitor is KeywordCompetitor & { rank: number } =>
@@ -87,6 +110,8 @@ export function summarizeKeywordCompetitors(
       label: best.label,
       rank: best.rank,
       placesAhead: best.placesAhead,
+      wasAhead:
+        previouslyAhead === null ? null : previouslyAhead.has(best.domain),
     },
     ahead:
       ownRank === null

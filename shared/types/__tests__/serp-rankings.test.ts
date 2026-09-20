@@ -83,6 +83,7 @@ describe("serp-rankings detail DTOs", () => {
           label: null,
           rank: 4,
           placesAhead: 14,
+          wasAhead: true,
         },
         ahead: 3,
         onSerp: 5,

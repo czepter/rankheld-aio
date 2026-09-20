@@ -91,9 +91,16 @@ export function detectKeywordAlerts(
   // Competitor overtake is a separate fact from own movement — you can hold
   // position 6 all week and still be passed — so it is not part of the
   // one-alert-per-move chain above.
+  //
+  // `wasAhead === false` is the whole point: "is ahead of us" is a state that
+  // persists for weeks, and alerting on the state mails the same sentence
+  // every night until the gap closes. Only the night the domain crossed us is
+  // news. `null` (no previous measurement, or we were unranked then) stays
+  // silent: an overtake cannot be claimed without the day it happened.
   const top = keyword.competitors?.top ?? null;
   if (
     top &&
+    top.wasAhead === false &&
     current !== null &&
     current <= ALERT_MAX_POSITION &&
     top.rank < current

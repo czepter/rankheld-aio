@@ -18,6 +18,7 @@ import {
   resolveTrackedKeywordGroup,
 } from "./group-resolve";
 import {
+  aheadDomains,
   matchKeywordCompetitors,
   summarizeKeywordCompetitors,
 } from "./keyword-competitors";
@@ -98,6 +99,12 @@ export async function listTrackedKeywordDtos(
       ? ownItemForDomain(currentItems, domain)
       : null;
     const currentRank = currentItem?.rank ?? null;
+    const previousItems = ranking?.previous
+      ? toItems(ranking.previous.items)
+      : null;
+    const previousRank = previousItems
+      ? ownRankForDomain(previousItems, domain)
+      : null;
     const competitors =
       trackedCompetitors.length === 0
         ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
@@ -109,10 +116,8 @@ export async function listTrackedKeywordDtos(
               noAvgPositions,
             ),
             currentRank,
+            aheadDomains(previousItems, previousRank),
           );
-    const previousRank = ranking?.previous
-      ? ownRankForDomain(toItems(ranking.previous.items), domain)
-      : null;
     const change =
       currentRank !== null && previousRank !== null
         ? previousRank - currentRank
