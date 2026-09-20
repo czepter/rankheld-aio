@@ -135,7 +135,7 @@ function onFrequency(event: Event) {
         <dt class="text-muted-foreground">
           {{ $t("serp.detail.tracking.location") }}
         </dt>
-        <dd class="font-mono tabular-nums">
+        <dd class="tabular-nums">
           {{ detail.locationCode }} · {{ detail.languageCode }}
         </dd>
       </div>

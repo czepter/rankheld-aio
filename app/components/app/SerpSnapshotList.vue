@@ -309,7 +309,7 @@ function jumpToOwnResult() {
       >
         <template v-if="row.kind === 'featureGroup'">
           <span
-            class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground"
+            class="w-8 shrink-0 pt-0.5 tabular-nums text-xs text-muted-foreground"
             >—</span
           >
           <AppSerpFeatureBlock
@@ -320,7 +320,7 @@ function jumpToOwnResult() {
         </template>
         <template v-else>
           <span
-            class="w-8 shrink-0 pt-0.5 font-mono tabular-nums text-xs text-muted-foreground"
+            class="w-8 shrink-0 pt-0.5 tabular-nums text-xs text-muted-foreground"
             >{{ row.item.rank }}</span
           >
           <AppSerpResultRow

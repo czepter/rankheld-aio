@@ -336,13 +336,13 @@ const formatDelta = formatTrendChange;
             {{ line.domain }}
           </span>
           <span
-            class="font-mono text-xs font-semibold tabular-nums"
+            class="tabular-nums text-xs font-semibold"
             :class="line.own ? 'text-primary' : ''"
           >
             {{ line.latestLabel }}
           </span>
           <span
-            class="w-11 text-right font-mono text-[11px] tabular-nums"
+            class="w-11 text-right tabular-nums text-[11px]"
             :class="
               line.deltaIsGood === null
                 ? 'text-muted-foreground'

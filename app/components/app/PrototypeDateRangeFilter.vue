@@ -216,7 +216,7 @@ function formatDisplayDate(value: string) {
                 <Input
                   type="date"
                   :model-value="draftRange.start"
-                  class="h-8 rounded-sm border-border bg-background px-2.5 font-mono !text-xs font-semibold text-foreground"
+                  class="h-8 rounded-sm border-border bg-background px-2.5 tabular-nums !text-xs font-semibold text-foreground"
                   @update:model-value="draftRange.start = String($event)"
                 />
               </label>
@@ -225,7 +225,7 @@ function formatDisplayDate(value: string) {
                 <Input
                   type="date"
                   :model-value="draftRange.end"
-                  class="h-8 rounded-sm border-border bg-background px-2.5 font-mono !text-xs font-semibold text-foreground"
+                  class="h-8 rounded-sm border-border bg-background px-2.5 tabular-nums !text-xs font-semibold text-foreground"
                   @update:model-value="draftRange.end = String($event)"
                 />
               </label>

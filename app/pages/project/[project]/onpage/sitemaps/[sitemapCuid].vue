@@ -83,7 +83,7 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
             >
               Entdeckte URLs
             </div>
-            <div class="mt-2 font-mono text-2xl">
+            <div class="mt-2 text-2xl tabular-nums">
               {{ formatInt(selectedSitemap.discovered) }}
             </div>
           </div>
@@ -93,7 +93,7 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
             >
               Indexierte URLs
             </div>
-            <div class="mt-2 font-mono text-2xl">
+            <div class="mt-2 text-2xl tabular-nums">
               {{ formatInt(selectedSitemap.indexed) }}
             </div>
           </div>
