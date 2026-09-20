@@ -1187,12 +1187,12 @@ describe("project performance chart bucket aggregation", () => {
       "keywordsTop10",
       "pagesTop3",
       "pagesTop10",
-    ]) {
+    ] as const) {
       expect(getPerformanceMetricDefinition(key).aggregation, key).toBe("last");
     }
 
     // Flows: what appeared that day, so a week really is their total.
-    for (const key of ["newKeywords", "newPages"]) {
+    for (const key of ["newKeywords", "newPages"] as const) {
       expect(getPerformanceMetricDefinition(key).aggregation, key).toBe("sum");
     }
   });
