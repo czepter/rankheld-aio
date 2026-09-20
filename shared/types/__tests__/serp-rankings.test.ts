@@ -68,6 +68,7 @@ describe("serp-rankings detail DTOs", () => {
       active: true,
       fetchFrequency: "medium",
       position: 4,
+      previousPosition: 6,
       change: 2,
       features: [],
       searchVolume: 1200,
