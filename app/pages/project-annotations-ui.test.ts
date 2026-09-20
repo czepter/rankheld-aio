@@ -180,7 +180,7 @@ describe("project annotation timeline page", () => {
 
   it("adds annotation navigation to the project sidebar", () => {
     const sidebar = readFileSync(
-      resolve(import.meta.dirname, "../components/app/AppSidebar.vue"),
+      resolve(import.meta.dirname, "../composables/useAppNav.ts"),
       "utf8",
     );
 

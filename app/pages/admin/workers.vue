@@ -310,7 +310,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                 <dt class="text-muted-foreground">
                   {{ $t("admin.workers.schedules.nextRun") }}
                 </dt>
-                <dd class="text-right font-mono">
+                <dd class="text-right tabular-nums">
                   {{ formatDateTime(schedule.nextRunAt) }}
                 </dd>
               </div>
@@ -338,7 +338,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                   v-if="schedule.lastRun"
                   class="mt-2 space-y-1 text-muted-foreground"
                 >
-                  <div class="font-mono text-foreground">
+                  <div class="tabular-nums text-foreground">
                     {{
                       formatDateTime(
                         schedule.lastRun.finishedAt ??
@@ -509,7 +509,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
           </thead>
           <tbody class="divide-y">
             <tr v-for="row in rows" :key="row.id" class="align-top">
-              <td class="py-3 pr-4 whitespace-nowrap font-mono text-xs">
+              <td class="py-3 pr-4 text-xs whitespace-nowrap tabular-nums">
                 {{ formatDateTime(row.createdAt) }}
               </td>
               <td class="py-3 pr-4">
@@ -543,7 +543,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
                   {{ row.jobId }}
                 </div>
               </td>
-              <td class="py-3 pr-4 font-mono text-xs">
+              <td class="py-3 pr-4 text-xs tabular-nums">
                 {{ row.durationMs === null ? "—" : `${row.durationMs} ms` }}
               </td>
               <td class="py-3">

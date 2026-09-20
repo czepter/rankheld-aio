@@ -430,7 +430,7 @@ async function declineSuggestion(domain: string) {
             >
               {{ $t("serp.competitors.kpi.place") }}
             </p>
-            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
+            <p class="mt-1.5 tabular-nums text-2xl font-semibold">
               {{ ownRow?.rank ?? "—" }}
               <span class="text-base text-muted-foreground"
                 >/ {{ board.ranking.length }}</span
@@ -444,9 +444,7 @@ async function declineSuggestion(domain: string) {
             >
               {{ $t("serp.competitors.kpi.share") }}
             </p>
-            <p
-              class="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-primary"
-            >
+            <p class="mt-1.5 tabular-nums text-2xl font-semibold text-primary">
               {{ (ownRow?.visibility ?? 0).toFixed(1) }} %
             </p>
             <div
@@ -477,7 +475,7 @@ async function declineSuggestion(domain: string) {
             >
               {{ $t("serp.competitors.kpi.coverage") }}
             </p>
-            <p class="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
+            <p class="mt-1.5 tabular-nums text-2xl font-semibold">
               {{ coverage.rankedCount }}
               <span class="text-base text-muted-foreground"
                 >/ {{ coverage.keywordCount }}</span

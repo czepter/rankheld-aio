@@ -50,6 +50,34 @@ export const icon = {
     '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
   ),
   plus: S('<path d="M12 5v14M5 12h14"/>', 'style="width:13px;height:13px"'),
+  chevronRight: S('<path d="m9 18 6-6-6-6"/>', 'style="width:14px;height:14px"'),
+  globe: S(
+    '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/>',
+  ),
+  ellipsis: S('<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'),
+  users: S(
+    '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  ),
+  history: S('<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/>'),
+  banknote: S(
+    '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+  ),
+  calendarClock: S(
+    '<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="17.5" cy="17.5" r="4.5"/><path d="M17.5 15.5V17.5l1.5 1"/>',
+  ),
+  refresh: S('<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>'),
+  play: S('<path d="M6 4.5v15l13-7.5z"/>'),
+  arrowLeft: S('<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>'),
+  sun: S(
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  ),
+  copy: S(
+    '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  ),
+  chevronDown: S('<path d="m6 9 6 6 6-6"/>', 'style="width:14px;height:14px"'),
+  x: S('<path d="M18 6 6 18M6 6l12 12"/>', 'style="width:14px;height:14px"'),
+  chevronLeft: S('<path d="m15 18-6-6 6-6"/>', 'style="width:14px;height:14px"'),
+  chevronsUpDown: S('<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>', 'style="width:14px;height:14px"'),
   check12: `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>`,
 };
 

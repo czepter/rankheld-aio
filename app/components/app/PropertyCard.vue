@@ -32,7 +32,7 @@ const localePath = useLocalePath();
         >
           Clicks
         </p>
-        <p class="text-lg font-bold font-mono">
+        <p class="text-lg font-bold tabular-nums">
           {{ project.clicks.toLocaleString("de-DE") }}
         </p>
       </div>
@@ -42,7 +42,7 @@ const localePath = useLocalePath();
         >
           Impressions
         </p>
-        <p class="text-lg font-bold font-mono">
+        <p class="text-lg font-bold tabular-nums">
           {{ project.impressions.toLocaleString("de-DE") }}
         </p>
       </div>
@@ -52,7 +52,7 @@ const localePath = useLocalePath();
         >
           Ø Position
         </p>
-        <p class="text-lg font-bold font-mono">{{ project.avgPosition }}</p>
+        <p class="text-lg font-bold tabular-nums">{{ project.avgPosition }}</p>
       </div>
       <div>
         <p
@@ -60,7 +60,7 @@ const localePath = useLocalePath();
         >
           CTR
         </p>
-        <p class="text-lg font-bold font-mono">{{ project.avgCtr }}%</p>
+        <p class="text-lg font-bold tabular-nums">{{ project.avgCtr }}%</p>
       </div>
     </div>
   </NuxtLink>

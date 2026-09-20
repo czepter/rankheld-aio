@@ -249,7 +249,7 @@ const duelWidth = (part: number, total: number) =>
       <template #cell-visibility="{ row }">
         <div class="flex items-center gap-2">
           <span
-            class="w-12 shrink-0 font-mono tabular-nums"
+            class="w-12 shrink-0 tabular-nums"
             :class="row.own ? 'font-semibold' : ''"
             >{{ row.visibility }}</span
           >
@@ -285,11 +285,9 @@ const duelWidth = (part: number, total: number) =>
       </template>
 
       <template #cell-delta="{ row }">
-        <span
-          class="font-mono tabular-nums"
-          :class="deltaClass(row.deltaValue)"
-          >{{ row.delta }}</span
-        >
+        <span class="tabular-nums" :class="deltaClass(row.deltaValue)">{{
+          row.delta
+        }}</span>
       </template>
 
       <template #cell-coverage="{ row }">
@@ -302,7 +300,7 @@ const duelWidth = (part: number, total: number) =>
               :style="{ width: `${row.coveragePct}%` }"
             />
           </span>
-          <span class="shrink-0 font-mono text-xs tabular-nums">{{
+          <span class="shrink-0 tabular-nums text-xs">{{
             row.coverageCount
           }}</span>
         </div>
@@ -324,7 +322,7 @@ const duelWidth = (part: number, total: number) =>
           "
         >
           <div class="flex items-center gap-1.5">
-            <span class="font-mono text-xs tabular-nums text-success">{{
+            <span class="tabular-nums text-xs text-success">{{
               row.duelWon
             }}</span>
             <span class="flex h-1.5 min-w-10 flex-1 gap-0.5">
@@ -350,7 +348,7 @@ const duelWidth = (part: number, total: number) =>
                 }"
               />
             </span>
-            <span class="font-mono text-xs tabular-nums text-destructive">{{
+            <span class="tabular-nums text-xs text-destructive">{{
               row.duelLost
             }}</span>
           </div>

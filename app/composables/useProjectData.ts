@@ -8,6 +8,14 @@ import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
 import { projectSitemapCuid } from "~~/shared/utils/project-sitemap-paths";
 
+/** Mirrors ProjectSignals in server/services/projects/list.ts. */
+export type ProjectSignals = {
+  httpErrors: number;
+  cwvPoor: number;
+  sitemapMissing: number;
+  asOf: string;
+};
+
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -21,6 +29,8 @@ export type ProjectSummary = {
   propertyType?: string;
   status?: "verified" | "pending";
   actionLabel?: string;
+  /** Absent for a property with no OnPage rollup in the last 30 days. */
+  signals?: ProjectSignals | null;
 };
 
 export type QueryRow = {
