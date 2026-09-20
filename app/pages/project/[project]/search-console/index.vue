@@ -212,7 +212,7 @@ const rankingCards = computed(() => {
     total?: number,
     delta?: number,
   ) => ({
-    selectable: false as const,
+    selectable: true as const,
     key,
     label,
     value: formatInt(total ?? 0),
@@ -268,8 +268,8 @@ const rankingCards = computed(() => {
  * the whole board is Search Console and the label cannot mislead. Until now
  * the API computed them and nothing rendered them.
  *
- * Only the first four toggle a chart series; the counts have none, so they
- * are not selectable.
+ * Every card toggles a chart series: the trend already carries a per-day
+ * value for each of these, so the chart can draw them like any other metric.
  */
 const metricCards = computed(() => [
   {

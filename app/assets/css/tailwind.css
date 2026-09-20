@@ -136,9 +136,13 @@
   /* muted */
   --muted: #1e1e1e;
   --muted-foreground: #a0a0a0;
-  /* accent (same as primary for shadcn components) */
-  --accent: #faff69;
-  --accent-foreground: #151515;
+  /* accent = the hover/active surface shadcn primitives paint, NOT the brand.
+     It was the lime, which made every `hover:bg-accent hover:text-accent-
+     foreground` put near-black text on a dark surface as soon as a dark-mode
+     background override won — an unreadable hover on every outline button.
+     The brand lives in --primary, which is what actually wants it. */
+  --accent: #262626;
+  --accent-foreground: #ffffff;
   /* the accent as text — already legible on black */
   --accent-ink: #faff69;
   /* destructive */

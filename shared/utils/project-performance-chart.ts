@@ -75,6 +75,13 @@ export type PerformanceChartMetricDefinition =
       domain?: { min: number; max: number };
     };
 
+/*
+ * A note on `sum` below: `queries`, `queriesTop1/3/10` and `rankingCount` are
+ * stocks too and still declare `sum`, which inflates their weekly and monthly
+ * buckets the same way. They drive the SERP boards, not this one, so they are
+ * left alone here rather than changed as a side effect of a Search Console
+ * feature — but they are the same defect.
+ */
 export const PERFORMANCE_CHART_METRICS = [
   {
     key: "clicks",
@@ -155,7 +162,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Keywords Top 1",
     color: "#34a853",
     chartType: "line",
-    aggregation: "sum",
+    aggregation: "last",
   },
   {
     key: "keywordsTop3",
@@ -163,7 +170,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Keywords Top 3",
     color: "#1e8e3e",
     chartType: "line",
-    aggregation: "sum",
+    aggregation: "last",
   },
   {
     key: "keywordsTop10",
@@ -171,7 +178,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Keywords Top 10",
     color: "#66bb6a",
     chartType: "line",
-    aggregation: "sum",
+    aggregation: "last",
   },
   {
     key: "pagesTop3",
@@ -179,7 +186,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Seiten Top 3",
     color: "#d81b60",
     chartType: "line",
-    aggregation: "sum",
+    aggregation: "last",
   },
   {
     key: "pagesTop10",
@@ -187,7 +194,7 @@ export const PERFORMANCE_CHART_METRICS = [
     chartLabel: "Seiten Top 10",
     color: "#e91e63",
     chartType: "line",
-    aggregation: "sum",
+    aggregation: "last",
   },
   {
     key: "visibilityScore",
