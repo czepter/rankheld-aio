@@ -29,9 +29,12 @@ export function toFeatures(value: unknown): SerpFeatureFlag[] {
 }
 
 /**
- * Organic CTR-curve weights (rank 1-10) used for the visibility score, based
+ * Organic CTR-curve weights (rank 1-20) used for the visibility score, based
  * on published aggregate CTR studies (Advanced Web Ranking) — a page ranking
- * #1 captures the full 100% weight, #11+ captures 0.
+ * #1 captures the full 100% weight, #21+ captures 0. Ranks 11-20 carry a
+ * small but non-zero weight: page-2 results do still get clicks, and folding
+ * them to 0 made a project ranking entirely on page 2 read as "0.0%", which
+ * looks broken rather than "barely visible".
  */
 const VISIBILITY_WEIGHTS: Record<number, number> = {
   1: 100,
@@ -44,6 +47,16 @@ const VISIBILITY_WEIGHTS: Record<number, number> = {
   8: 9,
   9: 7,
   10: 5,
+  11: 2.5,
+  12: 2.2,
+  13: 1.9,
+  14: 1.6,
+  15: 1.4,
+  16: 1.2,
+  17: 1,
+  18: 0.8,
+  19: 0.7,
+  20: 0.6,
 };
 
 function visibilityWeight(rank: number | null): number {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displayUrl } from "~/utils/prototype-format";
+import { displayUrl, formatTrendChange } from "~/utils/prototype-format";
 import { splitSnippetByHighlights } from "~/utils/serp-snippet";
 import type { SerpResultItem } from "~~/shared/types/serp-rankings";
 
@@ -67,7 +67,7 @@ const snippetSegments = computed(() =>
         v-else-if="rankDelta !== null && rankDelta !== 0"
         class="shrink-0 font-mono text-[11px] tabular-nums"
         :class="rankDelta > 0 ? 'text-success' : 'text-destructive'"
-        >{{ rankDelta > 0 ? "+" : "" }}{{ rankDelta }}</span
+        >{{ formatTrendChange(rankDelta) }}</span
       >
       <button
         v-if="canTrack && !isAggregatorDomain"

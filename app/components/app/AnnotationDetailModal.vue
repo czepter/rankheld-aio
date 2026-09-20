@@ -184,7 +184,10 @@ function saveDraft() {
           <div class="rounded-md border border-border p-3">
             <p class="text-[11px] text-muted-foreground">Wirkung</p>
             <p class="mt-1 text-sm font-semibold">
-              {{ selectedAnnotation.summary.positionDelta ?? "—" }} Pos.
+              <AppRankDeltaCell
+                :change="selectedAnnotation.summary.positionDelta"
+                suffix="Pos."
+              />
             </p>
           </div>
         </div>

@@ -31,7 +31,7 @@ describe("CompetitorKeywordDuelTable", () => {
 
   it("shows the signed gap so colour is not the only carrier", () => {
     expect(source).toContain("formatGap");
-    expect(source).toContain('"+"');
+    expect(source).toContain("formatTrendChange");
   });
 
   it("uses i18n for all copy", () => {

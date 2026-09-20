@@ -25,7 +25,7 @@ describe("CompetitorRankingTable", () => {
 
   it("shows the delta sign, so colour is not the only carrier", () => {
     expect(source).toContain("formatDelta");
-    expect(source).toContain('"+"');
+    expect(source).toContain("formatTrendChange");
   });
 
   it("offers no remove action on the project's own row", () => {

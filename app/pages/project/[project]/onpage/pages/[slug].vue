@@ -4,7 +4,6 @@ import type { QueryRow } from "~/composables/useProjectData";
 import {
   displayUrl,
   formatInt,
-  formatPosition,
   formatOptionalPosition,
   formatPct,
   metricChangeTone,
@@ -284,7 +283,7 @@ const topQueryRows = computed(() =>
     impressions: formatInt(queryRow.impressions),
     ctr: formatPct(queryRow.ctr),
     position: formatOptionalPosition(queryRow.position),
-    trend: formatTrend(queryRow.change),
+    trend: queryRow.change,
     to: queryPath(queryRow),
   })),
 );
@@ -532,9 +531,6 @@ const queryAttributionIgnoresCountry = computed(
     pageDetail.value.requestedCountry !== "all" &&
     pageDetail.value.queryAttributionCountryScope === "all",
 );
-
-const formatTrend = (change: number | null) =>
-  change === null ? "—" : `${change >= 0 ? "+" : ""}${formatPosition(change)}`;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "numeric",
@@ -927,7 +923,11 @@ const redirectTargets = computed(() => {
                   :rows="topQueryRows"
                   :row-to="rowDestination"
                   empty-text="Keine seitenspezifischen Suchanfragen verfügbar."
-                />
+                >
+                  <template #cell-trend="{ row }">
+                    <AppRankDeltaCell :change="row.trend as number" />
+                  </template>
+                </AppPrototypeDataTable>
               </div>
             </div>
 

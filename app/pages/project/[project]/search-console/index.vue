@@ -6,7 +6,6 @@ import {
   formatPct,
   formatOptionalPosition,
   formatPosition,
-  formatTrendChange,
   metricChangeTone,
 } from "~/utils/prototype-format";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
@@ -289,7 +288,7 @@ const queryToRow = (query: (typeof queries.value)[number]): DataRow => ({
   impressions: formatInt(query.impressions),
   ctr: formatPct(query.ctr),
   position: formatOptionalPosition(query.position),
-  change: formatTrendChange(query.change ?? 0),
+  change: query.change ?? null,
   to: localePath(
     `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
   ),
@@ -541,7 +540,11 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
           :rows="queryRows"
           :empty-text="emptyQueryText"
           :row-to="rowDestination"
-        />
+        >
+          <template #cell-change="{ row }">
+            <AppRankDeltaCell :change="row.change as number" />
+          </template>
+        </AppPrototypeDataTable>
       </div>
 
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
