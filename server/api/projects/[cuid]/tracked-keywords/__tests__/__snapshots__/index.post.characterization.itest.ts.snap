@@ -34,6 +34,7 @@ exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tr
       "searchVolume": null,
       "source": "manual",
       "targetPageUrl": null,
+      "twoRunsAgoPosition": null,
     },
     {
       "active": true,
@@ -65,6 +66,7 @@ exports[`POST /api/projects/:cuid/tracked-keywords characterization > creates tr
       "searchVolume": null,
       "source": "manual",
       "targetPageUrl": null,
+      "twoRunsAgoPosition": null,
     },
   ],
   "skipped": 0,
