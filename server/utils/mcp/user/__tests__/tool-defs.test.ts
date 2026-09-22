@@ -17,6 +17,9 @@ vi.mock("#server/utils/mcp/tools/handlers", () => ({
     rankheld_list_projects: vi.fn().mockResolvedValue({ projects: [] }),
     rankheld_get_project_context: vi.fn().mockResolvedValue({}),
     rankheld_analyze_performance: vi.fn().mockResolvedValue({}),
+    rankheld_get_serp_keyword_history: vi
+      .fn()
+      .mockResolvedValue({ status: "not_found" }),
     rankheld_list_sync_events: vi.fn().mockResolvedValue({ events: [] }),
     rankheld_get_annotation_timeline: vi
       .fn()
@@ -40,8 +43,8 @@ function ctx(scopes: string[]): ToolRunContext {
 }
 
 describe("RANKHELD_USER_TOOL_DEFS", () => {
-  it("defines all 10 tools; reads non-destructive, writes destructive", () => {
-    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(10);
+  it("defines all 11 tools; reads non-destructive, writes destructive", () => {
+    expect(RANKHELD_USER_TOOL_DEFS).toHaveLength(11);
     const byName = Object.fromEntries(
       RANKHELD_USER_TOOL_DEFS.map((d) => [d.name, d]),
     );
@@ -100,6 +103,11 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
       project_cuid: "p1",
       date_range: { from: "2026-01-01", to: "2026-01-02" },
     },
+    rankheld_get_serp_keyword_history: {
+      project_cuid: "p1",
+      keyword: "laufschuhe herren",
+      date_range: { from: "2026-01-01", to: "2026-01-02" },
+    },
     rankheld_list_sync_events: { project_cuid: "p1" },
     rankheld_get_annotation_timeline: { project_cuid: "p1" },
     rankheld_get_measure_board: { project_cuid: "p1" },
@@ -127,6 +135,7 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     rankheld_list_projects: "rankheld:project:read",
     rankheld_get_project_context: "rankheld:project:read",
     rankheld_analyze_performance: "rankheld:analysis:read",
+    rankheld_get_serp_keyword_history: "rankheld:analysis:read",
     rankheld_list_sync_events: "rankheld:analysis:read",
     rankheld_get_annotation_timeline: "rankheld:analysis:read",
     rankheld_get_measure_board: "rankheld:analysis:read",
