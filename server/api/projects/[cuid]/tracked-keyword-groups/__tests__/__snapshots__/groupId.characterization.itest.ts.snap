@@ -34,6 +34,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
       "searchVolume": null,
       "source": "manual",
       "targetPageUrl": null,
+      "twoRunsAgoPosition": null,
     },
   ],
   "name": "Generic",

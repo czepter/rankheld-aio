@@ -33,6 +33,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "searchVolume": null,
       "source": "manual",
       "targetPageUrl": null,
+      "twoRunsAgoPosition": null,
     },
   ],
 }
