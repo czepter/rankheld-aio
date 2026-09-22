@@ -60,8 +60,22 @@ export function detectKeywordAlerts(
   // Falling out of the result set entirely. Nothing below can fire for it —
   // every positional rule needs two measured ranks — and it is the single
   // loudest thing a tracker can observe, so it short-circuits the rest.
-  if (current === null && previous !== null && previous <= ALERT_MAX_POSITION) {
-    return [{ ...base, kind: "lost" }];
+  //
+  // Confirmed only after two consecutive misses (today's and last night's run
+  // both unmatched): a single off night for a borderline keyword — rank
+  // ~20-30, low search volume — is ordinary SERP noise (different
+  // datacenter, local-pack variance), not a loss. Firing on night one trains
+  // readers to ignore the mail; the last known good rank (two runs back)
+  // carries the alert's context since `previous` is null by the time this
+  // confirms.
+  const lastKnownPosition = keyword.twoRunsAgoPosition ?? null;
+  if (
+    current === null &&
+    previous === null &&
+    lastKnownPosition !== null &&
+    lastKnownPosition <= ALERT_MAX_POSITION
+  ) {
+    return [{ ...base, previousPosition: lastKnownPosition, kind: "lost" }];
   }
 
   if (previous !== null && current !== null) {
