@@ -106,6 +106,8 @@ export type TrackedKeywordDto = {
   position: number | null;
   /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
   previousPosition: number | null;
+  /** rank two measured days before the latest, null when unavailable (fewer than three measured days) or unranked then. Optional: only `listTrackedKeywordDtos` populates it, for the ranking-alerts "lost" rule, which must see two consecutive misses (not one off night) before firing — see alert-rules.ts. */
+  twoRunsAgoPosition?: number | null;
   /** signed change vs the previous measured day (positive = improved). */
   change: number | null;
   features: SerpFeatureFlag[];
