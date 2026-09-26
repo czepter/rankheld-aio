@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt, lte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpTaskLog } from "#server/db/schema.postgres";
@@ -97,4 +97,28 @@ export async function abandonPastGiveUp(
       ),
     )
     .returning({ providerTaskId: serpTaskLog.providerTaskId });
+}
+
+/**
+ * Every task row for a set of technical units enqueued in `[from, to)`,
+ * oldest first. Consumed by the admin SERP coverage diagnosis, which lines
+ * tasks up against the `serp_rankings` rows they did (or did not) produce.
+ */
+export async function listBySerpKeywordIdsEnqueuedInRange(
+  serpKeywordIds: number[],
+  from: Date,
+  to: Date,
+): Promise<SerpTaskLogRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select()
+    .from(serpTaskLog)
+    .where(
+      and(
+        inArray(serpTaskLog.serpKeywordId, serpKeywordIds),
+        gte(serpTaskLog.enqueuedAt, from),
+        lt(serpTaskLog.enqueuedAt, to),
+      ),
+    )
+    .orderBy(asc(serpTaskLog.enqueuedAt));
 }
