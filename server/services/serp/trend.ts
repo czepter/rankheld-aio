@@ -1,4 +1,5 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
+import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownItemForDomain } from "#server/workers/lib/serp/dataforseo";
@@ -12,6 +13,10 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  isValidObservation,
+  type SerpMeasurementStatus,
+} from "~~/shared/utils/serp-measurement";
 import {
   toItems,
   unweightedVisibilityScore,
@@ -153,56 +158,154 @@ export async function getProjectSerpTrend(
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
   if (serpKeywordIds.length === 0) return [];
 
-  const rows = await serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-    serpKeywordIds,
-    startDate,
-    endDate,
+  const [rows, measurements] = await Promise.all([
+    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+      serpKeywordIds,
+      startDate,
+      endDate,
+    ),
+    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, startDate, endDate),
+  ]);
+
+  return buildSerpTrend({ rows, measurements, domain });
+}
+
+type TrendMeasurement = {
+  serpKeywordId: number;
+  date: string;
+  status: string;
+  depthFetched: number | null;
+};
+
+/**
+ * Pure half of getProjectSerpTrend: per day, one observation per unit.
+ *
+ * Each unit's day is classified by its measurement row (no row = measured
+ * before diagnostics existed = `unknown_legacy`, still drawn):
+ *   - valid: ok, partial WITH a hit, or legacy — feeds every metric;
+ *   - unknown: partial without a hit, failed, empty — the own position is not
+ *     known, so it must not read as "not ranking".
+ * A day with any unknown unit gets `null` for the count metrics. A number
+ * summed over fewer keywords would draw a phantom drop; null draws a gap and
+ * keeps the day out of every trend computed from this series.
+ */
+export function buildSerpTrend({
+  rows,
+  measurements,
+  domain,
+}: {
+  rows: readonly { serpKeywordId: number; date: string; items: unknown }[];
+  measurements: readonly TrendMeasurement[];
+  domain: string;
+}): SerpTrendPoint[] {
+  const measurementByKey = new Map(
+    measurements.map((m) => [`${m.serpKeywordId}|${m.date}`, m]),
   );
 
-  const byDate = new Map<
-    string,
-    {
-      measured: number;
-      ranks: (number | null)[];
-      pagesTop3: Set<string>;
-      pagesTop10: Set<string>;
-    }
-  >();
-  for (const row of rows) {
-    const bucket = byDate.get(row.date) ?? {
+  type Bucket = {
+    units: number;
+    measured: number;
+    unknown: number;
+    incomplete: number;
+    depths: number[];
+    ranks: (number | null)[];
+    pagesTop3: Set<string>;
+    pagesTop10: Set<string>;
+  };
+  const byDate = new Map<string, Bucket>();
+  const bucketFor = (date: string): Bucket => {
+    const existing = byDate.get(date);
+    if (existing) return existing;
+    const created: Bucket = {
+      units: 0,
       measured: 0,
+      unknown: 0,
+      incomplete: 0,
+      depths: [],
       ranks: [],
       pagesTop3: new Set(),
       pagesTop10: new Set(),
     };
-    bucket.measured += 1;
+    byDate.set(date, created);
+    return created;
+  };
+
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = `${row.serpKeywordId}|${row.date}`;
+    seen.add(key);
+    const bucket = bucketFor(row.date);
+    bucket.units += 1;
+
+    const measurement = measurementByKey.get(key);
+    const status = (measurement?.status ??
+      "unknown_legacy") as SerpMeasurementStatus;
     const item = ownItemForDomain(toItems(row.items), domain);
+
+    if (status !== "ok" && status !== "unknown_legacy") bucket.incomplete += 1;
+    if (
+      !isValidObservation(status === "unknown_legacy" ? "ok" : status, !!item)
+    ) {
+      bucket.unknown += 1;
+      continue;
+    }
+
+    bucket.measured += 1;
+    if (measurement?.depthFetched != null) {
+      bucket.depths.push(measurement.depthFetched);
+    }
     bucket.ranks.push(item?.rank ?? null);
     if (item && item.rank <= 10) bucket.pagesTop10.add(item.url);
     if (item && item.rank <= 3) bucket.pagesTop3.add(item.url);
-    byDate.set(row.date, bucket);
+  }
+
+  // Outcomes without a stored SERP (failed / empty / never arrived): the day
+  // exists, with nothing known about that unit.
+  for (const measurement of measurements) {
+    if (seen.has(`${measurement.serpKeywordId}|${measurement.date}`)) continue;
+    const bucket = bucketFor(measurement.date);
+    bucket.units += 1;
+    bucket.incomplete += 1;
+    bucket.unknown += 1;
   }
 
   return [...byDate.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, bucket]) => {
       const rankedOnly = bucket.ranks.filter((r): r is number => r !== null);
+      const gap = bucket.unknown > 0;
       return {
         date,
         trackedCount: bucket.measured,
-        rankingCount: rankedOnly.length,
+        rankingCount: gap ? null : rankedOnly.length,
         avgPosition: avgPosition(rankedOnly).value,
-        top1: rankedOnly.filter((r) => r <= 1).length,
-        top3: rankedOnly.filter((r) => r <= 3).length,
-        top10: rankedOnly.filter((r) => r <= 10).length,
-        pagesTop3: bucket.pagesTop3.size,
-        pagesTop10: bucket.pagesTop10.size,
+        top1: gap ? null : rankedOnly.filter((r) => r <= 1).length,
+        top3: gap ? null : rankedOnly.filter((r) => r <= 3).length,
+        top10: gap ? null : rankedOnly.filter((r) => r <= 10).length,
+        pagesTop3: gap ? null : bucket.pagesTop3.size,
+        pagesTop10: gap ? null : bucket.pagesTop10.size,
         // Daily trend has no per-row keyword attribution to weight by volume
         // (see unweightedVisibilityScore's doc comment) — the headline KPI
         // in summarizeRankings below is the volume-weighted one.
-        visibilityScore: unweightedVisibilityScore(bucket.ranks),
+        visibilityScore: gap ? null : unweightedVisibilityScore(bucket.ranks),
+        unitCount: bucket.units,
+        incompleteCount: bucket.incomplete,
+        unknownCount: bucket.unknown,
+        measuredDepth:
+          bucket.depths.length > 0 ? Math.min(...bucket.depths) : null,
       };
     });
+}
+
+/** Count on the newest day whose count is comparable; null if there is none. */
+export function lastComparableRankingCount(
+  trend: readonly SerpTrendPoint[],
+): number | null {
+  for (let i = trend.length - 1; i >= 0; i -= 1) {
+    const count = trend[i]!.rankingCount;
+    if (count !== null) return count;
+  }
+  return null;
 }
 
 /** Relocated from server/utils/serp-keywords.ts; avgPosition/visibilityScore now route through the shared, volume-aware helpers (see ranking-shapes.ts). */
@@ -370,6 +473,8 @@ export type SerpComparisonDeltas = {
   avgPositionDelta: number | null;
   /** current - previous; positive = improved (higher visibility is better). */
   visibilityScoreDelta: number | null;
+  /** current - previous, last comparable (no unknown keyword) day per window. */
+  rankingCountDelta: number | null;
 };
 
 export type SerpComparisonResult = {
@@ -393,20 +498,42 @@ export async function getProjectSerpComparison(
 ): Promise<SerpComparisonResult> {
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
 
-  const [summary, comparisonSummary] = await Promise.all([
-    getProjectSerpWindowSummary(
-      projectId,
-      domain,
-      filters.startDate,
-      filters.endDate,
-    ),
-    getProjectSerpWindowSummary(
-      projectId,
-      domain,
-      comparisonRange.startDate,
-      comparisonRange.endDate,
-    ),
-  ]);
+  const [summary, comparisonSummary, currentTrend, comparisonTrend] =
+    await Promise.all([
+      getProjectSerpWindowSummary(
+        projectId,
+        domain,
+        filters.startDate,
+        filters.endDate,
+      ),
+      getProjectSerpWindowSummary(
+        projectId,
+        domain,
+        comparisonRange.startDate,
+        comparisonRange.endDate,
+      ),
+      getProjectSerpTrend(
+        projectId,
+        domain,
+        filters.startDate,
+        filters.endDate,
+      ),
+      getProjectSerpTrend(
+        projectId,
+        domain,
+        comparisonRange.startDate,
+        comparisonRange.endDate,
+      ),
+    ]);
+
+  // Only days without unknown keywords are comparable: a day cut short by a
+  // failed page would otherwise produce a delta that is a measurement artefact.
+  const currentCount = lastComparableRankingCount(currentTrend);
+  const previousCount = lastComparableRankingCount(comparisonTrend);
+  const rankingCountDelta =
+    currentCount !== null && previousCount !== null
+      ? currentCount - previousCount
+      : null;
 
   const avgPositionDelta =
     summary.avgPosition !== null && comparisonSummary.avgPosition !== null
@@ -423,6 +550,6 @@ export async function getProjectSerpComparison(
   return {
     summary,
     comparisonSummary,
-    deltas: { avgPositionDelta, visibilityScoreDelta },
+    deltas: { avgPositionDelta, visibilityScoreDelta, rankingCountDelta },
   };
 }

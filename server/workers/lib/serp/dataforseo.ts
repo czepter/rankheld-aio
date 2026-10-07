@@ -276,6 +276,15 @@ function taskMeasuredDate(task: Record<string, unknown> | null): string | null {
   return null;
 }
 
+/** The depth we posted, echoed in the task's `data` block; null if absent. */
+function taskDepthRequested(
+  task: Record<string, unknown> | null,
+): number | null {
+  const data = isRecord(task?.data) ? task.data : null;
+  const depth = asNumberOrNull(data?.depth);
+  return depth !== null && depth >= 1 ? Math.floor(depth) : null;
+}
+
 /**
  * Parse a SERP postback into normalized organic rankings + present features.
  * Pure — unit-tested against fixtures.
@@ -380,6 +389,7 @@ export function parseSerpPayload(payload: unknown): SerpResult {
     cost: asNumberOrNull(task?.cost) ?? 0,
     unitKey: taskUnitKey(task),
     measuredDate: taskMeasuredDate(task),
+    depthRequested: taskDepthRequested(task),
   };
 }
 

@@ -9,7 +9,9 @@ export type EventType =
   | "rendering-detect-complete"
   | "page-status-check-progress"
   | "page-status-check-complete"
-  | "serp-measurement-complete";
+  | "serp-measurement-complete"
+  | "serp-measurement-partial"
+  | "serp-measurement-failed";
 
 export interface PageDiscoveryEvent {
   type: "page-discovery";
@@ -86,6 +88,39 @@ export interface SerpMeasurementCompleteEvent {
   metadata: {
     serp_keyword_id: number;
     date: string;
+    /** Always "ok" when present; absent on events from before diagnostics. */
+    status?: "ok";
+    depth_fetched?: number;
+  };
+}
+
+/** Fetched, but not to the requested depth: a missed hit means "unknown". */
+export interface SerpMeasurementPartialEvent {
+  type: "serp-measurement-partial";
+  timestamp: string;
+  metadata: {
+    serp_keyword_id: number;
+    date: string;
+    status: "partial";
+    depth_fetched: number;
+    depth_requested: number;
+    failed_pages: number[];
+    error_code: string | null;
+  };
+}
+
+/** No usable result (failed or empty); says nothing about the ranking. */
+export interface SerpMeasurementFailedEvent {
+  type: "serp-measurement-failed";
+  timestamp: string;
+  metadata: {
+    serp_keyword_id: number;
+    date: string;
+    status: "failed" | "empty";
+    depth_fetched: number;
+    depth_requested: number;
+    failed_pages: number[];
+    error_code: string | null;
   };
 }
 
@@ -142,4 +177,6 @@ export type ProjectEvent =
   | RenderingDetectCompleteEvent
   | PageStatusCheckProgressEvent
   | PageStatusCheckCompleteEvent
-  | SerpMeasurementCompleteEvent;
+  | SerpMeasurementCompleteEvent
+  | SerpMeasurementPartialEvent
+  | SerpMeasurementFailedEvent;

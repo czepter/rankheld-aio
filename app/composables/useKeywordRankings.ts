@@ -72,7 +72,11 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     visibilityKeywordsWithVolume: 0,
     volatility: null,
   },
-  deltas: { avgPositionDelta: null, visibilityScoreDelta: null },
+  deltas: {
+    avgPositionDelta: null,
+    visibilityScoreDelta: null,
+    rankingCountDelta: null,
+  },
   latestDay: {
     measuredOn: null,
     rankBuckets: {
