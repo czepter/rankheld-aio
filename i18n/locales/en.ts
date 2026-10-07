@@ -418,6 +418,8 @@ export default {
         copied: "Copied",
         copyFailed: "Copy failed",
         authHint: "Authenticate with the header",
+        oauthHint:
+          "Or connect it as a custom connector (Claude, ChatGPT) with the URL above: sign in as an administrator and approve the access request. Only admin accounts can authorize it; demoting an account or revoking the connector in the account settings cuts access immediately.",
         unconfiguredHint:
           "ADMIN_MCP_TOKEN is unset. The endpoint answers 503 until the variable is configured in the deployment environment.",
         toolsHeading: "Available tools ({count})",

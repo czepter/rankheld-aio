@@ -136,6 +136,10 @@ async function runPageStatusChecks() {
           </code>
         </p>
 
+        <p class="text-muted-foreground text-sm">
+          {{ $t("admin.settings.mcp.oauthHint") }}
+        </p>
+
         <p
           v-if="!mcpStatus?.configured"
           class="text-sm text-amber-600 dark:text-amber-400"

@@ -429,6 +429,8 @@ export default {
         copied: "Kopiert",
         copyFailed: "Kopieren fehlgeschlagen",
         authHint: "Authentifizierung über den Header",
+        oauthHint:
+          "Alternativ als Custom Connector (Claude, ChatGPT) mit der URL oben verbinden: als Administrator anmelden und die Zugriffsanfrage bestätigen. Nur Admin-Konten können das freigeben; wird die Rolle entzogen oder der Connector in den Kontoeinstellungen widerrufen, endet der Zugriff sofort.",
         unconfiguredHint:
           "ADMIN_MCP_TOKEN ist nicht gesetzt. Der Endpunkt antwortet mit 503, bis die Variable in der Deployment-Umgebung konfiguriert ist.",
         toolsHeading: "Verfügbare Tools ({count})",
