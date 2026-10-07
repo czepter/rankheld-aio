@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { signMcpAccessToken } from "#server/utils/mcp/token";
 import {
   AdminMcpAuthError,
+  authenticateAdminMcpRequest,
   getAdminMcpSecret,
   requireAdminMcpToken,
+  type AdminMcpAuthDeps,
 } from "../auth";
 
 const ORIGINAL = process.env.ADMIN_MCP_TOKEN;
@@ -40,5 +43,128 @@ describe("admin mcp auth", () => {
   it("throws 401 for a missing header", () => {
     process.env.ADMIN_MCP_TOKEN = "s3cret";
     expect(() => requireAdminMcpToken(undefined)).toThrow(AdminMcpAuthError);
+  });
+});
+
+describe("authenticateAdminMcpRequest", () => {
+  const issuer = "https://aio.example.com";
+  const audience = `${issuer}/api/admin/mcp`;
+  const secret = "test-secret-with-at-least-32-characters";
+  const metadataUrl = `${issuer}/.well-known/oauth-protected-resource/api/admin/mcp`;
+
+  function deps(overrides: Partial<AdminMcpAuthDeps> = {}): AdminMcpAuthDeps {
+    return {
+      store: {
+        findClient: async () => ({ clientId: "c1", revokedAt: null }),
+        findActiveConsent: async () => ({ id: 1 }),
+      } as unknown as AdminMcpAuthDeps["store"],
+      tokenOptions: { issuer, audience, secret },
+      metadataUrl,
+      isActiveAdminUser: async () => true,
+      ...overrides,
+    };
+  }
+
+  function token(scopes: string[] = ["rankheld:admin"], aud = audience) {
+    return signMcpAccessToken(
+      {
+        issuer,
+        subject: "u1",
+        audience: aud,
+        scopes: scopes as never,
+        clientId: "c1",
+        tokenId: "jti",
+        expiresInSeconds: 60,
+      },
+      secret,
+    );
+  }
+
+  it("keeps accepting the static token, without touching the OAuth deps", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    const principal = await authenticateAdminMcpRequest(
+      "Bearer s3cret",
+      deps({
+        isActiveAdminUser: async () => {
+          throw new Error("must not be called");
+        },
+      }),
+    );
+    expect(principal).toEqual({ kind: "admin", subject: "admin" });
+  });
+
+  it("returns an oauth principal pinned to the user and client", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    const principal = await authenticateAdminMcpRequest(
+      `Bearer ${await token()}`,
+      deps(),
+    );
+    expect(principal).toEqual({
+      kind: "admin",
+      subject: "oauth",
+      userId: "u1",
+      clientId: "c1",
+    });
+  });
+
+  it("sends a bare challenge with resource_metadata when no credential is presented", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    const error = await authenticateAdminMcpRequest(undefined, deps()).catch(
+      (e) => e as AdminMcpAuthError,
+    );
+    expect(error).toBeInstanceOf(AdminMcpAuthError);
+    const header = (error as AdminMcpAuthError).headers["WWW-Authenticate"];
+    expect(header).toContain(`resource_metadata="${metadataUrl}"`);
+    // No `error=` on a first, credential-less request (RFC 6750 §3.1).
+    expect(header).not.toContain("error=");
+  });
+
+  it("flags a rejected token as invalid_token so the client refreshes", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    const error = await authenticateAdminMcpRequest(
+      "Bearer not-a-jwt",
+      deps(),
+    ).catch((e) => e as AdminMcpAuthError);
+    expect((error as AdminMcpAuthError).statusCode).toBe(401);
+    expect((error as AdminMcpAuthError).headers["WWW-Authenticate"]).toContain(
+      'error="invalid_token"',
+    );
+  });
+
+  it("rejects a token minted for the user MCP audience", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    await expect(
+      authenticateAdminMcpRequest(
+        `Bearer ${await token(["rankheld:admin"], `${issuer}/api/mcp`)}`,
+        deps(),
+      ),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("403s a token without the admin scope", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    await expect(
+      authenticateAdminMcpRequest(
+        `Bearer ${await token(["offline_access"])}`,
+        deps(),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("403s when the user is no longer an admin", async () => {
+    process.env.ADMIN_MCP_TOKEN = "s3cret";
+    await expect(
+      authenticateAdminMcpRequest(
+        `Bearer ${await token()}`,
+        deps({ isActiveAdminUser: async () => false }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("fails closed (plain error, not an auth pass) when ADMIN_MCP_TOKEN is unset", async () => {
+    delete process.env.ADMIN_MCP_TOKEN;
+    await expect(
+      authenticateAdminMcpRequest(`Bearer ${await token()}`, deps()),
+    ).rejects.toThrow(/ADMIN_MCP_TOKEN/);
   });
 });

@@ -1,15 +1,17 @@
 import {
+  ADMIN_MCP_RESOURCE_PATH,
   canonicalIssuer,
   canonicalMcpResource,
   mcpOAuthBaseUrl,
 } from "./metadata";
 import type { McpTokenIssuerOptions } from "./oauth";
 
-export function getMcpTokenIssuerOptions(config: {
+type RuntimeConfig = {
   betterAuthSecret?: string;
   public?: { betterAuthUrl?: string };
-}): McpTokenIssuerOptions {
-  const baseUrl = mcpOAuthBaseUrl(config);
+};
+
+function jwtSecret(config: RuntimeConfig) {
   const secret =
     process.env.MCP_OAUTH_JWT_SECRET ||
     config.betterAuthSecret ||
@@ -21,10 +23,39 @@ export function getMcpTokenIssuerOptions(config: {
       message: "MCP OAuth JWT secret is not configured",
     });
   }
+  return secret;
+}
 
+/**
+ * Issuer options for the OAuth endpoints (/authorize, /consent, /token) and
+ * for the user MCP. `audience` is the user MCP resource; `adminAudience` makes
+ * the admin MCP resource an additionally accepted target on the same
+ * authorization server.
+ */
+export function getMcpTokenIssuerOptions(
+  config: RuntimeConfig,
+): McpTokenIssuerOptions {
+  const baseUrl = mcpOAuthBaseUrl(config);
   return {
     issuer: canonicalIssuer(baseUrl),
     audience: canonicalMcpResource(baseUrl),
-    secret,
+    adminAudience: canonicalMcpResource(baseUrl, ADMIN_MCP_RESOURCE_PATH),
+    secret: jwtSecret(config),
+  };
+}
+
+/**
+ * Verifier options for the admin MCP endpoint: the audience is the admin
+ * resource, so a token minted for the user MCP fails `aud` verification here
+ * (and the reverse), regardless of the scopes it carries.
+ */
+export function getAdminMcpTokenIssuerOptions(
+  config: RuntimeConfig,
+): McpTokenIssuerOptions {
+  const baseUrl = mcpOAuthBaseUrl(config);
+  return {
+    issuer: canonicalIssuer(baseUrl),
+    audience: canonicalMcpResource(baseUrl, ADMIN_MCP_RESOURCE_PATH),
+    secret: jwtSecret(config),
   };
 }

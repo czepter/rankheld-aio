@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ServiceError } from "#server/services/errors";
+import { signMcpAccessToken } from "#server/utils/mcp/token";
 import { AdminMcpAuthError } from "#server/utils/mcp/admin/auth";
 import { SessionNotFoundHere } from "#server/utils/mcp/sdk/session-manager";
 import type { McpSessionManager } from "#server/utils/mcp/sdk/session-manager";
@@ -9,6 +10,45 @@ import {
   handleAdminMcpRequest,
   respondToAdminMcpError,
 } from "../session";
+
+// The OAuth path reads the client/consent store and the user's live role; both
+// would open a real Postgres pool at import time, so they are mocked.
+const { findClientMock, findActiveConsentMock, isActiveAdminUserMock } =
+  vi.hoisted(() => ({
+    findClientMock: vi.fn(),
+    findActiveConsentMock: vi.fn(),
+    isActiveAdminUserMock: vi.fn(),
+  }));
+
+vi.mock("#server/utils/mcp/oauth-store", () => ({
+  createPostgresMcpOAuthStore: () => ({
+    findClient: findClientMock,
+    findActiveConsent: findActiveConsentMock,
+  }),
+}));
+vi.mock("#server/services/mcp/admin-access", () => ({
+  isActiveAdminUser: isActiveAdminUserMock,
+}));
+
+const BASE_URL = "https://aio.example.com";
+const JWT_SECRET = "test-secret-with-at-least-32-characters";
+
+async function oauthToken(
+  overrides: { audience?: string; scopes?: string[]; sub?: string } = {},
+) {
+  return signMcpAccessToken(
+    {
+      issuer: BASE_URL,
+      subject: overrides.sub ?? "admin_user",
+      audience: overrides.audience ?? `${BASE_URL}/api/admin/mcp`,
+      scopes: (overrides.scopes ?? ["rankheld:admin"]) as never,
+      clientId: "mcp_client",
+      tokenId: "jti-1",
+      expiresInSeconds: 60,
+    },
+    JWT_SECRET,
+  );
+}
 
 // `server/utils/mcp/admin/session.ts` relies on Nitro's ambient auto-imports
 // (`getHeader`, `setResponseStatus`, `readBody`, `setHeader`, `createError`)
@@ -41,6 +81,10 @@ function stubH3(body: unknown = {}) {
     event.status = status;
   });
   vi.stubGlobal("readBody", async () => body);
+  vi.stubGlobal("useRuntimeConfig", () => ({
+    public: { betterAuthUrl: BASE_URL },
+    betterAuthSecret: JWT_SECRET,
+  }));
   vi.stubGlobal("setHeader", (_e: unknown, key: string, value: string) => {
     setHeaderCalls.push([key, value]);
   });
@@ -70,6 +114,9 @@ function fakeManager(overrides: Partial<McpSessionManager> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   process.env.ADMIN_MCP_TOKEN = "s3cret";
+  findClientMock.mockResolvedValue({ clientId: "mcp_client", revokedAt: null });
+  findActiveConsentMock.mockResolvedValue({ id: 1 });
+  isActiveAdminUserMock.mockResolvedValue(true);
   stubH3();
 });
 
@@ -108,6 +155,144 @@ describe("handleAdminMcpRequest auth", () => {
     await expect(handleAdminMcpRequest(event as never)).rejects.toThrow(
       /ADMIN_MCP_TOKEN/,
     );
+  });
+});
+
+describe("handleAdminMcpRequest OAuth", () => {
+  it("opens a session for an OAuth token issued to an admin user", async () => {
+    const manager = fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken()}`,
+    });
+
+    await handleAdminMcpRequest(event as never);
+
+    expect(isActiveAdminUserMock).toHaveBeenCalledWith("admin_user");
+    expect(manager.getOrCreateTransport).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        principal: {
+          kind: "admin",
+          subject: "oauth",
+          userId: "admin_user",
+          clientId: "mcp_client",
+        },
+      }),
+    );
+  });
+
+  it("answers an unauthenticated request with a challenge pointing at the admin resource metadata", async () => {
+    fakeManager();
+    const event = makeEvent("POST");
+
+    await expect(handleAdminMcpRequest(event as never)).rejects.toMatchObject({
+      statusCode: 401,
+      headers: {
+        "WWW-Authenticate": expect.stringContaining(
+          `resource_metadata="${BASE_URL}/.well-known/oauth-protected-resource/api/admin/mcp"`,
+        ),
+      },
+    });
+  });
+
+  it("rejects a token minted for the user MCP (wrong audience)", async () => {
+    const manager = fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken({
+        audience: `${BASE_URL}/api/mcp`,
+      })}`,
+    });
+
+    await expect(handleAdminMcpRequest(event as never)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+    expect(manager.getOrCreateTransport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a token without the admin scope", async () => {
+    fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken({ scopes: ["offline_access"] })}`,
+    });
+
+    await expect(handleAdminMcpRequest(event as never)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+  });
+
+  it("403s a valid token once the user is no longer an admin", async () => {
+    isActiveAdminUserMock.mockResolvedValue(false);
+    const manager = fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken()}`,
+    });
+
+    await expect(handleAdminMcpRequest(event as never)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(manager.getOrCreateTransport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a token whose client was revoked", async () => {
+    findClientMock.mockResolvedValue({
+      clientId: "mcp_client",
+      revokedAt: new Date(),
+    });
+    fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken()}`,
+    });
+
+    await expect(handleAdminMcpRequest(event as never)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+  });
+
+  it("rejects a token once the consent was revoked", async () => {
+    findActiveConsentMock.mockResolvedValue(null);
+    fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken()}`,
+    });
+
+    await expect(handleAdminMcpRequest(event as never)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+    expect(findActiveConsentMock).toHaveBeenCalledWith(
+      "mcp_client",
+      "admin_user",
+      `${BASE_URL}/api/admin/mcp`,
+    );
+  });
+
+  it("403s when an OAuth caller names a session opened by another identity", async () => {
+    const manager = fakeManager({
+      lookupRecord: vi.fn().mockResolvedValue({
+        principal: { kind: "admin", subject: "admin" },
+        ownerInstanceId: "i",
+        createdAt: 0,
+        lastSeenAt: 0,
+      }),
+    } as never);
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken()}`,
+      "mcp-session-id": "static-token-session",
+    });
+
+    await handleAdminMcpRequest(event as never);
+
+    expect(event.status).toBe(403);
+    expect(manager.getOrCreateTransport).not.toHaveBeenCalled();
+  });
+
+  it("does not consult the OAuth store when the static token matches", async () => {
+    fakeManager();
+    const event = makeEvent("POST", { authorization: "Bearer s3cret" });
+
+    await handleAdminMcpRequest(event as never);
+
+    expect(findClientMock).not.toHaveBeenCalled();
+    expect(isActiveAdminUserMock).not.toHaveBeenCalled();
   });
 });
 

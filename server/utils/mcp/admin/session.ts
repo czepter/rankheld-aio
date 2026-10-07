@@ -9,8 +9,17 @@ import {
 import { createRedisEventStore } from "#server/utils/mcp/sdk/redis-event-store";
 import {
   AdminMcpAuthError,
-  requireAdminMcpToken,
+  authenticateAdminMcpRequest,
 } from "#server/utils/mcp/admin/auth";
+import type { AdminPrincipal } from "#server/utils/mcp/sdk/principal";
+import {
+  ADMIN_MCP_RESOURCE_PATH,
+  mcpOAuthBaseUrl,
+  protectedResourceMetadataUrl,
+} from "#server/utils/mcp/metadata";
+import { getAdminMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
+import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
+import { isActiveAdminUser } from "#server/services/mcp/admin-access";
 import { toSafeMcpServiceError } from "#server/utils/mcp/error-boundary";
 import { componentLogger } from "#server/infra/logger";
 import { buildAdminMcpServer } from "./build-admin-server";
@@ -42,11 +51,39 @@ export function __setAdminMcpManagerForTests(m: McpSessionManager) {
   manager = m;
 }
 
+/**
+ * A session is pinned to the identity that opened it: a static-token session
+ * stays static-token, an OAuth session stays that user + client. Knowing a
+ * session id is never enough to drive it with a different credential.
+ */
+function samePrincipal(a: AdminPrincipal, b: AdminPrincipal): boolean {
+  if (a.subject === "admin" || b.subject === "admin") {
+    return a.subject === b.subject;
+  }
+  return a.userId === b.userId && a.clientId === b.clientId;
+}
+
 export async function handleAdminMcpRequest(event: H3Event): Promise<void> {
-  // Throws AdminMcpAuthError (401 + WWW-Authenticate) before anything else
+  const config = useRuntimeConfig();
+  const baseUrl = mcpOAuthBaseUrl(config);
+
+  // Throws AdminMcpAuthError (401/403 + WWW-Authenticate) before anything else
   // runs, and throws a plain Error when ADMIN_MCP_TOKEN is unset — the surface
-  // is fail-closed, not open-by-default, when unconfigured.
-  const principal = requireAdminMcpToken(getHeader(event, "authorization"));
+  // is fail-closed, not open-by-default, when unconfigured. Accepts the static
+  // token or an OAuth token for an admin user; re-checked on every request so
+  // a demoted/banned operator or revoked connector stops working at once.
+  const principal = await authenticateAdminMcpRequest(
+    getHeader(event, "authorization"),
+    {
+      store: createPostgresMcpOAuthStore(),
+      tokenOptions: getAdminMcpTokenIssuerOptions(config),
+      metadataUrl: protectedResourceMetadataUrl(
+        baseUrl,
+        ADMIN_MCP_RESOURCE_PATH,
+      ),
+      isActiveAdminUser,
+    },
+  );
 
   const mgr = adminMcpSessionManager();
   const sessionId = getHeader(event, "mcp-session-id") ?? undefined;
@@ -61,7 +98,10 @@ export async function handleAdminMcpRequest(event: H3Event): Promise<void> {
       setResponseStatus(event, 404);
       return;
     }
-    if (existing.principal.kind !== "admin") {
+    if (
+      existing.principal.kind !== "admin" ||
+      !samePrincipal(existing.principal, principal)
+    ) {
       setResponseStatus(event, 403);
       return;
     }
@@ -121,7 +161,10 @@ export function respondToAdminMcpError(event: H3Event, error: unknown): never {
     for (const [key, value] of Object.entries(error.headers)) {
       setHeader(event, key, value);
     }
-    throw createError({ statusCode: 401, message: error.message });
+    throw createError({
+      statusCode: error.statusCode,
+      message: error.message,
+    });
   }
 
   if (error instanceof SessionNotFoundHere) {

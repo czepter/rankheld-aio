@@ -14,7 +14,7 @@ import {
   registerMcpClient,
   validateAuthorizationRequest,
 } from "#server/utils/mcp/oauth";
-import { MCP_SCOPES } from "#server/utils/mcp/metadata";
+import { ALL_OAUTH_SCOPES, MCP_SCOPES } from "#server/utils/mcp/metadata";
 
 const issuer = "https://aio.rankheld.de";
 const resource = "https://aio.rankheld.de/api/mcp";
@@ -43,7 +43,10 @@ describe("MCP client OAuth authorize flow (scope regression)", () => {
       { client_name: "Claude", redirect_uris: [redirectUri] },
       store,
     );
-    expect(client.scope).toBe(ADVERTISED_SCOPES);
+    // The registration carries every scope the server knows (user + operator);
+    // which of them a token may actually carry is decided per resource at
+    // /authorize, not here.
+    expect(client.scope).toBe(ALL_OAUTH_SCOPES.join(" "));
   });
 
   it("DCR without scope, then authorize with full advertised scopes, is accepted", async () => {

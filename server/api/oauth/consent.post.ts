@@ -2,6 +2,7 @@ import type { H3Event } from "h3";
 import { matchingLoopbackOrigin } from "#server/utils/auth-origins";
 import { auth } from "#server/utils/auth";
 import {
+  buildAuthorizationErrorRedirect,
   issueAuthorizationCode,
   validateAuthorizationRequest,
 } from "#server/utils/mcp/oauth";
@@ -97,6 +98,22 @@ export default defineEventHandler(async (event) => {
       store,
       tokenOptions,
     );
+
+    // Enforced here as well as in /authorize: this endpoint is what actually
+    // records the consent, and it can be POSTed to directly.
+    if (
+      validated.requiresAdmin &&
+      (session.user as { role?: string }).role !== "admin"
+    ) {
+      return respondWithRedirect(
+        event,
+        buildAuthorizationErrorRedirect(
+          validated,
+          "access_denied",
+          "Administrator access is required",
+        ),
+      );
+    }
 
     const redirect = new URL(validated.redirectUri);
     const decision = stringField(body, "decision");
