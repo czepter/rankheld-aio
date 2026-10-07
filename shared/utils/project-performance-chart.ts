@@ -468,6 +468,14 @@ export type PerformanceTrendPoint = {
   queriesTop3?: number;
   queriesTop10?: number;
   rankingCount?: number;
+  /* SERP measurement diagnostics for the tooltip — never plotted. Absent
+   * for sources without SERP data. */
+  /** Shallowest gapless depth reached by the day's diagnosed measurements. */
+  serpMeasuredDepth?: number;
+  /** Keywords measured only partially or not at all that day ("n"). */
+  serpIncompleteKeywords?: number;
+  /** Keywords with any measurement row that day ("m"). */
+  serpUnitCount?: number;
   keywordsTop1?: number;
   keywordsTop3?: number;
   keywordsTop10?: number;

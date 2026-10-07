@@ -46,8 +46,11 @@ export async function insertLogRowsIgnoringDuplicates(
  * matches the original inline query verbatim, no `isNull` guard on
  * `retrievedAt`/`abandonedAt` (a no-op if no row matches the task id).
  */
-export async function markRetrieved(providerTaskId: string): Promise<void> {
-  await db
+export async function markRetrieved(
+  providerTaskId: string,
+  executor: Omit<typeof db, "$client"> = db,
+): Promise<void> {
+  await executor
     .update(serpTaskLog)
     .set({ retrievedAt: new Date() })
     .where(eq(serpTaskLog.providerTaskId, providerTaskId));
@@ -85,7 +88,9 @@ export async function findStaleOpenRows(
  */
 export async function abandonPastGiveUp(
   giveUpCutoff: Date,
-): Promise<{ providerTaskId: string }[]> {
+): Promise<
+  { providerTaskId: string; serpKeywordId: number; enqueuedAt: Date }[]
+> {
   return db
     .update(serpTaskLog)
     .set({ abandonedAt: new Date() })
@@ -96,7 +101,23 @@ export async function abandonPastGiveUp(
         lte(serpTaskLog.enqueuedAt, giveUpCutoff),
       ),
     )
-    .returning({ providerTaskId: serpTaskLog.providerTaskId });
+    .returning({
+      providerTaskId: serpTaskLog.providerTaskId,
+      serpKeywordId: serpTaskLog.serpKeywordId,
+      enqueuedAt: serpTaskLog.enqueuedAt,
+    });
+}
+
+/** When a provider task was dispatched — the start of its measurement. */
+export async function findEnqueuedAt(
+  providerTaskId: string,
+): Promise<Date | null> {
+  const rows = await db
+    .select({ enqueuedAt: serpTaskLog.enqueuedAt })
+    .from(serpTaskLog)
+    .where(eq(serpTaskLog.providerTaskId, providerTaskId))
+    .limit(1);
+  return rows[0]?.enqueuedAt ?? null;
 }
 
 /**

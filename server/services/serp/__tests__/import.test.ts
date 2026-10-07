@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
     date,
   })),
   storageSetItem: vi.fn(async () => undefined),
+  recordMeasuredResult: vi.fn(async () => undefined),
+  recordFailedResult: vi.fn(async () => undefined),
+  findByUnitDate: vi.fn(async (): Promise<unknown> => null),
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
@@ -23,7 +26,36 @@ vi.mock("#server/services/observability/worker-task-audit", () => ({
 vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: mocks.publishProjectEvent,
   createSerpMeasurementCompleteEvent: mocks.createSerpMeasurementCompleteEvent,
+  createSerpMeasurementPartialEvent: vi.fn((input) => ({
+    type: "serp-measurement-partial",
+    ...input,
+  })),
+  createSerpMeasurementFailedEvent: vi.fn((input) => ({
+    type: "serp-measurement-failed",
+    ...input,
+  })),
 }));
+// The measurement + ranking + task-log + last_measured_at writes are one
+// transaction inside this repo; its own behaviour is covered by the
+// integration test, here we pin what the service hands it.
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  recordMeasuredResult: mocks.recordMeasuredResult,
+  recordFailedResult: mocks.recordFailedResult,
+  findByUnitDate: mocks.findByUnitDate,
+}));
+// recordTaskFailure schedules its retry through the module-internal planRetry,
+// which the partial mock below cannot intercept — stub the queue instead.
+vi.mock("#server/workers/queues", () => ({
+  queues: { serpEnqueue: { add: vi.fn(async () => undefined) } },
+}));
+vi.mock("../measurement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../measurement")>();
+  return {
+    ...actual,
+    resolveStartedAt: async (_id: string | null, fallback: Date) => fallback,
+    planRetry: async (_id: number, previous: number) => previous,
+  };
+});
 // Was `vi.stubGlobal("useStorage", ...)`: raw payloads went through the Nitro
 // `useStorage` auto-import, which only exists in the server process, so the
 // worker silently stored nothing. import.ts now imports a real client from
@@ -116,9 +148,19 @@ describe("importSerpResult", () => {
     const result = await importSerpResult(buildSerpPayload(), "{}");
 
     expect(result).toEqual({ ok: true, serpKeywordId: 42 });
-    // insert called for serp_rankings, update called for serp_keywords AND serp_task_log
-    expect(mocks.db.insert).toHaveBeenCalledTimes(1);
-    expect(mocks.db.update).toHaveBeenCalledTimes(2);
+    // ranking + measurement + retrieval mark + last_measured_at in ONE repo
+    // transaction call
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledTimes(1);
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerTaskId: "task-123",
+        ranking: expect.objectContaining({ serpKeywordId: 42 }),
+        measurement: expect.objectContaining({
+          serpKeywordId: 42,
+          status: "ok",
+        }),
+      }),
+    );
     // tag resolved to an id — no unit lookup, only the project fan-out select
     expect(mocks.db.select).toHaveBeenCalledTimes(1);
   });
@@ -162,7 +204,7 @@ describe("importSerpResult", () => {
     const result = await importSerpResult(payload, "{}");
 
     expect(result).toEqual({ ok: true, serpKeywordId: 77 });
-    expect(mocks.db.insert).toHaveBeenCalledTimes(1);
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledTimes(1);
   });
 
   it("returns unresolved-tag when the tag is bad AND no matching unit exists", async () => {
@@ -189,14 +231,11 @@ describe("importSerpResult", () => {
     const result = await importSerpResult(payload, "{}");
 
     expect(result).toEqual({ ok: false, reason: "unresolved-tag" });
-    expect(mocks.db.insert).not.toHaveBeenCalled();
-    expect(mocks.db.update).not.toHaveBeenCalled();
+    expect(mocks.recordMeasuredResult).not.toHaveBeenCalled();
+    expect(mocks.recordFailedResult).not.toHaveBeenCalled();
   });
 
   it("dates the ranking by the payload's crawl datetime, not the import day", async () => {
-    const chain = insertChain();
-    mocks.db.insert.mockReturnValue(chain);
-
     const { importSerpResult } = await import("../import");
 
     const payload = {
@@ -224,8 +263,11 @@ describe("importSerpResult", () => {
 
     await importSerpResult(payload, "{}");
 
-    expect(chain.values).toHaveBeenCalledWith(
-      expect.objectContaining({ date: "2026-07-23" }),
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ranking: expect.objectContaining({ date: "2026-07-23" }),
+        measurement: expect.objectContaining({ date: "2026-07-23" }),
+      }),
     );
   });
 
@@ -265,6 +307,7 @@ describe("importSerpResult", () => {
     );
 
     expect(result).toEqual({ ok: false, reason: "unresolved-tag" });
+    expect(mocks.recordMeasuredResult).not.toHaveBeenCalled();
     expect(mocks.db.insert).not.toHaveBeenCalled();
     expect(mocks.db.update).not.toHaveBeenCalled();
   });
@@ -279,22 +322,18 @@ describe("importSerpResult", () => {
     mocks.storageSetItem.mockRejectedValueOnce(
       Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }),
     );
-    const chain = insertChain();
-    mocks.db.insert.mockReturnValue(chain);
-
     const { importSerpResult } = await import("../import");
     const result = await importSerpResult(buildSerpPayload(), "{}");
 
     expect(result).toEqual({ ok: true, serpKeywordId: 42 });
-    expect(chain.values).toHaveBeenCalledWith(
-      expect.objectContaining({ rawStorageKey: null }),
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ranking: expect.objectContaining({ rawStorageKey: null }),
+      }),
     );
   });
 
   it("records the storage key on the ranking row when the write succeeds", async () => {
-    const chain = insertChain();
-    mocks.db.insert.mockReturnValue(chain);
-
     const { importSerpResult } = await import("../import");
     const result = await importSerpResult(buildSerpPayload(), "{}");
 
@@ -303,13 +342,193 @@ describe("importSerpResult", () => {
       expect.stringMatching(/^42\/\d{4}-\d{2}-\d{2}\/.+\.json$/),
       "{}",
     );
-    expect(chain.values).toHaveBeenCalledWith(
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
       expect.objectContaining({
-        rawStorageKey: expect.stringMatching(
-          /^42\/\d{4}-\d{2}-\d{2}\/.+\.json$/,
-        ),
+        ranking: expect.objectContaining({
+          rawStorageKey: expect.stringMatching(
+            /^42\/\d{4}-\d{2}-\d{2}\/.+\.json$/,
+          ),
+        }),
       }),
     );
+  });
+});
+
+function organic(rank: number) {
+  return {
+    type: "organic",
+    rank_group: rank,
+    url: `https://example.com/${rank}`,
+    domain: "example.com",
+    title: `Result ${rank}`,
+  };
+}
+
+function payloadWith(ranks: number[], depth = 30, extra: object = {}) {
+  return {
+    tasks: [
+      {
+        id: "task-123",
+        tag: "run-abc:42",
+        data: { depth },
+        ...extra,
+        result: [{ items: ranks.map(organic) }],
+      },
+    ],
+  };
+}
+
+describe("importSerpResult measurement diagnostics", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.db.insert.mockReturnValue(insertChain());
+    mocks.db.update.mockReturnValue(updateChain());
+    mocks.db.select.mockReturnValue(selectChain([]));
+    mocks.findByUnitDate.mockResolvedValue(null);
+  });
+
+  it("stores ok with the requested depth echoed from the task", async () => {
+    const { importSerpResult } = await import("../import");
+    const ranks = Array.from({ length: 30 }, (_, i) => i + 1);
+
+    await importSerpResult(payloadWith(ranks, 30), "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({
+          status: "ok",
+          depthRequested: 30,
+          depthFetched: 30,
+          pagesRequested: 3,
+          pagesOk: 3,
+          failedPages: [],
+          errorCode: null,
+          provider: "dataforseo",
+          providerTaskId: "task-123",
+          serpFeatures: expect.objectContaining({ organic_count: 30 }),
+        }),
+      }),
+    );
+  });
+
+  it("stores partial, keeps the ranking row, and emits the partial event", async () => {
+    const { importSerpResult } = await import("../import");
+    mocks.db.select.mockReturnValue(selectChain([{ projectId: 9 }]));
+    // page 2 of 3 is missing from the answer
+    const ranks = [
+      ...Array.from({ length: 10 }, (_, i) => i + 1),
+      ...Array.from({ length: 10 }, (_, i) => i + 21),
+    ];
+
+    const result = await importSerpResult(payloadWith(ranks, 30), "{}");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ranking: expect.objectContaining({ serpKeywordId: 42 }),
+        measurement: expect.objectContaining({
+          status: "partial",
+          depthFetched: 10,
+          failedPages: [2],
+        }),
+      }),
+    );
+    expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "success",
+        summary: expect.objectContaining({
+          status: "partial",
+          projectEventType: "serp-measurement-partial",
+        }),
+      }),
+    );
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ type: "serp-measurement-partial" }),
+    );
+    expect(mocks.createSerpMeasurementCompleteEvent).not.toHaveBeenCalled();
+  });
+
+  it("treats an empty 200 as failure: no ranking row, failed event", async () => {
+    const { importSerpResult } = await import("../import");
+    mocks.db.select.mockReturnValue(selectChain([{ projectId: 9 }]));
+
+    const result = await importSerpResult(payloadWith([], 20), "{}");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
+    expect(mocks.recordMeasuredResult).not.toHaveBeenCalled();
+    expect(mocks.recordFailedResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({
+          status: "empty",
+          depthFetched: 0,
+          errorCode: "empty_response",
+        }),
+      }),
+    );
+    expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "failed",
+        status: "failure",
+        summary: expect.objectContaining({ status: "empty" }),
+      }),
+    );
+    expect(mocks.publishProjectEvent).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ type: "serp-measurement-failed" }),
+    );
+  });
+
+  it("carries the retry count of an earlier attempt that day", async () => {
+    mocks.findByUnitDate.mockResolvedValue({
+      status: "partial",
+      retryCount: 1,
+    });
+    const { importSerpResult } = await import("../import");
+    const ranks = Array.from({ length: 20 }, (_, i) => i + 1);
+
+    await importSerpResult(payloadWith(ranks, 20), "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({ status: "ok", retryCount: 1 }),
+      }),
+    );
+  });
+
+  it("records a terminal provider error as a failed measurement and still reports not-ready", async () => {
+    const { importSerpResult } = await import("../import");
+
+    const result = await importSerpResult(
+      {
+        tasks: [
+          {
+            id: "x",
+            status_code: 50000,
+            status_message: "Internal Error.",
+            tag: "run-abc:42",
+            data: { depth: 20 },
+          },
+        ],
+      },
+      "{}",
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "not-ready",
+      statusCode: 50000,
+      statusMessage: "Internal Error.",
+    });
+    expect(mocks.recordFailedResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({
+          status: "failed",
+          errorCode: "provider_error",
+        }),
+      }),
+    );
+    expect(mocks.recordMeasuredResult).not.toHaveBeenCalled();
   });
 });
 

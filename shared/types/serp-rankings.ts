@@ -246,20 +246,39 @@ export type RankHistoryResponse = {
 
 export type SerpTrendPoint = {
   date: string;
-  /** count of tracked keywords with a measurement on this day (ranked or not). */
+  /**
+   * Count of tracked keywords with a USABLE observation on this day: a complete
+   * measurement, a partial one that found the domain, or pre-diagnostics
+   * history. Keywords whose measurement failed/was cut short without a hit are
+   * not "measured" — they are in `incompleteCount`.
+   */
   trackedCount: number;
-  /** measured keywords that actually ranked that day (subset of trackedCount). */
-  rankingCount: number;
+  /**
+   * Measured keywords that actually ranked that day (subset of trackedCount).
+   * `null` on a day where at least one keyword's result is unknown
+   * (`unknownCount > 0`): the sum is not comparable to its neighbours, so the
+   * chart draws a gap instead of a phantom drop to a lower number.
+   */
+  rankingCount: number | null;
   /** average own-domain rank across ranked keywords, null if none ranked. */
   avgPosition: number | null;
-  top1: number;
-  top3: number;
-  top10: number;
+  /** Count metrics below are `null` on a gap day, same reason as rankingCount. */
+  top1: number | null;
+  top3: number | null;
+  top10: number | null;
   /** distinct ranking pages placed top3/top10 that day. */
-  pagesTop3: number;
-  pagesTop10: number;
-  /** 0-100 CTR-weighted visibility score for that day. */
-  visibilityScore: number;
+  pagesTop3: number | null;
+  pagesTop10: number | null;
+  /** 0-100 CTR-weighted visibility score for that day; null on a gap day. */
+  visibilityScore: number | null;
+  /** Keywords with any measurement row that day (valid or not) — the "m". */
+  unitCount: number;
+  /** Keywords whose measurement was partial, failed or empty — the "n". */
+  incompleteCount: number;
+  /** Keywords whose own-domain position is UNKNOWN that day. */
+  unknownCount: number;
+  /** Shallowest gapless depth among diagnosed measurements; null if none. */
+  measuredDepth: number | null;
 };
 
 export type SerpWindowSummary = {
@@ -278,6 +297,11 @@ export type SerpComparisonDeltas = {
   avgPositionDelta: number | null;
   /** current - previous; positive = improved (higher visibility is better). */
   visibilityScoreDelta: number | null;
+  /**
+   * current - previous, between the last day of each window whose count is
+   * comparable (no unknown keywords). null when either window has no such day.
+   */
+  rankingCountDelta: number | null;
 };
 
 /**

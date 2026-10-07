@@ -57,6 +57,20 @@ function mapProjectEventToLog(event: ProjectEvent) {
     };
   }
 
+  if (event.type === "serp-measurement-partial") {
+    return {
+      title: "SERP-Messung unvollständig",
+      detail: `Keyword-Einheit ${event.metadata.serp_keyword_id}: bis Position ${event.metadata.depth_fetched} von ${event.metadata.depth_requested}`,
+    };
+  }
+
+  if (event.type === "serp-measurement-failed") {
+    return {
+      title: "SERP-Messung fehlgeschlagen",
+      detail: `Keyword-Einheit ${event.metadata.serp_keyword_id}: ${event.metadata.error_code ?? event.metadata.status}`,
+    };
+  }
+
   return {
     title: event.type,
     detail: event.metadata ? JSON.stringify(event.metadata) : null,
@@ -218,6 +232,7 @@ export function createGscBackfillCompleteEvent(
 export function createSerpMeasurementCompleteEvent(
   serpKeywordId: number,
   date: string,
+  diagnostics?: { depthFetched: number },
 ): ProjectEvent {
   return {
     type: "serp-measurement-complete",
@@ -225,6 +240,56 @@ export function createSerpMeasurementCompleteEvent(
     metadata: {
       serp_keyword_id: serpKeywordId,
       date,
+      ...(diagnostics
+        ? { status: "ok" as const, depth_fetched: diagnostics.depthFetched }
+        : {}),
+    },
+  };
+}
+
+type SerpMeasurementProblem = {
+  serpKeywordId: number;
+  date: string;
+  depthFetched: number;
+  depthRequested: number;
+  failedPages: number[];
+  errorCode: string | null;
+};
+
+/** A measurement that reached only part of the requested depth. */
+export function createSerpMeasurementPartialEvent(
+  input: SerpMeasurementProblem,
+): ProjectEvent {
+  return {
+    type: "serp-measurement-partial",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      serp_keyword_id: input.serpKeywordId,
+      date: input.date,
+      status: "partial",
+      depth_fetched: input.depthFetched,
+      depth_requested: input.depthRequested,
+      failed_pages: input.failedPages,
+      error_code: input.errorCode,
+    },
+  };
+}
+
+/** A measurement without a usable result (failed, or empty despite HTTP 200). */
+export function createSerpMeasurementFailedEvent(
+  input: SerpMeasurementProblem & { status: "failed" | "empty" },
+): ProjectEvent {
+  return {
+    type: "serp-measurement-failed",
+    timestamp: new Date().toISOString(),
+    metadata: {
+      serp_keyword_id: input.serpKeywordId,
+      date: input.date,
+      status: input.status,
+      depth_fetched: input.depthFetched,
+      depth_requested: input.depthRequested,
+      failed_pages: input.failedPages,
+      error_code: input.errorCode,
     },
   };
 }

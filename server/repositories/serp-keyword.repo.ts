@@ -213,8 +213,9 @@ export async function updateLastEnqueuedAtByIds(
 export async function updateLastMeasuredAt(
   id: number,
   timestamp: Date,
+  executor: Omit<typeof db, "$client"> = db,
 ): Promise<void> {
-  await db
+  await executor
     .update(serpKeywords)
     .set({ lastMeasuredAt: timestamp })
     .where(eq(serpKeywords.id, id));
