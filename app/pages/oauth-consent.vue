@@ -41,6 +41,8 @@ const SCOPE_LABELS: Record<string, string> = {
   "rankheld:annotation:write": "Create and edit performance annotations",
   "rankheld:context:write": "Create and edit project agent context",
   "rankheld:keyword:write": "Create and edit keyword targets",
+  "rankheld:admin":
+    "Operator access: inspect and control job queues, schedules, task logs and system stats (destructive actions need a separate confirmation)",
   offline_access: "Stay connected between sessions",
 };
 

@@ -1,6 +1,7 @@
 import { auth } from "#server/utils/auth";
 import { toOAuthErrorResponse } from "#server/utils/mcp/oauth-error";
 import {
+  buildAuthorizationErrorRedirect,
   issueAuthorizationCode,
   validateAuthorizationRequest,
 } from "#server/utils/mcp/oauth";
@@ -64,6 +65,22 @@ export default defineEventHandler(async (event) => {
       store,
       tokenOptions,
     );
+
+    // The admin MCP is operator-only. Refuse before any consent lookup or
+    // screen so a non-admin never even sees an "Allow" button for it.
+    if (
+      validated.requiresAdmin &&
+      (session.user as { role?: string }).role !== "admin"
+    ) {
+      return sendRedirect(
+        event,
+        buildAuthorizationErrorRedirect(
+          validated,
+          "access_denied",
+          "Administrator access is required",
+        ).toString(),
+      );
+    }
 
     const activeConsent = await store.findActiveConsent(
       validated.clientId,

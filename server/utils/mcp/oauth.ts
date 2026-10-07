@@ -1,5 +1,10 @@
 import type { McpScope } from "./metadata";
-import { MCP_SCOPES } from "./metadata";
+import {
+  ADMIN_MCP_RESOURCE_PATH,
+  ADMIN_MCP_SCOPE,
+  ALL_OAUTH_SCOPES,
+  scopesForResourcePath,
+} from "./metadata";
 import { createOpaqueToken, hashToken, verifyPkceS256 } from "./crypto";
 import { oauthError } from "./oauth-error";
 import { signMcpAccessToken } from "./token";
@@ -99,8 +104,38 @@ export type McpOAuthStore = {
 export type McpTokenIssuerOptions = {
   issuer: string;
   audience: string;
+  /**
+   * Audience of the admin MCP resource, when this authorization server also
+   * issues tokens for it. Unset on verifier-only options (the user MCP never
+   * needs to know about it) and in deployments that don't expose the admin
+   * resource.
+   */
+  adminAudience?: string;
   secret: string;
 };
+
+function isAdminResource(resource: string, options: McpTokenIssuerOptions) {
+  return Boolean(options.adminAudience) && resource === options.adminAudience;
+}
+
+function isAllowedResource(resource: string, options: McpTokenIssuerOptions) {
+  return resource === options.audience || isAdminResource(resource, options);
+}
+
+/**
+ * Scopes a token for `resource` may carry: the admin resource takes only the
+ * operator scope (+ offline_access), everything else only the user scopes.
+ * Keeping the two sets disjoint (bar offline_access) is what stops an
+ * operator scope from riding on a user token and vice versa.
+ */
+function allowedScopesFor(
+  resource: string,
+  options: McpTokenIssuerOptions,
+): readonly string[] {
+  return scopesForResourcePath(
+    isAdminResource(resource, options) ? ADMIN_MCP_RESOURCE_PATH : "/api/mcp",
+  );
+}
 
 type RegisterClientRequest = {
   client_name?: unknown;
@@ -126,7 +161,7 @@ type RefreshTokenRequest = {
 };
 
 function assertKnownScopes(scope: string) {
-  const allowed = new Set<string>(MCP_SCOPES);
+  const allowed = new Set<string>(ALL_OAUTH_SCOPES);
   const scopes = scope.split(/\s+/).filter(Boolean);
   for (const item of scopes) {
     if (!allowed.has(item)) {
@@ -183,7 +218,7 @@ export async function registerMcpClient(
   const scope = assertKnownScopes(
     typeof body.scope === "string" && body.scope.trim()
       ? body.scope
-      : MCP_SCOPES.join(" "),
+      : ALL_OAUTH_SCOPES.join(" "),
   );
   const hasTokenEndpointAuthMethod = Object.prototype.hasOwnProperty.call(
     body,
@@ -233,8 +268,8 @@ function assertFreshClient(client: McpOAuthClientRecord | null) {
   return client;
 }
 
-function assertResource(resource: string, audience: string) {
-  if (resource !== audience) {
+function assertResource(resource: string, options: McpTokenIssuerOptions) {
+  if (!isAllowedResource(resource, options)) {
     throw oauthError(400, "invalid_target", "Invalid OAuth resource");
   }
 }
@@ -268,6 +303,8 @@ export type ValidatedAuthorizationRequest = {
   scope: string;
   resource: string;
   forceConsent: boolean;
+  /** The target resource is the operator-only admin MCP. */
+  requiresAdmin: boolean;
 };
 
 export async function validateAuthorizationRequest(
@@ -283,7 +320,7 @@ export async function validateAuthorizationRequest(
     !params.redirectUri ||
     !params.codeChallenge ||
     params.codeChallengeMethod !== "S256" ||
-    resource !== tokenOptions.audience
+    !isAllowedResource(resource, tokenOptions)
   ) {
     throw oauthError(400, "invalid_request", "Invalid authorization request");
   }
@@ -297,14 +334,40 @@ export async function validateAuthorizationRequest(
     throw oauthError(400, "invalid_client", "Invalid OAuth client");
   }
 
-  const requestedScope = params.scope ?? client.scope;
   const registeredScopes = new Set(client.scope.split(/\s+/).filter(Boolean));
-  for (const item of requestedScope.split(/\s+/).filter(Boolean)) {
+  const resourceScopes = new Set(allowedScopesFor(resource, tokenOptions));
+  // A client registered with the full supported set (DCR default) that omits
+  // `scope` here gets the part of it that is valid for THIS resource — never
+  // the operator scope on a user token, never user scopes on the admin one.
+  const requestedScope =
+    params.scope ??
+    Array.from(registeredScopes)
+      .filter((item) => resourceScopes.has(item))
+      .join(" ");
+  const requestedItems = requestedScope.split(/\s+/).filter(Boolean);
+  // `offline_access` alone grants nothing on the admin resource; a client that
+  // predates the operator scope would otherwise get a consent screen for an
+  // empty grant. Require the operator scope itself.
+  if (
+    requestedItems.length === 0 ||
+    (isAdminResource(resource, tokenOptions) &&
+      !requestedItems.includes(ADMIN_MCP_SCOPE))
+  ) {
+    throw oauthError(400, "invalid_scope", "No scope valid for this resource");
+  }
+  for (const item of requestedItems) {
     if (!registeredScopes.has(item)) {
       throw oauthError(
         400,
         "invalid_scope",
         `Scope not registered for client: ${item}`,
+      );
+    }
+    if (!resourceScopes.has(item)) {
+      throw oauthError(
+        400,
+        "invalid_scope",
+        `Scope not valid for this resource: ${item}`,
       );
     }
   }
@@ -319,7 +382,24 @@ export async function validateAuthorizationRequest(
     scope: requestedScope,
     resource,
     forceConsent: params.prompt === "consent",
+    requiresAdmin: isAdminResource(resource, tokenOptions),
   };
+}
+
+/**
+ * RFC 6749 §4.1.2.1 error redirect for a request whose `redirect_uri` has
+ * already been validated against the registered client.
+ */
+export function buildAuthorizationErrorRedirect(
+  request: Pick<ValidatedAuthorizationRequest, "redirectUri" | "state">,
+  error: string,
+  description?: string,
+): URL {
+  const redirect = new URL(request.redirectUri);
+  redirect.searchParams.set("error", error);
+  if (description) redirect.searchParams.set("error_description", description);
+  if (request.state) redirect.searchParams.set("state", request.state);
+  return redirect;
 }
 
 export type IssueAuthorizationCodeInput = {
@@ -365,12 +445,21 @@ async function buildTokenResponse(
   store: McpOAuthStore,
   tokenOptions: McpTokenIssuerOptions,
 ) {
+  assertResource(input.resource, tokenOptions);
   const scopes = input.scope.split(/\s+/).filter(Boolean) as McpScope[];
+  // Defence in depth: /authorize and /consent already enforce this, but this
+  // is the last gate before a signed token exists.
+  const resourceScopes = new Set(
+    allowedScopesFor(input.resource, tokenOptions),
+  );
+  if (scopes.some((item) => !resourceScopes.has(item))) {
+    throw oauthError(400, "invalid_scope", "Scope not valid for this resource");
+  }
   const accessToken = await signMcpAccessToken(
     {
       issuer: tokenOptions.issuer,
       subject: input.userId,
-      audience: tokenOptions.audience,
+      audience: input.resource,
       scopes,
       clientId: input.clientId,
       tokenId: createOpaqueToken(16),
@@ -407,7 +496,7 @@ export async function exchangeAuthorizationCode(
   store: McpOAuthStore,
   tokenOptions: McpTokenIssuerOptions,
 ) {
-  assertResource(request.resource, tokenOptions.audience);
+  assertResource(request.resource, tokenOptions);
   const client = assertFreshClient(await store.findClient(request.clientId));
   if (!client.redirectUris.includes(request.redirectUri)) {
     throw oauthError(400, "invalid_grant", "Invalid redirect URI");
@@ -459,7 +548,7 @@ export async function refreshMcpAccessToken(
   if (request.resource && request.resource !== token.resource) {
     throw oauthError(400, "invalid_target", "Invalid OAuth resource");
   }
-  assertResource(token.resource, tokenOptions.audience);
+  assertResource(token.resource, tokenOptions);
 
   if (token.rotatedAt) {
     await store.revokeRefreshTokenFamily(token.familyId, new Date());

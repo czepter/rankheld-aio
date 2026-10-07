@@ -11,7 +11,6 @@ const { $toast } = useNuxtApp();
 const runningPageChecks = ref(false);
 
 type AdminMcpStatus = {
-  configured: boolean;
   endpoint: string;
   tools: Array<{ name: string; description: string; destructive: boolean }>;
 };
@@ -96,20 +95,6 @@ async function runPageStatusChecks() {
       <CardHeader>
         <CardTitle class="flex items-center gap-2">
           {{ $t("admin.settings.mcp.heading") }}
-          <span
-            class="rounded-full border px-2 py-0.5 text-xs font-medium"
-            :class="
-              mcpStatus?.configured
-                ? 'border-emerald-600/40 text-emerald-600 dark:text-emerald-400'
-                : 'border-amber-600/40 text-amber-600 dark:text-amber-400'
-            "
-          >
-            {{
-              mcpStatus?.configured
-                ? $t("admin.settings.mcp.status.configured")
-                : $t("admin.settings.mcp.status.notConfigured")
-            }}
-          </span>
         </CardTitle>
         <CardDescription>
           {{ $t("admin.settings.mcp.body") }}
@@ -136,11 +121,8 @@ async function runPageStatusChecks() {
           </code>
         </p>
 
-        <p
-          v-if="!mcpStatus?.configured"
-          class="text-sm text-amber-600 dark:text-amber-400"
-        >
-          {{ $t("admin.settings.mcp.unconfiguredHint") }}
+        <p class="text-muted-foreground text-sm">
+          {{ $t("admin.settings.mcp.oauthHint") }}
         </p>
 
         <div v-if="mcpStatus?.tools.length">
