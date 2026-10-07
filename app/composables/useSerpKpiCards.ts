@@ -55,6 +55,8 @@ export function useSerpKpiCards(
         label: t("serp.rankings.kpiRankingCount"),
         value: formatInt(s.rankingCount),
         metric: "rankingCount",
+        change: formatTrendChange(d.rankingCountDelta),
+        tone: metricChangeTone(d.rankingCountDelta ?? undefined),
       },
       {
         key: "avg",

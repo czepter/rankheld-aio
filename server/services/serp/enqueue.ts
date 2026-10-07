@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
+import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
 import { isSerpKeywordDue } from "~~/shared/utils/serp-fetch-frequency";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 
@@ -11,10 +12,7 @@ import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("serpEnqueue");
 
-// Default depth = 20 (spec): enough for own-rank tracking; 100 raises
-// per-SERP cost ~10x (needed for deeper competitor visibility). Configurable
-// via env so this can be raised without a code change.
-const DEFAULT_DEPTH = Number(process.env.DATAFORSEO_SERP_DEPTH) || 20;
+const DEFAULT_DEPTH = DEFAULT_SERP_DEPTH;
 const BATCH_SIZE = 100;
 
 export type SerpEnqueueResult = {

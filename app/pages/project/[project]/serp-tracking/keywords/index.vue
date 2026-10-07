@@ -69,7 +69,13 @@ watch(
   (timestamp) => {
     if (!timestamp) return;
     const latest = projectEvents.value.at(-1);
-    if (latest?.type !== "serp-measurement-complete") return;
+    if (
+      latest?.type !== "serp-measurement-complete" &&
+      latest?.type !== "serp-measurement-partial" &&
+      latest?.type !== "serp-measurement-failed"
+    ) {
+      return;
+    }
 
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {

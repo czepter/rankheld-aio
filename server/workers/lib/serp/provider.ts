@@ -59,6 +59,11 @@ export type SerpResult = {
    * carries no parseable datetime — callers fall back to today.
    */
   measuredDate: string | null;
+  /**
+   * The depth we asked for, echoed back in the task's `data.depth`. Null when
+   * the payload does not carry it (callers fall back to the configured depth).
+   */
+  depthRequested: number | null;
 };
 
 export type VolumeFetchInput = {
