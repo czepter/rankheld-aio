@@ -93,6 +93,10 @@ export type WorkerTaskEventFilters = {
   eventType?: string | null;
   status?: string | null;
   source?: string | null;
+  /** `summary.status` of a serp-fetch event: ok | partial | failed | empty. */
+  measurementStatus?: string | null;
+  /** `summary.errorCode` of a serp-fetch event (normalised). */
+  errorCode?: string | null;
 };
 
 /**
@@ -114,6 +118,16 @@ export async function listPaged(
       : undefined,
     filters.status ? eq(workerTaskEvents.status, filters.status) : undefined,
     filters.source ? eq(workerTaskEvents.source, filters.source) : undefined,
+    // SERP measurement diagnostics ride in `summary` (see serp-fetch events).
+    filters.measurementStatus
+      ? eq(
+          sql`${workerTaskEvents.summary}->>'status'`,
+          filters.measurementStatus,
+        )
+      : undefined,
+    filters.errorCode
+      ? eq(sql`${workerTaskEvents.summary}->>'errorCode'`, filters.errorCode)
+      : undefined,
   ].filter((c): c is NonNullable<typeof c> => c !== undefined);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

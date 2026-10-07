@@ -47,3 +47,23 @@ export function resolveUnitInput(opts?: {
       : DEFAULT_SERP_DEVICE,
   };
 }
+
+/**
+ * Depth (organic positions) requested per SERP task. 20 is enough for own-rank
+ * tracking; 100 raises the per-SERP cost roughly tenfold. Environment-driven so
+ * it can be raised without a deploy — and recorded per measurement
+ * (`serp_measurements.depth_requested`) so a change is visible afterwards.
+ */
+export const DEFAULT_SERP_DEPTH =
+  Number(process.env.DATAFORSEO_SERP_DEPTH) || 20;
+
+/** Task-level retries for a partial/failed/empty measurement (spec: 2). */
+export const SERP_MEASUREMENT_MAX_RETRIES = (() => {
+  const value = Number(process.env.SERP_MEASUREMENT_MAX_RETRIES);
+  return Number.isInteger(value) && value >= 0 ? value : 2;
+})();
+
+/** Backoff before retry n (1-based): 5 min, 10 min, 20 min, ... */
+export function serpRetryDelayMs(retryNumber: number): number {
+  return 5 * 60 * 1000 * 2 ** Math.max(0, retryNumber - 1);
+}

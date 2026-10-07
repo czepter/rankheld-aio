@@ -17,6 +17,9 @@ import { subtractDaysIso } from "#server/utils/date-window";
 
 export type SerpRankingRow = typeof serpRankings.$inferSelect;
 
+/** `db` or a `db.transaction(...)` handle — anything queryable. */
+export type Executor = Omit<typeof db, "$client">;
+
 export type UpsertRankingInput = {
   serpKeywordId: number;
   date: string;
@@ -42,8 +45,11 @@ export type UpsertRankingInput = {
  * same `set` clause (including `fetchedAt: new Date()` only on update, not
  * on the initial insert's column list).
  */
-export async function upsertRanking(row: UpsertRankingInput): Promise<void> {
-  await db
+export async function upsertRanking(
+  row: UpsertRankingInput,
+  executor: Executor = db,
+): Promise<void> {
+  await executor
     .insert(serpRankings)
     .values(row)
     .onConflictDoUpdate({
@@ -419,4 +425,31 @@ export async function listWithRawStorageKeyAfter(
       date: r.date,
       rawStorageKey: r.rawStorageKey,
     }));
+}
+
+/**
+ * Which `(unit, date)` pairs have a stored ranking row in `[from, to]`, without
+ * the `items` payload. Lets the measurement diagnostics tell "measured before
+ * diagnostics existed" from "no row at all" without loading the top-100.
+ */
+export async function listUnitDatesInRange(
+  serpKeywordIds: number[],
+  from: string,
+  to: string,
+): Promise<{ serpKeywordId: number; date: string }[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, from),
+        lte(serpRankings.date, to),
+      ),
+    )
+    .orderBy(serpRankings.date);
 }

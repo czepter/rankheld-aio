@@ -19,12 +19,18 @@ const mocks = vi.hoisted(() => ({
   importVolumeResult: vi.fn(async () => ({ rows: 0, upserted: 0 })),
   recordWorkerTaskEvent: vi.fn(async () => true),
   captureError: vi.fn(),
+  fillMissingMeasurements: vi.fn(async () => ({ dates: [], inserted: 0 })),
+  recordAbandonedTasks: vi.fn(async () => undefined),
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
 vi.mock("#server/services/serp/import", () => ({
   importSerpResult: mocks.importSerpResult,
   importVolumeResult: mocks.importVolumeResult,
+}));
+vi.mock("#server/services/serp/measurement", () => ({
+  fillMissingMeasurements: mocks.fillMissingMeasurements,
+  recordAbandonedTasks: mocks.recordAbandonedTasks,
 }));
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
@@ -134,6 +140,8 @@ describe("processSerpReconcile", () => {
     const result = await processSerpReconcile({ data: {} });
 
     expect(result.abandoned).toBe(2);
+    // every abandoned task also becomes a `failed`/timeout measurement row
+    expect(mocks.recordAbandonedTasks).toHaveBeenCalledTimes(1);
     expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         taskName: "serp-reconcile-give-up",

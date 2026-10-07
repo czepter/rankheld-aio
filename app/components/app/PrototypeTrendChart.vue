@@ -119,6 +119,7 @@ const tooltipHeaderY = tooltipTop + 27;
 const tooltipRowsTop = tooltipTop + 58;
 const tooltipRowHeight = 26;
 const tooltipFooterHeight = 44;
+const tooltipNoteHeight = 16;
 const annotationTooltipWidth = 300;
 const annotationTooltipPadding = 16;
 const annotationTooltipTop = 18;
@@ -467,6 +468,27 @@ const hoverPoint = computed(() =>
     : chartTrend.value[activeHoverIndex.value],
 );
 
+// SERP measurement diagnostics: how deep the day was measured and how many
+// keywords are incomplete. Only SERP points carry these fields.
+const hoverNotes = computed(() => {
+  const point = hoverPoint.value;
+  if (!point) return [];
+  const notes: string[] = [];
+  if (typeof point.serpMeasuredDepth === "number") {
+    notes.push(`Gemessen bis Position ${point.serpMeasuredDepth}`);
+  }
+  if (
+    typeof point.serpIncompleteKeywords === "number" &&
+    point.serpIncompleteKeywords > 0 &&
+    typeof point.serpUnitCount === "number"
+  ) {
+    notes.push(
+      `${point.serpIncompleteKeywords} von ${point.serpUnitCount} Keywords unvollständig`,
+    );
+  }
+  return notes;
+});
+
 const tooltipX = computed(() =>
   hoverX.value === null
     ? tooltipPadding
@@ -484,6 +506,7 @@ const tooltipHeight = computed(
     tooltipRowsTop -
     tooltipTop +
     hoverRows.value.length * tooltipRowHeight +
+    hoverNotes.value.length * tooltipNoteHeight +
     tooltipFooterHeight,
 );
 
@@ -1368,6 +1391,21 @@ defineExpose({
                 {{ row.value }}
               </text>
             </g>
+            <text
+              v-for="(note, noteIndex) in hoverNotes"
+              :key="`tooltip-note-${noteIndex}`"
+              x="16"
+              :y="
+                tooltipHeight -
+                tooltipFooterHeight -
+                (hoverNotes.length - 1 - noteIndex) * tooltipNoteHeight +
+                4
+              "
+              class="text-[11px]"
+              fill="var(--muted-foreground)"
+            >
+              {{ note }}
+            </text>
             <text
               x="16"
               :y="tooltipHeight - 26"

@@ -1,18 +1,21 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
-import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
-import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
-import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import {
   DataForSeoSerpProvider,
   getTaskStatus,
   parseSerpPayload,
   parseVolumePayload,
 } from "#server/workers/lib/serp/dataforseo";
-import {
-  createSerpMeasurementCompleteEvent,
-  publishProjectEvent,
-} from "#server/services/events/project-events";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import {
+  announceMeasurement,
+  buildMeasurementRow,
+  classifyParsedPayload,
+  planRetry,
+  recordTaskFailure,
+  resolveStartedAt,
+} from "#server/services/serp/measurement";
+import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
 import { componentLogger } from "#server/infra/logger";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
 
@@ -123,6 +126,19 @@ export async function importSerpResult(
 > {
   const { statusCode, statusMessage } = getTaskStatus(payload);
   if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
+    // Not an import, but not silent either: a terminal provider error is a
+    // measurement outcome (`failed`), an in-flight code is not one yet.
+    const failedUnit = await resolveSerpKeywordId(parseSerpPayload(payload));
+    if (failedUnit !== null) {
+      const failedParsed = parseSerpPayload(payload);
+      await recordTaskFailure({
+        serpKeywordId: failedUnit,
+        providerTaskId: failedParsed.providerTaskId,
+        depthRequested: failedParsed.depthRequested,
+        statusCode,
+        statusMessage,
+      });
+    }
     return { ok: false, reason: "not-ready", statusCode, statusMessage };
   }
 
@@ -151,55 +167,84 @@ export async function importSerpResult(
     providerTaskId: parsed.providerTaskId,
   });
 
-  await serpRankingRepo.upsertRanking({
+  const finishedAt = new Date();
+  const startedAt = await resolveStartedAt(parsed.providerTaskId, finishedAt);
+  const { classification, errorCode, errorMessage } =
+    classifyParsedPayload(parsed);
+  const existing = await serpMeasurementRepo.findByUnitDate(
     serpKeywordId,
     date,
-    items: parsed.items,
-    features: parsed.features,
-    featureItems: parsed.featureItems,
-    resultCount: parsed.resultCount,
-    seResultsCount: parsed.seResultsCount,
-    checkUrl: parsed.checkUrl,
-    itemTypes: parsed.itemTypes,
-    spellCorrection: parsed.spellCorrection,
-    refinementChips: parsed.refinementChips,
-    // Rank-1 organic domain for this day; items is already rank-sorted.
-    topDomain: parsed.items[0]?.domain ?? null,
-    topDomainRank: parsed.items[0]?.rank ?? null,
-    providerTaskId: parsed.providerTaskId,
-    rawStorageKey: rawStored ? rawStorageKey : null,
-  });
+  );
+  // Retry count = retries already scheduled for this unit and day; a
+  // non-ok outcome may schedule the next one.
+  const previousRetries = existing?.retryCount ?? 0;
+  const retryCount =
+    classification.status === "ok"
+      ? previousRetries
+      : await planRetry(serpKeywordId, previousRetries);
 
-  await serpKeywordRepo.updateLastMeasuredAt(serpKeywordId, new Date());
+  const measurement = buildMeasurementRow(
+    classification,
+    {
+      serpKeywordId,
+      date,
+      providerTaskId: parsed.providerTaskId,
+      startedAt,
+      finishedAt,
+      retryCount,
+    },
+    {
+      errorCode,
+      errorMessage,
+      serpFeatures: summarizeSerpFeatures(parsed.features, parsed.items.length),
+    },
+  );
 
-  if (parsed.providerTaskId) {
-    await serpTaskLogRepo.markRetrieved(parsed.providerTaskId);
+  // An `empty` answer is suspicious, not a result: writing its empty item list
+  // would read as "ranked nowhere" and overwrite a real earlier crawl of the
+  // same day. Ranking row, measurement, retrieval mark and last_measured_at
+  // go through one transaction otherwise.
+  const ranking =
+    classification.status === "empty"
+      ? null
+      : {
+          serpKeywordId,
+          date,
+          items: parsed.items,
+          features: parsed.features,
+          featureItems: parsed.featureItems,
+          resultCount: parsed.resultCount,
+          seResultsCount: parsed.seResultsCount,
+          checkUrl: parsed.checkUrl,
+          itemTypes: parsed.itemTypes,
+          spellCorrection: parsed.spellCorrection,
+          refinementChips: parsed.refinementChips,
+          // Rank-1 organic domain for this day; items is already rank-sorted.
+          topDomain: parsed.items[0]?.domain ?? null,
+          topDomainRank: parsed.items[0]?.rank ?? null,
+          providerTaskId: parsed.providerTaskId,
+          rawStorageKey: rawStored ? rawStorageKey : null,
+        };
+
+  if (ranking) {
+    await serpMeasurementRepo.recordMeasuredResult({
+      ranking,
+      measurement,
+      providerTaskId: parsed.providerTaskId,
+      measuredAt: finishedAt,
+    });
+  } else {
+    await serpMeasurementRepo.recordFailedResult({
+      measurement,
+      providerTaskId: parsed.providerTaskId,
+    });
   }
 
-  await recordWorkerTaskEvent({
-    source: "api",
-    eventType: "completed",
-    taskName: "serp-fetch",
-    status: "success",
-    summary: {
-      serpKeywordId,
-      cost: parsed.cost,
-      resultCount: parsed.resultCount,
-      providerTaskId: parsed.providerTaskId,
-    },
+  await announceMeasurement({
+    row: measurement,
+    cost: parsed.cost,
+    resultCount: parsed.resultCount,
   });
-
-  const trackingProjects =
-    await trackedKeywordRepo.listProjectIdsBySerpKeywordId(serpKeywordId);
-
-  await Promise.all(
-    trackingProjects.map((row) =>
-      publishProjectEvent(
-        row.projectId,
-        createSerpMeasurementCompleteEvent(serpKeywordId, date),
-      ),
-    ),
-  );
 
   return { ok: true, serpKeywordId };
 }
