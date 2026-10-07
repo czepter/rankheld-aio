@@ -130,9 +130,11 @@ How it is kept separate from the user MCP:
   admin resource (their registered scope lacks `rankheld:admin`); the connector
   registers a new client on first use.
 
-`ADMIN_MCP_TOKEN` stays required: it still works as a static bearer for CLI and
-server clients, and it keys the destructive tools' confirm tokens. If it is
-unset the endpoint answers 503 for every credential, OAuth included.
+`ADMIN_MCP_TOKEN` is optional. When set it works as a static bearer for CLI and
+server clients; when unset only the OAuth connector can authenticate (the
+endpoint no longer answers 503). The destructive tools' confirm tokens are keyed
+from `MCP_OAUTH_JWT_SECRET` (falling back to `BETTER_AUTH_SECRET`), not from
+`ADMIN_MCP_TOKEN`.
 
 Claude Code:
 

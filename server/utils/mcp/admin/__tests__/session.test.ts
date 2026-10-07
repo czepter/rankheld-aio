@@ -147,14 +147,26 @@ describe("handleAdminMcpRequest auth", () => {
     );
   });
 
-  it("fails closed when ADMIN_MCP_TOKEN is unset, even for a well-formed bearer", async () => {
+  it("rejects (401, not 503) an arbitrary bearer when ADMIN_MCP_TOKEN is unset", async () => {
     delete process.env.ADMIN_MCP_TOKEN;
     fakeManager();
     const event = makeEvent("POST", { authorization: "Bearer anything" });
 
-    await expect(handleAdminMcpRequest(event as never)).rejects.toThrow(
-      /ADMIN_MCP_TOKEN/,
+    await expect(handleAdminMcpRequest(event as never)).rejects.toBeInstanceOf(
+      AdminMcpAuthError,
     );
+  });
+
+  it("accepts an OAuth admin when ADMIN_MCP_TOKEN is unset", async () => {
+    delete process.env.ADMIN_MCP_TOKEN;
+    const manager = fakeManager();
+    const event = makeEvent("POST", {
+      authorization: `Bearer ${await oauthToken()}`,
+    });
+
+    await handleAdminMcpRequest(event as never);
+
+    expect(manager.getOrCreateTransport).toHaveBeenCalled();
   });
 });
 
@@ -427,23 +439,6 @@ describe("respondToAdminMcpError", () => {
       "WWW-Authenticate",
       'Bearer realm="admin-mcp"',
     ]);
-  });
-
-  it("reports an unconfigured surface as 503 without echoing the env var name", () => {
-    const event = makeEvent("POST");
-    const thrown = (() => {
-      try {
-        respondToAdminMcpError(
-          event as never,
-          new Error("ADMIN_MCP_TOKEN not configured"),
-        );
-      } catch (error) {
-        return error as { statusCode?: number; message?: string };
-      }
-    })();
-
-    expect(thrown?.statusCode).toBe(503);
-    expect(thrown?.message).not.toContain("ADMIN_MCP_TOKEN");
   });
 
   it("does not leak a ServiceError's internal message", () => {

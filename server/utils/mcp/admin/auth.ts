@@ -38,12 +38,12 @@ export class AdminMcpAuthError extends Error {
   }
 }
 
-export function getAdminMcpSecret(): string {
-  const secret = process.env.ADMIN_MCP_TOKEN;
-  if (!secret) {
-    throw new Error("ADMIN_MCP_TOKEN not configured");
-  }
-  return secret;
+/**
+ * The optional static bearer. Unset means header-token auth is switched off;
+ * it does not disable the admin MCP — OAuth for admin users still works.
+ */
+export function getAdminMcpStaticToken(): string | undefined {
+  return process.env.ADMIN_MCP_TOKEN || undefined;
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -61,12 +61,16 @@ function bearerToken(authorizationHeader: string | undefined) {
   return authorizationHeader.slice(prefix.length).trim() || null;
 }
 
+function matchesStaticToken(presented: string): boolean {
+  const secret = getAdminMcpStaticToken();
+  return Boolean(secret) && safeEqual(presented, secret!);
+}
+
 export function requireAdminMcpToken(
   authorizationHeader: string | undefined,
 ): AdminPrincipal {
-  const secret = getAdminMcpSecret();
   const presented = bearerToken(authorizationHeader);
-  if (!presented || !safeEqual(presented, secret)) {
+  if (!presented || !matchesStaticToken(presented)) {
     throw new AdminMcpAuthError();
   }
   return { kind: "admin", subject: "admin" };
@@ -88,16 +92,14 @@ export type AdminMcpAuthDeps = {
  * 2. an OAuth access token issued for the admin resource to a user who is an
  *    admin right now.
  *
- * Runs on every POST/GET/DELETE. Throws a plain Error when ADMIN_MCP_TOKEN is
- * unset: the surface stays fail-closed (the same secret keys the destructive
- * tools' confirm tokens), so OAuth is never reachable on a deployment that
- * has not configured the admin MCP.
+ * Runs on every POST/GET/DELETE. ADMIN_MCP_TOKEN is optional: when unset the
+ * static path simply never matches (nothing is compared) and only OAuth
+ * tokens for admin users get in.
  */
 export async function authenticateAdminMcpRequest(
   authorizationHeader: string | undefined,
   deps: AdminMcpAuthDeps,
 ): Promise<AdminPrincipal> {
-  const secret = getAdminMcpSecret();
   const presented = bearerToken(authorizationHeader);
   const challenge = { metadataUrl: deps.metadataUrl };
 
@@ -107,7 +109,7 @@ export async function authenticateAdminMcpRequest(
     throw new AdminMcpAuthError("Unauthorized", challenge);
   }
 
-  if (safeEqual(presented, secret)) {
+  if (matchesStaticToken(presented)) {
     return { kind: "admin", subject: "admin" };
   }
 

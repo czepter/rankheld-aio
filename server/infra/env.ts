@@ -123,8 +123,9 @@ export const serverEnvSchema = z.object({
 
   // ---------------------------------------------------------------------
   // Optional: MCP.
-  // ADMIN_MCP_TOKEN unset disables the admin MCP surface (that behaviour is
-  // characterized by its tests). MCP_OAUTH_JWT_SECRET falls back to
+  // ADMIN_MCP_TOKEN is an optional static bearer for the admin MCP; unset
+  // only switches that header auth off (OAuth for admins still works).
+  // MCP_OAUTH_JWT_SECRET falls back to
   // BETTER_AUTH_SECRET; MCP_INSTANCE_ID falls back to the pid.
   // ---------------------------------------------------------------------
   ADMIN_MCP_TOKEN: z.string().min(1).optional(),

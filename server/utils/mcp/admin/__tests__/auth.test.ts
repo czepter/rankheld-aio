@@ -3,7 +3,7 @@ import { signMcpAccessToken } from "#server/utils/mcp/token";
 import {
   AdminMcpAuthError,
   authenticateAdminMcpRequest,
-  getAdminMcpSecret,
+  getAdminMcpStaticToken,
   requireAdminMcpToken,
   type AdminMcpAuthDeps,
 } from "../auth";
@@ -15,9 +15,17 @@ afterEach(() => {
 });
 
 describe("admin mcp auth", () => {
-  it("throws at getAdminMcpSecret when the env var is unset", () => {
+  it("reports the static token as absent when the env var is unset", () => {
     delete process.env.ADMIN_MCP_TOKEN;
-    expect(() => getAdminMcpSecret()).toThrow(/ADMIN_MCP_TOKEN/);
+    expect(getAdminMcpStaticToken()).toBeUndefined();
+  });
+
+  it("never matches a static bearer when ADMIN_MCP_TOKEN is unset, not even an empty one", () => {
+    delete process.env.ADMIN_MCP_TOKEN;
+    expect(() => requireAdminMcpToken("Bearer ")).toThrow(AdminMcpAuthError);
+    expect(() => requireAdminMcpToken("Bearer anything")).toThrow(
+      AdminMcpAuthError,
+    );
   });
 
   it("returns an admin principal for the correct bearer", () => {
@@ -161,10 +169,19 @@ describe("authenticateAdminMcpRequest", () => {
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it("fails closed (plain error, not an auth pass) when ADMIN_MCP_TOKEN is unset", async () => {
+  it("still authenticates OAuth admins when ADMIN_MCP_TOKEN is unset", async () => {
+    delete process.env.ADMIN_MCP_TOKEN;
+    const principal = await authenticateAdminMcpRequest(
+      `Bearer ${await token()}`,
+      deps(),
+    );
+    expect(principal).toMatchObject({ subject: "oauth", userId: "u1" });
+  });
+
+  it("rejects an arbitrary bearer when ADMIN_MCP_TOKEN is unset", async () => {
     delete process.env.ADMIN_MCP_TOKEN;
     await expect(
-      authenticateAdminMcpRequest(`Bearer ${await token()}`, deps()),
-    ).rejects.toThrow(/ADMIN_MCP_TOKEN/);
+      authenticateAdminMcpRequest("Bearer anything", deps()),
+    ).rejects.toMatchObject({ statusCode: 401 });
   });
 });

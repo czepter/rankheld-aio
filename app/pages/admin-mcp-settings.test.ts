@@ -25,7 +25,7 @@ describe("admin settings: admin MCP card", () => {
     const source = endpoint();
 
     expect(source).toContain(
-      "configured: Boolean(process.env.ADMIN_MCP_TOKEN)",
+      "staticToken: Boolean(process.env.ADMIN_MCP_TOKEN)",
     );
     // A `token:` field here would put the live secret into an HTML payload.
     expect(source).not.toMatch(/token:\s*process\.env\.ADMIN_MCP_TOKEN/);
@@ -40,7 +40,7 @@ describe("admin settings: admin MCP card", () => {
     expect(source).toContain("admin.settings.mcp.destructive");
   });
 
-  it("warns when the surface is unconfigured instead of silently offering a dead URL", () => {
+  it("explains that OAuth still works when the static token is unset", () => {
     expect(page()).toContain("admin.settings.mcp.unconfiguredHint");
   });
 
