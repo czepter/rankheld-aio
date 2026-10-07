@@ -11,7 +11,6 @@ const { $toast } = useNuxtApp();
 const runningPageChecks = ref(false);
 
 type AdminMcpStatus = {
-  staticToken: boolean;
   endpoint: string;
   tools: Array<{ name: string; description: string; destructive: boolean }>;
 };
@@ -96,20 +95,6 @@ async function runPageStatusChecks() {
       <CardHeader>
         <CardTitle class="flex items-center gap-2">
           {{ $t("admin.settings.mcp.heading") }}
-          <span
-            class="rounded-full border px-2 py-0.5 text-xs font-medium"
-            :class="
-              mcpStatus?.staticToken
-                ? 'border-emerald-600/40 text-emerald-600 dark:text-emerald-400'
-                : 'text-muted-foreground'
-            "
-          >
-            {{
-              mcpStatus?.staticToken
-                ? $t("admin.settings.mcp.status.configured")
-                : $t("admin.settings.mcp.status.notConfigured")
-            }}
-          </span>
         </CardTitle>
         <CardDescription>
           {{ $t("admin.settings.mcp.body") }}
@@ -129,7 +114,7 @@ async function runPageStatusChecks() {
           </Button>
         </div>
 
-        <p v-if="mcpStatus?.staticToken" class="text-muted-foreground text-sm">
+        <p class="text-muted-foreground text-sm">
           {{ $t("admin.settings.mcp.authHint") }}
           <code class="bg-muted rounded px-1 py-0.5 font-mono text-xs">
             Authorization: Bearer $ADMIN_MCP_TOKEN
@@ -138,10 +123,6 @@ async function runPageStatusChecks() {
 
         <p class="text-muted-foreground text-sm">
           {{ $t("admin.settings.mcp.oauthHint") }}
-        </p>
-
-        <p v-if="!mcpStatus?.staticToken" class="text-muted-foreground text-sm">
-          {{ $t("admin.settings.mcp.unconfiguredHint") }}
         </p>
 
         <div v-if="mcpStatus?.tools.length">
