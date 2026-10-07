@@ -95,3 +95,49 @@ export RANKHELD_MCP_TOKEN='<short-lived-token>'
 ```
 
 Tokens must be audience-bound to `https://rankheld.example.com/api/mcp`.
+
+## Admin MCP (operator connector)
+
+The operator-only admin MCP at `https://aio.rankheld.de/api/admin/mcp` is a
+second OAuth resource on the same authorization server as the user MCP. It can
+be added as a custom connector in Claude (Settings → Connectors → Add custom
+connector) or ChatGPT with just that URL — no client secret:
+
+1. The client discovers the authorization server through
+   `/.well-known/oauth-protected-resource/api/admin/mcp` (advertised in the
+   `WWW-Authenticate` challenge) and registers itself via Dynamic Client
+   Registration.
+2. Sign in to Rankheld with an **administrator** account and approve the
+   "Operator access" request. A non-admin account is sent back to the client
+   with `error=access_denied` and never sees an Allow button.
+3. The client receives a 15-minute access token (`aud` =
+   `https://aio.rankheld.de/api/admin/mcp`, scope `rankheld:admin`) plus a
+   refresh token (`offline_access`).
+
+How it is kept separate from the user MCP:
+
+- Scope `rankheld:admin` is only valid for the admin resource and the user
+  scopes are only valid for the user resource; `/authorize` and the token
+  endpoint both enforce it. A user-MCP token is rejected by the admin endpoint
+  on `aud`, and the reverse.
+- The admin endpoint re-checks on **every request** that the token's user still
+  has the `admin` role and is not banned, that the client is not revoked, and
+  that the consent is still active. Demoting an account or revoking the
+  connector under account settings cuts access on the next call, not when the
+  token expires.
+- Destructive tools keep their own confirm-token step; OAuth does not bypass it.
+- Existing OAuth clients registered before this scope existed cannot reach the
+  admin resource (their registered scope lacks `rankheld:admin`); the connector
+  registers a new client on first use.
+
+`ADMIN_MCP_TOKEN` is optional. When set it works as a static bearer for CLI and
+server clients; when unset only the OAuth connector can authenticate (the
+endpoint no longer answers 503). The destructive tools' confirm tokens are keyed
+from `MCP_OAUTH_JWT_SECRET` (falling back to `BETTER_AUTH_SECRET`), not from
+`ADMIN_MCP_TOKEN`.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http --callback-port 8080 rankheld-admin https://rankheld.example.com/api/admin/mcp
+```

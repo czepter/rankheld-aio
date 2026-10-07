@@ -38,23 +38,13 @@ describe("GET /api/admin/mcp-status", () => {
     expect(requireAdminMock).toHaveBeenCalledOnce();
   });
 
-  it("reports configured=true without ever returning the token", async () => {
+  it("never returns the token", async () => {
     process.env.ADMIN_MCP_TOKEN = "s3cret-value";
     const handler = await loadHandler();
 
     const result = await handler({});
 
-    expect(result.configured).toBe(true);
     expect(JSON.stringify(result)).not.toContain("s3cret-value");
-  });
-
-  it("reports configured=false when ADMIN_MCP_TOKEN is unset", async () => {
-    delete process.env.ADMIN_MCP_TOKEN;
-    const handler = await loadHandler();
-
-    const result = await handler({});
-
-    expect(result.configured).toBe(false);
   });
 
   it("lists every admin tool with its destructive flag", async () => {

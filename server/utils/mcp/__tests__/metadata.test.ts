@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildMcpAuthorizationServerMetadata,
   buildMcpProtectedResourceMetadata,
+  protectedResourceMetadataUrl,
 } from "../metadata";
 
 describe("MCP OAuth metadata", () => {
@@ -48,5 +49,42 @@ describe("MCP OAuth metadata", () => {
     expect(metadata.authorization_servers).toEqual([
       "https://rankheld.example.com",
     ]);
+  });
+
+  it("advertises only the operator scope for the admin resource, and never on the user resource", () => {
+    const admin = buildMcpProtectedResourceMetadata(
+      "https://rankheld.example.com",
+      "/api/admin/mcp",
+    );
+    const user = buildMcpProtectedResourceMetadata(
+      "https://rankheld.example.com",
+    );
+
+    expect(admin.scopes_supported).toEqual([
+      "rankheld:admin",
+      "offline_access",
+    ]);
+    expect(user.scopes_supported).not.toContain("rankheld:admin");
+  });
+
+  it("lists the operator scope on the authorization server so clients may request it", () => {
+    const metadata = buildMcpAuthorizationServerMetadata(
+      "https://rankheld.example.com",
+    );
+    expect(metadata.scopes_supported).toContain("rankheld:admin");
+  });
+
+  it("builds the path-inserted metadata URL for the admin resource and keeps the user one", () => {
+    expect(
+      protectedResourceMetadataUrl(
+        "https://rankheld.example.com",
+        "/api/admin/mcp",
+      ),
+    ).toBe(
+      "https://rankheld.example.com/.well-known/oauth-protected-resource/api/admin/mcp",
+    );
+    expect(protectedResourceMetadataUrl("https://rankheld.example.com")).toBe(
+      "https://rankheld.example.com/.well-known/oauth-protected-resource",
+    );
   });
 });

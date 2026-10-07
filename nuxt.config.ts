@@ -35,8 +35,10 @@ const mcpRouteSecurity = {
 
 // Same JSON-RPC relaxations as `mcpRouteSecurity`, minus the wildcard CORS and
 // the loosened cross-origin headers — the admin transport is contacted by
-// server-side/CLI MCP clients holding ADMIN_MCP_TOKEN, never by a browser doing
-// cross-origin discovery.
+// server-side/CLI MCP clients (holding ADMIN_MCP_TOKEN or an OAuth token for an
+// admin user, e.g. a Claude connector), never by a browser doing cross-origin
+// discovery. The OAuth discovery/authorize/token endpoints it relies on are the
+// shared ones covered by `mcpRouteSecurity` above.
 const adminMcpRouteSecurity = {
   security: {
     xssValidator: false as const,
@@ -73,9 +75,10 @@ export default defineNuxtConfig({
     "/api/mcp/**": mcpRouteSecurity,
     "/api/oauth/**": mcpRouteSecurity,
     // The admin MCP transport needs the same JSON-RPC relaxations, but NOT the
-    // wildcard CORS above: it is operator-only, authenticated by a static
-    // bearer, and has no browser-based OAuth handshake to discover. Leaving
-    // `corsHandler` at the app default keeps it same-origin.
+    // wildcard CORS above: it is operator-only, authenticated by a bearer
+    // (static token or admin-user OAuth token), and the browser-facing OAuth
+    // handshake lives on the shared /api/oauth/** and .well-known routes.
+    // Leaving `corsHandler` at the app default keeps the transport same-origin.
     "/api/admin/mcp": adminMcpRouteSecurity,
     "/.well-known/oauth-protected-resource": mcpRouteSecurity,
     "/.well-known/oauth-protected-resource/**": mcpRouteSecurity,
