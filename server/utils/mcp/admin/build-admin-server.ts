@@ -3,7 +3,7 @@ import { buildMcpServer } from "#server/utils/mcp/sdk/build-server";
 import type { McpSessionRecord } from "#server/utils/mcp/sdk/session-manager";
 import type { ToolRunContext } from "#server/utils/mcp/sdk/tool-wrapper";
 import { createAdminMcpAuditRepository } from "#server/utils/mcp/admin/audit";
-import { getAdminMcpSecret } from "#server/utils/mcp/admin/auth";
+import { getAdminMcpConfirmSecret } from "#server/utils/mcp/oauth-runtime";
 import {
   ADMIN_MCP_TOOL_DEFS,
   ADMIN_MCP_INSTRUCTIONS,
@@ -18,10 +18,11 @@ export function buildAdminMcpServer(
   }
   const principal = record.principal;
 
-  // The bearer secret doubles as the HMAC key for destructive tools'
-  // confirm tokens. Read once per session build rather than captured at
-  // module load, so a restart with a rotated token takes effect immediately.
-  const secret = getAdminMcpSecret();
+  // HMAC key for destructive tools' confirm tokens, derived from the MCP JWT
+  // secret (see getAdminMcpConfirmSecret). Read once per session build rather
+  // than captured at module load, so a rotated secret takes effect on the
+  // next session.
+  const secret = getAdminMcpConfirmSecret(useRuntimeConfig());
 
   return buildMcpServer({
     instructions: ADMIN_MCP_INSTRUCTIONS,

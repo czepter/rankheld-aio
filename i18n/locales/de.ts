@@ -421,8 +421,8 @@ export default {
         heading: "Admin-MCP",
         body: "Operator-MCP-Server für Zeitpläne, Task-Logs, Queues und Systemstatistiken. Zugriff nur über den statischen Bearer-Token, nicht über OAuth.",
         status: {
-          configured: "Aktiv",
-          notConfigured: "Nicht konfiguriert",
+          configured: "Statischer Token aktiv",
+          notConfigured: "Nur OAuth",
         },
         serverUrl: "Server-URL",
         copy: "Kopieren",
@@ -432,7 +432,7 @@ export default {
         oauthHint:
           "Alternativ als Custom Connector (Claude, ChatGPT) mit der URL oben verbinden: als Administrator anmelden und die Zugriffsanfrage bestätigen. Nur Admin-Konten können das freigeben; wird die Rolle entzogen oder der Connector in den Kontoeinstellungen widerrufen, endet der Zugriff sofort.",
         unconfiguredHint:
-          "ADMIN_MCP_TOKEN ist nicht gesetzt. Der Endpunkt antwortet mit 503, bis die Variable in der Deployment-Umgebung konfiguriert ist.",
+          "ADMIN_MCP_TOKEN ist nicht gesetzt, die Authentifizierung per Header-Token ist daher aus. Der OAuth-Connector funktioniert unabhängig davon.",
         toolsHeading: "Verfügbare Tools ({count})",
         destructive: "Bestätigung nötig",
       },

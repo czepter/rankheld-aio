@@ -68,10 +68,9 @@ export async function handleAdminMcpRequest(event: H3Event): Promise<void> {
   const baseUrl = mcpOAuthBaseUrl(config);
 
   // Throws AdminMcpAuthError (401/403 + WWW-Authenticate) before anything else
-  // runs, and throws a plain Error when ADMIN_MCP_TOKEN is unset — the surface
-  // is fail-closed, not open-by-default, when unconfigured. Accepts the static
-  // token or an OAuth token for an admin user; re-checked on every request so
-  // a demoted/banned operator or revoked connector stops working at once.
+  // runs. Accepts the optional static token (ADMIN_MCP_TOKEN) or an OAuth
+  // token for an admin user; re-checked on every request so a demoted/banned
+  // operator or revoked connector stops working at once.
   const principal = await authenticateAdminMcpRequest(
     getHeader(event, "authorization"),
     {
@@ -169,19 +168,6 @@ export function respondToAdminMcpError(event: H3Event, error: unknown): never {
 
   if (error instanceof SessionNotFoundHere) {
     throw createError({ statusCode: 404, message: error.message });
-  }
-
-  // `getAdminMcpSecret()` throws this when ADMIN_MCP_TOKEN is unset. Report it
-  // as "not configured" rather than 500 — the surface is off by design in that
-  // deployment, and an operator reading a 503 here has the answer immediately.
-  if (
-    error instanceof Error &&
-    /ADMIN_MCP_TOKEN not configured/.test(error.message)
-  ) {
-    throw createError({
-      statusCode: 503,
-      message: "Admin MCP is not configured on this deployment.",
-    });
   }
 
   const safe = toSafeMcpServiceError(error);
