@@ -17,6 +17,7 @@ import {
 } from "./tools/stats";
 import { adminRecoverSerpTasksDef } from "./tools/dataforseo-recover";
 import { adminGetRawSerpRankingDef } from "./tools/serp-raw";
+import { adminDiagnoseSerpCoverageDef } from "./tools/serp-coverage";
 
 // Heterogeneous tool defs (`ToolDef<I>` for varying `I`) collected into one
 // array; there is no sound covariant supertype for `I` here.
@@ -34,7 +35,8 @@ export const ADMIN_MCP_TOOL_DEFS: ToolDef<any>[] = [
   adminDataForSeoStatusDef,
   adminRecoverSerpTasksDef,
   adminGetRawSerpRankingDef,
+  adminDiagnoseSerpCoverageDef,
 ];
 
 export const ADMIN_MCP_INSTRUCTIONS =
-  "Operator-only Rankheld admin MCP. Read tools inspect schedules, task-event logs, BullMQ queues, system/user stats, and raw SERP ranking rows (by serp_keyword_id or by project + keyword). Destructive tools (trigger schedule, retry/drain queue, reveal user emails, recover SERP tasks) return a confirmToken on first call; re-invoke with the token to execute. Never expose raw user emails without an explicit reveal.";
+  "Operator-only Rankheld admin MCP. Read tools inspect schedules, task-event logs, BullMQ queues, system/user stats, and raw SERP ranking rows (by serp_keyword_id or by project + keyword), and per-day SERP coverage for a project (why keywords drop out of the ranking count). Destructive tools (trigger schedule, retry/drain queue, reveal user emails, recover SERP tasks) return a confirmToken on first call; re-invoke with the token to execute. Never expose raw user emails without an explicit reveal.";
