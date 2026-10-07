@@ -24,9 +24,6 @@ describe("admin settings: admin MCP card", () => {
   it("keeps the token out of the status endpoint's response shape", () => {
     const source = endpoint();
 
-    expect(source).toContain(
-      "staticToken: Boolean(process.env.ADMIN_MCP_TOKEN)",
-    );
     // A `token:` field here would put the live secret into an HTML payload.
     expect(source).not.toMatch(/token:\s*process\.env\.ADMIN_MCP_TOKEN/);
   });
@@ -40,10 +37,6 @@ describe("admin settings: admin MCP card", () => {
     expect(source).toContain("admin.settings.mcp.destructive");
   });
 
-  it("explains that OAuth still works when the static token is unset", () => {
-    expect(page()).toContain("admin.settings.mcp.unconfiguredHint");
-  });
-
   it("localizes every card string in both locales", () => {
     const de = read("i18n/locales/de.ts");
     const en = read("i18n/locales/en.ts");
@@ -55,7 +48,7 @@ describe("admin settings: admin MCP card", () => {
       "copied:",
       "copyFailed:",
       "authHint:",
-      "unconfiguredHint:",
+      "oauthHint:",
       "toolsHeading:",
       "destructive:",
     ];
