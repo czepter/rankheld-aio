@@ -13,7 +13,7 @@
 // sibling competitors endpoints) — the 404 case below pins the same
 // not-owned -> 404 behavior regardless of which resolver is used.
 
-import { beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import {
   callEndpoint,
@@ -28,8 +28,18 @@ import {
   makeTrackedCompetitorDecline,
   makeTrackedKeyword,
   makeUser,
+  FIXED_NOW,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+// Fixtures are stamped at FIXED_NOW, but the lookback windows read the wall
+// clock — without a frozen Date this test rots once FIXED_NOW ages out.
+beforeEach(() => {
+  vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 installNitroGlobals();
 
