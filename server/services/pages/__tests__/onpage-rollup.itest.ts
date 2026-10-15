@@ -3,7 +3,7 @@
 // day after a late crawl, and a second run must correct that day, not double
 // it.
 
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
   buildOnpageDailySnapshot,
@@ -15,8 +15,18 @@ import {
   makePage,
   makeProject,
   makeUser,
+  FIXED_NOW,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+// Fixtures are stamped at FIXED_NOW, but the lookback windows read the wall
+// clock — without a frozen Date this test rots once FIXED_NOW ages out.
+beforeEach(() => {
+  vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const DATE = "2026-08-26";
 
