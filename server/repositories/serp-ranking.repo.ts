@@ -7,6 +7,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  lt,
   lte,
   or,
 } from "drizzle-orm";
@@ -154,6 +155,34 @@ export async function findLatestBySerpKeywordId(
     .select()
     .from(serpRankings)
     .where(eq(serpRankings.serpKeywordId, serpKeywordId))
+    .orderBy(desc(serpRankings.date))
+    .limit(1);
+
+  return rows[0];
+}
+
+/**
+ * Most recent measured day strictly before `date`, within the 90-day
+ * lookback (an unbounded `date <` scan touches every chunk). Consumed by the
+ * SERP import's miss recheck.
+ */
+export async function findLatestBefore(
+  serpKeywordId: number,
+  date: string,
+): Promise<SerpRankingRow | undefined> {
+  const rows = await db
+    .select()
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        lt(serpRankings.date, date),
+        gte(
+          serpRankings.date,
+          subtractDaysIso(date, RECENT_RANKINGS_LOOKBACK_DAYS),
+        ),
+      ),
+    )
     .orderBy(desc(serpRankings.date))
     .limit(1);
 

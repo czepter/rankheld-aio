@@ -61,21 +61,11 @@ export function detectKeywordAlerts(
   // every positional rule needs two measured ranks — and it is the single
   // loudest thing a tracker can observe, so it short-circuits the rest.
   //
-  // Confirmed only after two consecutive misses (today's and last night's run
-  // both unmatched): a single off night for a borderline keyword — rank
-  // ~20-30, low search volume — is ordinary SERP noise (different
-  // datacenter, local-pack variance), not a loss. Firing on night one trains
-  // readers to ignore the mail; the last known good rank (two runs back)
-  // carries the alert's context since `previous` is null by the time this
-  // confirms.
-  const lastKnownPosition = keyword.twoRunsAgoPosition ?? null;
-  if (
-    current === null &&
-    previous === null &&
-    lastKnownPosition !== null &&
-    lastKnownPosition <= ALERT_MAX_POSITION
-  ) {
-    return [{ ...base, previousPosition: lastKnownPosition, kind: "lost" }];
+  // One night is enough: the SERP import already re-crawled any keyword that
+  // lost a rank inside the alert range (see services/serp/miss-recheck.ts),
+  // so a null here survived two independent crawls, not one off sample.
+  if (current === null && previous !== null && previous <= ALERT_MAX_POSITION) {
+    return [{ ...base, kind: "lost" }];
   }
 
   if (previous !== null && current !== null) {

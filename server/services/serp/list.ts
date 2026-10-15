@@ -61,21 +61,15 @@ export async function listTrackedKeywordDtos(
     {
       current: (typeof rankingRows)[number] | null;
       previous: (typeof rankingRows)[number] | null;
-      // Third-most-recent row, kept only so the ranking-alerts "lost" rule
-      // can require two consecutive misses instead of firing on one off
-      // night — see TrackedKeywordDto.twoRunsAgoPosition.
-      twoRunsAgo: (typeof rankingRows)[number] | null;
     }
   >();
   for (const row of rankingRows) {
     const entry = latestByKeyword.get(row.serpKeywordId) ?? {
       current: null,
       previous: null,
-      twoRunsAgo: null,
     };
     if (!entry.current) entry.current = row;
     else if (!entry.previous) entry.previous = row;
-    else if (!entry.twoRunsAgo) entry.twoRunsAgo = row;
     latestByKeyword.set(row.serpKeywordId, entry);
   }
 
@@ -110,12 +104,6 @@ export async function listTrackedKeywordDtos(
       : null;
     const previousRank = previousItems
       ? ownRankForDomain(previousItems, domain)
-      : null;
-    const twoRunsAgoItems = ranking?.twoRunsAgo
-      ? toItems(ranking.twoRunsAgo.items)
-      : null;
-    const twoRunsAgoRank = twoRunsAgoItems
-      ? ownRankForDomain(twoRunsAgoItems, domain)
       : null;
     const competitors =
       trackedCompetitors.length === 0
@@ -164,7 +152,6 @@ export async function listTrackedKeywordDtos(
         : "medium",
       position: currentRank,
       previousPosition: previousRank,
-      twoRunsAgoPosition: twoRunsAgoRank,
       change,
       features: ranking?.current ? toFeatures(ranking.current.features) : [],
       searchVolume: volume?.searchVolume ?? null,
