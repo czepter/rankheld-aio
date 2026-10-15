@@ -15,6 +15,7 @@ import {
   recordTaskFailure,
   resolveStartedAt,
 } from "#server/services/serp/measurement";
+import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
 import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
 import { componentLogger } from "#server/infra/logger";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
@@ -176,12 +177,16 @@ export async function importSerpResult(
     date,
   );
   // Retry count = retries already scheduled for this unit and day; a
-  // non-ok outcome may schedule the next one.
+  // non-ok outcome may schedule the next one. An ok crawl that lost a
+  // tracked rank gets exactly one recheck — only the night's first sample
+  // (no retry yet) qualifies, so the recheck's own answer stands.
   const previousRetries = existing?.retryCount ?? 0;
   const retryCount =
-    classification.status === "ok"
-      ? previousRetries
-      : await planRetry(serpKeywordId, previousRetries);
+    classification.status !== "ok" ||
+    (previousRetries === 0 &&
+      (await shouldRecheckMiss(serpKeywordId, date, parsed.items)))
+      ? await planRetry(serpKeywordId, previousRetries)
+      : previousRetries;
 
   const measurement = buildMeasurementRow(
     classification,
