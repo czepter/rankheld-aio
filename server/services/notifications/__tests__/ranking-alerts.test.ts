@@ -18,7 +18,6 @@ function keyword(
   overrides: Partial<TrackedKeywordDto> & {
     position: number | null;
     previousPosition?: number | null;
-    twoRunsAgoPosition?: number | null;
   },
 ): TrackedKeywordDto {
   const { previousPosition = null, ...rest } = overrides;
@@ -140,28 +139,10 @@ describe("detectKeywordAlerts", () => {
     ).toEqual([]);
   });
 
-  it("stays quiet on the first missed run — a single off night is noise, not a loss", () => {
-    // Ranked 7 two runs ago, still ranked 7 last night, missing tonight: only
-    // one miss so far, so no alert yet.
+  it("reports a keyword that fell out of the results", () => {
+    // The import already re-crawled this miss, so one night confirms it.
     const alerts = detectKeywordAlerts(
-      keyword({
-        position: null,
-        previousPosition: 7,
-        twoRunsAgoPosition: 7,
-      }),
-    );
-    expect(alerts).toEqual([]);
-  });
-
-  it("reports a keyword that fell out of the results after two consecutive misses", () => {
-    // Ranked 7 two runs ago, missed last night, missed again tonight: the
-    // alert carries the last confirmed rank, since last night's run is null.
-    const alerts = detectKeywordAlerts(
-      keyword({
-        position: null,
-        previousPosition: null,
-        twoRunsAgoPosition: 7,
-      }),
+      keyword({ position: null, previousPosition: 7 }),
     );
 
     expect(alerts.map((a) => a.kind)).toEqual(["lost"]);
@@ -171,22 +152,14 @@ describe("detectKeywordAlerts", () => {
   it("does not report a keyword that was already deep before it vanished", () => {
     expect(
       detectKeywordAlerts(
-        keyword({
-          position: null,
-          previousPosition: null,
-          twoRunsAgoPosition: ALERT_MAX_POSITION + 1,
-        }),
+        keyword({ position: null, previousPosition: ALERT_MAX_POSITION + 1 }),
       ),
     ).toEqual([]);
   });
 
-  it("does not report a keyword with no confirmed rank before the miss streak", () => {
-    // No third measured day (new keyword, or gap beyond the lookback) — there
-    // is nothing to confirm the loss against.
+  it("does not repeat the loss on the following night", () => {
     expect(
-      detectKeywordAlerts(
-        keyword({ position: null, previousPosition: null }),
-      ),
+      detectKeywordAlerts(keyword({ position: null, previousPosition: null })),
     ).toEqual([]);
   });
 

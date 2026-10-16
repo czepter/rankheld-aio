@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   recordMeasuredResult: vi.fn(async () => undefined),
   recordFailedResult: vi.fn(async () => undefined),
   findByUnitDate: vi.fn(async (): Promise<unknown> => null),
+  shouldRecheckMiss: vi.fn(async () => false),
+  planRetry: vi.fn(async (_id: number, previous: number) => previous),
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
@@ -53,9 +55,12 @@ vi.mock("../measurement", async (importOriginal) => {
   return {
     ...actual,
     resolveStartedAt: async (_id: string | null, fallback: Date) => fallback,
-    planRetry: async (_id: number, previous: number) => previous,
+    planRetry: mocks.planRetry,
   };
 });
+vi.mock("../miss-recheck", () => ({
+  shouldRecheckMiss: mocks.shouldRecheckMiss,
+}));
 // Was `vi.stubGlobal("useStorage", ...)`: raw payloads went through the Nitro
 // `useStorage` auto-import, which only exists in the server process, so the
 // worker silently stored nothing. import.ts now imports a real client from
@@ -494,6 +499,34 @@ describe("importSerpResult measurement diagnostics", () => {
         measurement: expect.objectContaining({ status: "ok", retryCount: 1 }),
       }),
     );
+  });
+
+  it("schedules one recheck when an ok crawl lost a tracked rank", async () => {
+    mocks.shouldRecheckMiss.mockResolvedValueOnce(true);
+    mocks.planRetry.mockResolvedValueOnce(1);
+    const { importSerpResult } = await import("../import");
+    const ranks = Array.from({ length: 20 }, (_, i) => i + 1);
+
+    await importSerpResult(payloadWith(ranks, 20), "{}");
+
+    expect(mocks.planRetry).toHaveBeenCalledWith(42, 0);
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({ status: "ok", retryCount: 1 }),
+      }),
+    );
+  });
+
+  it("lets the recheck's answer stand instead of rechecking again", async () => {
+    mocks.findByUnitDate.mockResolvedValue({ status: "ok", retryCount: 1 });
+    mocks.shouldRecheckMiss.mockResolvedValue(true);
+    const { importSerpResult } = await import("../import");
+    const ranks = Array.from({ length: 20 }, (_, i) => i + 1);
+
+    await importSerpResult(payloadWith(ranks, 20), "{}");
+
+    expect(mocks.shouldRecheckMiss).not.toHaveBeenCalled();
+    expect(mocks.planRetry).not.toHaveBeenCalled();
   });
 
   it("records a terminal provider error as a failed measurement and still reports not-ready", async () => {

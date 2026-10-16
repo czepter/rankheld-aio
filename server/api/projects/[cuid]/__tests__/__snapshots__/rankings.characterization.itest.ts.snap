@@ -35,7 +35,6 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "searchVolume": 1200,
       "source": "manual",
       "targetPageUrl": null,
-      "twoRunsAgoPosition": null,
     },
     {
       "active": true,
@@ -67,7 +66,6 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "searchVolume": null,
       "source": "manual",
       "targetPageUrl": null,
-      "twoRunsAgoPosition": null,
     },
     {
       "active": true,
@@ -99,7 +97,6 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "searchVolume": null,
       "source": "manual",
       "targetPageUrl": null,
-      "twoRunsAgoPosition": null,
     },
   ],
   "summary": {
