@@ -58,6 +58,9 @@ vi.mock("#server/services/serp/measurement", async (importOriginal) => {
     planRetry: async (_id: number, previous: number) => previous,
   };
 });
+vi.mock("#server/services/serp/miss-recheck", () => ({
+  shouldRecheckMiss: async () => false,
+}));
 
 vi.mock("h3", () => ({
   defineEventHandler: (handler: unknown) => handler,
