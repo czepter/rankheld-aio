@@ -1538,6 +1538,44 @@ export const serpRankings = pgTable(
   }),
 );
 
+// Per-measurement diagnostics — one row per technical unit and UTC day (see
+// migration 0038). `depth_fetched` is the GAPLESS depth from position 1, so an
+// absent own domain only means "not ranking" when status = 'ok'. No position
+// column: the unit is shared across projects, the own position is derived from
+// serp_rankings.items for a project domain at read time.
+export const serpMeasurements = pgTable(
+  "serp_measurements",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    serpKeywordId: integer("serp_keyword_id")
+      .notNull()
+      .references(() => serpKeywords.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    // ok | partial | failed | empty | unknown_legacy (CHECK in the migration).
+    status: text("status").notNull(),
+    depthRequested: integer("depth_requested").notNull(),
+    depthFetched: integer("depth_fetched"),
+    pagesRequested: integer("pages_requested").notNull(),
+    pagesOk: integer("pages_ok").notNull(),
+    failedPages: integer("failed_pages").array().notNull().default([]),
+    provider: text("provider").notNull().default("dataforseo"),
+    providerTaskId: text("provider_task_id"),
+    errorCode: text("error_code"),
+    errorMessage: text("error_message"),
+    retryCount: integer("retry_count").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
+    serpFeatures: jsonb("serp_features"),
+  },
+  (table) => ({
+    unitDateUnique: uniqueIndex("serp_measurements_unit_date_unique").on(
+      table.serpKeywordId,
+      table.date,
+    ),
+    dateIdx: index("serp_measurements_date_idx").on(table.date),
+  }),
+);
+
 // Search volume from DataForSEO Keywords Data API (Google Ads). Device-
 // independent; attaches to the (normalized_keyword, location, language) unit.
 export const keywordSearchVolume = pgTable(

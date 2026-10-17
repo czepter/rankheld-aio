@@ -3,7 +3,7 @@
 // this endpoint's queries onto the service layer; this snapshot is the gate
 // that move must reproduce byte-for-byte.
 
-import { beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import {
   callEndpoint,
@@ -26,6 +26,17 @@ vi.mock("#server/utils/auth", () => ({
 
 describeIntegration("GET /api/projects/:cuid/cwv characterization", () => {
   let handler: typeof import("#server/api/projects/[cuid]/cwv.get").default;
+
+  // Fixtures are dated July 2026; the endpoints window on the wall clock, so
+  // without a frozen Date the contract silently changes as real time passes.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-15T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   beforeAll(async () => {
     handler = (await import("#server/api/projects/[cuid]/cwv.get")).default;

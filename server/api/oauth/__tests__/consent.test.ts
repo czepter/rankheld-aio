@@ -320,3 +320,96 @@ describe("POST /api/oauth/consent (approve/deny wiring)", () => {
     expect(result.redirect).toContain("code=");
   });
 });
+
+describe("POST /api/oauth/consent (admin MCP resource)", () => {
+  const expectedOrigin = "https://aio.rankheld.de";
+  const adminResource = "https://aio.rankheld.de/api/admin/mcp";
+  const adminClient = {
+    clientId: "client_admin",
+    clientSecretHash: null,
+    clientName: "Claude",
+    verifiedOrigin: "Claude",
+    redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+    grantTypes: ["authorization_code", "refresh_token"],
+    responseTypes: ["code"],
+    scope: "rankheld:project:read rankheld:admin offline_access",
+    tokenEndpointAuthMethod: "none",
+    createdByUserId: null,
+    revokedAt: null,
+  };
+  const body = {
+    response_type: "code",
+    client_id: adminClient.clientId,
+    redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+    code_challenge: "abc",
+    code_challenge_method: "S256",
+    scope: "rankheld:admin offline_access",
+    resource: adminResource,
+    state: "xyz",
+    decision: "approve",
+  };
+  const fakeEvent = { headers: new Headers() } as never;
+
+  function stubGlobals() {
+    vi.stubGlobal(
+      "getHeader",
+      vi.fn((_event: unknown, key: string) =>
+        key === "origin"
+          ? expectedOrigin
+          : key.toLowerCase() === "accept"
+            ? "application/json"
+            : undefined,
+      ),
+    );
+    vi.stubGlobal("readBody", vi.fn().mockResolvedValue(body));
+    vi.stubGlobal("setResponseStatus", vi.fn());
+    vi.stubGlobal("sendRedirect", vi.fn());
+    vi.stubGlobal(
+      "useRuntimeConfig",
+      vi.fn(() => ({
+        public: { betterAuthUrl: expectedOrigin },
+        betterAuthSecret: "test-secret-with-at-least-32-characters",
+      })),
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stubGlobals();
+    findClientMock.mockResolvedValue(adminClient);
+    createConsentMock.mockResolvedValue({ id: 9 });
+    createAuthorizationCodeMock.mockResolvedValue({});
+  });
+
+  it("refuses a non-admin: no consent row, no code, redirects with access_denied", async () => {
+    getSessionMock.mockResolvedValue({ user: { id: "user_1", role: "user" } });
+
+    const result = (await handler(fakeEvent)) as { redirect: string };
+
+    expect(createConsentMock).not.toHaveBeenCalled();
+    expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+    expect(result.redirect).toContain("error=access_denied");
+    expect(result.redirect).toContain("state=xyz");
+    expect(result.redirect).not.toContain("code=");
+  });
+
+  it("lets an admin approve: consent + code bound to the admin resource", async () => {
+    getSessionMock.mockResolvedValue({
+      user: { id: "admin_1", role: "admin" },
+    });
+
+    const result = (await handler(fakeEvent)) as { redirect: string };
+
+    expect(createConsentMock).toHaveBeenCalledWith({
+      clientId: adminClient.clientId,
+      userId: "admin_1",
+      resource: adminResource,
+      scope: "rankheld:admin offline_access",
+    });
+    expect(createAuthorizationCodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ resource: adminResource, userId: "admin_1" }),
+    );
+    expect(result.redirect).toContain("code=");
+    expect(result.redirect).not.toContain("error=");
+  });
+});

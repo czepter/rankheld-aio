@@ -36,6 +36,30 @@ vi.mock("#server/services/observability/worker-task-audit", () => ({
 vi.mock("#server/services/events/project-events", () => ({
   publishProjectEvent: publishProjectEventMock,
   createSerpMeasurementCompleteEvent: createSerpMeasurementCompleteEventMock,
+  createSerpMeasurementPartialEvent: vi.fn(),
+  createSerpMeasurementFailedEvent: vi.fn(),
+}));
+
+// Ranking upsert + measurement + retrieval mark + last_measured_at are one
+// repo transaction now; the transaction itself is covered by the integration
+// test, the audit-ordering contract is pinned here against the repo boundary.
+const recordMeasuredResultMock = vi.fn(async (_input: unknown) => undefined);
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  recordMeasuredResult: recordMeasuredResultMock,
+  recordFailedResult: vi.fn(async () => undefined),
+  findByUnitDate: vi.fn(async () => null),
+}));
+vi.mock("#server/services/serp/measurement", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#server/services/serp/measurement")>();
+  return {
+    ...actual,
+    resolveStartedAt: async (_id: string | null, fallback: Date) => fallback,
+    planRetry: async (_id: number, previous: number) => previous,
+  };
+});
+vi.mock("#server/services/serp/miss-recheck", () => ({
+  shouldRecheckMiss: async () => false,
 }));
 
 vi.mock("h3", () => ({
@@ -111,21 +135,23 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
         cost: 0.006,
         resultCount: 1,
         providerTaskId: "task-123",
+        status: "ok",
+        projectEventType: "serp-measurement-complete",
+        depthFetched: 20,
+        depthRequested: 20,
+        failedPages: [],
+        errorCode: null,
+        retryCount: 0,
       },
     });
   });
 
-  it("writes the audit event after the serpRankings upsert and serpKeywords update", async () => {
+  it("writes the audit event after the measurement transaction", async () => {
     const handler = (await import("../[secret].post")).default;
     const callOrder: string[] = [];
 
-    insertMock.mockImplementation(() => {
-      callOrder.push("insert");
-      return { values: insertValuesMock };
-    });
-    updateMock.mockImplementation(() => {
-      callOrder.push("update");
-      return { set: updateSetMock };
+    recordMeasuredResultMock.mockImplementation(async () => {
+      callOrder.push("measurement-tx");
     });
     recordWorkerTaskEventMock.mockImplementation(async () => {
       callOrder.push("audit");
@@ -137,10 +163,10 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
       rawBody: Buffer.from(JSON.stringify(buildPayload())),
     } as never);
 
-    // Two updates: serpKeywords.lastMeasuredAt, then serpTaskLog.retrievedAt
-    // (Task 3 adds the serp_task_log write so the reconcile sweep can tell
-    // this task was already delivered via postback).
-    expect(callOrder).toEqual(["insert", "update", "update", "audit"]);
+    // One transaction covers the ranking upsert, serpKeywords.lastMeasuredAt
+    // and serpTaskLog.retrievedAt (so the reconcile sweep can tell this task
+    // was already delivered via postback); the audit row follows it.
+    expect(callOrder).toEqual(["measurement-tx", "audit"]);
   });
 
   it("does not record an audit event for an unresolved tag", async () => {

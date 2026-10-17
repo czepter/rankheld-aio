@@ -7,7 +7,32 @@ export const MCP_SCOPES = [
   "offline_access",
 ] as const;
 
-export type McpScope = (typeof MCP_SCOPES)[number];
+// The admin MCP is a second OAuth resource on the same authorization server.
+// Its scope is deliberately NOT part of `MCP_SCOPES`: that list is what the
+// user-facing MCP advertises and what a user token may carry, and an operator
+// scope must never be grantable on (or leak into) a user-resource token.
+export const ADMIN_MCP_SCOPE = "rankheld:admin";
+export const ADMIN_MCP_SCOPES = [ADMIN_MCP_SCOPE, "offline_access"] as const;
+export const ADMIN_MCP_RESOURCE_PATH = "/api/admin/mcp";
+
+export type McpScope =
+  (typeof MCP_SCOPES)[number] | (typeof ADMIN_MCP_SCOPES)[number];
+
+/** Every scope the authorization server knows about (DCR / AS metadata). */
+export const ALL_OAUTH_SCOPES: readonly McpScope[] = Array.from(
+  new Set<McpScope>([...MCP_SCOPES, ...ADMIN_MCP_SCOPES]),
+);
+
+export function isAdminMcpResourcePath(resourcePath: string) {
+  return resourcePath.replace(/\/+$/, "") === ADMIN_MCP_RESOURCE_PATH;
+}
+
+/** Scopes a token for the given resource path may carry. */
+export function scopesForResourcePath(
+  resourcePath: string,
+): readonly McpScope[] {
+  return isAdminMcpResourcePath(resourcePath) ? ADMIN_MCP_SCOPES : MCP_SCOPES;
+}
 
 export function canonicalMcpResource(
   baseUrl: string,
@@ -39,9 +64,25 @@ export function buildMcpProtectedResourceMetadata(
   return {
     resource: canonicalMcpResource(baseUrl, resourcePath),
     authorization_servers: [issuer],
-    scopes_supported: MCP_SCOPES,
+    scopes_supported: scopesForResourcePath(resourcePath),
     bearer_methods_supported: ["header"],
   };
+}
+
+/**
+ * RFC 9728 metadata URL for a resource. The user MCP keeps the host-level URL
+ * it has always advertised; any other resource uses the path-inserted form
+ * (`/.well-known/oauth-protected-resource/<path>`) so a client can tell which
+ * resource it is being challenged for.
+ */
+export function protectedResourceMetadataUrl(
+  baseUrl: string,
+  resourcePath = "/api/mcp",
+) {
+  const issuer = canonicalIssuer(baseUrl);
+  return resourcePath === "/api/mcp"
+    ? `${issuer}/.well-known/oauth-protected-resource`
+    : `${issuer}/.well-known/oauth-protected-resource${resourcePath}`;
 }
 
 export function buildMcpAuthorizationServerMetadata(baseUrl: string) {
@@ -57,7 +98,7 @@ export function buildMcpAuthorizationServerMetadata(baseUrl: string) {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: MCP_SCOPES,
+    scopes_supported: ALL_OAUTH_SCOPES,
   };
 }
 

@@ -139,7 +139,8 @@ describe("detectKeywordAlerts", () => {
     ).toEqual([]);
   });
 
-  it("reports a keyword that fell out of the results entirely", () => {
+  it("reports a keyword that fell out of the results", () => {
+    // The import already re-crawled this miss, so one night confirms it.
     const alerts = detectKeywordAlerts(
       keyword({ position: null, previousPosition: 7 }),
     );
@@ -153,6 +154,12 @@ describe("detectKeywordAlerts", () => {
       detectKeywordAlerts(
         keyword({ position: null, previousPosition: ALERT_MAX_POSITION + 1 }),
       ),
+    ).toEqual([]);
+  });
+
+  it("does not repeat the loss on the following night", () => {
+    expect(
+      detectKeywordAlerts(keyword({ position: null, previousPosition: null })),
     ).toEqual([]);
   });
 

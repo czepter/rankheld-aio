@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt, lte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpTaskLog } from "#server/db/schema.postgres";
@@ -46,8 +46,11 @@ export async function insertLogRowsIgnoringDuplicates(
  * matches the original inline query verbatim, no `isNull` guard on
  * `retrievedAt`/`abandonedAt` (a no-op if no row matches the task id).
  */
-export async function markRetrieved(providerTaskId: string): Promise<void> {
-  await db
+export async function markRetrieved(
+  providerTaskId: string,
+  executor: Omit<typeof db, "$client"> = db,
+): Promise<void> {
+  await executor
     .update(serpTaskLog)
     .set({ retrievedAt: new Date() })
     .where(eq(serpTaskLog.providerTaskId, providerTaskId));
@@ -85,7 +88,9 @@ export async function findStaleOpenRows(
  */
 export async function abandonPastGiveUp(
   giveUpCutoff: Date,
-): Promise<{ providerTaskId: string }[]> {
+): Promise<
+  { providerTaskId: string; serpKeywordId: number; enqueuedAt: Date }[]
+> {
   return db
     .update(serpTaskLog)
     .set({ abandonedAt: new Date() })
@@ -96,5 +101,45 @@ export async function abandonPastGiveUp(
         lte(serpTaskLog.enqueuedAt, giveUpCutoff),
       ),
     )
-    .returning({ providerTaskId: serpTaskLog.providerTaskId });
+    .returning({
+      providerTaskId: serpTaskLog.providerTaskId,
+      serpKeywordId: serpTaskLog.serpKeywordId,
+      enqueuedAt: serpTaskLog.enqueuedAt,
+    });
+}
+
+/** When a provider task was dispatched — the start of its measurement. */
+export async function findEnqueuedAt(
+  providerTaskId: string,
+): Promise<Date | null> {
+  const rows = await db
+    .select({ enqueuedAt: serpTaskLog.enqueuedAt })
+    .from(serpTaskLog)
+    .where(eq(serpTaskLog.providerTaskId, providerTaskId))
+    .limit(1);
+  return rows[0]?.enqueuedAt ?? null;
+}
+
+/**
+ * Every task row for a set of technical units enqueued in `[from, to)`,
+ * oldest first. Consumed by the admin SERP coverage diagnosis, which lines
+ * tasks up against the `serp_rankings` rows they did (or did not) produce.
+ */
+export async function listBySerpKeywordIdsEnqueuedInRange(
+  serpKeywordIds: number[],
+  from: Date,
+  to: Date,
+): Promise<SerpTaskLogRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select()
+    .from(serpTaskLog)
+    .where(
+      and(
+        inArray(serpTaskLog.serpKeywordId, serpKeywordIds),
+        gte(serpTaskLog.enqueuedAt, from),
+        lt(serpTaskLog.enqueuedAt, to),
+      ),
+    )
+    .orderBy(asc(serpTaskLog.enqueuedAt));
 }

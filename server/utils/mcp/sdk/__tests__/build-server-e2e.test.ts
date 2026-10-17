@@ -105,7 +105,7 @@ describe("buildMcpServer end-to-end (real McpServer + Client + InMemoryTransport
     vi.mocked(triggerWorkerTaskSchedule).mockClear();
   });
 
-  it("lists all 10 admin tools via tools/list", async () => {
+  it("lists all 11 admin tools via tools/list", async () => {
     const { client } = await connectedClient();
     const { tools } = await client.listTools();
     expect(tools).toHaveLength(ADMIN_MCP_TOOL_DEFS.length);

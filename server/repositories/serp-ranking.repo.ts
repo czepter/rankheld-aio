@@ -7,6 +7,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  lt,
   lte,
   or,
 } from "drizzle-orm";
@@ -16,6 +17,9 @@ import { serpRankings } from "#server/db/schema.postgres";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 export type SerpRankingRow = typeof serpRankings.$inferSelect;
+
+/** `db` or a `db.transaction(...)` handle — anything queryable. */
+export type Executor = Omit<typeof db, "$client">;
 
 export type UpsertRankingInput = {
   serpKeywordId: number;
@@ -42,8 +46,11 @@ export type UpsertRankingInput = {
  * same `set` clause (including `fetchedAt: new Date()` only on update, not
  * on the initial insert's column list).
  */
-export async function upsertRanking(row: UpsertRankingInput): Promise<void> {
-  await db
+export async function upsertRanking(
+  row: UpsertRankingInput,
+  executor: Executor = db,
+): Promise<void> {
+  await executor
     .insert(serpRankings)
     .values(row)
     .onConflictDoUpdate({
@@ -148,6 +155,34 @@ export async function findLatestBySerpKeywordId(
     .select()
     .from(serpRankings)
     .where(eq(serpRankings.serpKeywordId, serpKeywordId))
+    .orderBy(desc(serpRankings.date))
+    .limit(1);
+
+  return rows[0];
+}
+
+/**
+ * Most recent measured day strictly before `date`, within the 90-day
+ * lookback (an unbounded `date <` scan touches every chunk). Consumed by the
+ * SERP import's miss recheck.
+ */
+export async function findLatestBefore(
+  serpKeywordId: number,
+  date: string,
+): Promise<SerpRankingRow | undefined> {
+  const rows = await db
+    .select()
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        lt(serpRankings.date, date),
+        gte(
+          serpRankings.date,
+          subtractDaysIso(date, RECENT_RANKINGS_LOOKBACK_DAYS),
+        ),
+      ),
+    )
     .orderBy(desc(serpRankings.date))
     .limit(1);
 
@@ -419,4 +454,31 @@ export async function listWithRawStorageKeyAfter(
       date: r.date,
       rawStorageKey: r.rawStorageKey,
     }));
+}
+
+/**
+ * Which `(unit, date)` pairs have a stored ranking row in `[from, to]`, without
+ * the `items` payload. Lets the measurement diagnostics tell "measured before
+ * diagnostics existed" from "no row at all" without loading the top-100.
+ */
+export async function listUnitDatesInRange(
+  serpKeywordIds: number[],
+  from: string,
+  to: string,
+): Promise<{ serpKeywordId: number; date: string }[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, from),
+        lte(serpRankings.date, to),
+      ),
+    )
+    .orderBy(serpRankings.date);
 }
