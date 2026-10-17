@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import * as repo from "#server/repositories/sitemap-event.repo";
 import {
@@ -6,8 +6,18 @@ import {
   makeSitemapFetchEvent,
   makeSitemapUrlMembershipEvent,
   makeUser,
+  FIXED_NOW,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+
+// Fixtures are stamped at FIXED_NOW, but the lookback windows read the wall
+// clock — without a frozen Date this test rots once FIXED_NOW ages out.
+beforeEach(() => {
+  vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /**
  * `sitemap_fetch_events` and `sitemap_url_membership_events` are hypertables

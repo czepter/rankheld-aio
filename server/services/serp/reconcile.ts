@@ -3,6 +3,10 @@ import {
   importSerpResult,
   importVolumeResult,
 } from "#server/services/serp/import";
+import {
+  fillMissingMeasurements,
+  recordAbandonedTasks,
+} from "#server/services/serp/measurement";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { captureError } from "#server/infra/sentry";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
@@ -44,6 +48,8 @@ export type SerpReconcileResult = {
   staleDirect: number;
   abandoned: number;
   failures: number;
+  /** Placeholder `failed` rows written for units whose run never happened. */
+  missingFilled: number;
 };
 
 /**
@@ -120,6 +126,7 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
 
   const abandoned = abandonedRows.length;
   if (abandoned > 0) {
+    await recordAbandonedTasks(abandonedRows);
     await recordWorkerTaskEvent({
       source: "queue",
       eventType: "failed",
@@ -137,5 +144,22 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     });
   }
 
-  return { tasksReadySerp, tasksReadyVolume, staleDirect, abandoned, failures };
+  // Sweep 4 — "measurement did not happen". Runs after the import sweeps so a
+  // result that was merely late has already landed and is never overwritten.
+  let missingFilled = 0;
+  try {
+    missingFilled = (await fillMissingMeasurements()).inserted;
+  } catch (error) {
+    failures += 1;
+    await logFailure("serp-reconcile-fill-missing", "n/a", error);
+  }
+
+  return {
+    tasksReadySerp,
+    tasksReadyVolume,
+    staleDirect,
+    abandoned,
+    failures,
+    missingFilled,
+  };
 }

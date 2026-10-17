@@ -160,13 +160,16 @@ const chartTrend = computed<PerformanceTrendPoint[]>(() =>
   trendData.value.trend.map((point) => ({
     date: point.date,
     serpPosition: point.avgPosition ?? undefined,
-    rankingCount: point.rankingCount,
-    keywordsTop1: point.top1,
-    keywordsTop3: point.top3,
-    keywordsTop10: point.top10,
-    pagesTop3: point.pagesTop3,
-    pagesTop10: point.pagesTop10,
-    visibilityScore: point.visibilityScore,
+    rankingCount: point.rankingCount ?? undefined,
+    keywordsTop1: point.top1 ?? undefined,
+    keywordsTop3: point.top3 ?? undefined,
+    keywordsTop10: point.top10 ?? undefined,
+    pagesTop3: point.pagesTop3 ?? undefined,
+    pagesTop10: point.pagesTop10 ?? undefined,
+    visibilityScore: point.visibilityScore ?? undefined,
+    serpMeasuredDepth: point.measuredDepth ?? undefined,
+    serpIncompleteKeywords: point.incompleteCount,
+    serpUnitCount: point.unitCount,
   })),
 );
 

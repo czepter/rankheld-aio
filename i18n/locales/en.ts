@@ -409,17 +409,13 @@ export default {
       mcp: {
         heading: "Admin MCP",
         body: "Operator MCP server for schedules, task logs, queues, and system stats. Reached with the static bearer token, not OAuth.",
-        status: {
-          configured: "Active",
-          notConfigured: "Not configured",
-        },
         serverUrl: "Server URL",
         copy: "Copy",
         copied: "Copied",
         copyFailed: "Copy failed",
         authHint: "Authenticate with the header",
-        unconfiguredHint:
-          "ADMIN_MCP_TOKEN is unset. The endpoint answers 503 until the variable is configured in the deployment environment.",
+        oauthHint:
+          "Or connect it as a custom connector (Claude, ChatGPT) with the URL above: sign in as an administrator and approve the access request. Only admin accounts can authorize it; demoting an account or revoking the connector in the account settings cuts access immediately.",
         toolsHeading: "Available tools ({count})",
         destructive: "Needs confirmation",
       },

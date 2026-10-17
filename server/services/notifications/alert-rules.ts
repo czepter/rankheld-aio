@@ -60,6 +60,10 @@ export function detectKeywordAlerts(
   // Falling out of the result set entirely. Nothing below can fire for it —
   // every positional rule needs two measured ranks — and it is the single
   // loudest thing a tracker can observe, so it short-circuits the rest.
+  //
+  // One night is enough: the SERP import already re-crawled any keyword that
+  // lost a rank inside the alert range (see services/serp/miss-recheck.ts),
+  // so a null here survived two independent crawls, not one off sample.
   if (current === null && previous !== null && previous <= ALERT_MAX_POSITION) {
     return [{ ...base, kind: "lost" }];
   }

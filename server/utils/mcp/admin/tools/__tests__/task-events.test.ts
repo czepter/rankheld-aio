@@ -56,6 +56,49 @@ describe("admin_query_task_events", () => {
     );
   });
 
+  it("forwards the measurement diagnostics filters, leaving `status` the job outcome", async () => {
+    const { listPaged } =
+      (await import("#server/repositories/worker-task-event.repo")) as unknown as {
+        listPaged: ReturnType<typeof vi.fn>;
+      };
+    listPaged.mockResolvedValue([]);
+
+    await adminQueryTaskEventsDef.run({
+      input: {
+        taskName: "serp-fetch",
+        status: "failure",
+        measurementStatus: "partial",
+        errorCode: "timeout",
+        page: 1,
+        pageSize: 50,
+      },
+      ctx,
+    });
+
+    expect(listPaged).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        taskName: "serp-fetch",
+        status: "failure",
+        measurementStatus: "partial",
+        errorCode: "timeout",
+      }),
+      1,
+      50,
+    );
+  });
+
+  it("rejects an unknown measurement status or error code", () => {
+    expect(
+      adminQueryTaskEventsDef.inputSchema.safeParse({
+        measurementStatus: "nope",
+      }).success,
+    ).toBe(false);
+    expect(
+      adminQueryTaskEventsDef.inputSchema.safeParse({ errorCode: "nope" })
+        .success,
+    ).toBe(false);
+  });
+
   it("is read-only", () => {
     expect(adminQueryTaskEventsDef.destructive).toBe(false);
   });

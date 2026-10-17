@@ -7,6 +7,7 @@ import {
 } from "#server/services/projects/context";
 import { listProjectsPageForUser } from "#server/services/projects/list";
 import { setKeywordQueryTargetPageForUser } from "#server/services/performance/target-pages";
+import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";
 import * as syncEventsMcpService from "#server/services/sync-events/mcp";
 
 import type { McpRequestAuth } from "../auth";
@@ -15,6 +16,7 @@ import {
   rankheldGetMeasureBoard,
 } from "./annotations";
 import { rankheldAnalyzePerformance } from "./performance";
+import { rankheldGetSerpKeywordHistory } from "./serp-history";
 import { rankheldGetProjectContext, rankheldListProjects } from "./projects";
 import { rankheldSetProjectContext } from "./project-context";
 import { rankheldSetKeywordTargetPage } from "./keyword-target-pages";
@@ -84,6 +86,27 @@ export function createRankheldMcpToolHandlers() {
     },
   };
 
+  const serpHistoryRepository = {
+    async getSerpKeywordHistoryForUser(input: {
+      userId: string;
+      projectCuid: string;
+      trackedKeywordCuid?: string;
+      keyword?: string;
+      device?: "desktop" | "mobile";
+      from: string;
+      to: string;
+    }) {
+      return getSerpKeywordHistoryForMcp({
+        userId: input.userId,
+        projectCuid: input.projectCuid,
+        trackedKeywordCuid: input.trackedKeywordCuid,
+        keyword: input.keyword,
+        device: input.device,
+        dateRange: { from: input.from, to: input.to },
+      });
+    },
+  };
+
   // Thin delegating adapters onto the MCP-facing service functions — see
   // server/services/sync-events/mcp.ts and server/services/annotations/mcp.ts
   // (sub-project 3, Task 5). This file must not import the database
@@ -136,6 +159,12 @@ export function createRankheldMcpToolHandlers() {
         input as Parameters<typeof rankheldAnalyzePerformance>[0],
         auth,
         performanceRepository,
+      ),
+    rankheld_get_serp_keyword_history: ({ input, auth }: ToolHandlerInput) =>
+      rankheldGetSerpKeywordHistory(
+        input as Parameters<typeof rankheldGetSerpKeywordHistory>[0],
+        auth,
+        serpHistoryRepository,
       ),
     rankheld_list_sync_events: ({ input, auth }: ToolHandlerInput) =>
       rankheldListSyncEvents(
