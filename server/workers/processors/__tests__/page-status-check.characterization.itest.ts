@@ -25,9 +25,10 @@ import { makePage, makeProject, makeUser } from "#server/test/factories";
  * What is stubbed, and why
  * ---------------------------------------------------------------------
  * 1. `globalThis.fetch` — the ONLY network boundary the processor actually
- *    calls (`fetchUrlWithRedirectTracking`'s direct crawl, `readRobotsBlocked`'s
- *    robots.txt fetch, and `fetchUrlWithBrowserless`'s POST all go through
- *    plain global `fetch`; the "Browserless client" is just
+ *    calls (`fetchUrlWithRedirectTracking`'s direct crawl and
+ *    `fetchUrlWithBrowserless`'s POST go through plain global `fetch`;
+ *    `readRobotsBlocked` uses `fetchWithRedirectValidation`, which the
+ *    url-validator mock below delegates to the same stubbed `fetch`; the "Browserless client" is just
  *    `createBrowserlessRequest`/`createBrowserlessPerformancePayload`, pure
  *    URL/body builders with no network call of their own). Stubbed via
  *    `vi.stubGlobal("fetch", ...)`, routed by URL per test. An unmatched URL
@@ -100,6 +101,11 @@ vi.mock("../../lib/url-validator", () => ({
     }
   },
   validateUrl: validateUrlMock,
+  // readRobotsBlocked now goes through this SSRF-validating helper; delegate
+  // to the stubbed global fetch so the per-test robots.txt routes still apply.
+  fetchWithRedirectValidation: vi.fn((url: string, init?: RequestInit) =>
+    globalThis.fetch(url, init),
+  ),
 }));
 
 const { processPageStatusCheck } = await import("../page-status-check");
