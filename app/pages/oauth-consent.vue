@@ -23,6 +23,7 @@ function queryString(key: string) {
 const { data: clientInfo } = await useFetch<{
   clientName: string;
   verifiedOrigin: string | null;
+  redirectHosts: string[];
 }>("/api/oauth/client-info", {
   query: { client_id: queryString("client_id") },
 });
@@ -92,6 +93,12 @@ async function submitConsent(decision: "approve" | "deny") {
         <p class="text-sm text-muted-foreground">
           <strong class="text-foreground">{{ clientName }}</strong>
           wants to access your Rankheld account.
+        </p>
+        <p
+          v-if="clientInfo?.redirectHosts?.length"
+          class="text-xs text-muted-foreground"
+        >
+          Returns to: {{ clientInfo.redirectHosts.join(", ") }}
         </p>
         <div>
           <p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">

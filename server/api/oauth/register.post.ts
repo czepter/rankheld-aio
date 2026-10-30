@@ -8,6 +8,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody(event);
     const verifiedOrigin = matchKnownOrigin(
       getHeader(event, "origin") ?? getHeader(event, "referer"),
+      body?.redirect_uris,
     );
     const registration = await registerMcpClient(
       body,
