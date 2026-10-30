@@ -8,7 +8,11 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import { validateUrl, UrlValidationError } from "../lib/url-validator";
+import {
+  validateUrl,
+  fetchWithRedirectValidation,
+  UrlValidationError,
+} from "../lib/url-validator";
 import {
   publishProjectEvent,
   createPageStatusCheckProgressEvent,
@@ -214,21 +218,50 @@ export function isBlockedByRobotsTxt(robotsTxt: string, url: string) {
   return mostSpecific?.directive === "disallow";
 }
 
-async function readRobotsBlocked(url: string) {
+const ROBOTS_TXT_MAX_BYTES = 512 * 1024;
+
+// Exported for tests only.
+export async function readRobotsBlocked(url: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+
   try {
     const parsedUrl = new URL(url);
     const robotsUrl = `${parsedUrl.origin}/robots.txt`;
-    const response = await fetch(robotsUrl, {
+    // Validated + IP-pinned at every redirect hop (SSRF guard).
+    const response = await fetchWithRedirectValidation(robotsUrl, {
       headers: {
         "User-Agent": "RankHeld/1.0 (+https://rankheld.io)",
       },
+      signal: controller.signal,
     });
 
-    if (!response.ok) return false;
+    if (!response.ok) {
+      await response.body?.cancel();
+      return false;
+    }
 
-    return isBlockedByRobotsTxt(await response.text(), url);
+    // Bounded read: robots.txt is small, an oversize body is treated as unknown.
+    const reader = response.body?.getReader();
+    if (!reader) return false;
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > ROBOTS_TXT_MAX_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+
+    return isBlockedByRobotsTxt(Buffer.concat(chunks).toString("utf8"), url);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
