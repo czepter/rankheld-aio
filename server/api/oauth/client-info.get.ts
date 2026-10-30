@@ -20,5 +20,16 @@ export default defineEventHandler(async (event) => {
   return {
     clientName: client.clientName,
     verifiedOrigin: client.verifiedOrigin,
+    redirectHosts: [
+      ...new Set(
+        client.redirectUris.flatMap((uri) => {
+          try {
+            return [new URL(uri).host];
+          } catch {
+            return [];
+          }
+        }),
+      ),
+    ],
   };
 });

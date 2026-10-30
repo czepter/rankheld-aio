@@ -559,6 +559,17 @@ export async function refreshMcpAccessToken(
     throw oauthError(400, "invalid_grant", "Invalid refresh token");
   }
 
+  // Consent revoked (or account banned, which revokes it) ends the grant.
+  if (
+    !(await store.findActiveConsent(
+      token.clientId,
+      token.userId,
+      token.resource,
+    ))
+  ) {
+    throw oauthError(400, "invalid_grant", "Invalid refresh token");
+  }
+
   await store.rotateRefreshToken(tokenHash, new Date());
 
   return buildTokenResponse(

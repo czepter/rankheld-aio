@@ -168,6 +168,12 @@ describe("admin MCP as an OAuth resource", () => {
     const store = createMemoryMcpOAuthStore();
     const client = await dcrClient(store);
     const { verifier, challenge } = pkcePair();
+    await store.createConsent({
+      clientId: client.client_id,
+      userId: "admin_1",
+      resource: adminResource,
+      scope: "rankheld:admin offline_access",
+    });
 
     const code = await issueAuthorizationCode(
       {
