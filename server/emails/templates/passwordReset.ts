@@ -1,4 +1,4 @@
-import { emailStrings, fmt, type EmailLocale } from "../i18n";
+import { emailStrings, esc, fmt, type EmailLocale } from "../i18n";
 import { layout } from "./layout";
 
 export type PasswordResetProps = {
@@ -22,13 +22,13 @@ export function passwordReset(
           ${t.passwordReset.heading}
         </mj-text>
         <mj-text font-size="15px" padding-bottom="8px">
-          ${fmt(t.common.hi, { name: props.name })},
+          ${fmt(t.common.hi, { name: esc(props.name) })},
         </mj-text>
         <mj-text font-size="15px" padding-bottom="24px">
           ${t.passwordReset.intro}
         </mj-text>
         <mj-button
-          href="${props.link}"
+          href="${esc(props.link)}"
           background-color="#0f172a"
           color="#ffffff"
           border-radius="8px"
