@@ -26,7 +26,7 @@ export type SerpKpiCard = {
  * list so the two pages can never drift apart on wording, formatting or
  * delta polarity.
  *
- * `avgPositionDelta` and `visibilityScoreDelta` are both current − previous,
+ * `avgPositionDelta` and `latestVisibilityDelta` are both current − previous,
  * but they read in opposite directions: a lower position is better, a higher
  * visibility is better. That is why only the position card passes
  * `lowerIsBetter` — applying it to the raw delta a second time anywhere
@@ -42,6 +42,10 @@ export function useSerpKpiCards(
     const s = toValue(rankings);
     const w = toValue(trend).summary;
     const d = toValue(trend).deltas;
+    // Latest measured day, the same number the chart legend and hover show.
+    const latestVisibility =
+      toValue(trend).trend.findLast((p) => p.visibilityScore !== null)
+        ?.visibilityScore ?? null;
 
     return [
       {
@@ -99,16 +103,12 @@ export function useSerpKpiCards(
       {
         key: "visibility",
         label: t("serp.rankings.kpiVisibility"),
-        value: `${w.visibilityScore.toFixed(1)}%`,
+        value:
+          latestVisibility === null ? "—" : `${latestVisibility.toFixed(1)}%`,
         metric: "visibilityScore",
-        change: formatTrendChange(d.visibilityScoreDelta),
-        tone: metricChangeTone(d.visibilityScoreDelta ?? undefined),
-        info: w.visibilityWeighted
-          ? t("serp.rankings.kpiVisibilityWeighted", {
-              count: w.visibilityKeywordsWithVolume,
-              total: w.trackedCount,
-            })
-          : t("serp.rankings.kpiVisibilityUnweighted"),
+        change: formatTrendChange(d.latestVisibilityDelta),
+        tone: metricChangeTone(d.latestVisibilityDelta ?? undefined),
+        info: t("serp.rankings.kpiVisibilityLatestDay"),
       },
       {
         key: "volatility",
