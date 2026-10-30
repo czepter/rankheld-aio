@@ -34,6 +34,7 @@ describe("MCP bearer auth", () => {
         store,
         { issuer, audience: resource, secret },
         "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => true,
       ),
     ).rejects.toMatchObject({
       statusCode: 401,
@@ -53,13 +54,13 @@ describe("MCP bearer auth", () => {
         store,
         { issuer, audience: resource, secret },
         "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => true,
       ),
     ).rejects.toMatchObject({ statusCode: 401 });
   });
 
-  it("returns token identity for valid access tokens", async () => {
-    const store = await storeWithClient();
-    const token = await signMcpAccessToken(
+  async function validToken() {
+    return signMcpAccessToken(
       {
         issuer,
         subject: "user_1",
@@ -71,6 +72,54 @@ describe("MCP bearer auth", () => {
       },
       secret,
     );
+  }
+
+  async function grantConsent(
+    store: Awaited<ReturnType<typeof storeWithClient>>,
+  ) {
+    await store.createConsent({
+      clientId: "client_1",
+      userId: "user_1",
+      resource,
+      scope: "rankheld:project:read",
+    });
+  }
+
+  it("rejects a token whose consent was revoked", async () => {
+    const store = await storeWithClient();
+    await grantConsent(store);
+    await store.revokeConsentAndTokens("client_1", "user_1");
+
+    await expect(
+      requireMcpBearerAuth(
+        `Bearer ${await validToken()}`,
+        store,
+        { issuer, audience: resource, secret },
+        "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => true,
+      ),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("rejects a token whose user is banned or gone", async () => {
+    const store = await storeWithClient();
+    await grantConsent(store);
+
+    await expect(
+      requireMcpBearerAuth(
+        `Bearer ${await validToken()}`,
+        store,
+        { issuer, audience: resource, secret },
+        "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => false,
+      ),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("returns token identity for valid access tokens", async () => {
+    const store = await storeWithClient();
+    await grantConsent(store);
+    const token = await validToken();
 
     await expect(
       requireMcpBearerAuth(
@@ -78,6 +127,7 @@ describe("MCP bearer auth", () => {
         store,
         { issuer, audience: resource, secret },
         "https://rankheld.example.com/.well-known/oauth-protected-resource",
+        async () => true,
       ),
     ).resolves.toMatchObject({
       userId: "user_1",

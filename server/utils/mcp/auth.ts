@@ -48,6 +48,7 @@ export async function requireMcpBearerAuth(
   store: McpOAuthStore,
   tokenOptions: McpTokenIssuerOptions,
   metadataUrl: string,
+  isActiveUser: (userId: string) => Promise<boolean>,
 ): Promise<McpRequestAuth> {
   const token = bearerToken(authorization);
   if (!token) {
@@ -61,6 +62,22 @@ export async function requireMcpBearerAuth(
       throw mcpAuthError(
         401,
         "Invalid MCP OAuth client",
+        metadataUrl,
+        "invalid_token",
+      );
+    }
+
+    // A revoked consent or banned account must cut off an already-issued
+    // access token, not wait for it to expire.
+    const consent = await store.findActiveConsent(
+      claims.client_id,
+      claims.sub,
+      tokenOptions.audience,
+    );
+    if (!consent || !(await isActiveUser(claims.sub))) {
+      throw mcpAuthError(
+        401,
+        "MCP access revoked",
         metadataUrl,
         "invalid_token",
       );

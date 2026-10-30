@@ -1,3 +1,5 @@
+import * as mcpOauthRepo from "#server/repositories/mcp-oauth.repo";
+import * as sessionRepo from "#server/repositories/session.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
 
@@ -57,6 +59,14 @@ export async function updateUser(
   }
 
   await userRepo.updateById(id, { ...fields, updatedAt: new Date() });
+
+  // Banning must cut off access already granted: browser sessions and MCP
+  // OAuth consents/refresh tokens. Ban lands first so a failure here still
+  // leaves the account banned (guards check bannedAt).
+  if (input.ban) {
+    await sessionRepo.deleteByUserId(id);
+    await mcpOauthRepo.revokeAllForUser(id, new Date());
+  }
   return { ok: true };
 }
 
