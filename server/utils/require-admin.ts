@@ -16,7 +16,16 @@ export async function requireAdmin(event: H3Event) {
     });
   }
 
-  const role = (session.user as { role?: string }).role;
+  const { role, bannedAt } = session.user as {
+    role?: string;
+    bannedAt?: Date | null;
+  };
+  if (bannedAt) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: "Forbidden",
+    });
+  }
   if (role !== "admin") {
     throw createError({
       statusCode: 403,

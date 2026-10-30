@@ -33,7 +33,7 @@ onMounted(async () => {
   }
 
   state.value = "ok";
-  setTimeout(() => router.push(localePath("/dashboard")), 1500);
+  setTimeout(() => router.push(localePath("/login")), 1500);
 });
 </script>
 

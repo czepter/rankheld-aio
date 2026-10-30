@@ -99,6 +99,10 @@ describe("GET /api/oauth/client-info", () => {
       clientId: "client_123",
       clientName: "Claude",
       verifiedOrigin: "https://claude.ai",
+      redirectUris: [
+        "https://claude.ai/api/mcp/auth_callback",
+        "https://claude.ai/other",
+      ],
       revokedAt: null,
     });
     const handler = await loadHandler({ client_id: "client_123" });
@@ -109,6 +113,7 @@ describe("GET /api/oauth/client-info", () => {
     expect(result).toEqual({
       clientName: "Claude",
       verifiedOrigin: "https://claude.ai",
+      redirectHosts: ["claude.ai"],
     });
   });
 });

@@ -57,6 +57,10 @@ vi.mock("#server/services/events/project-events", async (importActual) => {
 vi.mock("../lib/url-validator", () => ({
   UrlValidationError: class UrlValidationError extends Error {},
   validateUrl: vi.fn(async () => undefined),
+  // Delegates to the stubbed global fetch so robots.txt fixtures still apply.
+  fetchWithRedirectValidation: vi.fn((url: string, init?: RequestInit) =>
+    globalThis.fetch(url, init),
+  ),
 }));
 
 describe("processPageStatusCheck", () => {

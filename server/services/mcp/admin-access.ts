@@ -13,3 +13,9 @@ export async function isActiveAdminUser(userId: string): Promise<boolean> {
   const row = await userRepo.findById(userId);
   return Boolean(row && row.role === "admin" && !row.bannedAt);
 }
+
+/** Whether `userId` still exists and is not banned (any role). */
+export async function isActiveUser(userId: string): Promise<boolean> {
+  const row = await userRepo.findById(userId);
+  return Boolean(row && !row.bannedAt);
+}
