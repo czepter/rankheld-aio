@@ -107,7 +107,7 @@ export default {
       heading: "E-Mail wird bestätigt",
       subheading: "Wir prüfen deinen Link.",
       verifying: "Wird bestätigt …",
-      success: "E-Mail bestätigt. Weiterleitung …",
+      success: "E-Mail bestätigt. Weiterleitung zur Anmeldung …",
       failure: "Bestätigung fehlgeschlagen",
       goLogin: "Zurück zur Anmeldung",
     },

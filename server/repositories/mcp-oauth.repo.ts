@@ -236,6 +236,33 @@ export async function revokeRefreshTokensForClientAndUser(
     );
 }
 
+/** Revokes every consent and refresh token a user holds, across all clients. */
+export async function revokeAllForUser(
+  userId: string,
+  revokedAt: Date,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(mcpOauthConsents)
+      .set({ revokedAt })
+      .where(
+        and(
+          eq(mcpOauthConsents.userId, userId),
+          isNull(mcpOauthConsents.revokedAt),
+        ),
+      );
+    await tx
+      .update(mcpOauthRefreshTokens)
+      .set({ revokedAt })
+      .where(
+        and(
+          eq(mcpOauthRefreshTokens.userId, userId),
+          isNull(mcpOauthRefreshTokens.revokedAt),
+        ),
+      );
+  });
+}
+
 export type ActiveConsentWithClientInfoRow = McpOauthConsentRow & {
   clientName: string;
   verifiedOrigin: string | null;
