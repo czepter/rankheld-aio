@@ -104,7 +104,7 @@ export default {
       heading: "Verifying your email",
       subheading: "We're checking your link.",
       verifying: "Verifying…",
-      success: "Email verified. Redirecting…",
+      success: "Email verified. Redirecting to sign in…",
       failure: "Verification failed",
       goLogin: "Back to sign in",
     },
