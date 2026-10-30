@@ -76,6 +76,7 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     avgPositionDelta: null,
     visibilityScoreDelta: null,
     rankingCountDelta: null,
+    latestVisibilityDelta: null,
   },
   latestDay: {
     measuredOn: null,
