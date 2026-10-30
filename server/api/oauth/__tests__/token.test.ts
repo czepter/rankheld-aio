@@ -24,6 +24,12 @@ async function seededStore() {
     tokenEndpointAuthMethod: "none",
     createdByUserId: null,
   });
+  await store.createConsent({
+    clientId: "client_1",
+    userId: "user_1",
+    resource,
+    scope: "rankheld:project:read offline_access",
+  });
   await store.createAuthorizationCode({
     codeHash: hashToken("auth-code"),
     clientId: "client_1",

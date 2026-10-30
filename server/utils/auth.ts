@@ -57,6 +57,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification,
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async (data: {
       user: { email: string; name: string; locale?: "de" | "en" };
       url: string;
@@ -72,7 +73,9 @@ export const auth = betterAuth({
 
   emailVerification: {
     sendOnSignUp: requireEmailVerification,
-    autoSignInAfterVerification: true,
+    // Off: GET /verify-email would otherwise mint a session for the token's user
+    // and overwrite the clicking browser's own session cookie (login CSRF).
+    autoSignInAfterVerification: false,
     // Keep the token lifetime in sync with the "expires in 24 hours" copy in the
     // email templates (Better Auth otherwise defaults to 1 hour).
     expiresIn: 60 * 60 * 24,

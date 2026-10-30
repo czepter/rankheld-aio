@@ -1,4 +1,4 @@
-import { emailStrings, fmt, type EmailLocale } from "../i18n";
+import { emailStrings, esc, fmt, type EmailLocale } from "../i18n";
 import { layout } from "./layout";
 
 export type EmailChangeProps = {
@@ -24,16 +24,16 @@ export function emailChange(
           ${t.emailChange.heading}
         </mj-text>
         <mj-text font-size="15px" padding-bottom="8px">
-          ${fmt(t.common.hi, { name: props.name })},
+          ${fmt(t.common.hi, { name: esc(props.name) })},
         </mj-text>
         <mj-text font-size="15px" padding-bottom="24px">
           ${fmt(t.emailChange.intro, {
-            oldEmail: props.oldEmail,
-            newEmail: props.newEmail,
+            oldEmail: esc(props.oldEmail),
+            newEmail: esc(props.newEmail),
           })}
         </mj-text>
         <mj-button
-          href="${props.link}"
+          href="${esc(props.link)}"
           background-color="#0f172a"
           color="#ffffff"
           border-radius="8px"

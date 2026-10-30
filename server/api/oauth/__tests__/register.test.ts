@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { matchKnownOrigin } from "#server/utils/mcp/known-clients";
 import {
   createMemoryMcpOAuthStore,
   registerMcpClient,
@@ -114,5 +115,31 @@ describe("MCP OAuth dynamic client registration", () => {
 
     const stored = await store.findClient(client.client_id);
     expect(stored?.verifiedOrigin).toBeNull();
+  });
+
+  // Mirrors register.post.ts: header match AND redirect binding decide the badge.
+  async function registerVia(origin: string, redirectUris: string[]) {
+    const store = createMemoryMcpOAuthStore();
+    const body = { client_name: "Claude", redirect_uris: redirectUris };
+    const client = await registerMcpClient(
+      body,
+      store,
+      matchKnownOrigin(origin, body.redirect_uris),
+    );
+    return (await store.findClient(client.client_id))?.verifiedOrigin;
+  }
+
+  it("does not badge a forged Claude Origin with an attacker redirect", async () => {
+    expect(
+      await registerVia("https://claude.ai", ["https://attacker.example/cb"]),
+    ).toBeNull();
+  });
+
+  it("badges Claude when Origin and redirect both belong to Claude", async () => {
+    expect(
+      await registerVia("https://claude.ai", [
+        "https://claude.ai/api/mcp/auth_callback",
+      ]),
+    ).toBe("Claude");
   });
 });

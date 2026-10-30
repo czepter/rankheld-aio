@@ -13,6 +13,7 @@ import {
   type McpRequestAuth,
 } from "#server/utils/mcp/auth";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
+import { isActiveUser } from "#server/services/mcp/admin-access";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
 import { canonicalIssuer } from "#server/utils/mcp/metadata";
 import { buildUserMcpServer } from "./build-user-server";
@@ -62,6 +63,7 @@ export async function handleUserMcpRequest(event: H3Event): Promise<void> {
     createPostgresMcpOAuthStore(),
     getMcpTokenIssuerOptions(config),
     metadataUrl,
+    isActiveUser,
   );
 
   const mgr = userMcpSessionManager();

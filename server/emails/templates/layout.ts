@@ -7,6 +7,8 @@
 // Width capped at 520px by mj-section's default; backgrounds chosen to read
 // well in both light and dark email clients.
 
+import { esc } from "../i18n";
+
 export type LayoutArgs = {
   locale: string;
   preview: string;
@@ -23,8 +25,8 @@ export type LayoutArgs = {
 export function layout({ locale, preview, body, accent }: LayoutArgs): string {
   return `<mjml lang="${locale}">
   <mj-head>
-    <mj-title>${preview}</mj-title>
-    <mj-preview>${preview}</mj-preview>
+    <mj-title>${esc(preview)}</mj-title>
+    <mj-preview>${esc(preview)}</mj-preview>
     <mj-attributes>
       <mj-all font-family="Inter, Arial, sans-serif" color="#0f172a" />
       <mj-text line-height="1.5" />
