@@ -126,6 +126,34 @@ export async function updateRankingPayloadExtras(
 }
 
 /**
+ * Which crawl owns the `(serpKeywordId, date)` row and where its raw copy
+ * lives. The goto repair compares `providerTaskId` before overwriting.
+ */
+export async function findProviderRefs(
+  serpKeywordId: number,
+  date: string,
+): Promise<{
+  providerTaskId: string | null;
+  rawStorageKey: string | null;
+} | null> {
+  const rows = await db
+    .select({
+      providerTaskId: serpRankings.providerTaskId,
+      rawStorageKey: serpRankings.rawStorageKey,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        eq(serpRankings.date, date),
+      ),
+    )
+    .limit(1);
+
+  return rows[0] ?? null;
+}
+
+/**
  * Default lookback for `listBySerpKeywordIds` callers that only need the
  * latest one or two measured days -- see that function's doc comment for
  * why 90 days is a safe margin over the slowest ("low") fetch cadence.
