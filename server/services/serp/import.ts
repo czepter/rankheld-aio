@@ -2,7 +2,10 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import {
   DataForSeoSerpProvider,
+  applyGotoResolutions,
+  collectGotoUrls,
   getTaskStatus,
+  hasGotoUrls,
   parseSerpPayload,
   parseVolumePayload,
 } from "#server/workers/lib/serp/dataforseo";
@@ -38,7 +41,7 @@ const log = componentLogger("serpImport");
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
 
 /**
- * Persist the untouched payload, reporting whether it landed.
+ * Persist the raw payload (resolved, if it carried goto links), reporting whether it landed.
  *
  * Best-effort on purpose. The raw copy exists so parsing logic can be re-run
  * later; the serp_rankings row is the thing callers actually asked for. A
@@ -66,6 +69,46 @@ async function writeRawPayload(
 }
 
 /**
+ * Swap Google goto links for their direct URLs. Items wrapped that way arrive
+ * with `domain: google.com`, so own-domain matching would read them as "not
+ * ranked". A converter error propagates: nothing is written, the task_log row
+ * stays open and the reconcile sweep retries.
+ */
+export async function resolveGotoPayload(payload: unknown): Promise<unknown> {
+  const startedAt = Date.now();
+  const gotoUrls = collectGotoUrls(payload);
+  const resolved = await new DataForSeoSerpProvider().resolveGotoUrls(gotoUrls);
+  const { payload: resolvedPayload, unresolved } = applyGotoResolutions(
+    payload,
+    resolved,
+  );
+  const providerTaskId = parseSerpPayload(payload).providerTaskId;
+  if (unresolved > 0) {
+    log.warn(
+      { providerTaskId, unresolved },
+      "serp goto urls left unresolved; importing them as they are",
+    );
+  }
+  // ponytail: an unresolved own-domain item reads as not ranked until the miss
+  // recheck; falling back to the breadcrumb host is the upgrade.
+  await recordWorkerTaskEvent({
+    source: "api",
+    eventType: "completed",
+    taskName: "serp-goto-resolve",
+    status: unresolved > 0 ? "failure" : "success",
+    durationMs: Date.now() - startedAt,
+    summary: {
+      providerTaskId,
+      gotoTotal: gotoUrls.length,
+      resolved: gotoUrls.length - unresolved,
+      unresolved,
+      durationMs: Date.now() - startedAt,
+    },
+  });
+  return resolvedPayload;
+}
+
+/**
  * Resolve the target serp_keywords unit for a parsed task.
  *
  * Primary: the reconciliation tag `${runCuid}:${serpKeywordId}` — every task
@@ -80,7 +123,7 @@ async function writeRawPayload(
  * Returns null only when neither the tag nor a matching unit resolves — a
  * genuine orphan the caller reports as unresolved-tag.
  */
-async function resolveSerpKeywordId(
+export async function resolveSerpKeywordId(
   parsed: ReturnType<typeof parseSerpPayload>,
 ): Promise<number | null> {
   const fromTag = Number(parsed.tag.split(":")[1]);
@@ -143,6 +186,12 @@ export async function importSerpResult(
     return { ok: false, reason: "not-ready", statusCode, statusMessage };
   }
 
+  if (hasGotoUrls(payload)) {
+    payload = await resolveGotoPayload(payload);
+    // goto_url keeps the original link, so the resolved copy loses nothing
+    rawText = JSON.stringify(payload);
+  }
+
   const parsed = parseSerpPayload(payload);
   const serpKeywordId = await resolveSerpKeywordId(parsed);
   if (serpKeywordId === null) {
@@ -156,7 +205,7 @@ export async function importSerpResult(
   // real date; fall back to today for a payload with no parseable datetime.
   const date = parsed.measuredDate ?? new Date().toISOString().slice(0, 10);
 
-  // Keep the untouched payload for reprocessing if parsing logic changes
+  // Keep the raw payload for reprocessing if parsing logic changes
   // later — the DB row only ever holds today's derived subset. providerTaskId
   // comes from the postback body, so it's untrusted input; strip anything
   // that isn't safe in a storage key before it's used as a path segment.

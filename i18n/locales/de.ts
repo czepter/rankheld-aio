@@ -107,7 +107,7 @@ export default {
       heading: "E-Mail wird bestätigt",
       subheading: "Wir prüfen deinen Link.",
       verifying: "Wird bestätigt …",
-      success: "E-Mail bestätigt. Weiterleitung …",
+      success: "E-Mail bestätigt. Weiterleitung zur Anmeldung …",
       failure: "Bestätigung fehlgeschlagen",
       goLogin: "Zurück zur Anmeldung",
     },
@@ -475,9 +475,8 @@ export default {
       kpiPagesTop3: "Seiten Top 3",
       kpiPagesTop10: "Seiten Top 10",
       kpiVisibility: "Sichtbarkeit",
-      kpiVisibilityWeighted:
-        "gewichtet nach Suchvolumen ({count} von {total} Keywords)",
-      kpiVisibilityUnweighted: "ungewichtet — keine Volumen-Daten vorhanden",
+      kpiVisibilityLatestDay:
+        "letzter Messtag, ungewichtet — derselbe Wert wie im Diagramm",
       kpiVolatility: "Volatilität",
       kpiVolatilityCaption: "Streuung der Tagesposition im Zeitraum",
       dateRangeLabel: "Zeitraum",

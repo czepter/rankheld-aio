@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("#server/db", () => ({ db: {} }));
 
-import { buildSerpTrend, lastComparableRankingCount } from "../trend";
+import { buildSerpTrend, lastComparableValue } from "../trend";
 
 const DOMAIN = "example.com";
 const hit = (rank: number) => [
@@ -137,14 +137,26 @@ describe("buildSerpTrend", () => {
   });
 });
 
-describe("lastComparableRankingCount", () => {
+describe("lastComparableValue", () => {
+  type Point = Parameters<typeof lastComparableValue>[0][0];
+
   it("skips trailing gap days", () => {
-    const point = (rankingCount: number | null) =>
-      ({ rankingCount }) as Parameters<typeof lastComparableRankingCount>[0][0];
+    const point = (rankingCount: number | null) => ({ rankingCount }) as Point;
     expect(
-      lastComparableRankingCount([point(40), point(38), point(null)]),
+      lastComparableValue([point(40), point(38), point(null)], "rankingCount"),
     ).toBe(38);
-    expect(lastComparableRankingCount([point(null)])).toBeNull();
-    expect(lastComparableRankingCount([])).toBeNull();
+    expect(lastComparableValue([point(null)], "rankingCount")).toBeNull();
+    expect(lastComparableValue([], "rankingCount")).toBeNull();
+  });
+
+  it("reads the latest visibility the chart draws", () => {
+    const point = (visibilityScore: number | null) =>
+      ({ visibilityScore }) as Point;
+    expect(
+      lastComparableValue(
+        [point(1.2), point(0.3), point(null)],
+        "visibilityScore",
+      ),
+    ).toBe(0.3);
   });
 });

@@ -87,6 +87,35 @@ export type VisibilityResult = {
 export function visibilityScore(
   entries: readonly VisibilityInput[],
 ): VisibilityResult {
+  return visibilityScoreFromWeights(
+    entries.map((e) => ({
+      weight: visibilityWeight(e.rank),
+      volume: e.volume,
+    })),
+  );
+}
+
+/**
+ * Mean CTR weight over a keyword's observed days (null rank = 0). A window
+ * KPI must average the weights, not the ranks: a keyword alternating between
+ * #3 and unranked averages to rank 3 (avgPosition drops nulls), and one
+ * alternating between #5 and #40 averages to ~#22 and weight 0 — either way
+ * the period figure stops matching the daily series it summarizes.
+ */
+export function meanVisibilityWeight(
+  ranks: readonly (number | null)[],
+): number {
+  if (ranks.length === 0) return 0;
+  return (
+    ranks.reduce<number>((sum, rank) => sum + visibilityWeight(rank), 0) /
+    ranks.length
+  );
+}
+
+/** visibilityScore over precomputed per-keyword CTR weights (see meanVisibilityWeight). */
+export function visibilityScoreFromWeights(
+  entries: readonly { weight: number; volume: number | null }[],
+): VisibilityResult {
   const totalKeywords = entries.length;
   if (totalKeywords === 0) {
     return {
@@ -98,13 +127,13 @@ export function visibilityScore(
   }
 
   const withVolume = entries.filter(
-    (e): e is { rank: number | null; volume: number } =>
+    (e): e is { weight: number; volume: number } =>
       typeof e.volume === "number" && e.volume > 0,
   );
   if (withVolume.length > 0) {
     const totalVolume = withVolume.reduce((sum, e) => sum + e.volume, 0);
     const weightedSum = withVolume.reduce(
-      (sum, e) => sum + visibilityWeight(e.rank) * e.volume,
+      (sum, e) => sum + e.weight * e.volume,
       0,
     );
     return {
@@ -115,7 +144,7 @@ export function visibilityScore(
     };
   }
 
-  const total = entries.reduce((sum, e) => sum + visibilityWeight(e.rank), 0);
+  const total = entries.reduce((sum, e) => sum + e.weight, 0);
   return {
     score: Math.round((total / totalKeywords) * 10) / 10,
     weighted: false,
@@ -133,12 +162,7 @@ export function visibilityScore(
 export function unweightedVisibilityScore(
   ranks: readonly (number | null)[],
 ): number {
-  if (ranks.length === 0) return 0;
-  const total = ranks.reduce<number>(
-    (sum, rank) => sum + visibilityWeight(rank),
-    0,
-  );
-  return Math.round((total / ranks.length) * 10) / 10;
+  return Math.round(meanVisibilityWeight(ranks) * 10) / 10;
 }
 
 /**

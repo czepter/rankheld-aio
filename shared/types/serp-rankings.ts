@@ -300,6 +300,12 @@ export type SerpComparisonDeltas = {
    * comparable (no unknown keywords). null when either window has no such day.
    */
   rankingCountDelta: number | null;
+  /**
+   * current - previous daily (unweighted) visibility, between the last day of
+   * each window that has one — the KPI tile shows that latest day, matching
+   * the chart. visibilityScoreDelta stays the period figure (emails).
+   */
+  latestVisibilityDelta: number | null;
 };
 
 /**

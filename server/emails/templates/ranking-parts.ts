@@ -1,3 +1,5 @@
+import { esc } from "../i18n";
+
 // Shared MJML fragments for the two ranking emails.
 //
 // The design canvas (design/emails/) draws these blocks with flexbox because
@@ -24,20 +26,7 @@ export const COLORS = {
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
-/**
- * Keywords, query strings, project names and competitor domains are user
- * input on their way into an HTML document. The five transactional templates
- * that predate this file interpolate their props raw; these two carry far
- * more user-controlled text, so they escape.
- */
-export function esc(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+export { esc };
 
 export type Direction = "up" | "down" | null;
 

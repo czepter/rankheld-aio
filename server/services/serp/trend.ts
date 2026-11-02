@@ -18,9 +18,11 @@ import {
   type SerpMeasurementStatus,
 } from "~~/shared/utils/serp-measurement";
 import {
+  meanVisibilityWeight,
   toItems,
   unweightedVisibilityScore,
   visibilityScore,
+  visibilityScoreFromWeights,
 } from "./ranking-shapes";
 
 const emptyRankBuckets = (): SerpRankBuckets => ({
@@ -297,13 +299,14 @@ export function buildSerpTrend({
     });
 }
 
-/** Count on the newest day whose count is comparable; null if there is none. */
-export function lastComparableRankingCount(
+/** Value on the newest day where it is comparable (not a gap); null if there is none. */
+export function lastComparableValue(
   trend: readonly SerpTrendPoint[],
+  metric: "rankingCount" | "visibilityScore",
 ): number | null {
   for (let i = trend.length - 1; i >= 0; i -= 1) {
-    const count = trend[i]!.rankingCount;
-    if (count !== null) return count;
+    const value = trend[i]![metric];
+    if (value !== null) return value;
   }
   return null;
 }
@@ -389,10 +392,10 @@ function populationStdDev(values: readonly number[]): number | null {
  * endDate] window — the building block for both the window-scoped KPI
  * (avgPosition/visibility "for the selected period") and the compare delta
  * (this function called twice, current + comparison window, see
- * getProjectSerpComparison). Per-keyword avgPosition-in-window feeds the
- * volume-weighted visibilityScore, matching summarizeRankings' formula
- * exactly — same shared/utils/serp-position.ts + ranking-shapes.ts
- * visibilityScore() — just fed a window average instead of the latest rank.
+ * getProjectSerpComparison). Visibility is the same volume-weighted CTR
+ * formula as summarizeRankings, fed each keyword's mean daily CTR weight in
+ * the window (see meanVisibilityWeight) — never the weight of its average
+ * rank, which read 0.0% while the daily line sat visibly above zero.
  */
 export async function getProjectSerpWindowSummary(
   projectId: number,
@@ -405,13 +408,22 @@ export async function getProjectSerpWindowSummary(
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
   if (serpKeywordIds.length === 0) return EMPTY_WINDOW_SUMMARY;
 
-  const rows = await serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-    serpKeywordIds,
-    startDate,
-    endDate,
+  const [rows, measurements] = await Promise.all([
+    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+      serpKeywordIds,
+      startDate,
+      endDate,
+    ),
+    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, startDate, endDate),
+  ]);
+  const statusByKey = new Map(
+    measurements.map((m) => [`${m.serpKeywordId}|${m.date}`, m.status]),
   );
 
   const ranksByKeyword = new Map<number, number[]>();
+  // Every valid observation incl. "not ranking", so the window visibility is
+  // the mean of the same per-day weights the trend line draws.
+  const observedByKeyword = new Map<number, (number | null)[]>();
   const dailyRanks = new Map<string, (number | null)[]>();
   for (const row of rows) {
     const item = ownItemForDomain(toItems(row.items), domain);
@@ -419,6 +431,13 @@ export async function getProjectSerpWindowSummary(
       const list = ranksByKeyword.get(row.serpKeywordId) ?? [];
       list.push(item.rank);
       ranksByKeyword.set(row.serpKeywordId, list);
+    }
+    const status = (statusByKey.get(`${row.serpKeywordId}|${row.date}`) ??
+      "ok") as SerpMeasurementStatus;
+    if (isValidObservation(status, !!item)) {
+      const observed = observedByKeyword.get(row.serpKeywordId) ?? [];
+      observed.push(item?.rank ?? null);
+      observedByKeyword.set(row.serpKeywordId, observed);
     }
     const dayList = dailyRanks.get(row.date) ?? [];
     dayList.push(item?.rank ?? null);
@@ -438,17 +457,20 @@ export async function getProjectSerpWindowSummary(
     ]),
   );
 
-  const perKeywordAvgRank = keywordRows.map((unit) => {
-    const ranks = ranksByKeyword.get(unit.id) ?? [];
+  const perKeyword = keywordRows.map((unit) => {
     const volume =
       volumeByKey.get(
         `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
       )?.searchVolume ?? null;
-    return { rank: avgPosition(ranks).value, volume };
+    return {
+      rank: avgPosition(ranksByKeyword.get(unit.id) ?? []).value,
+      weight: meanVisibilityWeight(observedByKeyword.get(unit.id) ?? []),
+      volume,
+    };
   });
 
-  const position = avgPosition(perKeywordAvgRank.map((k) => k.rank));
-  const visibility = visibilityScore(perKeywordAvgRank);
+  const position = avgPosition(perKeyword.map((k) => k.rank));
+  const visibility = visibilityScoreFromWeights(perKeyword);
 
   const dailyAvgPositions = [...dailyRanks.values()]
     .map(
@@ -475,6 +497,8 @@ export type SerpComparisonDeltas = {
   visibilityScoreDelta: number | null;
   /** current - previous, last comparable (no unknown keyword) day per window. */
   rankingCountDelta: number | null;
+  /** current - previous daily (unweighted) visibility, last comparable day per window. */
+  latestVisibilityDelta: number | null;
 };
 
 export type SerpComparisonResult = {
@@ -528,8 +552,8 @@ export async function getProjectSerpComparison(
 
   // Only days without unknown keywords are comparable: a day cut short by a
   // failed page would otherwise produce a delta that is a measurement artefact.
-  const currentCount = lastComparableRankingCount(currentTrend);
-  const previousCount = lastComparableRankingCount(comparisonTrend);
+  const currentCount = lastComparableValue(currentTrend, "rankingCount");
+  const previousCount = lastComparableValue(comparisonTrend, "rankingCount");
   const rankingCountDelta =
     currentCount !== null && previousCount !== null
       ? currentCount - previousCount
@@ -546,10 +570,27 @@ export async function getProjectSerpComparison(
           (summary.visibilityScore - comparisonSummary.visibilityScore) * 10,
         ) / 10
       : null;
+  const currentVisibility = lastComparableValue(
+    currentTrend,
+    "visibilityScore",
+  );
+  const previousVisibility = lastComparableValue(
+    comparisonTrend,
+    "visibilityScore",
+  );
+  const latestVisibilityDelta =
+    currentVisibility !== null && previousVisibility !== null
+      ? Math.round((currentVisibility - previousVisibility) * 10) / 10
+      : null;
 
   return {
     summary,
     comparisonSummary,
-    deltas: { avgPositionDelta, visibilityScoreDelta, rankingCountDelta },
+    deltas: {
+      avgPositionDelta,
+      visibilityScoreDelta,
+      rankingCountDelta,
+      latestVisibilityDelta,
+    },
   };
 }

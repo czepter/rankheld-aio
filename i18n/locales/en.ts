@@ -104,7 +104,7 @@ export default {
       heading: "Verifying your email",
       subheading: "We're checking your link.",
       verifying: "Verifying…",
-      success: "Email verified. Redirecting…",
+      success: "Email verified. Redirecting to sign in…",
       failure: "Verification failed",
       goLogin: "Back to sign in",
     },
@@ -464,9 +464,8 @@ export default {
       kpiPagesTop3: "Pages Top 3",
       kpiPagesTop10: "Pages Top 10",
       kpiVisibility: "Visibility",
-      kpiVisibilityWeighted:
-        "weighted by search volume ({count} of {total} keywords)",
-      kpiVisibilityUnweighted: "unweighted — no volume data available",
+      kpiVisibilityLatestDay:
+        "latest measured day, unweighted — same value as the chart",
       kpiVolatility: "Volatility",
       kpiVolatilityCaption: "Spread of the daily position within the period",
       dateRangeLabel: "Date range",
