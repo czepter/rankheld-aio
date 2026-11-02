@@ -38,6 +38,7 @@ const VOLUME_TASKS_READY_PATH =
 const VOLUME_TASK_GET_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_get";
 const GOTO_CONVERTER_PATH = "/v3/appendix/goto_url_converter";
+const GOTO_HOST = "https://google.com";
 const GOTO_CONVERTER_BATCH = 100;
 
 // DataForSEO item `type` → our feature flag. Types absent here (organic, paid)
@@ -805,16 +806,26 @@ export class DataForSeoSerpProvider
   }
 
   /**
-   * DataForSEO's free goto converter. Sequential batches of 100; the map is
-   * keyed by the string the caller passed (a relative `/goto?url=` is sent as
-   * https://google.com/... because the converter wants absolute URLs).
+   * DataForSEO's free goto converter. The converter only resolves the
+   * google.com host and answers other hosts such as google.de
+   * with `url: null` and status 20000, so every link is sent as
+   * https://google.com/goto?url=... with the query string untouched. Variants
+   * of one token are sent once. Sequential batches of 100 (after dedupe); the
+   * map is keyed by the exact strings the caller passed.
    */
   async resolveGotoUrls(urls: readonly string[]): Promise<Map<string, string>> {
-    const absolute = (url: string) =>
-      url.startsWith("/") ? `https://google.com${url}` : url;
-    const resolved = new Map<string, string>();
-    for (let i = 0; i < urls.length; i += GOTO_CONVERTER_BATCH) {
-      const batch = urls.slice(i, i + GOTO_CONVERTER_BATCH).map(absolute);
+    const callersByRequest = new Map<string, string[]>();
+    for (const url of urls) {
+      const request = url.replace(/^(?:https?:\/\/[^/]+)?(?=\/)/i, GOTO_HOST);
+      callersByRequest.set(request, [
+        ...(callersByRequest.get(request) ?? []),
+        url,
+      ]);
+    }
+    const requests = [...callersByRequest.keys()];
+    const direct = new Map<string, string>();
+    for (let i = 0; i < requests.length; i += GOTO_CONVERTER_BATCH) {
+      const batch = requests.slice(i, i + GOTO_CONVERTER_BATCH);
       const payload = await this.post(GOTO_CONVERTER_PATH, [
         { goto_urls: batch },
       ]);
@@ -830,14 +841,15 @@ export class DataForSeoSerpProvider
         for (const row of Array.isArray(task.result) ? task.result : []) {
           if (!isRecord(row)) continue;
           const goto = asString(row.goto);
-          const direct = asString(row.url);
-          if (goto && direct && !isGotoUrl(direct)) resolved.set(goto, direct);
+          const url = asString(row.url);
+          if (goto && url && !isGotoUrl(url)) direct.set(goto, url);
         }
       }
     }
-    for (const url of urls) {
-      const direct = resolved.get(absolute(url));
-      if (direct) resolved.set(url, direct);
+    const resolved = new Map<string, string>();
+    for (const [request, callers] of callersByRequest) {
+      const url = direct.get(request);
+      if (url) for (const caller of callers) resolved.set(caller, url);
     }
     return resolved;
   }
