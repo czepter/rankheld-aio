@@ -188,7 +188,7 @@ describe("DataForSeoSerpProvider.resolveGotoUrls", () => {
                 goto: `https://google.com${GOTO_REL}`,
                 url: "https://other.org/b",
               },
-              { goto: GOTO_DE, url: "" },
+              { goto: GOTO_DE.replace("www.google.de", "google.com"), url: "" },
               { goto: "https://google.com/goto?url=y", url: GOTO },
             ],
           },
@@ -208,11 +208,119 @@ describe("DataForSeoSerpProvider.resolveGotoUrls", () => {
       "https://api.dataforseo.com/v3/appendix/goto_url_converter",
     );
     expect(JSON.parse(init.body)).toEqual([
-      { goto_urls: [GOTO, `https://google.com${GOTO_REL}`, GOTO_DE] },
+      {
+        goto_urls: [
+          GOTO,
+          `https://google.com${GOTO_REL}`,
+          GOTO_DE.replace("www.google.de", "google.com"),
+        ],
+      },
     ]);
     expect(map.get(GOTO)).toBe("https://www.example.com/seo");
     expect(map.get(GOTO_REL)).toBe("https://other.org/b");
     expect(map.has(GOTO_DE)).toBe(false);
+  });
+
+  it("sends every goto host as google.com and keys the map by the original string", async () => {
+    const de = "https://google.de/goto?url=A%2Bb%3D";
+    const wwwDe = "https://www.google.de/goto?url=B";
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        tasks: [
+          {
+            status_code: 20000,
+            result: [
+              {
+                goto: "https://google.com/goto?url=A%2Bb%3D",
+                url: "https://a.example/",
+              },
+              {
+                goto: "https://google.com/goto?url=B",
+                url: "https://b.example/",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const map = await new DataForSeoSerpProvider().resolveGotoUrls([de, wwwDe]);
+
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual([
+      {
+        goto_urls: [
+          "https://google.com/goto?url=A%2Bb%3D",
+          "https://google.com/goto?url=B",
+        ],
+      },
+    ]);
+    expect([...map.entries()]).toEqual([
+      [de, "https://a.example/"],
+      [wwwDe, "https://b.example/"],
+    ]);
+  });
+
+  it("does not count a google.de goto echoed with url null as resolved", async () => {
+    const de = "https://google.de/goto?url=A";
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        tasks: [{ status_code: 20000, result: [{ goto: de, url: null }] }],
+      }),
+    );
+
+    const map = await new DataForSeoSerpProvider().resolveGotoUrls([de]);
+
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual([
+      { goto_urls: ["https://google.com/goto?url=A"] },
+    ]);
+    expect(map.size).toBe(0);
+  });
+
+  it("sends two variants of one token once and fills the map for both", async () => {
+    const de = "https://google.de/goto?url=T";
+    const rel = "/goto?url=T";
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        tasks: [
+          {
+            status_code: 20000,
+            result: [
+              {
+                goto: "https://google.com/goto?url=T",
+                url: "https://t.example/",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const map = await new DataForSeoSerpProvider().resolveGotoUrls([de, rel]);
+
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual([
+      { goto_urls: ["https://google.com/goto?url=T"] },
+    ]);
+    expect([...map.entries()]).toEqual([
+      [de, "https://t.example/"],
+      [rel, "https://t.example/"],
+    ]);
+  });
+
+  it("batches at 100 deduped urls per request", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ tasks: [{ status_code: 20000, result: [] }] }),
+    );
+    const urls = Array.from({ length: 100 }, (_, i) => `${GOTO}${i}`);
+
+    await new DataForSeoSerpProvider().resolveGotoUrls([
+      ...urls,
+      ...urls.map((u) => u.replace("https://google.com", "")),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse(fetchMock.mock.calls[0]![1].body)[0].goto_urls,
+    ).toHaveLength(100);
   });
 
   it("batches at 100 urls per request", async () => {
