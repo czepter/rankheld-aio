@@ -37,6 +37,9 @@ const VOLUME_TASKS_READY_PATH =
   "/v3/keywords_data/google_ads/search_volume/tasks_ready";
 const VOLUME_TASK_GET_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_get";
+const GOTO_CONVERTER_PATH = "/v3/appendix/goto_url_converter";
+const GOTO_HOST = "https://google.com";
+const GOTO_CONVERTER_BATCH = 100;
 
 // DataForSEO item `type` → our feature flag. Types absent here (organic, paid)
 // are not treated as SERP features.
@@ -435,6 +438,87 @@ export function ownRankForDomain(
   return ownItemForDomain(items, domain)?.rank ?? null;
 }
 
+// Google's own click-tracking wrapper: absolute (google.com, google.de,
+// google.co.uk, optional www.) or relative. A third-party /goto?url= is not it.
+const GOTO_URL_RE =
+  /^(?:https?:\/\/(?:www\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?)?\/goto\?url=/i;
+
+export function isGotoUrl(value: string): boolean {
+  return GOTO_URL_RE.test(value);
+}
+
+// `goto_url` is where applyGotoResolutions keeps the original; skipping it
+// keeps a resolved payload from reading as unresolved when it is re-imported.
+const GOTO_KEEP_KEY = "goto_url";
+
+/** Every distinct goto URL anywhere in the payload, under any key. */
+export function collectGotoUrls(payload: unknown): string[] {
+  const found = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (isGotoUrl(value)) found.add(value);
+    } else if (Array.isArray(value)) {
+      value.forEach(walk);
+    } else if (isRecord(value)) {
+      for (const [key, child] of Object.entries(value)) {
+        if (key !== GOTO_KEEP_KEY) walk(child);
+      }
+    }
+  };
+  walk(payload);
+  return [...found];
+}
+
+export function hasGotoUrls(payload: unknown): boolean {
+  return collectGotoUrls(payload).length > 0;
+}
+
+/**
+ * Swap resolved goto URLs for their direct URL on a clone of the payload. A
+ * replaced `url` keeps the original in a sibling `goto_url` and drags a
+ * sibling `domain` along (DataForSEO reports `google.com` for these items,
+ * which is what hid own rankings). Goto URLs without a resolution stay as
+ * they are and are counted.
+ */
+export function applyGotoResolutions(
+  payload: unknown,
+  resolved: ReadonlyMap<string, string>,
+): { payload: unknown; unresolved: number } {
+  const clone = structuredClone(payload);
+  const missing = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (!isRecord(value)) return;
+    for (const [key, child] of Object.entries(value)) {
+      if (key === GOTO_KEEP_KEY) continue;
+      if (typeof child !== "string" || !isGotoUrl(child)) {
+        walk(child);
+        continue;
+      }
+      const direct = resolved.get(child);
+      if (!direct) {
+        missing.add(child);
+        continue;
+      }
+      value[key] = direct;
+      if (key !== "url") continue;
+      value[GOTO_KEEP_KEY] = child;
+      if ("domain" in value) {
+        try {
+          value.domain = new URL(direct).hostname;
+        } catch {
+          // keep the old domain when the resolved url does not parse
+        }
+      }
+    }
+  };
+  walk(clone);
+  return { payload: clone, unresolved: missing.size };
+}
+
 /**
  * Parse a Keywords Data (Google Ads) search-volume postback into normalized
  * rows. Pure — unit-tested.
@@ -719,6 +803,55 @@ export class DataForSeoSerpProvider
 
   async fetchSerpTaskResult(providerTaskId: string): Promise<unknown> {
     return this.get(`${SERP_TASK_GET_PATH}/${providerTaskId}`);
+  }
+
+  /**
+   * DataForSEO's free goto converter. The converter only resolves the
+   * google.com host and answers other hosts such as google.de
+   * with `url: null` and status 20000, so every link is sent as
+   * https://google.com/goto?url=... with the query string untouched. Variants
+   * of one token are sent once. Sequential batches of 100 (after dedupe); the
+   * map is keyed by the exact strings the caller passed.
+   */
+  async resolveGotoUrls(urls: readonly string[]): Promise<Map<string, string>> {
+    const callersByRequest = new Map<string, string[]>();
+    for (const url of urls) {
+      const request = url.replace(/^(?:https?:\/\/[^/]+)?(?=\/)/i, GOTO_HOST);
+      callersByRequest.set(request, [
+        ...(callersByRequest.get(request) ?? []),
+        url,
+      ]);
+    }
+    const requests = [...callersByRequest.keys()];
+    const direct = new Map<string, string>();
+    for (let i = 0; i < requests.length; i += GOTO_CONVERTER_BATCH) {
+      const batch = requests.slice(i, i + GOTO_CONVERTER_BATCH);
+      const payload = await this.post(GOTO_CONVERTER_PATH, [
+        { goto_urls: batch },
+      ]);
+      const tasks =
+        isRecord(payload) && Array.isArray(payload.tasks) ? payload.tasks : [];
+      for (const task of tasks) {
+        if (!isRecord(task)) continue;
+        if (task.status_code !== 20000) {
+          throw new Error(
+            `DataForSEO ${GOTO_CONVERTER_PATH} task failed: ${String(task.status_code)} ${asString(task.status_message)}`,
+          );
+        }
+        for (const row of Array.isArray(task.result) ? task.result : []) {
+          if (!isRecord(row)) continue;
+          const goto = asString(row.goto);
+          const url = asString(row.url);
+          if (goto && url && !isGotoUrl(url)) direct.set(goto, url);
+        }
+      }
+    }
+    const resolved = new Map<string, string>();
+    for (const [request, callers] of callersByRequest) {
+      const url = direct.get(request);
+      if (url) for (const caller of callers) resolved.set(caller, url);
+    }
+    return resolved;
   }
 
   async fetchReadyVolumeTasks(): Promise<{ id: string; tag: string }[]> {

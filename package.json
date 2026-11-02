@@ -109,7 +109,8 @@
       "@intlify/core-base": ">=11.4.14",
       "@intlify/shared": ">=11.4.14",
       "zod@4": ">=4.6.6",
-      "body-parser": ">=2.4.0"
+      "body-parser": ">=2.4.0",
+      "node-forge": ">=1.4.1"
     },
     "onlyBuiltDependencies": [
       "esbuild",

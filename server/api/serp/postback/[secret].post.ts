@@ -1,11 +1,17 @@
 import { defineEventHandler, getRouterParam, readRawBody } from "h3";
 import { gunzipSync } from "node:zlib";
 
-import { isVolumePostback } from "#server/workers/lib/serp/dataforseo";
+import {
+  hasGotoUrls,
+  isVolumePostback,
+} from "#server/workers/lib/serp/dataforseo";
 import {
   importSerpResult,
   importVolumeResult,
 } from "#server/services/serp/import";
+import { componentLogger } from "#server/infra/logger";
+
+const log = componentLogger("serpPostback");
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path
@@ -53,6 +59,17 @@ export default defineEventHandler(async (event) => {
   if (isVolumePostback(payload)) {
     const result = await importVolumeResult(payload);
     return { ok: true, kind: "volume", ...result };
+  }
+
+  // Resolving goto links can take a minute for a full SERP, too long for this
+  // request. The task's serp_task_log row stays open (retrievedAt unset), so
+  // reconcileSerpTasks' stale sweep re-fetches it after 30 min and imports it
+  // through importSerpResult, which resolves the links.
+  // ponytail: sweeps run serially, so each affected SERP adds up to about a
+  // minute; a dedicated queue is the upgrade if the keyword count grows.
+  if (hasGotoUrls(payload)) {
+    log.info("serp postback carries goto urls; deferred to reconcile sweep");
+    return { ok: true, deferred: "goto-resolve" };
   }
 
   const result = await importSerpResult(payload, text);

@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("#server/db", () => ({ db: mocks.db }));
+// The real logger validates the whole server env on first use.
+vi.mock("#server/infra/logger", () => ({
+  componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+}));
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
 }));
@@ -70,6 +74,7 @@ vi.mock("#server/infra/serp-raw-storage", () => ({
 }));
 
 const mocks_fetchSerpTaskResult = vi.fn();
+const mocks_resolveGotoUrls = vi.fn();
 vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -80,6 +85,7 @@ vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => {
     DataForSeoSerpProvider: vi.fn(function () {
       return {
         fetchSerpTaskResult: mocks_fetchSerpTaskResult,
+        resolveGotoUrls: mocks_resolveGotoUrls,
       };
     }),
   };
@@ -382,6 +388,103 @@ function payloadWith(ranks: number[], depth = 30, extra: object = {}) {
     ],
   };
 }
+
+describe("importSerpResult goto resolution", () => {
+  const GOTO =
+    "https://google.com/goto?url=https%3A%2F%2Fwww.example.com%2Fseo";
+
+  function gotoPayload() {
+    const payload = buildSerpPayload();
+    const item = payload.tasks[0]!.result[0]!.items[0]!;
+    item.url = GOTO;
+    item.domain = "google.com";
+    return payload;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.db.insert.mockReturnValue(insertChain());
+    mocks.db.update.mockReturnValue(updateChain());
+    mocks.db.select.mockReturnValue(selectChain([]));
+  });
+
+  it("imports the resolved domain, stores the resolved raw copy and audits the resolution", async () => {
+    mocks_resolveGotoUrls.mockResolvedValue(
+      new Map([[GOTO, "https://www.example.com/seo"]]),
+    );
+    const { importSerpResult } = await import("../import");
+
+    const result = await importSerpResult(gotoPayload(), "original-raw");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
+    expect(mocks_resolveGotoUrls).toHaveBeenCalledWith([GOTO]);
+    const call = mocks.recordMeasuredResult.mock.calls[0]![0] as {
+      ranking: { items: { domain: string; url: string }[] };
+    };
+    expect(call.ranking.items[0]).toMatchObject({
+      domain: "www.example.com",
+      url: "https://www.example.com/seo",
+    });
+    const stored = JSON.parse(mocks.storageSetItem.mock.calls[0]![1] as string);
+    expect(stored.tasks[0].result[0].items[0]).toMatchObject({
+      url: "https://www.example.com/seo",
+      goto_url: GOTO,
+    });
+    expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "api",
+        taskName: "serp-goto-resolve",
+        eventType: "completed",
+        status: "success",
+        summary: expect.objectContaining({
+          providerTaskId: "task-123",
+          gotoTotal: 1,
+          resolved: 1,
+          unresolved: 0,
+        }),
+      }),
+    );
+  });
+
+  it("still imports when a goto url stays unresolved, and audits it as failure", async () => {
+    mocks_resolveGotoUrls.mockResolvedValue(new Map());
+    const { importSerpResult } = await import("../import");
+
+    const result = await importSerpResult(gotoPayload(), "{}");
+
+    expect(result).toEqual({ ok: true, serpKeywordId: 42 });
+    expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskName: "serp-goto-resolve",
+        status: "failure",
+        summary: expect.objectContaining({ resolved: 0, unresolved: 1 }),
+      }),
+    );
+  });
+
+  it("propagates a converter error and writes nothing", async () => {
+    mocks_resolveGotoUrls.mockRejectedValue(new Error("converter down"));
+    const { importSerpResult } = await import("../import");
+
+    await expect(importSerpResult(gotoPayload(), "{}")).rejects.toThrow(
+      "converter down",
+    );
+    expect(mocks.recordMeasuredResult).not.toHaveBeenCalled();
+    expect(mocks.recordFailedResult).not.toHaveBeenCalled();
+    expect(mocks.storageSetItem).not.toHaveBeenCalled();
+  });
+
+  it("never touches the converter for a payload without goto urls", async () => {
+    const { importSerpResult } = await import("../import");
+
+    await importSerpResult(buildSerpPayload(), "{}");
+
+    expect(mocks_resolveGotoUrls).not.toHaveBeenCalled();
+    expect(mocks.recordWorkerTaskEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ taskName: "serp-goto-resolve" }),
+    );
+  });
+});
 
 describe("importSerpResult measurement diagnostics", () => {
   beforeEach(() => {
