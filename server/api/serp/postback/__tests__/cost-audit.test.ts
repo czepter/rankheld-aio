@@ -27,6 +27,10 @@ const createSerpMeasurementCompleteEventMock = vi.fn((serpKeywordId, date) => ({
 }));
 
 vi.mock("#server/db", () => ({ db: dbMock }));
+// The real logger validates the whole server env on first use.
+vi.mock("#server/infra/logger", () => ({
+  componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+}));
 vi.mock("~~/server/db", () => ({ db: dbMock }));
 
 vi.mock("#server/services/observability/worker-task-audit", () => ({
@@ -201,5 +205,40 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
 
     expect(result).toEqual({ ok: true });
     expect(recordWorkerTaskEventMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("POST /api/serp/postback/[secret] goto payloads", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.DATAFORSEO_POSTBACK_SECRET = "test-secret";
+  });
+
+  it("defers a payload with goto urls to the reconcile sweep without importing", async () => {
+    const handler = (await import("../[secret].post")).default;
+    const payload = buildPayload();
+    payload.tasks[0]!.result[0]!.items[0]!.url =
+      "https://google.com/goto?url=https%3A%2F%2Fexample.com%2Fseo";
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(payload)),
+    } as never);
+
+    expect(result).toEqual({ ok: true, deferred: "goto-resolve" });
+    expect(recordMeasuredResultMock).not.toHaveBeenCalled();
+    expect(recordWorkerTaskEventMock).not.toHaveBeenCalled();
+  });
+
+  it("still imports a payload without goto urls", async () => {
+    const handler = (await import("../[secret].post")).default;
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(JSON.stringify(buildPayload())),
+    } as never);
+
+    expect(result).toEqual({ ok: true });
+    expect(recordMeasuredResultMock).toHaveBeenCalledTimes(1);
   });
 });
