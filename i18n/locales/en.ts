@@ -514,6 +514,50 @@ export default {
       noMatches: "No query averaged position {min} to {max} in this period.",
     },
   },
+  setupChecklist: {
+    title: "Set up your project",
+    progress: "{done} of {total} done",
+    dismiss: "Hide checklist",
+    optional: "Optional",
+    state: {
+      done: "Done",
+      running: "Running",
+      attention: "Needs attention",
+      todo: "To do",
+    },
+    steps: {
+      gscConnected: {
+        title: "Connect Google Search Console",
+        hint: "Connect your Google account and pick this project's property.",
+        hintReauth: "Google revoked access. Reconnect your account.",
+        action: "Connect",
+        actionReauth: "Reconnect",
+      },
+      gscFirstData: {
+        title: "Import your first Search Console data",
+        hint: "Starts automatically once a property is selected.",
+        hintRunning: "The import is running in the background.",
+        hintSyncError: "The import reported an error.",
+        action: "View syncs",
+      },
+      serpKeyword: {
+        title: "Track your first keyword",
+        hint: "Measure the Google position of your key search terms.",
+        action: "Open keywords",
+      },
+      pagesDiscovered: {
+        title: "Discover pages",
+        hint: "Runs automatically after the first import, then daily.",
+        hintNoSitemap: "Pages found, but no sitemap.",
+        action: "View sitemaps",
+      },
+      firstAnnotation: {
+        title: "Add your first annotation",
+        hint: "Note changes to see their effect over time.",
+        action: "Add annotation",
+      },
+    },
+  },
   serp: {
     overview: {
       title: "SERP Tracking",
