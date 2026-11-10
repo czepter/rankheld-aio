@@ -29,7 +29,7 @@ keine erfordert einen Neuentwurf.
    einem 28-Tage-Fenster steht dort nichts. 28 ist eine vertretbare eigene Design-
    Entscheidung (volle vier Wochen, Wochentagseffekte heben sich auf — das Argument in
    der Tabelle trägt), aber sie als „Vorgabe" zu etikettieren ist falsch.
-   *Korrektur:* Begründung von „Vorgabe" auf „Design-Entscheidung, Begründung s. o."
+   _Korrektur:_ Begründung von „Vorgabe" auf „Design-Entscheidung, Begründung s. o."
    ändern. Gleiches gilt streng genommen für `LIMIT=100` — das ist tatsächlich Vorgabe
    (Plan: „Top 100"), hier ist die Spec korrekt.
 
@@ -42,7 +42,7 @@ keine erfordert einen Neuentwurf.
    `resolveWindow` sieht dann `days = min(angefragt=~90, 90) = 90`. `DEFAULT_WINDOW_DAYS`
    aus `shared/utils/striking-distance.ts` ist damit faktisch eine reine Client-
    Konstante und serverseitig wirkungslos. AK4 gilt nur über den Client.
-   *Korrektur:* in 3.1/3.4 klarstellen, dass `DEFAULT_WINDOW_DAYS` clientseitig greift
+   _Korrektur:_ in 3.1/3.4 klarstellen, dass `DEFAULT_WINDOW_DAYS` clientseitig greift
    und die API-Grundeinstellung bewusst bei 3 Monaten bleibt — **oder** den Standard im
    Service setzen (sauberer, weil später für E1/MCP nachnutzbar). So oder so eine
    bewusste Entscheidung, nicht offen lassen.
@@ -56,7 +56,7 @@ keine erfordert einen Neuentwurf.
    schließt nur den Link auf die **Seiten**-Detailansicht aus, nicht auf die Keyword-
    Detailseite. Das ist widersprüchlich: `id` und Test implizieren einen Link, der
    UI-Teil nennt ihn nicht.
-   *Korrektur:* in 3.4 festlegen, dass die Suchanfrage bei vorhandener `id` auf
+   _Korrektur:_ in 3.4 festlegen, dass die Suchanfrage bei vorhandener `id` auf
    `search-console/keywords/[query]` verlinkt (Filter als Query-String mitgeben), sonst
    `id` streichen, wenn kein Link gewollt ist.
 
@@ -81,7 +81,7 @@ keine erfordert einen Neuentwurf.
    exportiert) speist `queryPositionBuckets` und `queryCtrOpportunities`, die bei jedem
    Übersichtsaufruf laufen. Ein optionaler `queryTexts?`-Parameter ist rückwärts-
    kompatibel (die Spec sagt das zu), aber die Änderung berührt den bestehenden
-   Übersichtspfad. *Auflage light:* bestehende `query-insights`-Tests im grünen Lauf
+   Übersichtspfad. _Auflage light:_ bestehende `query-insights`-Tests im grünen Lauf
    (AK11) ausdrücklich einschließen, oder für `weightedPositionsForQueries` ein eigenes
    Fragment statt der Parameter-Erweiterung verwenden.
 

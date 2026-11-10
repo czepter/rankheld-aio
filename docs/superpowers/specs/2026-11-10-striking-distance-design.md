@@ -27,14 +27,14 @@ Nicht-Ziele: Navigationseintrag (wird nach **D4** in `useAppNav.ts` nachgezogen)
 
 ### 3.1 Definition und Schwellen (`shared/utils/striking-distance.ts`)
 
-| Konstante | Wert | Begründung |
-|---|---|---|
-| `MIN_POSITION` | 5, **inklusiv, ungerundet** | Eigene Entwurfsentscheidung, nicht aus den Buckets abgeleitet (deren Grenzen liegen bei 3, 10, 20 und 50, `query-insights.repo.ts:71-79`): die übliche SEO-Konvention für „unteres Ende von Seite 1 und darunter“. Der Plan nennt das Band 5 bis 20. |
-| `MAX_POSITION` | 20, **inklusiv, ungerundet** | Fällt mit der Bucket-Grenze `position <= 20` zusammen. Jeder angezeigte Wert (eine Nachkommastelle) liegt dadurch im Band „5,0 bis 20,0“, und die Obergrenze gilt wie in der Positionsverteilung. |
-| `MIN_IMPRESSIONS` | 10 im Fenster, fest (Entscheidung des Auftraggebers) | Eine Durchschnittsposition aus ein bis zwei Impressionen sagt nichts. Bei großen Properties entscheidet ohnehin die Top-100-Sortierung. |
-| `LIMIT` | 100 | Vorgabe aus dem Plan („Top 100“). |
-| `DEFAULT_WINDOW_DAYS` | 28 | Eigene Entwurfsentscheidung, keine Vorgabe des Plans (der nennt nur Position, Impressionen, Top 100, Seite im Bereich Search Console und Link von der Übersicht). Vier volle Wochen, Wochentagseffekte heben sich auf. Gilt in Seite **und** Service (3.3, 3.4). |
-| `MAX_WINDOW_DAYS` | 90 | Gleiche Grenze wie `query-insights.ts:22`. |
+| Konstante             | Wert                                                 | Begründung                                                                                                                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MIN_POSITION`        | 5, **inklusiv, ungerundet**                          | Eigene Entwurfsentscheidung, nicht aus den Buckets abgeleitet (deren Grenzen liegen bei 3, 10, 20 und 50, `query-insights.repo.ts:71-79`): die übliche SEO-Konvention für „unteres Ende von Seite 1 und darunter“. Der Plan nennt das Band 5 bis 20.             |
+| `MAX_POSITION`        | 20, **inklusiv, ungerundet**                         | Fällt mit der Bucket-Grenze `position <= 20` zusammen. Jeder angezeigte Wert (eine Nachkommastelle) liegt dadurch im Band „5,0 bis 20,0“, und die Obergrenze gilt wie in der Positionsverteilung.                                                                |
+| `MIN_IMPRESSIONS`     | 10 im Fenster, fest (Entscheidung des Auftraggebers) | Eine Durchschnittsposition aus ein bis zwei Impressionen sagt nichts. Bei großen Properties entscheidet ohnehin die Top-100-Sortierung.                                                                                                                          |
+| `LIMIT`               | 100                                                  | Vorgabe aus dem Plan („Top 100“).                                                                                                                                                                                                                                |
+| `DEFAULT_WINDOW_DAYS` | 28                                                   | Eigene Entwurfsentscheidung, keine Vorgabe des Plans (der nennt nur Position, Impressionen, Top 100, Seite im Bereich Search Console und Link von der Übersicht). Vier volle Wochen, Wochentagseffekte heben sich auf. Gilt in Seite **und** Service (3.3, 3.4). |
+| `MAX_WINDOW_DAYS`     | 90                                                   | Gleiche Grenze wie `query-insights.ts:22`.                                                                                                                                                                                                                       |
 
 Im Code heißen die Konstanten `STRIKING_DISTANCE_MIN_POSITION` usw. (Präfix, weil sie aus `shared/` exportiert werden).
 
@@ -45,6 +45,7 @@ Das Band wird **nach** der Aggregation geprüft. Ein `WHERE position BETWEEN` au
 ### 3.2 Repository
 
 `server/repositories/query-insights.repo.ts`:
+
 - `perQueryTotals` bekommt einen optionalen Parameter `queryTexts?: string[]` (`AND query IN (...)`). Bestehende Aufrufer bleiben unverändert, und die Werte sind dieselben wie in der Positionsverteilung.
 - `strikingDistanceQueries(propertyIds, startDate, endDate, country, { minPosition, maxPosition, minImpressions, limit })`: `WITH totals AS (...) SELECT query, clicks, impressions, position, COUNT(*) OVER()::int AS "totalMatches" FROM totals WHERE position >= … AND position <= … AND impressions >= … ORDER BY impressions DESC, query ASC LIMIT …`.
 - `weightedPositionsForQueries(propertyIds, startDate, endDate, country, queryTexts)`: `[]` bei leerer Liste, sonst `query, position` aus `perQueryTotals`.
@@ -56,12 +57,14 @@ Die beste Seite kommt unverändert aus `aggregatedQueryPagesByQueries`.
 ### 3.3 Service
 
 `server/services/performance/striking-distance-helpers.ts` (rein, ohne DB-Importe, wie `overview-helpers.ts`):
+
 - `requestedRange(filters, today)`: der angefragte Zeitraum, **ohne Datumsparameter die letzten 28 Tage bis heute**. Die Filter des Service tragen `startDate`/`endDate` deshalb als `string | null`; `null` heißt „nicht angegeben“. Damit gilt der 28-Tage-Standard auch bei einem direkten API-Aufruf, nicht nur über die Seite. `lookupRange(requested)` begrenzt die Suche nach dem letzten Datentag auf höchstens 90 Tage vor dem Ende.
 - `resolveWindow(filters, latestDate, today)`: gibt `null` ohne `latestDate` zurück. Sonst `days = min(angefragt, 90)`, `end = min(angefragtes Ende, latestDate)`, `start = end - days + 1`, Vergleichsfenster über `getProjectPerformanceComparisonDateRange`. Das Fenster rückt also an den letzten Datentag und behält seine Länge. Ohne diese Verschiebung stünden etwa 25 Datentage gegen 28 in der Vorperiode.
 - `pickBestPages(rows)`: je Suchanfrage die Seite mit den meisten Impressionen, bei Gleichstand mehr Klicks, dann kleinere URL. Impressionen statt bester Position, weil ein Einzeltreffer auf Position 3 keine Zielseite ist.
 - `shapeRows(...)`: `ctr` in Prozent und `position` mit je zwei Nachkommastellen, `change = previous - current` auf eine Stelle (positiv ist besser, wie `queries-list.ts:176-178` und `RankDeltaCell`), `null` ohne Vorperiodenwert.
 
 `server/services/performance/striking-distance.ts`, `getProjectStrikingDistance(userId, projectCuid, filters)`:
+
 1. `requireOwnedProject` (wirft `ServiceError(404)`), dann `gscPropertyRepo.findByProjectIds`.
 2. `latestDateInRange` über `lookupRange(requestedRange(...))`, also `[max(startDate, endDate-90), endDate]`, dann `resolveWindow`.
 3. In `withDbRetry`: `strikingDistanceQueries`. Danach, parallel und auf höchstens 100 Texte begrenzt, Vergleichspositionen und Seiten.
@@ -95,32 +98,33 @@ Die beste Seite kommt unverändert aus `aggregatedQueryPagesByQueries`.
 
 Neuer Top-Level-Block `opportunities` in `i18n/locales/de.ts` und `en.ts`, direkt vor `serp`.
 
-| Schlüssel | de | en |
-|---|---|---|
-| `title` | Striking Distance | Striking distance |
-| `description` | Suchanfragen mit einer durchschnittlichen Position von {min} bis {max} und mindestens {minImpressions} Impressionen. | Queries with an average position from {min} to {max} and at least {minImpressions} impressions. |
-| `linkFromOverview` | Striking Distance | Striking distance |
-| `crumbPerformance` | Performance | Performance |
-| `filterPeriod` / `filterCountry` | Zeitraum / Land | Period / Country |
-| `columns.query` | Suchanfrage | Query |
-| `columns.impressions` / `columns.clicks` | Impressionen / Klicks | Impressions / Clicks |
-| `columns.ctr` / `columns.position` | CTR / Ø Position | CTR / Avg. position |
-| `columns.bestPage` | Beste Seite | Best page |
-| `columns.trend` | Trend zur Vorperiode | Trend vs. previous |
-| `summary` | {shown} von {total} Suchanfragen | {shown} of {total} queries |
-| `window` | Ausgewertet: {start} bis {end} | Analyzed: {start} to {end} |
-| `comparison` | Vergleich: {start} bis {end} | Comparison: {start} to {end} |
-| `dataThrough` | Daten bis {date} | Data through {date} |
-| `lastSync` | Synchronisiert am {date} | Synced on {date} |
-| `windowClamped` | Zeitraum auf {days} Tage begrenzt. | Period limited to {days} days. |
-| `bestPageCountryHint` | Die beste Seite gilt für alle Länder, weil je Suchanfrage und Seite keine Länderdaten vorliegen. | The best page covers all countries because query-and-page data has no country breakdown. |
-| `empty.noProperty` | Keine Search-Console-Property verbunden. | No Search Console property connected. |
-| `empty.noData` | Für diesen Zeitraum liegen keine Search-Console-Daten vor. | No Search Console data for this period. |
-| `empty.noMatches` | Keine Suchanfrage liegt in diesem Zeitraum auf Position {min} bis {max}. | No query averaged position {min} to {max} in this period. |
+| Schlüssel                                | de                                                                                                                   | en                                                                                              |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `title`                                  | Striking Distance                                                                                                    | Striking distance                                                                               |
+| `description`                            | Suchanfragen mit einer durchschnittlichen Position von {min} bis {max} und mindestens {minImpressions} Impressionen. | Queries with an average position from {min} to {max} and at least {minImpressions} impressions. |
+| `linkFromOverview`                       | Striking Distance                                                                                                    | Striking distance                                                                               |
+| `crumbPerformance`                       | Performance                                                                                                          | Performance                                                                                     |
+| `filterPeriod` / `filterCountry`         | Zeitraum / Land                                                                                                      | Period / Country                                                                                |
+| `columns.query`                          | Suchanfrage                                                                                                          | Query                                                                                           |
+| `columns.impressions` / `columns.clicks` | Impressionen / Klicks                                                                                                | Impressions / Clicks                                                                            |
+| `columns.ctr` / `columns.position`       | CTR / Ø Position                                                                                                     | CTR / Avg. position                                                                             |
+| `columns.bestPage`                       | Beste Seite                                                                                                          | Best page                                                                                       |
+| `columns.trend`                          | Trend zur Vorperiode                                                                                                 | Trend vs. previous                                                                              |
+| `summary`                                | {shown} von {total} Suchanfragen                                                                                     | {shown} of {total} queries                                                                      |
+| `window`                                 | Ausgewertet: {start} bis {end}                                                                                       | Analyzed: {start} to {end}                                                                      |
+| `comparison`                             | Vergleich: {start} bis {end}                                                                                         | Comparison: {start} to {end}                                                                    |
+| `dataThrough`                            | Daten bis {date}                                                                                                     | Data through {date}                                                                             |
+| `lastSync`                               | Synchronisiert am {date}                                                                                             | Synced on {date}                                                                                |
+| `windowClamped`                          | Zeitraum auf {days} Tage begrenzt.                                                                                   | Period limited to {days} days.                                                                  |
+| `bestPageCountryHint`                    | Die beste Seite gilt für alle Länder, weil je Suchanfrage und Seite keine Länderdaten vorliegen.                     | The best page covers all countries because query-and-page data has no country breakdown.        |
+| `empty.noProperty`                       | Keine Search-Console-Property verbunden.                                                                             | No Search Console property connected.                                                           |
+| `empty.noData`                           | Für diesen Zeitraum liegen keine Search-Console-Daten vor.                                                           | No Search Console data for this period.                                                         |
+| `empty.noMatches`                        | Keine Suchanfrage liegt in diesem Zeitraum auf Position {min} bis {max}.                                             | No query averaged position {min} to {max} in this period.                                       |
 
 ## 5. Tests
 
 **Unit:**
+
 - `server/services/performance/__tests__/striking-distance.test.ts`: Service mit gemockten Repositories. Belegt den Standard im Service: ohne Datumsparameter 28 Tage bis zum letzten Datentag, Vergleichsfenster gleich lang; außerdem 404, keine Property, kein Datentag, Zeilenform, Folgeabfragen nur mit den Treffertexten.
 - `server/api/projects/[cuid]/search-console/__tests__/opportunities.get.test.ts`: 401 ohne Anmeldung, 404 durchgereicht, ohne Datumsparameter gehen `null`/`null` an den Service.
 - `server/utils/__tests__/striking-distance-filters.test.ts` und `app/utils/striking-distance-filters.test.ts`: gültiger, fehlender, halber und ungültiger Zeitraum.
@@ -131,6 +135,7 @@ Neuer Top-Level-Block `opportunities` in `i18n/locales/de.ts` und `en.ts`, direk
 - `app/payload-fields-rendered.test.ts`: ein zusätzlicher `TARGETS`-Eintrag für `StrikingDistanceResponse`.
 
 **Integration (`server/api/projects/[cuid]/__tests__/search-console-opportunities.itest.ts`, ungelaufen, es läuft kein Postgres):** Vorlage `query-insights.itest.ts`.
+
 - Gewichtung in beide Richtungen: Position 8 mit 1000 und 30 mit 1 Impression liegt im Band (Tagesmittel 19 wäre es zufällig auch, Wert ≈ 8,02 wird geprüft). Position 3 mit 1000 und 20 mit 1 liegt außerhalb, obwohl das Tagesmittel 11,5 hineinfiele.
 - Grenzen: 5,0 und 20,0 enthalten, 4,99 und 20,01 nicht, 9 Impressionen nicht, 10 schon.
 - Sortierung, Limit 100, `totalMatches`, Landtabelle, beste Seite, Trend für `previous` und `year`, `null` ohne Vorperiode, fremdes Projekt 404, keine Property, keine synthetische Zeile trotz `makeUnassignedKeywordDaily`, Fensterverschiebung, 28-Tage-Standard ohne Datumsparameter, 401 ohne Anmeldung.
@@ -165,6 +170,7 @@ Neuer Top-Level-Block `opportunities` in `i18n/locales/de.ts` und `en.ts`, direk
 ## 8. Berührte Dateien und Aufwand
 
 Neu:
+
 - `app/pages/project/[project]/search-console/opportunities.vue`
 - `server/api/projects/[cuid]/search-console/opportunities.get.ts`
 - `server/services/performance/striking-distance.ts`, `striking-distance-helpers.ts`
@@ -173,6 +179,7 @@ Neu:
 - die Testdateien aus Abschnitt 5
 
 Geändert:
+
 - `app/pages/project/[project]/search-console/index.vue` (nur der Link)
 - `server/repositories/query-insights.repo.ts`, `server/repositories/gsc-daily.repo.ts`
 - `i18n/locales/de.ts`, `i18n/locales/en.ts` (nur Block `opportunities`)
