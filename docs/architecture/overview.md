@@ -1,18 +1,19 @@
 # rankheld-aio — Target Architecture Overview
 
-This document is the entry point for understanding the v2 backend architecture: Google Search Console sync, Core Web Vitals measurement via self-hosted Browserless, and the data persistence and caching layers that support fast dashboards at scale.
+This document is the entry point for understanding the v2 backend architecture: Google Search Console sync, SERP rank tracking through DataForSEO, page checks and Core Web Vitals measurement via self-hosted Browserless, and the data persistence and caching layers that support fast dashboards at scale.
 
 The architecture is organized as:
 
 1. **Vision** — what's in scope, what's out
 2. **Capability matrix** — which features require which data sources
-3. **Runtime topology** — the 5 docker-compose services
+3. **Runtime topology** — the docker-compose services
 4. **3-tier persistence** — raw data, bitemporal derivations, hot cache
 5. **Identity model** — numeric IDs internally, CUID externally
 6. **Cross-cutting concerns** — i18n, secrets, observability
 7. **Implementation roadmap** — P1–P5 phased rollout
+8. **Shipped since the original plan** — what was built beyond P1–P5
 
-For detailed decisions on architecture, consult the ADRs in `./decisions/`. For subsystem implementation guides, see `../superpowers/specs/`. For the planned Codex/Claude Code MCP integration, see `./mcp-oauth-server-plan.md`.
+For detailed decisions on architecture, consult the ADRs in `./decisions/`. For subsystem implementation guides, see `../superpowers/specs/`. For the shipped MCP server (user and admin tools, OAuth), see `./mcp-client-setup.md` and `./mcp-runbook.md`; the original design is in `./mcp-oauth-server-plan.md`.
 
 ## Vision and non-goals
 
@@ -20,18 +21,17 @@ For detailed decisions on architecture, consult the ADRs in `./decisions/`. For 
 
 - Per-user GSC OAuth and full 7-detail-level data sync (property×date with all combinations of query/page/country)
 - Page discovery from GSC + sitemap with redirect-chain resolution and adaptive rendering detection
-- Self-hosted Browserless for Lighthouse runs (CWV + Performance/Accessibility/Best-Practices/SEO scores) on all 2xx pages, monthly + on first identification
+- Self-hosted Browserless for Lighthouse runs (CWV + Performance/Accessibility/Best-Practices/SEO scores): monthly for 5 pages per project (`server/services/cwv/scheduled.ts`), plus one `cwv-on-discovery` job per discovered URL in every discovery run when the project has `cwvEnabled` (`server/workers/processors/page-discovery.ts`). Neither job filters by HTTP status
 - Bitemporal time-travel preserved from v1: T2 derived snapshots with `validForDate` + `calculatedAt`
 - Fast dashboards: <2s p95 at 100 accounts × 10K keywords target
 - Realtime progress for long-running syncs (SSE + Redis Pub/Sub)
+- SERP rank tracking through DataForSEO: tracked keywords, competitors, search volume, alert and weekly summary mails (requires a DataForSEO account)
 - i18n (de/en), self-hostable, OSS-only dependencies
 
 **Out of scope (v2):**
 
-- Third-party rank tracking (Dataforseo, etc.)
-- SERP scraping in P1
-- Multi-tenant RBAC beyond user/admin
-- 2FA (out of scope per existing README)
+- Multi-tenant RBAC beyond user/admin (a project belongs to one user; there are no team tables)
+- 2FA
 
 ## Capability matrix
 
@@ -43,6 +43,7 @@ For detailed decisions on architecture, consult the ADRs in `./decisions/`. For 
 | CWV per page                             | no                            | optional (or GSC) | yes          | needs at least one of GSC/sitemap to populate `pages` |
 | Sitemap audit (URL membership over time) | no                            | yes               | no           | sitemap-only project supported                        |
 | GSC vs CWV correlation views             | yes                           | optional          | yes          | requires both data sources                            |
+| SERP rank tracking                       | no                            | no                | no           | requires a DataForSEO account                         |
 
 Reflects the "projects independent from GSC properties" decision — a project can run with sitemap+CWV only, GSC-only, or both.
 
@@ -81,23 +82,23 @@ Reflects the "projects independent from GSC properties" decision — a project c
               └──► (also: Google Search Console API via OAuth)
 ```
 
-**5 docker-compose services:**
+**Docker Compose services** (`docker-compose.yml`, 6 including Mailpit):
 
 1. **app** — Nuxt 4 (Vue 3 + TypeScript), Nitro server, API endpoints, SSE event stream
-2. **workers** — Same image as `app`, different CMD: boots BullMQ queue runners for long-running jobs
-3. **postgres** — `timescale/timescaledb:latest-pg16`, drop-in Postgres with time-series extensions
+2. **worker** — Same image as `app`, different CMD (`node .output/server/workers/index.mjs`): boots BullMQ queue runners and cron schedules for long-running jobs
+3. **timescaledb** — `timescale/timescaledb:latest-pg18`, drop-in Postgres with time-series extensions
 4. **redis** — `redis:7-alpine`, multi-role: BullMQ queue, dashboard cache, idempotency keys, Pub/Sub channels
 5. **browserless** — `ghcr.io/browserless/chromium`, self-hosted Lighthouse runner for CWV measurement
 
-Plus **mailpit** (dev-only, already in compose).
+6. **mailpit** — `axllent/mailpit`, catches outgoing mail in development (<http://localhost:8025>)
 
 ## The 3-tier persistence model
 
-| Tier             | Storage                                | Lifetime                    | Role                                                          | Examples                                                                       |
-| ---------------- | -------------------------------------- | --------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **T1 (Raw)**     | TimescaleDB hypertables, append/upsert | Forever (with compression)  | Raw facts as fetched from sources                             | `gsc_daily_*` (7 tables), `cwv_runs`, `page_state_events`, `sitemap_*_events`  |
-| **T2 (Derived)** | TimescaleDB hypertables, append-only   | Forever (history preserved) | Bitemporal derived state with `validForDate` + `calculatedAt` | `project_snapshots`, `query_snapshots`, `page_snapshots`, `query_volatilities` |
-| **T3 (Cache)**   | Redis (in-memory, TTL)                 | 5 min–7 days                | Hot-path dashboard reads + idempotency + queue + events       | `project:{cuid}:overview`, `bull:*`, `sync:*`, `events:*`                      |
+| Tier             | Storage                                | Lifetime                    | Role                                                          | Examples                                                                                       |
+| ---------------- | -------------------------------------- | --------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **T1 (Raw)**     | TimescaleDB hypertables, append/upsert | Forever (with compression)  | Raw facts as fetched from sources                             | `gsc_daily_*` (7 tables), `cwv_runs`, `page_state_events`, `sitemap_*_events`, `serp_rankings` |
+| **T2 (Derived)** | TimescaleDB hypertables, append-only   | Forever (history preserved) | Bitemporal derived state with `validForDate` + `calculatedAt` | `project_snapshots`, `query_snapshots`, `page_snapshots`, `query_volatilities`                 |
+| **T3 (Cache)**   | Redis (in-memory, TTL)                 | 5 min–7 days                | Hot-path dashboard reads + idempotency + queue + events       | `project:{cuid}:overview`, `bull:*`, `sync:*`, `events:*`                                      |
 
 **Query trace example:** Render dashboard for project X:
 
@@ -149,10 +150,10 @@ export const idColumns = {
 **Failure modes:**
 
 - Redis down → cache miss falls through to T2 (slower but correct)
-- Browserless down → status-check jobs retry
+- Browserless down → page status checks keep the static fetch result (`server/workers/processors/page-status-check.ts`)
 - GSC quota exhausted → backoff + alert
 
-**Testing:** Vitest already in stack; integration tests via docker-compose.test.yml; manual verification checklist per spec
+**Testing:** Vitest; unit tests need no database; integration tests (`*.itest.ts`) run against the database named by `TEST_DATABASE_URL`, and CI provides TimescaleDB and Redis as service containers (`.github/workflows/test.yml`); manual verification checklist per spec
 
 ## Implementation roadmap
 
@@ -163,6 +164,16 @@ Five phases — see [rollout.md](./rollout.md) for details:
 - **P3 — CWV runtime + SSE realtime**
 - **P4 — T2 bitemporal derivations + scheduled CWV**
 - **P5 — Redis caching + hardening**
+
+## Shipped since the original plan
+
+Built after P1–P5 and not described in the sections above:
+
+- **SERP rank tracking** through DataForSEO: tracked keywords, keyword groups, competitors, search volume, daily dispatch (`serp-enqueue`), postback plus reconcile sweep (`serp-reconcile`), raw payload storage (`server/infra/serp-raw-storage.ts`), alert mails and a weekly summary mail. `serp_rankings` is a hypertable.
+- **Annotations** on a project timeline.
+- **Page groups and keyword groups** with rule-based membership.
+- **MCP server** with user tools and admin tools, OAuth-based, see `./mcp-client-setup.md`.
+- **`onpage_daily`**: a daily per-project rollup of page status, CWV and sitemap coverage counts.
 
 ## Related documents
 

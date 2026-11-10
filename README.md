@@ -1,165 +1,121 @@
-# Nuxt 4 + Shadcn Boilerplate
+# Rankheld
 
-Opinionated full-stack starter built on Nuxt 4 and shadcn-vue. Includes authentication, transactional email, a persisted database via Drizzle, and a working admin interface — so you can clone, configure env vars, and start building features instead of plumbing.
+Rankheld is a self-hosted SEO tool. It archives Google Search Console data, measures keyword rankings through DataForSEO, and checks the pages of a site (HTTP status, redirects, canonical, robots, Core Web Vitals). Everything runs from one Nuxt app, one worker process, TimescaleDB, Redis and a Browserless instance.
 
-## What's included
+## Features
 
-### Application stack
+- **Search Console.** Per-user Google OAuth, a daily data archive per property, query and page views, keyword groups. Setup: [docs/google-gsc-setup.md](docs/google-gsc-setup.md).
+- **OnPage.** Page discovery from Search Console data and sitemaps, a per-page status check (status code, redirect chain, canonical, meta robots, robots.txt, title), sitemap membership over time, page groups, and Lighthouse runs through Browserless.
+- **SERP tracking.** Tracked keywords and keyword groups, competitors, search volume, ranking history per keyword, alert mails and a weekly summary mail. Needs a DataForSEO account.
+- **Annotations.** Dated notes on a project's timeline.
+- **MCP.** An MCP server with user tools (projects, performance, annotations, SERP history, keyword target pages, sync events) and admin tools (queues, schedules, DataForSEO recovery, SERP diagnostics). OAuth for clients, optional static bearer token for the admin tools. See [docs/architecture/mcp-client-setup.md](docs/architecture/mcp-client-setup.md) and [docs/architecture/mcp-runbook.md](docs/architecture/mcp-runbook.md).
+- **Admin.** User management, worker and queue overview at `/admin/workers`, DataForSEO console at `/admin/dataforseo`.
+- **Languages.** German (default) and English.
 
-- **Nuxt 4** + Vue 3 + TypeScript, Tailwind 4 with oklch color tokens
-- **shadcn-vue** UI components (new-york style, zinc base)
-- **Pinia** with persisted state, **vee-validate + Zod** forms
-- **@nuxtjs/i18n** with **de** (default) and **en** locales
-- **@nuxt/icon** (lucide + bootstrap icon sets), **vue-sonner** toasts, color-mode
+Not included: a site crawler (pages come from Search Console data and sitemaps), an issue catalogue, teams or per-project permissions (a user is either `user` or `admin`), two-factor authentication.
 
-### Authentication (Better Auth)
+## Architecture
 
-- Email + password sign-up, sign-in, sign-out, sessions
-- Mandatory email verification before sign-in
-- Password reset by email
-- Email change with confirmation
-- `role: 'user' | 'admin'` on user, with **first registered user auto-promoted to admin**
-- Soft ban via `bannedAt` column (gated in session.create hook)
+- **App.** Nuxt 4 (Vue 3, TypeScript) with the Nitro server: UI, API, MCP endpoint, SSE progress stream.
+- **Worker.** A separate Node process (`server/workers/index.ts`) that runs the BullMQ queues and the cron schedules. Same image as the app, different command.
+- **Storage.** TimescaleDB (Postgres) for data, Redis for queues, cache, idempotency keys and pub/sub. Raw DataForSEO payloads go to `.data/serp-raw`.
+- **Browserless.** Headless Chrome for Lighthouse runs and for pages that render client-side.
+- **Layers.** `server/` is `adapters (api/ routes/ emails/ utils/ workers/) → services/ → repositories/ → db/`, enforced by ESLint.
 
-### Database (Drizzle)
+Details: [docs/architecture/overview.md](docs/architecture/overview.md) and the decision records in [docs/architecture/decisions/](docs/architecture/decisions/).
 
-- PostgreSQL via **postgres-js**
-- Schema in `server/db/schema.postgres.ts`; migrations in `server/db/migrations/postgres`
-- `drizzle-kit` for generation/migration, `drizzle studio` for inspection
+## Quick start
 
-### Email (Nodemailer + MJML)
-
-- SMTP via Nodemailer — works with **Resend, Postmark, SES, Mailgun, Gmail** — just point env vars
-- Templates in `server/emails/templates/` are TypeScript functions that emit MJML XML, compiled to Outlook-safe HTML server-side via [MJML](https://mjml.io)
-- Four templates ship: `verifyEmail`, `passwordReset`, `welcome`, `emailChange`
-- Templates are locale-aware (de/en) via the bundle in `server/emails/i18n.ts`
-- Dev: **Mailpit** in `docker-compose.yml` catches every outbound email at <http://localhost:8025>
-
-### Admin interface
-
-- Persistent left sidebar layout (`layouts/admin.vue`)
-- Pages: dashboard with KPI cards (total / verified / signups today), users list, user detail/edit, settings placeholder
-- Admin-only routes gated by `middleware/admin.ts` (role check) and `server/utils/require-admin.ts`
-- User actions: edit name/email/role, soft-ban toggle, delete
-
-## Getting started
-
-### Prerequisites
-
-- **Node.js 20+**
-- **pnpm 9+** (managed via Corepack — `corepack enable` if not already)
-- **Docker** (optional but recommended for local Mailpit + Postgres)
-
-### Install
+Requirements: Node.js >= 22.18, pnpm 10.34.5 (via Corepack), Docker with Compose.
 
 ```bash
-git clone <repo-url> my-app
-cd my-app
-pnpm install
-cp .env.example .env
-```
-
-Generate sensible secrets in `.env`:
-
-```bash
-# In one shell
-openssl rand -base64 32   # BETTER_AUTH_SECRET
-openssl rand -base64 32   # OG_IMAGE_SECRET
-```
-
-### Run
-
-```bash
-docker compose up -d mailpit postgres redis browserless # local dev services
-pnpm db:migrate                   # applies PostgreSQL migrations
-pnpm dev                          # Nuxt/API only: http://localhost:9999
-pnpm dev:worker                   # BullMQ workers + cron schedules
-```
-
-### Run with Docker image (production-style)
-
-CI builds a single image from `Dockerfile` and pushes it to GitHub Container Registry (`ghcr.io`) via `.github/workflows/docker-ci.yml`.
-
-For a deployment-style setup (app + worker + timescaledb + redis + browserless), use:
-
-```bash
-export APP_IMAGE=ghcr.io/rankheld/rankheld-aio:<tag>
-docker compose -f docker-compose.prod.yml up -d
-```
-
-`docker-compose.prod.yml` intentionally avoids local port publishing for internal services. Only publish `3000` from `app` behind your reverse proxy if needed.
-
-### First user becomes admin
-
-Open <http://localhost:9999/register>, create an account. **You are the first user** — `role` is set to `admin` automatically. Open <http://localhost:8025> to find the verification email; click the link, then visit <http://localhost:9999/admin>.
-
-Register a second account in incognito to verify it gets `role: user` and is denied access to `/admin`.
-
-## Configuration reference (.env)
-
-```env
-BETTER_AUTH_URL=http://localhost:9999        # canonical app URL, auth callbacks, OAuth redirects
-OG_IMAGE_SECRET=…                            # signs OG image URLs (optional in dev)
-
-DATABASE_URL=postgres://app:app@localhost:5432/app
-REDIS_URL=redis://localhost:6379             # queue/cache backend for workers
-SERP_RAW_BASE=                               # optional; raw DataForSEO payload dir, default ./.data/serp-raw
-BROWSERLESS_URL=http://localhost:3000        # local Browserless; use http://browserless:3000 inside docker
-BROWSERLESS_TOKEN=changeme-local-dev         # sent as ?token=... to self-hosted Browserless
-BROWSERLESS_API_KEY=                         # optional Cloud fallback when BROWSERLESS_TOKEN is unset
-
-BETTER_AUTH_SECRET=…                         # session/cookie signing
-NUXT_SMTP_HOST=localhost                    # Mailpit in dev
-NUXT_SMTP_PORT=1025
-NUXT_SMTP_USER=
-NUXT_SMTP_PASS=
-NUXT_SMTP_SECURE=false
-NUXT_MAIL_FROM="App <noreply@example.com>"
-```
-
-### Production compose-required variables
-
-`docker-compose.prod.yml` requires these environment variables to be present when starting (no defaults):
-
-```env
-POSTGRES_USER=
-POSTGRES_PASSWORD=
-POSTGRES_DB=
-DATABASE_URL=
-REDIS_URL=
-BROWSERLESS_URL=
-BROWSERLESS_TOKEN=
-BETTER_AUTH_SECRET=
-BETTER_AUTH_URL=
-OG_IMAGE_SECRET=
-NUXT_SMTP_HOST=
-NUXT_SMTP_PORT=
-NUXT_SMTP_USER=
-NUXT_SMTP_PASS=
-NUXT_SMTP_SECURE=
-NUXT_MAIL_FROM=
-```
-
-Optional:
-
-```env
-BROWSERLESS_API_KEY=
-VERSION=latest                               # optional override for image tag in prod compose
-TIMESCALE_IMAGE=timescale/timescaledb:latest-pg18
-REDIS_IMAGE=redis:7-alpine
-BROWSERLESS_IMAGE=ghcr.io/browserless/chromium:latest
-```
-
-## Database Changes
-
-When you add or change tables, update `server/db/schema.postgres.ts`, then generate and apply migrations:
-
-```bash
-pnpm db:generate
+corepack enable && pnpm install
+cp .env.example .env     # set BETTER_AUTH_SECRET, e.g. openssl rand -base64 32
+# docker-compose.override.yml (do not commit):
+#   services: { timescaledb: { ports: ["5432:5432"] },
+#               redis: { ports: ["6379:6379"] }, browserless: { ports: ["3000:3000"] } }
+SERVICE_PASSWORD_BROWSERLESS=changeme-local-dev GOOGLE_CLIENT_ID=unused GOOGLE_CLIENT_SECRET=unused \
+  docker compose up -d mailpit timescaledb redis browserless
 pnpm db:migrate
+pnpm dev:all             # http://localhost:9999, then /register; first user is admin
 ```
 
-## Production state export / import
+Why the extra steps:
+
+- **Override file.** `docker-compose.yml` publishes no ports for `timescaledb`, `redis` and `browserless`, but `.env.example` points the app at `localhost:5432`, `localhost:6379` and `localhost:3000`. Create `docker-compose.override.yml` in the repository root with this content. Compose reads it automatically. The file is not in `.gitignore`, so do not `git add` it.
+
+  ```yaml
+  services:
+    timescaledb:
+      ports:
+        - "5432:5432"
+    redis:
+      ports:
+        - "6379:6379"
+    browserless:
+      ports:
+        - "3000:3000"
+  ```
+
+- **Placeholder variables.** Compose resolves the whole file even when you name only some services, and `docker-compose.yml` marks `SERVICE_PASSWORD_BROWSERLESS`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as required. Without them `docker compose up` stops with an interpolation error. Set them on the command line only, not in `.env`: the app reads `.env`, and a placeholder there would look like real Search Console credentials. `SERVICE_PASSWORD_BROWSERLESS` must equal `BROWSERLESS_TOKEN` from `.env` (`changeme-local-dev` in `.env.example`).
+- **Origin.** `pnpm dev` listens on `127.0.0.1:9999`, but open the app at `http://localhost:9999`. Better Auth checks the request origin against `BETTER_AUTH_URL`, and `.env.example` sets that to `http://localhost:9999`.
+- **First user.** The first account registered at `/register` becomes `admin`. E-mail verification is off unless `AUTH_REQUIRE_EMAIL_VERIFICATION=true` or the app runs with `NODE_ENV=production` and an SMTP host set. Outgoing mail lands in Mailpit at <http://localhost:8025>.
+- **Search Console and SERP data.** Neither works until you add credentials: see [docs/google-gsc-setup.md](docs/google-gsc-setup.md) and the DataForSEO variables below.
+
+`pnpm dev:all` starts the app and the worker as two processes. `pnpm dev` and `pnpm dev:worker` start them separately.
+
+## Configuration
+
+Variables live in `.env` (template: [.env.example](.env.example)). The app validates them at boot in `server/infra/env.ts` and names every problem in one error.
+
+| Group             | Variables                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Required          | `DATABASE_URL`, `REDIS_URL`, `BETTER_AUTH_URL` (app and worker). `BETTER_AUTH_SECRET` (app only).                                                                                                                                                                                                          |
+| Search Console    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_STATE_SECRET`, `GSC_TOKEN_ENC_KEY` (64 hex characters). Unset means Search Console is not connected.                                                                                                                                                    |
+| DataForSEO        | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, `DATAFORSEO_BASE_URL` (default `https://api.dataforseo.com`), `DATAFORSEO_POSTBACK_SECRET`, `DATAFORSEO_SERP_DEPTH` (default 20), `SERP_MEASUREMENT_MAX_RETRIES` (default 2), `SERP_RAW_BASE` (default `./.data/serp-raw`). Blank login disables SERP dispatch. |
+| Browserless       | `BROWSERLESS_URL`, `BROWSERLESS_TOKEN`, `BROWSERLESS_API_KEY` (Browserless Cloud, used when the token is unset). `SERVICE_PASSWORD_BROWSERLESS` is read by `docker-compose.yml` only.                                                                                                                      |
+| MCP               | `ADMIN_MCP_TOKEN` (optional static bearer for the admin MCP), `MCP_OAUTH_JWT_SECRET` (falls back to `BETTER_AUTH_SECRET`), `MCP_INSTANCE_ID` (falls back to the process id).                                                                                                                               |
+| Mail              | `NUXT_SMTP_HOST`, `NUXT_SMTP_PORT`, `NUXT_SMTP_USER`, `NUXT_SMTP_PASS`, `NUXT_SMTP_SECURE`, `NUXT_MAIL_FROM`. Defaults in `.env.example` target Mailpit.                                                                                                                                                   |
+| Logging           | `LOG_LEVEL`, `LOG_PRETTY`, `SENTRY_DSN` (Sentry-compatible, for example GlitchTip), `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`.                                                                                                                                                                                |
+| Other             | `OG_IMAGE_SECRET`, `AUTH_REQUIRE_EMAIL_VERIFICATION`, `BETTER_AUTH_TRUSTED_ORIGINS`, `DB_POOL_MAX`.                                                                                                                                                                                                        |
+| Tests and tooling | `TEST_DATABASE_URL` (see Testing). `AGENT_DATABASE_URL`: read-only database URL for automation, created with `pnpm db:agent-role`; the app does not read it. `PROD_SSH_HOST`: used by `pnpm prod:export`.                                                                                                  |
+
+`SERVICE_PASSWORD_BROWSERLESS`, `AGENT_DATABASE_URL`, `SERP_RAW_BASE`, `SERP_MEASUREMENT_MAX_RETRIES` and `PROD_SSH_HOST` are not in `.env.example`.
+
+Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env.example` and `.env.test.example`; check `git status` before you commit any other env file.
+
+## Operations
+
+**Processes.** The image's default command runs migrations and then the app: `pnpm run db:migrate && exec node .output/server/index.mjs` (`Dockerfile`). The worker is a second container from the same image with the command `node .output/server/workers/index.mjs` (built by `pnpm build`, which also runs `pnpm build:worker`).
+
+**Schedules.** The worker registers these cron jobs in `server/workers/lib/cron-scheduler.ts`. The expressions use the time zone of the worker process; the code comments assume UTC.
+
+| Cron           | Task                                                           |
+| -------------- | -------------------------------------------------------------- |
+| `0 2 * * *`    | Page discovery for every project, then a status check per page |
+| `0 */3 * * *`  | Search Console freshness probe, queues incremental syncs       |
+| `0 3 * * 0`    | Rendering detection (static or client-rendered) per project    |
+| `0 0 1 * *`    | Monthly derived snapshots (T2)                                 |
+| `0 3 1 * *`    | Monthly Lighthouse run for 5 pages per project                 |
+| `30 5 * * *`   | Daily OnPage rollup (`onpage_daily`)                           |
+| `0 4 * * *`    | Daily SERP tracking dispatch                                   |
+| `*/30 * * * *` | SERP reconcile                                                 |
+| `0 6 * * *`    | Daily search volume                                            |
+| `15 6 * * *`   | Daily ranking alerts                                           |
+| `0 7 * * 1`    | Weekly ranking summary mail                                    |
+| `0 5 1 * *`    | Monthly DataForSEO locations sync                              |
+
+**Health.** `GET /api/health` is the readiness check (database and Redis), `GET /api/health/live` is liveness without I/O, `GET /api/health/worker` reports whether a worker is alive (the worker publishes a heartbeat through Redis). Admins see queues, schedules and task events at `/admin/workers`.
+
+**Deployment files.**
+
+- `docker-compose.coolify.yml`: template for Coolify. Secrets come from Coolify's `SERVICE_*` variables.
+- `docker-compose.prod.yml`: plain Compose deployment. It requires the variables marked `:?` in the file (Google, `OAUTH_STATE_SECRET`, `GSC_TOKEN_ENC_KEY`, `BETTER_AUTH_*`, `OG_IMAGE_SECRET`, `NUXT_SMTP_*`, `NUXT_MAIL_FROM`). The database credentials and the Browserless token are written into the file, so change them before you use it. It does not publish the app port; put a reverse proxy in front.
+- The image names in the Compose files are fixed. CI pushes to `ghcr.io/<owner>/<repository>` (`.github/workflows/docker-ci.yml`), so make sure the name in the file you deploy is the one your CI pushes.
+
+**Backups.** `pnpm db:dump` writes `backups/<db>-<timestamp>.dump`. Restoring needs the TimescaleDB pre- and post-restore calls; see the header of `scripts/db-dump.mjs`.
+
+### Production state export / import
 
 Dev has no seed data and no seed script. To work against realistic data,
 `pnpm prod:export` pulls a gzipped snapshot of production (Postgres/
@@ -170,7 +126,7 @@ and `pnpm prod:import` restores it into the local dev stack.
 
 - SSH key access to the Coolify host, with docker permissions there
 - `PROD_SSH_HOST` set in `.env` (an ssh alias or `user@host`)
-- The local dev stack running (`docker compose up -d timescaledb`)
+- The local dev stack running (`docker compose up -d timescaledb`, with the placeholder variables from the quick start)
 
 ```bash
 pnpm prod:export --dry-run       # verify ssh + container discovery, writes nothing
@@ -207,103 +163,30 @@ schedules — starting `pnpm dev:worker` with real `DATAFORSEO_*` credentials
 will post real, billed SERP tasks. Review schedules or blank those
 credentials in dev before starting the worker.
 
-## Scripts
-
-- `pnpm dev` — start Nuxt/API dev server with HMR
-- `pnpm dev:worker` — start BullMQ workers and cron schedules in a separate process
-- `pnpm dev:all` — start Nuxt/API and workers as separate long-running processes
-- `pnpm build` — production build
-- `pnpm preview` — preview production build
-- `pnpm generate` — static site generation
-- `pnpm lint:fix` — eslint --fix + prettier --write + typecheck
-- `pnpm db:generate` — generate Drizzle migration from schema changes
-- `pnpm db:migrate` — apply migrations to the configured DB
-- `pnpm db:studio` — Drizzle Studio (browser-based DB inspector)
-- `pnpm db:dump` — dump the configured DB to `backups/`
-- `pnpm prod:export` — export production DB + files + logs to a gzipped archive (see above)
-- `pnpm prod:import` — restore a `prod:export` archive into local dev (see above)
-
-## Project structure
-
-```
-app/
-  components/
-    admin/AdminSidebar.vue
-    emails/                       # orphaned (.vue templates from earlier iteration — safe to delete)
-    layout/{Header,Footer,Logo}.vue
-    ui/                           # shadcn-vue primitives
-  composables/useAuth.ts
-  lib/auth-client.ts              # Better Auth Vue client
-  layouts/{default,admin}.vue
-  middleware/{auth,admin}.ts
-  pages/
-    index.vue about.vue
-    login.vue register.vue
-    verify-email.vue forgot-password.vue reset-password.vue
-    account/index.vue
-    admin/{index,settings}.vue
-    admin/users/{index,[id]}.vue
-  stores/link-groups.ts
-i18n/locales/{de,en}.ts
-server/
-  api/
-    auth/[...all].ts              # Better Auth catch-all
-    admin/users/{index.get,[id].get,[id].patch,[id].delete}.ts
-    admin/stats.get.ts
-  db/
-    {index,schema,schema.postgres,migrate,types}.ts
-    migrations/postgres/
-  emails/
-    send.ts                       # EmailService (Nodemailer + MJML compile)
-    i18n.ts                       # per-locale email strings
-    templates/{layout,verifyEmail,passwordReset,welcome,emailChange}.ts  # emit MJML XML
-  services/                       # business logic, one dir per domain (20 domains, 95 modules)
-    <domain>/*.ts                 # userId in, ownership enforced, domain objects out
-    context.ts                    # asSystem() — the only way to act without a user
-    errors.ts                     # ServiceError, the adapter-facing failure contract
-  repositories/                   # persistence, one file per table (38 modules)
-    *.repo.ts                     # Drizzle only; no auth, no business rules
-  utils/
-    auth.ts                       # Better Auth server config
-    require-admin.ts              # 401/403 helper for admin endpoints
-  workers/                        # BullMQ processors (a third adapter kind)
-docker-compose.yml                # local mailpit, postgres, redis, browserless
-drizzle.config.ts                 # PostgreSQL drizzle-kit config
-```
-
-`server/` is layered: adapters (`api/`, `routes/`, `emails/`, `utils/`,
-`workers/`) → `services/` → `repositories/` → `db/`. Dependencies point one way,
-and the boundary is enforced at `error` in CI, not by convention — an adapter
-importing `#server/db`, or a service importing `drizzle-orm`, fails the lint
-job. See [ADR-009](./docs/architecture/decisions/ADR-009-service-repository-layering.md).
-
-## Design notes
-
-- **MJML over vue-email**: vue-email was evaluated first (the brainstorm picked it for Vue DX) but pivoted to MJML once it became clear Nitro can't compile `.vue` files imported from `server/` without a non-trivial custom Rollup plugin. MJML is a pure-JS server-side compiler that bundles cleanly in Nitro, was the original ask, and gives stronger Outlook/Gmail compatibility guarantees than hand-rolled HTML. Templates are TypeScript functions that return MJML XML — typed props, no extra build step, async compile during send. The `mjml` package v5 is async (`await mjml2html(source)`); the EmailService awaits it before handing HTML to Nodemailer.
-- **First-user-becomes-admin** is intentionally lightweight: the race window between SELECT COUNT and UPDATE is microseconds and only matters at first deploy. Mitigation: deploy with no public URL, register your admin account, then expose the URL — the standard pattern used by GitLab, Discourse, and Outline.
-
-## Out of scope (deliberate omissions)
-
-- OAuth / social login (Google, GitHub, etc.) — add via Better Auth plugins
-- Two-factor authentication
-- Multi-tenancy
-- Full RBAC (role + permission matrix) — only a single admin flag ships
-- Audit logging
-- Admins creating other admins via UI — promote via direct DB update or extend the admin user-edit page
-
-## Scripts cheat-sheet
+## Testing
 
 ```bash
-pnpm dev                          # Nuxt/API dev server
-pnpm dev:worker                   # workers + cron schedules
-pnpm dev:all                      # Nuxt/API and workers together
-pnpm db:generate                  # after schema changes
-pnpm db:migrate                   # apply pending migrations
-pnpm db:studio                    # open Drizzle Studio
-docker compose up -d mailpit postgres redis browserless # local dev services
-docker compose down               # stop docker services
+pnpm test:unit                    # vitest, unit project; needs no database
 ```
+
+Integration tests (`*.itest.ts`) need Postgres with TimescaleDB:
+
+1. Set `TEST_DATABASE_URL` in `.env`. The database name must end in `_test`; the harness refuses any other name, and it must not be the `DATABASE_URL` database.
+2. `pnpm db:test:reset` drops and recreates that database and applies the migrations.
+3. `pnpm test:integration`, or `pnpm test:integration:batched` to run in small batches (a single run over all files has exhausted file descriptors on a shared Postgres).
+
+Without `TEST_DATABASE_URL` the integration suites skip themselves.
+
+To check what CI checks: `NODE_OPTIONS=--max-old-space-size=8192 npx eslint .` and `npx tsc --noEmit` (see `.github/workflows/test.yml`). `pnpm lint` is `eslint . --fix && prettier --write`, so it changes files; `pnpm typecheck` runs `nuxi typecheck`.
+
+## Contributing
+
+- The base branch is `dev`.
+- Read [AGENTS.md](AGENTS.md) before you let automation touch the repository. Short version: never connect to `DATABASE_URL` from an agent or a script (use `AGENT_DATABASE_URL`, which is read-only), run tests only against `TEST_DATABASE_URL`, and start no servers or containers on behalf of the user.
+- Layering is a lint error: adapters call services, services call repositories, only repositories import `#server/db`. See [ADR-009](docs/architecture/decisions/ADR-009-service-repository-layering.md) and `eslint.config.mjs`.
+- Schema changes: edit `server/db/schema.postgres.ts`, then `pnpm db:generate` and `pnpm db:migrate`.
+- Texts go into `i18n/locales/de.ts` and `en.ts`; a test (`i18n/__tests__/locale-parity.test.ts`) fails when the key sets differ.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
