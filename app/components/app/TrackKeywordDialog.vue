@@ -158,6 +158,9 @@ async function submit() {
         v-model:location-code="locationCode"
         v-model:language-code="languageCode"
       />
+      <p class="text-xs text-muted-foreground">
+        {{ $t("measureMode.dialogNote") }}
+      </p>
       <div
         v-if="estimateBody"
         class="space-y-1 rounded-sm border border-border bg-secondary/40 px-3 py-2 text-xs"

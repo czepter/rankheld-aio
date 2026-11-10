@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
       targetPageId?: string | null;
       groupId?: string | null;
       fetchFrequency?: string;
+      measureMode?: string;
     }>(event);
 
     const result = await updateTrackedKeyword(project.id, id as string, {
@@ -29,6 +30,7 @@ export default defineEventHandler(async (event) => {
       targetPageId: body?.targetPageId,
       groupId: body?.groupId,
       fetchFrequency: body?.fetchFrequency,
+      measureMode: body?.measureMode,
     });
 
     if (!result.ok) {

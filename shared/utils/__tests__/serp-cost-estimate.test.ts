@@ -16,6 +16,7 @@ import {
   serpPagesForDepth,
   serpTaskUsd,
   usdRange,
+  usdRangeForMode,
   volumeTaskCount,
 } from "../serp-cost-estimate";
 import {
@@ -184,6 +185,30 @@ describe("usdRange", () => {
     const range = usdRange(0.0012, 2, 10);
     expect(range.typicalUsd).toBeCloseTo(0.012, 8);
     expect(range.worstCaseUsd).toBeCloseTo(0.036, 8);
+  });
+});
+
+describe("usdRangeForMode", () => {
+  it("is usdRange for fire & forget", () => {
+    expect(usdRangeForMode(0.0012, "once", 2, 10)).toEqual(
+      usdRange(0.0012, 2, 10),
+    );
+  });
+
+  it("is twice usually and three times at most for be sure, retries included", () => {
+    const range = usdRangeForMode(0.0012, "be_sure", 2, 10);
+    expect(range.typicalUsd).toBeCloseTo(0.024, 8);
+    expect(range.worstCaseUsd).toBeCloseTo(0.036, 8);
+  });
+
+  it("matches the spec example: depth 20, daily", () => {
+    const perMonth = measurementsPerMonth("high");
+    const once = usdRangeForMode(0.0012, "once", 2, perMonth);
+    const beSure = usdRangeForMode(0.0012, "be_sure", 2, perMonth);
+    expect(once.typicalUsd).toBeCloseTo(0.0365, 4);
+    expect(once.worstCaseUsd).toBeCloseTo(0.1096, 4);
+    expect(beSure.typicalUsd).toBeCloseTo(0.07305, 5);
+    expect(beSure.worstCaseUsd).toBeCloseTo(0.1096, 4);
   });
 });
 

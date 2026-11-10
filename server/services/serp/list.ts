@@ -9,6 +9,10 @@ import {
 } from "#server/workers/lib/serp/dataforseo";
 import { createProjectPageResolver } from "#server/utils/project-pages";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  DEFAULT_SERP_MEASURE_MODE,
+  isSerpMeasureMode,
+} from "~~/shared/utils/serp-measure-mode";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
@@ -150,6 +154,9 @@ export async function listTrackedKeywordDtos(
       fetchFrequency: isSerpFetchFrequency(row.fetchFrequency)
         ? row.fetchFrequency
         : "medium",
+      measureMode: isSerpMeasureMode(row.measureMode)
+        ? row.measureMode
+        : DEFAULT_SERP_MEASURE_MODE,
       position: currentRank,
       previousPosition: previousRank,
       change,

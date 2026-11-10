@@ -7,6 +7,10 @@ import {
   formatUsdEstimate,
   type BulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
+import {
+  SERP_MEASURE_MODES,
+  type SerpMeasureMode,
+} from "~~/shared/utils/serp-measure-mode";
 
 const props = defineProps<{
   count: number;
@@ -33,10 +37,22 @@ function frequencyOptionLabel(tier: SerpFetchFrequency) {
   });
 }
 
+// The mode option names the usual amount, not the highest like the cadence
+// option: both modes top out at three queries, so "at most" would read the same.
+function measureModeOptionLabel(mode: SerpMeasureMode) {
+  const label = t(`measureMode.labels.${mode}`);
+  if (!props.estimate) return label;
+  return t("measureMode.bulk.option", {
+    label,
+    amount: usd(props.estimate.byMeasureMode[mode].typicalUsd),
+  });
+}
+
 const emit = defineEmits<{
   "assign-group": [groupId: string | null];
   "assign-target-page": [targetPageId: string | null];
   "set-frequency": [frequency: SerpFetchFrequency];
+  "set-measure-mode": [mode: SerpMeasureMode];
   "set-active": [active: boolean];
   clear: [];
 }>();
@@ -61,6 +77,13 @@ function onFrequency(event: Event) {
   const target = event.target as HTMLSelectElement;
   if (target.value === "") return;
   emit("set-frequency", target.value as SerpFetchFrequency);
+  target.value = "";
+}
+
+function onMeasureMode(event: Event) {
+  const target = event.target as HTMLSelectElement;
+  if (target.value === "") return;
+  emit("set-measure-mode", target.value as SerpMeasureMode);
   target.value = "";
 }
 </script>
@@ -115,6 +138,19 @@ function onFrequency(event: Event) {
       </option>
       <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
         {{ frequencyOptionLabel(tier) }}
+      </option>
+    </select>
+
+    <select
+      class="h-8 rounded-sm border border-border bg-secondary px-2 text-xs"
+      :aria-label="$t('measureMode.bulk.set')"
+      @change="onMeasureMode"
+    >
+      <option value="">
+        {{ $t("measureMode.bulk.set") }}
+      </option>
+      <option v-for="mode in SERP_MEASURE_MODES" :key="mode" :value="mode">
+        {{ measureModeOptionLabel(mode) }}
       </option>
     </select>
 

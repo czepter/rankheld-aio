@@ -5,6 +5,7 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import type { SerpMeasureMode } from "~~/shared/utils/serp-measure-mode";
 import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
@@ -94,6 +95,7 @@ const statusFilter = ref<"active" | "paused" | "all">("active");
 const groupFilter = ref<string>("all");
 const deviceFilter = ref<"all" | "desktop" | "mobile">("all");
 const frequencyFilter = ref<"all" | "low" | "medium" | "high">("all");
+const measureModeFilter = ref<"all" | SerpMeasureMode>("all");
 
 const crumbs = computed(() => [
   { label: "Performance", to: localePath(`/project/${projectId}`) },
@@ -128,6 +130,10 @@ const visibleKeywords = computed(() => {
 
   if (frequencyFilter.value !== "all") {
     rows = rows.filter((k) => k.fetchFrequency === frequencyFilter.value);
+  }
+
+  if (measureModeFilter.value !== "all") {
+    rows = rows.filter((k) => k.measureMode === measureModeFilter.value);
   }
 
   // Pre-sorting here is what gives the table its secondary sort: the sort in
@@ -285,6 +291,7 @@ function resetPopoverFilters() {
   groupFilter.value = "all";
   deviceFilter.value = "all";
   frequencyFilter.value = "all";
+  measureModeFilter.value = "all";
 }
 
 type BulkStatus =
@@ -367,6 +374,14 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
     frequencyFilter.value = fetchFrequency;
   }
 }
+
+// No column either: the filter jumps to the written mode for the same reason.
+async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
+  await bulkPost("bulk-measure-mode", { measureMode });
+  if (bulkStatus.value === null) {
+    measureModeFilter.value = measureMode;
+  }
+}
 </script>
 
 <template>
@@ -386,6 +401,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         v-model:group="groupFilter"
         v-model:device="deviceFilter"
         v-model:frequency="frequencyFilter"
+        v-model:measure-mode="measureModeFilter"
         :groups="groupsData.groups"
         :visible-count="visibleKeywords.length"
         :total-count="data.keywords.length"
@@ -418,6 +434,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         @assign-group="onBulkGroup"
         @assign-target-page="onBulkTargetPage"
         @set-frequency="onBulkFrequency"
+        @set-measure-mode="onBulkMeasureMode"
         @set-active="onBulkActive"
         @clear="selectedIds = []"
       />
