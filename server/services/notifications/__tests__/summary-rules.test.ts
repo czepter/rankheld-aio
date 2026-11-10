@@ -22,9 +22,15 @@ const kw = (over: Partial<KeywordWeek>): KeywordWeek => {
         ? previousPosition - position
         : null,
     searchVolume: null,
+    measuredCurrent: true,
+    measuredPrevious: true,
     ...over,
   };
 };
+
+/** A unit with no measurement in the reported week (weekly or monthly cadence). */
+const unmeasuredThisWeek = (over: Partial<KeywordWeek>) =>
+  kw({ ...over, position: null, measuredCurrent: false });
 
 describe("lastCompleteWeek", () => {
   it("reports the Monday-to-Sunday week that just ended when run on a Monday", () => {
@@ -136,5 +142,59 @@ describe("summarizeWeek", () => {
       kw({ position: 20, previousPosition: 20 + QUIET_WEEK_THRESHOLD + 1 }),
     ]);
     expect(summary.quiet).toBe(false);
+  });
+});
+
+describe("summarizeWeek with weeks without a measurement", () => {
+  // A measurement is the stored result of a unit for one day. A unit measured
+  // every eight days has weeks without one; that is "unknown", not "unranked".
+
+  it("does not count a week without a measurement as leaving the top 10 or as a loss", () => {
+    const summary = summarizeWeek([
+      unmeasuredThisWeek({ keyword: "weekly", previousPosition: 4 }),
+    ]);
+
+    expect(summary.leftTop10).toBe(0);
+    expect(summary.losers).toEqual([]);
+    expect(summary.top10Delta).toBe(0);
+    expect(summary.quiet).toBe(true);
+  });
+
+  it("keeps last week's standing in the top 10 count and the top rankings", () => {
+    const summary = summarizeWeek([
+      unmeasuredThisWeek({ keyword: "weekly", previousPosition: 4 }),
+      kw({ keyword: "daily", position: 7, previousPosition: 7 }),
+    ]);
+
+    expect(summary.top10).toBe(2);
+    expect(summary.topRankings).toEqual([
+      expect.objectContaining({ keyword: "weekly", position: 4, change: null }),
+      expect.objectContaining({ keyword: "daily", position: 7 }),
+    ]);
+  });
+
+  it("does not count a first measurement after an unmeasured week as entering the top 10 or as a win", () => {
+    const summary = summarizeWeek([
+      kw({
+        keyword: "weekly",
+        position: 3,
+        previousPosition: null,
+        measuredPrevious: false,
+      }),
+    ]);
+
+    expect(summary.enteredTop10).toBe(0);
+    expect(summary.enteredTop3).toBe(0);
+    expect(summary.winners).toEqual([]);
+    expect(summary.top10).toBe(1);
+    expect(summary.top10Delta).toBe(0);
+  });
+
+  it("still counts a measured week without our domain as unranked", () => {
+    const summary = summarizeWeek([
+      kw({ keyword: "gone", position: null, previousPosition: 6 }),
+    ]);
+    expect(summary.leftTop10).toBe(1);
+    expect(summary.top10).toBe(0);
   });
 });

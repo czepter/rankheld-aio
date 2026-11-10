@@ -135,7 +135,9 @@ Sie gehört dazu, weil das Ziel „nur belastbare Veränderungen“ ausdrücklic
 
 - Veränderungen werden nur über Einheiten mit Zeile in **beiden** Fenstern gerechnet: `change`, Gewinner, Verlierer, `enteredTop10`, `enteredTop3`, `leftTop10`, `top10Delta`, `quiet`.
 - Für Bestandswerte (`top10`, `topRankings.position`) gilt: Fehlt eine Zeile in W, wird der Stand aus W−1 übernommen. Die Zeilen sind schon geladen, es kommt keine neue Abfrage dazu.
-- `summarizeWeek` (`summary-rules.ts:84-133`) bleibt rein und wird um diese Bedingung erweitert.
+- `summarizeWeek` (`summary-rules.ts:84-133`) bleibt rein und wird um diese Bedingung erweitert. `pickTopRankings` sortiert nach dem Stand (Messung der Woche, sonst Vorwoche), die Top-Rankings-Zeile einer ungemessenen Woche zeigt den Stand der Vorwoche ohne Veränderung.
+- Die Flags setzt `loadKeywordWeeks` aus „Zeile im Fenster vorhanden“ (`Map.has`), nicht aus dem Rang: Eine gemessene Woche ohne die eigene Domain bleibt „nicht gerankt“ und zählt weiter als `leftTop10`.
+- `KeywordWeek` war bisher nirgends definiert, nur importiert. Der Baseline-Typecheck meldet das nicht, vermutlich prüft er diese Dateien nicht (nicht verifiziert). Der Typ steht jetzt in `summary-rules.ts`: `SummaryKeywordRow` plus die beiden Flags.
 
 ### 3.6 Erster Lauf nach dem Deploy, neue Keywords
 
@@ -181,7 +183,7 @@ Die Mailtexte liegen in `server/emails/i18n.ts`, nicht in `i18n/locales/*` (die 
 
 **Mail (`server/emails/__tests__/ranking-templates.test.ts`, angepasst; `i18n-parity.test.ts`, neu):** Messdatum in der Detailzeile, de und en, auch bei `overtaken`. Parität der Mailtexte (Abschnitt 4).
 
-**Unit `summary-rules.test.ts`:** Woche ohne Messung zählt nicht als `leftTop10` und nicht als Verlierer, `top10` übernimmt den Stand der Vorwoche.
+**Unit `summary-rules.test.ts`:** Woche ohne Messung zählt nicht als `leftTop10` und nicht als Verlierer, `top10` übernimmt den Stand der Vorwoche, erste Messung nach ungemessener Woche zählt nicht als Eintritt oder Gewinn, gemessene Woche ohne eigene Domain zählt weiter als Austritt. **Unit `ranking-summary-weeks.test.ts` (neu, gemockte Repositories):** `loadKeywordWeeks` setzt die Flags aus dem Vorhandensein einer Zeile.
 
 **Anzeige unverändert (`server/services/serp/__tests__/list-pick.test.ts`, neu):** `pickLatestTwo` liefert für dieselben Zeilen dasselbe Paar wie die alte Schleife.
 
@@ -223,6 +225,6 @@ Die Mailtexte liegen in `server/emails/i18n.ts`, nicht in `i18n/locales/*` (die 
 
 Stufe 1: `server/db/migrations/postgres/0041_tracked_keyword_alert_marker.sql` (neu), `server/db/migrations/postgres/meta/_journal.json`, `server/db/schema.postgres.ts`, `server/repositories/tracked-keyword.repo.ts`, `server/services/serp/list.ts`, `server/services/notifications/alert-freshness.ts` (neu), `server/services/notifications/alert-candidates.ts` (neu), `server/services/notifications/ranking-alerts.ts`, `server/services/notifications/alert-rules.ts` (Signatur mit Messdatum, Kommentar), `server/emails/templates/rankingAlert.ts`, `server/emails/templates/ranking-parts.ts` (`isoDay`), `server/emails/templates/rankingSummary.ts` (nutzt `isoDay`), `server/emails/i18n.ts`, Tests: `alert-freshness.test.ts`, `ranking-alerts-run.test.ts`, `ranking-alert-freshness.itest.ts` (neu), `list-pick.test.ts` (neu), `server/emails/__tests__/i18n-parity.test.ts` (neu), `ranking-alerts.test.ts`, `ranking-templates.test.ts` (angepasst).
 
-Stufe 2: `server/services/notifications/ranking-summary.ts`, `server/services/notifications/summary-rules.ts`, `summary-rules.test.ts`.
+Stufe 2: `server/services/notifications/ranking-summary.ts`, `server/services/notifications/summary-rules.ts`, `summary-rules.test.ts` (erweitert), `ranking-summary-weeks.test.ts` (neu).
 
 **Aufwand:** Stufe 1 (Alerts, 3.2 bis 3.4a, 3.6) 2,25 PT. Stufe 2 (Wochenzusammenfassung, 3.5) 0,5 PT. Gesamt 2,75 PT statt der geplanten 1 PT. Der Mehraufwand kommt von Migration, Ruhe-Regel, Messdatum in der Mail und dem Umbau von `list.ts`, der die Anzeige unverändert lassen muss.

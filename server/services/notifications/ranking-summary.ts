@@ -92,6 +92,9 @@ export async function loadKeywordWeeks(
     }
   }
 
+  // `has` rather than `?? null`: a unit with no row in a week was not
+  // measured, which is different from a row without the project's domain
+  // (unranked). summarizeWeek keeps the two apart.
   return keywordRows.map((unit) => {
     const position = currentRank.get(unit.id) ?? null;
     const before = previousRank.get(unit.id) ?? null;
@@ -99,6 +102,8 @@ export async function loadKeywordWeeks(
       keyword: unit.keyword,
       position,
       previousPosition: before,
+      measuredCurrent: currentRank.has(unit.id),
+      measuredPrevious: previousRank.has(unit.id),
       change: position !== null && before !== null ? before - position : null,
       searchVolume:
         volumeByKey.get(
