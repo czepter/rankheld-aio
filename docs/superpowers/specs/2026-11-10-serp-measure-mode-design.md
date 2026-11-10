@@ -304,6 +304,14 @@ Fehlschläge stecken in den 3 Plätzen, also zählt nichts doppelt. Beispiel Tie
 - HTTP-Fehler beim Senden von Abfrage 1 verbrauchen wie bei Abfrage 2 und 3 einen Platz, die Kette läuft weiter. `not_started` gilt nur, wenn der Anbieter die Abfrage 1 ohne Task-Id annimmt.
 - Der Takt liegt in `server/services/serp/measure-chain-tick.ts`, damit `measure-chain.ts` und `import.ts` sich nicht gegenseitig importieren.
 - `skippedChain` steht nur dann im Rückgabewert von `enqueueSerpTasks`, wenn er größer als null ist. Der Vertrag des einfachen Pfads bleibt so unverändert.
+- Die Takt-Queue `serp-measure-chain` hat **2 Versuche** statt 1. Der bestehende Policy-Test verlangt mindestens 2, und ein wiederholter Takt ist idempotent (die Zustandsübergänge laufen unter Sperre, das Kostenevent nur bei `received_at IS NULL`). Die Zahl der Queues in `queues.test.ts` steht dadurch auf 20.
+- Neue Konstante `BE_SURE_TICK_SLACK_MS` (60 Sekunden), damit eine leichte Verspätung des Takts die Abholrate nicht halbiert.
+- Das Kostenevent wird **nach** dem Commit geschrieben, nicht in derselben Transaktion (das Audit nutzt eine eigene Verbindung und Redis). Ein Absturz genau dazwischen verliert ein Event, zählt aber nie doppelt.
+- Sweep 3 (Aufgeben) schreibt für Kettenabfragen keine Tageszeile. Die Kette schließt selbst.
+- Zusätzlicher Locale-Schlüssel `measureMode.filter.chip`.
+- Die Stufe „Admin-Feld und Auswertungsskript“ ist nicht umgesetzt, `scripts/serp-quality-report.mjs` bleibt unverändert.
+- **Offene Entscheidung (Review-Auflage A3):** Stürzt der Worker im Fenster eines Enqueue-Batches ab, bleibt je Einheit eine `failed`-Tageszeile zurück, wo der einfache Pfad nichts geschrieben hätte. Zu entscheiden: akzeptieren oder absichern.
+- **Vor dem Scharfschalten (Review-Auflage A1):** Die P90-Laufzeit der DataForSEO-Ergebnisse (Abschnitt 2.5) messen. Liegt sie über ca. 40 Minuten, schneidet die 2-Stunden-Grenze die dritte Abfrage regelmäßig ab.
 
 ## 4. Texte und i18n
 
