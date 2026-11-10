@@ -480,6 +480,38 @@ export default {
     previous: "Zurück",
     next: "Weiter",
   },
+  opportunities: {
+    title: "Striking Distance",
+    description:
+      "Suchanfragen mit einer durchschnittlichen Position von {min} bis {max} und mindestens {minImpressions} Impressionen.",
+    linkFromOverview: "Striking Distance",
+    crumbPerformance: "Performance",
+    filterPeriod: "Zeitraum",
+    filterCountry: "Land",
+    columns: {
+      query: "Suchanfrage",
+      impressions: "Impressionen",
+      clicks: "Klicks",
+      ctr: "CTR",
+      position: "Ø Position",
+      bestPage: "Beste Seite",
+      trend: "Trend zur Vorperiode",
+    },
+    summary: "{shown} von {total} Suchanfragen",
+    window: "Ausgewertet: {start} bis {end}",
+    comparison: "Vergleich: {start} bis {end}",
+    dataThrough: "Daten bis {date}",
+    lastSync: "Synchronisiert am {date}",
+    windowClamped: "Zeitraum auf {days} Tage begrenzt.",
+    bestPageCountryHint:
+      "Die beste Seite gilt für alle Länder, weil je Suchanfrage und Seite keine Länderdaten vorliegen.",
+    empty: {
+      noProperty: "Keine Search-Console-Property verbunden.",
+      noData: "Für diesen Zeitraum liegen keine Search-Console-Daten vor.",
+      noMatches:
+        "Keine Suchanfrage liegt in diesem Zeitraum auf Position {min} bis {max}.",
+    },
+  },
   serp: {
     overview: {
       title: "SERP Tracking",

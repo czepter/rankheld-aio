@@ -469,6 +469,37 @@ export default {
     previous: "Previous",
     next: "Next",
   },
+  opportunities: {
+    title: "Striking distance",
+    description:
+      "Queries with an average position from {min} to {max} and at least {minImpressions} impressions.",
+    linkFromOverview: "Striking distance",
+    crumbPerformance: "Performance",
+    filterPeriod: "Period",
+    filterCountry: "Country",
+    columns: {
+      query: "Query",
+      impressions: "Impressions",
+      clicks: "Clicks",
+      ctr: "CTR",
+      position: "Avg. position",
+      bestPage: "Best page",
+      trend: "Trend vs. previous",
+    },
+    summary: "{shown} of {total} queries",
+    window: "Analyzed: {start} to {end}",
+    comparison: "Comparison: {start} to {end}",
+    dataThrough: "Data through {date}",
+    lastSync: "Synced on {date}",
+    windowClamped: "Period limited to {days} days.",
+    bestPageCountryHint:
+      "The best page covers all countries because query-and-page data has no country breakdown.",
+    empty: {
+      noProperty: "No Search Console property connected.",
+      noData: "No Search Console data for this period.",
+      noMatches: "No query averaged position {min} to {max} in this period.",
+    },
+  },
   serp: {
     overview: {
       title: "SERP Tracking",
