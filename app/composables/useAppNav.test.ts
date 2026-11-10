@@ -196,6 +196,7 @@ describe("useAppNav German output is unchanged", () => {
         ["Suchanfragen", "/project/p/search-console/queries"],
         ["Seiten", "/project/p/search-console/pages"],
         ["Keyword-Gruppen", "/project/p/search-console/groups"],
+        ["Striking Distance", "/project/p/search-console/opportunities"],
       ],
     },
     {

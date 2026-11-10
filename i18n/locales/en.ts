@@ -439,6 +439,7 @@ export default {
       queries: "Queries",
       pages: "Pages",
       groups: "Keyword groups",
+      opportunities: "Striking distance",
     },
     serpTracking: {
       overview: "Overview",

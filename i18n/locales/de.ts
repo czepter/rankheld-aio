@@ -450,6 +450,7 @@ export default {
       queries: "Suchanfragen",
       pages: "Seiten",
       groups: "Keyword-Gruppen",
+      opportunities: "Striking Distance",
     },
     serpTracking: {
       overview: "Übersicht",

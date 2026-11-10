@@ -65,6 +65,11 @@ export const useAppNav = () => {
         label: t("nav.searchConsole.groups"),
         icon: "lucide:tags",
       },
+      {
+        to: localePath(`${projectBase.value}/search-console/opportunities`),
+        label: t("nav.searchConsole.opportunities"),
+        icon: "lucide:target",
+      },
     ]),
     navGroup("nav.groups.serpTracking", [
       {
