@@ -437,6 +437,51 @@ export default {
     previous: "Zurück",
     next: "Weiter",
   },
+  setupChecklist: {
+    title: "Projekt einrichten",
+    progress: "{done} von {total} erledigt",
+    dismiss: "Checkliste ausblenden",
+    optional: "Optional",
+    state: {
+      done: "Erledigt",
+      running: "Läuft",
+      attention: "Prüfen",
+      todo: "Offen",
+    },
+    steps: {
+      gscConnected: {
+        title: "Google Search Console verbinden",
+        hint: "Verbinde dein Google-Konto und wähle die Property dieses Projekts.",
+        hintReauth:
+          "Google hat den Zugriff widerrufen. Verbinde das Konto neu.",
+        action: "Verbinden",
+        actionReauth: "Neu verbinden",
+      },
+      gscFirstData: {
+        title: "Erste Search-Console-Daten importieren",
+        hint: "Startet automatisch, sobald die Property gewählt ist.",
+        hintRunning: "Der Import läuft im Hintergrund.",
+        hintSyncError: "Der Import meldet einen Fehler.",
+        action: "Syncs ansehen",
+      },
+      serpKeyword: {
+        title: "Erstes Keyword verfolgen",
+        hint: "Miss die Google-Position deiner wichtigsten Suchbegriffe.",
+        action: "Keywords öffnen",
+      },
+      pagesDiscovered: {
+        title: "Seiten erkennen",
+        hint: "Läuft automatisch nach dem ersten Import und danach täglich.",
+        hintNoSitemap: "Seiten gefunden, aber keine Sitemap.",
+        action: "Sitemaps ansehen",
+      },
+      firstAnnotation: {
+        title: "Erste Annotation setzen",
+        hint: "Notiere Änderungen, um ihre Wirkung im Verlauf zu sehen.",
+        action: "Annotation anlegen",
+      },
+    },
+  },
   serp: {
     overview: {
       title: "SERP Tracking",

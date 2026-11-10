@@ -168,6 +168,7 @@ const selectedPerformanceChartScale = ref<PerformanceChartScale | null>(
   ),
 );
 const performanceChartRef = ref<PerformanceChartExpose | null>(null);
+const setupChecklistRef = ref<{ refresh: () => void } | null>(null);
 const selectedPerformanceMetricsPending = ref(false);
 
 if (!project.value) {
@@ -933,6 +934,12 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
         <span v-else> GSC-Status: {{ gscStatus }} </span>
       </div>
 
+      <AppProjectSetupChecklist
+        ref="setupChecklistRef"
+        :project-id="projectId"
+        @add-annotation="performanceChartRef?.openAnnotationDialog()"
+      />
+
       <AppSourceStatusStrip :sources="sourceStrip" />
 
       <AppMetricBand
@@ -1025,6 +1032,7 @@ const isPerformanceMetricSelected = (metric: PerformanceChartMetric) =>
           keywords: topQueries.map((query) => query.query),
           pages: topPages.map((page) => page.url),
         }"
+        @annotation-created="setupChecklistRef?.refresh()"
         @select-point="openDailyPerformanceDetails"
         @update:model-value="persistSelectedPerformanceChartScale"
         @update:show-trend-line="persistPerformanceTrendLine"

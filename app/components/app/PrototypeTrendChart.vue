@@ -96,6 +96,7 @@ const emit = defineEmits<{
   "select-point": [point: PerformanceTrendPoint];
   "update:modelValue": [value: PerformanceChartScale];
   "update:showTrendLine": [value: boolean];
+  "annotation-created": [];
 }>();
 
 const fallbackClicks = [
@@ -899,6 +900,7 @@ async function saveAnnotation() {
       ].sort((a, b) => a.date.localeCompare(b.date));
     }
     annotationDialogOpen.value = false;
+    emit("annotation-created");
   } catch (error) {
     console.error("Failed to save chart annotation", error);
     annotations.value = previousAnnotations;
