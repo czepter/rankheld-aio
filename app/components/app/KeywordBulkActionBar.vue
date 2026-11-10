@@ -3,12 +3,35 @@ import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  formatUsdEstimate,
+  type BulkCostEstimate,
+} from "~~/shared/utils/serp-cost-estimate";
 
-defineProps<{
+const props = defineProps<{
   count: number;
   groups: { id: string; name: string }[];
   pages: { id: string; url: string }[];
+  /** Monthly cost effect of the selection; null while loading or unavailable. */
+  estimate?: BulkCostEstimate | null;
 }>();
+
+const { t, locale } = useI18n();
+
+function usd(value: number) {
+  return formatUsdEstimate(value, locale.value);
+}
+
+// The frequency select fires on change, so the amount has to be in the option
+// text: there is no later step at which to show it.
+function frequencyOptionLabel(tier: SerpFetchFrequency) {
+  const label = t(`serp.keywordsPage.frequencyLabels.${tier}`);
+  if (!props.estimate) return label;
+  return t("costEstimate.frequencyOption", {
+    label,
+    amount: usd(props.estimate.byFrequency[tier].worstCaseUsd),
+  });
+}
 
 const emit = defineEmits<{
   "assign-group": [groupId: string | null];
@@ -91,7 +114,7 @@ function onFrequency(event: Event) {
         {{ $t("serp.keywordsPage.bulkBar.setFrequency") }}
       </option>
       <option v-for="tier in SERP_FETCH_FREQUENCIES" :key="tier" :value="tier">
-        {{ $t(`serp.keywordsPage.frequencyLabels.${tier}`) }}
+        {{ frequencyOptionLabel(tier) }}
       </option>
     </select>
 
@@ -105,5 +128,33 @@ function onFrequency(event: Event) {
     <Button variant="ghost" size="sm" class="ml-auto" @click="emit('clear')">
       {{ $t("serp.keywordsPage.bulkBar.clear") }}
     </Button>
+
+    <p
+      v-if="estimate"
+      class="basis-full text-xs text-muted-foreground"
+      role="status"
+    >
+      {{
+        $t("costEstimate.bulkCurrent", {
+          amount: usd(estimate.current.worstCaseUsd),
+        })
+      }}
+      <template v-if="estimate.reactivate.worstCaseUsd > 0">
+        ·
+        {{
+          $t("costEstimate.bulkReactivate", {
+            amount: usd(estimate.reactivate.worstCaseUsd),
+          })
+        }}
+      </template>
+      <template v-if="estimate.current.worstCaseUsd > 0">
+        ·
+        {{
+          $t("costEstimate.bulkPause", {
+            amount: usd(estimate.current.worstCaseUsd),
+          })
+        }}
+      </template>
+    </p>
   </div>
 </template>

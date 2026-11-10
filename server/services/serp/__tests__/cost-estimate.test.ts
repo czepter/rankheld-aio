@@ -1,0 +1,315 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  listByProject: vi.fn(),
+  findByIds: vi.fn(),
+}));
+
+vi.mock("#server/repositories/tracked-keyword.repo", () => ({
+  listByProject: mocks.listByProject,
+}));
+vi.mock("#server/repositories/serp-keyword.repo", () => ({
+  findByIds: mocks.findByIds,
+}));
+// Depth and retries come from the environment in production. Pin them so the
+// arithmetic here does not depend on a developer's .env.
+vi.mock("../constants", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../constants")>();
+  return {
+    ...actual,
+    DEFAULT_SERP_DEPTH: 20,
+    SERP_MEASUREMENT_MAX_RETRIES: 2,
+  };
+});
+
+const { estimateAddKeywords, estimateBulkKeywords, getProjectMonthlyForecast } =
+  await import("../cost-estimate");
+
+const project = {
+  id: 7,
+  defaultSerpLocationCode: 2276,
+  defaultSerpLanguageCode: "de",
+};
+
+type TrackedRow = {
+  id: number;
+  cuid: string;
+  projectId: number;
+  serpKeywordId: number;
+  keyword: string;
+  normalizedKeyword: string;
+  active: boolean;
+  fetchFrequency: string;
+};
+
+function tracked(
+  serpKeywordId: number,
+  keyword: string,
+  overrides: Partial<TrackedRow> = {},
+): TrackedRow {
+  return {
+    id: serpKeywordId,
+    cuid: `tk-${serpKeywordId}`,
+    projectId: 7,
+    serpKeywordId,
+    keyword,
+    normalizedKeyword: keyword.toLowerCase(),
+    active: true,
+    fetchFrequency: "medium",
+    ...overrides,
+  };
+}
+
+function unit(
+  id: number,
+  normalizedKeyword: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    keyword: normalizedKeyword,
+    normalizedKeyword,
+    locationCode: 2276,
+    languageCode: "de",
+    device: "desktop",
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  mocks.listByProject.mockReset().mockResolvedValue([]);
+  mocks.findByIds.mockReset().mockResolvedValue([]);
+});
+
+describe("estimateAddKeywords", () => {
+  it("prices one new keyword: first task plus one volume task", async () => {
+    const result = await estimateAddKeywords(project, { keywords: ["seo"] });
+
+    expect(result.newKeywords).toBe(1);
+    expect(result.alreadyTracked).toBe(0);
+    expect(result.depth).toBe(20);
+    expect(result.pagesPerTask).toBe(2);
+    expect(result.pricesAsOf).toBe("2026-11-10");
+    expect(result.oneTime.typicalUsd).toBeCloseTo(0.0612, 4);
+    expect(result.oneTime.worstCaseUsd).toBeCloseTo(0.0636, 4);
+  });
+
+  it("prices the monthly cost on the chosen cadence", async () => {
+    const result = await estimateAddKeywords(project, {
+      keywords: Array.from({ length: 100 }, (_, i) => `keyword ${i}`),
+      fetchFrequency: "medium",
+    });
+
+    expect(result.newKeywords).toBe(100);
+    expect(result.monthly.typicalUsd).toBeCloseTo(0.5218, 4);
+    expect(result.monthly.worstCaseUsd).toBeCloseTo(1.5654, 4);
+  });
+
+  it("does not charge keywords the project already tracks as the same unit", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "seo")]);
+    mocks.findByIds.mockResolvedValue([unit(1, "seo")]);
+
+    const result = await estimateAddKeywords(project, {
+      keywords: ["SEO", "rank tracker"],
+    });
+
+    expect(result.alreadyTracked).toBe(1);
+    expect(result.newKeywords).toBe(1);
+    expect(result.oneTime.typicalUsd).toBeCloseTo(0.0612, 4);
+  });
+
+  it("treats the same keyword on another device as new", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "seo")]);
+    mocks.findByIds.mockResolvedValue([unit(1, "seo", { device: "mobile" })]);
+
+    const result = await estimateAddKeywords(project, {
+      keywords: ["seo"],
+      device: "desktop",
+    });
+
+    expect(result.alreadyTracked).toBe(0);
+    expect(result.newKeywords).toBe(1);
+  });
+
+  it("treats the same keyword in another location as new", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "seo")]);
+    mocks.findByIds.mockResolvedValue([unit(1, "seo", { locationCode: 2840 })]);
+
+    const result = await estimateAddKeywords(project, { keywords: ["seo"] });
+
+    expect(result.alreadyTracked).toBe(0);
+  });
+
+  it("falls back to the project's default location and language", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "seo")]);
+    mocks.findByIds.mockResolvedValue([
+      unit(1, "seo", { locationCode: 2840, languageCode: "en" }),
+    ]);
+
+    const result = await estimateAddKeywords(
+      {
+        id: 7,
+        defaultSerpLocationCode: 2840,
+        defaultSerpLanguageCode: "en",
+      },
+      { keywords: ["seo"] },
+    );
+
+    expect(result.alreadyTracked).toBe(1);
+  });
+
+  it("collapses duplicates like createTrackedKeywords does", async () => {
+    const result = await estimateAddKeywords(project, {
+      keywords: ["seo", "  SEO ", "seo   "],
+    });
+
+    expect(result.newKeywords).toBe(1);
+  });
+
+  it("charges a keyword with a search operator five times", async () => {
+    const result = await estimateAddKeywords(project, {
+      keywords: ["site:example.com"],
+    });
+
+    expect(result.operatorKeywords).toBe(1);
+    // 5 × 0.0012 + 0.06 volume
+    expect(result.oneTime.typicalUsd).toBeCloseTo(0.066, 4);
+  });
+
+  it("returns zero for a batch that is already fully tracked", async () => {
+    mocks.listByProject.mockResolvedValue([tracked(1, "seo")]);
+    mocks.findByIds.mockResolvedValue([unit(1, "seo")]);
+
+    const result = await estimateAddKeywords(project, { keywords: ["seo"] });
+
+    expect(result.newKeywords).toBe(0);
+    expect(result.oneTime).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
+    expect(result.monthly).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
+  });
+
+  it("counts inactive rows as already tracked (the insert would be skipped)", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(1, "seo", { active: false }),
+    ]);
+    mocks.findByIds.mockResolvedValue([unit(1, "seo")]);
+
+    const result = await estimateAddKeywords(project, { keywords: ["seo"] });
+
+    expect(result.alreadyTracked).toBe(1);
+  });
+});
+
+describe("estimateBulkKeywords", () => {
+  const rows = [
+    tracked(1, "alpha", { fetchFrequency: "medium" }),
+    tracked(2, "beta", { fetchFrequency: "high" }),
+    tracked(3, "gamma", { fetchFrequency: "medium", active: false }),
+    tracked(4, "unselected", { fetchFrequency: "high" }),
+  ];
+
+  it("prices only the selected rows of the project", async () => {
+    mocks.listByProject.mockResolvedValue(rows);
+
+    const result = await estimateBulkKeywords(7, [
+      "tk-1",
+      "tk-2",
+      "tk-3",
+      "tk-of-another-project",
+    ]);
+
+    expect(result.matched).toBe(3);
+    // active: medium 0.0012*30.4375/7 + high 0.0012*30.4375
+    expect(result.current.typicalUsd).toBeCloseTo(0.005218 + 0.036525, 5);
+    expect(result.current.worstCaseUsd).toBeCloseTo(
+      (0.005218 + 0.036525) * 3,
+      5,
+    );
+  });
+
+  it("does not change the result for ids that belong to another project", async () => {
+    mocks.listByProject.mockResolvedValue(rows);
+
+    const without = await estimateBulkKeywords(7, ["tk-1"]);
+    const withForeign = await estimateBulkKeywords(7, ["tk-1", "tk-foreign"]);
+
+    expect(withForeign).toEqual(without);
+  });
+
+  it("prices every cadence for the selected active rows", async () => {
+    mocks.listByProject.mockResolvedValue(rows);
+
+    const result = await estimateBulkKeywords(7, ["tk-1", "tk-2", "tk-3"]);
+
+    // two active rows move to the chosen cadence; the paused one stays free
+    expect(result.byFrequency.low.typicalUsd).toBeCloseTo(
+      2 * 0.0012 * (30.4375 / 30),
+      5,
+    );
+    expect(result.byFrequency.medium.typicalUsd).toBeCloseTo(
+      2 * 0.0012 * (30.4375 / 7),
+      5,
+    );
+    expect(result.byFrequency.high.typicalUsd).toBeCloseTo(
+      2 * 0.0012 * 30.4375,
+      5,
+    );
+  });
+
+  it("prices reactivating the selected paused rows at their own cadence", async () => {
+    mocks.listByProject.mockResolvedValue(rows);
+
+    const result = await estimateBulkKeywords(7, ["tk-3"]);
+
+    expect(result.current).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
+    expect(result.reactivate.typicalUsd).toBeCloseTo(0.005218, 5);
+  });
+
+  it("applies the operator factor to selected keywords", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(1, "site:example.com", { fetchFrequency: "low" }),
+    ]);
+
+    const result = await estimateBulkKeywords(7, ["tk-1"]);
+
+    expect(result.current.typicalUsd).toBeCloseTo(0.006 * (30.4375 / 30), 5);
+  });
+});
+
+describe("getProjectMonthlyForecast", () => {
+  it("sums active rows and adds one volume refresh per location/language", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(1, "a", { fetchFrequency: "medium" }),
+      tracked(2, "b", { fetchFrequency: "medium" }),
+      tracked(3, "c", { fetchFrequency: "medium" }),
+      tracked(4, "paused", { active: false }),
+    ]);
+    mocks.findByIds.mockResolvedValue([
+      unit(1, "a"),
+      unit(2, "b"),
+      unit(3, "c", { languageCode: "en" }),
+    ]);
+
+    const result = await getProjectMonthlyForecast(7);
+
+    expect(result.keywords).toBe(3);
+    expect(result.serp.typicalUsd).toBeCloseTo(3 * 0.005218, 5);
+    expect(result.serp.worstCaseUsd).toBeCloseTo(3 * 0.005218 * 3, 5);
+    // de and en: two volume tasks
+    expect(result.volumeUsd).toBeCloseTo(0.12, 6);
+    expect(result.total.typicalUsd).toBeCloseTo(3 * 0.005218 + 0.12, 5);
+    expect(result.total.worstCaseUsd).toBeCloseTo(3 * 0.005218 * 3 + 0.12, 5);
+  });
+
+  it("is empty for a project without active rows", async () => {
+    mocks.listByProject.mockResolvedValue([
+      tracked(1, "paused", { active: false }),
+    ]);
+
+    const result = await getProjectMonthlyForecast(7);
+
+    expect(result.keywords).toBe(0);
+    expect(result.volumeUsd).toBe(0);
+    expect(result.total).toEqual({ typicalUsd: 0, worstCaseUsd: 0 });
+    expect(mocks.findByIds).not.toHaveBeenCalled();
+  });
+});

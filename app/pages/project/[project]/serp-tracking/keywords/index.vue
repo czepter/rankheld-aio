@@ -5,6 +5,7 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
 
@@ -293,6 +294,20 @@ type BulkStatus =
 
 const bulkStatus = ref<BulkStatus | null>(null);
 
+// Cost effect of the current selection, shown in the bar before an action is
+// picked. The bulk endpoints reject more than this many ids, so none is asked
+// for beyond it.
+const MAX_BULK_IDS = 200;
+const bulkEstimateBody = computed(() =>
+  selectedIds.value.length > 0 && selectedIds.value.length <= MAX_BULK_IDS
+    ? { action: "bulk", ids: selectedIds.value }
+    : null,
+);
+const { estimate: bulkEstimate } = useSerpCostEstimate<BulkCostEstimate>(
+  projectId,
+  bulkEstimateBody,
+);
+
 const bulkStatusMessage = computed(() => {
   const status = bulkStatus.value;
   if (!status) return null;
@@ -399,6 +414,7 @@ async function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
         :count="selectedIds.length"
         :groups="groupsData.groups"
         :pages="pageOptions.pages"
+        :estimate="bulkEstimate"
         @assign-group="onBulkGroup"
         @assign-target-page="onBulkTargetPage"
         @set-frequency="onBulkFrequency"

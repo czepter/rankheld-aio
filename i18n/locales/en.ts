@@ -426,6 +426,20 @@ export default {
     previous: "Previous",
     next: "Next",
   },
+  costEstimate: {
+    oneTime: "One-time now: up to {worst} (typically {typical})",
+    monthly: "Then per month: up to {worst} (typically {typical})",
+    alreadyTracked: "{new} new, {tracked} already tracked",
+    operatorNote:
+      "{count} keywords with search operators cost five times as much",
+    unavailable: "Estimate unavailable",
+    forecast: "Monthly forecast: up to {worst} (typically {typical})",
+    forecastDetail: "{keywords} keywords, depth {depth}, prices as of {date}",
+    frequencyOption: "{label} · up to {amount}/month",
+    bulkCurrent: "Currently up to {amount}/month",
+    bulkReactivate: "Reactivate: +{amount}/month",
+    bulkPause: "Pausing saves {amount}/month",
+  },
   serp: {
     overview: {
       title: "SERP Tracking",
