@@ -349,6 +349,39 @@ describeIntegration("be sure measurement chain", () => {
     expect(provider.enqueue).toHaveBeenCalledTimes(1);
   });
 
+  it("finishes with what it has once the last tracking is paused, and sends nothing more", async () => {
+    await enqueueSerpTasks();
+    await deliver(1, 5);
+    await updateTrackedKeyword(projectId, trackedCuid, { active: false });
+    await tick(25);
+
+    expect(await chainRow()).toMatchObject({
+      outcome: "single",
+      stopReason: "mode_changed",
+    });
+    expect(provider.enqueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes at the deadline when the last tracking is paused before any answer, without a new query", async () => {
+    await enqueueSerpTasks();
+    await updateTrackedKeyword(projectId, trackedCuid, { active: false });
+    for (let minute = 5; minute <= 120; minute += 5) await tick(minute);
+
+    expect(await chainRow()).toMatchObject({
+      state: "finalized",
+      stopReason: "deadline",
+    });
+    expect(provider.enqueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a chain for a unit whose tracking is paused", async () => {
+    await updateTrackedKeyword(projectId, trackedCuid, { active: false });
+    const result = await enqueueSerpTasks();
+
+    expect(result.enqueued).toBe(0);
+    expect(provider.enqueue).not.toHaveBeenCalled();
+  });
+
   it("skips a unit that already has a chain today", async () => {
     await enqueueSerpTasks();
     const second = await enqueueSerpTasks([unitId]);

@@ -741,6 +741,7 @@ export async function makeTrackedKeyword(input: {
   groupId?: number | null;
   active?: boolean;
   fetchFrequency?: string;
+  activatedAt?: Date;
   createdAt?: Date;
 }) {
   const suffix = nextSuffix();
@@ -758,12 +759,41 @@ export async function makeTrackedKeyword(input: {
       groupId: input.groupId ?? null,
       active: input.active ?? true,
       fetchFrequency: input.fetchFrequency ?? "medium",
+      ...(input.activatedAt !== undefined
+        ? { activatedAt: input.activatedAt }
+        : {}),
       createdAt: input.createdAt ?? FIXED_NOW,
       updatedAt: input.createdAt ?? FIXED_NOW,
     })
     .returning();
 
   return row!;
+}
+
+/**
+ * A unit that some project actively tracks: the only kind the planners
+ * measure. Creates the unit, an owner, a project and one tracking of it
+ * (`trackingActive: false` makes that tracking paused).
+ */
+export async function makeMeasurableSerpKeyword(
+  input: Parameters<typeof makeSerpKeyword>[0] & {
+    trackingActive?: boolean;
+    activatedAt?: Date;
+  },
+) {
+  const { trackingActive, activatedAt, ...unitInput } = input;
+  const unit = await makeSerpKeyword(unitInput);
+  const owner = await makeUser();
+  const project = await makeProject({ userId: owner.id });
+  await makeTrackedKeyword({
+    projectId: project.id,
+    serpKeywordId: unit.id,
+    keyword: input.keyword,
+    normalizedKeyword: input.normalizedKeyword,
+    active: trackingActive ?? true,
+    ...(activatedAt !== undefined ? { activatedAt } : {}),
+  });
+  return unit;
 }
 
 export async function makeTrackedKeywordGroup(input: {

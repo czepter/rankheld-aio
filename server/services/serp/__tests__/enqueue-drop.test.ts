@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  findByIds: vi.fn(),
-  findAllActive: vi.fn(),
+  findMeasurableByIds: vi.fn(),
+  findAllMeasurable: vi.fn(),
   updateLastEnqueuedAtByIds: vi.fn(async () => undefined),
   findOpenSerpKeywordIds: vi.fn(async () => []),
   insertLogRowsIgnoringDuplicates: vi.fn(async () => undefined),
@@ -31,8 +31,8 @@ vi.mock("../measure-chain", () => ({
 }));
 
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
-  findByIds: mocks.findByIds,
-  findAllActive: mocks.findAllActive,
+  findMeasurableByIds: mocks.findMeasurableByIds,
+  findAllMeasurable: mocks.findAllMeasurable,
   updateLastEnqueuedAtByIds: mocks.updateLastEnqueuedAtByIds,
 }));
 
@@ -86,7 +86,7 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
   });
 
   it("stamps lastEnqueuedAt only for units the provider gave a task id", async () => {
-    mocks.findByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
     mocks.enqueue.mockResolvedValue([{ providerTaskId: "task-10" }, {}]);
 
     const { enqueueSerpTasks } = await import("../enqueue");
@@ -103,7 +103,7 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
   });
 
   it("stamps nothing at all when the provider returns no task ids", async () => {
-    mocks.findByIds.mockResolvedValue([unit(10, "a")]);
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a")]);
     mocks.enqueue.mockResolvedValue([{}]);
 
     const { enqueueSerpTasks } = await import("../enqueue");
@@ -119,7 +119,7 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
   });
 
   it("still stamps every unit when the provider returns a task id for each", async () => {
-    mocks.findByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
+    mocks.findMeasurableByIds.mockResolvedValue([unit(10, "a"), unit(11, "b")]);
     mocks.enqueue.mockResolvedValue([
       { providerTaskId: "task-10" },
       { providerTaskId: "task-11" },
@@ -134,5 +134,46 @@ describe("enqueueSerpTasks — units without a provider task id", () => {
       droppedNoTaskId: 0,
     });
     expect(mocks.updateLastEnqueuedAtByIds.mock.calls[0]![0]).toEqual([10, 11]);
+  });
+});
+
+/**
+ * Pausing the last tracking of a unit must stop its queries, also the ones a
+ * retry or a first measurement would send. The repository filter does the work
+ * (`findMeasurableByIds`/`findAllMeasurable`); here the service must not fall
+ * back to a lookup that ignores it.
+ */
+describe("enqueueSerpTasks — units without an active tracking", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findOpenSerpKeywordIds.mockResolvedValue([]);
+  });
+
+  it("sends no query and stamps nothing when an explicit id has no active tracking", async () => {
+    mocks.findMeasurableByIds.mockResolvedValue([]);
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const result = await enqueueSerpTasks([10]);
+
+    expect(mocks.findMeasurableByIds).toHaveBeenCalledWith([10]);
+    expect(result).toEqual({
+      enqueued: 0,
+      skippedInFlight: 0,
+      droppedNoTaskId: 0,
+    });
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    expect(mocks.updateLastEnqueuedAtByIds).not.toHaveBeenCalled();
+  });
+
+  it("reads the daily-cron units from the measurable list only", async () => {
+    mocks.findAllMeasurable.mockResolvedValue([]);
+
+    const { enqueueSerpTasks } = await import("../enqueue");
+    const result = await enqueueSerpTasks();
+
+    expect(mocks.findAllMeasurable).toHaveBeenCalledTimes(1);
+    expect(mocks.findMeasurableByIds).not.toHaveBeenCalled();
+    expect(result.enqueued).toBe(0);
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });

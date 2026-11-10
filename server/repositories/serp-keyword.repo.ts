@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
+import { activeTrackingExists } from "#server/repositories/tracked-keyword.repo";
 
 export type SerpKeywordRow = typeof serpKeywords.$inferSelect;
 export type NewSerpKeywordRow = typeof serpKeywords.$inferInsert;
@@ -141,8 +142,9 @@ export type PendingVolumeUnitRow = {
 };
 
 /**
- * Distinct active technical units with no `keyword_search_volume` row for the
- * current calendar month, optionally restricted to a set of serp_keyword ids
+ * Distinct measurable technical units (not admin-paused and actively tracked by
+ * some project) with no `keyword_search_volume` row for the current calendar
+ * month, optionally restricted to a set of serp_keyword ids
  * (the on-add first-fetch path). Moved as-is from
  * server/utils/serp-volume-pending.ts's `selectPendingVolumeUnits` — consumed
  * by the volume-refresh worker (sub-project 5's scope), which this task does
@@ -175,6 +177,7 @@ export async function selectPendingVolumeUnits(
     .where(
       and(
         eq(serpKeywords.active, true),
+        activeTrackingExists(serpKeywords.id),
         isNull(keywordSearchVolume.normalizedKeyword),
         serpKeywordIds && serpKeywordIds.length > 0
           ? inArray(serpKeywords.id, serpKeywordIds)
@@ -184,12 +187,37 @@ export async function selectPendingVolumeUnits(
 }
 
 /**
- * All active technical units — the daily-cron branch of the enqueue sweep
+ * All measurable technical units — the daily-cron branch of the enqueue sweep
  * (no explicit id set), filtered further in the service by cadence
- * (`isSerpKeywordDue`).
+ * (`isSerpKeywordDue`). Measurable means not admin-paused (`active`) AND
+ * actively tracked by at least one project. Units whose trackings are all
+ * paused, or that nobody tracks any more, are left out.
  */
-export async function findAllActive(): Promise<SerpKeywordRow[]> {
-  return db.select().from(serpKeywords).where(eq(serpKeywords.active, true));
+export async function findAllMeasurable(): Promise<SerpKeywordRow[]> {
+  return db
+    .select()
+    .from(serpKeywords)
+    .where(
+      and(eq(serpKeywords.active, true), activeTrackingExists(serpKeywords.id)),
+    );
+}
+
+/**
+ * The units among `ids` that some project actively tracks — the explicit-id
+ * branch of the enqueue sweep (first measurement, retries). Deliberately
+ * without the admin flag: a first measurement of an admin-paused unit still
+ * goes out, as before. Returns `[]` without querying when `ids` is empty.
+ */
+export async function findMeasurableByIds(
+  ids: number[],
+): Promise<SerpKeywordRow[]> {
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(serpKeywords)
+    .where(
+      and(inArray(serpKeywords.id, ids), activeTrackingExists(serpKeywords.id)),
+    );
 }
 
 /**

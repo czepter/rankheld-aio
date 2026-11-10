@@ -42,10 +42,16 @@ export type SerpEnqueueResult = {
  * verbatim (Sub-project 5, workers-onto-service-layer) from
  * server/workers/processors/serp-enqueue.ts's `processSerpEnqueue` — the
  * adapter now just unwraps the BullMQ job payload and calls this. Works on a
- * specific set (first measurement on add — always enqueued regardless of
- * frequency, and regardless of the `active` flag) or all active units due
- * today per their fetch_frequency (daily cron). The fetch unit is
- * serp_keywords — one task per unit, fanned to every project.
+ * specific set (first measurement on add and retries — enqueued regardless of
+ * frequency and of the admin `active` flag) or all measurable units due today
+ * per their fetch_frequency (daily cron). The fetch unit is serp_keywords — one
+ * task per unit, fanned to every project.
+ *
+ * Both branches only take units that some project actively tracks (see
+ * `activeTrackingExists`): pausing the last tracking of a unit stops its
+ * queries, including retries that were queued before the pause, and a unit
+ * whose projects were deleted is not measured any more. The cron branch also
+ * honours the admin pause.
  */
 export async function enqueueSerpTasks(
   serpKeywordIds?: number[],
@@ -54,8 +60,8 @@ export async function enqueueSerpTasks(
     Array.isArray(serpKeywordIds) && serpKeywordIds.length > 0;
 
   const allRows: SerpKeywordRow[] = explicitIds
-    ? await serpKeywordRepo.findByIds(serpKeywordIds)
-    : await serpKeywordRepo.findAllActive();
+    ? await serpKeywordRepo.findMeasurableByIds(serpKeywordIds)
+    : await serpKeywordRepo.findAllMeasurable();
 
   const now = new Date();
   const rows = explicitIds

@@ -1,10 +1,46 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { projects, trackedKeywords } from "#server/db/schema.postgres";
 
 export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
 export type NewTrackedKeywordRow = typeof trackedKeywords.$inferInsert;
+
+/**
+ * "Some project actively tracks this unit": the one predicate every planner
+ * that spends a query on a unit must use. A unit with only paused trackings, or
+ * none at all (its last project was deleted; trackings go with the project by
+ * cascade, the unit stays), is not measured. `serp_keywords.active` is not
+ * this: it only holds the admin pause and is never derived from the trackings.
+ * `unitId` is the unit's id column (or a raw `k.id`) of the enclosing query.
+ */
+export function activeTrackingExists(unitId: SQL | AnyColumn): SQL {
+  return sql`EXISTS (SELECT 1 FROM tracked_keywords t WHERE t.serp_keyword_id = ${unitId} AND t.active)`;
+}
+
+/**
+ * `activated_at` for an update that carries `patch.active`. Postgres evaluates
+ * the right-hand side of SET against the row as it was BEFORE the update, so
+ * `active` here is the OLD value: false -> true stamps now(), true -> true keeps
+ * the stamp (a repeated "activate" must not move it), and pausing leaves it
+ * alone. No stamp is needed on insert, the column default is now().
+ */
+function withActivatedAt(patch: TrackedKeywordPatch) {
+  if (patch.active !== true) return patch;
+  return {
+    ...patch,
+    activatedAt: sql`CASE WHEN ${trackedKeywords.active} THEN ${trackedKeywords.activatedAt} ELSE now() END`,
+  };
+}
 
 /**
  * A project's tracked keyword by its own cuid. Consumed by
@@ -135,7 +171,10 @@ export async function update(
   patch: TrackedKeywordPatch,
 ): Promise<void> {
   if (Object.keys(patch).length === 0) return;
-  await db.update(trackedKeywords).set(patch).where(eq(trackedKeywords.id, id));
+  await db
+    .update(trackedKeywords)
+    .set(withActivatedAt(patch))
+    .where(eq(trackedKeywords.id, id));
 }
 
 /**
@@ -223,7 +262,7 @@ export async function updateReturningIdAndSerpKeywordId(
 ): Promise<{ id: number; serpKeywordId: number }[]> {
   return db
     .update(trackedKeywords)
-    .set(patch)
+    .set(withActivatedAt(patch))
     .where(eq(trackedKeywords.id, id))
     .returning({
       id: trackedKeywords.id,

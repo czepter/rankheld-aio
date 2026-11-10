@@ -5,10 +5,18 @@ import { db } from "#server/db";
 import { serpKeywords, serpTaskLog } from "#server/db/schema.postgres";
 import type { serpMeasurements } from "#server/db/schema.postgres";
 import * as repo from "#server/repositories/serp-measurement.repo";
-import { makeSerpKeyword, makeSerpRanking } from "#server/test/factories";
+import {
+  makeMeasurableSerpKeyword,
+  makeProject,
+  makeSerpKeyword,
+  makeSerpRanking,
+  makeTrackedKeyword,
+  makeUser,
+} from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 const AT = new Date("2026-10-05T04:00:00Z");
+const LONG_AGO = new Date("2026-08-01T00:00:00Z");
 
 function measurement(
   serpKeywordId: number,
@@ -183,29 +191,34 @@ describeIntegration("serp-measurement.repo", () => {
     });
   });
 
-  it("listActiveUnitsLackingRowOn finds only active units without a row that day", async () => {
+  it("listActiveUnitsLackingRowOn finds only measurable units without a row that day", async () => {
     await withCleanDb(async () => {
-      const lacking = await makeSerpKeyword({
+      const lacking = await makeMeasurableSerpKeyword({
         keyword: "lacking",
         normalizedKeyword: "lacking",
         fetchFrequency: "high",
+        activatedAt: LONG_AGO,
       });
-      const measured = await makeSerpKeyword({
+      const measured = await makeMeasurableSerpKeyword({
         keyword: "measured",
         normalizedKeyword: "measured",
+        activatedAt: LONG_AGO,
       });
-      const legacy = await makeSerpKeyword({
+      const legacy = await makeMeasurableSerpKeyword({
         keyword: "legacy",
         normalizedKeyword: "legacy",
+        activatedAt: LONG_AGO,
       });
-      const inactive = await makeSerpKeyword({
+      const inactive = await makeMeasurableSerpKeyword({
         keyword: "inactive",
         normalizedKeyword: "inactive",
         active: false,
+        activatedAt: LONG_AGO,
       });
-      const young = await makeSerpKeyword({
+      const young = await makeMeasurableSerpKeyword({
         keyword: "young",
         normalizedKeyword: "young",
+        activatedAt: LONG_AGO,
       });
       // created before the checked day, except "young"
       await db
@@ -241,6 +254,106 @@ describeIntegration("serp-measurement.repo", () => {
         lastRowDate: "2026-10-01",
       });
       expect([inactive.id, young.id]).not.toContain(rows[0]!.id);
+    });
+  });
+
+  describe("listActiveUnitsLackingRowOn after a pause", () => {
+    // 2026-10-05 is the checked day. Created long before, so the unit counts
+    // as old enough; only the tracking decides here.
+    async function lackingIds(
+      input: Parameters<typeof makeMeasurableSerpKeyword>[0],
+    ) {
+      const unit = await makeMeasurableSerpKeyword({
+        fetchFrequency: "high",
+        ...input,
+      });
+      await db
+        .update(serpKeywords)
+        .set({ createdAt: new Date("2026-09-01T00:00:00Z") })
+        .where(eq(serpKeywords.id, unit.id));
+      const rows = await repo.listActiveUnitsLackingRowOn("2026-10-05");
+      return { id: unit.id, found: rows.map((r) => r.id) };
+    }
+
+    it("writes no placeholder for a unit whose trackings are all paused", async () => {
+      await withCleanDb(async () => {
+        const { id, found } = await lackingIds({
+          keyword: "dormant",
+          normalizedKeyword: "dormant",
+          trackingActive: false,
+          activatedAt: LONG_AGO,
+        });
+        expect(found).not.toContain(id);
+      });
+    });
+
+    it("writes no placeholder for a unit that nobody tracks", async () => {
+      await withCleanDb(async () => {
+        const orphan = await makeSerpKeyword({
+          keyword: "orphan",
+          normalizedKeyword: "orphan",
+          fetchFrequency: "high",
+        });
+        await db
+          .update(serpKeywords)
+          .set({ createdAt: new Date("2026-09-01T00:00:00Z") });
+        const rows = await repo.listActiveUnitsLackingRowOn("2026-10-05");
+        expect(rows.map((r) => r.id)).not.toContain(orphan.id);
+      });
+    });
+
+    it("counts the days after the reactivation, not the day itself or earlier", async () => {
+      await withCleanDb(async () => {
+        // reactivated during the checked day: the 04:00 run did not know it
+        const sameDay = await lackingIds({
+          keyword: "same day",
+          normalizedKeyword: "same day",
+          activatedAt: new Date("2026-10-05T15:30:00Z"),
+        });
+        expect(sameDay.found).not.toContain(sameDay.id);
+
+        // reactivated after the checked day: its pause covered the whole day
+        const later = await lackingIds({
+          keyword: "later",
+          normalizedKeyword: "later",
+          activatedAt: new Date("2026-10-06T02:00:00Z"),
+        });
+        expect(later.found).not.toContain(later.id);
+
+        // reactivated the day before: the checked day is due again
+        const dayBefore = await lackingIds({
+          keyword: "day before",
+          normalizedKeyword: "day before",
+          activatedAt: new Date("2026-10-04T23:59:00Z"),
+        });
+        expect(dayBefore.found).toContain(dayBefore.id);
+      });
+    });
+
+    it("still counts a unit that one project pauses while another tracks it", async () => {
+      await withCleanDb(async () => {
+        const first = await lackingIds({
+          keyword: "shared",
+          normalizedKeyword: "shared",
+          trackingActive: false,
+          activatedAt: LONG_AGO,
+        });
+        expect(first.found).not.toContain(first.id);
+
+        // a second, active tracking of the same unit makes it measured again
+        const { id } = first;
+        const owner = await makeUser();
+        const project = await makeProject({ userId: owner.id });
+        await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: id,
+          keyword: "shared",
+          normalizedKeyword: "shared",
+          activatedAt: LONG_AGO,
+        });
+        const rows = await repo.listActiveUnitsLackingRowOn("2026-10-05");
+        expect(rows.map((r) => r.id)).toContain(id);
+      });
     });
   });
 });

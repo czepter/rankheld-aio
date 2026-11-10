@@ -215,10 +215,15 @@ export type UnitLackingRow = {
 };
 
 /**
- * Active units created before the end of `date` that have neither a
+ * Measurable units created before the end of `date` that have neither a
  * measurement nor a ranking row on `date`, with the newest earlier row date so
  * the caller can tell whether the unit was due that day at all (medium/low
  * units are legitimately measured only weekly / monthly).
+ *
+ * Measurable: not admin-paused and tracked actively since BEFORE `date`
+ * (midnight UTC). A unit with only paused trackings gets no placeholder, and
+ * neither does the day a tracking was reactivated: the 04:00 run of that day did
+ * not know it yet, and the days of the pause were never due.
  */
 export async function listActiveUnitsLackingRowOn(
   date: string,
@@ -240,6 +245,9 @@ export async function listActiveUnitsLackingRowOn(
       )::text AS last_row_date
     FROM serp_keywords k
     WHERE k.active
+      AND EXISTS (SELECT 1 FROM tracked_keywords t
+        WHERE t.serp_keyword_id = k.id AND t.active
+          AND t.activated_at < (${date}::date)::timestamp AT TIME ZONE 'UTC')
       AND k.created_at < (${date}::date + 1)
       AND NOT EXISTS (SELECT 1 FROM serp_measurements m
         WHERE m.serp_keyword_id = k.id AND m.date = ${date}::date)

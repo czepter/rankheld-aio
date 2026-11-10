@@ -4,7 +4,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "#server/db";
 import { serpKeywords, serpTaskLog } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
-import { makeSerpKeyword } from "#server/test/factories";
+import {
+  makeMeasurableSerpKeyword,
+  makeSerpKeyword,
+} from "#server/test/factories";
 
 /**
  * CHARACTERIZATION TEST — pins current observable behaviour of
@@ -86,7 +89,7 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("explicit serpKeywordIds: bypasses the cadence filter entirely — a unit that is NOT due still gets posted", async () => {
-    const unit = await makeSerpKeyword({
+    const unit = await makeMeasurableSerpKeyword({
       keyword: "seo tool",
       normalizedKeyword: "seo tool",
       fetchFrequency: "low", // 30-day staleness window
@@ -136,20 +139,20 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("daily-cron branch (no explicit ids): filters to active=true AND due-per-frequency; inactive and not-yet-due units are silently skipped", async () => {
-    const due = await makeSerpKeyword({
+    const due = await makeMeasurableSerpKeyword({
       keyword: "due keyword",
       normalizedKeyword: "due keyword",
       fetchFrequency: "high", // always due
       active: true,
     });
-    const notDue = await makeSerpKeyword({
+    const notDue = await makeMeasurableSerpKeyword({
       keyword: "not due",
       normalizedKeyword: "not due",
       fetchFrequency: "medium", // 7-day window
       active: true,
       lastEnqueuedAt: new Date(FIXED_NOW.getTime() - 2 * 24 * 60 * 60 * 1000), // 2 days ago
     });
-    const inactive = await makeSerpKeyword({
+    const inactive = await makeMeasurableSerpKeyword({
       keyword: "paused",
       normalizedKeyword: "paused",
       fetchFrequency: "high",
@@ -187,14 +190,14 @@ describeIntegration("processSerpEnqueue", () => {
 
   it("medium-frequency staleness boundary: exactly 7 days elapsed is due, 6d23h59m is not", async () => {
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-    const justInside = await makeSerpKeyword({
+    const justInside = await makeMeasurableSerpKeyword({
       keyword: "just inside",
       normalizedKeyword: "just inside",
       fetchFrequency: "medium",
       active: true,
       lastEnqueuedAt: new Date(FIXED_NOW.getTime() - sevenDaysMs), // elapsed === 7d -> due (>=)
     });
-    const justOutside = await makeSerpKeyword({
+    const justOutside = await makeMeasurableSerpKeyword({
       keyword: "just outside",
       normalizedKeyword: "just outside",
       fetchFrequency: "medium",
@@ -214,13 +217,13 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("in-flight dedup: a unit with an open (unretrieved, non-abandoned) serp_task_log row is skipped and reported in skippedInFlight", async () => {
-    const inFlight = await makeSerpKeyword({
+    const inFlight = await makeMeasurableSerpKeyword({
       keyword: "in flight",
       normalizedKeyword: "in flight",
       fetchFrequency: "high",
       active: true,
     });
-    const free = await makeSerpKeyword({
+    const free = await makeMeasurableSerpKeyword({
       keyword: "free",
       normalizedKeyword: "free",
       fetchFrequency: "high",
@@ -250,7 +253,7 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("a RETRIEVED task_log row does not count as in-flight — the unit is eligible again", async () => {
-    const unit = await makeSerpKeyword({
+    const unit = await makeMeasurableSerpKeyword({
       keyword: "retrieved already",
       normalizedKeyword: "retrieved already",
       fetchFrequency: "high",
@@ -273,7 +276,7 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("an ABANDONED task_log row does not count as in-flight — the unit is eligible again", async () => {
-    const unit = await makeSerpKeyword({
+    const unit = await makeMeasurableSerpKeyword({
       keyword: "abandoned already",
       normalizedKeyword: "abandoned already",
       fetchFrequency: "high",
@@ -296,7 +299,7 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("returns {enqueued:0, skippedInFlight:N} without calling the provider when EVERY matched unit is in flight", async () => {
-    const unit = await makeSerpKeyword({
+    const unit = await makeMeasurableSerpKeyword({
       keyword: "all in flight",
       normalizedKeyword: "all in flight",
       fetchFrequency: "high",
@@ -321,7 +324,7 @@ describeIntegration("processSerpEnqueue", () => {
   it("batches provider.enqueue() calls at BATCH_SIZE=100 and dispatches every unit across the batches", async () => {
     const units = await Promise.all(
       Array.from({ length: 205 }, (_, i) =>
-        makeSerpKeyword({
+        makeMeasurableSerpKeyword({
           keyword: `batch kw ${i}`,
           normalizedKeyword: `batch kw ${i}`,
           fetchFrequency: "high",
@@ -352,7 +355,7 @@ describeIntegration("processSerpEnqueue", () => {
   // droppedNoTaskId and deliberately left un-stamped so the next run retries
   // it.
   it("a row where the provider returned a NULL providerTaskId is NOT logged in serp_task_log, is reported as droppedNoTaskId, and is left un-stamped so it is retried", async () => {
-    const unit = await makeSerpKeyword({
+    const unit = await makeMeasurableSerpKeyword({
       keyword: "lost task",
       normalizedKeyword: "lost task",
       fetchFrequency: "high",
@@ -382,13 +385,13 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("(pinned as-is) a duplicate providerTaskId within the same run is silently dropped by onConflictDoNothing rather than throwing", async () => {
-    const a = await makeSerpKeyword({
+    const a = await makeMeasurableSerpKeyword({
       keyword: "dup a",
       normalizedKeyword: "dup a",
       fetchFrequency: "high",
       active: true,
     });
-    const b = await makeSerpKeyword({
+    const b = await makeMeasurableSerpKeyword({
       keyword: "dup b",
       normalizedKeyword: "dup b",
       fetchFrequency: "high",
@@ -420,7 +423,7 @@ describeIntegration("processSerpEnqueue", () => {
   });
 
   it("a provider failure propagates the ORIGINAL unwrapped error (BullMQ retries) — no try/catch anywhere in this processor", async () => {
-    const unit = await makeSerpKeyword({
+    const unit = await makeMeasurableSerpKeyword({
       keyword: "provider fails",
       normalizedKeyword: "provider fails",
       fetchFrequency: "high",
@@ -438,5 +441,31 @@ describeIntegration("processSerpEnqueue", () => {
       .from(serpKeywords)
       .where(eq(serpKeywords.id, unit.id));
     expect(row!.lastEnqueuedAt).toBeNull();
+  });
+
+  it("a unit without an active tracking is not queried, by the cron or by an explicit id (retry)", async () => {
+    const onlyPaused = await makeMeasurableSerpKeyword({
+      keyword: "only paused",
+      normalizedKeyword: "only paused",
+      fetchFrequency: "high",
+      trackingActive: false,
+    });
+    const orphan = await makeSerpKeyword({
+      keyword: "orphan",
+      normalizedKeyword: "orphan",
+      fetchFrequency: "high",
+    });
+
+    const cron = await processSerpEnqueue({ data: {} });
+    const retry = await processSerpEnqueue({
+      data: { serpKeywordIds: [onlyPaused.id, orphan.id] },
+    });
+
+    const none = { enqueued: 0, skippedInFlight: 0, droppedNoTaskId: 0 };
+    expect(cron).toEqual(none);
+    expect(retry).toEqual(none);
+    expect(enqueueMock).not.toHaveBeenCalled();
+    const rows = await db.select().from(serpKeywords);
+    expect(rows.every((row) => row.lastEnqueuedAt === null)).toBe(true);
   });
 });

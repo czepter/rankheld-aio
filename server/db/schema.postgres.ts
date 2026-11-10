@@ -1398,6 +1398,12 @@ export const trackedKeywords = pgTable(
     // once | be_sure (CHECK in migration 0039). See
     // shared/utils/serp-measure-mode.ts.
     measureMode: text("measure_mode").notNull().default("once"),
+    // When this tracking last became active (set on false -> true, see
+    // tracked-keyword.repo.ts `update`). The reconcile sweep reads it so a
+    // paused unit gets no placeholder for the days it was not measured.
+    activatedAt: timestamp("activated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     ...timestamps,
   },
   (table) => ({
