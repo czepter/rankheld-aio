@@ -55,7 +55,7 @@ Stirbt der Prozess dazwischen, bleibt die Abfrage `pending` **ohne** Task-Id;
 `decideChainStep` behandelt sie als offen und wartet bis `deadline`
 (`serp-measure-chain.ts:258,278`). Kein Doppelversand (Unique `(chain_id,seq)`),
 aber eine verlorene Abfrage und bis zu 115 Minuten Leerlauf. 3.12 deckt nur den
-Absturz *nach* dem Senden. **Vorschlag:** hinnehmbar, im Betrieb selten;
+Absturz _nach_ dem Senden. **Vorschlag:** hinnehmbar, im Betrieb selten;
 optional den Slot erst nach erfolgreichem Send anlegen oder einen
 „reserved-without-taskid"-Sweep ergänzen.
 
@@ -103,26 +103,26 @@ umsetzende Modell.
 
 ## Spec-Treue: Akzeptanzkriterien
 
-| Nr | Status | Beleg |
-| --- | --- | --- |
-| 1 (Default `once`, kein Backfill) | erfüllt | `0039…sql:13-16` `DEFAULT 'once'`; Snapshots zeigen `measureMode:"once"` |
-| 2 (keine Kettenzeilen ohne be_sure; einfacher Pfad grün) | erfüllt | `splitByMeasureMode` `measure-chain.ts:107-117`; itest „leaves units in mode once"; 4 Snapshots nur +`measureMode` |
-| 3 (vor Abschluss keine Tageszeile) | nur itest | `import.ts:294-329` routet in `recordChainQueryResult`, kein `recordMeasuredResult`; itest „agrees…": `dayRows` leer vor Abschluss |
-| 4 (Abschluss atomar, Fehler = nichts) | nur itest | `recordChainResult` `serp-measurement.repo.ts:116-154` ein Executor; itest „writes nothing when the closing transaction fails" |
-| 5 (nie mehr als 3 Abfragen) | erfüllt | `decideChainStep` `sent < BE_SURE_MAX_QUERIES` `serp-measure-chain.ts:251`; Unit-Test |
-| 6 (5,6→5; 5,11,5→5; 5,11,7→5; 5,11,20→11; 5,null,12→12) | erfüllt | nachgerechnet gegen `agreedFinalSeq`/`closestToMedian`; Unit-Tests grün |
-| 7 (Messung = echte Abfrage, `final_seq`) | erfüllt | `writeChainResult` wählt `queries.find(seq===finalSeq)`; itest `providerTaskId` = `task-1`/`task-2` |
-| 8 (≤120 min bei laufendem Worker) | nur itest | `BE_SURE_DEADLINE_MS = 115 min`; itest „ends within two hours" |
-| 9 (offene Task-Zeilen blockieren nicht) | nur itest | `abandonOpenByProviderTaskIds` + `findOpenSerpKeywordIds` (abandonedAt IS NULL); itest „closes at the deadline … unblocks" |
-| 10 (spätes Ergebnis ändert nichts) | nur itest | `stillCollecting`-Gate `measure-chain.ts:578-591`; itest-Teil „a late answer changes neither" |
-| 11 (je Abfrage genau ein `serp-fetch`, Projekt-Event je Kette einmal) | nur itest | `fresh`-Gate `measure-chain.ts:603`; `projectEventType: chain ? null : …`; itest „B1 … counts the cost once" = 1 |
-| 12 (`planRetry`/`shouldRecheckMiss` nicht für Kette) | erfüllt | Weiche `import.ts:294-329` vor dem Retry-Block (`:331-345`) |
-| 13 (Neustart: keine doppelte `seq`) | erfüllt | Zustand in Postgres; Unique `(chain_id,seq)`; `nextCheckAt` in Zukunft nach Dispatch |
-| 14 (`once` unverändert) | erfüllt | 4 Snapshots nur +Feld; `usdRange`-Pfad unverändert |
-| 15 (API nie aufgelöster Modus) | erfüllt | DTOs tragen eigenen `measureMode` (`serp-rankings.ts:106,197`), Auflösung nur im Worker (`listBeSureSerpKeywordIds`) |
-| 16 (eslint/typecheck/Parität grün) | teilweise | eslint grün (geprüft), Parität grün (geprüft). **Typecheck nicht gelaufen** (Vorgabe) — nicht bestätigt |
-| 17 (jede Kettenabfrage eine `serp_task_log`-Zeile, B3) | nur itest | `sendChainQueries:191` `insertLogRowsIgnoringDuplicates`; itest prüft Länge 1→2 |
-| 18 (Sweep 3 keine failed-Zeile, Sweep 2 idempotent, B3) | nur itest | `reconcile.ts:130-139` filtert Ketten-Task-Ids; itest „B3: sweep 3 … without writing its timeout row" |
+| Nr                                                                    | Status    | Beleg                                                                                                                              |
+| --------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 1 (Default `once`, kein Backfill)                                     | erfüllt   | `0039…sql:13-16` `DEFAULT 'once'`; Snapshots zeigen `measureMode:"once"`                                                           |
+| 2 (keine Kettenzeilen ohne be_sure; einfacher Pfad grün)              | erfüllt   | `splitByMeasureMode` `measure-chain.ts:107-117`; itest „leaves units in mode once"; 4 Snapshots nur +`measureMode`                 |
+| 3 (vor Abschluss keine Tageszeile)                                    | nur itest | `import.ts:294-329` routet in `recordChainQueryResult`, kein `recordMeasuredResult`; itest „agrees…": `dayRows` leer vor Abschluss |
+| 4 (Abschluss atomar, Fehler = nichts)                                 | nur itest | `recordChainResult` `serp-measurement.repo.ts:116-154` ein Executor; itest „writes nothing when the closing transaction fails"     |
+| 5 (nie mehr als 3 Abfragen)                                           | erfüllt   | `decideChainStep` `sent < BE_SURE_MAX_QUERIES` `serp-measure-chain.ts:251`; Unit-Test                                              |
+| 6 (5,6→5; 5,11,5→5; 5,11,7→5; 5,11,20→11; 5,null,12→12)               | erfüllt   | nachgerechnet gegen `agreedFinalSeq`/`closestToMedian`; Unit-Tests grün                                                            |
+| 7 (Messung = echte Abfrage, `final_seq`)                              | erfüllt   | `writeChainResult` wählt `queries.find(seq===finalSeq)`; itest `providerTaskId` = `task-1`/`task-2`                                |
+| 8 (≤120 min bei laufendem Worker)                                     | nur itest | `BE_SURE_DEADLINE_MS = 115 min`; itest „ends within two hours"                                                                     |
+| 9 (offene Task-Zeilen blockieren nicht)                               | nur itest | `abandonOpenByProviderTaskIds` + `findOpenSerpKeywordIds` (abandonedAt IS NULL); itest „closes at the deadline … unblocks"         |
+| 10 (spätes Ergebnis ändert nichts)                                    | nur itest | `stillCollecting`-Gate `measure-chain.ts:578-591`; itest-Teil „a late answer changes neither"                                      |
+| 11 (je Abfrage genau ein `serp-fetch`, Projekt-Event je Kette einmal) | nur itest | `fresh`-Gate `measure-chain.ts:603`; `projectEventType: chain ? null : …`; itest „B1 … counts the cost once" = 1                   |
+| 12 (`planRetry`/`shouldRecheckMiss` nicht für Kette)                  | erfüllt   | Weiche `import.ts:294-329` vor dem Retry-Block (`:331-345`)                                                                        |
+| 13 (Neustart: keine doppelte `seq`)                                   | erfüllt   | Zustand in Postgres; Unique `(chain_id,seq)`; `nextCheckAt` in Zukunft nach Dispatch                                               |
+| 14 (`once` unverändert)                                               | erfüllt   | 4 Snapshots nur +Feld; `usdRange`-Pfad unverändert                                                                                 |
+| 15 (API nie aufgelöster Modus)                                        | erfüllt   | DTOs tragen eigenen `measureMode` (`serp-rankings.ts:106,197`), Auflösung nur im Worker (`listBeSureSerpKeywordIds`)               |
+| 16 (eslint/typecheck/Parität grün)                                    | teilweise | eslint grün (geprüft), Parität grün (geprüft). **Typecheck nicht gelaufen** (Vorgabe) — nicht bestätigt                            |
+| 17 (jede Kettenabfrage eine `serp_task_log`-Zeile, B3)                | nur itest | `sendChainQueries:191` `insertLogRowsIgnoringDuplicates`; itest prüft Länge 1→2                                                    |
+| 18 (Sweep 3 keine failed-Zeile, Sweep 2 idempotent, B3)               | nur itest | `reconcile.ts:130-139` filtert Ketten-Task-Ids; itest „B3: sweep 3 … without writing its timeout row"                              |
 
 **Übergangstabelle 3.5** (alle 16 Zeilen gegen `decideChainStep` +
 `applyChainStep`): nachvollzogen, **stimmt**. Reihenfolge der Prüfungen:
@@ -270,7 +270,7 @@ den eigenen Modus).
 
 - **Schichten:** eslint grün auf allen 12 Dateien. `measure-chain*.ts` liegen in
   `services/`, rufen Repositories; Import von `#server/workers/lib/serp/
-  dataforseo` folgt dem Bestandsmuster (`enqueue.ts`, `import.ts`). Prozessor
+dataforseo` folgt dem Bestandsmuster (`enqueue.ts`, `import.ts`). Prozessor
   `serp-measure-chain.ts` ist reiner Adapter.
 - **IDOR/Auth:** `bulk-measure-mode.post.ts` — 401 ohne Session,
   `requireOwnedProject`, `updateMeasureModeByProjectAndCuids(project.id, ids, …)`
@@ -312,6 +312,7 @@ Blocker (Payload-Fixture realistisch, `data.tag` gesetzt, `datetime`-Format
 parsebar).
 
 **Zwei Mutationen, die die Unit-Tests NICHT fangen (nur der itest):**
+
 1. `recordArrival`: `WHERE received_at IS NULL` entfernen (bedingungsloses
    UPDATE). Unit-Tests mocken das Repo → grün; itest „B1 … counts the cost once"
    fällt (Kosten 3× statt 1×).
