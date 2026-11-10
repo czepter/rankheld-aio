@@ -22,6 +22,7 @@ type KeywordRow = {
   lastMeasuredAt: string | null;
   costRecent: number;
   trackedByCount: number;
+  activeTrackedByCount: number;
 };
 
 type TrackedKeywordRow = {
@@ -268,7 +269,15 @@ async function toggleTracked(row: TrackedKeywordRow) {
             <td class="px-3 py-2">{{ row.device }}</td>
             <td class="tnum px-3 py-2">${{ row.costRecent.toFixed(3) }}</td>
             <td class="px-3 py-2">{{ row.lastMeasuredAt ?? "—" }}</td>
-            <td class="tnum px-3 py-2">{{ row.trackedByCount }}</td>
+            <td class="tnum px-3 py-2">
+              {{ row.trackedByCount }}
+              <span
+                v-if="row.active && row.activeTrackedByCount === 0"
+                class="ml-1 rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
+                :title="$t('serpPause.idleHint')"
+                >{{ $t("serpPause.idle") }}</span
+              >
+            </td>
             <td class="px-3 py-2">
               <Button
                 size="sm"

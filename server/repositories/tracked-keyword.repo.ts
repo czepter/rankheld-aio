@@ -321,18 +321,27 @@ export async function listWithProjectBySerpKeywordId(
 }
 
 /**
- * How many projects track each technical unit, keyed by `serpKeywordId`.
- * Split out of server/utils/dataforseo-admin.ts (spec 5.1). Units nobody
- * tracks are absent from the result rather than present with 0 — the caller
- * defaults them, same as the original.
+ * How many projects track each technical unit, keyed by `serpKeywordId`, and
+ * how many of those trackings are active. Split out of
+ * server/utils/dataforseo-admin.ts (spec 5.1). Units nobody tracks are absent
+ * from the result rather than present with 0 — the caller defaults them, same
+ * as the original.
  */
 export async function countBySerpKeywordId(): Promise<
-  Array<{ serpKeywordId: number; trackedByCount: number }>
+  Array<{
+    serpKeywordId: number;
+    trackedByCount: number;
+    activeTrackedByCount: number;
+  }>
 > {
   return db
     .select({
       serpKeywordId: trackedKeywords.serpKeywordId,
       trackedByCount: count(trackedKeywords.id),
+      activeTrackedByCount:
+        sql<number>`count(*) FILTER (WHERE ${trackedKeywords.active})`.mapWith(
+          Number,
+        ),
     })
     .from(trackedKeywords)
     .groupBy(trackedKeywords.serpKeywordId);

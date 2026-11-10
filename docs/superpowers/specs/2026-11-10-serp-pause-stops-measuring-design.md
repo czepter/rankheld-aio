@@ -196,3 +196,12 @@ Die Projekt-UI ändert sich nicht, Badge und Filter gibt es schon.
 
 - **Stufe 1 (1,25 PT):** Prädikat, Planer, Retry-Filter, `activated_at` mit Sweep 4, Tests. Stoppt die Kosten und ist allein auslieferbar.
 - **Stufe 2 (0,75 PT):** Texte „bis zu“, `activeTrackedByCount` mit Badge „Ruht“, `admin_serp_health`.
+
+## 9. Umsetzung: Abweichungen von diesem Entwurf
+
+- `server/test/harness.ts` bleibt unverändert: Die Migration legt keine neue Tabelle an, `tracked_keywords` steht schon in der Leerungsliste. Die Migration läuft über das Journal (`0040`, `idx: 40`).
+- Sweep 4 ist rohes SQL, das Fragment `activeTrackingExists` passt dort nicht (zusätzlich `activated_at < …`). Das `EXISTS` steht deshalb dort als eigene Kopie. Ein Quelltext-Test pinnt beide Stellen.
+- Test-Fabrik: `makeMeasurableSerpKeyword` (Einheit mit aktivem Tracking), `makeTrackedKeyword` nimmt `activatedAt`. Bestehende Integrationstests, die Einheiten ohne Tracking anlegten (`serp-enqueue`/`serp-volume-enqueue` Charakterisierung, Sweep-4-Test), nutzen sie jetzt.
+- Der Namensraum `serpPause` steht in beiden Locale-Dateien direkt vor `serp`.
+- `admin_serp_health` liest `activatedAt` aus `listByProject` (dort ohnehin enthalten) und zählt Tage ab dem Aktivierungstag bis einschließlich dieses Tages nicht als „ohne Messung“.
+- A1b-Code (`measure-chain*.ts`, `serp-measure-*.ts`) ist unverändert. Neu sind nur Integrationstests in `measure-chain.itest.ts` für die pausierte Kette.

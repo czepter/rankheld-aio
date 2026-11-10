@@ -481,8 +481,8 @@ export default {
     forecastDetail: "{keywords} keywords, depth {depth}, prices as of {date}",
     frequencyOption: "{label} · up to {amount}/month",
     bulkCurrent: "Currently up to {amount}/month",
-    bulkReactivate: "Reactivate: +{amount}/month",
-    bulkPause: "Pausing saves {amount}/month",
+    bulkReactivate: "Reactivate: up to +{amount}/month",
+    bulkPause: "Pausing saves up to {amount}/month",
   },
   measureMode: {
     label: "Measurement mode",
@@ -580,6 +580,10 @@ export default {
         action: "Add annotation",
       },
     },
+  },
+  serpPause: {
+    idle: "Idle",
+    idleHint: "No project actively tracks this unit, so it is not measured.",
   },
   serp: {
     overview: {

@@ -327,6 +327,40 @@ describe("serpHealthForMcp", () => {
     ]);
   });
 
+  it("does not count the days before the tracking became active as missing", async () => {
+    // reactivated during 2026-10-06: the 04:00 run of that day did not know it
+    mocks.listByProject.mockResolvedValue([
+      {
+        serpKeywordId: 5,
+        keyword: "babybauch shooting jena",
+        active: true,
+        activatedAt: new Date("2026-10-06T15:30:00Z"),
+      },
+      {
+        serpKeywordId: 6,
+        keyword: "andere",
+        active: true,
+        activatedAt: new Date("2026-09-01T00:00:00Z"),
+      },
+    ]);
+
+    const out = await serpHealthForMcp({
+      projectCuid: "p1",
+      from: "2026-10-05",
+      to: "2026-10-08",
+    });
+
+    const missing = (
+      out.days as { date: string; units_without_measurement: number }[]
+    ).map((d) => [d.date, d.units_without_measurement] as const);
+    expect(missing).toEqual([
+      ["2026-10-05", 1], // only unit 6, unit 5 was paused
+      ["2026-10-06", 1], // the reactivation day itself does not count
+      ["2026-10-07", 2],
+      ["2026-10-08", 2],
+    ]);
+  });
+
   it("returns no days for a project without active keywords", async () => {
     mocks.listByProject.mockResolvedValue([]);
     const out = await serpHealthForMcp({

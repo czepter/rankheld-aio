@@ -199,7 +199,12 @@ export type AddCostEstimate = SerpCostBasis & {
 export type BulkCostEstimate = SerpCostBasis & {
   /** Selected ids that belong to the project. */
   matched: number;
-  /** Monthly cost of the selected rows that are active now (= saved by pausing). */
+  /**
+   * Monthly cost of the selected rows that are active now: the upper bound of
+   * what pausing saves. Exact only for units that no other project tracks;
+   * revealing whether another project does would expose it, so the own demand
+   * stays the answer.
+   */
   current: UsdRange;
   /** Monthly cost of the selected active rows if they ran on that cadence. */
   byFrequency: Record<SerpFetchFrequency, UsdRange>;

@@ -491,8 +491,8 @@ export default {
     forecastDetail: "{keywords} Keywords, Tiefe {depth}, Preise vom {date}",
     frequencyOption: "{label} · höchstens {amount}/Monat",
     bulkCurrent: "Aktuell höchstens {amount}/Monat",
-    bulkReactivate: "Reaktivieren: +{amount}/Monat",
-    bulkPause: "Pausieren spart {amount}/Monat",
+    bulkReactivate: "Reaktivieren: bis zu +{amount}/Monat",
+    bulkPause: "Pausieren spart bis zu {amount}/Monat",
   },
   measureMode: {
     label: "Messmodus",
@@ -592,6 +592,11 @@ export default {
         action: "Annotation anlegen",
       },
     },
+  },
+  serpPause: {
+    idle: "Ruht",
+    idleHint:
+      "Kein Projekt verfolgt diese Einheit aktiv, sie wird nicht gemessen.",
   },
   serp: {
     overview: {
