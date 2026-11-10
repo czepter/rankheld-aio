@@ -7,6 +7,7 @@ import {
 import { queues } from "../queues";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
+import { BE_SURE_TICK_CRON } from "~~/shared/utils/serp-measure-mode";
 
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -124,6 +125,17 @@ export async function scheduleDailyRankingAlerts() {
     triggeredBy: "daily-cron",
     queue: queues.rankingAlerts,
     jobPrefix: "ranking-alerts",
+  });
+}
+
+/** The tick that advances every open "be sure" measurement chain. */
+export async function scheduleSerpMeasureChainTick() {
+  return scheduleSingleFanoutJob({
+    taskName: "serp-measure-chain-tick",
+    cronExpression: BE_SURE_TICK_CRON,
+    triggeredBy: "five-minute-cron",
+    queue: queues.serpMeasureChain,
+    jobPrefix: "serp-measure-chain",
   });
 }
 

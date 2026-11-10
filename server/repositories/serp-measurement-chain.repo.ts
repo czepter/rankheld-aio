@@ -69,13 +69,16 @@ export async function withLockedChain<T>(
   });
 }
 
-/** Ids of the chains still collecting whose next check is due by `dueBy`. */
-export async function listDueChainIds(
+/** The chains still collecting whose next check is due by `dueBy`, oldest first. */
+export async function listDueChains(
   dueBy: Date,
   limit: number,
-): Promise<number[]> {
-  const rows = await db
-    .select({ id: serpMeasurementChains.id })
+): Promise<{ id: number; serpKeywordId: number }[]> {
+  return db
+    .select({
+      id: serpMeasurementChains.id,
+      serpKeywordId: serpMeasurementChains.serpKeywordId,
+    })
     .from(serpMeasurementChains)
     .where(
       and(
@@ -85,7 +88,16 @@ export async function listDueChainIds(
     )
     .orderBy(asc(serpMeasurementChains.nextCheckAt))
     .limit(limit);
-  return rows.map((row) => row.id);
+}
+
+/** The unit of a chain, or null when the chain no longer exists. */
+export async function findUnitId(chainId: number): Promise<number | null> {
+  const rows = await db
+    .select({ serpKeywordId: serpMeasurementChains.serpKeywordId })
+    .from(serpMeasurementChains)
+    .where(eq(serpMeasurementChains.id, chainId))
+    .limit(1);
+  return rows[0]?.serpKeywordId ?? null;
 }
 
 /** Units among `serpKeywordIds` that already have a chain on `date`. */
