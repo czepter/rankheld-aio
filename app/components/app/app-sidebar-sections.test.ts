@@ -11,14 +11,15 @@ const source = readFileSync(
 
 describe("AppSidebar five-section nav", () => {
   it("has exactly the five area section labels", () => {
-    for (const label of [
-      '"DASHBOARD"',
-      '"SEARCH CONSOLE"',
-      '"SERP TRACKING"',
-      '"ONPAGE"',
-      '"ANNOTATIONEN"',
+    // The wording lives in i18n/locales; the composable names the keys.
+    for (const key of [
+      "nav.groups.dashboard",
+      "nav.groups.searchConsole",
+      "nav.groups.serpTracking",
+      "nav.groups.onpage",
+      "nav.groups.annotations",
     ]) {
-      expect(source).toContain(`label: ${label}`);
+      expect(source).toContain(`navGroup("${key}"`);
     }
     for (const old of ['"ÜBERBLICK"', '"ANALYSE"', '"PROJEKT"']) {
       expect(source).not.toContain(`label: ${old}`);
@@ -60,6 +61,6 @@ describe("AppSidebar five-section nav", () => {
   });
 
   it("keeps project settings in the bottom nav, not in a section", () => {
-    expect(source).toContain("Projekt-Einstellungen");
+    expect(source).toContain("nav.bottom.projectSettings");
   });
 });
