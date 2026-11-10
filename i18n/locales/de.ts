@@ -432,6 +432,49 @@ export default {
       },
     },
   },
+  nav: {
+    groups: {
+      dashboard: "Dashboard",
+      searchConsole: "Search Console",
+      serpTracking: "SERP Tracking",
+      onpage: "OnPage",
+      annotations: "Annotationen",
+      properties: "Properties",
+      settings: "Einstellungen",
+    },
+    dashboard: {
+      performance: "Performance",
+    },
+    searchConsole: {
+      overview: "Übersicht",
+      queries: "Suchanfragen",
+      pages: "Seiten",
+      groups: "Keyword-Gruppen",
+    },
+    serpTracking: {
+      overview: "Übersicht",
+      keywords: "Keywords",
+      groups: "Gruppen",
+      competitors: "Competitors",
+      settings: "Einstellungen",
+    },
+    onpage: {
+      overview: "Übersicht",
+      pages: "Seiten",
+      pageGroups: "Seitengruppen",
+      sitemaps: "Sitemaps",
+    },
+    bottom: {
+      projectSettings: "Projekt-Einstellungen",
+      account: "Settings",
+      admin: "Admin",
+    },
+    sidebar: {
+      selectProperty: "Property wählen",
+      allProperties: "Alle Properties",
+      addProperty: "Property hinzufügen",
+    },
+  },
   common: {
     loading: "Lädt ...",
     previous: "Zurück",
