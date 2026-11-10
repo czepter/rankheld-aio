@@ -1404,6 +1404,10 @@ export const trackedKeywords = pgTable(
     activatedAt: timestamp("activated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // Newest measurement day (UTC, compared with serp_rankings.date) the
+    // ranking-alert run has evaluated; NULL = never. See migration 0041 and
+    // server/services/notifications/alert-freshness.ts.
+    alertEvaluatedThrough: date("alert_evaluated_through"),
     ...timestamps,
   },
   (table) => ({

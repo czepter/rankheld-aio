@@ -1,4 +1,4 @@
-import { esc } from "../i18n";
+import { esc, type EmailLocale } from "../i18n";
 
 // Shared MJML fragments for the two ranking emails.
 //
@@ -27,6 +27,14 @@ export const COLORS = {
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
 export { esc };
+
+/** `2026-09-06` as "06.09.2026" (de) or "06/09/2026" (en). */
+export function isoDay(locale: EmailLocale, iso: string): string {
+  const [year, month, day] = iso.split("-");
+  return locale === "de"
+    ? `${day}.${month}.${year}`
+    : `${day}/${month}/${year}`;
+}
 
 export type Direction = "up" | "down" | null;
 

@@ -82,7 +82,7 @@ export async function listByProject(
     .where(eq(trackedKeywords.projectId, projectId));
 }
 
-/** Every tracked keyword for a project, newest first. Consumed by `listTrackedKeywordDtos`. */
+/** Every tracked keyword for a project, newest first. Consumed by `buildTrackedKeywordDtos` (the listing and the ranking-alert run). */
 export async function listByProjectOrderedByCreatedAtDesc(
   projectId: number,
 ): Promise<TrackedKeywordRow[]> {
@@ -91,6 +91,35 @@ export async function listByProjectOrderedByCreatedAtDesc(
     .from(trackedKeywords)
     .where(eq(trackedKeywords.projectId, projectId))
     .orderBy(desc(trackedKeywords.createdAt));
+}
+
+/**
+ * Move each tracking's ranking-alert marker (`alert_evaluated_through`, a UTC
+ * measurement day) forward to `date`. GREATEST makes the marker monotone: a
+ * manual run, a retried job or an older date in `entries` can never move it
+ * back. One UPDATE per distinct date; a nightly run carries only a handful of
+ * dates. `updated_at` is left alone, the marker is not a user edit.
+ */
+export async function advanceAlertEvaluatedThrough(
+  entries: readonly { id: number; date: string }[],
+): Promise<void> {
+  const newestById = new Map<number, string>();
+  for (const { id, date } of entries) {
+    const known = newestById.get(id);
+    if (known === undefined || date > known) newestById.set(id, date);
+  }
+  const idsByDate = new Map<string, number[]>();
+  for (const [id, date] of newestById) {
+    idsByDate.set(date, [...(idsByDate.get(date) ?? []), id]);
+  }
+  for (const [date, ids] of idsByDate) {
+    await db
+      .update(trackedKeywords)
+      .set({
+        alertEvaluatedThrough: sql`GREATEST(COALESCE(${trackedKeywords.alertEvaluatedThrough}, ${date}::date), ${date}::date)`,
+      })
+      .where(inArray(trackedKeywords.id, ids));
+  }
 }
 
 /**

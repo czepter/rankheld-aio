@@ -288,6 +288,13 @@
       "when": 1788200000005,
       "tag": "0040_tracked_keywords_activated_at",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1788200000006,
+      "tag": "0041_tracked_keyword_alert_marker",
+      "breakpoints": true
     }
   ]
 }
