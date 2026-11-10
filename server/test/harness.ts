@@ -79,6 +79,8 @@ const TABLES = [
   "projects",
   "user",
   "serp_task_log",
+  "serp_measurement_queries",
+  "serp_measurement_chains",
   "serp_measurements",
   "serp_rankings",
   "serp_keywords",
