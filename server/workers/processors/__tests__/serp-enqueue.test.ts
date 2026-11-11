@@ -39,27 +39,33 @@ beforeEach(() => {
 });
 
 describe("processSerpEnqueue daily-cron active guard (regression)", () => {
-  it("filters the daily-cron branch to active serp_keywords only", () => {
+  it("filters the daily-cron branch to admin-active, actively tracked serp_keywords only", () => {
     // Sub-project 5 moved the query out of this adapter and into
-    // server/repositories/serp-keyword.repo.ts's `findAllActive` (the
+    // server/repositories/serp-keyword.repo.ts's `findAllMeasurable` (the
     // daily-cron branch's data source — see server/services/serp/enqueue.ts).
     // `eq(serpKeywords.active, true)` also appears in that same repo file's
     // `selectPendingVolumeUnits`, so a bare file-level `toContain` would stay
-    // green even if `findAllActive` lost its filter; `extractFnBody` pins the
-    // assertion to `findAllActive`'s own body instead.
+    // green even if `findAllMeasurable` lost its filter; `extractFnBody` pins
+    // the assertion to `findAllMeasurable`'s own body instead.
     //
-    // This is the actual cost lever behind the admin pause toggle. If the
-    // predicate disappears from here, pausing a keyword in the admin UI
-    // silently stops working (the daily cron would keep fetching it).
+    // Two levers, both pinned here. `serp_keywords.active` is the admin pause
+    // toggle: if the predicate disappears, pausing a keyword in the admin UI
+    // silently stops working. `activeTrackingExists` is "some project actively
+    // tracks the unit": if it disappears, a unit whose trackings are all
+    // paused (or whose project was deleted) is measured forever, and pausing
+    // even makes it more expensive (cadence falls back to weekly).
     const repoSource = readFileSync(
       "server/repositories/serp-keyword.repo.ts",
       "utf8",
     );
-    const findAllActiveBody = extractFnBody(
+    const findAllMeasurableBody = extractFnBody(
       repoSource,
-      "export async function findAllActive(",
+      "export async function findAllMeasurable(",
     );
-    expect(findAllActiveBody).toContain("eq(serpKeywords.active, true)");
+    expect(findAllMeasurableBody).toContain("eq(serpKeywords.active, true)");
+    expect(findAllMeasurableBody).toContain(
+      "activeTrackingExists(serpKeywords.id)",
+    );
 
     // The adapter itself must no longer touch the database directly — a raw
     // query (or a re-inlined table import) creeping back in here would defeat
@@ -71,6 +77,62 @@ describe("processSerpEnqueue daily-cron active guard (regression)", () => {
       "utf8",
     );
     expect(adapterSource).not.toContain("#server/db");
+  });
+});
+
+describe("every planner checks for an active tracking (regression)", () => {
+  // One predicate, `activeTrackingExists`, decides "this unit is measured".
+  // A future reader that checks only `serp_keywords.active` would bring the
+  // paused units back. These pin each planner's own function body.
+  const read = (path: string) => readFileSync(path, "utf8");
+
+  it("the explicit-id branch (first measurement, retries) uses it", () => {
+    const body = extractFnBody(
+      read("server/repositories/serp-keyword.repo.ts"),
+      "export async function findMeasurableByIds(",
+    );
+    expect(body).toContain("activeTrackingExists(serpKeywords.id)");
+    // The admin pause stays out of this branch on purpose: a first measurement
+    // of an admin-paused unit still goes out.
+    expect(body).not.toContain("serpKeywords.active");
+  });
+
+  it("the search-volume sweep uses it", () => {
+    const body = extractFnBody(
+      read("server/repositories/serp-keyword.repo.ts"),
+      "export async function selectPendingVolumeUnits(",
+    );
+    expect(body).toContain("activeTrackingExists(serpKeywords.id)");
+    expect(body).toContain("eq(serpKeywords.active, true)");
+  });
+
+  it("the placeholder sweep needs an active tracking activated before the day", () => {
+    const body = extractFnBody(
+      read("server/repositories/serp-measurement.repo.ts"),
+      "export async function listActiveUnitsLackingRowOn(",
+    );
+    expect(body).toContain("t.serp_keyword_id = k.id AND t.active");
+    expect(body).toContain("t.activated_at <");
+    expect(body).toContain("WHERE k.active");
+  });
+
+  it("the be-sure lookup requires an active tracking and an active unit", () => {
+    const body = extractFnBody(
+      read("server/repositories/tracked-keyword.repo.ts"),
+      "export async function listBeSureSerpKeywordIds(",
+    );
+    expect(body).toContain("eq(trackedKeywords.active, true)");
+    expect(body).toContain("k.active");
+  });
+
+  it("the shared fragment is an EXISTS on active trackings", () => {
+    const body = extractFnBody(
+      read("server/repositories/tracked-keyword.repo.ts"),
+      "export function activeTrackingExists(",
+    );
+    expect(body).toContain("EXISTS");
+    expect(body).toContain("t.serp_keyword_id =");
+    expect(body).toContain("t.active");
   });
 });
 

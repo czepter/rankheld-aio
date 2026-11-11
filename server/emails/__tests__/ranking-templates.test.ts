@@ -187,6 +187,7 @@ const alertProps: RankingAlertProps = {
       previousPosition: 4,
       position: 17,
       searchVolume: 5400,
+      measuredOn: "2026-09-06",
     },
     {
       kind: "overtaken",
@@ -194,6 +195,7 @@ const alertProps: RankingAlertProps = {
       previousPosition: 5,
       position: 6,
       searchVolume: 880,
+      measuredOn: "2026-09-06",
       competitorDomain: "konkurrent.de",
       competitorPosition: 4,
     },
@@ -203,6 +205,7 @@ const alertProps: RankingAlertProps = {
       previousPosition: 6,
       position: 3,
       searchVolume: null,
+      measuredOn: "2026-09-06",
     },
   ],
 };
@@ -230,6 +233,7 @@ describe("rankingAlert", () => {
             previousPosition: 13,
             position: 13,
             searchVolume: null,
+            measuredOn: "2026-09-06",
             competitorDomain: "konkurrent.de",
             competitorPosition: 5,
           },
@@ -253,6 +257,7 @@ describe("rankingAlert", () => {
             previousPosition: 7,
             position: null,
             searchVolume: 210,
+            measuredOn: "2026-09-06",
           },
         ],
       }),
@@ -260,6 +265,31 @@ describe("rankingAlert", () => {
 
     expect(html).toContain("Aus dem Ranking gefallen");
     expect(html).toContain("7 → —");
+  });
+
+  it("names the day of the measurement on every alert", async () => {
+    const html = await render(
+      rankingAlert({
+        ...alertProps,
+        locale: "de",
+        alerts: [{ ...alertProps.alerts[0]!, measuredOn: "2026-09-02" }],
+      }),
+    );
+    expect(html).toContain("5.400 Suchanfragen/Monat · Messung vom 02.09.2026");
+  });
+
+  it("names the day of the measurement in English, also on an overtake", async () => {
+    const html = await render(
+      rankingAlert({
+        ...alertProps,
+        locale: "en",
+        alerts: [{ ...alertProps.alerts[1]!, measuredOn: "2026-09-02" }],
+      }),
+    );
+    expect(html).toContain(
+      "konkurrent.de now ranks 4, you rank 6 · measured on 02/09/2026",
+    );
+    expect(html).not.toContain("Messung");
   });
 
   it("says 'kein Suchvolumen' rather than an empty line", async () => {

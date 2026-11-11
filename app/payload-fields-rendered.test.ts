@@ -52,6 +52,11 @@ const TARGETS: AuditTarget[] = [
     label: "GET /api/projects/:cuid/query-insights",
   },
   {
+    file: "shared/types/striking-distance.ts",
+    type: "StrikingDistanceResponse",
+    label: "GET /api/projects/:cuid/search-console/opportunities",
+  },
+  {
     file: "shared/types/serp-rankings.ts",
     type: "SerpWindowSummary",
     label: "SERP window summary",

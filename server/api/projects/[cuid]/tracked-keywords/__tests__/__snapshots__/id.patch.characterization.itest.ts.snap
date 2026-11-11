@@ -22,6 +22,7 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "languageCode": "de",
   "lastMeasuredAt": null,
   "locationCode": 2276,
+  "measureMode": "once",
   "pending": true,
   "position": null,
   "searchVolume": null,

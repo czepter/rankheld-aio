@@ -9,6 +9,10 @@ import {
 } from "#server/workers/lib/serp/dataforseo";
 import { createProjectPageResolver } from "#server/utils/project-pages";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  DEFAULT_SERP_MEASURE_MODE,
+  isSerpMeasureMode,
+} from "~~/shared/utils/serp-measure-mode";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
@@ -23,6 +27,46 @@ import {
   summarizeKeywordCompetitors,
 } from "./keyword-competitors";
 
+type RankingRow = serpRankingRepo.SerpRankingRow;
+type TrackedRow = trackedKeywordRepo.TrackedKeywordRow;
+
+/** The two measured days a DTO's position, change and competitor state come from. */
+type RankingPair = {
+  current: RankingRow | null;
+  previous: RankingRow | null;
+};
+
+/**
+ * Chooses a tracking's pair from its unit's ranking rows (newest first, all
+ * within the loaded window). The listing and the alert run differ only here.
+ */
+export type PickRankingPair = (
+  rowsNewestFirst: readonly RankingRow[],
+  tracked: TrackedRow,
+) => RankingPair;
+
+/**
+ * The listing's pair: the newest two measured days, whatever their date or
+ * status. "+3 since the last measurement" in the UI means exactly that.
+ */
+export const pickLatestTwo: PickRankingPair = (rowsNewestFirst) => ({
+  current: rowsNewestFirst[0] ?? null,
+  previous: rowsNewestFirst[1] ?? null,
+});
+
+type BuildTrackedKeywordDtosOptions = {
+  /** Lower bound (inclusive, `YYYY-MM-DD`) of the ranking rows loaded. */
+  sinceDate: string;
+  /**
+   * Returns the pair selection once the project's units are known, so a caller
+   * can load what its selection needs (the alert run loads measurement status
+   * and open tasks) for exactly those units.
+   */
+  pick: (
+    serpKeywordIds: number[],
+  ) => PickRankingPair | Promise<PickRankingPair>;
+};
+
 /**
  * Build tracked-keyword DTOs for a project: the shared SERP is joined per
  * project by matching the project's own domain against the top-100. Position &
@@ -34,6 +78,22 @@ export async function listTrackedKeywordDtos(
   projectId: number,
   domain: string,
 ): Promise<TrackedKeywordDto[]> {
+  const built = await buildTrackedKeywordDtos(projectId, domain, {
+    sinceDate: serpRankingRepo.recentRankingsLowerBound(),
+    pick: () => pickLatestTwo,
+  });
+  return built.map((entry) => entry.dto);
+}
+
+/**
+ * `listTrackedKeywordDtos` with the pair selection and the window left to the
+ * caller, returning each DTO next to the tracking row it was built from.
+ */
+export async function buildTrackedKeywordDtos(
+  projectId: number,
+  domain: string,
+  options: BuildTrackedKeywordDtosOptions,
+): Promise<{ tracked: TrackedRow; dto: TrackedKeywordDto }[]> {
   const [tracked, groups, trackedCompetitors, pageRows] = await Promise.all([
     trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
     loadTrackedKeywordGroupsWithRules(projectId),
@@ -50,28 +110,19 @@ export async function listTrackedKeywordDtos(
   const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
 
-  // Latest measured days per unit (fetch a small window, reduce in JS).
+  // Measured days per unit in the window, newest first (the query orders by
+  // date descending, and a unit has at most one row per day).
   const rankingRows = await serpRankingRepo.listBySerpKeywordIds(
     serpKeywordIds,
-    serpRankingRepo.recentRankingsLowerBound(),
+    options.sinceDate,
   );
-
-  const latestByKeyword = new Map<
-    number,
-    {
-      current: (typeof rankingRows)[number] | null;
-      previous: (typeof rankingRows)[number] | null;
-    }
-  >();
+  const rowsByKeyword = new Map<number, RankingRow[]>();
   for (const row of rankingRows) {
-    const entry = latestByKeyword.get(row.serpKeywordId) ?? {
-      current: null,
-      previous: null,
-    };
-    if (!entry.current) entry.current = row;
-    else if (!entry.previous) entry.previous = row;
-    latestByKeyword.set(row.serpKeywordId, entry);
+    const rows = rowsByKeyword.get(row.serpKeywordId) ?? [];
+    rows.push(row);
+    rowsByKeyword.set(row.serpKeywordId, rows);
   }
+  const pick = await options.pick(serpKeywordIds);
 
   const normalizedKeywords = [
     ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
@@ -93,13 +144,13 @@ export async function listTrackedKeywordDtos(
 
   return tracked.map((row) => {
     const unit = keywordById.get(row.serpKeywordId);
-    const ranking = latestByKeyword.get(row.serpKeywordId);
-    const currentItems = ranking?.current ? toItems(ranking.current.items) : [];
-    const currentItem = ranking?.current
+    const ranking = pick(rowsByKeyword.get(row.serpKeywordId) ?? [], row);
+    const currentItems = ranking.current ? toItems(ranking.current.items) : [];
+    const currentItem = ranking.current
       ? ownItemForDomain(currentItems, domain)
       : null;
     const currentRank = currentItem?.rank ?? null;
-    const previousItems = ranking?.previous
+    const previousItems = ranking.previous
       ? toItems(ranking.previous.items)
       : null;
     const previousRank = previousItems
@@ -136,7 +187,7 @@ export async function listTrackedKeywordDtos(
       groups,
     );
 
-    return {
+    const dto: TrackedKeywordDto = {
       id: row.cuid,
       keyword: row.keyword,
       device: (unit?.device === "mobile"
@@ -150,15 +201,18 @@ export async function listTrackedKeywordDtos(
       fetchFrequency: isSerpFetchFrequency(row.fetchFrequency)
         ? row.fetchFrequency
         : "medium",
+      measureMode: isSerpMeasureMode(row.measureMode)
+        ? row.measureMode
+        : DEFAULT_SERP_MEASURE_MODE,
       position: currentRank,
       previousPosition: previousRank,
       change,
-      features: ranking?.current ? toFeatures(ranking.current.features) : [],
+      features: ranking.current ? toFeatures(ranking.current.features) : [],
       searchVolume: volume?.searchVolume ?? null,
-      lastMeasuredAt: ranking?.current
+      lastMeasuredAt: ranking.current
         ? ranking.current.fetchedAt.toISOString()
         : null,
-      pending: !ranking?.current,
+      pending: !ranking.current,
       rankingUrl: currentItem?.url ?? null,
       rankingTitle: currentItem?.title ?? null,
       rankingPage: rankingPage
@@ -178,5 +232,6 @@ export async function listTrackedKeywordDtos(
       // case resolvedGroup is null and this correctly reports "not manual".
       groupIsManual: row.groupId !== null && resolvedGroup !== null,
     };
+    return { tracked: row, dto };
   });
 }

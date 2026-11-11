@@ -5,7 +5,7 @@ import { keywordSearchVolume } from "#server/db/schema.postgres";
 import { describeIntegration, truncateAll } from "#server/test/harness";
 import {
   makeKeywordSearchVolume,
-  makeSerpKeyword,
+  makeMeasurableSerpKeyword,
 } from "#server/test/factories";
 import { processSerpVolumeEnqueue } from "../serp-volume-enqueue";
 
@@ -71,7 +71,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("an active unit with no keyword_search_volume row at all is pending and gets enqueued", async () => {
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "seo tool",
       normalizedKeyword: "seo tool",
       active: true,
@@ -98,7 +98,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       startOfThisMonth.getTime() - 24 * 60 * 60 * 1000,
     );
 
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "covered this month",
       normalizedKeyword: "covered this month",
       active: true,
@@ -108,7 +108,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
       fetchedAt: now,
     });
 
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "stale from last month",
       normalizedKeyword: "stale from last month",
       active: true,
@@ -135,7 +135,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("an inactive unit is never pending, regardless of keyword_search_volume state", async () => {
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "paused kw",
       normalizedKeyword: "paused kw",
       active: false,
@@ -152,13 +152,13 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("device-independent collapse: desktop + mobile rows for the same keyword/location/language triple produce ONE pending unit", async () => {
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "cross device",
       normalizedKeyword: "cross device",
       device: "desktop",
       active: true,
     });
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "cross device",
       normalizedKeyword: "cross device",
       device: "mobile",
@@ -179,12 +179,12 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("explicit serpKeywordIds restricts the pending selector to those ids only, even when other active units are also pending", async () => {
-    const target = await makeSerpKeyword({
+    const target = await makeMeasurableSerpKeyword({
       keyword: "explicit target",
       normalizedKeyword: "explicit target",
       active: true,
     });
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "other pending unit",
       normalizedKeyword: "other pending unit",
       active: true,
@@ -223,7 +223,7 @@ describeIntegration("processSerpVolumeEnqueue", () => {
   });
 
   it("(no DataForSEO status-code awareness in this processor) a provider failure propagates the ORIGINAL unwrapped error — no try/catch, so BullMQ retries; nothing is written to keyword_search_volume", async () => {
-    await makeSerpKeyword({
+    await makeMeasurableSerpKeyword({
       keyword: "provider fails",
       normalizedKeyword: "provider fails",
       active: true,

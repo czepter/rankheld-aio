@@ -75,6 +75,14 @@ const { data: rankingsData, refresh: refreshRankings } =
   useKeywordRankings(projectId);
 const { data: trendData } = useSerpTrend(projectId, serpDateFilters);
 
+// New keywords change the monthly forecast as well as the rankings.
+async function onKeywordsTracked() {
+  await Promise.all([
+    refreshRankings(),
+    refreshNuxtData(serpCostForecastKey(projectId)),
+  ]);
+}
+
 type CompetitorBoardRow = {
   domain: string;
   label: string | null;
@@ -525,7 +533,7 @@ const hasTrackedKeywords = computed(
         />
         <AppTrackKeywordDialog
           :project-id="projectId"
-          @tracked="refreshRankings"
+          @tracked="onKeywordsTracked"
         />
       </template>
     </AppPrototypePageHeader>
@@ -539,6 +547,8 @@ const hasTrackedKeywords = computed(
       />
 
       <template v-else>
+        <AppSerpCostForecast :project-id="projectId" />
+
         <div
           class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 lg:grid-cols-5"
         >

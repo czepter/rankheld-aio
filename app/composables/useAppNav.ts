@@ -11,177 +11,166 @@ export type NavItem = {
   excludePrefixes?: string[];
 };
 
-export type NavGroup = { label: string; items: NavItem[] };
-
-/** Group labels are stored upper case; these keep their own casing. */
-const CASED: Record<string, string> = {
-  onpage: "OnPage",
-  serp: "SERP",
-  gsc: "GSC",
-  cwv: "CWV",
-};
-
-const titleCase = (label: string) =>
-  label
-    .toLowerCase()
-    .split(" ")
-    .map((word) => CASED[word] ?? word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+/**
+ * `label` is the sidebar form (upper case), `title` the breadcrumb form. The
+ * locale stores the title; the label is derived from it, so a translation
+ * never has to be typed twice.
+ */
+export type NavGroup = { label: string; title: string; items: NavItem[] };
 
 export const useAppNav = () => {
   const route = useRoute();
   const localePath = useLocalePath();
   const { isAdmin } = useAuth();
+  const { t, locale } = useI18n();
+
+  /* Called only from inside computed() so the result follows the locale. */
+  const navGroup = (key: string, items: NavItem[]): NavGroup => {
+    const title = t(key);
+    return { label: title.toLocaleUpperCase(locale.value), title, items };
+  };
 
   const projectId = computed(() => route.params.project as string | undefined);
   const inProject = computed(() => !!projectId.value);
   const projectBase = computed(() => `/project/${projectId.value}`);
 
-  const projectNavGroups = computed<{ label: string; items: NavItem[] }[]>(
-    () => [
+  const projectNavGroups = computed<NavGroup[]>(() => [
+    navGroup("nav.groups.dashboard", [
       {
-        label: "DASHBOARD",
-        items: [
-          {
-            to: localePath(projectBase.value),
-            label: "Performance",
-            icon: "lucide:chart-line",
-            exact: true,
-          },
+        to: localePath(projectBase.value),
+        label: t("nav.dashboard.performance"),
+        icon: "lucide:chart-line",
+        exact: true,
+      },
+    ]),
+    navGroup("nav.groups.searchConsole", [
+      {
+        to: localePath(`${projectBase.value}/search-console`),
+        label: t("nav.searchConsole.overview"),
+        icon: "lucide:layout-dashboard",
+        exact: true,
+      },
+      {
+        to: localePath(`${projectBase.value}/search-console/queries`),
+        label: t("nav.searchConsole.queries"),
+        icon: "lucide:search",
+      },
+      {
+        to: localePath(`${projectBase.value}/search-console/pages`),
+        label: t("nav.searchConsole.pages"),
+        icon: "lucide:file-text",
+      },
+      {
+        to: localePath(`${projectBase.value}/search-console/groups`),
+        label: t("nav.searchConsole.groups"),
+        icon: "lucide:tags",
+      },
+      {
+        to: localePath(`${projectBase.value}/search-console/opportunities`),
+        label: t("nav.searchConsole.opportunities"),
+        icon: "lucide:target",
+      },
+    ]),
+    navGroup("nav.groups.serpTracking", [
+      {
+        to: localePath(`${projectBase.value}/serp-tracking`),
+        label: t("nav.serpTracking.overview"),
+        icon: "lucide:layout-dashboard",
+        exact: true,
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/keywords`),
+        label: t("nav.serpTracking.keywords"),
+        icon: "lucide:key-round",
+        excludePrefixes: [
+          localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
         ],
       },
       {
-        label: "SEARCH CONSOLE",
-        items: [
-          {
-            to: localePath(`${projectBase.value}/search-console`),
-            label: "Übersicht",
-            icon: "lucide:layout-dashboard",
-            exact: true,
-          },
-          {
-            to: localePath(`${projectBase.value}/search-console/queries`),
-            label: "Suchanfragen",
-            icon: "lucide:search",
-          },
-          {
-            to: localePath(`${projectBase.value}/search-console/pages`),
-            label: "Seiten",
-            icon: "lucide:file-text",
-          },
-          {
-            to: localePath(`${projectBase.value}/search-console/groups`),
-            label: "Keyword-Gruppen",
-            icon: "lucide:tags",
-          },
+        to: localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
+        label: t("nav.serpTracking.groups"),
+        icon: "lucide:folder-tree",
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/competitors`),
+        label: t("nav.serpTracking.competitors"),
+        icon: "lucide:swords",
+      },
+      {
+        to: localePath(`${projectBase.value}/serp-tracking/settings`),
+        label: t("nav.serpTracking.settings"),
+        icon: "lucide:settings-2",
+      },
+    ]),
+    navGroup("nav.groups.onpage", [
+      {
+        to: localePath(`${projectBase.value}/onpage`),
+        label: t("nav.onpage.overview"),
+        icon: "lucide:layout-dashboard",
+        exact: true,
+      },
+      {
+        to: localePath(`${projectBase.value}/onpage/pages`),
+        label: t("nav.onpage.pages"),
+        icon: "lucide:file-text",
+        excludePrefixes: [
+          localePath(`${projectBase.value}/onpage/pages/groups`),
         ],
       },
       {
-        label: "SERP TRACKING",
-        items: [
-          {
-            to: localePath(`${projectBase.value}/serp-tracking`),
-            label: "Übersicht",
-            icon: "lucide:layout-dashboard",
-            exact: true,
-          },
-          {
-            to: localePath(`${projectBase.value}/serp-tracking/keywords`),
-            label: "Keywords",
-            icon: "lucide:key-round",
-            excludePrefixes: [
-              localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
-            ],
-          },
-          {
-            to: localePath(
-              `${projectBase.value}/serp-tracking/keywords/groups`,
-            ),
-            label: "Gruppen",
-            icon: "lucide:folder-tree",
-          },
-          {
-            to: localePath(`${projectBase.value}/serp-tracking/competitors`),
-            label: "Competitors",
-            icon: "lucide:swords",
-          },
-          {
-            to: localePath(`${projectBase.value}/serp-tracking/settings`),
-            label: "Einstellungen",
-            icon: "lucide:settings-2",
-          },
-        ],
+        to: localePath(`${projectBase.value}/onpage/pages/groups`),
+        label: t("nav.onpage.pageGroups"),
+        icon: "lucide:folder-tree",
       },
       {
-        label: "ONPAGE",
-        items: [
-          {
-            to: localePath(`${projectBase.value}/onpage`),
-            label: "Übersicht",
-            icon: "lucide:layout-dashboard",
-            exact: true,
-          },
-          {
-            to: localePath(`${projectBase.value}/onpage/pages`),
-            label: "Seiten",
-            icon: "lucide:file-text",
-            excludePrefixes: [
-              localePath(`${projectBase.value}/onpage/pages/groups`),
-            ],
-          },
-          {
-            to: localePath(`${projectBase.value}/onpage/pages/groups`),
-            label: "Seitengruppen",
-            icon: "lucide:folder-tree",
-          },
-          {
-            to: localePath(`${projectBase.value}/onpage/sitemaps`),
-            label: "Sitemaps",
-            icon: "lucide:map",
-          },
-        ],
+        to: localePath(`${projectBase.value}/onpage/sitemaps`),
+        label: t("nav.onpage.sitemaps"),
+        icon: "lucide:map",
       },
+    ]),
+    navGroup("nav.groups.annotations", [
       {
-        label: "ANNOTATIONEN",
-        items: [
-          {
-            to: localePath(`${projectBase.value}/annotations`),
-            label: "Annotationen",
-            icon: "lucide:message-square-text",
-          },
-        ],
+        to: localePath(`${projectBase.value}/annotations`),
+        label: t("nav.groups.annotations"),
+        icon: "lucide:message-square-text",
       },
-    ],
-  );
+    ]),
+  ]);
 
   const globalNav = computed(() => [
     {
       to: localePath("/dashboard"),
-      label: "Properties",
+      label: t("nav.groups.properties"),
       icon: "lucide:panel-left",
       exact: true,
     },
   ]);
+
+  /** The group the global nav sits in; the sidebar prints its upper-case label. */
+  const globalGroup = computed(() =>
+    navGroup("nav.groups.properties", globalNav.value),
+  );
+  const globalGroupLabel = computed(() => globalGroup.value.label);
 
   const bottomNav = computed(() => {
     const items: NavItem[] = [];
     if (inProject.value) {
       items.push({
         to: localePath(`${projectBase.value}/settings`),
-        label: "Projekt-Einstellungen",
+        label: t("nav.bottom.projectSettings"),
         icon: "lucide:sliders-horizontal",
         exact: true,
       });
     }
     items.push({
       to: localePath("/account"),
-      label: "Settings",
+      label: t("nav.bottom.account"),
       icon: "lucide:settings",
     });
     if (isAdmin.value) {
       items.push({
         to: localePath("/admin"),
-        label: "Admin",
+        label: t("nav.bottom.admin"),
         icon: "lucide:shield",
       });
     }
@@ -203,18 +192,18 @@ export const useAppNav = () => {
   const breadcrumb = computed(() => {
     const groups: NavGroup[] = inProject.value
       ? projectNavGroups.value
-      : [{ label: "PROPERTIES", items: globalNav.value }];
+      : [globalGroup.value];
 
     for (const group of [
       ...groups,
-      { label: "EINSTELLUNGEN", items: bottomNav.value },
+      navGroup("nav.groups.settings", bottomNav.value),
     ]) {
       const item = group.items.find((entry) =>
         isActive(entry.to, entry.exact, entry.excludePrefixes),
       );
 
       if (item) {
-        const parent = titleCase(group.label);
+        const parent = group.title;
 
         /* A one-item group repeats itself in the trail; show the leaf alone. */
         return parent === item.label
@@ -232,6 +221,7 @@ export const useAppNav = () => {
     projectBase,
     projectNavGroups,
     globalNav,
+    globalGroupLabel,
     bottomNav,
     isActive,
     breadcrumb,

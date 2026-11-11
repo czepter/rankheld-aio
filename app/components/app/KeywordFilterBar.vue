@@ -4,6 +4,7 @@ import { computed } from "vue";
 type StatusFilter = "active" | "paused" | "all";
 type DeviceFilter = "all" | "desktop" | "mobile";
 type FrequencyFilter = "all" | "low" | "medium" | "high";
+type MeasureModeFilter = "all" | "once" | "be_sure";
 
 const props = defineProps<{
   search: string;
@@ -11,6 +12,7 @@ const props = defineProps<{
   group: string;
   device: DeviceFilter;
   frequency: FrequencyFilter;
+  measureMode: MeasureModeFilter;
   groups: { id: string; name: string }[];
   visibleCount: number;
   totalCount: number;
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   "update:group": [value: string];
   "update:device": [value: DeviceFilter];
   "update:frequency": [value: FrequencyFilter];
+  "update:measureMode": [value: MeasureModeFilter];
   reset: [];
 }>();
 
@@ -59,6 +62,12 @@ const frequencyOptions = computed(() => [
   { value: "high", label: t("serp.keywordsPage.frequencyLabels.high") },
 ]);
 
+const measureModeOptions = computed(() => [
+  { value: "all", label: t("measureMode.filter.all") },
+  { value: "once", label: t("measureMode.labels.once") },
+  { value: "be_sure", label: t("measureMode.labels.be_sure") },
+]);
+
 const labelFor = (options: { value: string; label: string }[], value: string) =>
   options.find((option) => option.value === value)?.label ?? value;
 
@@ -69,7 +78,8 @@ const activeFilterCount = computed(
   () =>
     (props.group === "all" ? 0 : 1) +
     (props.device === "all" ? 0 : 1) +
-    (props.frequency === "all" ? 0 : 1),
+    (props.frequency === "all" ? 0 : 1) +
+    (props.measureMode === "all" ? 0 : 1),
 );
 
 // Hardcoded "de-DE" matches the rest of the codebase's Intl formatters
@@ -176,6 +186,14 @@ const lastMeasuredLabel = computed(() => {
               emit('update:frequency', $event as FrequencyFilter)
             "
           />
+          <AppPrototypeSelectFilter
+            :label="t('measureMode.label')"
+            :model-value="measureMode"
+            :options="measureModeOptions"
+            @update:model-value="
+              emit('update:measureMode', $event as MeasureModeFilter)
+            "
+          />
         </PopoverContent>
       </Popover>
 
@@ -232,6 +250,20 @@ const lastMeasuredLabel = computed(() => {
         {{
           t("serp.keywordsPage.filterBar.chipFrequency", {
             value: labelFor(frequencyOptions, frequency),
+          })
+        }}
+        <Icon name="lucide:x" class="size-3" aria-hidden="true" />
+      </button>
+      <button
+        v-if="measureMode !== 'all'"
+        type="button"
+        class="flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] text-foreground"
+        :aria-label="t('serp.keywordsPage.filterBar.removeFilter')"
+        @click="emit('update:measureMode', 'all')"
+      >
+        {{
+          t("measureMode.filter.chip", {
+            value: labelFor(measureModeOptions, measureMode),
           })
         }}
         <Icon name="lucide:x" class="size-3" aria-hidden="true" />

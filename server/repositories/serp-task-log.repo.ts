@@ -108,6 +108,29 @@ export async function abandonPastGiveUp(
     });
 }
 
+/**
+ * Closes the still-open rows of a finished chain, so a query that never
+ * delivers does not block the unit's next enqueue for the 3-day give-up window.
+ * A row already retrieved or abandoned is left alone.
+ */
+export async function abandonOpenByProviderTaskIds(
+  providerTaskIds: string[],
+  abandonedAt: Date,
+  executor: Omit<typeof db, "$client"> = db,
+): Promise<void> {
+  if (providerTaskIds.length === 0) return;
+  await executor
+    .update(serpTaskLog)
+    .set({ abandonedAt })
+    .where(
+      and(
+        inArray(serpTaskLog.providerTaskId, providerTaskIds),
+        isNull(serpTaskLog.retrievedAt),
+        isNull(serpTaskLog.abandonedAt),
+      ),
+    );
+}
+
 /** When a provider task was dispatched — the start of its measurement. */
 export async function findEnqueuedAt(
   providerTaskId: string,

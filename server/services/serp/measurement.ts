@@ -164,15 +164,19 @@ export async function planRetry(
   }
 }
 
-/** Audit row + per-project fan-out for one stored outcome. */
-export async function announceMeasurement(input: {
+/**
+ * The `serp-fetch` audit row with the task's cost, which the admin spend view
+ * adds up. For a chain query the caller fires it once per query, on the first
+ * delivery only, and passes `chain` so the row is not read as a measurement.
+ */
+export async function announceSerpFetch(input: {
   row: NewSerpMeasurementRow;
   cost: number | null;
   resultCount: number | null;
+  chain?: { chainId: number; seq: number };
 }): Promise<void> {
   const { row } = input;
   const status = row.status as "ok" | "partial" | "failed" | "empty";
-  const depthFetched = row.depthFetched ?? 0;
 
   await recordWorkerTaskEvent({
     source: "api",
@@ -188,20 +192,31 @@ export async function announceMeasurement(input: {
       providerTaskId: row.providerTaskId ?? null,
       status,
       // The project-timeline event this outcome fans out as, so the task log
-      // can be read against rankheld_list_sync_events.
-      projectEventType:
-        status === "ok"
+      // can be read against rankheld_list_sync_events. A single query of a
+      // chain fans out as nothing; its chain does, once, when it ends.
+      projectEventType: input.chain
+        ? null
+        : status === "ok"
           ? "serp-measurement-complete"
           : status === "partial"
             ? "serp-measurement-partial"
             : "serp-measurement-failed",
-      depthFetched,
+      depthFetched: row.depthFetched ?? 0,
       depthRequested: row.depthRequested,
       failedPages: row.failedPages ?? [],
       errorCode: row.errorCode ?? null,
       retryCount: row.retryCount ?? 0,
+      ...(input.chain ? { measureChain: input.chain } : {}),
     },
   });
+}
+
+/** The per-project timeline event of one stored measurement. */
+export async function announceMeasurementToProjects(
+  row: NewSerpMeasurementRow,
+): Promise<void> {
+  const status = row.status as "ok" | "partial" | "failed" | "empty";
+  const depthFetched = row.depthFetched ?? 0;
 
   const problem = {
     serpKeywordId: row.serpKeywordId,
@@ -227,6 +242,16 @@ export async function announceMeasurement(input: {
       publishProjectEvent(tracked.projectId, event),
     ),
   );
+}
+
+/** Audit row + per-project fan-out for one stored outcome. */
+export async function announceMeasurement(input: {
+  row: NewSerpMeasurementRow;
+  cost: number | null;
+  resultCount: number | null;
+}): Promise<void> {
+  await announceSerpFetch(input);
+  await announceMeasurementToProjects(input.row);
 }
 
 /**

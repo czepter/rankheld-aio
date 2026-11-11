@@ -53,6 +53,15 @@ function keyword(
   } as TrackedKeywordDto;
 }
 
+/** Day of the measurement the fixtures stand for. */
+const MEASURED_ON = "2026-09-06";
+
+const alertsFor = (k: TrackedKeywordDto) => detectKeywordAlerts(k, MEASURED_ON);
+const evaluated = (k: TrackedKeywordDto) => ({
+  keyword: k,
+  measuredOn: MEASURED_ON,
+});
+
 /** One tracked competitor listed ahead of (or behind) us on today's SERP. */
 function competitors({
   rank,
@@ -80,9 +89,7 @@ describe("detectKeywordAlerts", () => {
     // 4 -> 17 leaves the top 10 AND exceeds the position threshold. The
     // threshold crossing wins: "left the top 10" is the sentence a reader
     // acts on, "-13 positions" is the same news stated twice.
-    const alerts = detectKeywordAlerts(
-      keyword({ position: 17, previousPosition: 4 }),
-    );
+    const alerts = alertsFor(keyword({ position: 17, previousPosition: 4 }));
 
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({
@@ -93,21 +100,17 @@ describe("detectKeywordAlerts", () => {
   });
 
   it("reports leaving the top 3 for a keyword that actually was in it", () => {
-    const alerts = detectKeywordAlerts(
-      keyword({ position: 8, previousPosition: 2 }),
-    );
+    const alerts = alertsFor(keyword({ position: 8, previousPosition: 2 }));
     expect(alerts.map((a) => a.kind)).toEqual(["left_top3"]);
   });
 
   it("reports entering the top 3", () => {
-    const alerts = detectKeywordAlerts(
-      keyword({ position: 3, previousPosition: 6 }),
-    );
+    const alerts = alertsFor(keyword({ position: 3, previousPosition: 6 }));
     expect(alerts.map((a) => a.kind)).toEqual(["entered_top3"]);
   });
 
   it("reports a plain drop that crosses no threshold line", () => {
-    const alerts = detectKeywordAlerts(
+    const alerts = alertsFor(
       keyword({
         position: 11 + ALERT_POSITION_THRESHOLD,
         previousPosition: 11,
@@ -117,14 +120,12 @@ describe("detectKeywordAlerts", () => {
   });
 
   it("stays silent below the position threshold", () => {
-    const alerts = detectKeywordAlerts(
-      keyword({ position: 16, previousPosition: 11 }),
-    );
+    const alerts = alertsFor(keyword({ position: 16, previousPosition: 11 }));
     expect(alerts).toEqual([]);
   });
 
   it("stays silent deep in the results, however far the keyword moved", () => {
-    const alerts = detectKeywordAlerts(
+    const alerts = alertsFor(
       keyword({
         position: 90,
         previousPosition: ALERT_MAX_POSITION + 30,
@@ -134,16 +135,12 @@ describe("detectKeywordAlerts", () => {
   });
 
   it("stays silent for a keyword that has never been measured", () => {
-    expect(
-      detectKeywordAlerts(keyword({ position: null, pending: true })),
-    ).toEqual([]);
+    expect(alertsFor(keyword({ position: null, pending: true }))).toEqual([]);
   });
 
   it("reports a keyword that fell out of the results", () => {
     // The import already re-crawled this miss, so one night confirms it.
-    const alerts = detectKeywordAlerts(
-      keyword({ position: null, previousPosition: 7 }),
-    );
+    const alerts = alertsFor(keyword({ position: null, previousPosition: 7 }));
 
     expect(alerts.map((a) => a.kind)).toEqual(["lost"]);
     expect(alerts[0]).toMatchObject({ previousPosition: 7, position: null });
@@ -151,20 +148,34 @@ describe("detectKeywordAlerts", () => {
 
   it("does not report a keyword that was already deep before it vanished", () => {
     expect(
-      detectKeywordAlerts(
+      alertsFor(
         keyword({ position: null, previousPosition: ALERT_MAX_POSITION + 1 }),
       ),
     ).toEqual([]);
   });
 
-  it("does not repeat the loss on the following night", () => {
+  it("stays silent when neither side of the pair is ranked", () => {
+    // Not repeating yesterday's loss is the marker's job now
+    // (alert-freshness.test.ts, ranking-alerts-run.test.ts): a weekly unit
+    // still carries the same pair a night later.
     expect(
-      detectKeywordAlerts(keyword({ position: null, previousPosition: null })),
+      alertsFor(keyword({ position: null, previousPosition: null })),
     ).toEqual([]);
   });
 
+  it("carries the day of the measurement that raised the alert", () => {
+    const [alert] = detectKeywordAlerts(
+      keyword({ position: 17, previousPosition: 4 }),
+      "2026-09-02",
+    );
+    expect(alert).toMatchObject({
+      kind: "left_top10",
+      measuredOn: "2026-09-02",
+    });
+  });
+
   it("reports a competitor overtake alongside the keyword's own move", () => {
-    const alerts = detectKeywordAlerts(
+    const alerts = alertsFor(
       keyword({
         position: 6,
         previousPosition: 5,
@@ -180,7 +191,7 @@ describe("detectKeywordAlerts", () => {
   });
 
   it("does not report a competitor that ranks behind us", () => {
-    const alerts = detectKeywordAlerts(
+    const alerts = alertsFor(
       keyword({
         position: 4,
         previousPosition: 4,
@@ -194,7 +205,7 @@ describe("detectKeywordAlerts", () => {
     // The mail that prompted this: the same domain sat ahead for days and the
     // alert re-sent itself every night, because "is ahead" is a state, not an
     // event. Only the crossing is news.
-    const alerts = detectKeywordAlerts(
+    const alerts = alertsFor(
       keyword({
         position: 13,
         previousPosition: 13,
@@ -205,7 +216,7 @@ describe("detectKeywordAlerts", () => {
   });
 
   it("stays quiet when yesterday cannot be compared at all", () => {
-    const alerts = detectKeywordAlerts(
+    const alerts = alertsFor(
       keyword({
         position: 13,
         previousPosition: null,
@@ -234,11 +245,9 @@ describe("detectProjectAlerts", () => {
       }),
     ];
 
-    expect(detectProjectAlerts(keywords).map((a) => a.kind)).toEqual([
-      "left_top3",
-      "left_top10",
-      "entered_top3",
-    ]);
+    expect(
+      detectProjectAlerts(keywords.map(evaluated)).map((a) => a.kind),
+    ).toEqual(["left_top3", "left_top10", "entered_top3"]);
   });
 
   it("never mails more than the cap", () => {
@@ -250,6 +259,8 @@ describe("detectProjectAlerts", () => {
         previousPosition: 2,
       }),
     );
-    expect(detectProjectAlerts(many)).toHaveLength(MAX_ALERTS_PER_EMAIL);
+    expect(detectProjectAlerts(many.map(evaluated))).toHaveLength(
+      MAX_ALERTS_PER_EMAIL,
+    );
   });
 });

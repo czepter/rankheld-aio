@@ -5,11 +5,15 @@ import {
   SERP_FETCH_FREQUENCIES,
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
+import {
+  formatUsdEstimate,
+  type AddCostEstimate,
+} from "~~/shared/utils/serp-cost-estimate";
 
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ tracked: [] }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const open = ref(false);
 const keywordsInput = ref("");
@@ -44,6 +48,33 @@ const parsedKeywords = computed(() =>
     .map((k) => k.trim())
     .filter((k) => k.length > 0),
 );
+
+// Same cap as POST tracked-keywords, which keeps only the first 500. The
+// estimate describes what would actually be created.
+const MAX_KEYWORDS_PER_REQUEST = 500;
+
+const estimateBody = computed(() =>
+  open.value && parsedKeywords.value.length > 0
+    ? {
+        action: "add",
+        keywords: parsedKeywords.value.slice(0, MAX_KEYWORDS_PER_REQUEST),
+        device: device.value,
+        fetchFrequency: fetchFrequency.value,
+        locationCode: locationCode.value ?? undefined,
+        languageCode: languageCode.value ?? undefined,
+      }
+    : null,
+);
+// Advisory only: a failed estimate shows a hint and never blocks submit().
+const {
+  estimate,
+  failed: estimateFailed,
+  pending: estimatePending,
+} = useSerpCostEstimate<AddCostEstimate>(props.projectId, estimateBody);
+
+function usd(value: number) {
+  return formatUsdEstimate(value, locale.value);
+}
 
 async function submit() {
   if (parsedKeywords.value.length === 0) {
@@ -127,6 +158,57 @@ async function submit() {
         v-model:location-code="locationCode"
         v-model:language-code="languageCode"
       />
+      <p class="text-xs text-muted-foreground">
+        {{ $t("measureMode.dialogNote") }}
+      </p>
+      <div
+        v-if="estimateBody"
+        class="space-y-1 rounded-sm border border-border bg-secondary/40 px-3 py-2 text-xs"
+        :aria-busy="estimatePending"
+        role="status"
+      >
+        <p v-if="estimateFailed" class="text-muted-foreground">
+          {{ $t("costEstimate.unavailable") }}
+        </p>
+        <template v-else-if="estimate">
+          <p v-if="estimate.alreadyTracked > 0">
+            {{
+              $t("costEstimate.alreadyTracked", {
+                new: estimate.newKeywords,
+                tracked: estimate.alreadyTracked,
+              })
+            }}
+          </p>
+          <template v-if="estimate.newKeywords > 0">
+            <p class="font-medium">
+              {{
+                $t("costEstimate.oneTime", {
+                  worst: usd(estimate.oneTime.worstCaseUsd),
+                  typical: usd(estimate.oneTime.typicalUsd),
+                })
+              }}
+            </p>
+            <p>
+              {{
+                $t("costEstimate.monthly", {
+                  worst: usd(estimate.monthly.worstCaseUsd),
+                  typical: usd(estimate.monthly.typicalUsd),
+                })
+              }}
+            </p>
+            <p
+              v-if="estimate.operatorKeywords > 0"
+              class="text-muted-foreground"
+            >
+              {{
+                $t("costEstimate.operatorNote", {
+                  count: estimate.operatorKeywords,
+                })
+              }}
+            </p>
+          </template>
+        </template>
+      </div>
       <p v-if="errorMessage" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>

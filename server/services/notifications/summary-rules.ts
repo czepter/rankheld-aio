@@ -20,6 +20,31 @@ export const QUIET_WEEK_THRESHOLD = 3;
 export type ReportWindow = { startDate: string; endDate: string };
 
 /**
+ * One unit's closing rank in the reported week and the week before.
+ *
+ * A measurement is the stored result of a unit for one day. A unit measured
+ * weekly or monthly has weeks without any measurement; `position` is then
+ * null although nothing was observed, which is why the two flags exist: a
+ * week without a measurement is "unknown", not "unranked".
+ */
+export type KeywordWeek = SummaryKeywordRow & {
+  /** The unit has a ranking row in the reported week. */
+  measuredCurrent: boolean;
+  /** The unit has a ranking row in the week before. */
+  measuredPrevious: boolean;
+};
+
+/** Both weeks were measured, so a difference between them is a real move. */
+const comparable = (k: KeywordWeek) => k.measuredCurrent && k.measuredPrevious;
+
+/**
+ * The rank the unit stands at after the reported week: that week's
+ * measurement, or the week before's when the unit was not measured.
+ */
+const standing = (k: KeywordWeek) =>
+  k.measuredCurrent ? k.position : k.previousPosition;
+
+/**
  * The Monday-to-Sunday week that ended before `today`.
  *
  * `today` is the job's own UTC day, so a Monday run reports the week just
@@ -60,38 +85,55 @@ const toRow = (k: KeywordWeek): SummaryKeywordRow => ({
   keyword: k.keyword,
   position: k.position,
   previousPosition: k.previousPosition,
-  change: k.change,
+  change: comparable(k) ? k.change : null,
   searchVolume: k.searchVolume,
+});
+
+/** A top-rankings row: carries the standing forward when the week has no measurement. */
+const toStandingRow = (k: KeywordWeek): SummaryKeywordRow => ({
+  ...toRow(k),
+  position: standing(k),
 });
 
 /**
  * Best current position first, unranked last — the same order the SERP
  * overview's "Top" tab uses (`pickTrendRows` in
  * app/pages/project/[project]/serp-tracking/index.vue). Copied so
- * the mail and the page cannot disagree about what "top" means.
+ * the mail and the page cannot disagree about what "top" means. "Current"
+ * is the standing: a unit not measured this week keeps last week's rank.
  */
 export function pickTopRankings(rows: readonly KeywordWeek[]): KeywordWeek[] {
   return [...rows]
     .sort((a, b) => {
-      if (a.position === null && b.position === null) return 0;
-      if (a.position === null) return 1;
-      if (b.position === null) return -1;
-      return a.position - b.position;
+      const pa = standing(a);
+      const pb = standing(b);
+      if (pa === null && pb === null) return 0;
+      if (pa === null) return 1;
+      if (pb === null) return -1;
+      return pa - pb;
     })
     .slice(0, ROWS_PER_TABLE);
 }
 
+/**
+ * Movement (change, winners, losers, threshold crossings, top-10 delta,
+ * quiet) counts only units measured in both weeks: a week without a
+ * measurement says nothing about a move. Stock values (top 10, top rankings)
+ * use the standing, so a weekly unit does not drop out of the top 10 in the
+ * week it happens not to be measured.
+ */
 export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
-  const moved = rows.filter((r) => r.change !== null);
+  const both = rows.filter(comparable);
+  const moved = both.filter((r) => r.change !== null);
   const inTop = (v: number | null, limit: number) => v !== null && v <= limit;
 
-  const enteredTop10 = rows.filter(
+  const enteredTop10 = both.filter(
     (r) => !inTop(r.previousPosition, 10) && inTop(r.position, 10),
   ).length;
-  const leftTop10 = rows.filter(
+  const leftTop10 = both.filter(
     (r) => inTop(r.previousPosition, 10) && !inTop(r.position, 10),
   ).length;
-  const enteredTop3 = rows.filter(
+  const enteredTop3 = both.filter(
     (r) => !inTop(r.previousPosition, 3) && inTop(r.position, 3),
   ).length;
 
@@ -106,11 +148,11 @@ export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
     visibilityDelta: null,
     avgPosition: null,
     avgPositionDelta: null,
-    top10: rows.filter((r) => inTop(r.position, 10)).length,
+    top10: rows.filter((r) => inTop(standing(r), 10)).length,
     top10Delta:
-      rows.filter((r) => inTop(r.position, 10)).length -
-      rows.filter((r) => inTop(r.previousPosition, 10)).length,
-    topRankings: pickTopRankings(rows).map(toRow),
+      both.filter((r) => inTop(r.position, 10)).length -
+      both.filter((r) => inTop(r.previousPosition, 10)).length,
+    topRankings: pickTopRankings(rows).map(toStandingRow),
     winners: moved
       .filter((r) => (r.change ?? 0) > 0)
       .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
