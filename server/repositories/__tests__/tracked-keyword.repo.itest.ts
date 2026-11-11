@@ -109,18 +109,20 @@ describeIntegration("tracked-keyword.repo", () => {
   describe("activated_at", () => {
     const LONG_AGO = new Date("2026-08-01T00:00:00Z");
 
-    async function setup(active: boolean) {
+    // A test may set up two trackings; each needs its own serp unit, because
+    // the unit (keyword, location, language, device) is unique.
+    async function setup(active: boolean, keyword = "shoes") {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
       const unit = await makeSerpKeyword({
-        keyword: "shoes",
-        normalizedKeyword: "shoes",
+        keyword,
+        normalizedKeyword: keyword,
       });
       const tracked = await makeTrackedKeyword({
         projectId: project.id,
         serpKeywordId: unit.id,
-        keyword: "shoes",
-        normalizedKeyword: "shoes",
+        keyword,
+        normalizedKeyword: keyword,
         active,
         activatedAt: LONG_AGO,
       });
@@ -176,7 +178,7 @@ describeIntegration("tracked-keyword.repo", () => {
           LONG_AGO.getTime(),
         );
 
-        const active = await setup(true);
+        const active = await setup(true, "boots-active");
         await repo.updateReturningIdAndSerpKeywordId(active.tracked.id, {
           active: true,
         });
