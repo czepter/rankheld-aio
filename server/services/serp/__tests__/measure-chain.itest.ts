@@ -97,6 +97,14 @@ const { updateTrackedKeyword, bulkUpdateTrackedKeywordMeasureMode } =
 
 const DOMAIN = "own.example";
 
+const otherItem = (rank: number) => ({
+  type: "organic",
+  rank_group: rank,
+  url: `https://other${rank}.example/`,
+  domain: `other${rank}.example`,
+  title: `Other ${rank}`,
+});
+
 function payload(taskId: string, tag: string, rank: number | null) {
   return {
     tasks: [
@@ -110,18 +118,16 @@ function payload(taskId: string, tag: string, rank: number | null) {
         result: [
           {
             datetime: "2026-11-10 04:10:00 +00:00",
+            // Every rank above the own one is filled by another domain: a lone
+            // item on page 2 is a hole on page 1, which the import classifies
+            // as `failed` (inferFailedPages), not as a usable `ok` result.
             items:
               rank === null
-                ? [
-                    {
-                      type: "organic",
-                      rank_group: 1,
-                      url: "https://someone.else/",
-                      domain: "someone.else",
-                      title: "Else",
-                    },
-                  ]
+                ? [otherItem(1)]
                 : [
+                    ...Array.from({ length: rank - 1 }, (_, i) =>
+                      otherItem(i + 1),
+                    ),
                     {
                       type: "organic",
                       rank_group: rank,
@@ -180,6 +186,12 @@ describeIntegration("be sure measurement chain", () => {
     provider.enqueue.mockImplementation(async (inputs: unknown[]) =>
       inputs.map(() => ({ providerTaskId: `task-${++provider.taskCounter}` })),
     );
+    // B1 gives these an answering implementation. Without the reset every
+    // later tick and reconcile sweep would "deliver" each open query at rank 5.
+    provider.fetchSerpTaskResult.mockReset();
+    provider.fetchSerpTaskResult.mockImplementation(async () => ({}));
+    provider.fetchReadySerpTasks.mockReset();
+    provider.fetchReadySerpTasks.mockImplementation(async () => []);
 
     const user = await makeUser();
     const project = await makeProject({
@@ -404,6 +416,13 @@ describeIntegration("be sure measurement chain", () => {
 
   it("B3: sweep 3 gives up on a chain query without writing its timeout row", async () => {
     await enqueueSerpTasks();
+    // enqueued_at comes from the database clock (defaultNow), not the faked
+    // Date. Pin it to START so "four days later" is four days after it,
+    // whatever day the suite runs on.
+    await db
+      .update(serpTaskLog)
+      .set({ enqueuedAt: START })
+      .where(eq(serpTaskLog.providerTaskId, "task-1"));
     vi.setSystemTime(new Date(START.getTime() + 4 * 24 * 3_600_000));
     await reconcileSerpTasks();
 
