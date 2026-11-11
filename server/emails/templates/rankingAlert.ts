@@ -5,6 +5,7 @@ import {
   button,
   footNote,
   head,
+  isoDay,
   type AlertTone,
 } from "./ranking-parts";
 
@@ -29,6 +30,11 @@ export type RankingAlertItem = {
   previousPosition: number | null;
   position: number | null;
   searchVolume: number | null;
+  /**
+   * UTC day (`YYYY-MM-DD`) of the measurement that raised the alert. It can be
+   * older than the mail: a measurement is only evaluated once it has settled.
+   */
+  measuredOn: string;
   /** Set only on `overtaken`. */
   competitorDomain?: string;
   competitorPosition?: number;
@@ -89,16 +95,20 @@ function detail(
   t: (typeof emailStrings)["de"]["rankingAlert"],
   item: RankingAlertItem,
 ): string {
-  if (item.kind === "overtaken") {
-    return fmt(t.detailOvertake, {
-      competitor: item.competitorDomain ?? dash,
-      competitorPosition: pos(locale, item.competitorPosition ?? null),
-      position: pos(locale, item.position),
-    });
-  }
-  return item.searchVolume === null
-    ? t.detailNoVolume
-    : fmt(t.detailVolume, { volume: num(locale, item.searchVolume) });
+  const what =
+    item.kind === "overtaken"
+      ? fmt(t.detailOvertake, {
+          competitor: item.competitorDomain ?? dash,
+          competitorPosition: pos(locale, item.competitorPosition ?? null),
+          position: pos(locale, item.position),
+        })
+      : item.searchVolume === null
+        ? t.detailNoVolume
+        : fmt(t.detailVolume, { volume: num(locale, item.searchVolume) });
+  return fmt(t.detailMeasured, {
+    detail: what,
+    date: isoDay(locale, item.measuredOn),
+  });
 }
 
 /**

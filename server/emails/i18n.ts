@@ -106,7 +106,7 @@ export const emailStrings = {
       eyebrow: "Ranking-Alarm · {timestamp}",
       headingOne: "1 Veränderung bei {projectName}",
       headingMany: "{count} Veränderungen bei {projectName}",
-      context: "Aus dem SERP-Lauf von heute Nacht",
+      context: "Messungen, die seit dem letzten Alarm-Lauf neu sind",
       typeDrop: "Starker Abfall",
       typeGain: "Starker Anstieg",
       typeEnteredTop3: "Neu in Top 3",
@@ -119,6 +119,7 @@ export const emailStrings = {
       detailNoVolume: "kein Suchvolumen hinterlegt",
       detailOvertake:
         "{competitor} steht jetzt auf {competitorPosition}, du auf {position}",
+      detailMeasured: "{detail} · Messung vom {date}",
       cta: "Keywords im Detail ansehen",
       footer:
         "Alarme lösen aus bei Sprüngen ab ±{threshold} Positionen, beim Ein- und Austritt aus Top 10 oder Top 3, wenn ein Keyword ganz aus den Ergebnissen fällt und wenn ein verfolgter Wettbewerber dich überholt.",
@@ -224,7 +225,7 @@ export const emailStrings = {
       eyebrow: "Ranking alert · {timestamp}",
       headingOne: "1 change for {projectName}",
       headingMany: "{count} changes for {projectName}",
-      context: "From last night's SERP run",
+      context: "Measurements that are new since the last alert run",
       typeDrop: "Sharp drop",
       typeGain: "Sharp gain",
       typeEnteredTop3: "New in top 3",
@@ -237,6 +238,7 @@ export const emailStrings = {
       detailNoVolume: "no search volume on file",
       detailOvertake:
         "{competitor} now ranks {competitorPosition}, you rank {position}",
+      detailMeasured: "{detail} · measured on {date}",
       cta: "View keyword details",
       footer:
         "Alerts fire on jumps of ±{threshold} positions, on entering or leaving the top 10 or top 3, when a keyword drops out of the results entirely, and when a tracked competitor overtakes you.",

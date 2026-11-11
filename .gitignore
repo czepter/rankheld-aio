@@ -74,3 +74,8 @@ design/emails/rankheld-ranking-emails.html
 # Generated "Seite als Anker" canvas. See design/pages/build.mjs.
 design/pages/*.dc.html
 design/pages/rankheld-seiten-anker.html
+
+# Local scratch and per-machine overrides. These have held session-signing
+# helpers and credentials before; keep them out of commits.
+.tmp-*
+docker-compose.override.yml

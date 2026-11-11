@@ -32,8 +32,15 @@ const SEVERITY: Record<RankingAlertItem["kind"], number> = {
   gain: 7,
 };
 
+/** A keyword the alert run evaluates, with the day of the measurement that raised it. */
+export type EvaluatedKeyword = {
+  keyword: TrackedKeywordDto;
+  /** UTC measurement day (`YYYY-MM-DD`) of `keyword.position`. */
+  measuredOn: string;
+};
+
 /**
- * Every alert one keyword earned in last night's run.
+ * Every alert one keyword earned from its newest evaluated measurement.
  *
  * A single move produces at most one alert: a keyword falling 4 → 17 crossed
  * both the top-3 and the top-10 line and moved 13 places, and mailing that as
@@ -43,6 +50,7 @@ const SEVERITY: Record<RankingAlertItem["kind"], number> = {
  */
 export function detectKeywordAlerts(
   keyword: TrackedKeywordDto,
+  measuredOn: string,
 ): RankingAlertItem[] {
   if (keyword.pending) return [];
 
@@ -53,6 +61,7 @@ export function detectKeywordAlerts(
     previousPosition: previous,
     position: current,
     searchVolume: keyword.searchVolume,
+    measuredOn,
   };
 
   const alerts: RankingAlertItem[] = [];
@@ -61,9 +70,12 @@ export function detectKeywordAlerts(
   // every positional rule needs two measured ranks — and it is the single
   // loudest thing a tracker can observe, so it short-circuits the rest.
   //
-  // One night is enough: the SERP import already re-crawled any keyword that
+  // One measurement is enough: the SERP import re-queries any keyword that
   // lost a rank inside the alert range (see services/serp/miss-recheck.ts),
-  // so a null here survived two independent crawls, not one off sample.
+  // and the alert run only evaluates a measurement once it has settled
+  // (alert-freshness.ts: no open task, untouched for ALERT_SETTLE_MS). By then
+  // the recheck has landed, so a null here survived two independent queries,
+  // not one off sample.
   if (current === null && previous !== null && previous <= ALERT_MAX_POSITION) {
     return [{ ...base, kind: "lost" }];
   }
@@ -121,10 +133,10 @@ export function detectKeywordAlerts(
 }
 
 export function detectProjectAlerts(
-  keywords: readonly TrackedKeywordDto[],
+  keywords: readonly EvaluatedKeyword[],
 ): RankingAlertItem[] {
   return keywords
-    .flatMap((keyword) => detectKeywordAlerts(keyword))
+    .flatMap((entry) => detectKeywordAlerts(entry.keyword, entry.measuredOn))
     .sort((a, b) => SEVERITY[a.kind] - SEVERITY[b.kind])
     .slice(0, MAX_ALERTS_PER_EMAIL);
 }

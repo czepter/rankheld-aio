@@ -2,12 +2,14 @@
 import { formatProjectLastUpdatedText } from "~/utils/project-last-updated";
 
 const localePath = useLocalePath();
+const { t } = useI18n();
 const { projects } = await useProjectData();
 const {
   projectId,
   inProject,
   projectNavGroups,
   globalNav,
+  globalGroupLabel,
   bottomNav,
   isActive,
 } = useAppNav();
@@ -86,7 +88,7 @@ const itemClass = (active: boolean) => [
               <Icon name="lucide:globe" class="size-3.5" />
             </span>
             <span class="min-w-0 flex-1 truncate text-[13px] font-medium">
-              {{ currentProject?.domain ?? "Property wählen" }}
+              {{ currentProject?.domain ?? t("nav.sidebar.selectProperty") }}
             </span>
             <Icon
               name="lucide:chevrons-up-down"
@@ -98,7 +100,7 @@ const itemClass = (active: boolean) => [
           <DropdownMenuLabel
             class="text-[11px] font-normal text-muted-foreground"
           >
-            Properties
+            {{ t("nav.groups.properties") }}
           </DropdownMenuLabel>
           <DropdownMenuItem v-if="currentProject" disabled class="opacity-100">
             <Icon name="lucide:globe" class="size-3.5" />
@@ -122,13 +124,13 @@ const itemClass = (active: boolean) => [
           <DropdownMenuItem as-child>
             <NuxtLink :to="localePath('/dashboard')">
               <Icon name="lucide:panel-left" class="size-3.5" />
-              Alle Properties
+              {{ t("nav.sidebar.allProperties") }}
             </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuItem as-child>
             <NuxtLink :to="localePath('/dashboard?add=1')">
               <Icon name="lucide:plus" class="size-3.5" />
-              Property hinzufügen
+              {{ t("nav.sidebar.addProperty") }}
             </NuxtLink>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -165,7 +167,7 @@ const itemClass = (active: boolean) => [
       </template>
       <template v-else>
         <p class="px-2 pt-2.5 pb-1 text-[11px] text-muted-foreground">
-          PROPERTIES
+          {{ globalGroupLabel }}
         </p>
         <NuxtLink
           v-for="item in globalNav"

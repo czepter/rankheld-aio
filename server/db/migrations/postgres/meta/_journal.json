@@ -274,6 +274,27 @@
       "when": 1788200000003,
       "tag": "0038_serp_measurements",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1788200000004,
+      "tag": "0039_serp_measure_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1788200000005,
+      "tag": "0040_tracked_keywords_activated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1788200000006,
+      "tag": "0041_tracked_keyword_alert_marker",
+      "breakpoints": true
     }
   ]
 }

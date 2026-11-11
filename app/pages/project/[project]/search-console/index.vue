@@ -75,6 +75,16 @@ const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
 
+// The striking-distance view gets country and comparison only, never the
+// dates: it has its own 28-day default, and handing it this page's 3-month
+// range would make that default unreachable from here.
+const strikingDistanceQueryString = computed(() =>
+  new URLSearchParams({
+    country: normalizedFilterQuery.value.country,
+    compare: normalizedFilterQuery.value.compare,
+  }).toString(),
+);
+
 const updateFilters = (filters: Partial<ProjectPerformanceFilters>) =>
   router.replace({ query: visibleFilterQuery(filters) });
 
@@ -608,16 +618,28 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
           class="flex items-center justify-between border-b border-border px-4 py-3"
         >
           <h2 class="text-sm font-semibold">Suchanfragen</h2>
-          <NuxtLink
-            :to="
-              localePath(
-                `/project/${projectId}/search-console/queries?${filterQueryString}`,
-              )
-            "
-            class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-          >
-            Alle Suchanfragen
-          </NuxtLink>
+          <div class="flex items-center gap-4">
+            <NuxtLink
+              :to="
+                localePath(
+                  `/project/${projectId}/search-console/opportunities?${strikingDistanceQueryString}`,
+                )
+              "
+              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+            >
+              {{ $t("opportunities.linkFromOverview") }}
+            </NuxtLink>
+            <NuxtLink
+              :to="
+                localePath(
+                  `/project/${projectId}/search-console/queries?${filterQueryString}`,
+                )
+              "
+              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+            >
+              Alle Suchanfragen
+            </NuxtLink>
+          </div>
         </div>
         <div class="flex border-b border-border px-2">
           <button

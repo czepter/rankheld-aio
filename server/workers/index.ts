@@ -27,6 +27,7 @@ import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import { processSerpReconcile } from "./processors/serp-reconcile";
+import { processSerpMeasureChain } from "./processors/serp-measure-chain";
 import {
   scheduleDailyPageDiscovery,
   scheduleGscFreshnessProbe,
@@ -40,6 +41,7 @@ import {
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
   scheduleSerpReconcile,
+  scheduleSerpMeasureChainTick,
 } from "./lib/cron-scheduler";
 
 let cronJobs: CronSchedule[] = [];
@@ -110,6 +112,10 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
 
+  queueWorkers.push(
+    createWorker("serp-measure-chain", processSerpMeasureChain, 1),
+  );
+
   log.info({ workers: queueWorkers.length }, "queue processors registered");
 
   // Set up cron schedules
@@ -135,6 +141,8 @@ export async function startWorkers() {
     cronJobs.push(dataforseoLocationsSyncCron);
     const serpReconcileCron = await scheduleSerpReconcile();
     cronJobs.push(serpReconcileCron);
+    const serpMeasureChainCron = await scheduleSerpMeasureChainTick();
+    cronJobs.push(serpMeasureChainCron);
     const rankingAlertsCron = await scheduleDailyRankingAlerts();
     cronJobs.push(rankingAlertsCron);
     const rankingSummaryCron = await scheduleWeeklyRankingSummary();

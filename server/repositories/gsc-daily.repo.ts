@@ -743,3 +743,34 @@ export async function latestDateByProjectId(
 
   return rows[0]?.latestDate ?? null;
 }
+
+/**
+ * Newest `gsc_daily.date` inside `[startDate, endDate]` for the given
+ * properties, or null when there is none.
+ *
+ * Unlike `latestDateByProjectId` this is bounded by a date range, so the
+ * scan touches only the chunks of that range instead of every chunk the
+ * project has — the unbounded scan is the pattern server/utils/date-window.ts
+ * names as the cause of the `53200 out_of_memory` failures.
+ */
+export async function latestDateInRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<string | null> {
+  if (propertyIds.length === 0) return null;
+
+  const rows = await db
+    .select({ latestDate: sql<string | null>`MAX(${gscDaily.date})` })
+    .from(gscDaily)
+    .where(
+      and(
+        inArray(gscDaily.projectGscPropertyId, propertyIds),
+        gte(gscDaily.date, startDate),
+        lte(gscDaily.date, endDate),
+      ),
+    )
+    .execute();
+
+  return rows[0]?.latestDate ?? null;
+}

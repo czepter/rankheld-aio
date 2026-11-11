@@ -432,10 +432,171 @@ export default {
       },
     },
   },
+  nav: {
+    groups: {
+      dashboard: "Dashboard",
+      searchConsole: "Search Console",
+      serpTracking: "SERP Tracking",
+      onpage: "OnPage",
+      annotations: "Annotationen",
+      properties: "Properties",
+      settings: "Einstellungen",
+    },
+    dashboard: {
+      performance: "Performance",
+    },
+    searchConsole: {
+      overview: "Übersicht",
+      queries: "Suchanfragen",
+      pages: "Seiten",
+      groups: "Keyword-Gruppen",
+      opportunities: "Striking Distance",
+    },
+    serpTracking: {
+      overview: "Übersicht",
+      keywords: "Keywords",
+      groups: "Gruppen",
+      competitors: "Competitors",
+      settings: "Einstellungen",
+    },
+    onpage: {
+      overview: "Übersicht",
+      pages: "Seiten",
+      pageGroups: "Seitengruppen",
+      sitemaps: "Sitemaps",
+    },
+    bottom: {
+      projectSettings: "Projekt-Einstellungen",
+      account: "Settings",
+      admin: "Admin",
+    },
+    sidebar: {
+      selectProperty: "Property wählen",
+      allProperties: "Alle Properties",
+      addProperty: "Property hinzufügen",
+    },
+  },
   common: {
     loading: "Lädt ...",
     previous: "Zurück",
     next: "Weiter",
+  },
+  costEstimate: {
+    oneTime: "Einmalig jetzt: höchstens {worst} (üblich {typical})",
+    monthly: "Danach pro Monat: höchstens {worst} (üblich {typical})",
+    alreadyTracked: "{new} neu, {tracked} bereits verfolgt",
+    operatorNote: "{count} Keywords mit Suchoperator kosten das Fünffache",
+    unavailable: "Schätzung nicht verfügbar",
+    forecast: "Prognose pro Monat: höchstens {worst} (üblich {typical})",
+    forecastDetail: "{keywords} Keywords, Tiefe {depth}, Preise vom {date}",
+    frequencyOption: "{label} · höchstens {amount}/Monat",
+    bulkCurrent: "Aktuell höchstens {amount}/Monat",
+    bulkReactivate: "Reaktivieren: bis zu +{amount}/Monat",
+    bulkPause: "Pausieren spart bis zu {amount}/Monat",
+  },
+  measureMode: {
+    label: "Messmodus",
+    labels: {
+      once: "fire & forget",
+      be_sure: "be sure",
+    },
+    help: {
+      once: "Eine Abfrage je Messung. Leere oder unvollständige Antworten werden automatisch wiederholt.",
+      be_sure:
+        "Zwei Abfragen im Abstand von {gapMinutes} Minuten, bei Abweichung eine dritte. Gespeichert wird der bestätigte Wert. Kostet üblich das Doppelte, höchstens das Dreifache. Der neue Wert kann bis zu {maxHours} Stunden später erscheinen.",
+    },
+    bulk: {
+      set: "Messmodus setzen",
+      option: "{label} · üblich {amount}/Monat",
+    },
+    filter: {
+      all: "Alle Messmodi",
+      chip: "Messmodus: {value}",
+    },
+    dialogNote:
+      "Neue Keywords starten mit fire & forget. Umstellen geht danach in der Keyword-Liste.",
+  },
+  opportunities: {
+    title: "Striking Distance",
+    description:
+      "Suchanfragen mit einer durchschnittlichen Position von {min} bis {max} und mindestens {minImpressions} Impressionen.",
+    linkFromOverview: "Striking Distance",
+    crumbPerformance: "Performance",
+    filterPeriod: "Zeitraum",
+    filterCountry: "Land",
+    columns: {
+      query: "Suchanfrage",
+      impressions: "Impressionen",
+      clicks: "Klicks",
+      ctr: "CTR",
+      position: "Ø Position",
+      bestPage: "Beste Seite",
+      trend: "Trend zur Vorperiode",
+    },
+    summary: "{shown} von {total} Suchanfragen",
+    window: "Ausgewertet: {start} bis {end}",
+    comparison: "Vergleich: {start} bis {end}",
+    dataThrough: "Daten bis {date}",
+    lastSync: "Synchronisiert am {date}",
+    windowClamped: "Zeitraum auf {days} Tage begrenzt.",
+    bestPageCountryHint:
+      "Die beste Seite gilt für alle Länder, weil je Suchanfrage und Seite keine Länderdaten vorliegen.",
+    empty: {
+      noProperty: "Keine Search-Console-Property verbunden.",
+      noData: "Für diesen Zeitraum liegen keine Search-Console-Daten vor.",
+      noMatches:
+        "Keine Suchanfrage liegt in diesem Zeitraum auf Position {min} bis {max}.",
+    },
+  },
+  setupChecklist: {
+    title: "Projekt einrichten",
+    progress: "{done} von {total} erledigt",
+    dismiss: "Checkliste ausblenden",
+    optional: "Optional",
+    state: {
+      done: "Erledigt",
+      running: "Läuft",
+      attention: "Prüfen",
+      todo: "Offen",
+    },
+    steps: {
+      gscConnected: {
+        title: "Google Search Console verbinden",
+        hint: "Verbinde dein Google-Konto und wähle die Property dieses Projekts.",
+        hintReauth:
+          "Google hat den Zugriff widerrufen. Verbinde das Konto neu.",
+        action: "Verbinden",
+        actionReauth: "Neu verbinden",
+      },
+      gscFirstData: {
+        title: "Erste Search-Console-Daten importieren",
+        hint: "Startet automatisch, sobald die Property gewählt ist.",
+        hintRunning: "Der Import läuft im Hintergrund.",
+        hintSyncError: "Der Import meldet einen Fehler.",
+        action: "Syncs ansehen",
+      },
+      serpKeyword: {
+        title: "Erstes Keyword verfolgen",
+        hint: "Miss die Google-Position deiner wichtigsten Suchbegriffe.",
+        action: "Keywords öffnen",
+      },
+      pagesDiscovered: {
+        title: "Seiten erkennen",
+        hint: "Läuft automatisch nach dem ersten Import und danach täglich.",
+        hintNoSitemap: "Seiten gefunden, aber keine Sitemap.",
+        action: "Sitemaps ansehen",
+      },
+      firstAnnotation: {
+        title: "Erste Annotation setzen",
+        hint: "Notiere Änderungen, um ihre Wirkung im Verlauf zu sehen.",
+        action: "Annotation anlegen",
+      },
+    },
+  },
+  serpPause: {
+    idle: "Ruht",
+    idleHint:
+      "Kein Projekt verfolgt diese Einheit aktiv, sie wird nicht gemessen.",
   },
   serp: {
     overview: {

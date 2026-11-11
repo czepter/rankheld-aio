@@ -39,18 +39,26 @@ export type QueryOpportunityRow = {
  * Position is impression-weighted, matching every other position average in
  * this codebase; queries with no impressions in the window are excluded
  * because their CTR would be a division by zero, not a zero.
+ *
+ * `queryTexts`, when given, restricts the rollup to those exact query texts.
+ * Omitted, nothing changes for the callers that describe the whole property.
  */
 function perQueryTotals(
   propertyIds: number[],
   startDate: string,
   endDate: string,
   country: string,
+  queryTexts?: string[],
 ) {
   const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
   const countryFilter =
     country === "all"
       ? sql``
       : sql` AND ${gscDailyQueryCountry.country} = ${country}`;
+  const queryFilter =
+    queryTexts && queryTexts.length > 0
+      ? sql` AND ${inArray(table.query, queryTexts)}`
+      : sql``;
 
   return sql`
     SELECT
@@ -62,7 +70,7 @@ function perQueryTotals(
     FROM ${table}
     WHERE ${inArray(table.projectGscPropertyId, propertyIds)}
       AND ${table.date} >= ${startDate}
-      AND ${table.date} <= ${endDate}${countryFilter}
+      AND ${table.date} <= ${endDate}${countryFilter}${queryFilter}
     GROUP BY ${table.query}
     HAVING SUM(${table.impressions}) > 0
   `;
@@ -144,4 +152,88 @@ export async function queryCtrOpportunities(
   `);
 
   return rows as unknown as QueryOpportunityRow[];
+}
+
+export type StrikingDistanceBand = {
+  minPosition: number;
+  maxPosition: number;
+  minImpressions: number;
+  limit: number;
+};
+
+export type StrikingDistanceQueryRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+  /** Queries inside the band before the LIMIT, repeated on every row. */
+  totalMatches: number;
+};
+
+/**
+ * Queries whose impression-weighted position over the whole window lies in
+ * `[minPosition, maxPosition]`, most impressions first.
+ *
+ * The band and the impression floor are applied to the AGGREGATED totals, not
+ * to the daily rows: a `WHERE position BETWEEN` on the days would drop every
+ * day outside the band and bias the average towards it. `query ASC` makes the
+ * order stable when two queries have the same impressions, so the LIMIT cut is
+ * deterministic.
+ */
+export async function strikingDistanceQueries(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  band: StrikingDistanceBand,
+): Promise<StrikingDistanceQueryRow[]> {
+  if (propertyIds.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country)})
+    SELECT
+      query,
+      clicks,
+      impressions,
+      position,
+      COUNT(*) OVER()::int AS "totalMatches"
+    FROM totals
+    WHERE position >= ${band.minPosition}
+      AND position <= ${band.maxPosition}
+      AND impressions >= ${band.minImpressions}
+    ORDER BY impressions DESC, query ASC
+    LIMIT ${band.limit}
+  `);
+
+  return rows as unknown as StrikingDistanceQueryRow[];
+}
+
+/**
+ * The same impression-weighted position per query as the position
+ * distribution uses, for a fixed set of query texts — the comparison window of
+ * the striking-distance trend. `[]` without querying for an empty list.
+ */
+export async function weightedPositionsForQueries(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  queryTexts: string[],
+): Promise<{ query: string; position: number }[]> {
+  if (propertyIds.length === 0 || queryTexts.length === 0) return [];
+
+  const rows = await db.execute(sql`
+    WITH totals AS (${perQueryTotals(
+      propertyIds,
+      startDate,
+      endDate,
+      country,
+      queryTexts,
+    )})
+    SELECT query, position
+    FROM totals
+    WHERE position IS NOT NULL
+  `);
+
+  return rows as unknown as { query: string; position: number }[];
 }

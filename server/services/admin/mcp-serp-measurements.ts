@@ -29,6 +29,8 @@ type Scope = {
   domain: string;
   /** serp_keyword_id -> keyword text, for the project's tracked units. */
   keywords: Map<number, string>;
+  /** serp_keyword_id -> when the project's tracking last became active. */
+  activatedAt: Map<number, Date>;
 };
 
 async function resolveScope(
@@ -38,16 +40,19 @@ async function resolveScope(
 ): Promise<Scope> {
   const project = await requireOwnedProject(asSystem(caller), projectCuid);
   const keywords = new Map<number, string>();
+  const activatedAt = new Map<number, Date>();
   for (const row of await trackedKeywordRepo.listByProject(project.id)) {
     if (options.onlyActive && !row.active) continue;
     if (!keywords.has(row.serpKeywordId)) {
       keywords.set(row.serpKeywordId, row.keyword);
+      if (row.activatedAt) activatedAt.set(row.serpKeywordId, row.activatedAt);
     }
   }
   return {
     projectId: project.id,
     domain: projectDomain(project.rootUrl ?? ""),
     keywords,
+    activatedAt,
   };
 }
 
@@ -372,10 +377,16 @@ export async function serpHealthForMcp(input: {
     // A unit counts as "without measurement" only when it was due that day —
     // medium/low units are measured weekly/monthly, not daily. The earlier row
     // is only known inside the queried window, so for those a missing earlier
-    // row means "cannot tell" and is not counted.
+    // row means "cannot tell" and is not counted. Days before the project's
+    // tracking became active (midnight UTC of the day) do not count either: a
+    // paused unit is not measured, and the reactivation day itself missed the
+    // 04:00 run.
+    const dayStart = Date.parse(`${date}T00:00:00Z`);
     let unitsWithoutMeasurement = 0;
     for (const id of ids) {
       if (haveRow.has(`${id}|${date}`)) continue;
+      const activatedAt = scope.activatedAt.get(id);
+      if (activatedAt && activatedAt.getTime() >= dayStart) continue;
       const frequency = frequencyById.get(id) ?? "medium";
       if (frequency === "high") {
         unitsWithoutMeasurement += 1;

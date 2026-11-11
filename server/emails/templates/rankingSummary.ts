@@ -10,6 +10,7 @@ import {
   figure,
   footNote,
   head,
+  isoDay,
   sectionHead,
   sourceBand,
   spacer,
@@ -101,15 +102,8 @@ function signed(locale: EmailLocale, value: number, digits = 0): string {
   return `${value > 0 ? "+" : "−"}${body}`;
 }
 
-function dayMonth(locale: EmailLocale, iso: string): string {
-  const [year, month, day] = iso.split("-");
-  return locale === "de"
-    ? `${day}.${month}.${year}`
-    : `${day}/${month}/${year}`;
-}
-
 function range(locale: EmailLocale, start: string, end: string): string {
-  return `${dayMonth(locale, start)} – ${dayMonth(locale, end)}`;
+  return `${isoDay(locale, start)} – ${isoDay(locale, end)}`;
 }
 
 /**

@@ -6,10 +6,15 @@ import {
   type RankingAlertProps,
 } from "#server/emails/templates/rankingAlert";
 import * as projectRepo from "#server/repositories/project.repo";
-import { listTrackedKeywordDtos } from "#server/services/serp/list";
+import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { projectDomain } from "#server/services/serp/constants";
 import { withDbRetry } from "#server/utils/db-retry";
-import { ALERT_POSITION_THRESHOLD, detectProjectAlerts } from "./alert-rules";
+import { loadAlertCandidates } from "./alert-candidates";
+import {
+  ALERT_POSITION_THRESHOLD,
+  detectProjectAlerts,
+  type EvaluatedKeyword,
+} from "./alert-rules";
 import { releaseNotification, reserveNotification } from "./dedupe";
 
 const log = componentLogger("rankingAlerts");
@@ -37,11 +42,14 @@ export type RankingAlertRunResult =
 export type RunRankingAlertsDeps = {
   baseUrl?: string;
   now?: () => Date;
-  loadKeywords?: typeof listTrackedKeywordDtos;
+  loadCandidates?: typeof loadAlertCandidates;
+  advance?: typeof trackedKeywordRepo.advanceAlertEvaluatedThrough;
   reserve?: typeof reserveNotification;
   release?: typeof releaseNotification;
   send?: typeof sendEmail;
 };
+
+type MarkerEntry = { id: number; date: string };
 
 /**
  * Detect and mail one project's alerts.
@@ -50,13 +58,25 @@ export type RunRankingAlertsDeps = {
  * alert mail per project per day" rule: the job runs once a night, and a
  * BullMQ retry of a job that already mailed half the projects must not mail
  * them again.
+ *
+ * Which measurement may raise an alert is the marker's job
+ * (`tracked_keywords.alert_evaluated_through`, see alert-freshness.ts).
+ * Delivery is at least once: the markers of evaluated trackings only move
+ * when there was nothing to mail or the mail went out. A deduped day (the
+ * project already had its mail) or a failed send leaves them, so the next
+ * run reports the same measurements. Silent takeovers always move. A crash
+ * between a successful send and the marker write mails the same alerts again
+ * on the next day (the Redis key blocks the same day); that duplicate is
+ * accepted, a lost alert is not.
  */
 export async function runRankingAlertsForProject(
   context: projectRepo.ProjectNotificationContextRow,
   deps: RunRankingAlertsDeps = {},
 ): Promise<RankingAlertRunResult> {
   const now = deps.now ?? (() => new Date());
-  const loadKeywords = deps.loadKeywords ?? listTrackedKeywordDtos;
+  const loadCandidates = deps.loadCandidates ?? loadAlertCandidates;
+  const advanceMarkers =
+    deps.advance ?? trackedKeywordRepo.advanceAlertEvaluatedThrough;
   const reserve = deps.reserve ?? reserveNotification;
   const release = deps.release ?? releaseNotification;
   const send = deps.send ?? sendEmail;
@@ -64,11 +84,31 @@ export async function runRankingAlertsForProject(
     deps.baseUrl ?? process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 
   const at = now();
-  const keywords = await withDbRetry(() =>
-    loadKeywords(context.projectId, projectDomain(context.rootUrl)),
+  const candidates = await withDbRetry(() =>
+    loadCandidates(context.projectId, projectDomain(context.rootUrl), at),
   );
+
+  const silent: MarkerEntry[] = [];
+  const evaluated: MarkerEntry[] = [];
+  const keywords: EvaluatedKeyword[] = [];
+  for (const { trackedKeywordId: id, decision, dto } of candidates) {
+    if (decision.kind === "silent") {
+      silent.push({ id, date: decision.through });
+    } else if (decision.kind === "evaluate") {
+      evaluated.push({ id, date: decision.through });
+      keywords.push({ keyword: dto, measuredOn: decision.current.date });
+    }
+  }
+  const advance = (entries: MarkerEntry[]) =>
+    entries.length === 0
+      ? Promise.resolve()
+      : withDbRetry(() => advanceMarkers(entries));
+
   const alerts = detectProjectAlerts(keywords);
-  if (alerts.length === 0) return { status: "skipped", reason: "no_alerts" };
+  if (alerts.length === 0) {
+    await advance([...silent, ...evaluated]);
+    return { status: "skipped", reason: "no_alerts" };
+  }
 
   const key = `ranking-alert:${context.projectId}:${at.toISOString().slice(0, 10)}`;
   let reserved: boolean;
@@ -78,7 +118,10 @@ export async function runRankingAlertsForProject(
     reserved = true;
     log.error({ err: error, key }, "dedupe reservation failed; sending anyway");
   }
-  if (!reserved) return { status: "skipped", reason: "deduped" };
+  if (!reserved) {
+    await advance(silent);
+    return { status: "skipped", reason: "deduped" };
+  }
 
   const locale: EmailLocale = context.ownerLocale ?? "en";
   const props: RankingAlertProps = {
@@ -107,6 +150,7 @@ export async function runRankingAlertsForProject(
     } catch (releaseError) {
       log.error({ err: releaseError, key }, "failed to release reservation");
     }
+    await advance(silent);
     return { status: "failed", reason: "send_failed" };
   }
 
@@ -114,6 +158,16 @@ export async function runRankingAlertsForProject(
     { projectId: context.projectId, alerts: alerts.length },
     "sent ranking alert email",
   );
+  try {
+    await advance([...silent, ...evaluated]);
+  } catch (error) {
+    // The mail is out; failing the project here would only hide that. The
+    // markers stay behind, so tomorrow's run mails these alerts once more.
+    log.error(
+      { err: error, projectId: context.projectId },
+      "ranking alert sent but markers not advanced; expect one duplicate",
+    );
+  }
   return { status: "sent", alerts: alerts.length };
 }
 

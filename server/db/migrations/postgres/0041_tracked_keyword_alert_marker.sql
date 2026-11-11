@@ -1,0 +1,21 @@
+-- Newest measurement day the ranking-alert run has evaluated for this
+-- tracking, so that one measurement raises an alert at most once.
+--
+-- A query is one request to Google through DataForSEO, a measurement is the
+-- stored result of a unit for one day (serp_rankings.date, a UTC day). The
+-- alert run used to compare the two newest ranking rows every night, so a unit
+-- measured weekly mailed the same jump on eight nights in a row.
+--
+-- Hand-written like 0038 to 0040: drizzle-kit generate cannot be used here.
+--
+-- NULL means "never evaluated" (every existing row after the deploy, every new
+-- tracking). There is deliberately no backfill: the first run treats a NULL
+-- marker as a silent takeover (server/services/notifications/alert-freshness.ts)
+-- and only evaluates a measurement of the run's own UTC day. The value is a
+-- `date` and is always compared with serp_rankings.date, which is the UTC day
+-- of the measurement, so there is no session time zone involved.
+--
+-- Locking: ADD COLUMN without a default is metadata only. No extra index, the
+-- alert run reads the column through tracked_keywords_project_idx.
+ALTER TABLE "tracked_keywords"
+  ADD COLUMN IF NOT EXISTS "alert_evaluated_through" date;

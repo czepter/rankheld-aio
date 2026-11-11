@@ -119,6 +119,8 @@ export type DataForSeoKeywordRow = {
    */
   costRecent: number;
   trackedByCount: number;
+  /** Trackings of this unit that are active. 0 with `active` set means idle. */
+  activeTrackedByCount: number;
 };
 
 export const DATAFORSEO_COST_LOOKBACK_DAYS = COST_LOOKBACK_DAYS;
@@ -135,7 +137,7 @@ export async function listDataForSeoKeywords(): Promise<
 
   const trackedCounts = await trackedKeywordRepo.countBySerpKeywordId();
   const trackedCountById = new Map(
-    trackedCounts.map((r) => [r.serpKeywordId, r.trackedByCount]),
+    trackedCounts.map((r) => [r.serpKeywordId, r]),
   );
 
   const costRows =
@@ -153,7 +155,9 @@ export async function listDataForSeoKeywords(): Promise<
       ? unit.lastMeasuredAt.toISOString()
       : null,
     costRecent: costById.get(unit.id) ?? 0,
-    trackedByCount: trackedCountById.get(unit.id) ?? 0,
+    trackedByCount: trackedCountById.get(unit.id)?.trackedByCount ?? 0,
+    activeTrackedByCount:
+      trackedCountById.get(unit.id)?.activeTrackedByCount ?? 0,
   }));
 }
 
