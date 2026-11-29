@@ -43,3 +43,76 @@ describe("SerpFeatureBlock", () => {
     expect(source).toMatch(/v-if="item\.rating"/);
   });
 });
+
+describe("SerpFeatureBlock: compare_sites", () => {
+  const start = source.indexOf(
+    `<template v-else-if="type === 'compare_sites'">`,
+  );
+  // Everything between the branch's opening tag and the generic list that
+  // follows it, so text elsewhere in the file cannot satisfy an assertion.
+  const branch = source.slice(
+    start,
+    source.indexOf('<ul v-else class="space-y-0.5">'),
+  );
+  const openingTags = branch.match(/<(?:span|div|li|ul|p)\b[^>]*>/g) ?? [];
+  const classOf = (tag: string | undefined) =>
+    tag?.match(/\sclass="([^"]*)"/)?.[1]?.split(/\s+/) ?? [];
+
+  it("has its own branch", () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(branch.length).toBeGreaterThan(0);
+  });
+
+  it("titles the block from i18n, only for this type", () => {
+    expect(branch).toContain('t("serp.features.compareSites")');
+    expect(source.split("serp.features.compareSites")).toHaveLength(2);
+  });
+
+  it("shows the stored spot, never the loop index", () => {
+    expect(branch).toMatch(/\{\{\s*item\.rank\s*\}\}/);
+    expect(branch).not.toMatch(/\{\{[^}]*\bindex\b[^}]*\}\}/);
+    expect(source.split("item.rank")).toHaveLength(2);
+  });
+
+  it("shows the domain only when there is one, and never source or url", () => {
+    expect(branch).toMatch(/<span\s+v-if="item\.domain"/);
+    expect(branch).toMatch(/\{\{\s*item\.domain\s*\}\}/);
+    expect(source).not.toContain("item.source");
+    expect(source).not.toContain("item.url");
+    expect(branch).not.toContain("<a ");
+    expect(branch).not.toContain("item.cid");
+  });
+
+  it("marks own entries with tint and tag, through the list's matcher", () => {
+    expect(source).toContain(
+      "isOwnDomain: (domain: string | null | undefined) => boolean;",
+    );
+    expect(branch).toContain(
+      `:class="props.isOwnDomain(item.domain) ? 'bg-primary/5' : ''"`,
+    );
+    expect(branch).toMatch(
+      /<span\s+v-if="props\.isOwnDomain\(item\.domain\)"[^>]*>\{\{ t\("serp\.detail\.ownDomainTag"\) \}\}<\/span/,
+    );
+    expect(source).not.toContain("replace(/^www");
+  });
+
+  it("never lets the spot or own tag shrink", () => {
+    const spot = branch.match(/<span class="[^"]*tabular-nums[^"]*">/)?.[0];
+    const tag = openingTags.find((t) =>
+      t.includes('v-if="props.isOwnDomain(item.domain)"'),
+    );
+    expect(classOf(spot)).toContain("shrink-0");
+    expect(classOf(tag)).toContain("shrink-0");
+  });
+
+  it("truncates title and domain independently and keeps both reachable", () => {
+    const title = openingTags.find((t) =>
+      t.includes(':title="item.title ?? undefined"'),
+    );
+    const domain = openingTags.find((t) => t.includes(':title="item.domain"'));
+    for (const tag of [title, domain]) {
+      expect(classOf(tag)).toContain("min-w-0");
+      expect(classOf(tag)).toContain("truncate");
+    }
+  });
+});

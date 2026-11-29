@@ -44,4 +44,12 @@ describe("serp i18n namespace", () => {
       Object.keys(en.serp.settings).sort(),
     );
   });
+
+  it("titles the compare_sites block in both locales", () => {
+    expect(de.serp.features.compareSites).toBe("Weitere Websites");
+    expect(en.serp.features.compareSites).toBe("Similar sites");
+    expect(Object.keys(de.serp.features).sort()).toEqual(
+      Object.keys(en.serp.features).sort(),
+    );
+  });
 });

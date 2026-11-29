@@ -14,6 +14,14 @@ describe("KeywordSerpFeatureCell", () => {
     expect(source()).toContain("HIDDEN_FEATURES");
   });
 
+  it("does not hide compare_sites", () => {
+    const hidden = source().match(
+      /const HIDDEN_FEATURES: SerpFeatureFlag\[\] = \[([^\]]*)\]/,
+    )?.[1];
+    expect(hidden).toBeDefined();
+    expect(hidden).not.toContain("compare_sites");
+  });
+
   it("caps the visible features and summarises the rest", () => {
     expect(source()).toContain("VISIBLE_LIMIT");
     expect(source()).toContain("serpFeatures.more");

@@ -316,6 +316,7 @@ function jumpToOwnResult() {
             :type="row.type"
             :items="row.items"
             :ownership="snapshot.featureOwnership[row.type]"
+            :is-own-domain="isOwnDomain"
           />
         </template>
         <template v-else>

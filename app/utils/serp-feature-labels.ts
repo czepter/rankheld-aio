@@ -17,4 +17,5 @@ export const SERP_FEATURE_LABELS: Record<SerpFeatureFlag, string> = {
   related_searches: "Related",
   ai_overview: "AI",
   sitelinks: "Sitelinks",
+  compare_sites: "Websites",
 };
