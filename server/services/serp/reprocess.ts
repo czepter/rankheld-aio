@@ -7,6 +7,7 @@ import {
   parseSerpPayload,
 } from "#server/workers/lib/serp/dataforseo";
 import {
+  isRankheldOwnedTask,
   resolveGotoPayload,
   resolveSerpKeywordId,
 } from "#server/services/serp/import";
@@ -106,6 +107,7 @@ export type RepairedGotoRanking = {
   serpKeywordId?: number;
   date?: string;
   reason?:
+    | "foreign-task"
     | "not-ready"
     | "no-goto"
     | "unresolved"
@@ -130,6 +132,9 @@ export type RepairedGotoRanking = {
  * this only calls `updateRankingPayloadExtras`, and it refuses a row whose
  * `providerTaskId` is another task (a later crawl owns it). Nothing is written
  * unless every goto link resolved, so no row is left half-repaired.
+ *
+ * A task Rankheld did not post reports `foreign-task`, even when a row
+ * imported from it still exists.
  *
  * The raw copy is overwritten with the resolved payload, otherwise
  * scripts/serp-reprocess-raw.ts would re-parse the goto payload and undo the
@@ -172,6 +177,7 @@ async function repairGotoRanking(
   });
 
   const payload = await provider.fetchSerpTaskResult(taskId);
+  if (!(await isRankheldOwnedTask(payload))) return fail("foreign-task");
   const { statusCode, statusMessage } = getTaskStatus(payload);
   if (statusCode !== null && statusCode !== 20000) {
     return fail(

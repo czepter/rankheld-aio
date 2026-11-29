@@ -4,6 +4,7 @@ import {
   buildChainQueryTag,
   chainQueryIdFromTag,
   decideChainStep,
+  isRankheldSerpTag,
   type ChainPositions,
   type ChainQueryStatus,
   type ChainQueryView,
@@ -418,5 +419,31 @@ describe("chain query tag", () => {
   it("is null for a tag of the single-query path", () => {
     expect(chainQueryIdFromTag("cuid:42")).toBeNull();
     expect(chainQueryIdFromTag("")).toBeNull();
+  });
+});
+
+describe("isRankheldSerpTag", () => {
+  it.each(["abc:12", "abc:12:mq3", "run-abc:42"])("accepts %j", (tag) => {
+    expect(isRankheldSerpTag(tag)).toBe(true);
+  });
+
+  it.each([
+    "x|DE|2026-11-29",
+    "",
+    "abc:",
+    ":12",
+    "abc",
+    "abc:x",
+    "a|b:12",
+    "a:b:12",
+    "abc:12:mq",
+    "abc:12:foo",
+    "abc:12\n",
+  ])("rejects %j", (tag) => {
+    expect(isRankheldSerpTag(tag)).toBe(false);
+  });
+
+  it("accepts the tag a chain query is posted with", () => {
+    expect(isRankheldSerpTag(buildChainQueryTag("run", 42, 7))).toBe(true);
   });
 });

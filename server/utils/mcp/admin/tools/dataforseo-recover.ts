@@ -10,7 +10,7 @@ const recoverInput = z.object({
 export const adminRecoverSerpTasksDef: ToolDef<z.infer<typeof recoverInput>> = {
   name: "admin_recover_serp_tasks",
   description:
-    "Recover specific DataForSEO SERP tasks by provider task ID — for tasks already lost to both the reconcile sweeps (dropped from tasks_ready, no serp_task_log row). Max 50 ids per call. Processes ids sequentially (one task_get call each) — for large batches this can take a while; recommend ≤10 ids per call to avoid client timeouts, even though up to 50 is accepted. Destructive: requires a confirmToken.",
+    "Recover specific DataForSEO SERP tasks by provider task ID — for tasks already lost to both the reconcile sweeps (dropped from tasks_ready, no serp_task_log row). A task without a serp_task_log row is accepted only if its tag has Rankheld form; otherwise it returns foreign-task and nothing is imported. Max 50 ids per call. Processes ids sequentially (one task_get call each) — for large batches this can take a while; recommend ≤10 ids per call to avoid client timeouts, even though up to 50 is accepted. Destructive: requires a confirmToken.",
   inputSchema: recoverInput,
   outputSchema: z.object({
     results: z.array(

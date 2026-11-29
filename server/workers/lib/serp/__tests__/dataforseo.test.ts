@@ -76,6 +76,16 @@ describe("parseSerpPayload", () => {
     expect(result.providerTaskId).toBe("task-123");
   });
 
+  it("reads the tag from the echoed request when the task has none", () => {
+    const echoed = { tasks: [{ id: "t", data: { tag: "run-abc:7" } }] };
+    expect(parseSerpPayload(echoed).tag).toBe("run-abc:7");
+
+    const both = {
+      tasks: [{ id: "t", tag: "run-abc:8", data: { tag: "run-abc:7" } }],
+    };
+    expect(parseSerpPayload(both).tag).toBe("run-abc:8");
+  });
+
   it("parses the real cost from the task response", () => {
     const payload = {
       tasks: [

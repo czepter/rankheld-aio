@@ -12,6 +12,7 @@ import { recordWorkerTaskEvent } from "#server/services/observability/worker-tas
 import { captureError } from "#server/infra/sentry";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 import { componentLogger } from "#server/infra/logger";
+import { isRankheldSerpTag } from "~~/shared/utils/serp-measure-chain";
 
 const log = componentLogger("serpReconcile");
 
@@ -49,6 +50,8 @@ export type SerpReconcileResult = {
   staleDirect: number;
   abandoned: number;
   failures: number;
+  /** Ready SERP tasks Rankheld did not post; never fetched. */
+  foreignSkipped: number;
   /** Placeholder `failed` rows written for units whose run never happened. */
   missingFilled: number;
 };
@@ -64,6 +67,10 @@ export type SerpReconcileResult = {
  * Both sweeps import through the same helpers the postback handler uses, so
  * a task reconciled here is indistinguishable from one delivered by
  * postback.
+ *
+ * SERP tasks_ready covers the whole provider account. Sweep 1a fetches only
+ * tasks with a Rankheld-form tag or a serp_task_log row; fetching another
+ * tool's task would retrieve it away from its owner.
  */
 export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
   const provider = new DataForSeoSerpProvider();
@@ -71,10 +78,21 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
   let tasksReadyVolume = 0;
   let staleDirect = 0;
   let failures = 0;
+  let foreignSkipped = 0;
 
   // Sweep 1a — SERP tasks_ready
   const readySerp = await provider.fetchReadySerpTasks();
+  // Outside the per-task try: without this answer the job must fail.
+  const loggedTaskIds = await serpTaskLogRepo.listExistingProviderTaskIds(
+    readySerp
+      .filter((task) => !isRankheldSerpTag(task.tag))
+      .map((task) => task.id),
+  );
   for (const task of readySerp) {
+    if (!isRankheldSerpTag(task.tag) && !loggedTaskIds.has(task.id)) {
+      foreignSkipped += 1;
+      continue;
+    }
     try {
       const payload = await provider.fetchSerpTaskResult(task.id);
       const result = await importSerpResult(payload, JSON.stringify(payload));
@@ -170,6 +188,7 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
     staleDirect,
     abandoned,
     failures,
+    foreignSkipped,
     missingFilled,
   };
 }
