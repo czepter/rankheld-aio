@@ -8,6 +8,12 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "bestPosition": null,
   "bestPositionDate": null,
   "change": null,
+  "compareSites": {
+    "latest": null,
+    "measuredDays": 0,
+    "onPageDays": 0,
+    "ownDays": 0,
+  },
   "device": "desktop",
   "features": [],
   "fetchFrequency": "high",

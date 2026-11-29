@@ -589,6 +589,29 @@ export default {
     features: {
       compareSites: "Similar sites",
     },
+    compareSites: {
+      daysOwned: "In the block on {x} of {y} measured days",
+      latest: "Block at position {block} · us at {own}",
+      latestAbsent: "Block at position {block} · we're not in it",
+      notPresent: "No block on the page",
+      explainer:
+        "The results page shows a list of comparable providers here. A spot in this list is not a ranking and does not count towards the position.",
+      latestUnknownBlock: "Block on the page · us at {own}",
+      latestAbsentUnknownBlock: "Block on the page · we're not in it",
+      inBlock: "In the block",
+      track: {
+        title: "Block presence per measured day",
+        legendOwn: "We're in the block",
+        legendWithout: "Block without us",
+        legendAbsent: "No block",
+        dayLabel: "{date}: {presence}. {placement}",
+        presence: {
+          organic: "Organic position {rank}",
+          both: "Organic position {rank} and in the block",
+          none: "Neither listed organically nor in the block",
+        },
+      },
+    },
     overview: {
       title: "SERP Tracking",
       chartTitle: "History",

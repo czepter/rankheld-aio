@@ -8,6 +8,7 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { RankHistoryPoint } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso } from "#server/utils/date-window";
+import { compareSitesDay } from "./compare-sites";
 import {
   buildRankHistoryPoints,
   monthlySearchesByMonth,
@@ -60,6 +61,7 @@ export async function getTrackedKeywordHistory(
       rank: ownRankForDomain(items, domain),
       items,
       featureCount: toFeatures(row.features).length,
+      compareSites: compareSitesDay(row, domain),
     };
   });
 

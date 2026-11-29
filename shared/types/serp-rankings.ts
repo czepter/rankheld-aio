@@ -224,6 +224,26 @@ export type KeywordRankingDetail = {
   gscClicksChangePercent: number | null;
   lastMeasuredAt: string | null;
   pending: boolean;
+  /** Presence in the similar-sites block (`compare_sites`). A spot in that
+   * block is not a ranking and never feeds any position field above. */
+  compareSites: {
+    /** Measured days in the selected window. */
+    measuredDays: number;
+    /** Of those, days with the block on the page. */
+    onPageDays: number;
+    /** Of those, days with the own domain in the block. */
+    ownDays: number;
+    /** From the true latest measurement, like `features`; null when there is
+     * no measurement or the latest one has no block. */
+    latest: {
+      /** The block's page position, null when unknown. */
+      blockPosition: number | null;
+      /** The own spot inside the block, null when not in it. */
+      ownPosition: number | null;
+      /** The own entry's link, stored unmodified. */
+      url: string | null;
+    } | null;
+  };
 };
 
 export type RankHistoryPoint = {
@@ -247,6 +267,13 @@ export type RankHistoryPoint = {
   bestRankRolling: number | null;
   worstRankRolling: number | null;
   rankRangeRolling: number | null;
+  /** Similar-sites block that day; null when there is no measurement. Never
+   * part of exactRank or the rolling values. */
+  compareSitesOnPage: boolean | null;
+  /** The block's page position, null without a block or when unknown. */
+  compareSitesBlockPosition: number | null;
+  /** The own spot inside the block, null when not in it. */
+  compareSitesOwnPosition: number | null;
 };
 
 export type RankHistoryResponse = {

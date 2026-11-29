@@ -23,6 +23,7 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+import { classifyPresence } from "~~/shared/utils/serp-presence";
 
 definePageMeta({
   middleware: "auth",
@@ -198,9 +199,21 @@ const kpiCards = computed(() => {
       // and paint a drop from 16 to 20 green.
       tone: metricChangeTone(d.change ?? undefined),
       caption:
-        d.gscAvgPosition !== null
-          ? t("serp.detail.gscAvgInline", { value: d.gscAvgPosition })
-          : undefined,
+        [
+          d.gscAvgPosition !== null
+            ? t("serp.detail.gscAvgInline", { value: d.gscAvgPosition })
+            : null,
+          // A block spot is no ranking: the value stays "—" and only the
+          // caption says where the domain does show up.
+          classifyPresence(
+            d.position,
+            d.compareSites.latest?.ownPosition ?? null,
+          ) === "block"
+            ? t("serp.compareSites.inBlock")
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
       metric: "exactRank" as PerformanceChartMetric,
     },
     {
@@ -639,6 +652,8 @@ const ownedFeatures = computed(() => {
         @update:model-value="persistChartScale"
       />
 
+      <AppSerpCompareSitesTrack :history="history?.history ?? []" />
+
       <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
         <!-- min-w-0: without it the SERP list's truncated text can widen
              this grid column past a narrow viewport. -->
@@ -718,6 +733,10 @@ const ownedFeatures = computed(() => {
               </span>
             </p>
           </div>
+          <AppSerpCompareSitesTile
+            v-if="detail"
+            :summary="detail.compareSites"
+          />
         </div>
       </div>
     </section>

@@ -8,6 +8,7 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import type { CompareSitesDay } from "./compare-sites";
 import {
   computeSerpMovement,
   matchKeywordCompetitors,
@@ -306,6 +307,8 @@ export type RankHistoryDay = {
   rank: number | null;
   items: readonly SerpResultItem[];
   featureCount: number;
+  /** Copied onto the point as is; the rolling windows never read it. */
+  compareSites?: CompareSitesDay;
 };
 
 export type RankHistoryInput = {
@@ -380,6 +383,9 @@ export function buildRankHistoryPoints(
       bestRankRolling: window.best,
       worstRankRolling: window.worst,
       rankRangeRolling: window.range,
+      compareSitesOnPage: day.compareSites?.onPage ?? null,
+      compareSitesBlockPosition: day.compareSites?.blockPosition ?? null,
+      compareSitesOwnPosition: day.compareSites?.ownPosition ?? null,
     };
   });
 

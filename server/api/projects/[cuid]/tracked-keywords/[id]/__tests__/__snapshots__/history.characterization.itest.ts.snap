@@ -6,6 +6,9 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
     {
       "avgRankRolling": null,
       "bestRankRolling": null,
+      "compareSitesBlockPosition": null,
+      "compareSitesOnPage": false,
+      "compareSitesOwnPosition": null,
       "competitorsPresent": 0,
       "date": "2026-07-08",
       "exactRank": 7,
@@ -26,6 +29,9 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
     {
       "avgRankRolling": null,
       "bestRankRolling": null,
+      "compareSitesBlockPosition": null,
+      "compareSitesOnPage": false,
+      "compareSitesOwnPosition": null,
       "competitorsPresent": 0,
       "date": "2026-04-16",
       "exactRank": 6,
@@ -39,6 +45,9 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
     {
       "avgRankRolling": null,
       "bestRankRolling": null,
+      "compareSitesBlockPosition": null,
+      "compareSitesOnPage": false,
+      "compareSitesOwnPosition": null,
       "competitorsPresent": 0,
       "date": "2026-06-01",
       "exactRank": null,
@@ -52,6 +61,9 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
     {
       "avgRankRolling": null,
       "bestRankRolling": null,
+      "compareSitesBlockPosition": null,
+      "compareSitesOnPage": false,
+      "compareSitesOwnPosition": null,
       "competitorsPresent": 0,
       "date": "2026-07-01",
       "exactRank": 4,
@@ -65,6 +77,9 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/history characterization >
     {
       "avgRankRolling": null,
       "bestRankRolling": null,
+      "compareSitesBlockPosition": null,
+      "compareSitesOnPage": false,
+      "compareSitesOwnPosition": null,
       "competitorsPresent": 0,
       "date": "2026-07-15",
       "exactRank": 2,

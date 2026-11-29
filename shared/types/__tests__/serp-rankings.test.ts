@@ -36,6 +36,12 @@ describe("serp-rankings detail DTOs", () => {
       gscClicksChangePercent: null,
       lastMeasuredAt: "2026-07-18T06:00:00.000Z",
       pending: false,
+      compareSites: {
+        measuredDays: 14,
+        onPageDays: 14,
+        ownDays: 14,
+        latest: { blockPosition: 4, ownPosition: 4, url: null },
+      },
     };
     expect(detail.id).toBe("kw_123");
   });
@@ -53,6 +59,9 @@ describe("serp-rankings detail DTOs", () => {
       bestRankRolling: null,
       worstRankRolling: null,
       rankRangeRolling: null,
+      compareSitesOnPage: null,
+      compareSitesBlockPosition: null,
+      compareSitesOwnPosition: null,
     };
     expect(point.gscClicks).toBeNull();
   });
