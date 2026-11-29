@@ -140,6 +140,11 @@ describe("new note dialog", () => {
     expect(notesPage()).toContain('@created="refreshTimeline()"');
   });
 
+  it("lists the notes on a direct load too, with the session cookie", () => {
+    expect(notesPage()).toContain('useRequestHeaders(["cookie"])');
+    expect(notesPage()).toContain("{ headers: timelineHeaders }");
+  });
+
   it("posts to the existing endpoint and reports a failure", () => {
     expect(dialog()).toContain('method: "POST"');
     expect(dialog()).toContain("/annotations`");

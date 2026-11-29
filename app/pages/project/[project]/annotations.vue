@@ -89,13 +89,19 @@ const timelinePath = computed(
   () => `/api/projects/${encodeURIComponent(projectId)}/annotations/timeline`,
 );
 
+/* Without the cookie the server render gets a 401 and shows an empty list. */
+const timelineHeaders = import.meta.server
+  ? useRequestHeaders(["cookie"])
+  : undefined;
+
 const {
   data: timeline,
   pending,
   refresh: refreshTimeline,
 } = await useAsyncData<TimelineResponse>(
   `project:${projectId}:annotations-timeline`,
-  () => $fetch<TimelineResponse>(timelinePath.value),
+  () =>
+    $fetch<TimelineResponse>(timelinePath.value, { headers: timelineHeaders }),
   {
     default: () => ({
       annotations: [],
