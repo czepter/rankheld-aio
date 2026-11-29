@@ -25,7 +25,7 @@ describe("project daily performance drilldown UI", () => {
 
     expect(panel).toContain("Klicks Δ 7T");
     expect(panel).toContain("Impr. Δ 7T");
-    expect(panel).toContain("Als Annotation merken");
+    expect(panel).toContain("Als Notiz merken");
     expect(panel).not.toContain("Treiber öffnen");
     expect(panel).not.toContain("Anteil am Tag");
   });

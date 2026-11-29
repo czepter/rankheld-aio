@@ -119,7 +119,7 @@ function saveDraft() {
     >
       <div class="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 class="text-sm font-semibold">Annotation</h3>
+          <h3 class="text-sm font-semibold">Notiz</h3>
           <p class="mt-1 text-xs text-muted-foreground">
             {{ selectedAnnotation?.date }}
           </p>
@@ -138,7 +138,7 @@ function saveDraft() {
 
       <div v-if="annotations.length > 1" class="mb-4 grid gap-2">
         <span class="text-xs font-medium text-muted-foreground">
-          Annotationen an diesem Datum
+          Notizen an diesem Datum
         </span>
         <div class="grid gap-2 sm:grid-cols-2">
           <button

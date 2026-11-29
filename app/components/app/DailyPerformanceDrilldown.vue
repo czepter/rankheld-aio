@@ -284,7 +284,7 @@ watch(
         @click="emit('annotate', props.date)"
       >
         <Icon name="lucide:bookmark-plus" class="size-4" aria-hidden="true" />
-        Als Annotation merken
+        Als Notiz merken
       </Button>
     </div>
   </aside>

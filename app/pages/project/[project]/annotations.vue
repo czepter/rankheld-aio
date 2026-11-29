@@ -76,10 +76,10 @@ const modalAnnotations = ref<TimelineAnnotation[]>([]);
 const savePending = ref(false);
 const saveError = ref("");
 const newAnnotationDisabledReason =
-  "Neue Annotationen können hier noch nicht erstellt werden.";
+  "Neue Notizen können hier noch nicht erstellt werden.";
 
 const focusOptions = [
-  { key: "impact", label: "Wirkung seit Annotation" },
+  { key: "impact", label: "Wirkung seit Notiz" },
   { key: "status", label: "Aktueller Ranking-Status" },
   { key: "new", label: "Nur neue Keywords/Pages" },
 ];
@@ -111,7 +111,7 @@ const {
 );
 
 useHead({
-  title: "Annotationen",
+  title: "Notizen",
 });
 
 const filteredAnnotations = computed(() => {
@@ -204,7 +204,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     await refreshTimeline();
   } catch (error) {
     console.error("Failed to save annotation", error);
-    saveError.value = "Annotation konnte nicht gespeichert werden.";
+    saveError.value = "Notiz konnte nicht gespeichert werden.";
   } finally {
     savePending.value = false;
   }
@@ -216,7 +216,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     <div class="border-b border-border bg-background px-6 py-5">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p class="text-xs text-muted-foreground">Projekt / Annotationen</p>
+          <p class="text-xs text-muted-foreground">Projekt / Notizen</p>
           <h1 class="text-xl font-semibold tracking-normal">Timeline</h1>
         </div>
         <div class="flex items-center gap-2">
@@ -268,7 +268,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
         <p class="mb-3 text-[11px] text-muted-foreground">Zusammenfassung</p>
         <div class="grid gap-2">
           <div class="rounded-md border border-border p-3">
-            <p class="text-xs text-muted-foreground">Annotationen</p>
+            <p class="text-xs text-muted-foreground">Notizen</p>
             <p class="text-2xl font-semibold">
               {{ formatInt(timeline?.summary.total ?? 0) }}
             </p>
@@ -305,13 +305,13 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           v-if="pending"
           class="py-10 text-center text-sm text-muted-foreground"
         >
-          Annotationen werden geladen
+          Notizen werden geladen
         </p>
         <div
           v-else-if="filteredAnnotations.length === 0"
           class="rounded-md border border-border py-10 text-center text-sm text-muted-foreground"
         >
-          Keine Annotationen gefunden.
+          Keine Notizen gefunden.
         </div>
         <div v-else class="grid gap-3">
           <article

@@ -1,24 +1,60 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-describe("app layout shell", () => {
-  it("keeps page scrolling inside main so the sidebar stays fixed", () => {
-    const layout = readFileSync("app/layouts/app.vue", "utf8");
+const layout = () => readFileSync("app/layouts/app.vue", "utf8");
 
-    expect(layout).toContain('class="grid h-screen overflow-hidden"');
-    expect(layout).toContain("overflow-y-auto");
+describe("app layout shell", () => {
+  it("keeps page scrolling inside main so header and sidebar stay fixed", () => {
+    expect(layout()).toContain("grid h-screen overflow-hidden");
+    expect(layout()).toContain("overflow-y-auto");
   });
 
-  it("keeps the project last update label in the sidebar footer", () => {
-    const sidebar = readFileSync("app/components/app/AppSidebar.vue", "utf8");
-    const template = sidebar.slice(sidebar.indexOf("<template>"));
-    const bottomNavIndex = template.indexOf('v-for="item in bottomNav"');
-    const labelIndex = template.indexOf("{{ lastUpdatedText }}");
+  it("is a 58px header over a 244px sidebar and a rounded content panel", () => {
+    expect(layout()).toContain("grid-template-columns: 244px minmax(0, 1fr)");
+    expect(layout()).toContain("grid-template-rows: 58px minmax(0, 1fr)");
+    expect(layout()).toContain("&quot;topbar topbar&quot;");
+    expect(layout()).toMatch(/<main[\s\S]*rounded-tl-xl bg-surface/);
+  });
 
-    expect(bottomNavIndex).toBeGreaterThanOrEqual(0);
-    expect(labelIndex).toBeGreaterThanOrEqual(0);
-    // The note reads as a footnote under the settings links, not above them.
-    expect(labelIndex).toBeGreaterThan(bottomNavIndex);
-    expect(sidebar).toContain("formatProjectLastUpdatedText");
+  it("is the shell of the Search Console property picker too", () => {
+    const picker = readFileSync(
+      "app/pages/project/[project]/gsc-select.vue",
+      "utf8",
+    );
+
+    expect(picker).toContain('<NuxtLayout v-else name="app">');
+    expect(picker).not.toContain("<AppSidebar");
+  });
+
+  it("puts wordmark, theme switch, account and data pill in the header", () => {
+    const topbar = readFileSync("app/components/app/AppTopbar.vue", "utf8");
+
+    expect(topbar).toContain("localePath('/dashboard')");
+    expect(topbar).toContain("font-serif");
+    expect(topbar).toContain("<AppThemeSwitch />");
+    expect(topbar).toContain("localePath('/account')");
+    expect(topbar).toContain("shell.dataThrough");
+    // The pill shows the newest data day, never the last sync time.
+    expect(topbar).toContain("useProjectDataFreshness");
+    expect(topbar).not.toContain("lastSyncAt");
+    // No global search, help or notification centre exists, so none is drawn.
+    expect(topbar).not.toMatch(/lucide:(search|bell|help)/);
+  });
+
+  it("switches the theme in both directions and persists the choice", () => {
+    const themeSwitch = readFileSync(
+      "app/components/app/ThemeSwitch.vue",
+      "utf8",
+    );
+
+    expect(themeSwitch).toContain(
+      'colorMode.preference = colorMode.value === "dark" ? "light" : "dark";',
+    );
+    expect(themeSwitch).toContain(":aria-label=\"$t('colorMode.toggle')\"");
+
+    const config = readFileSync("nuxt.config.ts", "utf8");
+    expect(config).toMatch(
+      /colorMode: \{\s*preference: "system",\s*fallback: "dark",\s*classSuffix: ""/,
+    );
   });
 });

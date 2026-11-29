@@ -422,18 +422,19 @@ export default {
       },
     },
   },
+  shell: {
+    dataThrough: "Data through {date}",
+  },
   nav: {
     groups: {
-      dashboard: "Dashboard",
       searchConsole: "Search Console",
       serpTracking: "SERP Tracking",
       onpage: "OnPage",
-      annotations: "Annotations",
+      annotations: "Notes",
       properties: "Properties",
-      settings: "Settings",
     },
     dashboard: {
-      performance: "Performance",
+      performance: "Overview",
     },
     searchConsole: {
       overview: "Overview",
@@ -456,14 +457,14 @@ export default {
       sitemaps: "Sitemaps",
     },
     bottom: {
-      projectSettings: "Project settings",
-      account: "Settings",
+      projectSettings: "Settings",
       admin: "Admin",
     },
     sidebar: {
       selectProperty: "Select property",
       allProperties: "All properties",
       addProperty: "Add property",
+      propertyCount: "{count} property | {count} properties",
     },
   },
   common: {
@@ -576,9 +577,9 @@ export default {
         action: "View sitemaps",
       },
       firstAnnotation: {
-        title: "Add your first annotation",
+        title: "Add your first note",
         hint: "Note changes to see their effect over time.",
-        action: "Add annotation",
+        action: "Add note",
       },
     },
   },

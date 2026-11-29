@@ -196,7 +196,7 @@ const deleteProject = async () => {
           >
             <p class="max-w-xl text-sm text-muted-foreground">
               Diese Aktion löscht importierte Search-Console-Daten, Gruppen,
-              Seiten, Annotationen und Einstellungen dauerhaft.
+              Seiten, Notizen und Einstellungen dauerhaft.
             </p>
             <Button variant="destructive" @click="openDeleteDialog">
               <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
@@ -243,8 +243,8 @@ const deleteProject = async () => {
         <div class="space-y-4 px-5 py-4 text-sm text-muted-foreground">
           <p>
             Dadurch wird dieses Projekt dauerhaft gelöscht. Importierte
-            Search-Console-Daten, Gruppen, Seiten, Annotationen und
-            Einstellungen werden entfernt.
+            Search-Console-Daten, Gruppen, Seiten, Notizen und Einstellungen
+            werden entfernt.
           </p>
           <div class="space-y-2">
             <label

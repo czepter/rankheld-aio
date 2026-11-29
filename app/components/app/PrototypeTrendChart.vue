@@ -904,7 +904,7 @@ async function saveAnnotation() {
   } catch (error) {
     console.error("Failed to save chart annotation", error);
     annotations.value = previousAnnotations;
-    annotationCreateError.value = "Annotation konnte nicht gespeichert werden.";
+    annotationCreateError.value = "Notiz konnte nicht gespeichert werden.";
   } finally {
     annotationsPending.value = false;
   }
@@ -940,7 +940,7 @@ async function saveAnnotationDetail(payload: AnnotationDetailSavePayload) {
     annotationDetailModalOpen.value = false;
   } catch (error) {
     console.error("Failed to update chart annotation", error);
-    annotationDetailError.value = "Annotation konnte nicht gespeichert werden.";
+    annotationDetailError.value = "Notiz konnte nicht gespeichert werden.";
   } finally {
     annotationsPending.value = false;
   }
@@ -1082,7 +1082,7 @@ defineExpose({
           </SelectContent>
         </Select>
         <span v-if="annotationsPending" class="sr-only" aria-live="polite">
-          Annotationen werden geladen
+          Notizen werden geladen
         </span>
       </div>
     </div>
@@ -1214,7 +1214,7 @@ defineExpose({
           class="cursor-pointer outline-none"
           role="button"
           tabindex="0"
-          :aria-label="`Annotation ${annotation.number}: ${annotation.label}`"
+          :aria-label="`Notiz ${annotation.number}: ${annotation.label}`"
           @pointerenter="showAnnotationMarker(annotation)"
           @pointerleave="hideAnnotationMarker(annotation)"
           @focus="showAnnotationMarker(annotation)"
@@ -1273,7 +1273,7 @@ defineExpose({
             class="text-[12px] font-semibold"
             fill="var(--popover-foreground)"
           >
-            Annotation {{ activeAnnotationMarker.number }}
+            Notiz {{ activeAnnotationMarker.number }}
           </text>
           <text
             x="16"

@@ -88,7 +88,7 @@ describe("project performance page controls", () => {
     expect(chart).toContain("const previousAnnotations = annotations.value");
     expect(chart).toContain("annotations.value = previousAnnotations");
     expect(chart).toContain(
-      'annotationCreateError.value = "Annotation konnte nicht gespeichert werden."',
+      'annotationCreateError.value = "Notiz konnte nicht gespeichert werden."',
     );
   });
 });

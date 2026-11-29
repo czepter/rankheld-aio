@@ -1,19 +1,19 @@
 <template>
-  <!-- The sidebar owns the full height; the header sits beside it in the
-       inset, the way shadcn's SidebarProvider lays it out. -->
+  <!-- Header and sidebar sit on the shell grey and stay put; the content is a
+       rounded panel that scrolls on its own. -->
   <div
-    class="grid h-screen overflow-hidden"
+    class="grid h-screen overflow-hidden bg-shell"
     style="
-      grid-template-columns: 256px minmax(0, 1fr);
-      grid-template-rows: 56px minmax(0, 1fr);
-      grid-template-areas: &quot;sidebar topbar&quot; &quot;sidebar main&quot;;
+      grid-template-columns: 244px minmax(0, 1fr);
+      grid-template-rows: 58px minmax(0, 1fr);
+      grid-template-areas: &quot;topbar topbar&quot; &quot;sidebar main&quot;;
     "
   >
-    <AppSidebar style="grid-area: sidebar" />
     <AppTopbar style="grid-area: topbar" />
+    <AppSidebar style="grid-area: sidebar" />
     <main
       style="grid-area: main"
-      class="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto bg-background"
+      class="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto rounded-tl-xl bg-surface"
     >
       <slot />
     </main>

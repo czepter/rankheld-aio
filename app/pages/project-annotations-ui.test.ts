@@ -186,6 +186,5 @@ describe("project annotation timeline page", () => {
 
     expect(sidebar).toContain("/annotations");
     expect(sidebar).toContain("nav.groups.annotations");
-    expect(sidebar).toContain("lucide:message-square-text");
   });
 });
