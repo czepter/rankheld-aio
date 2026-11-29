@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import "dotenv/config";
 import { defineConfig } from "vitest/config";
+import { nestedCheckoutOxcOptions } from "./scripts/nested-checkout.mjs";
 
 const resolvePath = (path: string) =>
   fileURLToPath(new URL(path, import.meta.url));
@@ -19,6 +20,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
+        oxc: nestedCheckoutOxcOptions,
         test: {
           name: "unit",
           environment: "node",
@@ -38,6 +40,7 @@ export default defineConfig({
       },
       {
         resolve: { alias },
+        oxc: nestedCheckoutOxcOptions,
         test: {
           name: "integration",
           environment: "node",

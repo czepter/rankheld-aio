@@ -1,3 +1,5 @@
+import { nestedCheckoutOxcOptions } from "./scripts/nested-checkout.mjs";
+
 // The MCP transport, OAuth 2.0 endpoints and their discovery documents are
 // machine-to-machine JSON/OAuth routes contacted by clients such as Claude.
 // nuxt-security runs with browser-oriented defaults on every route, which
@@ -251,6 +253,7 @@ export default defineNuxtConfig({
     dirs: ["types"],
   },
   vite: {
+    oxc: nestedCheckoutOxcOptions,
     optimizeDeps: {
       include: [
         "@internationalized/date",
