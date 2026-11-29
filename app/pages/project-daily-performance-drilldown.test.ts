@@ -9,6 +9,20 @@ function read(path: string) {
 }
 
 describe("project daily performance drilldown UI", () => {
+  it("lets the overview chart select a daily point and navigates to drilldown page", () => {
+    const bars = read("app/components/rh/RhBarChart.vue");
+    const card = read("app/components/app/OverviewClicksCard.vue");
+    const overview = read("app/pages/project/[project]/index.vue");
+
+    expect(bars).toContain("@click=\"emit('select', bar.date)\"");
+    expect(bars).toContain("@keydown.enter=\"emit('select', bar.date)\"");
+    expect(card).toContain("@select=\"emit('select-day', $event)\"");
+    expect(overview).toContain('@select-day="openDay"');
+    expect(overview).toContain("/daily-performance/");
+    expect(overview).toContain('query.set("drilldownDate", date);');
+    expect(overview).not.toContain("AppDailyPerformanceDrilldown");
+  });
+
   it("renders the accepted daily details columns without an extra driver-open action", () => {
     const panel = read("app/components/app/DailyPerformanceDrilldown.vue");
 

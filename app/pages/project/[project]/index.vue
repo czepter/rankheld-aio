@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { MoverRow } from "~~/shared/types/movers";
 import type { ProjectOverviewData } from "~/composables/useProjectData";
 import { toIsoDay } from "~/utils/iso-day";
@@ -76,7 +77,7 @@ function useOverviewData<T>(resource: string, query: string, fallback: T) {
   );
 }
 
-const [searchConsole, onpage, movers, notes] = await Promise.all([
+const [searchConsole, onpage, movers, board, notes] = await Promise.all([
   useOverviewData<ProjectOverviewData | null>(
     "overview",
     windowQuery(windows.gsc),
@@ -93,6 +94,11 @@ const [searchConsole, onpage, movers, notes] = await Promise.all([
     windowQuery(windows.movers),
     { movers: [] },
   ),
+  useOverviewData<CompetitorBoard | null>(
+    "competitors/board",
+    windowQuery(windows.board),
+    null,
+  ),
   useOverviewData<{ annotations: OverviewNote[] }>("annotations", "", {
     annotations: [],
   }),
@@ -107,6 +113,14 @@ const performancePath = (path: string, window = windows.gsc) =>
 
 const notesPath = localePath(`${projectBase}/annotations`);
 const newNotePath = localePath(`${projectBase}/annotations?new=1`);
+
+const openDay = (date: string) => {
+  const query = new URLSearchParams(windowQuery(windows.gsc));
+  query.set("drilldownDate", date);
+  void navigateTo(
+    localePath(`${projectBase}/daily-performance/${date}?${query}`),
+  );
+};
 
 /* ── Source cards ──────────────────────────────────────────────────────── */
 
@@ -313,6 +327,29 @@ const MOVERS_BASIS =
           <p v-else class="mt-5 text-sm text-fg-2">{{ onpageCard.empty }}</p>
         </RhCard>
       </div>
+    </div>
+
+    <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
+      Aufschlüsselung
+    </h2>
+    <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-2">
+      <AppOverviewClicksCard
+        :trend="searchConsole.data.value?.trend ?? []"
+        :window="windows.gsc"
+        :marks="marks"
+        :failed="Boolean(searchConsole.error.value)"
+        :queries-path="performancePath('/search-console/queries')"
+        @select-day="openDay"
+      />
+      <AppOverviewPositionCard
+        :board="board.data.value"
+        :window="windows.board"
+        :marks="marks"
+        :competitors-path="
+          performancePath('/serp-tracking/competitors', windows.board)
+        "
+        :keywords-path="localePath(`${projectBase}/serp-tracking/keywords`)"
+      />
     </div>
 
     <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">

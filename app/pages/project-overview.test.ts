@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const page = () => read("app/pages/project/[project]/index.vue");
+const clicksCard = () => read("app/components/app/OverviewClicksCard.vue");
+const positionCard = () => read("app/components/app/OverviewPositionCard.vue");
 
 describe("property overview layout", () => {
   it("reads from the top: header, source cards, charts, movers, notes", () => {
@@ -12,6 +14,9 @@ describe("property overview layout", () => {
       'title="Search Console"',
       'title="SERP Tracking"',
       'title="OnPage"',
+      "Aufschlüsselung",
+      "<AppOverviewClicksCard",
+      "<AppOverviewPositionCard",
       "moverLists",
       'title="Letzte Notizen"',
     ].map((needle) => template.indexOf(needle));
@@ -70,6 +75,7 @@ describe("property overview layout", () => {
       '"overview"',
       '"onpage-trend"',
       '"movers"',
+      '"competitors/board"',
       '"annotations"',
     ]) {
       expect(page()).toContain(resource);
@@ -92,6 +98,34 @@ describe("property overview layout", () => {
     expect(page()).toContain(
       '<RhButton variant="secondary" :to="newNotePath">',
     );
+  });
+
+  it("shows the same data as a table under both charts", () => {
+    for (const card of [clicksCard(), positionCard()]) {
+      expect(card).toContain('<RhSegToggle v-model="view" />');
+      expect(card).toContain('<table class="rh-table">');
+    }
+    for (const column of ["Tag", "Klicks", "Impressionen", "CTR"]) {
+      expect(clicksCard()).toContain(`>${column}</th>`);
+    }
+    expect(positionCard()).toContain("Competitors öffnen");
+    expect(positionCard()).toContain("Noch kein Competitor angelegt");
+    expect(positionCard()).toContain("Keine getrackten Keywords.");
+    expect(positionCard()).toContain("inverted");
+  });
+
+  it("draws the charts from tokens only, with an accessible summary", () => {
+    for (const name of ["RhBarChart", "RhLineChart", "RhNoteMarks"]) {
+      expect(read(`app/components/rh/${name}.vue`)).not.toMatch(
+        /#[0-9a-fA-F]{3,8}\b/,
+      );
+    }
+    for (const name of ["RhBarChart", "RhLineChart"]) {
+      const chart = read(`app/components/rh/${name}.vue`);
+      expect(chart).toContain('role="img"');
+      expect(chart).toContain(':aria-label="ariaLabel"');
+      expect(chart).toContain("<title>");
+    }
   });
 });
 
