@@ -8,7 +8,12 @@ const mocks = vi.hoisted(() => ({
     active: boolean;
   }[],
   competitors: [] as { cuid: string; domain: string; label: string | null }[],
-  rows: [] as { serpKeywordId: number; date: string; items: unknown }[],
+  rows: [] as {
+    serpKeywordId: number;
+    date: string;
+    items: unknown;
+    featureItems?: unknown;
+  }[],
   comparisonRows: [] as {
     serpKeywordId: number;
     date: string;
@@ -42,6 +47,9 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 }));
 
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
+  listDateItemsAndFeatureItemsBySerpKeywordIdsInRange: vi.fn(
+    async () => mocks.rows,
+  ),
   listDateItemsBySerpKeywordIdsInRange: vi.fn(
     async (_ids: number[], startDate: string) =>
       startDate === "2026-05-01" ? mocks.rows : mocks.comparisonRows,
@@ -49,6 +57,7 @@ vi.mock("#server/repositories/serp-ranking.repo", () => ({
 }));
 
 const { buildCompetitorBoard } = await import("../competitor-board");
+const serpRankingRepo = await import("#server/repositories/serp-ranking.repo");
 
 const FILTERS = {
   startDate: "2026-05-01",
@@ -59,6 +68,49 @@ const FILTERS = {
 function item(rank: number, domain: string) {
   return { rank, url: `https://${domain}/x`, domain, title: domain };
 }
+
+function block(domain: string | null, rank: number | null) {
+  return { type: "compare_sites", rank, domain, url: null, title: null };
+}
+
+/**
+ * block-only.de is only in the block, organic-only.de only organic,
+ * both.de both. Two keywords over three days, one `null` entry per block,
+ * the own domain in the block once.
+ */
+function useBlockFixture() {
+  mocks.competitors = [
+    { cuid: "c-block", domain: "block-only.de", label: null },
+    { cuid: "c-organic", domain: "organic-only.de", label: null },
+    { cuid: "c-both", domain: "both.de", label: null },
+  ];
+  const organic = [
+    item(3, "meine-domain.de"),
+    item(1, "organic-only.de"),
+    item(6, "both.de"),
+  ];
+  const row = (serpKeywordId: number, date: string, domains: string[]) => ({
+    serpKeywordId,
+    date,
+    items: organic,
+    featureItems: [
+      block(null, 1),
+      ...domains.map((domain, index) => block(domain, index + 2)),
+    ],
+  });
+  mocks.rows = [
+    row(1, "2026-07-30", ["block-only.de", "www.meine-domain.de"]),
+    row(1, "2026-07-31", ["shop.block-only.de", "both.de"]),
+    row(1, "2026-08-01", ["Block-Only.de", "block-only.de"]),
+    row(2, "2026-07-30", ["block-only.de"]),
+    row(2, "2026-07-31", []),
+    row(2, "2026-08-01", ["both.de"]),
+  ];
+  mocks.comparisonRows = [row(1, "2026-04-01", ["organic-only.de"])];
+}
+
+const withoutBlockItems = () =>
+  mocks.rows.map(({ featureItems: _featureItems, ...rest }) => rest);
 
 beforeEach(() => {
   mocks.tracked = [
@@ -212,6 +264,7 @@ describe("buildCompetitorBoard", () => {
 
   it("returns an empty board without querying rankings when no keyword is tracked", async () => {
     mocks.tracked = [];
+    vi.clearAllMocks();
     const board = await buildCompetitorBoard(
       1,
       "https://meine-domain.de",
@@ -221,6 +274,12 @@ describe("buildCompetitorBoard", () => {
     expect(board.series).toEqual([]);
     expect(board.matrix.keywords).toEqual([]);
     expect(board.meta.lastMeasuredAt).toBeNull();
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).not.toHaveBeenCalled();
+    expect(
+      serpRankingRepo.listDateItemsBySerpKeywordIdsInRange,
+    ).not.toHaveBeenCalled();
   });
 
   it("still returns the own participant when no competitor is tracked", async () => {
@@ -246,5 +305,74 @@ describe("buildCompetitorBoard", () => {
     expect(board.series).toHaveLength(3);
     expect(board.series.find((s) => s.own)?.domain).toBe("meine-domain.de");
     expect(board.series[0]?.points.map((p) => p.date)).toEqual(["2026-08-01"]);
+  });
+});
+
+describe("buildCompetitorBoard similar-sites block", () => {
+  const build = () =>
+    buildCompetitorBoard(1, "https://www.meine-domain.de/", FILTERS);
+
+  const presence = async () =>
+    Object.fromEntries(
+      (await build()).ranking.map((row) => [row.domain, row.compareSites]),
+    );
+
+  beforeEach(useBlockFixture);
+
+  it("counts every measurement of the period per participant, own row included", async () => {
+    // Six rows over two keywords: more than the latest row per keyword.
+    expect(await presence()).toEqual({
+      "meine-domain.de": { compareSitesDays: 1, measuredDays: 6 },
+      "block-only.de": { compareSitesDays: 4, measuredDays: 6 },
+      "organic-only.de": { compareSitesDays: 0, measuredDays: 6 },
+      "both.de": { compareSitesDays: 2, measuredDays: 6 },
+    });
+  });
+
+  it("shows a block-only competitor with no organic coverage", async () => {
+    const row = (await build()).ranking.find(
+      (entry) => entry.domain === "block-only.de",
+    );
+    expect(row?.coveragePct).toBe(0);
+    expect(row?.compareSites.compareSitesDays).toBe(4);
+  });
+
+  it("reports zero over zero when the period holds no measurement", async () => {
+    mocks.rows = [];
+    for (const value of Object.values(await presence())) {
+      expect(value).toEqual({ compareSitesDays: 0, measuredDays: 0 });
+    }
+  });
+
+  it("reads block entries for the current period of active keywords only", async () => {
+    mocks.tracked = [
+      ...mocks.tracked,
+      { cuid: "kw-off", keyword: "inaktiv", serpKeywordId: 3, active: false },
+    ];
+    vi.clearAllMocks();
+    await build();
+
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2], FILTERS.startDate, FILTERS.endDate);
+  });
+
+  it("leaves every organic value unchanged", async () => {
+    const withBlocks = await build();
+    mocks.rows = withoutBlockItems();
+    const withoutBlocks = await build();
+
+    const organic = (board: typeof withBlocks) => ({
+      ...board,
+      ranking: board.ranking.map(
+        ({ compareSites: _compareSites, ...rest }) => rest,
+      ),
+    });
+    expect(organic(withBlocks)).toEqual(organic(withoutBlocks));
+    // Guards the comparison above against a fixture without block hits.
+    expect(withBlocks.ranking).not.toEqual(withoutBlocks.ranking);
   });
 });

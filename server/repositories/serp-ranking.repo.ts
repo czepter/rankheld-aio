@@ -369,6 +369,39 @@ export async function listDateItemsBySerpKeywordIdsInRange(
     .orderBy(serpRankings.date);
 }
 
+export type DateItemsFeatureItemsRow = DateItemsWithKeywordRow & {
+  featureItems: unknown;
+};
+
+/**
+ * listDateItemsBySerpKeywordIdsInRange plus `featureItems`, kept separate so
+ * the callers that only read organic items do not load the feature blocks.
+ * Consumed by the competitor board and detail for their current window.
+ */
+export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
+  serpKeywordIds: number[],
+  startDate: string,
+  endDate: string,
+): Promise<DateItemsFeatureItemsRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      items: serpRankings.items,
+      featureItems: serpRankings.featureItems,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+}
+
 export type LatestDayRankingRow = {
   serpKeywordId: number;
   items: unknown;

@@ -45,6 +45,15 @@ describe("serp i18n namespace", () => {
     );
   });
 
+  it("heads the competitor block column in both locales", () => {
+    expect(de.serp.competitors.columns.compareSites).toBe(
+      "Block „Weitere Websites“",
+    );
+    expect(en.serp.competitors.columns.compareSites).toBe(
+      "“Similar sites” block",
+    );
+  });
+
   it("titles the compare_sites block in both locales", () => {
     expect(de.serp.features.compareSites).toBe("Weitere Websites");
     expect(en.serp.features.compareSites).toBe("Similar sites");

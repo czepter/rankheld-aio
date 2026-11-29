@@ -937,6 +937,7 @@ export default {
         coverage: "Coverage",
         visibility: "Visibility",
         duel: "Head-to-head",
+        compareSites: "“Similar sites” block",
       },
       chart: {
         title: "Visibility over time",
@@ -963,6 +964,11 @@ export default {
         actionsColumn: "Actions",
         duelSummary: "{won} won · {tied} level · {lost} lost",
         noDuels: "no shared keyword",
+      },
+      compareSites: {
+        count:
+          "{present} of {total} measurement | {present} of {total} measurements",
+        noMeasurements: "no measurement",
       },
       matrix: {
         title: "Keyword × competitor",
@@ -1026,6 +1032,20 @@ export default {
           empty: "No lead changes in this period.",
           gained: "you {ownFrom} → {ownTo}, them {rivalFrom} → {rivalTo}",
           lost: "them {rivalFrom} → {rivalTo}, you {ownFrom} → {ownTo}",
+        },
+        compareSites: {
+          title: "In the “Similar sites” block",
+          summary:
+            "In the block in {present} of {total} measurement | In the block in {present} of {total} measurements",
+          description:
+            "A measurement is one keyword on one measured day. The position is the place inside the block in the latest measurement that had the domain there.",
+          keyword: "Keyword",
+          position: "Position in block",
+          presence: "In block",
+          lastSeen: "Last in block",
+          empty:
+            "The domain was not in the block in any measurement in this period.",
+          noMeasurements: "No measurement exists for this period yet.",
         },
       },
     },

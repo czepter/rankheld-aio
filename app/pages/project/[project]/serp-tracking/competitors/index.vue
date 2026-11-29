@@ -37,6 +37,7 @@ type BoardResponse = {
     avgPosition: number | null;
     coveragePct: number;
     overlapCount: number | null;
+    compareSites: { compareSitesDays: number; measuredDays: number };
   }[];
   matrix: {
     keywords: {
