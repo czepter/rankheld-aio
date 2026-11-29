@@ -27,7 +27,8 @@ const props = withDefaults(
     /** Average position: 1 belongs on top. */
     inverted?: boolean;
     marks?: NoteMark[];
-    ariaLabel: string;
+    /** What the chart shows, read out in place of the drawing. */
+    summary: string;
     height?: number;
   }>(),
   { inverted: false, marks: () => [], height: 236 },
@@ -132,7 +133,7 @@ const chart = computed(() => {
       :viewBox="`0 0 ${width} ${height}`"
       class="block overflow-visible text-[12px]"
       role="img"
-      :aria-label="ariaLabel"
+      :aria-label="summary"
     >
       <g v-for="line in chart.grid" :key="line.tick">
         <line

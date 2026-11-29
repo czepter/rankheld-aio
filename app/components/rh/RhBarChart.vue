@@ -17,7 +17,8 @@ const props = withDefaults(
     marks?: NoteMark[];
     /** What the bars count, for the hover text. */
     unit: string;
-    ariaLabel: string;
+    /** What the chart shows, read out in place of the drawing. */
+    summary: string;
     height?: number;
   }>(),
   { marks: () => [], height: 236 },
@@ -92,7 +93,7 @@ const chart = computed(() => {
       :viewBox="`0 0 ${width} ${height}`"
       class="block overflow-visible text-[12px]"
       role="img"
-      :aria-label="ariaLabel"
+      :aria-label="summary"
     >
       <g v-for="line in chart.grid" :key="line.tick">
         <line

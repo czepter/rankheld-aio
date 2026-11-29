@@ -70,7 +70,7 @@ const percent = (ratio: number) =>
       :points="points"
       :marks="marks"
       unit="Klicks"
-      :aria-label="`Klicks pro Tag vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}, zusammen ${count(total)}`"
+      :summary="`Klicks pro Tag vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}, zusammen ${count(total)}`"
       @select="emit('select-day', $event)"
     />
     <div v-else class="mt-3.5 max-h-[236px] overflow-y-auto">

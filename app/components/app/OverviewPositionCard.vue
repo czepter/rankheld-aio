@@ -67,7 +67,7 @@ const position = (value: number | null) =>
       :series="data.series"
       :marks="marks"
       inverted
-      :aria-label="`Durchschnittliche Position vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}: ${data.series.map((line) => line.name).join(' und ')}`"
+      :summary="`Durchschnittliche Position vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}: ${data.series.map((line) => line.name).join(' und ')}`"
     />
     <div v-else class="mt-3.5 max-h-[236px] overflow-y-auto">
       <table class="rh-table">

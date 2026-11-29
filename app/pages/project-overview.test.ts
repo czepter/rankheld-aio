@@ -123,7 +123,7 @@ describe("property overview layout", () => {
     for (const name of ["RhBarChart", "RhLineChart"]) {
       const chart = read(`app/components/rh/${name}.vue`);
       expect(chart).toContain('role="img"');
-      expect(chart).toContain(':aria-label="ariaLabel"');
+      expect(chart).toContain(':aria-label="summary"');
       expect(chart).toContain("<title>");
     }
   });
