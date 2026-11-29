@@ -280,6 +280,16 @@
 }
 
 @layer components {
+  /* The blue text link: "Öffnen", "… öffnen". */
+  .rh-link {
+    @apply text-blue-ink underline underline-offset-[3px] whitespace-nowrap;
+    text-decoration-color: color-mix(in srgb, var(--blue-ink) 45%, transparent);
+  }
+
+  .rh-link:hover {
+    text-decoration-color: var(--blue-ink);
+  }
+
   .prototype-screen {
     @apply min-h-[calc(100vh-58px)] bg-background text-foreground;
   }
