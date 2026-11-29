@@ -119,6 +119,33 @@ describe("compareSitesDisplayLink", () => {
     });
   });
 
+  it.each([
+    "https://acme.de/über-uns/hochzeit-thüringen/?pk_campaign=GoogleBusiness#oben",
+    "https://acme.de/%C3%BCber-uns/hochzeit-th%C3%BCringen/?pk_campaign=GoogleBusiness#oben",
+  ])("shows an umlaut path readably and keeps the href: %s", (stored) => {
+    expect(compareSitesDisplayLink(stored)).toEqual({
+      href: stored,
+      label: "acme.de/über-uns/hochzeit-thüringen/",
+    });
+  });
+
+  it("keeps the path encoded when it holds a malformed escape", () => {
+    // %E4 alone is a Latin-1 "ä", not valid UTF-8: decodeURI throws on it.
+    const stored = "https://acme.de/th%E4ringen/%C3%BC?pk_campaign=x#top";
+    expect(compareSitesDisplayLink(stored)).toEqual({
+      href: stored,
+      label: "acme.de/th%E4ringen/%C3%BC",
+    });
+  });
+
+  it("does not decode an escaped ? or # into the label", () => {
+    const stored = "https://acme.de/a%3Fb=1/c%23d?e=1#f";
+    expect(compareSitesDisplayLink(stored)).toEqual({
+      href: stored,
+      label: "acme.de/a%3Fb=1/c%23d",
+    });
+  });
+
   it("does not normalise the href", () => {
     expect(compareSitesDisplayLink("HTTP://Acme.de")?.href).toBe(
       "HTTP://Acme.de",

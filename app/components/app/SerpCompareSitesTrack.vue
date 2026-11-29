@@ -59,11 +59,12 @@ function dayText(slot: CompareSitesMeasuredSlot): string {
 }
 
 // Shape, not only colour, tells the three states apart: filled square,
-// outlined square, small faint dot.
+// outlined square, small dot. All three keep full-strength colour: a gap is
+// blank, so even the dot alone has to be clearly visible.
 const MARK_CLASSES: Record<CompareSitesTrackState, string> = {
   own: "size-3.5 rounded-[3px] bg-foreground",
   without: "size-3.5 rounded-[3px] border-2 border-muted-foreground",
-  absent: "size-1.5 rounded-full bg-muted-foreground/50",
+  absent: "size-1.5 rounded-full bg-muted-foreground",
 };
 
 const LEGEND: { state: CompareSitesTrackState; labelKey: string }[] = [
@@ -108,13 +109,18 @@ function moveSelection(fromDate: string, step: -1 | 1) {
       </ul>
     </div>
 
-    <div ref="cells" class="flex flex-wrap">
+    <div
+      ref="cells"
+      class="flex flex-wrap"
+      role="group"
+      :aria-label="t('serp.compareSites.track.title')"
+    >
       <template v-for="slot in slots" :key="slot.date">
         <!-- One tab stop for the whole track; the arrows move inside it. -->
         <button
           v-if="slot.measured"
           type="button"
-          class="flex size-5 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="flex size-6 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :class="
             slot.date === selected?.date
               ? 'bg-secondary ring-2 ring-inset ring-foreground'
@@ -133,16 +139,15 @@ function moveSelection(fromDate: string, step: -1 | 1) {
         >
           <span :class="MARK_CLASSES[slot.state]" aria-hidden="true" />
         </button>
-        <span v-else class="size-5 shrink-0" aria-hidden="true" />
+        <span v-else class="size-6 shrink-0" aria-hidden="true" />
       </template>
     </div>
 
-    <div
-      class="flex justify-between gap-2 text-[11px] tabular-nums text-muted-foreground"
-    >
-      <span>{{ formatDate(slots[0]!.date) }}</span>
-      <span>{{ formatDate(slots.at(-1)!.date) }}</span>
-    </div>
+    <!-- One range, not two edge labels: the cells are left-aligned and wrap, so
+         dates pinned to the card's edges would not mark the track's ends. -->
+    <p class="text-[11px] tabular-nums text-muted-foreground">
+      {{ formatDate(slots[0]!.date) }} – {{ formatDate(slots.at(-1)!.date) }}
+    </p>
 
     <!-- title does not work on touch, so the selected day is also spelled out. -->
     <p v-if="selected" class="text-xs text-foreground">

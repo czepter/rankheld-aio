@@ -53,6 +53,20 @@ const GOOGLE_HOST_RE =
 export type CompareSitesLink = { href: string; label: string };
 
 /**
+ * A parsed path with its escapes made readable again. decodeURI leaves escaped
+ * reserved characters such as `?` and `#` alone, so decoding cannot bring a
+ * query or fragment into the label. It throws on a malformed escape; the path
+ * then stays as it is.
+ */
+function readablePath(pathname: string): string {
+  try {
+    return decodeURI(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
+/**
  * The own entry's link: the label drops scheme, query and fragment, the href
  * stays exactly as stored. Null when there is nothing meaningful to show.
  */
@@ -76,7 +90,7 @@ export function compareSitesDisplayLink(
   ) {
     return null;
   }
-  return { href: url, label: `${parsed.host}${parsed.pathname}` };
+  return { href: url, label: `${parsed.host}${readablePath(parsed.pathname)}` };
 }
 
 export type CompareSitesTileModel = {

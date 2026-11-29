@@ -61,7 +61,37 @@ describe("SerpCompareSitesTrack", () => {
   it("wraps fixed-size cells and keeps gaps non-interactive", () => {
     expect(template).toContain('class="flex flex-wrap"');
     expect(template).toContain(
-      '<span v-else class="size-5 shrink-0" aria-hidden="true" />',
+      '<span v-else class="size-6 shrink-0" aria-hidden="true" />',
     );
+  });
+
+  it("gives each measured cell a 24px target", () => {
+    const button = template.match(/<button\b[\s\S]*?<\/button>/)?.[0];
+    expect(button).toContain('class="flex size-6 shrink-0 ');
+  });
+
+  it("names the cells as one group after the track title", () => {
+    expect(template).toMatch(
+      /ref="cells"\s+class="flex flex-wrap"\s+role="group"\s+:aria-label="t\('serp\.compareSites\.track\.title'\)"/,
+    );
+  });
+
+  it("shows first and last date as one range, not pinned to the card edges", () => {
+    expect(template).toMatch(
+      /\{\{ formatDate\(slots\[0\]!\.date\) \}\} – \{\{ formatDate\(slots\.at\(-1\)!\.date\) \}\}/,
+    );
+    const range = template.match(/<p[^>]*>\s*\{\{ formatDate\(slots\[0\]/)?.[0];
+    expect(range).toBeDefined();
+    expect(range).not.toContain("justify-between");
+  });
+
+  it("never fades a state mark: the dot alone tells a measured day from a gap", () => {
+    const marks = source.match(/const MARK_CLASSES[\s\S]*?\n};/)?.[0];
+    expect(marks).toContain(
+      'absent: "size-1.5 rounded-full bg-muted-foreground"',
+    );
+    expect(marks).not.toMatch(/\/\d|opacity/);
+    // The legend draws the same marks.
+    expect(template).toContain(':class="MARK_CLASSES[entry.state]"');
   });
 });
