@@ -499,9 +499,7 @@ async function triggerSchedule(schedule: WorkerTaskScheduleRow) {
       <CardContent class="overflow-x-auto">
         <table class="w-full min-w-[980px] text-sm">
           <thead>
-            <tr
-              class="border-b text-left text-xs uppercase text-muted-foreground"
-            >
+            <tr class="border-b text-left text-xs text-muted-foreground">
               <th class="py-2 pr-4 font-medium">
                 {{ $t("admin.workers.cols.time") }}
               </th>

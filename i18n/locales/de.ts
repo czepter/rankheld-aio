@@ -20,6 +20,7 @@ export default {
     light: "Hell",
     dark: "Dunkel",
     system: "System",
+    toggle: "Zwischen hellem und dunklem Design wechseln",
   },
   linkGroups: [
     {

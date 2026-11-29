@@ -425,9 +425,7 @@ async function declineSuggestion(domain: string) {
 
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.place") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold">
@@ -439,9 +437,7 @@ async function declineSuggestion(domain: string) {
           </div>
 
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.share") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold text-primary">
@@ -470,9 +466,7 @@ async function declineSuggestion(domain: string) {
           </div>
 
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.coverage") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold">
@@ -492,9 +486,7 @@ async function declineSuggestion(domain: string) {
           </div>
 
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.biggestGap") }}
             </p>
             <template v-if="biggestGap">

@@ -22,8 +22,11 @@ function hasAncestorTsconfig(start) {
  * explicitly, so the transform needs nothing from tsconfig. A normal checkout
  * (CI included) keeps Vite's default.
  *
- * @type {{ tsconfig?: false }}
+ * Typed loosely: Vite accepts `tsconfig` on `oxc`, but the option type Nuxt
+ * sees does not declare it.
+ *
+ * @type {Record<string, never>}
  */
-export const nestedCheckoutOxcOptions = hasAncestorTsconfig(repoRoot)
-  ? { tsconfig: false }
-  : {};
+export const nestedCheckoutOxcOptions = /** @type {Record<string, never>} */ (
+  hasAncestorTsconfig(repoRoot) ? { tsconfig: false } : {}
+);

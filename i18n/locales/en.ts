@@ -20,6 +20,7 @@ export default {
     light: "Light",
     dark: "Dark",
     system: "System",
+    toggle: "Switch between light and dark theme",
   },
   linkGroups: [
     {

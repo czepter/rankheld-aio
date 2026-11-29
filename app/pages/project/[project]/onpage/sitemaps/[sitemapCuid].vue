@@ -78,41 +78,25 @@ const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
 
         <div class="grid gap-px bg-border md:grid-cols-4">
           <div class="bg-card p-4">
-            <div
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
-              Entdeckte URLs
-            </div>
+            <div class="text-[11px] text-muted-foreground">Entdeckte URLs</div>
             <div class="mt-2 text-2xl tabular-nums">
               {{ formatInt(selectedSitemap.discovered) }}
             </div>
           </div>
           <div class="bg-card p-4">
-            <div
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
-              Indexierte URLs
-            </div>
+            <div class="text-[11px] text-muted-foreground">Indexierte URLs</div>
             <div class="mt-2 text-2xl tabular-nums">
               {{ formatInt(selectedSitemap.indexed) }}
             </div>
           </div>
           <div class="bg-card p-4">
-            <div
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
-              Zuletzt gelesen
-            </div>
+            <div class="text-[11px] text-muted-foreground">Zuletzt gelesen</div>
             <div class="mt-2 text-sm">
               {{ lastReadAt(selectedSitemap.lastRead) }}
             </div>
           </div>
           <div class="bg-card p-4">
-            <div
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
-              Typ
-            </div>
+            <div class="text-[11px] text-muted-foreground">Typ</div>
             <div class="mt-2 text-sm">
               {{ selectedSitemap.isIndex ? "Sitemap-Index" : "Sitemap" }}
             </div>

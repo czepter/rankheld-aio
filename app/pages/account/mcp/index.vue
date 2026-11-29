@@ -136,9 +136,7 @@ const revokeConsent = async (id: number) => {
           </div>
 
           <div>
-            <p
-              class="mb-2 text-xs font-semibold uppercase text-muted-foreground"
-            >
+            <p class="mb-2 text-xs font-semibold text-muted-foreground">
               Available scopes
             </p>
             <div class="flex flex-wrap gap-2">

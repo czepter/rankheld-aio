@@ -105,7 +105,7 @@ const cellClass = (state: string) => {
     own: "ring-1 ring-primary/50 font-semibold",
     ahead: "bg-emerald-500/15 text-emerald-200",
     behind: "bg-destructive/15 text-red-200",
-    tie: "bg-white/5 text-muted-foreground",
+    tie: "bg-raised text-muted-foreground",
     absent: "text-muted-foreground/45",
   };
   return classes[state] ?? "";
@@ -150,7 +150,7 @@ const keywordHref = (cuid: string) =>
     <div class="prototype-card overflow-x-auto p-2">
       <table class="w-full border-separate border-spacing-[3px] text-xs">
         <thead>
-          <tr class="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <tr class="text-[11px] text-muted-foreground">
             <th class="w-52 px-1 py-2 text-left">
               {{ $t("serp.competitors.matrix.keyword") }}
             </th>
@@ -231,7 +231,7 @@ const keywordHref = (cuid: string) =>
           {{ $t("serp.competitors.matrix.legend.ahead") }}
         </li>
         <li class="flex items-center gap-1.5">
-          <span class="size-3.5 rounded-sm bg-white/5" />
+          <span class="size-3.5 rounded-sm bg-raised" />
           {{ $t("serp.competitors.matrix.legend.tie") }}
         </li>
         <li class="flex items-center gap-1.5">

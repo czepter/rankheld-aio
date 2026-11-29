@@ -35,6 +35,8 @@ const initials = computed(() => {
 
     <span class="flex-1" />
 
+    <AppThemeSwitch />
+
     <NuxtLink
       :to="localePath('/account')"
       class="flex size-8 items-center justify-center rounded-full border border-border bg-card text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"

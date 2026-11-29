@@ -109,9 +109,7 @@ const tiles = computed(() => {
     class="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4"
   >
     <div v-for="tile in tiles" :key="tile.key" class="bg-card p-4">
-      <p
-        class="mb-2.5 text-[11px] uppercase tracking-wide text-muted-foreground"
-      >
+      <p class="mb-2.5 text-[11px] text-muted-foreground">
         {{ tile.label }}
       </p>
       <div class="flex items-baseline justify-between tabular-nums">
@@ -125,7 +123,7 @@ const tiles = computed(() => {
           tile.rival
         }}</span>
       </div>
-      <div class="mt-2.5 flex h-1 overflow-hidden rounded-full bg-white/5">
+      <div class="mt-2.5 flex h-1 overflow-hidden rounded-full bg-raised">
         <span
           class="bar-me bg-[var(--primary)]"
           :style="{ width: `${tile.ratio}%` }"

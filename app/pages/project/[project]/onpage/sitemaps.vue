@@ -78,7 +78,7 @@ const sitemapColumns = [
         </div>
         <label
           for="sitemap-url"
-          class="mb-1 block text-[11px] uppercase tracking-wider text-muted-foreground"
+          class="mb-1 block text-[11px] text-muted-foreground"
         >
           Sitemap-URL
         </label>

@@ -830,7 +830,7 @@ const redirectTargets = computed(() => {
                   class="border-b border-border p-4 md:border-b-0 md:border-r"
                 >
                   <div
-                    class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
+                    class="flex items-center justify-between gap-3 text-[11px] font-semibold text-muted-foreground"
                   >
                     <span>LCP</span>
                     <AppCwvBadge
@@ -851,7 +851,7 @@ const redirectTargets = computed(() => {
                   class="border-b border-border p-4 md:border-b-0 md:border-r"
                 >
                   <div
-                    class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
+                    class="flex items-center justify-between gap-3 text-[11px] font-semibold text-muted-foreground"
                   >
                     <span>INP</span>
                     <AppCwvBadge
@@ -872,7 +872,7 @@ const redirectTargets = computed(() => {
                 </div>
                 <div class="p-4">
                   <div
-                    class="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase text-muted-foreground"
+                    class="flex items-center justify-between gap-3 text-[11px] font-semibold text-muted-foreground"
                   >
                     <span>CLS</span>
                     <AppCwvBadge

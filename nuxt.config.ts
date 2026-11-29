@@ -170,13 +170,18 @@ export default defineNuxtConfig({
     },
   },
   fonts: {
+    // The CSS names these through --serif/--sans/--mono, so they are marked
+    // global; @nuxt/fonts self-hosts them, nothing loads from a third party.
     families: [
-      { weights: [400, 500, 600, 700], name: "Archivo", global: true },
+      { weights: [400], name: "Source Serif 4", global: true },
+      { weights: [400, 500, 600, 700], name: "Hanken Grotesk", global: true },
       { weights: [400, 500], name: "DM Mono", global: true },
     ],
   },
+  // Dark is the default look. Light follows the system setting, and the header
+  // switch stores an explicit choice that overrides it.
   colorMode: {
-    preference: "dark",
+    preference: "system",
     fallback: "dark",
     classSuffix: "",
   },

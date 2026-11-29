@@ -3,8 +3,218 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Rankheld design tokens. This block is the only place that holds colour
+   values; everything else uses the token names. Light lives on :root, dark on
+   .dark (the class @nuxtjs/color-mode puts on <html>). The one name that
+   differs from the design source is --rh-muted (tertiary text), because
+   --muted is a surface colour in the shadcn variables below. */
+:root {
+  color-scheme: light;
+
+  --shell: #ededea; /* top bar + sidebar */
+  --surface: #f7f7f5; /* content panel */
+  --card: #ffffff;
+  --card-2: #f7f7f4; /* hover, nested */
+  --card-shadow: 0 0 0 1px #e6e6e1, 0 1px 2px rgb(20 20 10 / 0.04);
+  --raised: #ebebe7; /* buttons, toggles, chips */
+  --active: #e0e0db; /* active nav item */
+  --hover: #e4e4e0; /* nav hover on shell */
+  --btn-hover: #e2e2dd;
+  --seg-on: #ffffff;
+  --seg-shadow: 0 1px 2px rgb(20 20 10 / 0.12);
+  --field: #ffffff;
+  --icon-bg: #ffffff;
+  --dash: #cfcfc9;
+  --overlay: #ffffff;
+  --overlay-line: #e0e0db;
+  --overlay-shadow: 0 24px 70px rgb(20 20 10 / 0.18);
+  --line: #e3e3de;
+  --line-soft: #ecece8;
+  --grid: #e8e8e4;
+  --track: #dde5f0; /* meter track, blue-tinted */
+  --chart-guide: #a3a39d;
+  --chart-mark: #8a8a84;
+  --grey-series: #a9a9a3;
+  --on-fg: #ffffff; /* text on the primary button */
+
+  --fg: #1c1c1a;
+  --fg-2: #5b5b56;
+  --rh-muted: #8a8a84;
+
+  --blue: #2f6fd6; /* own data, first series */
+  --blue-ink: #2563c9; /* links */
+  --blue-2: #6b98e2;
+  --blue-3: #9fbdee;
+  --blue-4: #cfdcf5;
+  --orange: #c95f2a; /* comparison, second series */
+  --green: #2e7d32;
+  --green-bg: #e3f1e0;
+  --red: #c2412f;
+  --red-bg: #fbe5e1;
+  --amber: #8f6408;
+  --amber-bg: #f7eed6;
+
+  --ser-violet: #5b21b6;
+  --ser-magenta: #9333ea;
+
+  --shadow-xs: 0 1px 2px 0 rgb(20 20 10 / 0.04);
+  --shadow-md: 0 10px 28px -6px rgb(20 20 10 / 0.18);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --shell: #121212;
+  --surface: #191919;
+  --card: #202020;
+  --card-2: #252525;
+  --card-shadow: 0 0 #0000;
+  --raised: #2a2a2a;
+  --active: #333333;
+  --hover: #1c1c1c;
+  --btn-hover: #323232;
+  --seg-on: #3b3b3b;
+  --seg-shadow: 0 0 #0000;
+  --field: #1d1d1d;
+  --icon-bg: #181818;
+  --dash: #3a3a3a;
+  --overlay: #1e1e1e;
+  --overlay-line: #333333;
+  --overlay-shadow: 0 24px 80px rgb(0 0 0 / 0.55);
+  --line: #2a2a2a;
+  --line-soft: #242424;
+  --grid: #2f2f2f;
+  --track: #26303c;
+  --chart-guide: #6b6b66;
+  --chart-mark: #8a8a84;
+  --grey-series: #5a5a5a;
+  --on-fg: #161616;
+
+  --fg: #ececea;
+  --fg-2: #b0b0ac;
+  --rh-muted: #85857f;
+
+  --blue: #4d8ae6;
+  --blue-ink: #78a6ee;
+  --blue-2: #3a6cba;
+  --blue-3: #2b4e86;
+  --blue-4: #213a5f;
+  --orange: #d76e38;
+  --green: #8cc47a;
+  --green-bg: #1f2b1d;
+  --red: #e7796c;
+  --red-bg: #321e1b;
+  --amber: #e0b25a;
+  --amber-bg: #2f2716;
+
+  --ser-violet: #8f6bd0;
+  --ser-magenta: #ab47bc;
+
+  --shadow-xs: 0 0 #0000;
+  --shadow-md: 0 10px 28px -6px rgb(0 0 0 / 0.6);
+}
+
+/* Fonts, radii and the mapping of the shadcn variables onto the tokens. The
+   shadcn names resolve per theme because the tokens they point at do. */
+:root,
+.dark {
+  --serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --mono: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --r-sm: 6px;
+  --r: 8px;
+  --r-lg: 12px;
+  --radius: var(--r);
+
+  --background: var(--surface);
+  --foreground: var(--fg);
+  --card-foreground: var(--fg);
+  --popover: var(--overlay);
+  --popover-foreground: var(--fg);
+  /* the primary button: light on dark, dark on light */
+  --primary: var(--fg);
+  --primary-foreground: var(--on-fg);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--fg);
+  --muted: var(--raised);
+  --muted-foreground: var(--fg-2);
+  /* accent = the hover/active surface the shadcn primitives paint */
+  --accent: var(--raised);
+  --accent-foreground: var(--fg);
+  --accent-ink: var(--blue-ink);
+  --destructive: var(--red);
+  --border: var(--line);
+  --border-subtle: var(--line-soft);
+  --input: var(--dash);
+  --ring: var(--blue);
+  --success: var(--green);
+  --success-foreground: var(--green-bg);
+  --warning: var(--amber);
+  --warning-foreground: var(--amber-bg);
+  --surface-2: var(--card-2);
+  --surface-raised: var(--raised);
+  --src-gsc: var(--blue);
+  --src-serp: var(--orange);
+  --src-onpage: var(--grey-series);
+  --ser-amber: var(--amber);
+  --sidebar: var(--shell);
+  --sidebar-foreground: var(--fg-2);
+  --sidebar-primary: var(--fg);
+  --sidebar-primary-foreground: var(--on-fg);
+  --sidebar-accent: var(--active);
+  --sidebar-accent-foreground: var(--fg);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--blue);
+}
+
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-display: var(--serif);
+  --font-mono: var(--mono);
+  --font-heading: var(--sans);
+
+  /* Rankheld tokens as utilities: bg-shell, bg-raised, text-fg-2, ... */
+  --color-shell: var(--shell);
+  --color-surface: var(--surface);
+  --color-card-2: var(--card-2);
+  --color-raised: var(--raised);
+  --color-active: var(--active);
+  --color-hover: var(--hover);
+  --color-btn-hover: var(--btn-hover);
+  --color-seg-on: var(--seg-on);
+  --color-field: var(--field);
+  --color-icon-bg: var(--icon-bg);
+  --color-dash: var(--dash);
+  --color-overlay: var(--overlay);
+  --color-overlay-line: var(--overlay-line);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-grid: var(--grid);
+  --color-track: var(--track);
+  --color-chart-guide: var(--chart-guide);
+  --color-chart-mark: var(--chart-mark);
+  --color-grey-series: var(--grey-series);
+  --color-on-fg: var(--on-fg);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--rh-muted);
+  --color-blue: var(--blue);
+  --color-blue-ink: var(--blue-ink);
+  --color-blue-2: var(--blue-2);
+  --color-blue-3: var(--blue-3);
+  --color-blue-4: var(--blue-4);
+  --color-orange: var(--orange);
+  --color-green: var(--green);
+  --color-green-bg: var(--green-bg);
+  --color-red: var(--red);
+  --color-red-bg: var(--red-bg);
+  --color-amber: var(--amber);
+  --color-amber-bg: var(--amber-bg);
+  --shadow-card: var(--card-shadow);
+  --shadow-seg: var(--seg-shadow);
+
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -31,8 +241,8 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   /* semantic status colors */
@@ -44,7 +254,7 @@
   --color-border-subtle: var(--border-subtle);
   --color-surface-2: var(--surface-2);
   --color-surface-raised: var(--surface-raised);
-  /* the accent at text contrast — --primary is unreadable on white */
+  /* links and accent text */
   --color-accent-ink: var(--accent-ink);
   /* data series, per source */
   --color-src-gsc: var(--src-gsc);
@@ -55,150 +265,23 @@
   --color-ser-amber: var(--ser-amber);
 }
 
-:root {
-  --radius: 0.5rem;
-  color-scheme: light;
-  /* core */
-  --background: #fafafa;
-  --foreground: #18181b;
-  /* card / surface */
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  /* popover */
-  --popover: #ffffff;
-  --popover-foreground: #18181b;
-  /* primary = accent yellow */
-  --primary: #c6cc00;
-  --primary-foreground: #151515;
-  /* secondary = surface-2 */
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  /* muted */
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  /* accent highlight for shadcn components */
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
-  /* the accent as text — #c6cc00 on white is unreadable */
-  --accent-ink: #5f6400;
-  /* destructive */
-  --destructive: #dc2626;
-  /* borders & inputs */
-  --border: rgb(24 24 27 / 0.12);
-  --border-subtle: rgb(24 24 27 / 0.07);
-  --input: rgb(24 24 27 / 0.18);
-  --ring: #a8ad00;
-  /* semantic */
-  --success: #15803d;
-  --success-foreground: #f0fdf4;
-  --warning: #b45309;
-  --warning-foreground: #fffbeb;
-  /* surfaces */
-  --surface-2: #f4f4f5;
-  --surface-raised: #ffffff;
-  --shadow-xs: 0 1px 2px 0 rgb(24 24 27 / 0.06);
-  --shadow-md: 0 10px 28px -6px rgb(24 24 27 / 0.18);
-  /* data series — the dark values sit near 3:1 on white and carry labels */
-  --src-gsc: #1a56c4;
-  --src-serp: #15803d;
-  --src-onpage: #c2410c;
-  --ser-violet: #5b21b6;
-  --ser-magenta: #9333ea;
-  --ser-amber: #b45309;
-  /* sidebar */
-  --sidebar: #fafafa;
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #c6cc00;
-  --sidebar-primary-foreground: #151515;
-  --sidebar-accent: rgb(198 204 0 / 0.16);
-  --sidebar-accent-foreground: #5f6400;
-  --sidebar-border: rgb(24 24 27 / 0.12);
-  --sidebar-ring: #a8ad00;
-}
-
-.dark {
-  color-scheme: dark;
-  /* core */
-  --background: #000000;
-  --foreground: #ffffff;
-  /* card / surface */
-  --card: #141414;
-  --card-foreground: #ffffff;
-  /* popover */
-  --popover: #141414;
-  --popover-foreground: #ffffff;
-  /* primary = accent yellow */
-  --primary: #faff69;
-  --primary-foreground: #151515;
-  /* secondary = surface-2 */
-  --secondary: #1e1e1e;
-  --secondary-foreground: #ffffff;
-  /* muted */
-  --muted: #1e1e1e;
-  --muted-foreground: #a0a0a0;
-  /* accent = the hover/active surface shadcn primitives paint, NOT the brand.
-     It was the lime, which made every `hover:bg-accent hover:text-accent-
-     foreground` put near-black text on a dark surface as soon as a dark-mode
-     background override won — an unreadable hover on every outline button.
-     The brand lives in --primary, which is what actually wants it. */
-  --accent: #262626;
-  --accent-foreground: #ffffff;
-  /* the accent as text — already legible on black */
-  --accent-ink: #faff69;
-  /* destructive */
-  --destructive: #f87171;
-  /* borders & inputs */
-  --border: rgb(65 65 65 / 0.8);
-  --border-subtle: rgb(65 65 65 / 0.4);
-  --input: #414141;
-  --ring: #faff69;
-  /* surfaces */
-  --surface-2: #101010;
-  --surface-raised: #2e2e2e;
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.5);
-  --shadow-md: 0 10px 28px -6px rgb(0 0 0 / 0.6);
-  /* data series */
-  --src-gsc: #4285f4;
-  --src-serp: #34a853;
-  --src-onpage: #ff7043;
-  --ser-violet: #673ab7;
-  --ser-magenta: #ab47bc;
-  --ser-amber: #f29900;
-  /* semantic */
-  --success: #4ade80;
-  --success-foreground: #052e16;
-  --warning: #fbbf24;
-  --warning-foreground: #451a03;
-  /* sidebar */
-  --sidebar: #000000;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #faff69;
-  --sidebar-primary-foreground: #151515;
-  --sidebar-accent: rgb(250 255 105 / 0.08);
-  --sidebar-accent-foreground: #faff69;
-  --sidebar-border: rgb(65 65 65 / 0.8);
-  --sidebar-ring: #faff69;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background text-foreground;
-    font-family:
-      "Archivo",
-      system-ui,
-      -apple-system,
-      sans-serif;
+    font-family: var(--sans);
+    font-variant-numeric: tabular-nums;
     font-size: 14px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
   }
 }
 
 @layer components {
   .prototype-screen {
-    @apply min-h-[calc(100vh-56px)] bg-background text-foreground;
+    @apply min-h-[calc(100vh-58px)] bg-background text-foreground;
   }
 
   .prototype-content {

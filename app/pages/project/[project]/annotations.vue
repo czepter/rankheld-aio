@@ -245,11 +245,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <div class="grid lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside class="border-b border-border p-4 lg:border-b-0 lg:border-r">
-        <p
-          class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground"
-        >
-          KPI Fokus
-        </p>
+        <p class="mb-3 text-[11px] text-muted-foreground">KPI Fokus</p>
         <div class="grid gap-2">
           <button
             v-for="option in focusOptions"
@@ -269,11 +265,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
         <div class="my-4 border-t border-border" />
 
-        <p
-          class="mb-3 text-[11px] uppercase tracking-wide text-muted-foreground"
-        >
-          Zusammenfassung
-        </p>
+        <p class="mb-3 text-[11px] text-muted-foreground">Zusammenfassung</p>
         <div class="grid gap-2">
           <div class="rounded-md border border-border p-3">
             <p class="text-xs text-muted-foreground">Annotationen</p>

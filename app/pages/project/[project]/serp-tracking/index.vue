@@ -251,10 +251,10 @@ const competitorRows = computed(() =>
       label: row.label ?? row.domain,
       value: row.visibility.toFixed(1),
       pct: row.visibility,
-      // The own domain wears the brand accent so it is findable in the list;
+      // The own domain wears the own-data blue so it is findable in the list;
       // every competitor stays neutral grey rather than picking up a hue that
       // would imply a category.
-      color: row.own ? "#faff69" : "#78909c",
+      color: row.own ? "var(--blue)" : "var(--grey-series)",
     })),
 );
 

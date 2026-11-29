@@ -809,7 +809,7 @@ function formatOptionalDate(value: string | null) {
                 <table class="w-full text-sm">
                   <thead>
                     <tr
-                      class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+                      class="border-b border-border bg-secondary/30 text-[11px] text-muted-foreground"
                     >
                       <th class="px-4 py-2 text-left font-medium">Seite</th>
                       <th class="px-4 py-2 text-right font-medium">Klicks</th>

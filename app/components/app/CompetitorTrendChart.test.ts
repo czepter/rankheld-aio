@@ -13,9 +13,20 @@ describe("CompetitorTrendChart", () => {
     expect(source).toContain("<polyline");
   });
 
-  it("gives the project's own line the only colour on the chart", () => {
-    expect(source).toContain("var(--primary)");
+  it("draws the project's own line in the own-data blue", () => {
+    expect(source).toContain('? "var(--blue)"');
     expect(source).toContain("line.own");
+  });
+
+  it("colours the competitor ramp with tokens only: orange, then greys", () => {
+    // Hex greys were invisible on the white cards of the light theme.
+    const ramp = /const COMPETITOR_STROKES = \[([^\]]*)\]/.exec(source)?.[1];
+    expect(ramp).toBeDefined();
+    expect(ramp).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    expect(ramp).not.toContain("var(--blue)");
+    expect(ramp?.indexOf("var(--orange)")).toBeLessThan(
+      ramp?.indexOf("var(--fg-2)") ?? -1,
+    );
   });
 
   it("greys competitors by rank instead of assigning each a hue", () => {

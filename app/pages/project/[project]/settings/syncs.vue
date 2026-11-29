@@ -411,7 +411,7 @@ const disconnectGsc = async () => {
         </div>
         <div v-if="connectedProperty" class="grid gap-4 p-4 md:grid-cols-3">
           <div class="min-w-0 md:col-span-2">
-            <p class="text-xs uppercase text-muted-foreground">Property</p>
+            <p class="text-xs text-muted-foreground">Property</p>
             <p class="mt-1 truncate text-sm font-medium">
               {{ connectedProperty.propertyUrl }}
             </p>
@@ -423,13 +423,13 @@ const disconnectGsc = async () => {
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Status</p>
+            <p class="text-xs text-muted-foreground">Status</p>
             <p class="mt-1 text-sm font-medium">
               {{ statusLabel(data.backfill.status) }}
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Backfill</p>
+            <p class="text-xs text-muted-foreground">Backfill</p>
             <p class="mt-1 text-sm font-medium">
               letzte {{ formatInt(connectedProperty.backfillMonths) }} Monate
             </p>
@@ -438,28 +438,24 @@ const disconnectGsc = async () => {
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Datenbestand</p>
+            <p class="text-xs text-muted-foreground">Datenbestand</p>
             <p class="mt-1 text-sm font-medium">
               {{ formatInt(data.backfill.rowsSynced) }} Zeilen
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">
-              Letzte Aktivität
-            </p>
+            <p class="text-xs text-muted-foreground">Letzte Aktivität</p>
             <p class="mt-1 text-sm font-medium">{{ lastActivityText }}</p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Quota</p>
+            <p class="text-xs text-muted-foreground">Quota</p>
             <p class="mt-1 text-sm font-medium">{{ quotaText }}</p>
             <p class="mt-1 text-xs text-muted-foreground">
               Reset {{ quotaResetText }}
             </p>
           </div>
           <div class="md:col-span-2">
-            <p class="text-xs uppercase text-muted-foreground">
-              Aktuelle Aufgabe
-            </p>
+            <p class="text-xs text-muted-foreground">Aktuelle Aufgabe</p>
             <p class="mt-1 text-sm font-medium">{{ currentTaskText }}</p>
           </div>
         </div>
