@@ -71,7 +71,7 @@ const filteredGroups = computed(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   {
     label: "Seiten",
     to: performancePath(`/project/${projectId}/onpage/pages`),

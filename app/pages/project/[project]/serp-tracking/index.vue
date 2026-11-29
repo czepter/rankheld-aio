@@ -133,7 +133,7 @@ const [{ data: board }, { data: groupsData }] = await Promise.all([
 ]);
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: t("serp.overview.title") },
 ]);
 
@@ -515,11 +515,7 @@ const hasTrackedKeywords = computed(
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader
-      :title="t('serp.overview.title')"
-      eyebrow="SERP TRACKING"
-      :crumbs="crumbs"
-    >
+    <AppPrototypePageHeader :title="t('serp.overview.title')" :crumbs="crumbs">
       <template #actions>
         <AppPrototypeDateRangeFilter
           :label="t('serp.rankings.dateRangeLabel')"

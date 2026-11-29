@@ -15,7 +15,7 @@ const selectedSitemap = computed<SitemapRow | null>(
 );
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   {
     label: "Sitemaps",
     to: localePath(`/project/${projectId}/onpage/sitemaps`),

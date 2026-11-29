@@ -229,7 +229,7 @@ const title = computed(() =>
 
 const crumbs = computed(() => [
   {
-    label: "Performance",
+    label: "Übersicht",
     to: localePath(`/project/${projectId}?${filterQueryString.value}`),
   },
   {

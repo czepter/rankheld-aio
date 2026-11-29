@@ -98,7 +98,7 @@ const frequencyFilter = ref<"all" | "low" | "medium" | "high">("all");
 const measureModeFilter = ref<"all" | SerpMeasureMode>("all");
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: t("serp.keywordsPage.title") },
 ]);
 

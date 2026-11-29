@@ -216,9 +216,27 @@ const vitalFormatter = (digits: number) =>
 const vitalCards = (summary: OnpageTrendResponse["summary"]) =>
   (
     [
-      { key: "lcpP75", label: "LCP p75", unit: "s", digits: 1, target: "≤ 2,5 s" },
-      { key: "inpP75", label: "INP p75", unit: "ms", digits: 0, target: "≤ 200 ms" },
-      { key: "clsP75", label: "CLS p75", unit: undefined, digits: 2, target: "≤ 0,1" },
+      {
+        key: "lcpP75",
+        label: "LCP p75",
+        unit: "s",
+        digits: 1,
+        target: "≤ 2,5 s",
+      },
+      {
+        key: "inpP75",
+        label: "INP p75",
+        unit: "ms",
+        digits: 0,
+        target: "≤ 200 ms",
+      },
+      {
+        key: "clsP75",
+        label: "CLS p75",
+        unit: undefined,
+        digits: 2,
+        target: "≤ 0,1",
+      },
     ] as const
   ).map((vital) => {
     const value = summary?.[vital.key] ?? null;
@@ -547,7 +565,7 @@ const groupRows = computed<DataRow[]>(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: "OnPage" },
 ]);
 
@@ -556,7 +574,7 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="OnPage" eyebrow="ONPAGE" :crumbs="crumbs">
+    <AppPrototypePageHeader title="OnPage" :crumbs="crumbs">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"

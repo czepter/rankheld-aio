@@ -1043,11 +1043,11 @@ defineExpose({
           variant="outline"
           size="sm"
           class="h-8 gap-1.5 px-2.5 text-xs"
-          aria-label="Anmerkung hinzufügen"
+          aria-label="Notiz hinzufügen"
           @click="openAnnotationDialog(hoverPoint)"
         >
           <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
-          <span class="hidden sm:inline">Anmerkung</span>
+          <span class="hidden sm:inline">Notiz</span>
         </Button>
         <Button
           type="button"
@@ -1422,7 +1422,7 @@ defineExpose({
               class="text-[11px]"
               fill="var(--muted-foreground)"
             >
-              eine Anmerkung hinzuzufügen
+              eine Notiz hinzuzufügen
             </text>
           </g>
         </g>
@@ -1439,7 +1439,7 @@ defineExpose({
     >
       <div class="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 class="text-sm font-semibold">Anmerkung erstellen</h3>
+          <h3 class="text-sm font-semibold">Notiz erstellen</h3>
           <p class="mt-1 text-xs text-muted-foreground">
             {{ formatPerformanceChartTooltipDate(annotationDate) }}
           </p>

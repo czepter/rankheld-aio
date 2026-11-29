@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isNavGroupOpen } from "~/composables/useAppNav";
+import { displayDomain } from "~/utils/prototype-format";
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -158,7 +159,11 @@ const itemClass = (active: boolean, nested = false) => [
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-[14.5px] text-fg">
-                {{ currentProject?.domain ?? t("nav.sidebar.selectProperty") }}
+                {{
+                  currentProject
+                    ? displayDomain(currentProject.domain)
+                    : t("nav.sidebar.selectProperty")
+                }}
               </span>
               <span class="block truncate text-[12.5px] text-fg-3">
                 {{ t("nav.sidebar.propertyCount", projects.length) }}
@@ -179,7 +184,9 @@ const itemClass = (active: boolean, nested = false) => [
           </DropdownMenuLabel>
           <DropdownMenuItem v-if="currentProject" disabled class="opacity-100">
             <Icon name="lucide:globe" class="size-3.5" />
-            <span class="truncate">{{ currentProject.domain }}</span>
+            <span class="truncate">{{
+              displayDomain(currentProject.domain)
+            }}</span>
             <Icon
               name="lucide:check"
               class="ml-auto size-3.5 text-accent-ink"
@@ -192,7 +199,7 @@ const itemClass = (active: boolean, nested = false) => [
           >
             <NuxtLink :to="localePath(`/project/${project.id}`)">
               <Icon name="lucide:globe" class="size-3.5" />
-              <span class="truncate">{{ project.domain }}</span>
+              <span class="truncate">{{ displayDomain(project.domain) }}</span>
             </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuSeparator />

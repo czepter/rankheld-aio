@@ -258,7 +258,7 @@ useHead({ title: () => pageTitle.value });
 
 const crumbs = computed(() => [
   {
-    label: "Performance",
+    label: "Übersicht",
     to: localePath(`/project/${projectId}?${filterQueryString.value}`),
   },
   {

@@ -11,7 +11,7 @@ const projectId = route.params.project as string;
 const { sitemaps } = await useProjectData(projectId);
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: "Sitemaps" },
 ]);
 

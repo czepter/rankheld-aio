@@ -11,7 +11,7 @@ const deletePending = ref(false);
 const deleteError = ref("");
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: "Project Settings" },
 ]);
 

@@ -144,6 +144,8 @@ export type OnpageOverview = {
   trend: Array<{ date: string; pagesLive?: number | null }>;
   summary: {
     pagesLive: number;
+    pagesPending: number;
+    pagesUnreachable: number;
     httpErrors: number;
     cwvGoodPct: number | null;
     sitemapCoveragePct: number | null;
@@ -165,9 +167,20 @@ export function onpageBaselineDate(onpage: OnpageOverview): string | null {
   return first && first.date !== onpage.measuredOn ? first.date : null;
 }
 
+/**
+ * Before the first rollup the server computes a snapshot on the fly, which for
+ * a property without any page is a row of zeros. That is "nothing yet", not
+ * four measurements.
+ */
+const knowsPages = (summary: NonNullable<OnpageOverview["summary"]>) =>
+  summary.pagesLive + summary.pagesPending + summary.pagesUnreachable > 0 ||
+  summary.httpErrors > 0 ||
+  summary.cwvGoodPct !== null ||
+  summary.sitemapCoveragePct !== null;
+
 export function onpageKpis(onpage: OnpageOverview): OverviewKpi[] {
   const { summary } = onpage;
-  if (!summary) return [];
+  if (!summary || !knowsPages(summary)) return [];
 
   const comparable = onpageBaselineDate(onpage) !== null;
   const delta = (key: string) =>

@@ -95,6 +95,8 @@ const onpage: OnpageOverview = {
   ],
   summary: {
     pagesLive: 1284,
+    pagesPending: 4,
+    pagesUnreachable: 0,
     httpErrors: 29,
     cwvGoodPct: 71,
     sitemapCoveragePct: 94.5,
@@ -142,6 +144,29 @@ describe("onpageKpis", () => {
         null,
       ]);
     }
+  });
+
+  it("treats a snapshot that knows no page as nothing yet", () => {
+    const empty = {
+      ...onpage,
+      deltas: {},
+      summary: {
+        pagesLive: 0,
+        pagesPending: 0,
+        pagesUnreachable: 0,
+        httpErrors: 0,
+        cwvGoodPct: null,
+        sitemapCoveragePct: null,
+      },
+    };
+
+    expect(onpageKpis(empty)).toEqual([]);
+    expect(
+      onpageKpis({
+        ...empty,
+        summary: { ...empty.summary, pagesUnreachable: 3 },
+      }),
+    ).toHaveLength(4);
   });
 
   it("shows a dash without a CWV share and nothing without a summary", () => {

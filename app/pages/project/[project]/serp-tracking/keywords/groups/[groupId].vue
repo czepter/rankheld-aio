@@ -65,7 +65,7 @@ async function removeFromGroup(keywordId: string) {
 }
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   {
     label: t("serp.groups.title"),
     to: localePath(`/project/${projectId}/serp-tracking/keywords/groups`),

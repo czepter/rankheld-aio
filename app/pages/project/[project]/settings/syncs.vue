@@ -87,7 +87,7 @@ const { events: projectEvents, error: eventsError } =
   useProjectEvents(projectId);
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   {
     label: "Project Settings",
     to: localePath(`/project/${projectId}/settings`),

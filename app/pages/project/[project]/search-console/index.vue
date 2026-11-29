@@ -486,7 +486,7 @@ const emptyQueryText = computed(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: "Search Console" },
 ]);
 
@@ -497,11 +497,7 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader
-      title="Search Console"
-      eyebrow="SEARCH CONSOLE"
-      :crumbs="crumbs"
-    >
+    <AppPrototypePageHeader title="Search Console" :crumbs="crumbs">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"

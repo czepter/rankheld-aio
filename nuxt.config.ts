@@ -1,4 +1,7 @@
-import { nestedCheckoutOxcOptions } from "./scripts/nested-checkout.mjs";
+import {
+  nestedCheckoutOxcOptions,
+  nestedCheckoutRolldownOptions,
+} from "./scripts/nested-checkout.mjs";
 
 // The MCP transport, OAuth 2.0 endpoints and their discovery documents are
 // machine-to-machine JSON/OAuth routes contacted by clients such as Claude.
@@ -260,6 +263,7 @@ export default defineNuxtConfig({
   vite: {
     oxc: nestedCheckoutOxcOptions,
     optimizeDeps: {
+      rolldownOptions: nestedCheckoutRolldownOptions,
       include: [
         "@internationalized/date",
         "@vee-validate/zod",

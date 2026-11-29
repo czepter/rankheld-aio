@@ -80,7 +80,7 @@ const filtered = computed(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   { label: "Suchanfragen" },
 ]);
 

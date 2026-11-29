@@ -3,6 +3,7 @@ import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { MoverRow } from "~~/shared/types/movers";
 import type { ProjectOverviewData } from "~/composables/useProjectData";
 import { toIsoDay } from "~/utils/iso-day";
+import { displayDomain } from "~/utils/prototype-format";
 import {
   onpageBaselineDate,
   onpageKpis,
@@ -47,11 +48,7 @@ useHead({
   title: () => project.value?.name ?? project.value?.domain ?? "Projekt",
 });
 
-const domainName = computed(() =>
-  (project.value?.domain ?? "")
-    .replace(/^(sc-domain:|https?:\/\/)/i, "")
-    .replace(/\/+$/, ""),
-);
+const domainName = computed(() => displayDomain(project.value?.domain ?? ""));
 
 /* ── Data ──────────────────────────────────────────────────────────────── */
 
@@ -153,17 +150,19 @@ const serpCard = computed(() => {
 
 const onpageCard = computed(() => {
   const data = onpage.data.value;
+  const kpis = onpageKpis(data);
   const baseline = onpageBaselineDate(data);
-  const measured = data.measuredOn
-    ? `Stand ${formatShortDay(data.measuredOn)}`
-    : "Noch kein Stand";
+  const measured =
+    kpis.length > 0 && data.measuredOn
+      ? `Stand ${formatShortDay(data.measuredOn)}`
+      : "Noch kein Stand";
 
   return {
     subtitle:
-      data.summary && baseline
+      kpis.length > 0 && baseline
         ? `${measured} gegenüber ${formatShortDay(baseline)}`
         : measured,
-    kpis: onpageKpis(data),
+    kpis,
     empty: onpage.error.value
       ? LOAD_ERROR
       : "Noch keine Seiten für diese Property erfasst.",

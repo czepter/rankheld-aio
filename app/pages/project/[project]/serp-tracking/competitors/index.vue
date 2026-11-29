@@ -213,7 +213,10 @@ const formatVolume = (value: number | null) =>
   value === null ? "\u2014" : numberFormat.value.format(value);
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  {
+    label: t("nav.dashboard.performance"),
+    to: localePath(`/project/${projectId}`),
+  },
   { label: t("serp.competitors.title") },
 ]);
 

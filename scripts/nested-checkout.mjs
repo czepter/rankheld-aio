@@ -30,3 +30,14 @@ function hasAncestorTsconfig(start) {
 export const nestedCheckoutOxcOptions = /** @type {Record<string, never>} */ (
   hasAncestorTsconfig(repoRoot) ? { tsconfig: false } : {}
 );
+
+/**
+ * Vite's dependency scan and pre-bundling run Rolldown, which does the same
+ * ancestor lookup; without this the dev server skips pre-bundling.
+ *
+ * @type {Record<string, never>}
+ */
+export const nestedCheckoutRolldownOptions =
+  /** @type {Record<string, never>} */ (
+    hasAncestorTsconfig(repoRoot) ? { tsconfig: false } : {}
+  );
