@@ -307,3 +307,70 @@ describe("getTrackedKeywordDetail — group resolution", () => {
     expect(detail?.groupIsManual).toBe(false);
   });
 });
+
+describe("getTrackedKeywordDetail — found rate", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findByProjectAndCuid.mockResolvedValue({
+      id: 1,
+      cuid: "tk_1",
+      serpKeywordId: 7,
+      fetchFrequency: "daily",
+      groupId: null,
+      normalizedKeyword: "seo tool",
+    });
+    mocks.findById.mockResolvedValue({
+      id: 7,
+      normalizedKeyword: "seo tool",
+      locationCode: 2276,
+      languageCode: "de",
+      device: "desktop" as const,
+      keyword: "seo tool",
+    });
+    mocks.findLatestBySerpKeywordId.mockResolvedValue(undefined);
+    mocks.findVolumeByUnit.mockResolvedValue(null);
+    mocks.findKeywordQueryByProjectAndNormalizedQuery.mockResolvedValue(null);
+    mocks.listByProject.mockResolvedValue([]);
+    mocks.listRulesByGroupIds.mockResolvedValue([]);
+  });
+
+  it("takes measuredDays and foundDays from the selected window, not the comparison one", async () => {
+    const hit = [
+      {
+        type: "organic",
+        rank: 4,
+        domain: "example.com",
+        url: "https://example.com/",
+        title: "Example",
+      },
+    ];
+    // First call is the selected window (1 find on 3 days), second the
+    // comparison window (2 finds on 2 days).
+    mocks.listBySerpKeywordIdInRange
+      .mockResolvedValueOnce([
+        { date: "2026-06-01", items: [] },
+        { date: "2026-06-02", items: hit },
+        { date: "2026-06-03", items: [] },
+      ])
+      .mockResolvedValueOnce([
+        { date: "2026-05-01", items: hit },
+        { date: "2026-05-02", items: hit },
+      ]);
+
+    const detail = await getTrackedKeywordDetail(
+      PROJECT_ID,
+      "example.com",
+      "tk_1",
+      FILTERS,
+    );
+
+    expect(mocks.listBySerpKeywordIdInRange).toHaveBeenNthCalledWith(
+      1,
+      7,
+      FILTERS.startDate,
+      FILTERS.endDate,
+    );
+    expect(detail?.measuredDays).toBe(3);
+    expect(detail?.foundDays).toBe(1);
+  });
+});

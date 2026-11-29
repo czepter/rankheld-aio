@@ -166,6 +166,18 @@ describe("SERP keyword detail", () => {
     expect(currentCardSource).toContain("serp.detail.gscAvgInline");
   });
 
+  it("says on the average card how many measured days the average rests on", () => {
+    const avgCardIndex = source.indexOf('key: "avg"');
+    const bestWorstCardIndex = source.indexOf('key: "bestWorst"');
+    expect(avgCardIndex).toBeGreaterThan(-1);
+    expect(bestWorstCardIndex).toBeGreaterThan(avgCardIndex);
+    const avgCardSource = source.slice(avgCardIndex, bestWorstCardIndex);
+    expect(avgCardSource).toContain("caption: serpFoundRateCaption(d, t)");
+    expect(source).toContain(
+      'import { serpFoundRateCaption } from "~/utils/serp-found-rate";',
+    );
+  });
+
   it("does not claim a measured SERP movement when there is no earlier snapshot to compare against", () => {
     const movementCardIndex = source.indexOf('key: "movement"');
     const volumeCardIndex = source.indexOf('key: "volume"');

@@ -24,7 +24,7 @@ export const rankheldGetSerpKeywordHistoryDef: ToolDef<
 > = {
   name: "rankheld_get_serp_keyword_history",
   description:
-    "Daily SERP tracking history for one of the caller's tracked keywords — position, change, ranking URL/title, features, and the GSC overlay, the same data the SERP tracking detail page shows. Identify the keyword by tracked_keyword_cuid, or by keyword text (+ optional device to disambiguate desktop/mobile). Returns status: \"ambiguous\" with candidates when keyword text matches more than one tracked keyword.",
+    "Daily SERP tracking history for one of the caller's tracked keywords — position, change, ranking URL/title, features, and the GSC overlay, the same data the SERP tracking detail page shows. Identify the keyword by tracked_keyword_cuid, or by keyword text (+ optional device to disambiguate desktop/mobile). Returns status: \"ambiguous\" with candidates when keyword text matches more than one tracked keyword. gscAvgPosition and gscClicks always cover the last 28 days up to today, independent of date_range; features reflect the latest measurement only.",
   inputSchema: serpKeywordHistoryInput,
   outputSchema: z.looseObject({}),
   destructive: false,

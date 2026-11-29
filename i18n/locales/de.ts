@@ -797,6 +797,8 @@ export default {
       ownedFeaturesLabel: "Du bist präsent in",
       ownedFeatureRank: "Platz {rank}",
       extremeOnDate: "am {date}",
+      foundDays: "Gefunden an {x} von {y} Messtagen",
+      fewFinds: "wenige Funde",
       absentFeatures: "+{count} nicht vorhanden",
       showAbsentFeatures: "Alle Features anzeigen",
       kpi: {
