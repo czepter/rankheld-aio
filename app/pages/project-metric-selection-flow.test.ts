@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const chartPagePaths = [
-  "project/[project]/index.vue",
   "project/[project]/onpage/pages/[slug].vue",
   "project/[project]/search-console/keywords/[query].vue",
   "project/[project]/search-console/groups/[groupId].vue",

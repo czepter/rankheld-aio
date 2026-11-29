@@ -1,0 +1,153 @@
+import { shiftIsoDay } from "./iso-day";
+
+/* Geometry of the overview charts (RhBarChart, RhLineChart). */
+
+export type RhSeriesColor = "blue" | "orange" | "grey";
+
+export const RH_SERIES_COLOR: Record<RhSeriesColor, string> = {
+  blue: "var(--blue)",
+  orange: "var(--orange)",
+  grey: "var(--grey-series)",
+};
+
+/** A step of 1, 2, 2.5 or 5 times a power of ten giving about `count` steps. */
+export function niceStep(span: number, count: number) {
+  const rough = span / count;
+  if (!(rough > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const factor = [1, 2, 2.5, 5, 10].find((f) => f * power >= rough)!;
+  return factor * power;
+}
+
+const range = (from: number, to: number, step: number) =>
+  Array.from(
+    { length: Math.round((to - from) / step) + 1 },
+    (_, index) => from + index * step,
+  );
+
+/** Ticks of a count axis: from zero to a round value at or above the maximum. */
+export function countTicks(max: number, count = 3) {
+  const step = Math.max(1, Math.ceil(niceStep(max, count)));
+  return range(0, Math.max(1, Math.ceil(max / step)) * step, step);
+}
+
+/**
+ * Ticks of a position axis, which spans the data instead of starting at zero.
+ * There is no position above 1, so the axis never goes below it.
+ */
+export function positionTicks(values: readonly number[], count = 4) {
+  if (values.length === 0) return [1, 10];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const step = Math.max(1, Math.ceil(niceStep(max - min, count)));
+  const low = Math.floor(min / step) * step;
+  const high = Math.max(Math.ceil(max / step) * step, low + step);
+  const ticks = range(low, high, step);
+
+  return ticks[0]! < 1 ? [1, ...ticks.filter((tick) => tick > 1)] : ticks;
+}
+
+/** Pixel position of a value; inverted puts the smallest value on top. */
+export function scaleY(
+  value: number,
+  domain: { min: number; max: number },
+  plot: { top: number; height: number },
+  inverted = false,
+) {
+  const share = (value - domain.min) / (domain.max - domain.min || 1);
+  return plot.top + (inverted ? share : 1 - share) * plot.height;
+}
+
+/** Every day from start to end, both included. */
+export function listDays(startDate: string, endDate: string) {
+  const days: string[] = [];
+  for (let day = startDate; day <= endDate; day = shiftIsoDay(day, 1)) {
+    days.push(day);
+  }
+  return days;
+}
+
+/** About `wanted` evenly spread indexes, always the first and the last. */
+export function tickIndexes(length: number, wanted = 5) {
+  if (length <= 0) return [];
+  if (length <= wanted) return Array.from({ length }, (_, index) => index);
+  return Array.from({ length: wanted }, (_, index) =>
+    Math.round((index * (length - 1)) / (wanted - 1)),
+  );
+}
+
+/** Index of a note day on a day axis, null when the chart does not show it. */
+export function markIndex(date: string, days: readonly string[]) {
+  const index = days.indexOf(date);
+  return index === -1 ? null : index;
+}
+
+/**
+ * Splits a line at its gaps. A null value ends the current run, so a day
+ * without a known position is never drawn as zero.
+ */
+export function lineSegments<T extends { value: number | null }>(
+  points: readonly T[],
+) {
+  const segments: Array<Array<T & { value: number }>> = [];
+  let open = false;
+
+  for (const point of points) {
+    if (point.value === null) {
+      open = false;
+      continue;
+    }
+    if (!open) segments.push([]);
+    segments.at(-1)!.push(point as T & { value: number });
+    open = true;
+  }
+
+  return segments;
+}
+
+/**
+ * Moves end labels apart until they are `gap` pixels from each other and keeps
+ * them inside [min, max]. Returns them in the order they came in.
+ */
+export function nudgeLabels(
+  positions: readonly number[],
+  gap: number,
+  bounds: { min: number; max: number },
+) {
+  const order = positions
+    .map((y, index) => ({ y, index }))
+    .sort((a, b) => a.y - b.y);
+
+  order.forEach((label, k) => {
+    const above = order[k - 1];
+    label.y = Math.max(label.y, above ? above.y + gap : bounds.min);
+  });
+  for (let k = order.length - 1; k >= 0; k -= 1) {
+    const below = order[k + 1];
+    order[k]!.y = Math.min(order[k]!.y, below ? below.y - gap : bounds.max);
+  }
+
+  const result = [...positions];
+  for (const label of order) result[label.index] = label.y;
+  return result;
+}
+
+const axisDay = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+const shortDay = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "UTC",
+});
+
+const utc = (isoDay: string) => new Date(`${isoDay}T00:00:00Z`);
+
+/** "31. Okt." */
+export const formatAxisDay = (isoDay: string) => axisDay.format(utc(isoDay));
+
+/** "27.11." */
+export const formatShortDay = (isoDay: string) => shortDay.format(utc(isoDay));

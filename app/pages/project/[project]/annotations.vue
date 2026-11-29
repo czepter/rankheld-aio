@@ -75,8 +75,9 @@ const selectedAnnotationId = ref<string | null>(null);
 const modalAnnotations = ref<TimelineAnnotation[]>([]);
 const savePending = ref(false);
 const saveError = ref("");
-const newAnnotationDisabledReason =
-  "Neue Notizen können hier noch nicht erstellt werden.";
+/* "?new=1" is how the overview's "+ Notiz" and the setup checklist open the
+   dialog for a new note. */
+const createOpen = ref(false);
 
 const focusOptions = [
   { key: "impact", label: "Wirkung seit Notiz" },
@@ -112,6 +113,15 @@ const {
 
 useHead({
   title: "Notizen",
+});
+
+const router = useRouter();
+
+onMounted(() => {
+  if (route.query.new !== "1") return;
+  createOpen.value = true;
+  /* Reloading the page must not open the dialog again. */
+  void router.replace({ query: { ...route.query, new: undefined } });
 });
 
 const filteredAnnotations = computed(() => {
@@ -230,12 +240,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
             <Icon name="lucide:filter" class="mr-2 size-4" aria-hidden="true" />
             Filter
           </Button>
-          <Button
-            type="button"
-            :aria-disabled="true"
-            :disabled="true"
-            :title="newAnnotationDisabledReason"
-          >
+          <Button type="button" @click="createOpen = true">
             <Icon name="lucide:plus" class="mr-2 size-4" aria-hidden="true" />
             Neu
           </Button>
@@ -435,6 +440,12 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
         </div>
       </section>
     </div>
+
+    <AppNoteCreateDialog
+      v-model:open="createOpen"
+      :project-id="projectId"
+      @created="refreshTimeline()"
+    />
 
     <AppAnnotationDetailModal
       v-model:open="modalOpen"

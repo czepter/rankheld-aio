@@ -52,30 +52,3 @@ describe("OnPage Übersicht", () => {
     expect(source()).not.toContain("Crawl-Historie");
   });
 });
-
-describe("OnPage band on the Overall board", () => {
-  const overviewPath = "app/pages/project/[project]/index.vue";
-  const overview = () => readFileSync(overviewPath, "utf8");
-
-  it("carries LCP next to the CWV share", () => {
-    const page = overview();
-
-    // `/onpage-trend` has always returned lcpP75, inpP75 and clsP75 in its
-    // summary. The band declared none of them, so the share of good pages
-    // stood there with no number saying how bad. INP and CLS stay on the
-    // OnPage board; LCP is the one the band carries.
-    expect(page).toContain('key: "lcpP75"');
-    expect(page).toContain("lcpP75: number | null");
-    expect(page).toContain(':cols="5"');
-  });
-
-  it("passes each card's tone through, so a rising error count reads red", () => {
-    const page = overview();
-
-    // The cards computed `tone` and the template never bound it, so
-    // lowerIsBetter metrics were painted by the card's sign-based default:
-    // more HTTP errors showed up green.
-    expect(page).toContain(':tone="card.tone"');
-    expect(page).toContain(':unit="card.unit"');
-  });
-});

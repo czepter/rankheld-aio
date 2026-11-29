@@ -12,29 +12,23 @@ const live = read("../components/app/ProjectSetupChecklistLive.vue");
 const chart = read("../components/app/PrototypeTrendChart.vue");
 
 describe("project dashboard setup checklist", () => {
-  it("renders the card right before the source status strip", () => {
+  it("renders the card above the source cards", () => {
     const cardIndex = page.indexOf("<AppProjectSetupChecklist");
-    const stripIndex = page.indexOf("<AppSourceStatusStrip");
+    const sourcesIndex = page.indexOf('title="Search Console"');
 
     expect(cardIndex).toBeGreaterThan(-1);
-    expect(stripIndex).toBeGreaterThan(cardIndex);
-    // Only the card's own tag sits between the two.
-    expect(page.slice(cardIndex, stripIndex).match(/<[A-Za-z]/g)).toHaveLength(
-      1,
-    );
+    expect(sourcesIndex).toBeGreaterThan(cardIndex);
   });
 
-  it("passes the project id and opens the chart's annotation dialog", () => {
+  it("passes the project id and opens the new note dialog", () => {
     expect(page).toMatch(
       /<AppProjectSetupChecklist[^>]*:project-id="projectId"/s,
     );
-    expect(page).toMatch(
-      /@add-annotation="performanceChartRef\?\.openAnnotationDialog\(\)"/,
-    );
+    expect(page).toMatch(/@add-annotation="navigateTo\(newNotePath\)"/);
+    expect(page).toContain("annotations?new=1");
   });
 
-  it("refreshes the card when the chart saved an annotation", () => {
-    expect(page).toMatch(/@annotation-created="[^"]*refresh\(\)"/);
+  it("keeps the chart announcing saved annotations", () => {
     expect(chart).toMatch(/"annotation-created": \[\]/);
   });
 
@@ -58,7 +52,7 @@ describe("ProjectSetupChecklist", () => {
     expect(card).toContain("setup-progress");
   });
 
-  it("never links to the annotations page, which cannot create one", () => {
+  it("leaves the note target to its page, which knows how to open the dialog", () => {
     expect(card).not.toContain("/annotations");
     expect(card).toContain("add-annotation");
   });

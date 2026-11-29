@@ -58,8 +58,18 @@ describe("project performance page controls", () => {
   });
 
   it("persists the performance chart scale through user properties", () => {
-    const overview = readFileSync(
-      resolve(import.meta.dirname, "project/[project]/index.vue"),
+    const board = readFileSync(
+      resolve(
+        import.meta.dirname,
+        "project/[project]/search-console/index.vue",
+      ),
+      "utf8",
+    );
+    const preferences = readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../composables/useChartMetricPreferences.ts",
+      ),
       "utf8",
     );
     const chart = readFileSync(
@@ -67,13 +77,12 @@ describe("project performance page controls", () => {
       "utf8",
     );
 
-    expect(overview).toContain("PROJECT_PERFORMANCE_CHART_SCALE_PROPERTY_KEY");
-    expect(overview).toContain("selectedPerformanceChartScale");
-    expect(overview).toContain("persistSelectedPerformanceChartScale");
-    expect(overview).toContain(':model-value="selectedPerformanceChartScale"');
-    expect(overview).toContain(
-      '@update:model-value="persistSelectedPerformanceChartScale"',
+    expect(board).toContain(
+      "chartScale: PROJECT_SEARCH_CONSOLE_CHART_SCALE_PROPERTY_KEY",
     );
+    expect(board).toContain(':model-value="chartScale"');
+    expect(board).toContain('@update:model-value="setChartScale"');
+    expect(preferences).toContain("await persist(keys.chartScale, scale)");
     expect(chart).toContain("modelValue?: PerformanceChartScale");
     expect(chart).toContain("update:modelValue");
     expect(chart).toContain("handleChartScaleUpdate");

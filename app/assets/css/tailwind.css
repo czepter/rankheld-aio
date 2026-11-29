@@ -290,6 +290,28 @@
     text-decoration-color: var(--blue-ink);
   }
 
+  /* The table view of a chart card. */
+  .rh-table {
+    @apply w-full border-collapse;
+  }
+
+  .rh-table th {
+    @apply sticky top-0 border-b border-line bg-card px-3.5 py-2.5 text-left text-[13px] font-medium whitespace-nowrap text-fg-2;
+  }
+
+  .rh-table th.text-right,
+  .rh-table td.text-right {
+    @apply text-right;
+  }
+
+  .rh-table td {
+    @apply border-b border-line-soft px-3.5 py-2 text-sm whitespace-nowrap;
+  }
+
+  .rh-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
   .prototype-screen {
     @apply min-h-[calc(100vh-58px)] bg-background text-foreground;
   }

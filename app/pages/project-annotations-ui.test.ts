@@ -11,7 +11,6 @@ const require = createRequire(import.meta.url);
 
 type AnnotationPageSetup = {
   focusSearchInput?: () => void;
-  newAnnotationDisabledReason?: string;
   searchInput?: { value: { focus: () => void } | null };
   searchQuery: { value: string };
 };
@@ -113,6 +112,8 @@ async function setupAnnotationPage() {
       "const useRoute = globalThis.__annotationPageUseRoute;",
       "const useAsyncData = globalThis.__annotationPageUseAsyncData;",
       "const useHead = globalThis.__annotationPageUseHead;",
+      "const useRouter = () => ({ replace: async () => {} });",
+      "const onMounted = () => {};",
       "const $fetch = globalThis.__annotationPageFetch;",
       testModule,
     ].join("\n"),
@@ -167,14 +168,13 @@ describe("project annotation timeline page", () => {
     expect(focus).toHaveBeenCalledOnce();
   });
 
-  it("renders Filter as an active control and Neu with explicit disabled semantics", () => {
+  it("renders Filter and Neu as active controls", () => {
     const filterButton = findButtonContaining("Filter");
     const newButton = findButtonContaining("Neu");
 
     expect(hasEventHandler(filterButton, "click")).toBe(true);
-    expect(hasBoundAttribute(newButton, "disabled")).toBe(true);
-    expect(hasBoundAttribute(newButton, "aria-disabled")).toBe(true);
-    expect(hasBoundAttribute(newButton, "title")).toBe(true);
+    expect(hasEventHandler(newButton, "click")).toBe(true);
+    expect(hasBoundAttribute(newButton, "disabled")).toBe(false);
     expect(hasAttribute(newButton, "type")).toBe(true);
   });
 

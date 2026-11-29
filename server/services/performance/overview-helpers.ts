@@ -104,6 +104,30 @@ export function calculatePositionChange(
   return Math.round((previousPosition - recentPosition) * 10) / 10;
 }
 
+/**
+ * The two weighted positions `calculatePositionChange` subtracts, for callers
+ * that show "before -> after". A window without data is null.
+ */
+export function calculateRecentAndPreviousPosition(
+  recentWeightedPositionTotal: unknown,
+  recentWeightTotal: unknown,
+  previousWeightedPositionTotal: unknown,
+  previousWeightTotal: unknown,
+): { recent: number | null; previous: number | null } {
+  const rounded = (total: unknown, weight: unknown) => {
+    const position = calculatePosition(
+      toNullableNumber(total),
+      toNullableNumber(weight),
+    );
+    return position === null ? null : Math.round(position * 10) / 10;
+  };
+
+  return {
+    recent: rounded(recentWeightedPositionTotal, recentWeightTotal),
+    previous: rounded(previousWeightedPositionTotal, previousWeightTotal),
+  };
+}
+
 export function calculateTrendWindows(now: Date) {
   const recentSince = new Date(now);
   recentSince.setDate(now.getDate() - 7);
@@ -244,6 +268,12 @@ export function buildTopQueries(
     );
 
     const id = keywordQuery?.cuid ?? q.query;
+    const { recent, previous } = calculateRecentAndPreviousPosition(
+      q.recentWeightedPositionTotal,
+      q.recentWeightTotal,
+      q.previousWeightedPositionTotal,
+      q.previousWeightTotal,
+    );
 
     return {
       id,
@@ -264,6 +294,8 @@ export function buildTopQueries(
         q.previousWeightedPositionTotal,
         q.previousWeightTotal,
       ),
+      recentPosition: recent,
+      previousPosition: previous,
     };
   });
 
@@ -288,6 +320,8 @@ export function buildTopQueries(
                 : 0,
             position: null,
             change: null,
+            recentPosition: null,
+            previousPosition: null,
             isSynthetic: true,
           },
         ]

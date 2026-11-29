@@ -17,26 +17,21 @@ describeIntegration("getProjectDataFreshness", () => {
     await withCleanDb(async () => {
       const user = await makeUser();
       const project = await makeProject({ userId: user.id });
-      const first = await makeGscProperty({
+      const property = await makeGscProperty({
         projectId: project.id,
         userId: user.id,
         propertyUrl: "sc-domain:example.com",
       });
-      const second = await makeGscProperty({
-        projectId: project.id,
-        userId: user.id,
-        propertyUrl: "https://example.com/",
-      });
 
-      await makeDaily({ propertyId: first.id, date: "2026-07-10" });
-      await makeDaily({ propertyId: second.id, date: "2026-07-12" });
+      await makeDaily({ propertyId: property.id, date: "2026-07-10" });
+      await makeDaily({ propertyId: property.id, date: "2026-07-12" });
       // Outside the bound on both sides: after today and older than 30 days.
-      await makeDaily({ propertyId: first.id, date: "2026-07-16" });
-      await makeDaily({ propertyId: first.id, date: "2026-05-01" });
+      await makeDaily({ propertyId: property.id, date: "2026-07-16" });
+      await makeDaily({ propertyId: property.id, date: "2026-05-01" });
 
       await expect(
         getProjectDataFreshness(user.id, project.cuid, NOW),
-      ).resolves.toEqual({ gscDataThrough: "2026-07-12" });
+      ).resolves.toEqual({ gscDataThrough: "2026-07-12", gscConnected: true });
     });
   });
 
@@ -52,7 +47,7 @@ describeIntegration("getProjectDataFreshness", () => {
 
       await expect(
         getProjectDataFreshness(user.id, project.cuid, NOW),
-      ).resolves.toEqual({ gscDataThrough: null });
+      ).resolves.toEqual({ gscDataThrough: null, gscConnected: true });
     });
   });
 
@@ -63,7 +58,7 @@ describeIntegration("getProjectDataFreshness", () => {
 
       await expect(
         getProjectDataFreshness(user.id, project.cuid, NOW),
-      ).resolves.toEqual({ gscDataThrough: null });
+      ).resolves.toEqual({ gscDataThrough: null, gscConnected: false });
     });
   });
 

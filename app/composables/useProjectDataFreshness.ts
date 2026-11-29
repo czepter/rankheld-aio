@@ -2,7 +2,11 @@ import { toValue, type MaybeRefOrGetter } from "vue";
 
 import type { ProjectDataFreshness } from "~~/shared/types/data-freshness";
 
-const NO_DATA: ProjectDataFreshness = { gscDataThrough: null };
+/* Before an answer: no day to show, and no claim that nothing is connected. */
+const NO_DATA: ProjectDataFreshness = {
+  gscDataThrough: null,
+  gscConnected: true,
+};
 
 /**
  * The newest Search Console data day of a project. The header pill and the

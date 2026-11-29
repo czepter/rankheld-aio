@@ -24,7 +24,9 @@ export async function getProjectDataFreshness(
 ): Promise<ProjectDataFreshness> {
   const project = await requireOwnedProject(actor, projectCuid);
   const properties = await gscPropertyRepo.findByProjectIds([project.id]);
-  if (properties.length === 0) return { gscDataThrough: null };
+  if (properties.length === 0) {
+    return { gscDataThrough: null, gscConnected: false };
+  }
 
   const today = now.toISOString().slice(0, 10);
   const gscDataThrough = await gscDailyRepo.latestDateInRange(
@@ -33,5 +35,5 @@ export async function getProjectDataFreshness(
     today,
   );
 
-  return { gscDataThrough };
+  return { gscDataThrough, gscConnected: true };
 }
