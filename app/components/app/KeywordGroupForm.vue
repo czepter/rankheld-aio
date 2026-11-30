@@ -21,6 +21,10 @@ import type {
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import { formatInt } from "~/utils/prototype-format";
 import type { SectionState } from "~/utils/section-state";
+import {
+  GROUP_NAME_MAX,
+  type KeywordGroupPrefill,
+} from "~/utils/save-as-group";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
@@ -38,6 +42,8 @@ const OPERATOR_LABELS: Record<
 const props = defineProps<{
   queries: QueryRow[];
   initial?: KeywordGroupDetail | null;
+  /** Starts a new group with this name and one "contains" rule. */
+  prefill?: KeywordGroupPrefill;
   submitting?: boolean;
   errorMessage?: string | null;
   /** How the list behind the match preview stands; ready without it. */
@@ -207,13 +213,29 @@ const normalizeSimpleDraft = (
   };
 };
 
+const buildPrefillDraft = (term: string): DraftKeywordGroupRuleGroup => {
+  idSeed.value = 0;
+  return {
+    kind: "group",
+    id: nextNodeId("group"),
+    operator: "and",
+    not: false,
+    rules: [{ ...createLeaf(), term }],
+  };
+};
+
 const setInitialDraft = (initial?: KeywordGroupDetail | null) => {
   idSeed.value = 0;
+  const prefill = initial ? null : props.prefill;
   const baseDraft = initial
     ? cloneLegacyRules(initial)
-    : buildNewDraft(simpleMode.value);
+    : prefill
+      ? buildPrefillDraft(prefill.term)
+      : buildNewDraft(simpleMode.value);
   draft.value = simpleMode.value ? normalizeSimpleDraft(baseDraft) : baseDraft;
-  name.value = initial?.name ?? "";
+  name.value = prefill
+    ? prefill.name.trim().slice(0, GROUP_NAME_MAX).trim()
+    : (initial?.name ?? "");
 };
 
 const setSimpleMode = (isSimple: boolean) => {

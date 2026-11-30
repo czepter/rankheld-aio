@@ -31,6 +31,8 @@ import {
 } from "~~/shared/utils/keyword-group-match";
 import type {
   KeywordGroupListResponse,
+  KeywordGroupMutationResponse,
+  KeywordGroupRuleInput,
   KeywordGroupRuleNodeDto,
 } from "~~/shared/types/keyword-groups";
 import type {
@@ -45,6 +47,11 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 import { targetStatusLabel } from "~/utils/project-keyword-target-pages";
+import {
+  groupSaveErrorMessage,
+  saveAsGroupDraft,
+  type KeywordGroupPrefill,
+} from "~/utils/save-as-group";
 
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type NullableNumber = number | null;
@@ -229,6 +236,62 @@ const queriesExportPath = computed(
   () =>
     `/api/projects/${encodeURIComponent(projectId)}/queries?${filterQueryString.value}`,
 );
+
+/* ── "Als Gruppe speichern" ────────────────────────────────────────────── */
+
+const saveGroupDraft = computed(() => saveAsGroupDraft(search.value));
+const saveGroupOpen = ref(false);
+/* What the dialog was opened with; typing later does not change the form. */
+const saveGroupPrefill = ref<KeywordGroupPrefill>();
+const saveGroupPending = ref(false);
+const saveGroupError = ref<string | null>(null);
+let saveGroupOpener: HTMLElement | null = null;
+
+const savePreviewNote = computed(() =>
+  capped.value
+    ? `unter den Top ${QUERY_LIST_CAP} Suchanfragen nach Klicks`
+    : "in dieser Liste",
+);
+
+function openSaveGroup(event: Event) {
+  const { prefill } = saveGroupDraft.value;
+  if (!prefill) return;
+  saveGroupOpener = event.currentTarget as HTMLElement | null;
+  saveGroupPrefill.value = prefill;
+  saveGroupError.value = null;
+  saveGroupOpen.value = true;
+}
+
+/* The dialog has no trigger of its own, so the focus goes back by hand. */
+function onSaveGroupClosed(event: Event) {
+  event.preventDefault();
+  saveGroupOpener?.focus();
+}
+
+async function saveGroup(payload: {
+  name: string;
+  rules: KeywordGroupRuleInput[];
+}) {
+  if (saveGroupPending.value) return;
+  saveGroupPending.value = true;
+  saveGroupError.value = null;
+  try {
+    const response = await $fetch<KeywordGroupMutationResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
+      { method: "POST", body: payload },
+    );
+    saveGroupOpen.value = false;
+    await navigateTo(
+      localePath(
+        `${projectKeywordGroupPath(projectId, response.group)}?${filterQueryString.value}`,
+      ),
+    );
+  } catch (error) {
+    saveGroupError.value = groupSaveErrorMessage(error);
+  } finally {
+    saveGroupPending.value = false;
+  }
+}
 
 const toMatcherRuleNode = (
   node: KeywordGroupRuleNodeDto,
@@ -448,6 +511,22 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         <RhButton variant="secondary" :href="queriesExportPath" download>
           Export
         </RhButton>
+        <RhButton
+          :disabled="saveGroupDraft.prefill === null"
+          :aria-describedby="
+            saveGroupDraft.reason ? 'save-group-reason' : undefined
+          "
+          @click="openSaveGroup"
+        >
+          Als Gruppe speichern
+        </RhButton>
+        <p
+          v-if="saveGroupDraft.reason"
+          id="save-group-reason"
+          class="w-full text-right text-[13px] text-fg-2"
+        >
+          {{ saveGroupDraft.reason }}
+        </p>
       </template>
     </RhPageHeader>
 
@@ -474,6 +553,28 @@ const groupRowDestination = (row: Record<string, TableCellValue>) =>
         </RhButton>
       </template>
     </RhFilterBar>
+
+    <Dialog v-model:open="saveGroupOpen">
+      <DialogContent
+        class="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl grid-cols-[minmax(0,1fr)] overflow-y-auto border-overlay-line bg-overlay pt-11"
+        @close-auto-focus="onSaveGroupClosed"
+      >
+        <DialogTitle class="sr-only">Als Gruppe speichern</DialogTitle>
+        <AppKeywordGroupForm
+          :queries="queries"
+          :prefill="saveGroupPrefill"
+          :preview-state="queriesState"
+          :preview-note="savePreviewNote"
+          :submitting="saveGroupPending"
+          :error-message="saveGroupError"
+          @submit="saveGroup"
+          @cancel="saveGroupOpen = false"
+        />
+        <DialogDescription class="text-[13px] text-fg-2">
+          Land und Zeitraum werden nicht in der Gruppe gespeichert.
+        </DialogDescription>
+      </DialogContent>
+    </Dialog>
 
     <RhListTable
       v-if="groupByEnabled"
