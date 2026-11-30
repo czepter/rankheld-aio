@@ -978,6 +978,7 @@ export default {
         coverage: "Abdeckung",
         visibility: "Sichtbarkeit",
         duel: "Direkte Duelle",
+        compareSites: "Block „Weitere Websites“",
       },
       chart: {
         title: "Sichtbarkeit im Verlauf",
@@ -1004,6 +1005,11 @@ export default {
         actionsColumn: "Aktionen",
         duelSummary: "{won} gewonnen · {tied} gleichauf · {lost} verloren",
         noDuels: "kein gemeinsames Keyword",
+      },
+      compareSites: {
+        count:
+          "{present} von {total} Messung | {present} von {total} Messungen",
+        noMeasurements: "keine Messung",
       },
       matrix: {
         title: "Keyword × Konkurrent",
@@ -1070,6 +1076,20 @@ export default {
           empty: "Sonst keine Wechsel im Zeitraum.",
           gained: "du {ownFrom} → {ownTo}, sie {rivalFrom} → {rivalTo}",
           lost: "sie {rivalFrom} → {rivalTo}, du {ownFrom} → {ownTo}",
+        },
+        compareSites: {
+          title: "Im Block „Weitere Websites“",
+          summary:
+            "In {present} von {total} Messung im Block | In {present} von {total} Messungen im Block",
+          description:
+            "Eine Messung ist ein Keyword an einem gemessenen Tag. Die Position ist der Platz innerhalb des Blocks bei der letzten Messung, in der die Domain dort stand.",
+          keyword: "Keyword",
+          position: "Position im Block",
+          presence: "Im Block",
+          lastSeen: "Zuletzt im Block",
+          empty:
+            "In keiner Messung dieses Zeitraums stand die Domain im Block.",
+          noMeasurements: "Für diesen Zeitraum liegt noch keine Messung vor.",
         },
       },
     },

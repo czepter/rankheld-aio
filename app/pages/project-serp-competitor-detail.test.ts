@@ -38,6 +38,13 @@ describe("competitor detail page", () => {
     expect(movements).toBeGreaterThan(table);
   });
 
+  it("puts the similar-sites block list after the organic zones", () => {
+    const movements = source.indexOf("AppCompetitorMovementList");
+    const compareSites = source.indexOf("AppCompetitorCompareSitesList");
+    expect(movements).toBeGreaterThan(-1);
+    expect(compareSites).toBeGreaterThan(movements);
+  });
+
   it("carries no primary button, since nothing on this page is a creating action", () => {
     expect(source).not.toContain("<Button>\n");
   });

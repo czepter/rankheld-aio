@@ -12,6 +12,12 @@ import {
   weekStartIso,
 } from "~~/shared/utils/competitor-board";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import {
+  type CompareSitesKeywordPresence,
+  type CompareSitesPresence,
+  compareSitesByKeyword,
+  summarizeCompareSites,
+} from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
 import { toItems, visibilityScore } from "./ranking-shapes";
 
@@ -89,6 +95,10 @@ export type CompetitorDetail = {
     rivalFrom: number | null;
     rivalTo: number | null;
   }[];
+  /** The rival's presence in the similar-sites block, apart from all of the above. */
+  compareSites: CompareSitesPresence & {
+    keywords: CompareSitesKeywordPresence[];
+  };
 };
 
 type KeywordMeta = {
@@ -332,12 +342,13 @@ export async function buildCompetitorDetail(
       keywords: [],
       rivalPages: [],
       movements: [],
+      compareSites: { compareSitesDays: 0, measuredDays: 0, keywords: [] },
     };
   }
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
   const [rows, comparisonRows] = await Promise.all([
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+    serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
       filters.startDate,
       filters.endDate,
@@ -557,5 +568,9 @@ export async function buildCompetitorDetail(
     keywords: keywordRowsOut,
     rivalPages,
     movements,
+    compareSites: {
+      ...summarizeCompareSites(rows, rivalDomain),
+      keywords: compareSitesByKeyword(rows, keywords, rivalDomain),
+    },
   };
 }

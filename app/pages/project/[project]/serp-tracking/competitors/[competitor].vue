@@ -68,6 +68,18 @@ type DetailResponse = {
     rivalFrom: number | null;
     rivalTo: number | null;
   }[];
+  compareSites: {
+    compareSitesDays: number;
+    measuredDays: number;
+    keywords: {
+      cuid: string;
+      keyword: string;
+      position: number | null;
+      lastSeenDate: string;
+      compareSitesDays: number;
+      measuredDays: number;
+    }[];
+  };
 };
 
 const route = useRoute();
@@ -252,6 +264,32 @@ async function untrack() {
             :project-id="projectId"
           />
         </div>
+      </div>
+
+      <div class="space-y-3">
+        <h2 class="text-sm font-semibold">
+          {{ $t("serp.competitors.detail.compareSites.title") }}
+        </h2>
+        <div class="text-xs text-muted-foreground">
+          <p v-if="detail.compareSites.measuredDays > 0">
+            {{
+              $t(
+                "serp.competitors.detail.compareSites.summary",
+                {
+                  present: detail.compareSites.compareSitesDays,
+                  total: detail.compareSites.measuredDays,
+                },
+                detail.compareSites.measuredDays,
+              )
+            }}
+          </p>
+          <p>{{ $t("serp.competitors.detail.compareSites.description") }}</p>
+        </div>
+        <AppCompetitorCompareSitesList
+          :keywords="detail.compareSites.keywords"
+          :measured-days="detail.compareSites.measuredDays"
+          :project-id="projectId"
+        />
       </div>
     </section>
   </div>
