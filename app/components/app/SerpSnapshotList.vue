@@ -11,6 +11,10 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
+import {
+  classifyPresence,
+  findOwnBlockPosition,
+} from "~~/shared/utils/serp-presence";
 
 const props = defineProps<{ snapshot: SerpSnapshot }>();
 defineEmits<{
@@ -253,6 +257,17 @@ const firstOwnRowKey = computed(() => {
   return row?.key ?? null;
 });
 
+const ownOnlyInBlock = computed(
+  () =>
+    classifyPresence(
+      props.snapshot.ownRank,
+      findOwnBlockPosition(
+        props.snapshot.featureItems,
+        props.snapshot.ownDomain,
+      ),
+    ) === "block",
+);
+
 const showFooter = computed(
   () =>
     mergedRows.value.length > 0 &&
@@ -362,7 +377,11 @@ function jumpToOwnResult() {
         v-else-if="snapshot.ownRank === null"
         class="text-xs text-muted-foreground"
       >
-        {{ $t("serp.detail.snapshot.ownNotRanking") }}
+        {{
+          ownOnlyInBlock
+            ? $t("serp.compareSites.inBlock")
+            : $t("serp.detail.snapshot.ownNotRanking")
+        }}
       </span>
       <button
         v-if="canShowMore"

@@ -602,6 +602,29 @@ export default {
     features: {
       compareSites: "Weitere Websites",
     },
+    compareSites: {
+      daysOwned: "Im Block an {x} von {y} Messtagen",
+      latest: "Block auf Platz {block} · wir auf Platz {own}",
+      latestAbsent: "Block auf Platz {block} · wir nicht enthalten",
+      notPresent: "Kein Block auf der Seite",
+      explainer:
+        "Die Suchergebnisseite zeigt hier eine Liste vergleichbarer Anbieter. Ein Platz in dieser Liste ist kein Ranking und zählt nicht zur Position.",
+      latestUnknownBlock: "Block auf der Seite · wir auf Platz {own}",
+      latestAbsentUnknownBlock: "Block auf der Seite · wir nicht enthalten",
+      inBlock: "Im Block",
+      track: {
+        title: "Block-Präsenz je Messtag",
+        legendOwn: "Wir im Block",
+        legendWithout: "Block ohne uns",
+        legendAbsent: "Kein Block",
+        dayLabel: "{date}: {presence}. {placement}",
+        presence: {
+          organic: "Organisch auf Platz {rank}",
+          both: "Organisch auf Platz {rank} und im Block",
+          none: "Weder organisch gelistet noch im Block",
+        },
+      },
+    },
     overview: {
       title: "SERP Tracking",
       chartTitle: "Verlauf",

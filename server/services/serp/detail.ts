@@ -14,6 +14,7 @@ import {
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso, toIsoDate } from "./clock";
+import { summarizeCompareSites } from "./compare-sites";
 import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
@@ -209,5 +210,6 @@ export async function getTrackedKeywordDetail(
     gscClicksChangePercent,
     lastMeasuredAt: latest ? latest.fetchedAt.toISOString() : null,
     pending: !latest,
+    compareSites: summarizeCompareSites(windowRows, latest, domain),
   };
 }

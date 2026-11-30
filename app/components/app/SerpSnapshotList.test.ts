@@ -147,8 +147,21 @@ describe("SerpSnapshotList", () => {
   });
 
   it("keeps the not-ranking footer about organic rank", () => {
+    const start = source.indexOf('v-else-if="snapshot.ownRank === null"');
+    expect(start).toBeGreaterThan(-1);
+    const footer = source.slice(start, source.indexOf("</span>", start));
+    expect(footer).toContain("serp.detail.snapshot.ownNotRanking");
+    expect(footer).toContain("serp.compareSites.inBlock");
+    expect(footer).toMatch(
+      /ownOnlyInBlock\s*\? \$t\("serp\.compareSites\.inBlock"\)\s*: \$t\("serp\.detail\.snapshot\.ownNotRanking"\)/,
+    );
+    // No number: a block spot must not read as a rank here.
+    expect(footer).not.toMatch(/rank:|\.rank\b/);
+  });
+
+  it("says in the block only when classifyPresence finds no organic hit", () => {
     expect(source).toMatch(
-      /v-else-if="snapshot\.ownRank === null"[\s\S]{0,120}snapshot\.ownNotRanking/,
+      /classifyPresence\(\s*props\.snapshot\.ownRank,\s*findOwnBlockPosition\([\s\S]*?\) === "block"/,
     );
   });
 
