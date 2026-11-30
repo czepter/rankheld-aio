@@ -436,6 +436,7 @@ export default {
     pages: "Pages",
     properties: "Properties",
     areas: "Areas",
+    areasAndActions: "Areas and actions",
     paused: "paused",
     more: "More results: narrow your search",
     minLength: "At least 2 characters for keywords and pages",

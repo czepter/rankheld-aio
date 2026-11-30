@@ -244,6 +244,16 @@ describe("the search component", () => {
     expect(component).toContain("remote.reset();");
   });
 
+  it("offers adding a keyword inside a property only", () => {
+    expect(component).toContain("serp-tracking/keywords?add=1");
+    expect(component).toMatch(/const actions = inProject\.value\s*\?/);
+    const list = read(
+      "../pages/project/[project]/serp-tracking/keywords/index.vue",
+    );
+    expect(list).toContain(`:default-open="route.query.add === '1'"`);
+    expect(list).toContain("add: undefined");
+  });
+
   it("asks the project's endpoint", () => {
     expect(component).toContain(
       "`/api/projects/${encodeURIComponent(projectId.value!)}/search`",

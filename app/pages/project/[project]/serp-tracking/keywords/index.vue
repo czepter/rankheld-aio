@@ -27,6 +27,11 @@ type NullableString = string | null;
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
 
 const route = useRoute();
+const router = useRouter();
+/* "?add=1" is how the header search opens the add dialog. The query goes away
+   again, so that a reload does not open it a second time. */
+const clearAddQuery = () =>
+  router.replace({ query: { ...route.query, add: undefined } });
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
@@ -426,7 +431,12 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
       :description="$t('listPages.keywords.description')"
     >
       <template #actions>
-        <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
+        <AppTrackKeywordDialog
+          :project-id="projectId"
+          :default-open="route.query.add === '1'"
+          @default-opened="clearAddQuery"
+          @tracked="refresh"
+        />
       </template>
     </RhPageHeader>
     <section class="mt-[26px] space-y-3.5">

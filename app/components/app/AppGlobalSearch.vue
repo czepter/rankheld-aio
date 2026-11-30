@@ -191,13 +191,33 @@ const localGroups = computed<Group[]>(() => {
             to: localePath(`/project/${project.id}`),
           }));
 
+  /* Opens the dialog on the keyword list; nothing is tracked yet. */
+  const actions = inProject.value
+    ? [
+        {
+          key: "action-add-keyword",
+          label: t("serp.rankings.addKeyword"),
+          icon: "lucide:plus",
+          to: localePath(
+            `/project/${projectId.value}/serp-tracking/keywords?add=1`,
+          ),
+        },
+      ].filter((action) => matchesSearch(query.value, action.label))
+    : [];
+
   return [
     {
       key: "properties",
       title: t("globalSearch.properties"),
       options: properties,
     },
-    { key: "areas", title: t("globalSearch.areas"), options: areas },
+    {
+      key: "areas",
+      title: t(
+        inProject.value ? "globalSearch.areasAndActions" : "globalSearch.areas",
+      ),
+      options: [...areas, ...actions],
+    },
   ];
 });
 

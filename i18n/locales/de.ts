@@ -447,6 +447,7 @@ export default {
     pages: "Seiten",
     properties: "Properties",
     areas: "Bereiche",
+    areasAndActions: "Bereiche und Aktionen",
     paused: "pausiert",
     more: "Weitere Treffer: Suche eingrenzen",
     minLength: "Mindestens 2 Zeichen für Keywords und Seiten",
