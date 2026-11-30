@@ -6,6 +6,7 @@ import {
   createRemoteSearch,
   matchesSearch,
   moveActive,
+  moveSection,
   navTargets,
   searchNotice,
   SEARCH_DEBOUNCE_MS,
@@ -50,6 +51,26 @@ describe("local entries", () => {
     expect(moveActive(["a", "b", "c"], "a", -1)).toBe("c");
     expect(moveActive(["a", "b"], "gone", 1)).toBe("b");
     expect(moveActive([], "a", 1)).toBeNull();
+  });
+});
+
+describe("switching sections", () => {
+  const sections = [["k1", "k2"], ["p1"], ["a1", "a2"]];
+
+  it("goes to the first option of the next or previous one, wrapping", () => {
+    expect(moveSection(sections, "k2", 1)).toBe("p1");
+    expect(moveSection(sections, "a2", 1)).toBe("k1");
+    expect(moveSection(sections, "k1", -1)).toBe("a1");
+    expect(moveSection(sections, null, 1)).toBe("p1");
+    expect(moveSection([], "k1", 1)).toBeNull();
+  });
+
+  it("takes Tab only while there is another section to go to", () => {
+    const component = read("../components/app/AppGlobalSearch.vue");
+    expect(component).toContain(
+      'if (event.key === "Tab" && groups.value.length > 1)',
+    );
+    expect(component).toContain('v-if="groups.length > 1"');
   });
 });
 

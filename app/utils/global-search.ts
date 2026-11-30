@@ -136,3 +136,20 @@ export function moveActive(
   const from = Math.max(0, keys.indexOf(active ?? keys[0]!));
   return keys[(from + step + keys.length) % keys.length]!;
 }
+
+/**
+ * The first option of the section `step` places from the active one, wrapping.
+ * `sections` holds the option keys of each section that has any.
+ */
+export function moveSection(
+  sections: ReadonlyArray<readonly string[]>,
+  active: string | null,
+  step: 1 | -1,
+) {
+  if (sections.length === 0) return null;
+  const from = Math.max(
+    0,
+    sections.findIndex((keys) => active !== null && keys.includes(active)),
+  );
+  return sections[(from + step + sections.length) % sections.length]![0]!;
+}

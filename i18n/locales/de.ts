@@ -458,6 +458,7 @@ export default {
     propertiesFailed: "Die Properties konnten nicht geladen werden.",
     hintSelect: "auswählen",
     hintOpen: "öffnen",
+    hintSection: "Bereich wechseln",
   },
   nav: {
     groups: {

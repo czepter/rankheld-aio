@@ -11,6 +11,7 @@ import {
   createRemoteSearch,
   matchesSearch,
   moveActive,
+  moveSection,
   navTargets,
   searchNotice,
 } from "~/utils/global-search";
@@ -269,23 +270,45 @@ function activate(option: Option) {
   void navigateTo(option.to);
 }
 
+function choose(key: string | null) {
+  activeKey.value = key;
+  void nextTick(() => {
+    if (!activeId.value) return;
+    document
+      .getElementById(activeId.value)
+      ?.scrollIntoView({ block: "nearest" });
+  });
+}
+
 function onKeydown(event: KeyboardEvent) {
   /* Enter and the arrows belong to an input method while it composes. */
   if (event.isComposing) return;
 
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
-    activeKey.value = moveActive(
-      options.value.map((option) => option.key),
-      activeOption.value?.key ?? null,
-      event.key === "ArrowDown" ? 1 : -1,
+    choose(
+      moveActive(
+        options.value.map((option) => option.key),
+        activeOption.value?.key ?? null,
+        event.key === "ArrowDown" ? 1 : -1,
+      ),
     );
-    void nextTick(() => {
-      if (!activeId.value) return;
-      document
-        .getElementById(activeId.value)
-        ?.scrollIntoView({ block: "nearest" });
-    });
+    return;
+  }
+
+  /* With one section or none, Tab moves the focus as usual. Escape closes the
+     dialog in every case. */
+  if (event.key === "Tab" && groups.value.length > 1) {
+    event.preventDefault();
+    /* The focus trap listens for Tab on the dialog. */
+    event.stopPropagation();
+    choose(
+      moveSection(
+        groups.value.map((group) => group.options.map((option) => option.key)),
+        activeOption.value?.key ?? null,
+        event.shiftKey ? -1 : 1,
+      ),
+    );
     return;
   }
 
@@ -447,6 +470,9 @@ function onKeydown(event: KeyboardEvent) {
           >
             <span>↑↓ {{ $t("globalSearch.hintSelect") }}</span>
             <span>↵ {{ $t("globalSearch.hintOpen") }}</span>
+            <span v-if="groups.length > 1">
+              Tab {{ $t("globalSearch.hintSection") }}
+            </span>
           </div>
         </DialogContent>
       </DialogPortal>

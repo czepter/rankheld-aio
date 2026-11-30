@@ -447,6 +447,7 @@ export default {
     propertiesFailed: "The properties could not be loaded.",
     hintSelect: "select",
     hintOpen: "open",
+    hintSection: "switch section",
   },
   nav: {
     groups: {
