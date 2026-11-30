@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
+import { openCreatedProject } from "~/utils/open-created-project";
 import { displayDomain } from "~/utils/prototype-format";
 import { propertyCard } from "~/utils/property-card";
 import { sectionState, stateText } from "~/utils/section-state";
@@ -61,7 +63,14 @@ const createProject = async () => {
         name: newProjectName.value || undefined,
       },
     });
-    await router.push(localePath(`/project/${result.project.id}`));
+    const path = localePath(`/project/${result.project.id}`);
+    await openCreatedProject({
+      reloadProjects: () => refreshNuxtData(PROJECTS_DATA_KEY),
+      isListed: () =>
+        projects.value.some((project) => project.id === result.project.id),
+      open: ({ fullLoad }) =>
+        fullLoad ? navigateTo(path, { external: true }) : router.push(path),
+    });
   } catch (error) {
     $toast.error("Property konnte nicht erstellt werden", {
       description:
@@ -97,7 +106,7 @@ const createProject = async () => {
       </p>
     </RhCard>
 
-    <ul v-else class="mt-[30px] grid gap-[22px] md:grid-cols-2 2xl:grid-cols-3">
+    <ul v-else class="mt-[30px] grid gap-[22px] md:grid-cols-2 xl:grid-cols-3">
       <li v-for="card in cards" :key="card.id" class="min-w-0">
         <!-- The whole card is the one link: no control sits inside it. -->
         <NuxtLink
@@ -117,6 +126,7 @@ const createProject = async () => {
         >
           <span class="flex flex-wrap items-start justify-between gap-3">
             <span
+              :title="card.domain"
               class="min-w-0 truncate text-[19px] leading-tight font-medium"
               :class="card.synced ? 'text-fg' : 'text-fg-2'"
             >
@@ -170,7 +180,7 @@ const createProject = async () => {
             </span>
             <span
               v-else
-              class="inline-flex h-[34px] items-center rounded-md bg-raised px-3.5 text-sm font-medium text-fg"
+              class="inline-flex h-[34px] items-center rounded-md bg-raised px-3.5 text-sm font-medium whitespace-nowrap text-fg"
             >
               Search Console einrichten
             </span>

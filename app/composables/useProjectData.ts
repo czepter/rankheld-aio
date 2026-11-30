@@ -90,6 +90,9 @@ export type PagesSummary = {
   unattributed: UnattributedPageRows;
 };
 
+/** The project list, shared by the sidebar and every page. */
+export const PROJECTS_DATA_KEY = "project-data:projects";
+
 const emptyUnattributedPageRows = (): UnattributedPageRows => ({
   rows: 0,
   clicks: 0,
@@ -364,7 +367,7 @@ export async function useProjectData(
     : undefined;
 
   const projectsResult = await useAsyncData(
-    "project-data:projects",
+    PROJECTS_DATA_KEY,
     () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
     {
       default: () => ({ projects: [] }),
