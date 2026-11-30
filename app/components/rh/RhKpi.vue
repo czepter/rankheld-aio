@@ -25,10 +25,13 @@ withDefaults(
         unit
       }}</small>
     </dd>
+    <!-- Cells are narrow below `xl` and touch has no tooltip, so the line
+         wraps there: it often says what the change is measured against. -->
     <dd
       v-if="change"
-      class="mt-[3px] truncate text-[13px]"
+      class="mt-[3px] text-[13px] break-words xl:truncate"
       :class="DELTA_TONE_CLASS[tone]"
+      :title="change"
     >
       {{ change }}
     </dd>
