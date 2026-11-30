@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  clicksAfter,
+  clicksCards,
   formatPlaces,
   groupByMonth,
   keywordTargetText,
@@ -9,6 +11,7 @@ import {
   positionAfter,
   rankingStatus,
   searchNotes,
+  type ClicksWindow,
   type NoteTarget,
   type TimelineNote,
 } from "./notes-timeline";
@@ -22,6 +25,17 @@ const target = (extra: Partial<NoteTarget> = {}): NoteTarget => ({
   ...extra,
 });
 
+const clicks = (extra: Partial<ClicksWindow> = {}): ClicksWindow => ({
+  status: "complete",
+  before: 5610,
+  after: 5778,
+  deltaPercent: 3,
+  beforeDaysWithData: 14,
+  afterDaysWithData: 14,
+  afterFinalDays: 14,
+  ...extra,
+});
+
 const note = (
   summary: Partial<TimelineNote["summary"]> = {},
   extra: Partial<TimelineNote> = {},
@@ -32,6 +46,7 @@ const note = (
   keywords: ["hochzeitsfotograf jena"],
   pages: [],
   kind: "note",
+  clicksWindow: clicks(),
   targetSummary: { keywordCount: 1, pageCount: 0, label: "1 Keyword" },
   summary: {
     status: "rankt",
@@ -99,6 +114,108 @@ describe("the position column", () => {
     expect(positionAfter(note({ isPartial: true })).lines).toContain(
       PARTIAL_NOTE,
     );
+  });
+});
+
+describe("the clicks column", () => {
+  const open = { after: null, deltaPercent: null };
+
+  it("shows the change and both sums of a complete window", () => {
+    expect(clicksAfter(clicks())).toEqual({
+      value: "+3 %",
+      tone: "better",
+      lines: ["5.610 → 5.778"],
+    });
+    expect(clicksAfter(clicks({ deltaPercent: -3 }))).toMatchObject({
+      value: "−3 %",
+      tone: "worse",
+    });
+    expect(clicksAfter(clicks({ deltaPercent: 0 }))).toMatchObject({
+      value: "±0 %",
+      tone: "neutral",
+    });
+  });
+
+  it("gives no percentage without clicks before", () => {
+    expect(
+      clicksAfter(clicks({ before: 0, after: 12, deltaPercent: null })),
+    ).toEqual({
+      value: "—",
+      tone: "neutral",
+      lines: ["0 → 12", "kein Vergleich"],
+    });
+  });
+
+  it("counts the final days of a running window, without a percentage", () => {
+    const pending = (afterFinalDays: number) =>
+      clicksAfter(clicks({ ...open, status: "pending", afterFinalDays }));
+
+    expect(pending(5)).toEqual({
+      value: "—",
+      tone: "neutral",
+      lines: ["erst 5 Tage Daten"],
+    });
+    expect(pending(1).lines).toEqual(["erst 1 Tag Daten"]);
+    expect(pending(0).lines).toEqual(["noch keine Daten danach"]);
+  });
+
+  it("names the stored days of an incomplete window", () => {
+    expect(
+      clicksAfter(
+        clicks({
+          ...open,
+          status: "incomplete",
+          before: null,
+          beforeDaysWithData: 13,
+          afterDaysWithData: 9,
+        }),
+      ).lines,
+    ).toEqual([
+      "Daten unvollständig",
+      "davor 13 von 14, danach 9 von 14 Tagen",
+    ]);
+  });
+
+  it("says why there are no numbers at all", () => {
+    const none = { ...open, before: null };
+    expect(clicksAfter(clicks({ ...none, status: "no-data" }))).toMatchObject({
+      value: "—",
+      lines: ["keine Daten"],
+    });
+    expect(
+      clicksAfter(clicks({ ...none, status: "no-property" })).lines,
+    ).toEqual(["Search Console nicht verbunden"]);
+  });
+});
+
+describe("the drawer's click cards", () => {
+  it("shows both sums and the change", () => {
+    expect(clicksCards(clicks())).toMatchObject([
+      { label: "Davor", value: "5.610", change: null, note: null },
+      { label: "Danach", value: "5.778", change: "+3 %", note: null },
+    ]);
+  });
+
+  it("shows a dash and the reason for a missing sum, never 0", () => {
+    expect(
+      clicksCards(
+        clicks({
+          status: "pending",
+          after: null,
+          deltaPercent: null,
+          afterFinalDays: 5,
+        }),
+      ),
+    ).toMatchObject([
+      { value: "5.610", note: null },
+      { value: "—", change: null, note: "erst 5 Tage Daten" },
+    ]);
+  });
+
+  it("says that there is no comparison", () => {
+    expect(
+      clicksCards(clicks({ before: 0, deltaPercent: null }))[1],
+    ).toMatchObject({ value: "5.778", note: "kein Vergleich" });
   });
 });
 

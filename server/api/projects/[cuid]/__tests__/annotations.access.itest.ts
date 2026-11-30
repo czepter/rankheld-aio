@@ -3,12 +3,20 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import { performanceAnnotations } from "#server/db/schema.postgres";
+import { shiftIsoDate } from "#server/services/annotations/window";
 import {
   callEndpoint,
   installNitroGlobals,
   mockSession,
 } from "#server/test/endpoint";
-import { makeAnnotation, makeProject, makeUser } from "#server/test/factories";
+import {
+  FIXED_NOW,
+  makeAnnotation,
+  makeDaily,
+  makeGscProperty,
+  makeProject,
+  makeUser,
+} from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 installNitroGlobals();
@@ -208,5 +216,71 @@ describeIntegration("annotation endpoints: access and note type", () => {
         .where(eq(performanceAnnotations.cuid, "annaccess-note-a"));
       expect(row!.kind).toBe("measure");
     });
+  });
+
+  it("sums only the own property's clicks around a note", async () => {
+    /* The timeline reads up to "today". */
+    vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+    try {
+      await withCleanDb(async () => {
+        const { a, b, projectA, projectB } = await twoUsers();
+        const propertyA = await makeGscProperty({
+          projectId: projectA.id,
+          userId: a.id,
+        });
+        const propertyB = await makeGscProperty({
+          projectId: projectB.id,
+          userId: b.id,
+        });
+        /* Both notes are on 2026-06-20. D+17 makes D+14 final. */
+        for (let offset = -14; offset <= 17; offset += 1) {
+          const date = shiftIsoDate("2026-06-20", offset);
+          await makeDaily({
+            propertyId: propertyA.id,
+            date,
+            clicks: offset < 0 ? 10 : 11,
+          });
+          await makeDaily({ propertyId: propertyB.id, date, clicks: 1000 });
+        }
+        const bare = await makeProject({
+          userId: a.id,
+          cuid: "annaccess-no-property",
+        });
+        await makeAnnotation({
+          projectId: bare.id,
+          userId: a.id,
+          cuid: "annaccess-note-bare",
+          date: "2026-06-20",
+        });
+
+        await mockSession(a.id);
+        const windowOf = async (cuid: string) => {
+          const result = (await callEndpoint(timeline, {
+            params: { cuid },
+          })) as unknown as {
+            annotations: Array<{ clicksWindow: Record<string, unknown> }>;
+          };
+          return result.annotations[0]!.clicksWindow;
+        };
+
+        /* toMatchObject compares numbers strictly, so string sums fail. */
+        expect(await windowOf("annaccess-project-a")).toMatchObject({
+          status: "complete",
+          before: 140,
+          after: 154,
+          deltaPercent: 10,
+          beforeDaysWithData: 14,
+          afterDaysWithData: 14,
+          afterFinalDays: 14,
+        });
+        expect(await windowOf("annaccess-no-property")).toMatchObject({
+          status: "no-property",
+          before: null,
+          after: null,
+        });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

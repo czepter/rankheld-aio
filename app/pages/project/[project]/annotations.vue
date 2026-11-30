@@ -9,6 +9,10 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
 } from "~/utils/project-performance-filters";
 import {
+  CLICKS_EXPLANATION,
+  CLICKS_HEADING,
+  clicksAfter,
+  clicksCards,
   formatNoteDay,
   groupByMonth,
   keywordTargetText,
@@ -147,7 +151,7 @@ const months = computed(() =>
       note,
       title: noteTitle(note.note),
       body: note.note.trim().split(/\r?\n/).slice(1).join(" ").trim(),
-      after: positionAfter(note),
+      after: clicksAfter(note.clicksWindow),
     })),
   })),
 );
@@ -160,7 +164,7 @@ const listNotice = computed(() => {
 
 const description = computed(
   () =>
-    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen halten fest, was sich wann geändert hat, und was danach mit der Position geschah.`,
+    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen halten fest, was sich wann geändert hat, und was danach mit Klicks und Position geschah.`,
 );
 
 const refreshNotes = () =>
@@ -343,11 +347,8 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <template v-else>
       <div class="mt-6 flex flex-col items-end text-right text-[13px]">
-        <p class="font-medium text-fg">Position, 14 Tage danach</p>
-        <p class="mt-0.5 max-w-[420px] text-fg-2">
-          Vergleicht die Tage +1 bis +14 mit den Tagen −14 bis −1 über die
-          verknüpften Keywords und Seiten. Plus ist besser.
-        </p>
+        <p class="font-medium text-fg">{{ CLICKS_HEADING }}</p>
+        <p class="mt-0.5 max-w-[420px] text-fg-2">{{ CLICKS_EXPLANATION }}</p>
       </div>
 
       <section v-for="month in months" :key="month.key" class="mt-4">
@@ -400,7 +401,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 </span>
               </span>
               <span class="col-start-3 md:col-start-4 md:text-right">
-                <span class="sr-only">Position, 14 Tage danach: </span>
+                <span class="sr-only">{{ CLICKS_HEADING }}: </span>
                 <span
                   class="block text-[15px] font-medium"
                   :class="toneClass(row.after.tone)"
@@ -455,8 +456,38 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           </dl>
 
           <h3 class="mt-6 text-[15px] font-medium text-fg">
+            Klicks der Property, je 14 Tage
+          </h3>
+          <p class="mt-1 text-[13px] text-fg-2">{{ CLICKS_EXPLANATION }}</p>
+          <dl class="mt-2 grid grid-cols-2 gap-3">
+            <div
+              v-for="card in clicksCards(drawerNote.clicksWindow)"
+              :key="card.key"
+              class="min-w-0 rounded-xl bg-card px-4 py-3.5 shadow-card"
+            >
+              <dt class="text-[13px] text-fg-2">{{ card.label }}</dt>
+              <dd class="mt-1.5 text-[22px] font-medium break-words text-fg">
+                {{ card.value }}
+                <span
+                  v-if="card.change"
+                  class="text-sm"
+                  :class="toneClass(card.tone)"
+                >
+                  {{ card.change }}
+                </span>
+              </dd>
+              <dd v-if="card.note" class="mt-0.5 text-[13px] text-fg-2">
+                {{ card.note }}
+              </dd>
+            </div>
+          </dl>
+
+          <h3 class="mt-6 text-[15px] font-medium text-fg">
             Position, 14 Tage danach
           </h3>
+          <p class="mt-1 text-[13px] text-fg-2">
+            Über die verknüpften Keywords und Seiten. Plus ist besser.
+          </p>
           <p class="mt-1 text-[13px] text-fg-2">
             {{ positionAfter(drawerNote).value }} ·
             {{ positionAfter(drawerNote).lines.join(" · ") }}

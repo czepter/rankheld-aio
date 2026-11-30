@@ -78,6 +78,25 @@ export type AnnotationTimelineItem = AnnotationResponse & {
   };
 };
 
+/** Property clicks of the 14 days before and after a note. */
+export type AnnotationClicksWindow = {
+  status: "complete" | "pending" | "incomplete" | "no-data" | "no-property";
+  /** Sum, only if all 14 days are stored and final. */
+  before: number | null;
+  /** Sum, only if the status is "complete". */
+  after: number | null;
+  /** Only if "complete" and `before` is above 0. */
+  deltaPercent: number | null;
+  beforeDaysWithData: number;
+  afterDaysWithData: number;
+  /** Stored days after the note that will not change any more. */
+  afterFinalDays: number;
+};
+
+export type AnnotationTimelineEntry = AnnotationTimelineItem & {
+  clicksWindow: AnnotationClicksWindow;
+};
+
 export type LoadAnnotationsOptions = {
   endDate?: string | null;
   keyword?: string | null;

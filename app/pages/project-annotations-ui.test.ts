@@ -70,6 +70,14 @@ describe("project notes page", () => {
     expect(page).toContain("{{ noteKindLabel(drawerNote.kind) }}");
   });
 
+  it("shows property clicks in the list column and in the drawer", () => {
+    expect(page).toContain("after: clicksAfter(note.clicksWindow),");
+    expect(page).toContain("{{ CLICKS_HEADING }}</p>");
+    expect(page).toContain("clicksCards(drawerNote.clicksWindow)");
+    /* The position stays, in the drawer. */
+    expect(page).toContain("{{ positionAfter(drawerNote).value }}");
+  });
+
   it("adds annotation navigation to the project sidebar", () => {
     const sidebar = read("../composables/useAppNav.ts");
 

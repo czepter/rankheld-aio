@@ -12,6 +12,18 @@ export type NoteTarget = {
   clicksDeltaPercent: number | null;
 };
 
+/** Property clicks of the 14 days before and after a note. */
+export type ClicksWindow = {
+  status: "complete" | "pending" | "incomplete" | "no-data" | "no-property";
+  before: number | null;
+  after: number | null;
+  deltaPercent: number | null;
+  beforeDaysWithData: number;
+  afterDaysWithData: number;
+  /** Stored days after the note that will not change any more. */
+  afterFinalDays: number;
+};
+
 /** One entry of GET annotations/timeline. */
 export type TimelineNote = {
   id: string;
@@ -20,6 +32,7 @@ export type TimelineNote = {
   keywords: string[];
   pages: string[];
   kind: string;
+  clicksWindow: ClicksWindow;
   targetSummary: { keywordCount: number; pageCount: number; label: string };
   summary: {
     status: NoteStatus;
@@ -170,6 +183,108 @@ export function positionAfter(note: TimelineNote): PositionAfter {
         tone: deltaTone(positionDelta, { digits: 1 }),
         lines,
       };
+}
+
+export const CLICKS_HEADING = "Klicks, 14 Tage danach";
+export const CLICKS_EXPLANATION =
+  "Alle Klicks der Property: Tage +1 bis +14 gegen −14 bis −1, ohne den Tag der Notiz.";
+
+const count = (value: number) => value.toLocaleString("de-DE");
+
+const percentChange = (percent: number) => {
+  const sign = percent > 0 ? "+" : percent < 0 ? "−" : "±";
+  return `${sign}${count(Math.abs(percent))} %`;
+};
+
+export type ClicksAfter = {
+  value: string;
+  tone: DeltaTone;
+  /** Lines under the value. */
+  lines: string[];
+};
+
+/**
+ * The right-hand column. A change is only shown for a complete window: fewer
+ * days against a full 14 would not be a comparison.
+ */
+export function clicksAfter(window: ClicksWindow): ClicksAfter {
+  const blank = (...lines: string[]): ClicksAfter => ({
+    value: "—",
+    tone: "neutral",
+    lines,
+  });
+
+  if (window.status === "no-property") {
+    return blank("Search Console nicht verbunden");
+  }
+  if (window.status === "no-data") return blank("keine Daten");
+  if (window.status === "pending") {
+    const days = window.afterFinalDays;
+    return blank(
+      days === 0
+        ? "noch keine Daten danach"
+        : `erst ${days} ${days === 1 ? "Tag" : "Tage"} Daten`,
+    );
+  }
+  if (
+    window.status === "incomplete" ||
+    window.before === null ||
+    window.after === null
+  ) {
+    return blank(
+      "Daten unvollständig",
+      `davor ${window.beforeDaysWithData} von 14, danach ${window.afterDaysWithData} von 14 Tagen`,
+    );
+  }
+
+  const sums = `${count(window.before)} → ${count(window.after)}`;
+  return window.deltaPercent === null
+    ? blank(sums, "kein Vergleich")
+    : {
+        value: percentChange(window.deltaPercent),
+        tone: deltaTone(window.deltaPercent, { digits: 0 }),
+        lines: [sums],
+      };
+}
+
+export type ClicksCard = {
+  key: "before" | "after";
+  label: "Davor" | "Danach";
+  value: string;
+  change: string | null;
+  tone: DeltaTone;
+  /** Why there is no number, or no comparison. */
+  note: string | null;
+};
+
+/** The drawer's two cards. A missing sum says why instead of showing 0. */
+export function clicksCards(window: ClicksWindow): ClicksCard[] {
+  const column = clicksAfter(window);
+  const why = column.lines.join(" · ");
+  const card = (
+    key: ClicksCard["key"],
+    label: ClicksCard["label"],
+    sum: number | null,
+  ): ClicksCard => ({
+    key,
+    label,
+    value: sum === null ? "—" : count(sum),
+    change: null,
+    tone: "neutral",
+    note: sum === null ? why : null,
+  });
+
+  const after = card("after", "Danach", window.after);
+  if (window.after !== null) {
+    if (window.deltaPercent === null) {
+      after.note = "kein Vergleich";
+    } else {
+      after.change = column.value;
+      after.tone = column.tone;
+    }
+  }
+
+  return [card("before", "Davor", window.before), after];
 }
 
 export function keywordTargetText(target: NoteTarget) {

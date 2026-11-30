@@ -4,6 +4,15 @@ exports[`GET /api/projects/[cuid]/annotations/timeline characterization > matche
 {
   "annotations": [
     {
+      "clicksWindow": {
+        "after": null,
+        "afterDaysWithData": 0,
+        "afterFinalDays": 0,
+        "before": null,
+        "beforeDaysWithData": 0,
+        "deltaPercent": null,
+        "status": "no-data",
+      },
       "createdAt": "<created-date>",
       "date": "2026-07-10",
       "id": "timeline-a",
@@ -46,6 +55,15 @@ exports[`GET /api/projects/[cuid]/annotations/timeline characterization > matche
       },
     },
     {
+      "clicksWindow": {
+        "after": null,
+        "afterDaysWithData": 0,
+        "afterFinalDays": 0,
+        "before": null,
+        "beforeDaysWithData": 0,
+        "deltaPercent": null,
+        "status": "no-data",
+      },
       "createdAt": "<created-date>",
       "date": "2026-06-20",
       "id": "timeline-b",
@@ -88,6 +106,15 @@ exports[`GET /api/projects/[cuid]/annotations/timeline characterization > matche
       },
     },
     {
+      "clicksWindow": {
+        "after": null,
+        "afterDaysWithData": 0,
+        "afterFinalDays": 0,
+        "before": null,
+        "beforeDaysWithData": 0,
+        "deltaPercent": null,
+        "status": "no-data",
+      },
       "createdAt": "<created-date>",
       "date": "2026-05-01",
       "id": "timeline-c",
