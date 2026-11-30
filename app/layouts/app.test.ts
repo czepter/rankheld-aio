@@ -57,4 +57,14 @@ describe("app layout shell", () => {
       /colorMode: \{\s*preference: "system",\s*fallback: "dark",\s*classSuffix: ""/,
     );
   });
+
+  it("does not read the preference the old dark default stored", () => {
+    const config = readFileSync("nuxt.config.ts", "utf8");
+    const key = config.match(/colorMode: \{[^}]*?storageKey: "([^"]+)"/)?.[1];
+
+    // The module writes its preference on the first load, so every browser
+    // that opened the old app holds "dark" under the default key.
+    expect(key).toBe("rankheld-color-mode");
+    expect(key).not.toBe("nuxt-color-mode");
+  });
 });

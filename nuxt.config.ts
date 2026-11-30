@@ -187,6 +187,10 @@ export default defineNuxtConfig({
     preference: "system",
     fallback: "dark",
     classSuffix: "",
+    // The module stores the preference on the first load, click or not. Under
+    // its default key, browsers still hold the "dark" the old default put
+    // there, which would override a light system. Hence an own key.
+    storageKey: "rankheld-color-mode",
   },
   runtimeConfig: {
     betterAuthSecret: "",
