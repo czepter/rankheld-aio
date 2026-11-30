@@ -201,6 +201,74 @@ describe("property overview layout", () => {
   });
 });
 
+describe("section overview building blocks", () => {
+  const block = (name: string) => read(`app/components/rh/${name}.vue`);
+
+  it("draws sparkline, meter and stacked bars from tokens only", () => {
+    for (const name of [
+      "RhSparkline",
+      "RhMeter",
+      "RhStackedBarChart",
+      "RhKpiStrip",
+      "RhChartCard",
+      "RhChip",
+    ]) {
+      expect(block(name)).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    }
+    expect(block("RhStackedBarChart")).toContain(':aria-label="summary"');
+    expect(block("RhStackedBarChart")).toContain("<title>");
+  });
+
+  it("hides sparkline and meter and keeps them out of the tab order", () => {
+    for (const name of ["RhSparkline", "RhMeter"]) {
+      expect(block(name)).toContain('aria-hidden="true"');
+      expect(block(name)).not.toContain("tabindex");
+    }
+  });
+
+  it("draws no meter fill at zero", () => {
+    expect(block("RhMeter")).toContain('v-if="width > 0"');
+  });
+
+  it("makes the stacked bars one tab stop of pictures, not links", () => {
+    const bars = block("RhStackedBarChart");
+
+    expect(bars).toContain('role="group"');
+    expect(bars).toContain('role="img"');
+    expect(bars).not.toContain('role="link"');
+    expect(bars).not.toContain("@click");
+    expect(bars).toContain(':tabindex="index === tabStop ? 0 : -1"');
+    expect(bars).not.toContain('tabindex="0"');
+    expect(bars).toContain(
+      "rovingIndex(index, event.key, props.categories.length)",
+    );
+    expect(bars).toContain("placeBarLabel(");
+    expect(bars).toContain('{ flush: "post" }');
+    expect(bars).toContain("{{ readout.text }}");
+  });
+
+  it("offers the chart toggle only when there is something to show", () => {
+    const card = block("RhChartCard");
+
+    expect(card).toContain('v-if="notice === null"');
+    expect(card).toContain('role="region"');
+    expect(card).toContain('tabindex="0"');
+    expect(card).toContain(":aria-label=");
+    // The footer is not part of the chart/table switch.
+    expect(card.indexOf('<slot name="footer" />')).toBeGreaterThan(
+      card.indexOf('<slot name="table" />'),
+    );
+  });
+
+  it("leaves the line chart an image on a position axis by default", () => {
+    const line = block("RhLineChart");
+
+    expect(line).toContain('scale: "position",');
+    expect(line).toContain('role="img"');
+    expect(line).not.toContain("tabindex");
+  });
+});
+
 describe("new note dialog", () => {
   const notesPage = () => read("app/pages/project/[project]/annotations.vue");
   const dialog = () => read("app/components/app/NoteCreateDialog.vue");

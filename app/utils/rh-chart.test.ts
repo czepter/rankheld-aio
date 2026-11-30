@@ -8,8 +8,10 @@ import {
   listDays,
   markIndex,
   nudgeLabels,
+  percentTicks,
   placeBarLabel,
   positionTicks,
+  RH_SERIES_COLOR,
   rovingIndex,
   scaleY,
   sparklineGeometry,
@@ -247,5 +249,40 @@ describe("sparklineGeometry", () => {
   it("draws nothing without a value", () => {
     expect(sparklineGeometry([], box)).toBeNull();
     expect(sparklineGeometry([null, null], box)).toBeNull();
+  });
+});
+
+describe("percentTicks", () => {
+  it("spans the data instead of starting at zero", () => {
+    expect(percentTicks([18.1, 25.9])).toEqual([18, 20, 22, 24, 26]);
+  });
+
+  it("never leaves 0 to 100", () => {
+    expect(percentTicks([97.2, 100])).toEqual([97, 98, 99, 100]);
+    expect(percentTicks([0, 0.4])).toEqual([0, 1]);
+    expect(percentTicks([0, 100])).toEqual([0, 25, 50, 75, 100]);
+  });
+
+  it("keeps a height when every value is the same, also at both ends", () => {
+    expect(percentTicks([0, 0, 0])).toEqual([0, 1, 2]);
+    expect(percentTicks([100, 100])).toEqual([99, 100]);
+    expect(percentTicks([71.4])).toEqual([70, 71, 72, 73]);
+  });
+
+  it("has an axis without values", () => {
+    expect(percentTicks([])).toEqual([0, 50, 100]);
+  });
+});
+
+describe("series colours", () => {
+  it("are token variables only", () => {
+    expect(RH_SERIES_COLOR).toEqual({
+      blue: "var(--blue)",
+      blue2: "var(--blue-2)",
+      blue3: "var(--blue-3)",
+      orange: "var(--orange)",
+      grey: "var(--grey-series)",
+      red: "var(--red)",
+    });
   });
 });

@@ -2,11 +2,13 @@
 import { useElementSize } from "@vueuse/core";
 import type { NoteMark } from "~/utils/overview-notes";
 import {
+  countTicks,
   formatAxisDay,
   lineSegments,
   listDays,
   markIndex,
   nudgeLabels,
+  percentTicks,
   positionTicks,
   RH_SERIES_COLOR,
   scaleY,
@@ -26,12 +28,25 @@ const props = withDefaults(
     }>;
     /** Average position: 1 belongs on top. */
     inverted?: boolean;
+    /**
+     * What the y axis counts. A position axis never goes below 1, a count
+     * axis starts at 0, a percent axis spans the data within 0 to 100.
+     */
+    scale?: "position" | "count" | "percent";
+    /** Appended to the y labels, end labels and hover texts, e.g. " %". */
+    unit?: string;
     marks?: NoteMark[];
     /** What the chart shows, read out in place of the drawing. */
     summary: string;
     height?: number;
   }>(),
-  { inverted: false, marks: () => [], height: 236 },
+  {
+    inverted: false,
+    scale: "position",
+    unit: "",
+    marks: () => [],
+    height: 236,
+  },
 );
 
 const frame = ref<HTMLElement | null>(null);
@@ -39,14 +54,21 @@ const frame = ref<HTMLElement | null>(null);
 const { width } = useElementSize(frame, { width: 520, height: 0 });
 
 const format = (value: number) =>
-  value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  `${value.toLocaleString("de-DE", { maximumFractionDigits: 1 })}${props.unit}`;
 
-const left = 34;
+const TICKS = {
+  position: positionTicks,
+  count: (values: number[]) => countTicks(Math.max(0, ...values)),
+  percent: percentTicks,
+};
+
 const bottom = 28;
 const LABEL_GAP = 18;
 
 /* Lines are named at their right end; this is the room for the names. */
-const right = computed(() => (width.value < 440 ? 120 : 160));
+const right = computed(
+  () => (width.value < 440 ? 120 : 160) + props.unit.length * 7,
+);
 const nameLength = computed(() => (width.value < 440 ? 11 : 17));
 
 const shorten = (name: string) =>
@@ -57,15 +79,21 @@ const shorten = (name: string) =>
 const chart = computed(() => {
   const top = props.marks.length > 0 ? 22 : 8;
   const plot = { top, height: props.height - top - bottom };
-  const plotWidth = Math.max(width.value - left - right.value, 1);
   const days = listDays(props.startDate, props.endDate);
-  const ticks = positionTicks(
+  const ticks = TICKS[props.scale](
     props.series.flatMap((line) =>
       line.points.flatMap((point) =>
         point.value === null ? [] : [point.value],
       ),
     ),
   );
+  /* Positions are short; counts and percentages get the room their longest
+     label needs, such as "10.000" or "100 %". */
+  const left =
+    props.scale === "position"
+      ? 34
+      : Math.max(34, Math.max(...ticks.map((t) => format(t).length)) * 7 + 14);
+  const plotWidth = Math.max(width.value - left - right.value, 1);
   const domain = { min: ticks[0]!, max: ticks.at(-1)! };
   const y = (value: number) => scaleY(value, domain, plot, props.inverted);
   const x = (index: number) =>
@@ -109,6 +137,7 @@ const chart = computed(() => {
 
   return {
     plot,
+    left,
     plotWidth,
     lines,
     labels: ended.map((line, index) => ({ ...line, labelY: labelY[index]! })),
@@ -137,14 +166,14 @@ const chart = computed(() => {
     >
       <g v-for="line in chart.grid" :key="line.tick">
         <line
-          :x1="left"
-          :x2="left + chart.plotWidth"
+          :x1="chart.left"
+          :x2="chart.left + chart.plotWidth"
           :y1="line.y"
           :y2="line.y"
           stroke="var(--grid)"
         />
         <text
-          :x="left - 10"
+          :x="chart.left - 10"
           :y="line.y + 4"
           text-anchor="end"
           fill="var(--rh-muted)"
@@ -208,12 +237,12 @@ const chart = computed(() => {
         <title>{{ label.name }} {{ label.end.value }}</title>
         <circle :cx="label.end.x" :cy="label.end.y" r="4" :fill="label.color" />
         <path
-          :d="`M${label.end.x + 6} ${label.end.y}L${left + chart.plotWidth + 14} ${label.labelY}H${left + chart.plotWidth + 20}`"
+          :d="`M${label.end.x + 6} ${label.end.y}L${chart.left + chart.plotWidth + 14} ${label.labelY}H${chart.left + chart.plotWidth + 20}`"
           stroke="var(--chart-guide)"
           fill="none"
         />
         <text
-          :x="left + chart.plotWidth + 24"
+          :x="chart.left + chart.plotWidth + 24"
           :y="label.labelY + 4"
           class="font-medium"
           fill="var(--fg)"

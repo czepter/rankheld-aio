@@ -1,13 +1,17 @@
 import { shiftIsoDay } from "./iso-day";
 
-/* Geometry of the overview charts (RhBarChart, RhLineChart). */
+/* Geometry of the overview charts (RhBarChart, RhLineChart, ...). */
 
-export type RhSeriesColor = "blue" | "orange" | "grey";
+export type RhSeriesColor =
+  "blue" | "blue2" | "blue3" | "orange" | "grey" | "red";
 
 export const RH_SERIES_COLOR: Record<RhSeriesColor, string> = {
   blue: "var(--blue)",
+  blue2: "var(--blue-2)",
+  blue3: "var(--blue-3)",
   orange: "var(--orange)",
   grey: "var(--grey-series)",
+  red: "var(--red)",
 };
 
 /** A step of 1, 2, 2.5 or 5 times a power of ten giving about `count` steps. */
@@ -91,6 +95,29 @@ export function sparklineGeometry(
       ),
     dots: runs.filter((run) => run.length === 1).map((run) => run[0]!),
   };
+}
+
+/**
+ * Ticks of a percent axis. It spans the data like the position axis, never
+ * leaves 0 to 100, and keeps a height when every value is the same.
+ */
+export function percentTicks(values: readonly number[], count = 4) {
+  if (values.length === 0) return [0, 50, 100];
+  const clamp = (value: number) => Math.min(100, Math.max(0, value));
+  const min = clamp(Math.min(...values));
+  const max = clamp(Math.max(...values));
+
+  if (min === max) {
+    const low = Math.max(0, Math.floor(min) - 1);
+    return range(low, Math.min(100, Math.max(Math.ceil(max) + 1, low + 2)), 1);
+  }
+
+  const step = Math.max(1, niceStep(max - min, count));
+  return range(
+    Math.max(0, Math.floor(min / step) * step),
+    Math.min(100, Math.ceil(max / step) * step),
+    step,
+  );
 }
 
 /** Pixel position of a value; inverted puts the smallest value on top. */
