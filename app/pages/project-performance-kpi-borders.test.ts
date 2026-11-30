@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 const pagePaths = [
   "project/[project]/search-console/index.vue",
   "project/[project]/serp-tracking/index.vue",
-  "project/[project]/onpage/index.vue",
   "project/[project]/search-console/queries.vue",
   "project/[project]/onpage/pages/index.vue",
   "project/[project]/onpage/pages/[slug].vue",

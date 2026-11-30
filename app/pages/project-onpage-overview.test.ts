@@ -3,52 +3,126 @@ import { describe, expect, it } from "vitest";
 
 const pagePath = "app/pages/project/[project]/onpage/index.vue";
 const source = () => readFileSync(pagePath, "utf8");
+const template = () => source().slice(source().indexOf("<template>"));
 
 describe("OnPage Übersicht", () => {
-  it("puts the Verlauf chart directly under the KPI rows, like every other board", () => {
-    const page = source();
-    const httpGrid = page.indexOf("card in qualityCards");
-    const chart = page.indexOf("AppPrototypeTrendChart");
-    const cwv = page.indexOf("AppCwvDistribution");
+  it("reads from the top: header, strip, basis, charts, lists", () => {
+    const order = [
+      "<RhPageHeader",
+      "<RhKpiStrip",
+      "basisLine",
+      "Aufschlüsselung",
+      'title="Seiten ohne Status 200"',
+      'title="Core Web Vitals"',
+      'title="Probleme nach Art"',
+      'title="Sitemaps"',
+    ].map((needle) => template().indexOf(needle));
 
-    expect(httpGrid).toBeGreaterThan(-1);
-    expect(chart).toBeGreaterThan(httpGrid);
-    expect(cwv).toBeGreaterThan(chart);
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(template().match(/<RhChartCard/g)).toHaveLength(2);
+    expect(template()).toContain("<RhStackedBarChart");
+    expect(template()).toContain("<RhLineChart");
   });
 
-  it("makes every KPI tile a chart series selector", () => {
+  it("fetches through useSectionResource, with the project list only", () => {
     const page = source();
 
-    expect(page).toContain("useChartMetricPreferences(");
-    expect(page).toContain("PROJECT_ONPAGE_SELECTED_METRICS_PROPERTY_KEY");
-    // Every KPI row — lifecycle, HTTP and quality (errors, CWV, sitemap).
-    expect(page.match(/@toggle="toggleMetric\(card\.key\)"/g)).toHaveLength(3);
-    for (const key of [
-      "httpErrors",
-      "cwvGoodPct",
-      "lcpP75",
-      "inpP75",
-      "clsP75",
-      "sitemapCoveragePct",
+    for (const resource of [
+      '"onpage-trend"',
+      '"pages/technical"',
+      '"cwv"',
+      '"sitemaps"',
+      '"annotations"',
     ]) {
-      expect(page).toContain(`key: "${key}"`);
+      expect(page).toContain(resource);
+    }
+    expect(page).toContain("useSectionResource<");
+    expect(page).toContain("await useProjectData();");
+    expect(page).not.toContain("useProjectData(projectId");
+    expect(page).not.toContain("useAsyncData");
+    expect(page).not.toContain("$fetch");
+    // OnPage does not need Search Console.
+    expect(page).not.toContain("gscConnected");
+  });
+
+  it("does not await the sitemaps, which can be slow", () => {
+    const page = source();
+
+    expect(page.indexOf('"sitemaps",')).toBeLessThan(
+      page.indexOf("await Promise.all("),
+    );
+    expect(page).toContain("const sitemapsRequest = useSectionResource");
+  });
+
+  it("binds every block to a request state", () => {
+    const page = source();
+
+    for (const state of [
+      "trendState",
+      "pagesState",
+      "cwvState",
+      "sitemapsState",
+    ]) {
+      expect(page).toContain(
+        `const ${state} = computed(() =>\n  sectionState(`,
+      );
+    }
+    expect(template().match(/:state="trendState"/g)).toHaveLength(2);
+    expect(page).toContain("trendState: trendState.value,");
+    expect(page).toContain("pagesState: pagesState.value,");
+    expect(template()).toContain('v-if="problemsNotice"');
+    expect(template()).toContain('v-if="sitemapsNotice"');
+    expect(template()).toContain("Anteile: {{ stateText(cwvState) }}");
+    expect(template()).toContain("p75: {{ stateText(trendState) }}");
+    expect(page).toContain("Die Sitemaps konnten nicht geladen werden.");
+    expect(template()).toContain("Die Notizen konnten nicht geladen werden.");
+  });
+
+  it("uses tokens and none of the old blocks", () => {
+    const page = source();
+
+    expect(page).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(page).not.toMatch(/\buppercase\b/);
+    expect(page).not.toContain("Annotation");
+    for (const gone of [
+      "AppMetricCard",
+      "AppPrototypeTrendChart",
+      "AppPrototypeDataTable",
+      "AppPrototypePageHeader",
+      "AppCwvDistribution",
+      "AppDistributionBars",
+      "useChartMetricPreferences",
+      "prototype-screen",
+      "prototype-card",
+      "prototype-content",
+      "page-groups",
+    ]) {
+      expect(page).not.toContain(gone);
     }
   });
 
-  it("shows an empty state instead of a line back to zero before the first rollup", () => {
+  it("keeps the period in the URL and offers no other filter", () => {
     const page = source();
 
-    expect(page).toContain("hasSeries");
-    expect(page).toContain("Noch keine OnPage-Historie");
+    expect(page).toContain("normalizeProjectPerformanceFilters(");
+    expect(page).toContain("AppPrototypeDateRangeFilter");
+    expect(page).not.toContain("AppPrototypeSelectFilter");
+    expect(page).toContain("router.replace({ query:");
+    expect(page).toContain(
+      "localePath(`${projectBase}${path}?${filterQueryString.value}`)",
+    );
   });
 
   it("takes the series from the rollup, never from a live event replay", () => {
-    expect(source()).toContain("/onpage-trend?");
+    expect(source()).toContain("statusStack(onpage.value?.trend ?? [])");
+    expect(source()).toContain("cwvGoodLine(onpage.value?.trend ?? [])");
     expect(source()).not.toContain("page_state_events");
   });
 
-  it("has no second crawl-history chart duplicating the Verlauf", () => {
-    // The big chart already carries pages and errors with axes and selection.
-    expect(source()).not.toContain("Crawl-Historie");
+  it("invents no crawl and claims no device", () => {
+    for (const gone of ["Crawl", 'mobil"', ", mobil", "Offene Probleme"]) {
+      expect(template()).not.toContain(gone);
+    }
   });
 });

@@ -1,16 +1,46 @@
-<!--
-  Five numbers side by side in one card, with a hairline between neighbours.
-  Every cell has a left border; the list is pulled out of its clipping box by
-  one border and one padding, so the first column of every row shows neither.
-  A half-filled row therefore leaves plain card behind.
--->
+<script setup lang="ts">
+import type { SectionKpi } from "~/utils/section-state";
+
+/*
+ * Five numbers side by side in one card, with a hairline between neighbours.
+ * Every cell has a left border; the list is pulled out of its clipping box by
+ * one border and one padding, so the first column of every row shows neither.
+ * A half-filled row therefore leaves plain card behind.
+ */
+withDefaults(defineProps<{ kpis?: SectionKpi[] }>(), { kpis: () => [] });
+</script>
+
 <template>
   <RhCard>
     <div class="overflow-hidden">
       <dl
         class="-mr-3.5 -ml-[15px] grid grid-cols-2 gap-y-6 md:-mr-[22px] md:-ml-[23px] md:grid-cols-3 xl:grid-cols-5 [&>*]:border-l [&>*]:border-line [&>*]:px-3.5 [&>*]:py-0.5 md:[&>*]:px-[22px] [&_[data-kpi-change]]:whitespace-normal"
       >
-        <slot />
+        <slot>
+          <RhKpi
+            v-for="kpi in kpis"
+            :key="kpi.key"
+            :label="kpi.label"
+            :value="kpi.value"
+            :unit="kpi.unit"
+            :change="kpi.change"
+            :tone="kpi.tone"
+            :note="kpi.note"
+            :info="kpi.info"
+            :info-label="kpi.infoLabel"
+          >
+            <RhSparkline
+              v-if="kpi.spark"
+              :values="kpi.spark"
+              :inverted="kpi.sparkInverted"
+            />
+            <RhMeter
+              v-else-if="typeof kpi.meter === 'number'"
+              class="mt-3"
+              :pct="kpi.meter"
+            />
+          </RhKpi>
+        </slot>
       </dl>
     </div>
   </RhCard>

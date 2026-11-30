@@ -66,6 +66,7 @@ withDefaults(
       {{ change }}
     </dd>
     <dd v-if="note" class="mt-[3px] text-[13px] text-fg-2">{{ note }}</dd>
+    <!-- A sparkline or meter. -->
     <dd v-if="$slots.default">
       <slot />
     </dd>

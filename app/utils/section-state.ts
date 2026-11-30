@@ -42,6 +42,7 @@ export type SectionKpi = {
   tone: "better" | "worse" | "neutral";
   note?: string;
   info?: string;
+  infoLabel?: string;
   /** Percent for a meter below the number; null or absent draws none. */
   meter?: number | null;
   /** One entry per day of the axis, for a sparkline. */
