@@ -24,7 +24,12 @@ import {
   type NoteTimeline,
   type TimelineNote,
 } from "~/utils/notes-timeline";
-import { noteKindLabel } from "~/utils/note-kind";
+import {
+  ALL_NOTE_KINDS,
+  filterNotesByKind,
+  noteKindLabel,
+  noteKindOptions,
+} from "~/utils/note-kind";
 import {
   noteMarks,
   noteTitle,
@@ -143,7 +148,20 @@ const timeline = computed(() =>
   timelineState.value === "ready" ? timelineRequest.data.value : null,
 );
 const loadedNotes = computed(() => timeline.value?.annotations ?? []);
-const shownNotes = computed(() => searchNotes(loadedNotes.value, search.value));
+const kind = ref(ALL_NOTE_KINDS);
+const kindOptions = computed(() => noteKindOptions(loadedNotes.value));
+/* Only an answer can say that the chosen type is gone; while the list is
+   reloading the choice stays. */
+watch(timeline, (answer) => {
+  if (!answer || kind.value === ALL_NOTE_KINDS) return;
+  if (!answer.annotations.some((note) => note.kind === kind.value)) {
+    kind.value = ALL_NOTE_KINDS;
+  }
+});
+/* The chart keeps all its marks: both filters are about the list. */
+const shownNotes = computed(() =>
+  searchNotes(filterNotesByKind(loadedNotes.value, kind.value), search.value),
+);
 const months = computed(() =>
   groupByMonth(shownNotes.value).map((month) => ({
     ...month,
@@ -257,6 +275,12 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     <RhPageHeader title="Notizen" :description="description">
       <template #actions>
         <RhSearchField v-model="search" label="Notizen durchsuchen" />
+        <AppPrototypeSelectFilter
+          v-if="timeline"
+          v-model="kind"
+          label="Typ"
+          :options="kindOptions"
+        />
         <RhButton @click="createOpen = true">
           <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
           Notiz hinzufügen
@@ -332,8 +356,8 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <p v-if="timeline?.summary.hasMore" class="mt-6 text-[13px] text-fg-2">
       Neueste {{ timeline.summary.returned.toLocaleString("de-DE") }} von
-      {{ timeline.summary.total.toLocaleString("de-DE") }} Notizen. Die Suche
-      durchsucht nur diese.
+      {{ timeline.summary.total.toLocaleString("de-DE") }} Notizen. Suche und
+      Typ-Filter gelten nur für diese.
     </p>
 
     <RhCard v-if="listNotice !== null" class="mt-3.5">

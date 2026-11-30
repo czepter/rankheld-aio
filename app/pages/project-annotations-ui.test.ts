@@ -78,6 +78,16 @@ describe("project notes page", () => {
     expect(page).toContain("{{ positionAfter(drawerNote).value }}");
   });
 
+  it("filters the list, not the chart, by type", () => {
+    expect(page).toContain('label="Typ"');
+    expect(page).toContain(
+      "searchNotes(filterNotesByKind(loadedNotes.value, kind.value), search.value)",
+    );
+    expect(page).toContain("if (!answer || kind.value === ALL_NOTE_KINDS)");
+    expect(page).toContain("Typ-Filter gelten nur für diese.");
+    expect(page).toContain("noteMarks(notesRequest.data.value!.annotations");
+  });
+
   it("adds annotation navigation to the project sidebar", () => {
     const sidebar = read("../composables/useAppNav.ts");
 
