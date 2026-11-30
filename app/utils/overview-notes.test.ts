@@ -18,6 +18,7 @@ const note = (
   note: id,
   keywords: [],
   pages: [],
+  kind: "note",
   createdAt: `${date}T10:00:00.000Z`,
   ...overrides,
 });
@@ -90,6 +91,16 @@ describe("latestNotes", () => {
       "update",
     ]);
     expect(rows[1]!.primary).toBe("24.11.2026 · price-follow-up");
+  });
+
+  it("passes the stored type on", () => {
+    expect(
+      latestNotes(
+        [note("a", "2026-11-24", { kind: "incident" })],
+        [],
+        clicks,
+      )[0]!.kind,
+    ).toBe("incident");
   });
 
   it("names a mark only for days the clicks chart shows", () => {

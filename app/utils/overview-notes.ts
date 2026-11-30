@@ -8,6 +8,7 @@ export type OverviewNote = {
   note: string;
   keywords: string[];
   pages: string[];
+  kind: string;
   createdAt: string;
 };
 
@@ -97,6 +98,7 @@ export function latestNotes(
 
       return {
         id: note.id,
+        kind: note.kind,
         primary: `${dayFormatter.format(new Date(`${note.date}T00:00:00Z`))} · ${noteTitle(note.note)}`,
         secondary:
           [mark === undefined ? null : `Marke ${mark}`, targets]

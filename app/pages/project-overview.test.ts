@@ -49,11 +49,15 @@ describe("property overview layout", () => {
       "Sichtbarkeit",
       "Wirkung",
       "Alle Bewegungen",
-      "<RhChip",
       "Quota",
     ]) {
       expect(source).not.toContain(gone);
     }
+  });
+
+  it("has one chip, and it shows the stored note type", () => {
+    expect(page().match(/<RhChip/g)).toHaveLength(1);
+    expect(page()).toContain("{{ noteKindLabel(row.kind) }}");
   });
 
   it("states what the movers compare instead of claiming 7 days for all", () => {

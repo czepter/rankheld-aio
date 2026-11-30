@@ -12,6 +12,7 @@ import {
   type OnpageOverview,
 } from "~/utils/overview-kpis";
 import { presentMover, splitMovers } from "~/utils/overview-movers";
+import { noteKindLabel } from "~/utils/note-kind";
 import {
   latestNotes,
   noteMarks,
@@ -378,7 +379,14 @@ const MOVERS_BASIS =
         :to="notesPath"
         :primary="row.primary"
         :secondary="row.secondary"
-      />
+      >
+        <template #chip>
+          <RhChip class="max-w-[40%] shrink-0 overflow-hidden">
+            <span class="sr-only">Typ: </span>
+            <span class="truncate">{{ noteKindLabel(row.kind) }}</span>
+          </RhChip>
+        </template>
+      </RhRow>
       <p v-if="noteRows.length === 0" class="py-3.5 text-sm text-fg-2">
         <template v-if="notes.error.value">
           Die Notizen konnten nicht geladen werden.

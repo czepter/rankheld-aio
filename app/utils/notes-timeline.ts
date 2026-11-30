@@ -19,6 +19,7 @@ export type TimelineNote = {
   note: string;
   keywords: string[];
   pages: string[];
+  kind: string;
   targetSummary: { keywordCount: number; pageCount: number; label: string };
   summary: {
     status: NoteStatus;

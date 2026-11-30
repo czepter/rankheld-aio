@@ -13,6 +13,7 @@ export type AnnotationRow = {
   cuid: string;
   date: string;
   note: string;
+  kind: string;
   createdAt: Date | string;
 };
 
@@ -22,6 +23,8 @@ export type AnnotationResponse = {
   note: string;
   keywords: string[];
   pages: string[];
+  /** Stored note type, such as "note" or "measure". Read-only over REST. */
+  kind: string;
   createdAt: string;
 };
 

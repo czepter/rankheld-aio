@@ -8,6 +8,7 @@ exports[`GET /api/projects/[cuid]/annotations characterization > applies the sta
       "date": "2026-07-01",
       "id": "annget-range-in",
       "keywords": [],
+      "kind": "note",
       "note": "On the boundary",
       "pages": [],
     },
@@ -26,6 +27,7 @@ exports[`GET /api/projects/[cuid]/annotations characterization > intersects keyw
       "keywords": [
         "shoes",
       ],
+      "kind": "note",
       "note": "Has both links",
       "pages": [
         "/shoes-page",
@@ -46,6 +48,7 @@ exports[`GET /api/projects/[cuid]/annotations characterization > matches the com
       "keywords": [
         "shoes",
       ],
+      "kind": "note",
       "note": "Launched shoes campaign",
       "pages": [
         "/shoes-page",
@@ -58,6 +61,7 @@ exports[`GET /api/projects/[cuid]/annotations characterization > matches the com
       "keywords": [
         "boots",
       ],
+      "kind": "note",
       "note": "Boots restock",
       "pages": [],
     },
@@ -66,6 +70,7 @@ exports[`GET /api/projects/[cuid]/annotations characterization > matches the com
       "date": "2026-06-15",
       "id": "annget-c",
       "keywords": [],
+      "kind": "note",
       "note": "Coats page refresh",
       "pages": [
         "/coats-page",

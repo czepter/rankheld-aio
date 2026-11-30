@@ -31,6 +31,7 @@ const note = (
   note: "Startseite überarbeitet",
   keywords: ["hochzeitsfotograf jena"],
   pages: [],
+  kind: "note",
   targetSummary: { keywordCount: 1, pageCount: 0, label: "1 Keyword" },
   summary: {
     status: "rankt",

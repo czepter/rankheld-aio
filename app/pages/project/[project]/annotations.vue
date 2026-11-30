@@ -20,6 +20,7 @@ import {
   type NoteTimeline,
   type TimelineNote,
 } from "~/utils/notes-timeline";
+import { noteKindLabel } from "~/utils/note-kind";
 import {
   noteMarks,
   noteTitle,
@@ -386,8 +387,16 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 >
                   {{ row.body }}
                 </span>
-                <span class="mt-1 block text-[13px] text-fg-2">
-                  {{ linkedLabel(row.note) }}
+                <span
+                  class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-fg-2"
+                >
+                  <RhChip class="max-w-full overflow-hidden">
+                    <span class="sr-only">Typ: </span>
+                    <span class="truncate">{{
+                      noteKindLabel(row.note.kind)
+                    }}</span>
+                  </RhChip>
+                  <span>{{ linkedLabel(row.note) }}</span>
                 </span>
               </span>
               <span class="col-start-3 md:col-start-4 md:text-right">
@@ -425,6 +434,12 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           <SheetDescription class="mt-1 text-[13px] text-fg-2">
             {{ formatNoteDay(drawerNote.date) }}
           </SheetDescription>
+          <p class="mt-3">
+            <RhChip class="max-w-full overflow-hidden">
+              <span class="sr-only">Typ: </span>
+              <span class="truncate">{{ noteKindLabel(drawerNote.kind) }}</span>
+            </RhChip>
+          </p>
 
           <p class="mt-4 text-sm break-words whitespace-pre-line text-fg">
             {{ drawerNote.note }}

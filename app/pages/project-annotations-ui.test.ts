@@ -65,6 +65,11 @@ describe("project notes page", () => {
     expect(page).toContain(':pending="savePending"');
   });
 
+  it("names the stored note type on the rows and in the drawer", () => {
+    expect(page).toContain("noteKindLabel(row.note.kind)");
+    expect(page).toContain("{{ noteKindLabel(drawerNote.kind) }}");
+  });
+
   it("adds annotation navigation to the project sidebar", () => {
     const sidebar = read("../composables/useAppNav.ts");
 
