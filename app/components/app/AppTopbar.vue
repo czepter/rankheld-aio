@@ -74,6 +74,8 @@ const pill = computed(() =>
 
     <AppThemeSwitch />
 
+    <AppNotifications />
+
     <NuxtLink
       :to="localePath('/account')"
       class="flex size-8 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-fg-2 transition-colors hover:bg-btn-hover hover:text-fg"

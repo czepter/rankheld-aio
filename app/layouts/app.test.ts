@@ -47,8 +47,9 @@ describe("app layout shell", () => {
     expect(topbar).toContain("useProjectDataFreshness");
     expect(topbar).not.toContain("lastSyncAt");
     expect(topbar).toContain("<AppGlobalSearch />");
-    // No help or notification centre exists, so none is drawn.
-    expect(topbar).not.toMatch(/lucide:(bell|help)/);
+    expect(topbar).toContain("<AppNotifications />");
+    // No help centre exists, so none is drawn.
+    expect(topbar).not.toMatch(/lucide:help/);
   });
 
   it("opens the one sidebar as a drawer from the header below md", () => {

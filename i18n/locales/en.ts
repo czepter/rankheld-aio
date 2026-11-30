@@ -427,6 +427,21 @@ export default {
     openNav: "Open navigation",
     navTitle: "Navigation",
   },
+  inbox: {
+    title: "Notifications",
+    loading: "Loading …",
+    failed: "The notifications could not be loaded.",
+    empty: "No connection or error messages in the last 30 days.",
+    more: "Older messages are not listed.",
+    since: "since {time}",
+    lastOne: "last {time} · 1 message",
+    lastMany: "last {time} · {count} messages",
+    kind: {
+      reauth: "Reconnect Search Console",
+      "sync-error": "Search Console sync error",
+      "serp-failed": "SERP measurement failed",
+    },
+  },
   globalSearch: {
     title: "Search",
     close: "Close search",

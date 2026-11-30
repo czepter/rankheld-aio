@@ -438,6 +438,21 @@ export default {
     openNav: "Navigation öffnen",
     navTitle: "Navigation",
   },
+  inbox: {
+    title: "Benachrichtigungen",
+    loading: "Wird geladen …",
+    failed: "Die Meldungen konnten nicht geladen werden.",
+    empty: "Keine Verbindungs- oder Fehlermeldungen der letzten 30 Tage.",
+    more: "Ältere Meldungen sind nicht aufgeführt.",
+    since: "seit {time}",
+    lastOne: "zuletzt {time} · 1 Meldung",
+    lastMany: "zuletzt {time} · {count} Meldungen",
+    kind: {
+      reauth: "Search Console neu verbinden",
+      "sync-error": "Fehler beim Search-Console-Sync",
+      "serp-failed": "SERP-Messung fehlgeschlagen",
+    },
+  },
   globalSearch: {
     title: "Suche",
     close: "Suche schließen",
