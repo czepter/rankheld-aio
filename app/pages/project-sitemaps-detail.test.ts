@@ -43,3 +43,15 @@ describe("project sitemaps detail view", () => {
     expect(source).toContain("selectedSitemap");
   });
 });
+
+describe("project sitemap detail heading", () => {
+  const source = readFileSync(projectSitemapDetailPagePath, "utf8");
+
+  it("says not found only when the sitemap is missing", () => {
+    expect(source).toMatch(
+      /state\.value === "notfound"\s*\? "detail\.sitemap\.notFoundTitle"\s*: "detail\.sitemap\.title"/,
+    );
+    expect(source.match(/detail\.sitemap\.notFoundTitle/g)).toHaveLength(1);
+    expect(de.detail.sitemap.title).toBe("Sitemap");
+  });
+});

@@ -106,3 +106,13 @@ describe("SERP keyword detail", () => {
     expect(view).toContain('kind="error"');
   });
 });
+
+describe("keyword detail heading", () => {
+  it("says not found only when the keyword is missing", () => {
+    expect(view).toMatch(
+      /state\.value === "notfound"\s*\? "detail\.keyword\.notFoundTitle"\s*: "detail\.keyword\.title"/,
+    );
+    expect(view.match(/detail\.keyword\.notFoundTitle/g)).toHaveLength(1);
+    expect(de.detail.keyword.title).toBe("Keyword");
+  });
+});

@@ -1078,6 +1078,7 @@ export default {
       saveError: "The note could not be saved.",
     },
     keyword: {
+      title: "Keyword",
       crumbKeywords: "Keywords",
       crumbQueries: "Search queries",
       country: "Country",
@@ -1352,6 +1353,7 @@ export default {
       },
     },
     sitemap: {
+      title: "Sitemap",
       notFoundTitle: "Sitemap not found",
       notFound: "This sitemap does not exist in this project.",
       backToList: "Back to sitemaps",

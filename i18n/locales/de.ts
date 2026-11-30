@@ -1097,6 +1097,7 @@ export default {
       saveError: "Notiz konnte nicht gespeichert werden.",
     },
     keyword: {
+      title: "Keyword",
       crumbKeywords: "Keywords",
       crumbQueries: "Suchanfragen",
       country: "Land",
@@ -1372,6 +1373,7 @@ export default {
       },
     },
     sitemap: {
+      title: "Sitemap",
       notFoundTitle: "Sitemap nicht gefunden",
       notFound: "Diese Sitemap gibt es in diesem Projekt nicht.",
       backToList: "Zurück zu den Sitemaps",

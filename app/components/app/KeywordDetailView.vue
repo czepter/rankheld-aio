@@ -160,7 +160,12 @@ const title = computed(
       (queryDetail.value?.keywordQuery || hasGscData.value
         ? page.keywordText.value
         : "")) ||
-    t("detail.keyword.notFoundTitle"),
+    /* A failed or running request must not read as a missing keyword. */
+    t(
+      state.value === "notfound"
+        ? "detail.keyword.notFoundTitle"
+        : "detail.keyword.title",
+    ),
 );
 useHead({ title: () => title.value });
 

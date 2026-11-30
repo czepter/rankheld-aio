@@ -40,11 +40,17 @@ const state = computed(() => {
   return request.data.value ? "notfound" : "loading";
 });
 
-const title = computed(() =>
-  selectedSitemap.value
-    ? urlPath(selectedSitemap.value.url)
-    : t("detail.sitemap.notFoundTitle"),
-);
+const title = computed(() => {
+  /* A failed or running request must not read as a missing sitemap. */
+  if (!selectedSitemap.value) {
+    return t(
+      state.value === "notfound"
+        ? "detail.sitemap.notFoundTitle"
+        : "detail.sitemap.title",
+    );
+  }
+  return urlPath(selectedSitemap.value.url);
+});
 useHead({ title: () => title.value });
 
 const listPath = localePath(`/project/${projectId}/onpage/sitemaps`);
