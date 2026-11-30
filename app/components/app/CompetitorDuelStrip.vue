@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { formatAveragePosition, formatDecimal } from "~/utils/detail-format";
+import { DELTA_TONE_CLASS, deltaTone, type DeltaTone } from "~/utils/rh-delta";
+
 type Duel = {
   visibility: {
     own: number;
@@ -13,129 +16,130 @@ type Duel = {
 
 const props = defineProps<{
   duel: Duel;
+  /** Keywords each side holds in the top 10. */
+  topTen: { own: number; rival: number };
+  ownName: string;
+  rivalName: string;
 }>();
 
 const { t } = useI18n();
 
-/** Own share of the two-value bar; avoids a 0/0 flash before data loads. */
-function ratioPercent(own: number, rival: number) {
-  const total = own + rival;
-  return total > 0 ? Math.round((own / total) * 100) : 50;
+/* The distance in words; `lead` is positive when the own side is ahead. */
+function gap(lead: number | null, unit: "Note" | "Places") {
+  if (lead === null) return { note: null, tone: "neutral" as DeltaTone };
+  const value = Math.round(lead * 10) / 10;
+  if (value === 0) {
+    return {
+      note: t("detail.competitor.level"),
+      tone: "neutral" as DeltaTone,
+    };
+  }
+  const ahead = value > 0;
+  const key =
+    unit === "Note"
+      ? ahead
+        ? "serp.competitors.detail.duel.aheadNote"
+        : "serp.competitors.detail.duel.behindNote"
+      : ahead
+        ? "serp.competitors.detail.duel.aheadPlaces"
+        : "serp.competitors.detail.duel.behindPlaces";
+  const amount = formatDecimal(Math.abs(value));
+  return {
+    note: t(key, unit === "Note" ? { points: amount } : { count: amount }),
+    tone: deltaTone(value),
+  };
 }
 
-const tiles = computed(() => {
-  const visGap =
-    Math.round((props.duel.visibility.own - props.duel.visibility.rival) * 10) /
-    10;
-  const posGap =
-    props.duel.avgPosition.own !== null && props.duel.avgPosition.rival !== null
-      ? Math.round(
-          (props.duel.avgPosition.rival - props.duel.avgPosition.own) * 10,
-        ) / 10
-      : null;
-
+const cells = computed(() => {
+  const { duel } = props;
+  const { visibility, avgPosition } = duel;
+  const percent = (value: number) => `${formatDecimal(value)} %`;
   return [
     {
       key: "visibility",
       label: t("serp.competitors.columns.visibility"),
-      own: `${props.duel.visibility.own.toFixed(1)} %`,
-      rival: `${props.duel.visibility.rival.toFixed(1)} %`,
-      ratio: ratioPercent(
-        props.duel.visibility.own,
-        props.duel.visibility.rival,
-      ),
-      note:
-        visGap >= 0
-          ? t("serp.competitors.detail.duel.aheadNote", {
-              points: Math.abs(visGap),
-            })
-          : t("serp.competitors.detail.duel.behindNote", {
-              points: Math.abs(visGap),
-            }),
+      own: percent(duel.visibility.own),
+      rival: percent(duel.visibility.rival),
+      versus: t("detail.competitor.against"),
+      ...gap(visibility.own - visibility.rival, "Note"),
     },
     {
       key: "avgPosition",
-      label: t("serp.competitors.columns.avgPosition"),
-      own: props.duel.avgPosition.own ?? "—",
-      rival: props.duel.avgPosition.rival ?? "—",
-      ratio:
-        props.duel.avgPosition.own !== null &&
-        props.duel.avgPosition.rival !== null
-          ? ratioPercent(
-              1 / props.duel.avgPosition.own,
-              1 / props.duel.avgPosition.rival,
-            )
-          : 50,
-      note:
-        posGap === null
-          ? ""
-          : posGap >= 0
-            ? t("serp.competitors.detail.duel.aheadPlaces", {
-                count: Math.abs(posGap),
-              })
-            : t("serp.competitors.detail.duel.behindPlaces", {
-                count: Math.abs(posGap),
-              }),
+      label: t("detail.metrics.avgPosition"),
+      own: formatAveragePosition(avgPosition.own),
+      rival: formatAveragePosition(avgPosition.rival),
+      versus: t("detail.competitor.against"),
+      /* A smaller position is better. */
+      ...gap(
+        avgPosition.own !== null && avgPosition.rival !== null
+          ? avgPosition.rival - avgPosition.own
+          : null,
+        "Places",
+      ),
     },
     {
-      key: "coverage",
-      label: t("serp.competitors.columns.coverage"),
-      own: `${props.duel.coverage.own.toFixed(1)} %`,
-      rival: `${props.duel.coverage.rival.toFixed(1)} %`,
-      ratio: ratioPercent(props.duel.coverage.own, props.duel.coverage.rival),
+      key: "topTen",
+      label: t("detail.competitor.topTen"),
+      own: String(props.topTen.own),
+      rival: String(props.topTen.rival),
+      versus: t("detail.competitor.against"),
       note: t("serp.competitors.detail.duel.rivalOnly", {
-        count: props.duel.coverage.rivalOnlyKeywordCount,
+        count: duel.coverage.rivalOnlyKeywordCount,
       }),
+      tone: "neutral" as DeltaTone,
     },
     {
       key: "headToHead",
       label: t("serp.competitors.detail.duel.headToHead"),
-      own: String(props.duel.headToHead.ownWins),
-      rival: String(props.duel.headToHead.rivalWins),
-      ratio: ratioPercent(
-        props.duel.headToHead.ownWins,
-        props.duel.headToHead.rivalWins,
-      ),
+      own: String(duel.headToHead.ownWins),
+      rival: String(duel.headToHead.rivalWins),
+      versus: t("detail.competitor.to"),
       note: t("serp.competitors.detail.duel.ties", {
-        count: props.duel.headToHead.ties,
+        count: duel.headToHead.ties,
       }),
+      tone: "neutral" as DeltaTone,
     },
   ];
 });
 </script>
 
 <template>
-  <div
-    class="grid grid-cols-1 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4"
-  >
-    <div v-for="tile in tiles" :key="tile.key" class="bg-card p-4">
-      <p class="mb-2.5 text-[11px] text-muted-foreground">
-        {{ tile.label }}
-      </p>
-      <div class="flex items-baseline justify-between tabular-nums">
-        <span class="text-xl font-semibold text-[var(--primary)]">{{
-          tile.own
-        }}</span>
-        <span class="text-[11px] text-muted-foreground">{{
-          $t("serp.competitors.detail.duel.vs")
-        }}</span>
-        <span class="text-xl font-semibold text-muted-foreground">{{
-          tile.rival
-        }}</span>
+  <RhKpiStrip :cells="cells.length">
+    <template #cells>
+      <div v-for="cell in cells" :key="cell.key" class="min-w-0">
+        <dt class="text-[13.5px] text-fg-2">{{ cell.label }}</dt>
+        <dd class="mt-1.5 flex flex-wrap items-baseline gap-x-2.5">
+          <span class="text-[20px] font-medium text-fg sm:text-[23px]">
+            <span class="sr-only">{{ ownName }}:</span>
+            {{ cell.own }}
+          </span>
+          <span class="text-[13px] text-fg-3">{{ cell.versus }}</span>
+          <span class="text-[20px] font-medium text-orange sm:text-[23px]">
+            <span class="sr-only">{{ rivalName }}:</span>
+            {{ cell.rival }}
+          </span>
+        </dd>
+        <dd
+          v-if="cell.note"
+          class="mt-1.5 text-[13px]"
+          :class="DELTA_TONE_CLASS[cell.tone]"
+        >
+          {{ cell.note }}
+        </dd>
       </div>
-      <div class="mt-2.5 flex h-1 overflow-hidden rounded-full bg-raised">
-        <span
-          class="bar-me bg-[var(--primary)]"
-          :style="{ width: `${tile.ratio}%` }"
-        />
-        <span
-          class="bar-them bg-[color:var(--muted-foreground)]"
-          :style="{ width: `${100 - tile.ratio}%` }"
-        />
-      </div>
-      <p v-if="tile.note" class="mt-2 text-[11px] text-muted-foreground">
-        {{ tile.note }}
-      </p>
-    </div>
-  </div>
+    </template>
+    <p
+      class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-fg-2"
+      aria-hidden="true"
+    >
+      <span class="inline-flex min-w-0 items-center gap-1.5">
+        <span class="size-2 shrink-0 rounded-full bg-blue" />
+        <span class="truncate">{{ ownName }}</span>
+      </span>
+      <span class="inline-flex min-w-0 items-center gap-1.5">
+        <span class="size-2 shrink-0 rounded-full bg-orange" />
+        <span class="truncate">{{ rivalName }}</span>
+      </span>
+    </p>
+  </RhKpiStrip>
 </template>

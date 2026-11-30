@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { countTop10 } from "~/utils/competitor-gap";
+import { formatCount, formatIsoDay } from "~/utils/detail-format";
+import { displayDomain } from "~/utils/prototype-format";
 import {
   normalizeProjectPerformanceFilters,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   type ProjectPerformanceFilterQuery,
   type ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
+import { shouldDownsampleToWeeks } from "~~/shared/utils/competitor-board";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Competitor" });
 
@@ -100,7 +104,7 @@ const detailKey = computed(() => {
   return `competitor-detail:${projectId}:${competitorId}:${f.startDate}:${f.endDate}:${f.compare}`;
 });
 
-const { data: detail, error: detailError } = await useAsyncData(
+const detailRequest = useAsyncData(
   detailKey,
   () =>
     $fetch<DetailResponse>(
@@ -109,60 +113,113 @@ const { data: detail, error: detailError } = await useAsyncData(
     ),
   { watch: [performanceFilters] },
 );
+await detailRequest;
+const detail = detailRequest.data;
 
-if (detailError.value?.statusCode === 404) {
+if (detailRequest.error.value?.statusCode === 404) {
   throw createError({ statusCode: 404, message: "Competitor not found" });
 }
 
-const { data: pageOptionsData } = await useAsyncData(
-  `page-options:${projectId}`,
-  () =>
-    $fetch<{ pages: { id: string; url: string }[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/pages/options`,
-      fetchOptions,
-    ),
-  { default: () => ({ pages: [] as { id: string; url: string }[] }) },
+const pageOptions = useAsyncData(`page-options:${projectId}`, () =>
+  $fetch<{ pages: { id: string; url: string }[] }>(
+    `/api/projects/${encodeURIComponent(projectId)}/pages/options`,
+    fetchOptions,
+  ),
+);
+const notes = useDetailNotes(projectId, () => ({
+  startDate: performanceFilters.value.startDate,
+  endDate: performanceFilters.value.endDate,
+}));
+await pageOptions;
+
+const metric = ref("visibility");
+
+const state = computed(() => {
+  if (detail.value) return "ready";
+  return detailRequest.error.value ? "error" : "loading";
+});
+const busy = computed(
+  () => state.value === "ready" && detailRequest.status.value === "pending",
 );
 
-const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
+const title = computed(
+  () => detail.value?.competitor.domain ?? t("serp.competitors.title"),
+);
+useHead({ title: () => title.value });
 
+const listPath = computed(() =>
+  localePath(`/project/${projectId}/serp-tracking/competitors`),
+);
 const crumbs = computed(() => [
   {
-    label: t("nav.dashboard.performance"),
-    to: localePath(`/project/${projectId}`),
+    label: t("serp.overview.title"),
+    to: localePath(`/project/${projectId}/serp-tracking`),
   },
-  {
-    label: t("serp.competitors.title"),
-    to: localePath(`/project/${projectId}/serp-tracking/competitors`),
-  },
-  { label: detail.value?.competitor.domain ?? "" },
+  { label: t("serp.competitors.title"), to: listPath.value },
 ]);
 
+const ownName = computed(() => displayDomain(detail.value?.ownDomain ?? ""));
+/* Without any measurement in the range the duel's zeros say nothing. */
+const measured = computed(() => Boolean(detail.value?.meta.lastMeasuredAt));
+const topTen = computed(() => countTop10(detail.value?.keywords ?? []));
+const weekly = computed(() =>
+  shouldDownsampleToWeeks(
+    performanceFilters.value.startDate,
+    performanceFilters.value.endDate,
+  ),
+);
+
+const confirmingUntrack = ref(false);
+const untracking = ref(false);
+const untrackError = ref<string | null>(null);
+
 async function untrack() {
-  await $fetch(
-    `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(competitorId)}`,
-    { method: "DELETE" },
-  );
-  await navigateTo(
-    localePath(`/project/${projectId}/serp-tracking/competitors`),
-  );
+  untracking.value = true;
+  untrackError.value = null;
+  try {
+    await $fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/${encodeURIComponent(competitorId)}`,
+      { method: "DELETE" },
+    );
+    await navigateTo(
+      localePath(`/project/${projectId}/serp-tracking/competitors`),
+    );
+  } catch {
+    untrackError.value = t("detail.competitor.untrackError");
+    untracking.value = false;
+  }
 }
 </script>
 
 <template>
-  <div v-if="detail" class="prototype-screen">
-    <AppPrototypePageHeader :title="detail.competitor.domain" :crumbs="crumbs">
-      <template #actions>
-        <span
-          class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
-        >
+  <AppDetailPage :busy="busy">
+    <RhDetailHeader :crumbs="crumbs" :title="title">
+      <template v-if="detail" #chips>
+        <RhChip>
           {{
-            $t("serp.competitors.ranking.placeOf", {
+            $t("detail.competitor.chips.place", {
               rank: detail.competitor.rank,
               total: detail.competitor.participantCount,
             })
           }}
-        </span>
+        </RhChip>
+        <RhChip>
+          {{
+            $t("detail.competitor.chips.overlap", {
+              overlap: formatCount(detail.meta.overlapCount),
+              total: formatCount(detail.meta.keywordCount),
+            })
+          }}
+        </RhChip>
+        <RhChip v-if="detail.meta.lastMeasuredAt">
+          {{
+            $t("detail.competitor.chips.measured", {
+              date: formatIsoDay(detail.meta.lastMeasuredAt.slice(0, 10)),
+            })
+          }}
+        </RhChip>
+      </template>
+      <template #actions>
         <AppPrototypeDateRangeFilter
           :compare="performanceFilters.compare"
           :date-range="{
@@ -173,89 +230,112 @@ async function untrack() {
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updateFilters"
         />
-        <Button variant="ghost" @click="untrack">{{
-          $t("serp.competitors.detail.untrack")
-        }}</Button>
-      </template>
-    </AppPrototypePageHeader>
-
-    <section class="prototype-content space-y-8">
-      <p class="text-xs text-muted-foreground">
-        {{
-          $t("serp.competitors.detail.meta", {
-            overlap: detail.meta.overlapCount,
-            total: detail.meta.keywordCount,
-            measuredAt: detail.meta.lastMeasuredAt ?? "—",
-          })
-        }}
-      </p>
-
-      <div class="space-y-3">
-        <h2 class="text-sm font-semibold">
-          {{ $t("serp.competitors.detail.duelTitle") }}
-        </h2>
-        <AppCompetitorDuelStrip :duel="detail.duel" />
-      </div>
-
-      <div class="space-y-3">
-        <div class="flex items-end justify-between gap-4">
-          <h2 class="text-sm font-semibold">
-            {{ $t("serp.competitors.detail.chartTitle") }}
-          </h2>
+        <template v-if="detail">
           <div
-            class="inline-flex overflow-hidden rounded-sm border border-border"
+            v-if="confirmingUntrack"
+            class="flex flex-wrap items-center gap-2"
+            role="group"
+            :aria-label="$t('detail.competitor.untrackConfirm')"
           >
-            <button
-              v-for="option in [
-                'visibility',
-                'avgPosition',
-                'coverage',
-              ] as const"
-              :key="option"
-              type="button"
-              class="px-2.5 py-1 text-xs"
-              :class="
-                metric === option
-                  ? 'bg-secondary text-foreground'
-                  : 'text-muted-foreground'
-              "
-              @click="metric = option"
+            <span class="text-sm text-fg-2">
+              {{ $t("detail.competitor.untrackConfirm") }}
+            </span>
+            <RhButton
+              variant="secondary"
+              class="!text-red"
+              :disabled="untracking"
+              @click="untrack"
             >
-              {{ $t(`serp.competitors.chart.metric.${option}`) }}
-            </button>
+              {{ $t("serp.competitors.detail.untrack") }}
+            </RhButton>
+            <RhButton
+              variant="secondary"
+              :disabled="untracking"
+              @click="
+                confirmingUntrack = false;
+                untrackError = null;
+              "
+            >
+              {{ $t("detail.common.cancel") }}
+            </RhButton>
           </div>
+          <RhButton
+            v-else
+            variant="secondary"
+            @click="confirmingUntrack = true"
+          >
+            {{ $t("serp.competitors.detail.untrack") }}
+          </RhButton>
+        </template>
+      </template>
+    </RhDetailHeader>
+    <p v-if="untrackError" role="alert" class="-mt-4 mb-4 text-sm text-red">
+      {{ untrackError }}
+    </p>
+
+    <AppDetailState v-if="state === 'loading'" kind="loading" />
+    <AppDetailState
+      v-else-if="state === 'error'"
+      kind="error"
+      @retry="detailRequest.refresh()"
+    />
+    <template v-else-if="detail">
+      <AppCompetitorDuelStrip
+        v-if="measured"
+        :duel="detail.duel"
+        :top-ten="topTen"
+        :own-name="ownName"
+        :rival-name="detail.competitor.domain"
+      />
+
+      <AppCompetitorDuelChart
+        v-model:metric="metric"
+        class="mt-[22px]"
+        :series="detail.series"
+        :start-date="performanceFilters.startDate"
+        :end-date="performanceFilters.endDate"
+        :own-name="ownName"
+        :rival-name="detail.competitor.domain"
+        :weekly="weekly"
+        :keyword-count="detail.meta.keywordCount"
+        :marks="notes.marks.value"
+        :loading="busy"
+      />
+
+      <div class="mt-10 space-y-10">
+        <div class="min-w-0">
+          <AppDetailState
+            v-if="pageOptions.error.value"
+            kind="error"
+            :message="$t('detail.competitor.pageLinksError')"
+            compact
+            @retry="pageOptions.refresh()"
+          />
+          <AppCompetitorKeywordDuelTable
+            :rows="detail.keywords"
+            :project-id="projectId"
+            :page-options="pageOptions.data.value?.pages ?? []"
+          />
         </div>
-        <AppCompetitorDuelChart :series="detail.series" :metric="metric" />
-      </div>
 
-      <div class="space-y-3">
-        <h2 class="text-sm font-semibold">
-          {{ $t("serp.competitors.detail.keywordsTitle") }}
-        </h2>
-        <AppCompetitorKeywordDuelTable
-          :rows="detail.keywords"
-          :project-id="projectId"
-          :page-options="pageOptionsData.pages"
-        />
-      </div>
-
-      <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <div class="space-y-3">
-          <h2 class="text-sm font-semibold">
-            {{ $t("serp.competitors.detail.rivalPagesTitle") }}
-          </h2>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 lg:grid-cols-2"
+        >
           <AppCompetitorRivalPages :pages="detail.rivalPages" />
-        </div>
-        <div class="space-y-3">
-          <h2 class="text-sm font-semibold">
-            {{ $t("serp.competitors.detail.movementsTitle") }}
-          </h2>
           <AppCompetitorMovementList
             :movements="detail.movements"
             :project-id="projectId"
           />
         </div>
+
+        <AppDetailNotes
+          :project-id="projectId"
+          :notes="notes.notes.value"
+          :marks="notes.marks.value"
+          :failed="notes.failed.value"
+          @changed="notes.refresh()"
+        />
       </div>
-    </section>
-  </div>
+    </template>
+  </AppDetailPage>
 </template>

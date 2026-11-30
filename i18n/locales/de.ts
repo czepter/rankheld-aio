@@ -1392,5 +1392,38 @@ export default {
         error: "Fehler",
       },
     },
+    competitor: {
+      chips: {
+        place: "Platz {rank} von {total}",
+        overlap: "Überschneidung bei {overlap} von {total} Keywords",
+        measured: "gemessen {date}",
+      },
+      against: "gegen",
+      to: "zu",
+      level: "gleichauf",
+      topTen: "Abdeckung Top 10",
+      chartDaily: "Pro Tag, über {count} getrackte Keywords",
+      chartWeekly: "Pro Woche, über {count} getrackte Keywords",
+      rowCount: "{count} Keywords, bei denen mindestens eine Seite rankt",
+      sortLabel: "Sortiert",
+      sort: { gap: "Größter Rückstand", volume: "Suchvolumen" },
+      gap: {
+        ahead: "Du liegst vorn, Abstand {places} Plätze",
+        behind: "Sie liegen vorn, Abstand {places} Plätze",
+        tie: "Gleichauf, Abstand {places} Plätze",
+        onlyYou: "Nur du rankst",
+        onlyThem: "Nur sie ranken",
+      },
+      gapCaption:
+        "Balken nach links: sie stehen vor dir. Nach rechts: du stehst vor ihnen.",
+      pageFacts: "{count} Keywords · Ø Position {position}",
+      movement: "du {ownFrom} → {ownTo} · sie {rivalFrom} → {rivalTo}",
+      caughtUp: "aufgeholt",
+      overtaken: "überholt",
+      untrackConfirm: "Wirklich nicht mehr verfolgen?",
+      untrackError: "Der Wettbewerber konnte nicht entfernt werden.",
+      pageLinksError:
+        "Die Links zu deinen Seiten konnten nicht geladen werden.",
+    },
   },
 };

@@ -8,12 +8,14 @@ const source = readFileSync(
 );
 
 describe("CompetitorRivalPages", () => {
-  it("renders each page through AppRankingPageCell", () => {
-    expect(source).toContain("<AppRankingPageCell");
+  it("renders each page as a link to the live URL", () => {
+    expect(source).toContain(':href="page.url"');
+    expect(source).toContain('rel="noopener noreferrer"');
   });
 
   it("never passes an internal route, since no page record exists for a foreign domain", () => {
     expect(source).not.toContain(':to="');
+    expect(source).not.toContain("<NuxtLink");
   });
 
   it("shows an empty state instead of a blank card when there is no overlap", () => {

@@ -2,24 +2,32 @@
 import type { RhKpiItem } from "~/utils/rh-types";
 
 /* One card with the page's headline numbers, separated by hairlines. The
-   numbers are static: the chart has its own metric switch. */
-const props = defineProps<{ items: RhKpiItem[] }>();
+   numbers are static: the chart has its own metric switch. A page whose cells
+   look different fills the `cells` slot and names their number. */
+const props = withDefaults(
+  defineProps<{ items?: RhKpiItem[]; cells?: number }>(),
+  { items: () => [], cells: undefined },
+);
 
-const columns = computed(() => Math.min(Math.max(props.items.length, 1), 6));
+const columns = computed(() =>
+  Math.min(Math.max(props.cells ?? props.items.length, 1), 6),
+);
 </script>
 
 <template>
-  <RhCard v-if="items.length > 0">
+  <RhCard v-if="items.length > 0 || cells">
     <dl class="rh-kpi-strip" :style="{ '--rh-kpi-columns': columns }">
-      <RhKpi
-        v-for="item in items"
-        :key="item.key"
-        :label="item.label"
-        :value="item.value"
-        :unit="item.unit"
-        :change="item.change"
-        :tone="item.tone"
-      />
+      <slot name="cells">
+        <RhKpi
+          v-for="item in items"
+          :key="item.key"
+          :label="item.label"
+          :value="item.value"
+          :unit="item.unit"
+          :change="item.change"
+          :tone="item.tone"
+        />
+      </slot>
     </dl>
     <slot />
   </RhCard>

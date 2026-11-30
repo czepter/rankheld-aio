@@ -22,8 +22,16 @@ const props = withDefaults(
     loading?: boolean;
     /** Bars lead to the page of their day. */
     selectableDays?: boolean;
+    /** Said instead of the general text when there is nothing to draw. */
+    emptyText?: string;
   }>(),
-  { marks: () => [], error: null, loading: false, selectableDays: false },
+  {
+    marks: () => [],
+    error: null,
+    loading: false,
+    selectableDays: false,
+    emptyText: undefined,
+  },
 );
 
 const model = defineModel<string>("metric", { required: true });
@@ -118,7 +126,7 @@ const selectDay = (date: string) => {
       class="mt-3"
     />
     <p v-else-if="!hasData" class="mt-[22px] text-sm text-fg-2">
-      {{ $t("detail.chart.empty") }}
+      {{ emptyText ?? $t("detail.chart.empty") }}
     </p>
     <template v-else-if="view === 'chart'">
       <RhBarChart

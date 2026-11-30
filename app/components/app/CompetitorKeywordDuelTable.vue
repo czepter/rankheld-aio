@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
-import { formatTrendChange } from "~/utils/prototype-format";
-import { classifyCompetitorCell } from "~~/shared/utils/competitor-board";
+import { duelRows, gapBar, maxPlaceDistance } from "~/utils/competitor-gap";
+import {
+  DETAIL_TABLE_CLASS,
+  DETAIL_TABLE_SCROLL_CLASS,
+  formatCount,
+  urlPath,
+} from "~/utils/detail-format";
+import { formatCountDelta } from "~/utils/rh-delta";
 
 type Side = {
   position: number | null;
@@ -27,7 +33,10 @@ const props = defineProps<{
 }>();
 
 const localePath = useLocalePath();
+const { t } = useI18n();
 
+const VISIBLE = 20;
+const showAll = ref(false);
 const sortMode = ref<SortMode>("gap");
 
 // Same join the keywords page uses: match the ranking URL against the
@@ -54,126 +63,190 @@ function keywordHref(cuid: string) {
   );
 }
 
-/** The gap's sign is the whole finding on this table, so it is spelled out rather than left to colour alone. */
-const formatGap = formatTrendChange;
-
 const sortedRows = computed(() => {
-  const rows = [...props.rows];
+  const rows = duelRows(props.rows);
   if (sortMode.value === "volume")
     rows.sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
   else rows.sort((a, b) => b.gapScore - a.gapScore);
   return rows;
 });
 
+const maxDistance = computed(() => maxPlaceDistance(sortedRows.value));
+
 /**
- * Reuses the shared ±2 tie band instead of a raw gap-sign check, so this
- * cell's colour agrees with the duel strip's head-to-head tally and the
- * board's matrix for the same keyword — all three now read one threshold.
+ * The bar's side comes from the shared ±2 tie band, so it agrees with the
+ * duel strip's head-to-head tally and the board's matrix.
  */
-function gapClass(row: Row) {
-  const state = classifyCompetitorCell(row.own.position, row.rival.position);
-  if (state === "ahead") return "text-success";
-  if (state === "behind") return "text-destructive";
-  return "text-muted-foreground"; // tie or absent
+const tableRows = computed(() =>
+  (showAll.value ? sortedRows.value : sortedRows.value.slice(0, VISIBLE)).map(
+    (row) => ({
+      ...row,
+      bar: gapBar(row, maxDistance.value),
+      ownTo: ownPageTo(row),
+    }),
+  ),
+);
+
+/* The bar in words, so neither its side nor its colour is the only carrier. */
+function barText(row: (typeof tableRows.value)[number]) {
+  const { state, places } = row.bar;
+  if (places === null) {
+    return t(
+      state === "ahead"
+        ? "detail.competitor.gap.onlyYou"
+        : "detail.competitor.gap.onlyThem",
+    );
+  }
+  const signed = formatCountDelta(places);
+  return t(
+    state === "tie"
+      ? "detail.competitor.gap.tie"
+      : state === "ahead"
+        ? "detail.competitor.gap.ahead"
+        : "detail.competitor.gap.behind",
+    { places: signed },
+  );
 }
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="flex justify-end">
-      <div class="inline-flex overflow-hidden rounded-sm border border-border">
-        <button
-          v-for="mode in ['gap', 'volume'] as SortMode[]"
-          :key="mode"
-          type="button"
-          class="px-2.5 py-1 text-xs"
-          :class="
-            sortMode === mode
-              ? 'bg-secondary text-foreground'
-              : 'text-muted-foreground'
-          "
-          @click="sortMode = mode"
+  <section class="min-w-0">
+    <div class="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+      <h2 class="text-[17px] font-medium text-fg">
+        {{ $t("serp.competitors.detail.keywordsTitle") }}
+      </h2>
+      <span class="min-w-0 flex-1 text-[14.5px] text-fg-2">
+        {{
+          $t("detail.competitor.rowCount", {
+            count: formatCount(sortedRows.length),
+          })
+        }}
+      </span>
+      <label
+        class="inline-flex h-8 max-w-full items-center gap-2 rounded-md bg-raised pr-1 pl-3 text-[13.5px] text-fg-3"
+      >
+        {{ $t("detail.competitor.sortLabel") }}
+        <select
+          v-model="sortMode"
+          class="h-7 min-w-0 cursor-pointer rounded-[6px] bg-raised text-fg"
         >
-          {{ $t(`serp.competitors.detail.keywords.sort.${mode}`) }}
-        </button>
-      </div>
+          <option value="gap">{{ $t("detail.competitor.sort.gap") }}</option>
+          <option value="volume">
+            {{ $t("detail.competitor.sort.volume") }}
+          </option>
+        </select>
+      </label>
     </div>
 
-    <div class="prototype-card overflow-hidden">
-      <table class="w-full text-sm">
-        <thead>
-          <tr
-            class="border-b border-border bg-secondary/30 text-[11px] text-muted-foreground"
-          >
-            <th class="px-3 py-2 text-left font-medium">
-              {{ $t("serp.competitors.matrix.keyword") }}
-            </th>
-            <th class="px-3 py-2 text-right font-medium">
-              {{ $t("serp.competitors.matrix.volume") }}
-            </th>
-            <th class="px-3 py-2 text-right font-medium">
-              {{ $t("serp.competitors.matrix.you") }}
-            </th>
-            <th class="px-3 py-2 text-right font-medium">
-              {{ $t("serp.competitors.detail.keywords.rival") }}
-            </th>
-            <th class="px-3 py-2 text-right font-medium">
-              {{ $t("serp.competitors.detail.keywords.gap") }}
-            </th>
-            <th class="w-56 px-3 py-2 text-left font-medium">
-              {{ $t("serp.competitors.detail.keywords.ownPage") }}
-            </th>
-            <th class="w-56 px-3 py-2 text-left font-medium">
-              {{ $t("serp.competitors.detail.keywords.rivalPage") }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in sortedRows"
-            :key="row.cuid"
-            class="border-b border-border last:border-0"
-          >
-            <td class="px-3 py-2">
-              <NuxtLink
-                :to="keywordHref(row.cuid)"
-                class="hover:text-primary"
-                >{{ row.keyword }}</NuxtLink
-              >
-            </td>
-            <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">
-              {{ row.volume ?? "—" }}
-            </td>
-            <td class="px-3 py-2 text-right tabular-nums text-[var(--primary)]">
-              {{ row.own.position ?? "—" }}
-            </td>
-            <td class="px-3 py-2 text-right tabular-nums">
-              {{ row.rival.position ?? "—" }}
-            </td>
-            <td
-              class="px-3 py-2 text-right tabular-nums"
-              :class="gapClass(row)"
-            >
-              {{ formatGap(row.gap) }}
-            </td>
-            <td class="px-3 py-2">
-              <AppRankingPageCell
-                :url="row.own.url"
-                :title="row.own.title"
-                :cannibalization-urls="[]"
-                :to="ownPageTo(row)"
-              />
-            </td>
-            <td class="px-3 py-2">
-              <AppRankingPageCell
-                :url="row.rival.url"
-                :title="row.rival.title"
-                :cannibalization-urls="[]"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+    <p v-if="sortedRows.length === 0" class="py-3.5 text-sm text-fg-2">
+      {{ $t("serp.competitors.detail.rivalPages.empty") }}
+    </p>
+    <template v-else>
+      <div :class="DETAIL_TABLE_SCROLL_CLASS">
+        <table :class="DETAIL_TABLE_CLASS">
+          <thead>
+            <tr>
+              <th>{{ $t("serp.competitors.matrix.keyword") }}</th>
+              <th class="text-right">
+                {{ $t("serp.competitors.matrix.volume") }}
+              </th>
+              <th class="text-right">
+                {{ $t("serp.competitors.matrix.you") }}
+              </th>
+              <th class="text-right">
+                {{ $t("serp.competitors.detail.keywords.rival") }}
+              </th>
+              <th class="!text-center">
+                {{ $t("serp.competitors.detail.keywords.gap") }}
+              </th>
+              <th>{{ $t("serp.competitors.detail.keywords.ownPage") }}</th>
+              <th>{{ $t("serp.competitors.detail.keywords.rivalPage") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in tableRows" :key="row.cuid">
+              <td>
+                <NuxtLink
+                  :to="keywordHref(row.cuid)"
+                  class="block max-w-[260px] truncate hover:underline"
+                  :title="row.keyword"
+                  >{{ row.keyword }}</NuxtLink
+                >
+              </td>
+              <td class="text-right">
+                {{ row.volume === null ? "—" : formatCount(row.volume) }}
+              </td>
+              <td class="text-right">{{ row.own.position ?? "—" }}</td>
+              <td class="text-right">{{ row.rival.position ?? "—" }}</td>
+              <td class="text-center">
+                <span
+                  class="relative inline-block h-2 w-[120px] align-middle before:absolute before:-top-1 before:-bottom-1 before:left-1/2 before:w-px before:bg-chart-guide"
+                  aria-hidden="true"
+                >
+                  <span
+                    v-if="row.bar.side === 'left'"
+                    class="absolute inset-y-0 right-1/2 rounded-full bg-orange"
+                    :style="{ width: `${row.bar.width / 2}%` }"
+                  />
+                  <span
+                    v-else-if="row.bar.side === 'right'"
+                    class="absolute inset-y-0 left-1/2 rounded-full bg-blue"
+                    :style="{ width: `${row.bar.width / 2}%` }"
+                  />
+                </span>
+                <span class="sr-only">{{ barText(row) }}</span>
+              </td>
+              <td class="font-mono !text-[12.5px]">
+                <NuxtLink
+                  v-if="row.ownTo"
+                  :to="row.ownTo"
+                  class="block max-w-[220px] truncate text-blue-ink hover:underline"
+                  :title="row.own.url ?? undefined"
+                  >{{ urlPath(row.own.url!) }}</NuxtLink
+                >
+                <a
+                  v-else-if="row.own.url"
+                  :href="row.own.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="block max-w-[220px] truncate hover:underline"
+                  :title="row.own.url"
+                  >{{ urlPath(row.own.url) }}</a
+                >
+                <span v-else class="text-fg-3">—</span>
+              </td>
+              <td class="font-mono !text-[12.5px] text-fg-3">
+                <a
+                  v-if="row.rival.url"
+                  :href="row.rival.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="block max-w-[220px] truncate hover:underline"
+                  :title="row.rival.url"
+                  >{{ urlPath(row.rival.url) }}</a
+                >
+                <span v-else>—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-2.5 text-[13px] text-fg-2">
+        {{ $t("detail.competitor.gapCaption") }}
+      </p>
+      <button
+        v-if="sortedRows.length > VISIBLE"
+        type="button"
+        class="rh-link mt-3 cursor-pointer text-[14.5px]"
+        :aria-expanded="showAll"
+        @click="showAll = !showAll"
+      >
+        {{
+          showAll
+            ? $t("detail.common.showLess")
+            : $t("detail.common.showAll", { count: sortedRows.length })
+        }}
+      </button>
+    </template>
+  </section>
 </template>
