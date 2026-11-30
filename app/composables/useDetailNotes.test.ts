@@ -11,6 +11,7 @@ const note = (id: string, date: string, keywords: string[]): OverviewNote => ({
   note: id,
   keywords,
   pages: [],
+  kind: "note",
   createdAt: `${date}T10:00:00.000Z`,
 });
 

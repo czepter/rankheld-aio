@@ -50,23 +50,15 @@ describe("SERP keyword detail", () => {
   });
 
   it("lists compare_sites among the features it shows as present or absent", () => {
-    const flags = source.match(
+    const flags = features.match(
       /const SERP_FEATURE_FLAGS: SerpFeatureFlag\[\] = \[([^\]]*)\]/,
     )?.[1];
     expect(flags).toContain('"compare_sites"');
   });
 
   it("names owned features by their label, not by the raw flag key", () => {
-    const start = source.indexOf(
-      'v-for="([flag, rank], index) in ownedFeatures"',
-    );
-    expect(start).toBeGreaterThan(-1);
-    const line = source.slice(start, source.indexOf("</p>", start));
-    expect(line).toContain("{{ SERP_FEATURE_LABELS[flag]");
-    expect(line).not.toMatch(/\{\{\s*flag\b/);
-    expect(source).toContain(
-      'import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";',
-    );
+    expect(features).toContain("serpFeatureLabel($t, flag)");
+    expect(features).not.toMatch(/\{\{\s*flag\b/);
   });
 
   it("removes the GSC reality-check methodology prose", () => {
@@ -101,16 +93,9 @@ describe("SERP keyword detail", () => {
     expect(view).toContain('@track-competitor="onTrackCompetitor"');
   });
 
-  it("says on the average card how many measured days the average rests on", () => {
-    const avgCardIndex = source.indexOf('key: "avg"');
-    const bestWorstCardIndex = source.indexOf('key: "bestWorst"');
-    expect(avgCardIndex).toBeGreaterThan(-1);
-    expect(bestWorstCardIndex).toBeGreaterThan(avgCardIndex);
-    const avgCardSource = source.slice(avgCardIndex, bestWorstCardIndex);
-    expect(avgCardSource).toContain("caption: serpFoundRateCaption(d, t)");
-    expect(source).toContain(
-      'import { serpFoundRateCaption } from "~/utils/serp-found-rate";',
-    );
+  it("says next to the average how many measured days it rests on", () => {
+    expect(model).toContain("serpFoundRateCaption(detail, t)");
+    expect(model).toContain('add("foundRate", foundRate)');
   });
 
   it("does not claim a measured SERP movement when there is no earlier snapshot to compare against", () => {

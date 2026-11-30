@@ -20,6 +20,7 @@ const rank = (domain: string, own: boolean, label: string | null = null) => ({
   avgPosition: null,
   coveragePct: 0,
   overlapCount: null,
+  compareSites: { compareSitesDays: 0, measuredDays: 0 },
 });
 
 const board = {

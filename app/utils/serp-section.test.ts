@@ -150,6 +150,7 @@ const boardRow = (
   avgPosition: 8,
   coveragePct: 50,
   overlapCount: own ? null : 3,
+  compareSites: { compareSitesDays: 0, measuredDays: 0 },
   ...extra,
 });
 

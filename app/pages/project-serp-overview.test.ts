@@ -112,7 +112,7 @@ describe("SERP Übersicht", () => {
     expect(page).toContain("latestDay.value.measuredOn");
     expect(page).toContain("serp.overview.featuresAsOf");
     expect(readFileSync("app/utils/serp-section.ts", "utf8")).toContain(
-      "SERP_FEATURE_LABELS[feature]",
+      "serpFeatureLabel(t, feature)",
     );
   });
 

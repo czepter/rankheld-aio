@@ -7,6 +7,7 @@ import * as match from "../../../shared/utils/keyword-group-match";
 import * as normalize from "../../../shared/utils/keyword-query-normalize";
 import * as format from "../../utils/prototype-format";
 import * as queryLabels from "../../utils/query-label";
+import * as saveAsGroup from "../../utils/save-as-group";
 import * as rows from "../../utils/rule-rows";
 import { loadSfc, vue } from "../../test/load-sfc";
 
@@ -57,6 +58,7 @@ const modules = {
   "~/utils/prototype-format": format,
   "~/utils/query-label": queryLabels,
   "~/utils/rule-rows": rows,
+  "~/utils/save-as-group": saveAsGroup,
 };
 
 const FORMS = [

@@ -19,7 +19,10 @@ const detail = {
   pending: false,
   lastMeasuredAt: "2026-11-29",
   searchVolume: null,
-} as KeywordRankingDetail;
+  measuredDays: 0,
+  foundDays: 0,
+  compareSites: { measuredDays: 0, onPageDays: 0, ownDays: 0, latest: null },
+} as unknown as KeywordRankingDetail;
 
 const point = (date: string, gscClicks: number | null) =>
   ({
@@ -50,6 +53,30 @@ describe("keyword KPIs", () => {
     })[0]!;
     expect(dropped.change).toBe("4 schlechter");
     expect(dropped.tone).toBe("worse");
+  });
+
+  /* A spot in the similar-sites block is no ranking. */
+  it("keeps the dash and names the block when only the block has the domain", () => {
+    const item = keywordKpis({
+      t: germanT,
+      detail: {
+        ...detail,
+        position: null,
+        compareSites: {
+          measuredDays: 3,
+          onPageDays: 2,
+          ownDays: 1,
+          latest: { blockPosition: 7, ownPosition: 2, url: null },
+        },
+      },
+      snapshot: null,
+      row: null,
+      deltas: null,
+    })[0]!;
+
+    expect(item.value).toBe("—");
+    expect(item.change).toBe("Im Block");
+    expect(item.tone).toBe("neutral");
   });
 
   it("leaves out what no source has", () => {
@@ -96,6 +123,31 @@ describe("keyword chart", () => {
 });
 
 describe("keyword facts of the period", () => {
+  it("says how many measured days the average rests on", () => {
+    const facts = keywordPeriodFacts({
+      t: germanT,
+      detail: {
+        ...detail,
+        avgPosition: 4,
+        avgPositionDelta: null,
+        bestPosition: null,
+        worstPosition: null,
+        gscAvgPosition: null,
+        gscClicks: null,
+        measuredDays: 28,
+        foundDays: 3,
+      },
+      snapshot: null,
+      coverage: null,
+    });
+
+    expect(facts.map((fact) => fact.key)).toEqual(["avgPosition", "foundRate"]);
+    expect(facts[1]).toMatchObject({
+      label: "Fundquote",
+      value: "Gefunden an 3 von 28 Messtagen · wenige Funde",
+    });
+  });
+
   it("claims no SERP movement without an earlier snapshot", () => {
     const facts = keywordPeriodFacts({
       t,
