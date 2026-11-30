@@ -207,6 +207,17 @@ const formatSignedPointDelta = (value: number | null | undefined) => {
   return formatted === "—" ? formatted : `${formatted} pp`;
 };
 
+/**
+ * Without an answered overview there is no comparison. The views print these
+ * strings as the change of a number, so anything else would be invented data.
+ */
+const NO_COMPARISON = {
+  clicksDelta: "—",
+  impressionsDelta: "—",
+  ctrDelta: "—",
+  positionDelta: "—",
+};
+
 const projectDataQuery = (filters?: ProjectDataFilters) => {
   if (!filters) return "";
   const query = new URLSearchParams();
@@ -363,10 +374,7 @@ export async function useProjectData(
       impressions: 0,
       ctr: 0,
       position: 0,
-      clicksDelta: "+8,4 %",
-      impressionsDelta: "+12,1 %",
-      ctrDelta: "+0,8 pp",
-      positionDelta: "-1,2",
+      ...NO_COMPARISON,
     }));
 
     return {
@@ -469,10 +477,7 @@ export async function useProjectData(
       impressions: current?.impressions ?? 0,
       ctr: current?.avgCtr ?? 0,
       position: current?.avgPosition ?? 0,
-      clicksDelta: "+8,4 %",
-      impressionsDelta: "+12,1 %",
-      ctrDelta: "+0,8 pp",
-      positionDelta: "-1,2",
+      ...NO_COMPARISON,
     };
   });
   const loadedPages = computed(() =>

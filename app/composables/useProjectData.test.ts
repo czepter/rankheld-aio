@@ -167,6 +167,46 @@ describe("useProjectData performance summary", () => {
   });
 });
 
+describe("useProjectData without an overview answer", () => {
+  beforeEach(() => {
+    vi.stubGlobal("computed", computed);
+    vi.stubGlobal("isVisualPrototypeMode", () => false);
+    vi.stubGlobal("useRoute", () => ({ query: {} }));
+    vi.stubGlobal(
+      "useAsyncData",
+      async (_key: unknown, handler: () => unknown) => ({
+        data: ref(await handler()),
+      }),
+    );
+    vi.stubGlobal("$fetch", async (url: string) => {
+      if (url === "/api/projects") return { projects: [] };
+      // What a failed request leaves behind: the null default.
+      if (url.includes("/overview")) return null;
+      if (url.includes("/queries")) return { queries: [] };
+      if (url.includes("/pages")) return { pages: [], summary: undefined };
+      return { sitemaps: [] };
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["project-1", undefined])(
+    "shows no invented change (project %s)",
+    async (projectId) => {
+      const { performanceSummary } = await useProjectData(projectId);
+
+      expect(performanceSummary.value).toMatchObject({
+        clicksDelta: "—",
+        impressionsDelta: "—",
+        ctrDelta: "—",
+        positionDelta: "—",
+      });
+    },
+  );
+});
+
 describe("useProjectData cache keys", () => {
   beforeEach(() => {
     vi.stubGlobal("computed", computed);
