@@ -1,6 +1,7 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpMeasurementQueryRepo from "#server/repositories/serp-measurement-query.repo";
+import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
   DataForSeoSerpProvider,
   applyGotoResolutions,
@@ -22,7 +23,10 @@ import {
 } from "#server/services/serp/measurement";
 import { recordChainQueryResult } from "#server/services/serp/measure-chain";
 import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
-import { chainQueryIdFromTag } from "~~/shared/utils/serp-measure-chain";
+import {
+  chainQueryIdFromTag,
+  isRankheldSerpTag,
+} from "~~/shared/utils/serp-measure-chain";
 import {
   isTaskInFlight,
   summarizeSerpFeatures,
@@ -39,6 +43,8 @@ const log = componentLogger("serpImport");
  * comment for its origin. This file keeps the original logic and every
  * deliberately-preserved behaviour:
  *
+ * - `importSerpResult` accepts only tasks Rankheld posted itself
+ *   (`isRankheldOwnedTask`); the provider account is shared with other tools.
  * - The DataForSEO status guard in `importSerpResult` is exact: `20000`
  *   imports, anything else returns `{ ok: false, reason: "not-ready" }` and
  *   writes nothing.
@@ -116,6 +122,18 @@ export async function resolveGotoPayload(payload: unknown): Promise<unknown> {
 }
 
 /**
+ * Whether Rankheld posted this task: its tag has Rankheld form, or its task id
+ * is in `serp_task_log`. The tag is tried first, so the normal path costs no
+ * query. A lookup error propagates, so nothing is imported on doubt.
+ */
+export async function isRankheldOwnedTask(payload: unknown): Promise<boolean> {
+  if (isRankheldSerpTag(taskEchoedTag(payload))) return true;
+  const { providerTaskId } = parseSerpPayload(payload);
+  if (providerTaskId === null) return false;
+  return serpTaskLogRepo.existsByProviderTaskId(providerTaskId);
+}
+
+/**
  * Resolve the target serp_keywords unit for a parsed task.
  *
  * Primary: the reconciliation tag `${runCuid}:${serpKeywordId}` — every task
@@ -126,6 +144,9 @@ export async function resolveGotoPayload(payload: unknown): Promise<unknown> {
  * task's `data` — keyword × location × language × device, the unique
  * `serp_keywords` index. Deterministic (≤1 row by that index), so a real
  * completed scrape can still be imported by task id even with no usable tag.
+ * Both callers check `isRankheldOwnedTask` first, so the fallback only serves
+ * tasks admitted through `serp_task_log`; another tool's task for the same
+ * keyword never reaches it.
  *
  * Returns null only when neither the tag nor a matching unit resolves — a
  * genuine orphan the caller reports as unresolved-tag.
@@ -172,6 +193,9 @@ async function resolveChainQueryId(payload: unknown): Promise<number | null> {
  * event, project fan-out) and marks the same serp_task_log row retrieved
  * regardless of which path delivered it.
  *
+ * A task Rankheld did not post returns `foreign-task` before anything else
+ * happens: no write, no provider call, no failure record.
+ *
  * task_get / tasks_ready / postback all return HTTP 200 with a real task
  * object even for an in-queue or errored task. Without the status_code guard
  * below this would upsert an empty serp_rankings row over real data — so the
@@ -183,6 +207,7 @@ export async function importSerpResult(
   rawText: string,
 ): Promise<
   | { ok: true; serpKeywordId: number }
+  | { ok: false; reason: "foreign-task" }
   | { ok: false; reason: "unresolved-tag" }
   | {
       ok: false;
@@ -191,6 +216,19 @@ export async function importSerpResult(
       statusMessage: string;
     }
 > {
+  // Has to stay first: even the failure branch below writes.
+  if (!(await isRankheldOwnedTask(payload))) {
+    // No keyword field and no payload in the log.
+    log.info(
+      {
+        providerTaskId: parseSerpPayload(payload).providerTaskId,
+        tag: taskEchoedTag(payload),
+      },
+      "serp task was not posted by rankheld; ignoring it",
+    );
+    return { ok: false, reason: "foreign-task" };
+  }
+
   const { statusCode, statusMessage } = getTaskStatus(payload);
   if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
     const failedChainQueryId = await resolveChainQueryId(payload);
@@ -464,10 +502,12 @@ const RECOVER_TASKS_CAP = 50;
  * Recover specific SERP tasks by DataForSEO provider task ID — the fallback
  * of last resort for a task that's already fallen off both reconcile
  * sweeps (dropped from tasks_ready once DataForSEO attempted postback
- * delivery, and predates the serp_task_log table so has no log row). Each
- * id is imported independently via importSerpResult; one failing id does
- * not stop the rest. importSerpResult itself rejects not-ready/errored
- * tasks (status_code != 20000), so no separate guard is needed here.
+ * delivery, and predates the serp_task_log table so has no log row). Such a
+ * task is accepted only with a Rankheld-form tag; without one (and without a
+ * log row) it reports `foreign-task`. Each id is imported independently via
+ * importSerpResult; one failing id does not stop the rest. importSerpResult
+ * itself rejects not-ready/errored tasks (status_code != 20000), so no
+ * separate guard is needed here.
  */
 export type RecoveredSerpTask = {
   taskId: string;

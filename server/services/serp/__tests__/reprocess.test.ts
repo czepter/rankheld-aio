@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   fetchSerpTaskResult: vi.fn(),
   resolveGotoPayload: vi.fn(),
   resolveSerpKeywordId: vi.fn(async (): Promise<number | null> => 42),
+  isRankheldOwnedTask: vi.fn(async (_payload: unknown) => true),
 }));
 
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
@@ -38,6 +39,7 @@ vi.mock("#server/infra/logger", () => ({
   componentLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 vi.mock("../import", () => ({
+  isRankheldOwnedTask: mocks.isRankheldOwnedTask,
   resolveGotoPayload: mocks.resolveGotoPayload,
   resolveSerpKeywordId: mocks.resolveSerpKeywordId,
 }));
@@ -199,6 +201,7 @@ describe("repairGotoRankingsByProviderId", () => {
     mocks.fetchSerpTaskResult.mockResolvedValue(gotoPayload());
     mocks.resolveGotoPayload.mockResolvedValue(resolvedPayload());
     mocks.resolveSerpKeywordId.mockResolvedValue(42);
+    mocks.isRankheldOwnedTask.mockResolvedValue(true);
     mocks.findProviderRefs.mockResolvedValue({
       providerTaskId: "task-1",
       rawStorageKey: "42/2026-10-30/task-1.json",
@@ -237,6 +240,40 @@ describe("repairGotoRankingsByProviderId", () => {
       "42/2026-10-30/task-1.json",
       JSON.stringify(resolvedPayload()),
     );
+  });
+
+  it.each([
+    ["a finished task", 20000],
+    ["a task with an error status", 40501],
+  ])("reports foreign-task for %s and writes nothing", async (_name, code) => {
+    const payload = payloadWith(GOTO, "google.com", { statusCode: code });
+    mocks.fetchSerpTaskResult.mockResolvedValue(payload);
+    mocks.isRankheldOwnedTask.mockResolvedValue(false);
+
+    const results = await repairGotoRankingsByProviderId(["task-1"]);
+
+    expect(results).toEqual([
+      { taskId: "task-1", ok: false, reason: "foreign-task" },
+    ]);
+    expect(mocks.isRankheldOwnedTask).toHaveBeenCalledWith(payload);
+    // the goto audit event is written inside resolveGotoPayload
+    expect(mocks.resolveGotoPayload).not.toHaveBeenCalled();
+    expect(mocks.updateRankingPayloadExtras).not.toHaveBeenCalled();
+    expect(mocks.storageSetItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps going after a foreign id", async () => {
+    mocks.isRankheldOwnedTask.mockResolvedValueOnce(false);
+
+    const results = await repairGotoRankingsByProviderId(["foreign", "task-1"]);
+
+    expect(results[0]).toEqual({
+      taskId: "foreign",
+      ok: false,
+      reason: "foreign-task",
+    });
+    expect(results[1]).toMatchObject({ taskId: "task-1", ok: true });
+    expect(mocks.updateRankingPayloadExtras).toHaveBeenCalledTimes(1);
   });
 
   it("never upserts or records a measurement", async () => {

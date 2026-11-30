@@ -329,7 +329,7 @@ function parseSitelinks(value: unknown): SerpSitelink[] {
 
 export function parseSerpPayload(payload: unknown): SerpResult {
   const task = firstTask(payload);
-  const tag = asString(task?.tag);
+  const tag = taskEchoedTag(payload);
   const providerTaskId = asString(task?.id) || null;
 
   const items: SerpResultItem[] = [];
