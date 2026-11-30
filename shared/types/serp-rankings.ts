@@ -20,7 +20,8 @@ export type SerpFeatureFlag =
   | "top_stories"
   | "related_searches"
   | "ai_overview"
-  | "sitelinks";
+  | "sitelinks"
+  | "compare_sites";
 
 export type SerpSitelink = {
   title: string;
@@ -76,6 +77,11 @@ export type SerpFeatureItem = {
    * practice only populated for local_pack entries — DataForSEO doesn't
    * document this field for the other feature types we extract. */
   cid: string | null;
+  /** The raw source label of a compare_sites entry (a hostname, possibly
+   * truncated, or a note that there is no website). Only compare_sites items
+   * carry the key, and rows measured before it was captured lack it. Stored
+   * as data, never rendered. */
+  source?: string | null;
 };
 
 /** Per-keyword competitor rollup carried on the tracked-keywords listing. */

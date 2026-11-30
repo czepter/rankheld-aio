@@ -11,6 +11,7 @@ import {
   type PerformanceChartScale,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
 import type {
   ProjectPerformanceFilterQuery,
@@ -524,6 +525,7 @@ const SERP_FEATURE_FLAGS: SerpFeatureFlag[] = [
   "top_stories",
   "ai_overview",
   "sitelinks",
+  "compare_sites",
 ];
 
 const showAbsentFeatures = ref(false);
@@ -638,7 +640,9 @@ const ownedFeatures = computed(() => {
       />
 
       <div class="grid gap-4 xl:grid-cols-[1fr_290px]">
-        <div class="prototype-card p-4">
+        <!-- min-w-0: without it the SERP list's truncated text can widen
+             this grid column past a narrow viewport. -->
+        <div class="prototype-card min-w-0 p-4">
           <p
             v-if="trackCompetitorError"
             role="alert"
@@ -707,7 +711,7 @@ const ownedFeatures = computed(() => {
                 class="text-foreground"
               >
                 <template v-if="index > 0">, </template>
-                {{ flag
+                {{ SERP_FEATURE_LABELS[flag]
                 }}<template v-if="rank !== null">
                   ({{ $t("serp.detail.ownedFeatureRank", { rank }) }})</template
                 >

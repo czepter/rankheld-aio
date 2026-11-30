@@ -141,6 +141,17 @@ describe("SerpSnapshotList", () => {
     expect(source).toContain("AGGREGATOR_DOMAIN_BLOCKLIST");
   });
 
+  it("hands its own-domain matcher to the feature block", () => {
+    const block = source.match(/<AppSerpFeatureBlock[\s\S]*?\/>/)?.[0];
+    expect(block).toContain(':is-own-domain="isOwnDomain"');
+  });
+
+  it("keeps the not-ranking footer about organic rank", () => {
+    expect(source).toMatch(
+      /v-else-if="snapshot\.ownRank === null"[\s\S]{0,120}snapshot\.ownNotRanking/,
+    );
+  });
+
   it("does not offer to track the own domain", () => {
     expect(source).toContain("!isOwnDomain(");
   });

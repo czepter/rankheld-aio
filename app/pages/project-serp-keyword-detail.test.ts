@@ -40,6 +40,26 @@ describe("SERP keyword detail", () => {
     expect(source).not.toContain("const serpFeatureFlags");
   });
 
+  it("lists compare_sites among the features it shows as present or absent", () => {
+    const flags = source.match(
+      /const SERP_FEATURE_FLAGS: SerpFeatureFlag\[\] = \[([^\]]*)\]/,
+    )?.[1];
+    expect(flags).toContain('"compare_sites"');
+  });
+
+  it("names owned features by their label, not by the raw flag key", () => {
+    const start = source.indexOf(
+      'v-for="([flag, rank], index) in ownedFeatures"',
+    );
+    expect(start).toBeGreaterThan(-1);
+    const line = source.slice(start, source.indexOf("</p>", start));
+    expect(line).toContain("{{ SERP_FEATURE_LABELS[flag]");
+    expect(line).not.toMatch(/\{\{\s*flag\b/);
+    expect(source).toContain(
+      'import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";',
+    );
+  });
+
   it("removes the GSC reality-check methodology prose", () => {
     expect(source).not.toContain("gscComparisonSubtitle");
     expect(source).not.toContain("gscComparisonDeltaBetter");
