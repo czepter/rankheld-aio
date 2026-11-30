@@ -7,6 +7,7 @@ import {
   formatCount,
   formatPercentValue,
 } from "~/utils/detail-format";
+import { queryLabel } from "~/utils/query-label";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 
 /* The queries the page ranks for, by clicks; five, then all of them. */
@@ -19,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const localePath = useLocalePath();
+const { t } = useI18n();
 
 const VISIBLE = 5;
 const showAll = ref(false);
@@ -104,16 +106,16 @@ const link = (query: QueryRow) =>
                 v-if="link(query)"
                 :to="link(query)!"
                 class="block max-w-[260px] truncate hover:underline"
-                :title="query.query"
+                :title="queryLabel(t, query.query)"
               >
-                {{ query.query }}
+                {{ queryLabel(t, query.query) }}
               </NuxtLink>
               <span
                 v-else
                 class="block max-w-[260px] truncate"
-                :title="query.query"
+                :title="queryLabel(t, query.query)"
               >
-                {{ query.query }}
+                {{ queryLabel(t, query.query) }}
               </span>
             </td>
             <td>

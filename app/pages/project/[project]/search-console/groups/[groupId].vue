@@ -31,6 +31,7 @@ import {
   type ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
+import { queryLabel } from "~/utils/query-label";
 import { countRuleRows, ruleRows } from "~/utils/rule-rows";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 
@@ -226,7 +227,7 @@ const notes = useDetailNotes(projectId, () => ({
 const members = computed(() =>
   (detail.value?.members ?? []).map((member) => ({
     ...member,
-    name: member.query,
+    name: queryLabel(t, member.query),
     to: member.id
       ? localePath(
           `${projectKeywordQueryPath(projectId, member)}?${filterQueryString.value}`,

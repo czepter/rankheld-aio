@@ -35,6 +35,7 @@ import {
 } from "~/utils/project-performance-filters";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import { formatSignedNumber } from "~/utils/prototype-format";
+import { driverLabel } from "~/utils/query-label";
 import { deltaTone } from "~/utils/rh-delta";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
@@ -304,7 +305,7 @@ const facts = computed<RhFact[]>(() => {
     list.push({
       key,
       label: t(`detail.day.facts.${key}`),
-      value: `${row.query} (${formatSignedNumber(row.clicksDelta7d)})`,
+      value: `${driverLabel(t, row)} (${formatSignedNumber(row.clicksDelta7d)})`,
     });
   }
   return list;

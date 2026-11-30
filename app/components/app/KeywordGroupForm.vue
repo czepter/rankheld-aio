@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import type { QueryRow } from "~/composables/useProjectData";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { queryLabel } from "~/utils/query-label";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   KEYWORD_GROUP_MATCH_CAP,
@@ -456,7 +457,7 @@ const previewLabel = computed(() => {
 });
 
 const previewNames = computed(() =>
-  preview.value.matched.map((match) => match.query),
+  preview.value.matched.map((match) => queryLabel(t, match.query)),
 );
 
 const canSubmit = computed(

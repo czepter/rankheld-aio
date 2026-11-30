@@ -3,6 +3,7 @@ import {
   groupDriversByPage,
   type DayDriverRow,
 } from "~/utils/day-detail-model";
+import { driverLabel } from "~/utils/query-label";
 import { DETAIL_TABLE_CLASS, formatCount } from "~/utils/detail-format";
 import { DELTA_TONE_CLASS, deltaTone } from "~/utils/rh-delta";
 import { displayUrl, formatSignedNumber } from "~/utils/prototype-format";
@@ -90,9 +91,9 @@ const linkOf = (row: DayDriverRow) =>
                   :to="linkOf(row) ?? undefined"
                   class="block truncate"
                   :class="linkOf(row) ? 'hover:underline' : ''"
-                  :title="row.query"
+                  :title="driverLabel(t, row)"
                 >
-                  {{ row.query }}
+                  {{ driverLabel(t, row) }}
                 </component>
                 <component
                   :is="row.pageUrl && pageLink(row.pageUrl) ? NuxtLink : 'span'"
@@ -202,9 +203,9 @@ const linkOf = (row: DayDriverRow) =>
                   :to="linkOf(row) ?? undefined"
                   class="block max-w-[160px] truncate pl-8 sm:max-w-[320px]"
                   :class="linkOf(row) ? 'hover:underline' : ''"
-                  :title="row.query"
+                  :title="driverLabel(t, row)"
                 >
-                  {{ row.query }}
+                  {{ driverLabel(t, row) }}
                 </component>
               </td>
               <td class="text-right">{{ formatCount(row.clicks) }}</td>

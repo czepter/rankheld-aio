@@ -22,6 +22,7 @@ import {
 import { getRelatedProjectQueries } from "~/utils/project-related-queries";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import { displayDomain } from "~/utils/prototype-format";
+import { queryLabel } from "~/utils/query-label";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import { UNASSIGNED_KEYWORD_QUERY } from "~~/shared/utils/project-unassigned-keyword";
 import type { DataForSeoLocationDto } from "~~/shared/types/dataforseo";
@@ -167,7 +168,9 @@ const title = computed(
         : "detail.keyword.title",
     ),
 );
-useHead({ title: () => title.value });
+/* The title as shown; notes keep linking the keyword by its own text. */
+const heading = computed(() => queryLabel(t, title.value));
+useHead({ title: () => heading.value });
 
 const projectDomain = computed(
   () =>
@@ -419,7 +422,7 @@ const competitorLinks = computed(() =>
 const relatedFacts = computed<RhFact[]>(() =>
   getRelatedProjectQueries(gscRow.value, page.queries.value).map((row) => ({
     key: row.id,
-    label: row.query,
+    label: queryLabel(t, row.query),
     labelTo: row.id
       ? localePath(
           `${projectKeywordQueryPath(projectId, row)}?${filterQueryString.value}`,
@@ -484,7 +487,7 @@ const canEditTargetPage = computed(
 
 <template>
   <AppDetailPage :busy="busy">
-    <RhDetailHeader :crumbs="crumbs" :title="title">
+    <RhDetailHeader :crumbs="crumbs" :title="heading">
       <template v-if="state === 'ready'" #chips>
         <RhChip v-if="trackingChip" :tone="trackingChip.tone">
           {{ trackingChip.text }}
@@ -597,7 +600,7 @@ const canEditTargetPage = computed(
       :message="
         queryDetail?.keywordQuery
           ? $t('detail.keyword.noData', {
-              query: queryDetail.query ?? '',
+              query: queryLabel(t, queryDetail.query ?? ''),
             })
           : $t('detail.keyword.notFound')
       "
