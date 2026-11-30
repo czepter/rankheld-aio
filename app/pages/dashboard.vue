@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import { formatInt } from "~/utils/prototype-format";
+import { propertyCard } from "~/utils/property-card";
+import { sectionState, stateText } from "~/utils/section-state";
 
 definePageMeta({
   middleware: "auth",
@@ -8,10 +8,12 @@ definePageMeta({
   title: "Properties",
 });
 
-const { projects } = await useProjectData();
+const { projects, projectsStatus } = await useProjectData();
+const projectsState = computed(() =>
+  sectionState(projectsStatus.value, projects.value),
+);
 
 const search = ref("");
-const view = ref<"cards" | "table">("cards");
 const localePath = useLocalePath();
 const route = useRoute();
 const router = useRouter();
@@ -33,89 +35,20 @@ const filteredProjects = computed(() => {
   );
 });
 
-const verifiedCount = computed(
-  () => projects.value.filter((project) => project.status !== "pending").length,
+const cards = computed(() =>
+  filteredProjects.value.map((project) => ({
+    id: project.id,
+    domain: project.domain,
+    ...propertyCard(project),
+  })),
 );
 
-const pendingCount = computed(
-  () => projects.value.length - verifiedCount.value,
-);
-
-const formatVerifiedAt = (value: string) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-
-  if (!match) {
-    return value;
-  }
-
-  const [, year, month, day] = match;
-
-  return `${day}.${month}.${year}`;
-};
-
-const isPending = (project: (typeof projects.value)[number]) =>
-  project.status === "pending";
-
-const formatProjectMetric = (
-  project: (typeof projects.value)[number],
-  key: "clicks" | "impressions",
-) => (isPending(project) ? "—" : formatInt(project[key]));
-
-const projectStatus = (project: (typeof projects.value)[number]) =>
-  isPending(project)
-    ? {
-        label: "Ausstehend",
-        class: "border-warning/30 bg-warning/10 text-warning",
-      }
-    : {
-        label: "Verifiziert",
-        class: "border-success/30 bg-success/10 text-success",
-      };
-
-const projectRows = computed(() =>
-  filteredProjects.value.map((project) => {
-    const statusDetails = projectStatus(project);
-
-    return {
-      domain: project.domain,
-      type: project.propertyType ?? "Domain",
-      status: statusDetails.label,
-      statusClass: statusDetails.class,
-      clicks: formatProjectMetric(project, "clicks"),
-      impressions: formatProjectMetric(project, "impressions"),
-      crawled: isPending(project)
-        ? "noch nicht gecrawlt"
-        : formatVerifiedAt(project.verifiedAt),
-      action: project.actionLabel ?? "Öffnen",
-      to: localePath(`/project/${project.id}`),
-    };
-  }),
-);
-
-const projectColumns = [
-  { key: "domain", label: "Domain" },
-  { key: "type", label: "Typ" },
-  { key: "status", label: "Status" },
-  { key: "clicks", label: "Klicks (30 Tage)", align: "right" as const },
-  {
-    key: "impressions",
-    label: "Impressionen (30 Tage)",
-    align: "right" as const,
-  },
-  { key: "crawled", label: "Zuletzt gecrawlt" },
-  { key: "action", label: "Aktion", align: "right" as const },
-];
-
-const rowDestination = (row: Record<string, TableCellValue>) =>
-  typeof row.to === "string" ? row.to : undefined;
-
-const projectCellContentClass = (
-  row: Record<string, TableCellValue>,
-  key: string,
-) =>
-  key === "status" && typeof row["statusClass"] === "string"
-    ? `inline-flex rounded-sm border px-2 py-0.5 text-xs font-medium ${row["statusClass"]}`
-    : undefined;
+/* An empty list is only said once the request has answered. */
+const notice = computed(() => {
+  if (projectsState.value !== "ready") return stateText(projectsState.value);
+  if (projects.value.length === 0) return "Noch keine Property angelegt.";
+  return cards.value.length === 0 ? "Keine Property passt zur Suche." : null;
+});
 
 const createProject = async () => {
   createLoading.value = true;
@@ -137,240 +70,113 @@ const createProject = async () => {
     createLoading.value = false;
   }
 };
-
-/**
- * What needs attention, so the list answers "where do I go first?" rather
- * than only "what do I have?". An empty list of flags is a result too, and
- * says so; a property with no rollup yet shows nothing rather than zeroes.
- */
-const flagsFor = (project: (typeof projects.value)[number]) => {
-  const signals = project.signals;
-
-  if (!signals) return [];
-
-  return [
-    {
-      key: "http",
-      count: signals.httpErrors,
-      label: "HTTP-Fehler",
-      class: "border-destructive/30 bg-destructive/10 text-destructive",
-    },
-    {
-      key: "cwv",
-      count: signals.cwvPoor,
-      label: "CWV schlecht",
-      class: "border-warning/30 bg-warning/10 text-warning",
-    },
-    {
-      key: "sitemap",
-      count: signals.sitemapMissing,
-      label: "nicht in Sitemap",
-      class: "border-src-gsc/30 bg-src-gsc/10 text-src-gsc",
-    },
-  ].filter((flag) => flag.count > 0);
-};
-
-const viewClass = (active: boolean) => [
-  "rounded-[2px] px-2.5 py-1 text-xs font-medium transition-colors",
-  active
-    ? "bg-surface-raised text-foreground shadow-xs"
-    : "text-muted-foreground hover:text-foreground",
-];
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <!-- The front door gets its own rhythm: the domain is the headline. -->
-    <div class="px-6 pt-9">
-      <div class="flex flex-wrap items-end justify-between gap-8">
-        <div class="min-w-0">
-          <h1 class="text-[34px] leading-none font-semibold tracking-tight">
-            Properties
-          </h1>
-          <p class="mt-2 text-sm text-muted-foreground">
-            {{ projects.length }} Properties · {{ verifiedCount }} verifiziert
-            <template v-if="pendingCount">
-              · {{ pendingCount }} wartet auf Bestätigung
-            </template>
-          </p>
-        </div>
-        <Button @click="showCreateDialog = true">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader
+      title="Properties"
+      description="Deine Websites mit ihren Klicks der letzten 30 Tage und dem, was dort offen ist."
+    >
+      <template #actions>
+        <RhSearchField v-model="search" label="Domain suchen" />
+        <RhButton @click="showCreateDialog = true">
           <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
           Property hinzufügen
-        </Button>
-      </div>
+        </RhButton>
+      </template>
+    </RhPageHeader>
 
-      <div class="mt-6 flex flex-wrap items-center gap-3">
-        <div class="relative w-full sm:max-w-xs">
-          <Icon
-            name="lucide:search"
-            class="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            v-model="search"
-            type="text"
-            aria-label="Domain suchen"
-            placeholder="Domain suchen"
-            class="h-8 w-full rounded-sm border border-input bg-card py-1.5 pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-          />
-        </div>
+    <RhCard v-if="notice !== null" class="mt-[30px]">
+      <p
+        class="text-sm text-fg-2"
+        :role="projectsState === 'failed' ? 'alert' : undefined"
+      >
+        {{ notice }}
+      </p>
+    </RhCard>
 
-        <span class="flex-1" />
-
-        <div
-          class="inline-flex items-center gap-0.5 rounded-sm bg-muted p-0.5"
-          role="group"
-          aria-label="Ansicht"
-        >
-          <button
-            type="button"
-            :class="viewClass(view === 'cards')"
-            :aria-pressed="view === 'cards'"
-            @click="view = 'cards'"
-          >
-            Karten
-          </button>
-          <button
-            type="button"
-            :class="viewClass(view === 'table')"
-            :aria-pressed="view === 'table'"
-            @click="view = 'table'"
-          >
-            Tabelle
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div class="prototype-content pt-4">
-      <div v-if="view === 'cards'" class="grid gap-5 md:grid-cols-2">
+    <ul v-else class="mt-[30px] grid gap-[22px] md:grid-cols-2 2xl:grid-cols-3">
+      <li v-for="card in cards" :key="card.id" class="min-w-0">
+        <!-- The whole card is the one link: no control sits inside it. -->
         <NuxtLink
-          v-for="project in filteredProjects"
-          :key="project.id"
-          :to="localePath(`/project/${project.id}`)"
-          :class="[
-            'flex flex-col overflow-hidden rounded-lg border no-underline transition-colors',
-            isPending(project)
-              ? 'border-dashed border-border hover:border-input'
-              : 'border-border bg-card shadow-xs hover:border-input',
-          ]"
+          :to="
+            localePath(
+              card.synced
+                ? `/project/${card.id}`
+                : `/project/${card.id}/settings/syncs`,
+            )
+          "
+          class="flex h-full flex-col rounded-xl px-[22px] py-5 no-underline focus-visible:outline-2 focus-visible:outline-ring"
+          :class="
+            card.synced
+              ? 'bg-card shadow-card hover:bg-card-2'
+              : 'border border-dashed border-dash hover:bg-card'
+          "
         >
-          <span class="px-5 pt-5 pb-4">
-            <span class="flex items-start justify-between gap-3">
-              <span
-                :class="[
-                  'min-w-0 truncate text-[22px] leading-tight font-semibold tracking-tight',
-                  isPending(project)
-                    ? 'text-muted-foreground'
-                    : 'text-foreground',
-                ]"
-              >
-                {{ project.domain }}
-              </span>
-              <span
-                :class="[
-                  'shrink-0 rounded-sm border px-2 py-0.5 text-xs font-medium',
-                  projectStatus(project).class,
-                ]"
-              >
-                {{ projectStatus(project).label }}
-              </span>
-            </span>
+          <span class="flex flex-wrap items-start justify-between gap-3">
             <span
-              class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
+              class="min-w-0 truncate text-[19px] leading-tight font-medium"
+              :class="card.synced ? 'text-fg' : 'text-fg-2'"
             >
-              <span>{{ project.propertyType ?? "Domain" }}</span>
-              <span class="opacity-40">·</span>
-              <span>
-                {{
-                  isPending(project)
-                    ? "noch nicht gecrawlt"
-                    : `gecrawlt ${formatVerifiedAt(project.verifiedAt)}`
-                }}
-              </span>
+              {{ card.domain }}
             </span>
+            <RhChip>{{ card.chip }}</RhChip>
+          </span>
+
+          <span v-if="card.synced" class="mt-5 block">
+            <span class="block text-[26px] font-medium text-fg">
+              {{ card.clicks }}
+            </span>
+            <span class="block text-[13px] text-fg-2">Klicks, 30 Tage</span>
+            <span
+              v-if="card.clicksNote"
+              class="mt-1 block text-[13px] text-fg-2"
+            >
+              {{ card.clicksNote }}
+            </span>
+          </span>
+          <span v-else class="mt-4 block text-sm text-fg-2">
+            Für diese Property gibt es noch keinen Search-Console-Sync.
           </span>
 
           <span
-            v-if="isPending(project)"
-            class="px-5 pb-4 text-xs text-muted-foreground"
-          >
-            Verifizierung offen. Sobald die Domain in der Search Console
-            bestätigt ist, startet der erste Crawl.
-          </span>
-          <span
-            v-else
-            class="grid grid-cols-2 gap-5 border-t border-border-subtle px-5 py-4"
-          >
-            <span class="block">
-              <span
-                class="block text-[26px] font-semibold tracking-tight tabular-nums"
-              >
-                {{ formatProjectMetric(project, "clicks") }}
-              </span>
-              <span class="mt-0.5 block text-xs text-muted-foreground">
-                Klicks · 30 Tage
-              </span>
-            </span>
-            <span class="block">
-              <span
-                class="block text-[26px] font-semibold tracking-tight tabular-nums"
-              >
-                {{ formatProjectMetric(project, "impressions") }}
-              </span>
-              <span class="mt-0.5 block text-xs text-muted-foreground">
-                Impressionen · 30 Tage
-              </span>
-            </span>
-          </span>
-
-          <span
-            :class="[
-              'mt-auto flex items-center justify-between gap-3 border-t border-border-subtle px-5 py-3.5',
-              isPending(project) ? '' : 'bg-surface-2',
-            ]"
+            class="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5"
           >
             <span class="flex flex-wrap gap-1.5">
-              <span
-                v-for="flag in flagsFor(project)"
+              <RhChip
+                v-for="flag in card.flags"
                 :key="flag.key"
-                :class="[
-                  'inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-medium',
-                  flag.class,
-                ]"
+                :tone="flag.tone"
               >
-                <b class="tabular-nums">{{ flag.count }}</b>
+                <b>{{ flag.count }}</b>
                 {{ flag.label }}
-              </span>
-              <span
-                v-if="project.signals && !flagsFor(project).length"
-                class="text-xs text-muted-foreground"
-              >
+              </RhChip>
+              <span v-if="card.allClear" class="text-[13px] text-fg-2">
                 Keine offenen Punkte
               </span>
             </span>
             <span
-              class="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-muted-foreground"
+              v-if="card.synced"
+              class="inline-flex items-center gap-1 text-[13px] font-medium text-fg-2"
             >
-              {{ project.actionLabel ?? "Öffnen" }}
-              <Icon name="lucide:chevron-right" class="size-3.5" />
+              Öffnen
+              <Icon
+                name="lucide:chevron-right"
+                class="size-3.5"
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              v-else
+              class="inline-flex h-[34px] items-center rounded-md bg-raised px-3.5 text-sm font-medium text-fg"
+            >
+              Search Console einrichten
             </span>
           </span>
         </NuxtLink>
-      </div>
-
-      <div v-else class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="projectColumns"
-          :rows="projectRows"
-          :cell-content-class="
-            (row, column) => projectCellContentClass(row, column.key)
-          "
-          :row-to="rowDestination"
-        />
-      </div>
-    </div>
+      </li>
+    </ul>
 
     <!-- One way in. The inline form was a second. -->
     <Dialog v-model:open="showCreateDialog">
