@@ -9,6 +9,8 @@ import type { SerpMeasureMode } from "~~/shared/utils/serp-measure-mode";
 import type { BulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { projectPagePath } from "~/utils/project-page-paths";
+import { emptyRowsText } from "~/utils/rh-list";
+import { sectionState, type SectionState } from "~/utils/section-state";
 
 // AppPrototypeDataTable's DataRow (Record<string, TableCellValue>) only
 // covers string | number | null | string[] — narrower than the boolean and
@@ -33,7 +35,11 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
-const { data, refresh } = await useAsyncData(
+const {
+  data: response,
+  status: keywordsStatus,
+  refresh,
+} = await useAsyncData(
   `project-tracked-keywords:${projectId}`,
   () =>
     $fetch<{ keywords: TrackedKeywordDto[] }>(
@@ -43,7 +49,28 @@ const { data, refresh } = await useAsyncData(
   { default: () => ({ keywords: [] }) },
 );
 
-const { data: pageOptions } = await useAsyncData(
+/* A refresh after a measurement or a bulk action must neither blank the table
+   nor drop the selection, and a failed one leaves the default behind. So the
+   page keeps the last answer that arrived. */
+const loaded = shallowRef<TrackedKeywordDto[] | null>(null);
+watch(
+  [keywordsStatus, response],
+  () => {
+    if (keywordsStatus.value === "success") {
+      loaded.value = response.value.keywords;
+    }
+  },
+  { immediate: true, flush: "sync" },
+);
+const data = computed(() => ({ keywords: loaded.value ?? [] }));
+const listState = computed((): SectionState =>
+  loaded.value ? "ready" : sectionState(keywordsStatus.value, null),
+);
+const refreshFailed = computed(
+  () => loaded.value !== null && keywordsStatus.value === "error",
+);
+
+const { data: pageOptions, status: pageOptionsStatus } = await useAsyncData(
   `project-pages-options:${projectId}`,
   () =>
     $fetch<{ pages: { id: string; url: string }[] }>(
@@ -53,7 +80,7 @@ const { data: pageOptions } = await useAsyncData(
   { default: () => ({ pages: [] }) },
 );
 
-const { data: groupsData } = await useAsyncData(
+const { data: groupsData, status: groupsStatus } = await useAsyncData(
   `tracked-keyword-groups-options:${projectId}`,
   () =>
     $fetch<{ groups: { id: string; name: string }[] }>(
@@ -96,11 +123,6 @@ const groupFilter = ref<string>("all");
 const deviceFilter = ref<"all" | "desktop" | "mobile">("all");
 const frequencyFilter = ref<"all" | "low" | "medium" | "high">("all");
 const measureModeFilter = ref<"all" | SerpMeasureMode>("all");
-
-const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.keywordsPage.title") },
-]);
 
 // A rank the table can sort numerically without the cell having to render it.
 // Above any real position, so unlisted keywords land after every ranked one.
@@ -228,6 +250,15 @@ function rowFor(k: TrackedKeywordDto) {
 }
 
 const keywordRows = computed(() => visibleKeywords.value.map(rowFor));
+
+const listLabels = useRhListLabels();
+const emptyText = computed(() =>
+  emptyRowsText({
+    loaded: data.value.keywords.length,
+    noData: t("serp.keywordsPage.empty"),
+    noMatch: t("list.noMatch"),
+  }),
+);
 
 function rowHref(row: Record<string, unknown>) {
   return localePath(
@@ -385,16 +416,16 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader
       :title="$t('serp.keywordsPage.title')"
-      :crumbs="crumbs"
+      :description="$t('listPages.keywords.description')"
     >
       <template #actions>
         <AppTrackKeywordDialog :project-id="projectId" @tracked="refresh" />
       </template>
-    </AppPrototypePageHeader>
-    <section class="prototype-content space-y-4">
+    </RhPageHeader>
+    <section class="mt-[26px] space-y-3.5">
       <AppKeywordFilterBar
         v-model:search="search"
         v-model:status="statusFilter"
@@ -406,10 +437,25 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
         :visible-count="visibleKeywords.length"
         :total-count="data.keywords.length"
         :last-measured-at="latestMeasuredAt"
+        :counts-unavailable="listState !== 'ready'"
         @reset="resetPopoverFilters"
       />
 
-      <p v-if="!hasAnyChange" class="text-xs text-muted-foreground">
+      <p v-if="refreshFailed" class="text-xs text-destructive" role="alert">
+        {{ $t("listPages.keywords.refreshFailed") }}
+      </p>
+      <p
+        v-if="groupsStatus === 'error' || pageOptionsStatus === 'error'"
+        class="text-xs text-destructive"
+        role="alert"
+      >
+        {{ $t("listPages.keywords.optionsFailed") }}
+      </p>
+
+      <p
+        v-if="listState === 'ready' && !hasAnyChange"
+        class="text-xs text-muted-foreground"
+      >
         {{ $t("serp.keywordsPage.deltaColumn.pendingSecondMeasurement") }}
       </p>
 
@@ -451,77 +497,79 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
         {{ $t("serp.keywordsPage.selectAllVisible") }}
       </label>
 
-      <div class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="keywordColumns"
-          :rows="keywordRows as unknown as DataRow[]"
-          :row-href="rowHref"
-          link-column-key="keyword"
-          :sort-value-for="sortValueFor"
-          :row-sorts-last="rowSortsLast"
-          :initial-sort="{ columnKey: 'position', direction: 'asc' }"
-          :empty-text="$t('serp.keywordsPage.empty')"
-        >
-          <template #cell-select="{ row }">
-            <input
-              type="checkbox"
-              :checked="selectedIds.includes(row.id as string)"
-              :aria-label="row.keyword as string"
-              class="relative z-10 size-4 rounded border-border"
-              @click.stop
-              @change="toggleRow(row.id as string)"
+      <!-- Not paginated: "select all visible" means every filtered row. -->
+      <RhListTable
+        :columns="keywordColumns"
+        :rows="keywordRows as unknown as DataRow[]"
+        :state="listState"
+        :page-size="0"
+        :labels="listLabels"
+        :empty-text="emptyText"
+        :row-href="rowHref"
+        link-column-key="keyword"
+        :sort-value-for="sortValueFor"
+        :row-sorts-last="rowSortsLast"
+        :initial-sort="{ columnKey: 'position', direction: 'asc' }"
+      >
+        <template #cell-select="{ row }">
+          <input
+            type="checkbox"
+            :checked="selectedIds.includes(row.id as string)"
+            :aria-label="row.keyword as string"
+            class="relative z-10 size-4 rounded border-border"
+            @click.stop
+            @change="toggleRow(row.id as string)"
+          />
+        </template>
+        <template #cell-keyword="{ row }">
+          <span class="flex items-center gap-1.5">
+            <span class="font-medium text-foreground">{{ row.keyword }}</span>
+            <Icon
+              v-if="row.device === 'mobile'"
+              name="lucide:smartphone"
+              class="size-3 shrink-0 text-muted-foreground"
+              :title="$t('serp.device.mobile')"
             />
-          </template>
-          <template #cell-keyword="{ row }">
-            <span class="flex items-center gap-1.5">
-              <span class="font-medium text-foreground">{{ row.keyword }}</span>
-              <Icon
-                v-if="row.device === 'mobile'"
-                name="lucide:smartphone"
-                class="size-3 shrink-0 text-muted-foreground"
-                :title="$t('serp.device.mobile')"
-              />
-              <span
-                v-if="showsPausedBadge && (row.active as unknown) === false"
-                class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
-                >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
-              >
-            </span>
-          </template>
-          <template #cell-position="{ row }">
-            <AppKeywordRankCell
-              :position="row.position as NullableNumber"
-              :pending="row.pending as unknown as boolean"
-            />
-          </template>
-          <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="row.change as NullableNumber" />
-          </template>
-          <template #cell-volume="{ row }">
-            <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
-          </template>
-          <template #cell-rankingPage="{ row }">
-            <AppRankingPageCell
-              :url="row.rankingUrl as NullableString"
-              :title="row.rankingTitle as NullableString"
-              :to="row.rankingPageTo as NullableString"
-              :cannibalization-urls="row.cannibalizationUrls as string[]"
-            />
-          </template>
-          <template #cell-competitor="{ row }">
-            <AppKeywordCompetitorCell
-              :summary="
-                row.competitors as unknown as TrackedKeywordCompetitorSummary
-              "
-            />
-          </template>
-          <template #cell-features="{ row }">
-            <AppKeywordSerpFeatureCell
-              :features="row.features as SerpFeatureFlag[]"
-            />
-          </template>
-        </AppPrototypeDataTable>
-      </div>
+            <span
+              v-if="showsPausedBadge && (row.active as unknown) === false"
+              class="rounded-full border border-border px-1.5 text-[10px] text-muted-foreground"
+              >{{ $t("serp.keywordsPage.statusFilterPaused") }}</span
+            >
+          </span>
+        </template>
+        <template #cell-position="{ row }">
+          <AppKeywordRankCell
+            :position="row.position as NullableNumber"
+            :pending="row.pending as unknown as boolean"
+          />
+        </template>
+        <template #cell-change="{ row }">
+          <AppRankDeltaCell :change="row.change as NullableNumber" />
+        </template>
+        <template #cell-volume="{ row }">
+          <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
+        </template>
+        <template #cell-rankingPage="{ row }">
+          <AppRankingPageCell
+            :url="row.rankingUrl as NullableString"
+            :title="row.rankingTitle as NullableString"
+            :to="row.rankingPageTo as NullableString"
+            :cannibalization-urls="row.cannibalizationUrls as string[]"
+          />
+        </template>
+        <template #cell-competitor="{ row }">
+          <AppKeywordCompetitorCell
+            :summary="
+              row.competitors as unknown as TrackedKeywordCompetitorSummary
+            "
+          />
+        </template>
+        <template #cell-features="{ row }">
+          <AppKeywordSerpFeatureCell
+            :features="row.features as SerpFeatureFlag[]"
+          />
+        </template>
+      </RhListTable>
     </section>
   </div>
 </template>

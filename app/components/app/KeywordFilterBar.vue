@@ -17,6 +17,8 @@ const props = defineProps<{
   visibleCount: number;
   totalCount: number;
   lastMeasuredAt: string | null;
+  /** While the list is not loaded there is nothing to count. */
+  countsUnavailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -197,7 +199,8 @@ const lastMeasuredLabel = computed(() => {
         </PopoverContent>
       </Popover>
 
-      <div class="ml-auto text-xs text-muted-foreground">
+      <div v-if="countsUnavailable" class="ml-auto text-xs text-fg-2">—</div>
+      <div v-else class="ml-auto text-xs text-muted-foreground">
         {{
           t("serp.keywordsPage.filterBar.countOfTotal", {
             visible: visibleCount,

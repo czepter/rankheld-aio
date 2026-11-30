@@ -1110,4 +1110,36 @@ export default {
       mobile: "Mobil",
     },
   },
+  list: {
+    loading: "Wird geladen …",
+    failed: "Konnte nicht geladen werden.",
+    noMatch: "Keine Treffer für diesen Filter.",
+    pager: "Seiten der Liste",
+    previous: "Vorherige Seite",
+    next: "Nächste Seite",
+    range: "{from}–{to} von {total}",
+  },
+  listPages: {
+    keywords: {
+      description:
+        "Auf welcher Position deine verfolgten Keywords bei Google stehen.",
+      refreshFailed:
+        "Die Aktualisierung ist fehlgeschlagen. Angezeigt wird der letzte geladene Stand.",
+      optionsFailed:
+        "Gruppen oder Seiten konnten nicht geladen werden. Auswahllisten sind unvollständig.",
+    },
+    serpGroups: {
+      description:
+        "Wie sich deine Keyword-Gruppen im SERP-Tracking entwickeln.",
+    },
+    competitors: {
+      description:
+        "Wie sichtbar du im Vergleich zu deinen Wettbewerbern bei Google bist.",
+      suggestionsFailed: "Die Vorschläge konnten nicht geladen werden.",
+    },
+    opportunities: {
+      shownTotal: "{count} angezeigten",
+      clicksSum: "Summe {clicks} Klicks",
+    },
+  },
 };

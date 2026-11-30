@@ -1092,4 +1092,33 @@ export default {
       mobile: "Mobile",
     },
   },
+  list: {
+    loading: "Loading …",
+    failed: "Could not be loaded.",
+    noMatch: "Nothing matches this filter.",
+    pager: "Pages of the list",
+    previous: "Previous page",
+    next: "Next page",
+    range: "{from}–{to} of {total}",
+  },
+  listPages: {
+    keywords: {
+      description: "Where your tracked keywords rank on Google.",
+      refreshFailed: "The update failed. The last loaded state is shown.",
+      optionsFailed:
+        "Groups or pages could not be loaded. The selection lists are incomplete.",
+    },
+    serpGroups: {
+      description: "How your keyword groups develop in SERP tracking.",
+    },
+    competitors: {
+      description:
+        "How visible you are on Google compared with your competitors.",
+      suggestionsFailed: "The suggestions could not be loaded.",
+    },
+    opportunities: {
+      shownTotal: "{count} shown",
+      clicksSum: "{clicks} clicks in total",
+    },
+  },
 };
