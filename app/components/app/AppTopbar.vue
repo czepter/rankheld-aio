@@ -30,7 +30,7 @@ const pill = computed(() =>
 
 <template>
   <header
-    class="sticky top-0 z-50 flex h-[58px] items-center gap-2 bg-shell px-3 md:gap-4 md:pr-[18px] md:pl-5"
+    class="sticky top-0 z-50 flex h-[58px] items-center gap-1.5 bg-shell px-3 sm:gap-2 md:gap-4 md:pr-[18px] md:pl-5"
   >
     <AppNavDrawer />
 
@@ -70,7 +70,7 @@ const pill = computed(() =>
       <span class="max-sm:sr-only">Rankheld</span>
     </NuxtLink>
 
-    <span class="flex-1" />
+    <AppGlobalSearch />
 
     <AppThemeSwitch />
 
@@ -84,14 +84,16 @@ const pill = computed(() =>
 
     <span
       v-if="pill"
-      class="inline-flex h-8 items-center gap-2 rounded-md bg-raised px-3 text-[13.5px] whitespace-nowrap text-fg"
+      class="inline-flex h-8 min-w-0 items-center gap-2 rounded-md bg-raised px-2 text-[13.5px] whitespace-nowrap text-fg sm:px-3"
     >
       <span
         class="size-[7px] shrink-0 rounded-full"
         :class="pill.fresh ? 'bg-green' : 'bg-amber'"
         aria-hidden="true"
       />
-      {{ $t("shell.dataThrough", { date: pill.date }) }}
+      <span class="truncate">
+        {{ $t("shell.dataThrough", { date: pill.date }) }}
+      </span>
     </span>
   </header>
 </template>

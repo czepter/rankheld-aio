@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -487,4 +498,21 @@ export async function listIdsAndProjectIdsByProjectCuid(
     .from(pages)
     .innerJoin(projects, eq(pages.projectId, projects.id))
     .where(eq(projects.cuid, projectCuid));
+}
+
+/**
+ * A project's pages whose URL matches the `ILIKE` pattern, shortest URL first.
+ * The caller escapes the pattern.
+ */
+export async function searchByProject(
+  projectId: number,
+  pattern: string,
+  limit: number,
+) {
+  return db
+    .select({ id: pages.cuid, url: pages.url })
+    .from(pages)
+    .where(and(eq(pages.projectId, projectId), ilike(pages.url, pattern)))
+    .orderBy(sql`length(${pages.url})`, asc(pages.url))
+    .limit(limit);
 }

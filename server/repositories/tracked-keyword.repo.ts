@@ -1,8 +1,10 @@
 import {
   and,
+  asc,
   count,
   desc,
   eq,
+  ilike,
   inArray,
   sql,
   type AnyColumn,
@@ -10,7 +12,11 @@ import {
 } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projects, trackedKeywords } from "#server/db/schema.postgres";
+import {
+  projects,
+  serpKeywords,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
 
 export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
 export type NewTrackedKeywordRow = typeof trackedKeywords.$inferInsert;
@@ -374,4 +380,35 @@ export async function countBySerpKeywordId(): Promise<
     })
     .from(trackedKeywords)
     .groupBy(trackedKeywords.serpKeywordId);
+}
+
+/**
+ * A project's tracked keywords, paused ones included, whose text matches the
+ * `ILIKE` pattern, with the unit they are measured as. The caller escapes the
+ * pattern.
+ */
+export async function searchByProject(
+  projectId: number,
+  pattern: string,
+  limit: number,
+) {
+  return db
+    .select({
+      id: trackedKeywords.cuid,
+      keyword: trackedKeywords.keyword,
+      device: serpKeywords.device,
+      languageCode: serpKeywords.languageCode,
+      locationCode: serpKeywords.locationCode,
+      active: trackedKeywords.active,
+    })
+    .from(trackedKeywords)
+    .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        ilike(trackedKeywords.keyword, pattern),
+      ),
+    )
+    .orderBy(asc(trackedKeywords.keyword), asc(trackedKeywords.id))
+    .limit(limit);
 }

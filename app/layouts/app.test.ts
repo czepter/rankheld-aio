@@ -46,8 +46,9 @@ describe("app layout shell", () => {
     // The pill shows the newest data day, never the last sync time.
     expect(topbar).toContain("useProjectDataFreshness");
     expect(topbar).not.toContain("lastSyncAt");
-    // No global search, help or notification centre exists, so none is drawn.
-    expect(topbar).not.toMatch(/lucide:(search|bell|help)/);
+    expect(topbar).toContain("<AppGlobalSearch />");
+    // No help or notification centre exists, so none is drawn.
+    expect(topbar).not.toMatch(/lucide:(bell|help)/);
   });
 
   it("opens the one sidebar as a drawer from the header below md", () => {
