@@ -30,6 +30,7 @@ import {
   formatPercentDelta,
   formatPointDelta,
   formatPositionDelta,
+  type DeltaTranslate,
 } from "./rh-delta";
 
 export type QueryDetailData = {
@@ -72,7 +73,11 @@ export type QueryDetailData = {
   lastDate: string | null;
 };
 
-type Translate = (key: string, params?: Record<string, unknown>) => string;
+type Translate = (
+  key: string,
+  params?: Record<string, unknown>,
+  plural?: number,
+) => string;
 
 /** Percent changes of clicks and impressions, a point change of the CTR. */
 export const percentChange = (delta: number | null | undefined) =>
@@ -83,16 +88,22 @@ export const percentChange = (delta: number | null | undefined) =>
       }
     : {};
 
-export const pointChange = (delta: number | null | undefined) =>
+export const pointChange = (
+  t: DeltaTranslate,
+  delta: number | null | undefined,
+) =>
   typeof delta === "number"
-    ? { change: formatPointDelta(delta), tone: deltaTone(delta) }
+    ? { change: formatPointDelta(t, delta), tone: deltaTone(delta) }
     : {};
 
 /** Average position, current minus previous: a negative number is better. */
-export const positionChange = (delta: number | null | undefined) =>
+export const positionChange = (
+  t: DeltaTranslate,
+  delta: number | null | undefined,
+) =>
   typeof delta === "number"
     ? {
-        change: formatPositionDelta(delta),
+        change: formatPositionDelta(t, delta),
         tone: deltaTone(delta, { lowerIsBetter: true, digits: 1 }),
       }
     : {};
@@ -111,7 +122,7 @@ export function keywordKpis(input: {
     if (!detail.pending && detail.lastMeasuredAt) {
       /* `change` is previous minus current, so positive already means
          improved and must not be turned around again. */
-      const change = formatRankChange(detail.change);
+      const change = formatRankChange(t, detail.change);
       items.push({
         key: "position",
         label: t("detail.keyword.kpi.position"),
@@ -128,7 +139,7 @@ export function keywordKpis(input: {
       key: "position",
       label: t("detail.keyword.kpi.avgPosition"),
       value: formatAveragePosition(row.position),
-      ...positionChange(deltas?.position),
+      ...positionChange(t, deltas?.position),
     });
   }
 
@@ -151,7 +162,7 @@ export function keywordKpis(input: {
         label: t("detail.keyword.kpi.ctr"),
         value: formatPercentNumber(row.ctr),
         unit: "%",
-        ...pointChange(deltas?.ctr),
+        ...pointChange(t, deltas?.ctr),
       },
     );
   }
@@ -370,7 +381,7 @@ export function keywordPeriodFacts(input: {
           formatAveragePosition(detail.avgPosition),
           detail.avgPositionDelta === null
             ? null
-            : formatPositionDelta(detail.avgPositionDelta),
+            : formatPositionDelta(t, detail.avgPositionDelta),
         ),
       );
     }
@@ -381,12 +392,8 @@ export function keywordPeriodFacts(input: {
       add("worst", onDay(detail.worstPosition, detail.worstPositionDate));
     }
     if (detail.bestPosition !== null && detail.worstPosition !== null) {
-      add(
-        "range",
-        t("detail.keyword.facts.places", {
-          count: detail.worstPosition - detail.bestPosition,
-        }),
-      );
+      const places = detail.worstPosition - detail.bestPosition;
+      add("range", t("detail.keyword.facts.places", { count: places }, places));
     }
     if (snapshot) {
       /* Without an earlier measurement there is no movement to report. */
@@ -421,7 +428,7 @@ export function keywordPeriodFacts(input: {
         "bestPagePosition",
         withNote(
           formatAveragePosition(coverage.bestPosition),
-          formatPositionDelta(coverage.bestPositionDelta),
+          formatPositionDelta(t, coverage.bestPositionDelta),
         ),
       );
     }

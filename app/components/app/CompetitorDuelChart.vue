@@ -36,6 +36,7 @@ const metrics = computed<DetailChartMetric[]>(() => {
       ? "detail.competitor.chartWeekly"
       : "detail.competitor.chartDaily",
     { count: props.keywordCount },
+    props.keywordCount,
   );
   const lines = (value: (side: Side) => number | null) =>
     (

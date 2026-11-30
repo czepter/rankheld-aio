@@ -32,7 +32,7 @@ import {
 } from "~/utils/project-performance-chart";
 import {
   normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  translatedCountryOptions,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
   type ProjectPerformanceFilterQuery,
@@ -297,13 +297,15 @@ const kpis = computed<RhKpiItem[]>(() => {
         label: t("detail.metrics.ctr"),
         value: formatPercentNumber(sum.ctr),
         unit: "%",
-        ...pointChange(value.deltas.ctr),
+        ...pointChange(t, value.deltas.ctr),
       },
       {
         key: "position",
         label: t("detail.metrics.avgPosition"),
         value: formatAveragePosition(sum.position),
-        ...(sum.position === null ? {} : positionChange(value.deltas.position)),
+        ...(sum.position === null
+          ? {}
+          : positionChange(t, value.deltas.position)),
       },
     );
   }
@@ -479,7 +481,7 @@ const indexFacts = computed<RhFact[]>(() => {
         <AppPrototypeSelectFilter
           :label="$t('detail.common.country')"
           :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          :options="translatedCountryOptions($t)"
           @update:model-value="updatePerformanceFilters({ country: $event })"
         />
         <AppDetailNoteAction

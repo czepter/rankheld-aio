@@ -353,7 +353,11 @@ function jumpToOwnResult() {
         {{
           showAll
             ? $t("serp.detail.snapshot.showLess")
-            : $t("serp.detail.snapshot.showAll", { count: organicCount })
+            : $t(
+                "serp.detail.snapshot.showAll",
+                { count: organicCount },
+                organicCount,
+              )
         }}
       </button>
       <button

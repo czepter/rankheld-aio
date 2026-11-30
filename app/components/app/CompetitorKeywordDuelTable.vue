@@ -105,6 +105,7 @@ function barText(row: (typeof tableRows.value)[number]) {
         ? "detail.competitor.gap.ahead"
         : "detail.competitor.gap.behind",
     { places: signed },
+    Math.abs(Math.round(places)),
   );
 }
 </script>
@@ -121,9 +122,11 @@ function barText(row: (typeof tableRows.value)[number]) {
         class="basis-full text-[14.5px] text-fg-2 sm:min-w-[180px] sm:flex-1 sm:basis-0"
       >
         {{
-          $t("detail.competitor.rowCount", {
-            count: formatCount(sortedRows.length),
-          })
+          $t(
+            "detail.competitor.rowCount",
+            { count: formatCount(sortedRows.length) },
+            sortedRows.length,
+          )
         }}
       </span>
       <label

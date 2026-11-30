@@ -11,14 +11,18 @@ const props = defineProps<{ events: PageStatusHistoryEvent[] }>();
 
 const { t } = useI18n();
 
-const statusTimeline = computed(() => buildPageStatusTimeline(props.events));
+const statusTimeline = computed(() => buildPageStatusTimeline(t, props.events));
+
+/* Two counts in one sentence, so each part chooses its own plural. */
+const counted = (key: "changes" | "checks", count: number) =>
+  t(`detail.page.history.${key}`, { count: formatCount(count) }, count);
 
 const summary = computed(() => {
   const first = statusTimeline.value[0];
   return first
     ? t("detail.page.history.summary", {
-        changes: formatCount(first.visibleChanges),
-        checks: formatCount(first.totalChecks),
+        changes: counted("changes", first.visibleChanges),
+        checks: counted("checks", first.totalChecks),
       })
     : undefined;
 });

@@ -3,7 +3,7 @@ import type {
   SerpFeatureFlag,
   SerpFeatureItem,
 } from "~~/shared/types/serp-rankings";
-import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
+import { serpFeatureLabel } from "~/utils/serp-feature-labels";
 
 const props = defineProps<{
   type: SerpFeatureFlag;
@@ -37,11 +37,15 @@ const ownershipLabel = computed(() => {
     class="min-w-0 rounded-md border border-dashed border-dash px-3 py-2 text-[13.5px] text-fg-2"
   >
     <summary class="cursor-pointer">
-      <b class="font-medium text-fg">{{ SERP_FEATURE_LABELS[type] }}</b>
+      <b class="font-medium text-fg">{{ serpFeatureLabel(t, type) }}</b>
       <template v-if="itemCount > 1">
         ·
         {{
-          t("serp.detail.snapshot.featureBlock.itemCount", { count: itemCount })
+          t(
+            "serp.detail.snapshot.featureBlock.itemCount",
+            { count: itemCount },
+            itemCount,
+          )
         }}
       </template>
       <template v-if="ownershipLabel"> · {{ ownershipLabel }} </template>

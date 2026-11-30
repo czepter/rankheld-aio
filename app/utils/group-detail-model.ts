@@ -14,7 +14,11 @@ type Coverage = {
   top10CountDelta: number;
 };
 
-type Translate = (key: string, params?: Record<string, unknown>) => string;
+type Translate = (
+  key: string,
+  params?: Record<string, unknown>,
+  plural?: number,
+) => string;
 
 /** The coverage numbers and their changes, as rail facts. */
 export function groupCoverageFacts(t: Translate, coverage: Coverage): RhFact[] {
@@ -35,7 +39,7 @@ export function groupCoverageFacts(t: Translate, coverage: Coverage): RhFact[] {
       fact(
         "bestPosition",
         formatAveragePosition(coverage.bestPosition),
-        formatPositionDelta(coverage.bestPositionDelta),
+        formatPositionDelta(t, coverage.bestPositionDelta),
       ),
     );
   }

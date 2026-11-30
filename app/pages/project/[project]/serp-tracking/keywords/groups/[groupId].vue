@@ -187,14 +187,16 @@ async function saveGroup(payload: {
       <template v-if="data" #chips>
         <RhChip>
           <b class="font-medium text-fg">{{ formatCount(keywords.length) }}</b>
-          {{ $t("detail.serpGroup.keywords") }}
+          {{ $t("detail.serpGroup.keywords", keywords.length) }}
         </RhChip>
         <RhChip v-if="ruleTree">
           {{
             rules.length > 0
-              ? $t("detail.group.chips.ruleBased", {
-                  count: countRuleRows(rules),
-                })
+              ? $t(
+                  "detail.group.chips.ruleBased",
+                  { count: countRuleRows(rules) },
+                  countRuleRows(rules),
+                )
               : $t("detail.group.chips.manual")
           }}
         </RhChip>

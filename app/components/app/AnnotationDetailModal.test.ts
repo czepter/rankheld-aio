@@ -1,13 +1,8 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { transform } from "esbuild";
-import { parse, compileScript } from "vue/compiler-sfc";
 import { describe, expect, it, vi } from "vitest";
-import { nextTick, reactive } from "vue";
+import * as format from "../../utils/detail-format";
+import { loadSfc, vue } from "../../test/load-sfc";
 
-const require = createRequire(import.meta.url);
+const { nextTick, reactive } = vue;
 
 type AnnotationDetailModalSetup = {
   cancelEditing: () => void;
@@ -28,25 +23,12 @@ type EmittedEvent = {
 };
 
 async function loadAnnotationDetailModal() {
-  const filename = resolve(import.meta.dirname, "AnnotationDetailModal.vue");
-  const source = readFileSync(filename, "utf8");
-  const { descriptor } = parse(source, { filename });
-  const compiled = compileScript(descriptor, { id: "annotation-detail-modal" });
-  const vueModuleUrl = pathToFileURL(require.resolve("vue")).href;
-  const transformed = await transform(
-    `import { computed, defineComponent as _defineComponent, ref, watch } from ${JSON.stringify(vueModuleUrl)};\n${compiled.content.replace(
-      /import \{ defineComponent as _defineComponent \} from 'vue'\n/,
-      "",
-    )}`,
-    { format: "esm", loader: "ts" },
-  );
-
-  return import(
-    `data:text/javascript;charset=utf-8,${encodeURIComponent(transformed.code)}`
-    // The component is compiled at runtime from a data: URL, so there is no
-    // static module to derive `setup`'s real signature/return shape from.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-  ) as Promise<{ default: { setup: Function } }>;
+  return (await loadSfc("app/components/app/AnnotationDetailModal.vue", {
+    modules: { "~/utils/detail-format": format },
+    globals: { computed: vue.computed, ref: vue.ref, watch: vue.watch },
+  })) as unknown as {
+    setup: (props: object, context: object) => unknown;
+  };
 }
 
 async function setupModal(
@@ -63,7 +45,7 @@ async function setupModal(
   },
   emitted: EmittedEvent[] = [],
 ) {
-  const component = (await loadAnnotationDetailModal()).default;
+  const component = await loadAnnotationDetailModal();
   const reactiveProps = reactive({
     errorText: "",
     pending: false,

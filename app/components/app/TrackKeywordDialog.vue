@@ -226,9 +226,11 @@ async function submit() {
               class="text-muted-foreground"
             >
               {{
-                $t("costEstimate.operatorNote", {
-                  count: estimate.operatorKeywords,
-                })
+                $t(
+                  "costEstimate.operatorNote",
+                  { count: estimate.operatorKeywords },
+                  estimate.operatorKeywords,
+                )
               }}
             </p>
           </template>

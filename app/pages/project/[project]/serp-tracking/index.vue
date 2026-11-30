@@ -2,7 +2,7 @@
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { displayUrl, formatInt } from "~/utils/prototype-format";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
-import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
+import { serpFeatureLabel } from "~/utils/serp-feature-labels";
 import type {
   SerpFeatureFlag,
   SerpRankBuckets,
@@ -497,7 +497,7 @@ const featureTiles = computed(() => {
     .sort(([, a], [, b]) => b - a)
     .map(([feature, count]) => ({
       key: feature,
-      label: SERP_FEATURE_LABELS[feature],
+      label: serpFeatureLabel(t, feature),
       value: formatInt(count),
       caption:
         tracked > 0

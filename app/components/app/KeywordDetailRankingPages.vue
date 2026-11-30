@@ -85,7 +85,11 @@ const rows = computed(() => {
           : t("detail.keyword.pages.position", {
               position: formatAveragePosition(page.position),
             }),
-        t("detail.keyword.pages.clicks", { clicks: formatCount(page.clicks) }),
+        t(
+          "detail.keyword.pages.clicks",
+          { clicks: formatCount(page.clicks) },
+          page.clicks,
+        ),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -123,7 +127,11 @@ const targetPageRanks = computed(() =>
 );
 const summary = computed(() =>
   props.queryDetail
-    ? targetStatusSummary(props.queryDetail.targetStatus, targetPageRanks.value)
+    ? targetStatusSummary(
+        t,
+        props.queryDetail.targetStatus,
+        targetPageRanks.value,
+      )
     : null,
 );
 const summaryTone = computed<RhChipTone>(() => {

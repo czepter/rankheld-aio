@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import de from "../../i18n/locales/de";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const page = () => read("app/pages/project/[project]/index.vue");
@@ -231,7 +232,10 @@ describe("new note dialog", () => {
   it("posts to the existing endpoint and reports a failure", () => {
     expect(dialog()).toContain('method: "POST"');
     expect(dialog()).toContain("/annotations`");
-    expect(dialog()).toContain("Notiz konnte nicht gespeichert werden.");
+    expect(dialog()).toContain('error.value = t("detail.notes.saveError")');
+    expect(de.detail.notes.saveError).toBe(
+      "Notiz konnte nicht gespeichert werden.",
+    );
     expect(dialog().indexOf('emit("created")')).toBeGreaterThan(
       dialog().indexOf('method: "POST"'),
     );

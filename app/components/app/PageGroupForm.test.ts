@@ -49,6 +49,10 @@ const store = (rules: PageGroupRuleInput[]) =>
   normalizePageGroupRules(rules)[0]!.term;
 const storedRows = (term: string) => [
   {
+    id: 1,
+    groupId: 1,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
     cuid: "rule",
     field: "url",
     mode: match.PAGE_GROUP_EXPRESSION_MODE,

@@ -91,7 +91,13 @@ describe("keyword target page UI contract", () => {
   it("keeps target-page status summary copy in the shared helper", () => {
     const source = readAppFile("app/utils/project-keyword-target-pages.ts");
 
-    expect(source).toContain("Zielseite ist beste rankende Seite");
-    expect(source).toContain("Zielseite rankt aktuell nicht");
+    expect(source).toContain('t("detail.targetSummary.ok")');
+    expect(source).toContain('t("detail.targetSummary.notRanking")');
+    expect(de.detail.targetSummary.ok).toBe(
+      "Zielseite ist beste rankende Seite",
+    );
+    expect(de.detail.targetSummary.notRanking).toBe(
+      "Zielseite rankt aktuell nicht",
+    );
   });
 });

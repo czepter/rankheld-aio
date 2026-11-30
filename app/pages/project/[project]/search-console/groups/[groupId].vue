@@ -24,7 +24,7 @@ import {
 } from "~/utils/keyword-detail-model";
 import {
   normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  translatedCountryOptions,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
   type ProjectPerformanceFilterQuery,
@@ -175,13 +175,13 @@ const kpis = computed<RhKpiItem[]>(() => {
       label: t("detail.metrics.ctr"),
       value: formatPercentNumber(current.ctr),
       unit: "%",
-      ...pointChange(deltas.ctr),
+      ...pointChange(t, deltas.ctr),
     },
     {
       key: "position",
       label: t("detail.metrics.avgPosition"),
       value: formatAveragePosition(current.position),
-      ...(current.position === null ? {} : positionChange(deltas.position)),
+      ...(current.position === null ? {} : positionChange(t, deltas.position)),
     },
     {
       key: "pages",
@@ -210,7 +210,11 @@ const chartMetrics = computed(() =>
   searchTrendMetrics(
     t,
     detail.value?.trend ?? [],
-    t("detail.group.chartQueries", { count: memberCount.value }),
+    t(
+      "detail.group.chartQueries",
+      { count: memberCount.value },
+      group.value?.matchedQueryCount ?? 0,
+    ),
   ),
 );
 
@@ -279,14 +283,16 @@ const saveGroup = async (payload: {
       <template v-if="group" #chips>
         <RhChip>
           <b class="font-medium text-fg">{{ memberCount }}</b>
-          {{ $t("detail.group.chips.queries") }}
+          {{ $t("detail.group.chips.queries", group.matchedQueryCount) }}
         </RhChip>
         <RhChip>
           {{
             rules.length > 0
-              ? $t("detail.group.chips.ruleBased", {
-                  count: countRuleRows(rules),
-                })
+              ? $t(
+                  "detail.group.chips.ruleBased",
+                  { count: countRuleRows(rules) },
+                  countRuleRows(rules),
+                )
               : $t("detail.group.chips.manual")
           }}
         </RhChip>
@@ -305,7 +311,7 @@ const saveGroup = async (payload: {
         <AppPrototypeSelectFilter
           :label="$t('detail.common.country')"
           :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          :options="translatedCountryOptions($t)"
           @update:model-value="updatePerformanceFilters({ country: $event })"
         />
         <template v-if="group">
@@ -403,7 +409,11 @@ const saveGroup = async (payload: {
               :to="pageLink(page)"
               :primary="urlPath(page.url)"
               :secondary="
-                $t('detail.group.clicks', { clicks: formatCount(page.clicks) })
+                $t(
+                  'detail.group.clicks',
+                  { clicks: formatCount(page.clicks) },
+                  page.clicks,
+                )
               "
               mono
             />

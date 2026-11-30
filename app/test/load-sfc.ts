@@ -60,7 +60,9 @@ export async function loadSfc(
       (_statement, typeOnly: string, clause: string, from: string) =>
         typeOnly ? "" : binding(clause.trim(), from),
     )
-    .replace(/export default\s+/, "return ");
+    .replace(/export default\s+/, "return ")
+    /* A script block may export types, which a function body cannot. */
+    .replace(/^export\s+(?=type\s)/gm, "");
   const { code } = await transform(`async () => {\n${body}\n}`, {
     loader: "ts",
     /* Imports that only name types must not survive as values. */

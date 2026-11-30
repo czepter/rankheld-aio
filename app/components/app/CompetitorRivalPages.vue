@@ -38,10 +38,14 @@ const rows = computed(() =>
         </a>
         <p class="mt-0.5 text-[13.5px] text-fg-2">
           {{
-            $t("detail.competitor.pageFacts", {
-              count: page.keywordCount,
-              position: formatAveragePosition(page.avgPosition),
-            })
+            $t(
+              "detail.competitor.pageFacts",
+              {
+                count: page.keywordCount,
+                position: formatAveragePosition(page.avgPosition),
+              },
+              page.keywordCount,
+            )
           }}
         </p>
       </div>

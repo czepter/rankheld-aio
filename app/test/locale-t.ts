@@ -22,7 +22,7 @@ export function localeT(locale: "de" | "en") {
   });
   return (
     key: string,
-    named?: Record<string, string | number>,
+    named?: Record<string, unknown>,
     plural?: number,
   ): string => {
     if (plural !== undefined) return global.t(key, named, plural);

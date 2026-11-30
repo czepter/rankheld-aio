@@ -4,6 +4,7 @@ import {
   keywordKpis,
   keywordPeriodFacts,
 } from "./keyword-detail-model";
+import { germanT } from "../test/locale-t";
 import type {
   KeywordRankingDetail,
   RankHistoryPoint,
@@ -31,7 +32,7 @@ const point = (date: string, gscClicks: number | null) =>
 describe("keyword KPIs", () => {
   it("does not turn the already improvement-signed rank change around", () => {
     const climbed = keywordKpis({
-      t,
+      t: germanT,
       detail,
       snapshot: null,
       row: null,
@@ -41,7 +42,7 @@ describe("keyword KPIs", () => {
     expect(climbed.tone).toBe("better");
 
     const dropped = keywordKpis({
-      t,
+      t: germanT,
       detail: { ...detail, change: -4 },
       snapshot: null,
       row: null,

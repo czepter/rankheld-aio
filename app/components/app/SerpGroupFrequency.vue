@@ -73,7 +73,13 @@ async function applyBulkFrequency() {
       role="status"
       class="mt-2 text-sm text-fg-2"
     >
-      {{ t("serp.groupDetail.setFrequencySuccess", { count: appliedCount }) }}
+      {{
+        t(
+          "serp.groupDetail.setFrequencySuccess",
+          { count: appliedCount },
+          appliedCount,
+        )
+      }}
     </p>
   </div>
 </template>

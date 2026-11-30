@@ -489,7 +489,8 @@ export default {
     oneTime: "Einmalig jetzt: höchstens {worst} (üblich {typical})",
     monthly: "Danach pro Monat: höchstens {worst} (üblich {typical})",
     alreadyTracked: "{new} neu, {tracked} bereits verfolgt",
-    operatorNote: "{count} Keywords mit Suchoperator kosten das Fünffache",
+    operatorNote:
+      "{count} Keyword mit Suchoperator kostet das Fünffache | {count} Keywords mit Suchoperator kosten das Fünffache",
     unavailable: "Schätzung nicht verfügbar",
     forecast: "Prognose pro Monat: höchstens {worst} (üblich {typical})",
     forecastDetail: "{keywords} Keywords, Tiefe {depth}, Preise vom {date}",
@@ -831,13 +832,13 @@ export default {
         noComparison: "Keine frühere Messung zum Vergleich",
         jumpToOwn: "Dein Ergebnis → Pos. {rank}",
         ownNotRanking: "Deine Domain rankt hier nicht",
-        showAll: "Alle {count} Ergebnisse anzeigen",
+        showAll: "{count} Ergebnis anzeigen | Alle {count} Ergebnisse anzeigen",
         showLess: "Weniger anzeigen",
         featureBlock: {
           notCited: "du nicht zitiert",
           notListed: "du nicht gelistet",
           owned: "du dabei",
-          itemCount: "{count} Einträge",
+          itemCount: "{count} Eintrag | {count} Einträge",
         },
         competitorTag: "Wettbewerber",
         featuredSnippetTag: "Featured Snippet",
@@ -882,7 +883,8 @@ export default {
     },
     groupDetail: {
       setFrequencyLabel: "Abruf-Häufigkeit für Gruppe setzen",
-      setFrequencySuccess: "{count} Keywords aktualisiert",
+      setFrequencySuccess:
+        "{count} Keyword aktualisiert | {count} Keywords aktualisiert",
     },
     groups: {
       title: "SERP-Gruppen",
@@ -1023,11 +1025,12 @@ export default {
         duel: {
           vs: "vs",
           headToHead: "Direkte Duelle",
-          aheadNote: "{points} Punkte vorn",
-          behindNote: "{points} Punkte zurück",
-          aheadPlaces: "{count} Plätze vorn",
-          behindPlaces: "{count} Plätze zurück",
-          rivalOnly: "{count} Keywords, wo nur sie ranken",
+          aheadNote: "{points} Punkt vorn | {points} Punkte vorn",
+          behindNote: "{points} Punkt zurück | {points} Punkte zurück",
+          aheadPlaces: "{count} Platz vorn | {count} Plätze vorn",
+          behindPlaces: "{count} Platz zurück | {count} Plätze zurück",
+          rivalOnly:
+            "{count} Keyword, wo nur sie ranken | {count} Keywords, wo nur sie ranken",
           ties: "{count} gleichauf (±2)",
         },
         keywords: {
@@ -1067,7 +1070,13 @@ export default {
     },
   },
   detail: {
+    delta: {
+      better: "{value} besser",
+      worse: "{value} schlechter",
+      points: "{value} Punkt | {value} Punkte",
+    },
     common: {
+      close: "Schließen",
       period: "Zeitraum",
       country: "Land",
       loading: "Wird geladen …",
@@ -1095,6 +1104,87 @@ export default {
       dialogLabel: "Notiz ansehen und bearbeiten",
       loadError: "Die Notizen konnten nicht geladen werden.",
       saveError: "Notiz konnte nicht gespeichert werden.",
+      chartMark: "Notiz {number}: {label}",
+    },
+    noteDialog: {
+      title: "Neue Notiz",
+      description:
+        "Halte fest, was sich geändert hat. Die Notiz erscheint an diesem Tag in den Diagrammen.",
+      date: "Datum",
+      note: "Notiz",
+      placeholder: "Was wurde geändert? Die erste Zeile ist der Titel.",
+      save: "Notiz speichern",
+    },
+    noteModal: {
+      title: "Notiz",
+      close: "Schließen",
+      sameDay: "Notizen an diesem Datum",
+      keywordCount: "{count} Keyword | {count} Keywords",
+      pageCount: "{count} Seite | {count} Seiten",
+      status: "Status",
+      avgPosition: "Ø Position",
+      effect: "Wirkung",
+      date: "Datum",
+      note: "Notiz",
+      keywords: "Keywords",
+      pages: "Seiten",
+      addKeyword: "Keyword hinzufügen",
+      addPage: "Seite hinzufügen",
+      noKeywords: "Keine Keywords verlinkt",
+      noPages: "Keine Seiten verlinkt",
+      edit: "Bearbeiten",
+      save: "Speichern",
+      addLink: "Link hinzufügen",
+      removeLink: "{value} entfernen",
+    },
+    location: {
+      country: "Land",
+      chooseCountry: "Land wählen",
+      noHits: "Keine Treffer.",
+      region: "Region / Stadt (optional)",
+      regionPlaceholder: "z. B. Berlin",
+      language: "Sprache",
+      chooseLanguage: "Sprache wählen",
+    },
+    dateRange: {
+      custom: "Benutzerdefiniert",
+      quick: "Schnellwahl",
+      from: "Von",
+      to: "Bis",
+      apply: "Übernehmen",
+      compareWith: "Vergleichen mit",
+      previousPeriod: "Vorherige Periode",
+      previousPeriodObject: "vorheriger Periode",
+      yearAgo: "Periode vor einem Jahr",
+      active: "Aktiv: {start} bis {end} · Vergleich mit {comparison}",
+    },
+    filters: {
+      period: {
+        "1m": "Letzter Monat",
+        "3m": "Letzte 3 Monate",
+        "6m": "Letzte 6 Monate",
+        "12m": "Letzte 12 Monate",
+      },
+      country: {
+        all: "Alle Länder",
+        deu: "Deutschland",
+        aut: "Österreich",
+        che: "Schweiz",
+        usa: "USA",
+      },
+    },
+    calendar: {
+      previousMonth: "Vorheriger Monat",
+      nextMonth: "Nächster Monat",
+    },
+    targetSummary: {
+      ok: "Zielseite ist beste rankende Seite",
+      outranked: "Eine andere Seite rankt vor der Zielseite",
+      notRanking: "Zielseite rankt aktuell nicht",
+      none: "Keine Zielseite festgelegt",
+    },
+    serpFeature: {
+      images: "Bilder",
     },
     keyword: {
       title: "Keyword",
@@ -1167,7 +1257,7 @@ export default {
       pages: {
         title: "Seiten, die ranken",
         position: "Position {position}",
-        clicks: "{clicks} Klicks",
+        clicks: "{clicks} Klick | {clicks} Klicks",
         target: "Zielseite",
         competes: "konkurriert",
         allCountries: "Alle Länder",
@@ -1206,7 +1296,7 @@ export default {
         worst: "Schlechteste Position",
         onDay: "{position} · am {date}",
         range: "Spannweite",
-        places: "{count} Plätze",
+        places: "{count} Platz | {count} Plätze",
         movement: "SERP-Bewegung",
         gscAvgPosition: "Search Console Ø, 28 Tage",
         gscClicks: "Search-Console-Klicks, 28 Tage",
@@ -1329,7 +1419,16 @@ export default {
       },
       history: {
         title: "Status-Verlauf",
-        summary: "{changes} Änderungen aus {checks} Checks",
+        summary: "{changes} aus {checks}",
+        changes: "{count} Änderung | {count} Änderungen",
+        checks: "{count} Check | {count} Checks",
+        notAvailable: "Nicht verfügbar",
+        renderingError: "Rendering-Fehler",
+        checkError: "Check-Fehler",
+        hiddenErrors:
+          "{count} gleicher Fehler ausgeblendet | {count} gleiche Fehler ausgeblendet",
+        hiddenChecks:
+          "{count} gleicher Website-Check ausgeblendet | {count} gleiche Website-Checks ausgeblendet",
         empty: "Keine Status-Check-Historie verfügbar.",
         chip: {
           ok: "OK",
@@ -1349,7 +1448,7 @@ export default {
       previous: "Vorheriger Tag",
       next: "Nächster Tag",
       pickDay: "Tag wählen, aktuell {day}",
-      againstWeek: "{change} gegenüber 7 Tagen davor",
+      againstWeek: "{change} zum Ø der 7 Tage davor",
       noData: "Für diesen Tag liegen keine Daten vor.",
       chartSubtitle: "28 Tage bis zu diesem Tag",
       chartError: "Der Verlauf konnte nicht geladen werden.",
@@ -1388,7 +1487,6 @@ export default {
       factsTitle: "Sitemap-Details",
       source: "Quelle",
       sourceEntered: "Eingetragen",
-      submitted: "Eingereicht",
       fetchStatus: "Abrufstatus",
       notAvailable: "Nicht verfügbar",
       status: {
@@ -1401,28 +1499,35 @@ export default {
       crumb: "Wettbewerber",
       chips: {
         place: "Platz {rank} von {total}",
-        overlap: "Überschneidung bei {overlap} von {total} Keywords",
+        overlap:
+          "Überschneidung bei {overlap} von {total} Keyword | Überschneidung bei {overlap} von {total} Keywords",
         measured: "gemessen {date}",
       },
       against: "gegen",
       to: "zu",
       level: "gleichauf",
       topTen: "Abdeckung Top 10",
-      chartDaily: "Pro Tag, über {count} getrackte Keywords",
-      chartWeekly: "Pro Woche, über {count} getrackte Keywords",
-      rowCount: "{count} Keywords, bei denen mindestens eine Seite rankt",
+      chartDaily:
+        "Pro Tag, über {count} getracktes Keyword | Pro Tag, über {count} getrackte Keywords",
+      chartWeekly:
+        "Pro Woche, über {count} getracktes Keyword | Pro Woche, über {count} getrackte Keywords",
+      rowCount:
+        "{count} Keyword, bei dem mindestens eine Seite rankt | {count} Keywords, bei denen mindestens eine Seite rankt",
       sortLabel: "Sortiert",
       sort: { gap: "Größter Rückstand", volume: "Suchvolumen" },
       gap: {
-        ahead: "Du liegst vorn, Abstand {places} Plätze",
-        behind: "Sie liegen vorn, Abstand {places} Plätze",
-        tie: "Gleichauf, Abstand {places} Plätze",
+        ahead:
+          "Du liegst vorn, Abstand {places} Platz | Du liegst vorn, Abstand {places} Plätze",
+        behind:
+          "Sie liegen vorn, Abstand {places} Platz | Sie liegen vorn, Abstand {places} Plätze",
+        tie: "Gleichauf, Abstand {places} Platz | Gleichauf, Abstand {places} Plätze",
         onlyYou: "Nur du rankst",
         onlyThem: "Nur sie ranken",
       },
       gapCaption:
         "Balken nach links: sie stehen vor dir. Nach rechts: du stehst vor ihnen.",
-      pageFacts: "{count} Keywords · Ø Position {position}",
+      pageFacts:
+        "{count} Keyword · Ø Position {position} | {count} Keywords · Ø Position {position}",
       movement: "du {ownFrom} → {ownTo} · sie {rivalFrom} → {rivalTo}",
       caughtUp: "aufgeholt",
       overtaken: "überholt",
@@ -1528,8 +1633,9 @@ export default {
       backToList: "Zurück zu den Gruppen",
       crumbKeywordGroups: "Keyword-Gruppen",
       chips: {
-        queries: "Suchanfragen",
-        ruleBased: "regelbasiert · {count} Bedingungen",
+        queries: "Suchanfrage | Suchanfragen",
+        ruleBased:
+          "regelbasiert · {count} Bedingung | regelbasiert · {count} Bedingungen",
         manual: "manuell",
       },
       kpi: {
@@ -1537,7 +1643,8 @@ export default {
         inTop10: "davon {count} in den Top 10",
         bestPosition: "Beste Position",
       },
-      chartQueries: "Summe der {count} Suchanfragen",
+      chartQueries:
+        "Summe aus {count} Suchanfrage | Summe der {count} Suchanfragen",
       cappedQueries:
         "Diese Gruppe trifft auf sehr viele Suchanfragen zu. Es werden die ersten {count} ausgewertet.",
       queriesTitle: "Suchanfragen in dieser Gruppe",
@@ -1549,7 +1656,7 @@ export default {
       filter: "Filtern",
       noFilterHit: "Kein Eintrag passt zum Filter.",
       topPages: "Seiten mit den meisten Klicks",
-      clicks: "{clicks} Klicks",
+      clicks: "{clicks} Klick | {clicks} Klicks",
       coverage: "Abdeckung",
       facts: {
         pages: "Rankende Seiten",
@@ -1570,8 +1677,8 @@ export default {
       notFound: "Diese Seitengruppe existiert nicht oder wurde gelöscht.",
       backToList: "Zurück zu den Seitengruppen",
       crumbGroups: "Seitengruppen",
-      pages: "Seiten",
-      chartPages: "Summe der {count} Seiten",
+      pages: "Seite | Seiten",
+      chartPages: "Summe aus {count} Seite | Summe der {count} Seiten",
       capped:
         "Diese Gruppe trifft auf sehr viele Seiten zu. Es werden die ersten {count} ausgewertet.",
       tableTitle: "Seiten in dieser Gruppe",
@@ -1582,7 +1689,7 @@ export default {
     },
     serpGroup: {
       crumbGroups: "Gruppen",
-      keywords: "Keywords",
+      keywords: "Keyword | Keywords",
       tableTitle: "Keywords in dieser Gruppe",
       membership: "Zugehörigkeit",
       hint: "Neue Keywords, die passen, kommen automatisch dazu.",

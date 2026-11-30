@@ -32,7 +32,7 @@ describe("SerpFeatureBadge", () => {
   it("uses the shared feature-label map instead of its own copy", () => {
     const source = readFileSync(componentPath, "utf8");
     expect(source).toContain(
-      'import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";',
+      'import { serpFeatureLabel } from "~/utils/serp-feature-labels";',
     );
   });
 

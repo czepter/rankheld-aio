@@ -164,7 +164,7 @@ function formatLocationName(name: string) {
 <template>
   <div class="space-y-3">
     <div class="space-y-1.5">
-      <Label>Land</Label>
+      <Label>{{ $t("detail.location.country") }}</Label>
       <Combobox
         :model-value="undefined"
         :open-on-click="true"
@@ -174,14 +174,14 @@ function formatLocationName(name: string) {
         <ComboboxAnchor>
           <ComboboxInput
             :model-value="countrySearch"
-            placeholder="Land wählen"
+            :placeholder="$t('detail.location.chooseCountry')"
             class="w-full"
             @input="countrySearch = ($event.target as HTMLInputElement).value"
           />
         </ComboboxAnchor>
         <ComboboxContent>
           <ComboboxEmpty v-if="filteredCountries.length === 0">
-            Keine Treffer.
+            {{ $t("detail.location.noHits") }}
           </ComboboxEmpty>
           <ComboboxItem
             v-for="country in filteredCountries"
@@ -196,7 +196,7 @@ function formatLocationName(name: string) {
     </div>
 
     <div v-if="selectedCountryIso" class="space-y-1.5">
-      <Label>Region / Stadt (optional)</Label>
+      <Label>{{ $t("detail.location.region") }}</Label>
       <Combobox
         :model-value="undefined"
         :open-on-click="true"
@@ -206,7 +206,7 @@ function formatLocationName(name: string) {
         <ComboboxAnchor>
           <ComboboxInput
             :model-value="regionSearch"
-            placeholder="z. B. Berlin"
+            :placeholder="$t('detail.location.regionPlaceholder')"
             class="w-full"
             @input="regionSearch = ($event.target as HTMLInputElement).value"
           />
@@ -215,7 +215,7 @@ function formatLocationName(name: string) {
           <ComboboxEmpty
             v-if="!regionSearchLoading && regionResults.length === 0"
           >
-            Keine Treffer.
+            {{ $t("detail.location.noHits") }}
           </ComboboxEmpty>
           <ComboboxItem
             v-for="location in regionResults"
@@ -230,7 +230,7 @@ function formatLocationName(name: string) {
     </div>
 
     <div class="space-y-1.5">
-      <Label>Sprache</Label>
+      <Label>{{ $t("detail.location.language") }}</Label>
       <Combobox
         :model-value="undefined"
         :open-on-click="true"
@@ -240,14 +240,14 @@ function formatLocationName(name: string) {
         <ComboboxAnchor>
           <ComboboxInput
             :model-value="languageSearch"
-            placeholder="Sprache wählen"
+            :placeholder="$t('detail.location.chooseLanguage')"
             class="w-full"
             @input="languageSearch = ($event.target as HTMLInputElement).value"
           />
         </ComboboxAnchor>
         <ComboboxContent>
           <ComboboxEmpty v-if="filteredLanguages.length === 0">
-            Keine Treffer.
+            {{ $t("detail.location.noHits") }}
           </ComboboxEmpty>
           <ComboboxItem
             v-for="language in filteredLanguages"

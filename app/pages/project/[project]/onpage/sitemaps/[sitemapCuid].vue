@@ -8,6 +8,7 @@ import {
   formatPercentNumber,
   urlPath,
 } from "~/utils/detail-format";
+import { sitemapSourceLabel } from "~/utils/sitemap-source";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemap-Details" });
 
@@ -111,8 +112,7 @@ const facts = computed<RhFact[]>(() => {
     value,
   });
   return [
-    fact("source", sitemap.source ?? t("detail.sitemap.sourceEntered")),
-    fact("submitted", formatIsoDay(sitemap.submitted)),
+    fact("source", sitemapSourceLabel(t, sitemap.source)),
     fact("fetchStatus", t(`detail.sitemap.status.${sitemap.status}`)),
     fact("lastRead", day(sitemap.lastRead) ?? t("detail.sitemap.notAvailable")),
   ];

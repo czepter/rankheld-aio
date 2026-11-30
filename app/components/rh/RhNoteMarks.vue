@@ -9,7 +9,14 @@ defineProps<{
 
 <template>
   <g v-for="mark in marks" :key="mark.number">
-    <title>Notiz {{ mark.number }}: {{ mark.label }}</title>
+    <title>
+      {{
+        $t("detail.notes.chartMark", {
+          number: mark.number,
+          label: mark.label,
+        })
+      }}
+    </title>
     <line
       :x1="mark.x"
       :x2="mark.x"

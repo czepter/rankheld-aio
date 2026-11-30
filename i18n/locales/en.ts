@@ -479,7 +479,7 @@ export default {
     monthly: "Then per month: up to {worst} (typically {typical})",
     alreadyTracked: "{new} new, {tracked} already tracked",
     operatorNote:
-      "{count} keywords with search operators cost five times as much",
+      "{count} keyword with a search operator costs five times as much | {count} keywords with search operators cost five times as much",
     unavailable: "Estimate unavailable",
     forecast: "Monthly forecast: up to {worst} (typically {typical})",
     forecastDetail: "{keywords} keywords, depth {depth}, prices as of {date}",
@@ -817,13 +817,13 @@ export default {
         noComparison: "No earlier measurement to compare against",
         jumpToOwn: "Your result → pos. {rank}",
         ownNotRanking: "Your domain doesn't rank here",
-        showAll: "Show all {count} results",
+        showAll: "Show {count} result | Show all {count} results",
         showLess: "Show less",
         featureBlock: {
           notCited: "you're not cited",
           notListed: "you're not listed",
           owned: "you're in",
-          itemCount: "{count} entries",
+          itemCount: "{count} entry | {count} entries",
         },
         competitorTag: "Competitor",
         featuredSnippetTag: "Featured Snippet",
@@ -867,7 +867,7 @@ export default {
     },
     groupDetail: {
       setFrequencyLabel: "Set fetch frequency for group",
-      setFrequencySuccess: "Updated {count} keywords",
+      setFrequencySuccess: "Updated {count} keyword | Updated {count} keywords",
     },
     groups: {
       title: "SERP groups",
@@ -1004,11 +1004,12 @@ export default {
         duel: {
           vs: "vs",
           headToHead: "Head-to-head",
-          aheadNote: "{points} points ahead",
-          behindNote: "{points} points behind",
-          aheadPlaces: "{count} places ahead",
-          behindPlaces: "{count} places behind",
-          rivalOnly: "{count} keywords where only they rank",
+          aheadNote: "{points} point ahead | {points} points ahead",
+          behindNote: "{points} point behind | {points} points behind",
+          aheadPlaces: "{count} place ahead | {count} places ahead",
+          behindPlaces: "{count} place behind | {count} places behind",
+          rivalOnly:
+            "{count} keyword where only they rank | {count} keywords where only they rank",
           ties: "{count} level (±2)",
         },
         keywords: {
@@ -1048,7 +1049,13 @@ export default {
     },
   },
   detail: {
+    delta: {
+      better: "{value} better",
+      worse: "{value} worse",
+      points: "{value} point | {value} points",
+    },
     common: {
+      close: "Close",
       period: "Period",
       country: "Country",
       loading: "Loading …",
@@ -1076,6 +1083,87 @@ export default {
       dialogLabel: "View and edit note",
       loadError: "The notes could not be loaded.",
       saveError: "The note could not be saved.",
+      chartMark: "Note {number}: {label}",
+    },
+    noteDialog: {
+      title: "New note",
+      description:
+        "Write down what changed. The note appears on this day in the charts.",
+      date: "Date",
+      note: "Note",
+      placeholder: "What was changed? The first line is the title.",
+      save: "Save note",
+    },
+    noteModal: {
+      title: "Note",
+      close: "Close",
+      sameDay: "Notes on this date",
+      keywordCount: "{count} keyword | {count} keywords",
+      pageCount: "{count} page | {count} pages",
+      status: "Status",
+      avgPosition: "Avg. position",
+      effect: "Effect",
+      date: "Date",
+      note: "Note",
+      keywords: "Keywords",
+      pages: "Pages",
+      addKeyword: "Add keyword",
+      addPage: "Add page",
+      noKeywords: "No keywords linked",
+      noPages: "No pages linked",
+      edit: "Edit",
+      save: "Save",
+      addLink: "Add link",
+      removeLink: "Remove {value}",
+    },
+    location: {
+      country: "Country",
+      chooseCountry: "Choose a country",
+      noHits: "No matches.",
+      region: "Region / city (optional)",
+      regionPlaceholder: "e.g. Berlin",
+      language: "Language",
+      chooseLanguage: "Choose a language",
+    },
+    dateRange: {
+      custom: "Custom",
+      quick: "Quick selection",
+      from: "From",
+      to: "To",
+      apply: "Apply",
+      compareWith: "Compare with",
+      previousPeriod: "Previous period",
+      previousPeriodObject: "previous period",
+      yearAgo: "Period one year earlier",
+      active: "Active: {start} to {end} · compared with {comparison}",
+    },
+    filters: {
+      period: {
+        "1m": "Last month",
+        "3m": "Last 3 months",
+        "6m": "Last 6 months",
+        "12m": "Last 12 months",
+      },
+      country: {
+        all: "All countries",
+        deu: "Germany",
+        aut: "Austria",
+        che: "Switzerland",
+        usa: "USA",
+      },
+    },
+    calendar: {
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+    },
+    targetSummary: {
+      ok: "The target page is the best ranking page",
+      outranked: "Another page ranks ahead of the target page",
+      notRanking: "The target page does not rank right now",
+      none: "No target page set",
+    },
+    serpFeature: {
+      images: "Images",
     },
     keyword: {
       title: "Keyword",
@@ -1148,7 +1236,7 @@ export default {
       pages: {
         title: "Ranking pages",
         position: "Position {position}",
-        clicks: "{clicks} clicks",
+        clicks: "{clicks} click | {clicks} clicks",
         target: "Target page",
         competes: "competing",
         allCountries: "All countries",
@@ -1187,7 +1275,7 @@ export default {
         worst: "Worst position",
         onDay: "{position} · on {date}",
         range: "Range",
-        places: "{count} places",
+        places: "{count} place | {count} places",
         movement: "SERP movement",
         gscAvgPosition: "Search Console avg., 28 days",
         gscClicks: "Search Console clicks, 28 days",
@@ -1309,7 +1397,16 @@ export default {
       },
       history: {
         title: "Status history",
-        summary: "{changes} changes from {checks} checks",
+        summary: "{changes} from {checks}",
+        changes: "{count} change | {count} changes",
+        checks: "{count} check | {count} checks",
+        notAvailable: "Not available",
+        renderingError: "Rendering error",
+        checkError: "Check error",
+        hiddenErrors:
+          "{count} identical error hidden | {count} identical errors hidden",
+        hiddenChecks:
+          "{count} identical website check hidden | {count} identical website checks hidden",
         empty: "No status check history available.",
         chip: {
           ok: "OK",
@@ -1329,7 +1426,7 @@ export default {
       previous: "Previous day",
       next: "Next day",
       pickDay: "Choose a day, currently {day}",
-      againstWeek: "{change} against the 7 days before",
+      againstWeek: "{change} vs. avg. of prior 7 days",
       noData: "There is no data for this day.",
       chartSubtitle: "28 days up to this day",
       chartError: "The chart data could not be loaded.",
@@ -1368,7 +1465,6 @@ export default {
       factsTitle: "Sitemap details",
       source: "Source",
       sourceEntered: "Entered",
-      submitted: "Submitted",
       fetchStatus: "Fetch status",
       notAvailable: "Not available",
       status: {
@@ -1381,28 +1477,35 @@ export default {
       crumb: "Competitors",
       chips: {
         place: "Place {rank} of {total}",
-        overlap: "Overlap on {overlap} of {total} keywords",
+        overlap:
+          "Overlap on {overlap} of {total} keyword | Overlap on {overlap} of {total} keywords",
         measured: "measured {date}",
       },
       against: "against",
       to: "to",
       level: "level",
       topTen: "Top 10 coverage",
-      chartDaily: "Per day, across {count} tracked keywords",
-      chartWeekly: "Per week, across {count} tracked keywords",
-      rowCount: "{count} keywords on which at least one side ranks",
+      chartDaily:
+        "Per day, across {count} tracked keyword | Per day, across {count} tracked keywords",
+      chartWeekly:
+        "Per week, across {count} tracked keyword | Per week, across {count} tracked keywords",
+      rowCount:
+        "{count} keyword on which at least one side ranks | {count} keywords on which at least one side ranks",
       sortLabel: "Sorted by",
       sort: { gap: "Largest gap", volume: "Search volume" },
       gap: {
-        ahead: "You are ahead, difference {places} places",
-        behind: "They are ahead, difference {places} places",
-        tie: "Level, difference {places} places",
+        ahead:
+          "You are ahead, difference {places} place | You are ahead, difference {places} places",
+        behind:
+          "They are ahead, difference {places} place | They are ahead, difference {places} places",
+        tie: "Level, difference {places} place | Level, difference {places} places",
         onlyYou: "Only you rank",
         onlyThem: "Only they rank",
       },
       gapCaption:
         "Bar to the left: they are ahead of you. To the right: you are ahead of them.",
-      pageFacts: "{count} keywords · avg. position {position}",
+      pageFacts:
+        "{count} keyword · avg. position {position} | {count} keywords · avg. position {position}",
       movement: "you {ownFrom} → {ownTo} · they {rivalFrom} → {rivalTo}",
       caughtUp: "caught up",
       overtaken: "overtaken",
@@ -1507,8 +1610,9 @@ export default {
       backToList: "Back to groups",
       crumbKeywordGroups: "Keyword groups",
       chips: {
-        queries: "search queries",
-        ruleBased: "rule based · {count} conditions",
+        queries: "search query | search queries",
+        ruleBased:
+          "rule based · {count} condition | rule based · {count} conditions",
         manual: "manual",
       },
       kpi: {
@@ -1516,7 +1620,8 @@ export default {
         inTop10: "{count} of them in the top 10",
         bestPosition: "Best position",
       },
-      chartQueries: "Sum of the {count} search queries",
+      chartQueries:
+        "Sum of {count} search query | Sum of the {count} search queries",
       cappedQueries:
         "This group matches very many search queries. The first {count} are evaluated.",
       queriesTitle: "Search queries in this group",
@@ -1527,7 +1632,7 @@ export default {
       filter: "Filter",
       noFilterHit: "No entry matches the filter.",
       topPages: "Pages with the most clicks",
-      clicks: "{clicks} clicks",
+      clicks: "{clicks} click | {clicks} clicks",
       coverage: "Coverage",
       facts: {
         pages: "Ranking pages",
@@ -1548,8 +1653,8 @@ export default {
       notFound: "This page group does not exist or has been deleted.",
       backToList: "Back to page groups",
       crumbGroups: "Page groups",
-      pages: "pages",
-      chartPages: "Sum of the {count} pages",
+      pages: "page | pages",
+      chartPages: "Sum of {count} page | Sum of the {count} pages",
       capped:
         "This group matches very many pages. The first {count} are evaluated.",
       tableTitle: "Pages in this group",
@@ -1560,7 +1665,7 @@ export default {
     },
     serpGroup: {
       crumbGroups: "Groups",
-      keywords: "keywords",
+      keywords: "keyword | keywords",
       tableTitle: "Keywords in this group",
       membership: "Membership",
       hint: "New matching keywords are added automatically.",

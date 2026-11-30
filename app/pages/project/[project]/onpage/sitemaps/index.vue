@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { SitemapStatus } from "~/composables/useProjectData";
 import { formatInt } from "~/utils/prototype-format";
+import { sitemapSourceLabel } from "~/utils/sitemap-source";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const { sitemaps } = await useProjectData(projectId);
 
@@ -41,9 +43,8 @@ const sitemapRows = computed(() =>
     cuid: sitemap.cuid,
     detailPath: projectSitemapPath(projectId, sitemap),
     sitemap: sitemap.url,
-    source: sitemap.source ?? "Eingetragen",
+    source: sitemapSourceLabel(t, sitemap.source),
     type: sitemap.isIndex ? "Sitemap-Index" : "Sitemap",
-    submitted: sitemap.submitted,
     lastRead: lastReadAt(sitemap.lastRead),
     discovered: formatInt(sitemap.discovered),
     status: statusConfig[sitemap.status].label,
@@ -58,7 +59,6 @@ const sitemapColumns = [
   { key: "sitemap", label: "Sitemap" },
   { key: "source", label: "Quelle" },
   { key: "type", label: "Typ" },
-  { key: "submitted", label: "Eingereicht", align: "left" as const },
   { key: "lastRead", label: "Zuletzt gelesen", align: "left" as const },
   { key: "discovered", label: "Entdeckte URLs", align: "right" as const },
   { key: "status", label: "Status" },

@@ -45,7 +45,11 @@ function gap(lead: number | null, unit: "Note" | "Places") {
         : "serp.competitors.detail.duel.behindPlaces";
   const amount = formatDecimal(Math.abs(value));
   return {
-    note: t(key, unit === "Note" ? { points: amount } : { count: amount }),
+    note: t(
+      key,
+      unit === "Note" ? { points: amount } : { count: amount },
+      Math.abs(value),
+    ),
     tone: deltaTone(value),
   };
 }
@@ -83,9 +87,11 @@ const cells = computed(() => {
       own: String(props.topTen.own),
       rival: String(props.topTen.rival),
       versus: t("detail.competitor.against"),
-      note: t("serp.competitors.detail.duel.rivalOnly", {
-        count: duel.coverage.rivalOnlyKeywordCount,
-      }),
+      note: t(
+        "serp.competitors.detail.duel.rivalOnly",
+        { count: duel.coverage.rivalOnlyKeywordCount },
+        duel.coverage.rivalOnlyKeywordCount,
+      ),
       tone: "neutral" as DeltaTone,
     },
     {

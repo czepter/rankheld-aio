@@ -16,7 +16,7 @@ import {
   urlPath,
 } from "~/utils/detail-format";
 import {
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
+  translatedCountryOptions,
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
 } from "~/utils/project-performance-filters";
 import { getRelatedProjectQueries } from "~/utils/project-related-queries";
@@ -540,7 +540,7 @@ const canEditTargetPage = computed(
           v-if="showCountry"
           :label="$t('detail.keyword.country')"
           :model-value="filters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          :options="translatedCountryOptions($t)"
           @update:model-value="page.updateFilters({ country: $event })"
         />
         <RhButton

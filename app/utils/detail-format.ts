@@ -1,7 +1,7 @@
 /* Formatting and shared classes of the detail pages. German number and date
    format. Dates are pinned to a time zone, so the server and the browser print
    the same text and hydration finds no difference. */
-import { formatPositionDelta } from "./rh-delta";
+import { formatPositionDelta, type DeltaTranslate } from "./rh-delta";
 
 const DISPLAY_TIME_ZONE = "Europe/Berlin";
 
@@ -87,9 +87,9 @@ export const formatDecimal = (value: number) => upToOne.format(value);
  * A rank change that is already signed for improvement (previous minus
  * current, positive = climbed), as the tracked-keyword payloads carry it.
  */
-export function formatRankChange(change: number | null) {
+export function formatRankChange(t: DeltaTranslate, change: number | null) {
   if (change === null) return null;
-  const text = formatPositionDelta(-change);
+  const text = formatPositionDelta(t, -change);
   return Number.isInteger(change) ? text.replace(",0 ", " ") : text;
 }
 

@@ -27,7 +27,10 @@ const props = withDefaults(
 );
 const emits = defineEmits<CalendarRootEmits>();
 
-const delegatedProps = reactiveOmit(props, "class");
+/* Month and weekday names follow the app's language. */
+const { locale: appLocale } = useI18n();
+
+const delegatedProps = reactiveOmit(props, "class", "locale");
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
@@ -36,19 +39,20 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     v-slot="{ grid, weekDays }"
     data-slot="calendar"
     v-bind="forwarded"
+    :locale="props.locale ?? appLocale"
     :class="cn('rounded-md bg-card p-3 text-card-foreground', props.class)"
   >
     <CalendarHeader class="relative mb-3 flex items-center justify-center">
       <CalendarPrev
         class="absolute left-0 inline-flex size-8 items-center justify-center rounded-sm border border-border bg-background text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-        aria-label="Vorheriger Monat"
+        :aria-label="$t('detail.calendar.previousMonth')"
       >
         <Icon name="lucide:chevron-left" class="size-4" aria-hidden="true" />
       </CalendarPrev>
       <CalendarHeading class="text-sm font-medium" />
       <CalendarNext
         class="absolute right-0 inline-flex size-8 items-center justify-center rounded-sm border border-border bg-background text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-        aria-label="Nächster Monat"
+        :aria-label="$t('detail.calendar.nextMonth')"
       >
         <Icon name="lucide:chevron-right" class="size-4" aria-hidden="true" />
       </CalendarNext>

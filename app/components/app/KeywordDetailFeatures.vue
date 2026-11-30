@@ -5,7 +5,7 @@ import type {
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import { ownedSerpFeatures } from "~/utils/keyword-detail-match";
-import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
+import { serpFeatureLabel } from "~/utils/serp-feature-labels";
 
 const props = defineProps<{
   detail: KeywordRankingDetail;
@@ -86,8 +86,8 @@ const ownedFeatures = computed(() =>
             ownedFeatures
               .map(([flag, rank]) =>
                 rank === null
-                  ? SERP_FEATURE_LABELS[flag]
-                  : `${SERP_FEATURE_LABELS[flag]} (${$t("serp.detail.ownedFeatureRank", { rank })})`,
+                  ? serpFeatureLabel($t, flag)
+                  : `${serpFeatureLabel($t, flag)} (${$t("serp.detail.ownedFeatureRank", { rank })})`,
               )
               .join(", ")
           }}

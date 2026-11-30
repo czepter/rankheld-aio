@@ -215,10 +215,14 @@ async function untrack() {
         </RhChip>
         <RhChip>
           {{
-            $t("detail.competitor.chips.overlap", {
-              overlap: formatCount(detail.meta.overlapCount),
-              total: formatCount(detail.meta.keywordCount),
-            })
+            $t(
+              "detail.competitor.chips.overlap",
+              {
+                overlap: formatCount(detail.meta.overlapCount),
+                total: formatCount(detail.meta.keywordCount),
+              },
+              detail.meta.keywordCount,
+            )
           }}
         </RhChip>
         <RhChip v-if="detail.meta.lastMeasuredAt">
