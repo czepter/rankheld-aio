@@ -80,6 +80,8 @@ const KNOWN_UNUSED: Record<string, string> = {
   unattributedPageClicks:
     "removed unattributed-pages note on the overview; the pages list has its own",
   topPages: "removed pages-with-trend table on the overview; also an MCP field",
+  topQueries:
+    "removed queries-with-trend table on the overview; only an unrelated local variable of the old page detail matched it",
   // The client is not the only consumer of these shapes.
   comparisonSummary:
     "previous-window SERP summary; nothing renders it yet — see the audit note in the branch",
