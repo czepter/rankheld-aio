@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 // The Overall board is absent on purpose: its numbers are a plain grid inside a
 // card (RhKpiGrid), without separators.
 const pagePaths = [
-  "project/[project]/serp-tracking/index.vue",
   "project/[project]/search-console/queries.vue",
   "project/[project]/onpage/pages/index.vue",
   "project/[project]/onpage/pages/[slug].vue",
@@ -15,6 +14,28 @@ const pagePaths = [
 ].map((path) => resolve(import.meta.dirname, path));
 
 describe("project performance KPI borders", () => {
+  /* The three section overviews share one strip: every cell has a left
+     hairline, and the list is pulled out of its clipping box so the first
+     column of each row shows none. */
+  it("separates the cells of the section strip with hairlines", () => {
+    const strip = readFileSync(
+      resolve(import.meta.dirname, "../components/rh/RhKpiStrip.vue"),
+      "utf8",
+    );
+
+    expect(strip).toContain("[&>*]:border-l");
+    expect(strip).toContain("[&>*]:border-line");
+    expect(strip).toContain("overflow-hidden");
+    expect(strip).toContain("-ml-[15px]");
+    expect(strip).toContain("md:-ml-[23px]");
+    expect(strip).toContain("grid-cols-2");
+    expect(strip).toContain("md:grid-cols-3");
+    expect(strip).toContain("xl:grid-cols-5");
+    // No gap colour that would paint an empty cell in a half-filled row.
+    expect(strip).not.toContain("bg-border");
+    expect(strip).not.toContain("gap-px");
+  });
+
   it("uses parent grid gaps for KPI separators", () => {
     for (const path of pagePaths) {
       const source = readFileSync(path, "utf8");

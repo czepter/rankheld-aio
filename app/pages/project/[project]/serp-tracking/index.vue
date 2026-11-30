@@ -1,21 +1,28 @@
 <script setup lang="ts">
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import { displayUrl, formatInt } from "~/utils/prototype-format";
-import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
-import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
-import type {
-  SerpFeatureFlag,
-  SerpRankBuckets,
-  TrackedKeywordDto,
-} from "~~/shared/types/serp-rankings";
+import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
+import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
+import { toIsoDay } from "~/utils/iso-day";
 import {
-  getPerformanceMetricDefinition,
-  PROJECT_SERP_OVERVIEW_CHART_SCALE_PROPERTY_KEY,
-  PROJECT_SERP_OVERVIEW_SELECTED_METRICS_PROPERTY_KEY,
-  PROJECT_SERP_OVERVIEW_TREND_LINE_PROPERTY_KEY,
-  type PerformanceChartMetric,
-  type PerformanceTrendPoint,
-} from "~/utils/project-performance-chart";
+  moverDetailWindow,
+  overviewWindows,
+  windowQuery,
+} from "~/utils/overview-windows";
+import { displayDomain } from "~/utils/prototype-format";
+import { formatShortDay, RH_SERIES_COLOR } from "~/utils/rh-chart";
+import { combineStates, sectionState } from "~/utils/section-state";
+import {
+  DISTRIBUTION_SERIES,
+  distributionBars,
+  formatVisibility,
+  serpBasisLine,
+  serpExtraRows,
+  serpFeatureRows,
+  serpMovers,
+  serpStrip,
+  visibilityLines,
+  weeklyDistribution,
+  type Translate,
+} from "~/utils/serp-section";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -27,8 +34,6 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 
-type DataRow = Record<string, TableCellValue>;
-
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP Tracking" });
 
 const route = useRoute();
@@ -36,6 +41,10 @@ const router = useRouter();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
+const projectBase = `/project/${projectId}`;
+
+const translate: Translate = (key, named = {}, plural) =>
+  plural === undefined ? t(key, named) : t(key, named, plural);
 
 // Same date-range/compare contract as every other board. searchType, country
 // and device are part of the shared filter shape but the SERP pipeline has no
@@ -71,451 +80,224 @@ const serpDateFilters = computed(() => ({
   compare: performanceFilters.value.compare,
 }));
 
-const { data: rankingsData, refresh: refreshRankings } =
-  useKeywordRankings(projectId);
-const { data: trendData } = useSerpTrend(projectId, serpDateFilters);
+const filterQueryString = computed(() => windowQuery(serpDateFilters.value));
 
-// New keywords change the monthly forecast as well as the rankings.
+/* Without an id this loads the project list only, which the sidebar shares. */
+const { projects } = await useProjectData();
+const domain = computed(() => {
+  const project = projects.value.find((item) => item.id === projectId);
+  return project ? displayDomain(project.domain) : "";
+});
+
+/* ── Data ──────────────────────────────────────────────────────────────── */
+
+const rankingsRequest = useKeywordRankings(projectId);
+const trendRequest = useSerpTrend(projectId, serpDateFilters);
+const boardRequest = await useSectionResource<CompetitorBoard>(
+  projectId,
+  "competitors/board",
+  filterQueryString,
+);
+
+/* Both requests have defaults that read as "nothing there", so only `status`
+   says whether their data is an answer; it is never shown otherwise. */
+const rankingsState = computed(() =>
+  sectionState(rankingsRequest.status.value, rankingsRequest.data.value),
+);
+const trendState = computed(() =>
+  sectionState(trendRequest.status.value, trendRequest.data.value),
+);
+const boardState = computed(() =>
+  sectionState(boardRequest.status.value, boardRequest.data.value),
+);
+
+const board = computed(() =>
+  boardState.value === "ready" ? boardRequest.data.value : null,
+);
+const trend = computed(() =>
+  trendState.value === "ready" ? trendRequest.data.value.trend : [],
+);
+const latestDay = computed(() =>
+  trendState.value === "ready" ? trendRequest.data.value.latestDay : null,
+);
+const rankings = computed(() =>
+  rankingsState.value === "ready" ? rankingsRequest.data.value : null,
+);
+
+const stateText = (state: "failed" | "loading" | "ready") =>
+  t(`serp.overview.${state === "failed" ? "failed" : "loading"}`);
+
+/** Only an answer without keywords is "nothing tracked yet". */
+const nothingTracked = computed(
+  () => rankings.value?.summary.trackedCount === 0,
+);
+
+const description = computed(() => {
+  const named = { domain: domain.value || t("serp.overview.yourSite") };
+  const tracked = rankings.value?.summary.trackedCount ?? 0;
+  if (tracked === 0) return t("serp.overview.descriptionUnknown", named);
+  return tracked === 1
+    ? t("serp.overview.descriptionOne", named)
+    : t("serp.overview.description", {
+        ...named,
+        count: tracked.toLocaleString("de-DE"),
+      });
+});
+
+// New keywords change every block and the monthly forecast.
 async function onKeywordsTracked() {
   await Promise.all([
-    refreshRankings(),
+    rankingsRequest.refresh(),
+    trendRequest.refresh(),
+    boardRequest.refresh(),
     refreshNuxtData(serpCostForecastKey(projectId)),
   ]);
 }
 
-type CompetitorBoardRow = {
-  domain: string;
-  label: string | null;
-  own: boolean;
-  visibility: number;
-  visibilityDelta: number | null;
-};
+/* ── KPI strip ─────────────────────────────────────────────────────────── */
 
-type TrackedKeywordGroupDto = {
-  id: string;
-  name: string;
-  keywordCount: number;
-  avgPosition: number | null;
-  change: number | null;
-};
-
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-const boardKey = computed(() => {
-  const f = performanceFilters.value;
-  return `serp-overview-board:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
-});
-
-const [{ data: board }, { data: groupsData }] = await Promise.all([
-  useAsyncData(
-    boardKey,
-    () =>
-      $fetch<{ ranking: CompetitorBoardRow[] }>(
-        `/api/projects/${encodeURIComponent(projectId)}/competitors/board`,
-        { ...fetchOptions, query: performanceFilters.value },
-      ),
-    {
-      default: () => ({ ranking: [] as CompetitorBoardRow[] }),
-      watch: [performanceFilters],
-    },
-  ),
-  useAsyncData(
-    `tracked-keyword-groups:${projectId}`,
-    () =>
-      $fetch<{ groups: TrackedKeywordGroupDto[] }>(
-        `/api/projects/${encodeURIComponent(projectId)}/tracked-keyword-groups`,
-        fetchOptions,
-      ),
-    { default: () => ({ groups: [] as TrackedKeywordGroupDto[] }) },
-  ),
-]);
-
-const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.overview.title") },
-]);
-
-/* ── KPI tiles drive the chart, exactly as on the other boards ───────────── */
-
-const summaryCards = useSerpKpiCards(
-  () => rankingsData.value.summary,
-  () => trendData.value,
+const kpis = computed(() =>
+  serpStrip(translate, {
+    trendState: trendState.value,
+    trend: trend.value,
+    boardState: boardState.value,
+    board: board.value,
+  }),
 );
 
-const {
-  selectedMetrics: selectedChartMetrics,
-  pending: metricsPending,
-  toggleMetric: toggleChartMetric,
-  chartScale,
-  setChartScale,
-  trendLine,
-  setTrendLine,
-} = useChartMetricPreferences(
-  {
-    selectedMetrics: PROJECT_SERP_OVERVIEW_SELECTED_METRICS_PROPERTY_KEY,
-    chartScale: PROJECT_SERP_OVERVIEW_CHART_SCALE_PROPERTY_KEY,
-    trendLine: PROJECT_SERP_OVERVIEW_TREND_LINE_PROPERTY_KEY,
-  },
-  { metrics: ["serpPosition", "visibilityScore"] },
+const basisLine = computed(() =>
+  serpBasisLine(translate, trendState.value, trend.value),
 );
 
-const metricColor = (metric: PerformanceChartMetric) =>
-  getPerformanceMetricDefinition(metric).color;
+/* ── Ranking distribution ──────────────────────────────────────────────── */
 
-const chartTrend = computed<PerformanceTrendPoint[]>(() =>
-  trendData.value.trend.map((point) => ({
-    date: point.date,
-    serpPosition: point.avgPosition ?? undefined,
-    rankingCount: point.rankingCount ?? undefined,
-    keywordsTop1: point.top1 ?? undefined,
-    keywordsTop3: point.top3 ?? undefined,
-    keywordsTop10: point.top10 ?? undefined,
-    pagesTop3: point.pagesTop3 ?? undefined,
-    pagesTop10: point.pagesTop10 ?? undefined,
-    visibilityScore: point.visibilityScore ?? undefined,
-    serpMeasuredDepth: point.measuredDepth ?? undefined,
-    serpIncompleteKeywords: point.incompleteCount,
-    serpUnitCount: point.unitCount,
-  })),
-);
+const weeks = computed(() => weeklyDistribution(trend.value));
+const bars = computed(() => distributionBars(translate, weeks.value));
+/** The legend counts the newest bar that is drawn, and names its day. */
+const newestBar = computed(() => weeks.value.findLast((week) => week.values));
+const weekRows = computed(() => [...weeks.value].reverse());
 
-const chartDateRange = computed(() => ({
-  start: performanceFilters.value.startDate,
-  end: performanceFilters.value.endDate,
-}));
+const BUCKET_KEYS: Array<keyof SerpRankBuckets> = [
+  "top1",
+  "top2to3",
+  "top4to10",
+  "top11to20",
+  "top21to50",
+  "top51to100",
+  "unranked",
+];
 
-const dateFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  month: "short",
+const longDay = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
   year: "numeric",
+  timeZone: "UTC",
 });
 
-const formatDay = (iso: string | null) => {
-  if (!iso) return "—";
-  const date = new Date(`${iso}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date);
-};
-
-const chartDateRangeLabel = computed(() => {
-  const { start, end } = chartDateRange.value;
-  const from = formatDay(start);
-  const to = formatDay(end);
-  return from === "—" || to === "—" ? "" : `${from} - ${to}`;
-});
-
-/* ── Rank distribution: latest measured day, not a window average ────────── */
-
-const BUCKET_COLORS: Record<keyof SerpRankBuckets, string> = {
-  top1: "#34a853",
-  top2to3: "#1e8e3e",
-  top4to10: "#66bb6a",
-  top11to20: "#c0ca33",
-  top21to50: "#f29900",
-  top51to100: "#ff7043",
-  unranked: "#78909c",
-};
-
-const rankBucketRows = computed(() => {
-  const buckets = trendData.value.latestDay.rankBuckets;
-  const total = Object.values(buckets).reduce((sum, count) => sum + count, 0);
-
-  if (total === 0) return [];
-
-  return (Object.keys(BUCKET_COLORS) as (keyof SerpRankBuckets)[]).map(
-    (bucket) => ({
-      label: t(`serp.overview.buckets.${bucket}`),
-      value: formatInt(buckets[bucket]),
-      pct: (buckets[bucket] / total) * 100,
-      color: BUCKET_COLORS[bucket],
-    }),
-  );
-});
-
-const latestDayLabel = computed(() =>
-  trendData.value.latestDay.measuredOn
+const rankBucketsTitle = computed(() =>
+  latestDay.value?.measuredOn
     ? t("serp.overview.rankBucketsAsOf", {
-        date: formatDay(trendData.value.latestDay.measuredOn),
+        date: longDay.format(
+          new Date(`${latestDay.value.measuredOn}T00:00:00Z`),
+        ),
       })
     : "",
 );
 
-/* ── Competitor visibility ───────────────────────────────────────────────── */
+/* ── Visibility against competitors ────────────────────────────────────── */
 
-const competitorRows = computed(() =>
-  [...board.value.ranking]
-    .sort((a, b) => b.visibility - a.visibility)
-    .slice(0, 8)
-    .map((row) => ({
-      label: row.label ?? row.domain,
-      value: row.visibility.toFixed(1),
-      pct: row.visibility,
-      // The own domain wears the own-data blue so it is findable in the list;
-      // every competitor stays neutral grey rather than picking up a hue that
-      // would imply a category.
-      color: row.own ? "var(--blue)" : "var(--grey-series)",
-    })),
+/* The board's points are filtered by the trend, so the card needs both. */
+const visibilityState = computed(() =>
+  combineStates(boardState.value, trendState.value),
 );
 
-/* ── Trend cards: top / up / down for keywords, pages and groups ─────────── */
-
-type TrendTab = "top" | "up" | "down";
-const trendTabs: Array<{ key: TrendTab; label: string }> = [
-  { key: "top", label: t("serp.rankings.trend.tabTop") },
-  { key: "up", label: t("serp.rankings.trend.tabUp") },
-  { key: "down", label: t("serp.rankings.trend.tabDown") },
-];
-const trendTabClass = (active: boolean) => [
-  "border-b-2 px-4 py-3 text-sm font-medium transition-colors",
-  active
-    ? "border-primary text-foreground"
-    : "border-transparent text-muted-foreground hover:text-foreground",
-];
-const rowDestination = (row: DataRow) =>
-  typeof row.to === "string" ? row.to : undefined;
-
-function pickTrendRows<
-  T extends { change: number | null; position: number | null },
->(rows: readonly T[], tab: TrendTab, limit: number): T[] {
-  if (tab === "up") {
-    return [...rows]
-      .filter((r) => (r.change ?? 0) > 0)
-      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
-      .slice(0, limit);
-  }
-  if (tab === "down") {
-    return [...rows]
-      .filter((r) => (r.change ?? 0) < 0)
-      .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-      .slice(0, limit);
-  }
-  // "top" = best (lowest) current position first, unranked keywords last.
-  return [...rows]
-    .sort((a, b) => {
-      if (a.position === null && b.position === null) return 0;
-      if (a.position === null) return 1;
-      if (b.position === null) return -1;
-      return a.position - b.position;
-    })
-    .slice(0, limit);
-}
-
-function trendEmptyText(
-  kind: "keywords" | "pages" | "groups",
-  tab: TrendTab,
-  hasRows: boolean,
-) {
-  if (!hasRows || tab === "top") return t(`serp.rankings.trend.${kind}Empty`);
-  return t(`serp.rankings.trend.${kind}Empty${tab === "up" ? "Up" : "Down"}`);
-}
-
-// Keywords
-const activeKeywordTrendTab = ref<TrendTab>("top");
-const keywordTrendColumns = [
-  { key: "keyword", label: t("serp.rankings.columns.keyword") },
-  {
-    key: "change",
-    label: t("serp.rankings.trend.columns.change"),
-    align: "right" as const,
-  },
-  {
-    key: "position",
-    label: t("serp.rankings.trend.columns.position"),
-    align: "right" as const,
-  },
-  {
-    key: "volume",
-    label: t("serp.rankings.trend.columns.volume"),
-    align: "right" as const,
-  },
-];
-const keywordTrendRows = computed<DataRow[]>(() =>
-  pickTrendRows(
-    rankingsData.value.keywords.map((k) => ({
-      id: k.id,
-      keyword: k.keyword,
-      change: k.change,
-      position: k.pending ? null : k.position,
-      volume: k.searchVolume,
-    })),
-    activeKeywordTrendTab.value,
-    6,
-  ).map((row) => ({
-    keyword: row.keyword,
-    // `change` is positive-is-better on this DTO; RankDeltaCell renders it with
-    // that same convention, so it must NOT be re-inverted here.
-    change: row.change ?? 0,
-    position: row.position ?? "—",
-    volume: formatInt(row.volume ?? 0),
-    to: localePath(
-      `/project/${projectId}/serp-tracking/rankings/${encodeURIComponent(row.id)}`,
-    ),
-  })),
+const visibility = computed(() =>
+  visibilityLines(board.value, trend.value, performanceFilters.value),
 );
 
-// Pages, rolled up client-side from tracked keywords by the URL that actually
-// ranks today. Not the configured target page: that field is intent ("this page
-// should rank") and is usually unset, while rankingUrl is what the SERP
-// measured — the same basis trend.ts uses for the pagesTop3/pagesTop10 KPIs.
-type PageTrendAgg = {
-  id: string | null;
-  url: string;
-  title: string | null;
-  keywordCount: number;
-  position: number | null;
-  change: number | null;
-};
-const average = (values: number[]) =>
-  values.length > 0
-    ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) / 10
-    : null;
-const pageTrendAggregates = computed<PageTrendAgg[]>(() => {
-  // Grouped by the server-resolved page (canonical, www/slash-tolerant), so URL
-  // variants of one page roll up into one row carrying its title and link.
-  const byPage = new Map<string, TrackedKeywordDto[]>();
-  for (const k of rankingsData.value.keywords) {
-    if (!k.rankingUrl) continue;
-    const key = k.rankingPage?.id ?? normalizePageUrl(k.rankingUrl);
-    const list = byPage.get(key) ?? [];
-    list.push(k);
-    byPage.set(key, list);
-  }
-  return [...byPage.values()].map((members) => {
-    const first = members[0]!;
-    const page = first.rankingPage;
+const visibilityNames = computed(() =>
+  visibility.value.series.map((line) => line.name).join(", "),
+);
+
+/* ── Winners, losers and the rest ──────────────────────────────────────── */
+
+const movers = computed(() =>
+  serpMovers(translate, rankings.value?.keywords ?? [], domain.value),
+);
+
+const moverLists = computed(() =>
+  (["winners", "losers"] as const).map((key) => {
+    const rows = movers.value[key];
+    const empty = key === "winners" ? "noWinners" : "noLosers";
     return {
-      id: page?.id ?? null,
-      url: page?.url ?? first.rankingUrl!,
-      // No page row at all (never discovered): the SERP result title still
-      // names the page better than its URL.
-      title:
-        page?.title ??
-        members.find((m) => m.rankingTitle)?.rankingTitle ??
-        null,
-      keywordCount: members.length,
-      position: average(
-        members
-          .map((m) => (m.pending ? null : m.position))
-          .filter((p): p is number => typeof p === "number"),
-      ),
-      change: average(
-        members
-          .map((m) => m.change)
-          .filter((c): c is number => typeof c === "number"),
-      ),
+      key,
+      title: t(`serp.overview.movers.${key}`),
+      rows,
+      notice:
+        rankingsState.value !== "ready"
+          ? stateText(rankingsState.value)
+          : rows.length === 0
+            ? t(`serp.overview.movers.${empty}`)
+            : null,
     };
-  });
-});
-const activePageTrendTab = ref<TrendTab>("top");
-const pageTrendColumns = [
-  { key: "page", label: t("serp.rankings.trend.columns.page") },
-  {
-    key: "change",
-    label: t("serp.rankings.trend.columns.change"),
-    align: "right" as const,
-  },
-  {
-    key: "position",
-    label: t("serp.rankings.trend.columns.position"),
-    align: "right" as const,
-  },
-  {
-    key: "keywordCount",
-    label: t("serp.rankings.trend.columns.keywordCount"),
-    align: "right" as const,
-  },
-];
-const pageTrendRows = computed(() =>
-  pickTrendRows(pageTrendAggregates.value, activePageTrendTab.value, 6).map(
-    (row) => ({
-      page: row.title ?? displayUrl(row.url),
-      change: row.change,
-      position: row.position ?? "—",
-      keywordCount: formatInt(row.keywordCount),
-      ...(row.id
-        ? {
-            to: localePath(
-              projectPagePath(projectId, { id: row.id, url: row.url }),
-            ),
-          }
-        : {}),
-    }),
-  ),
+  }),
 );
 
-// Keyword groups
-const activeGroupTrendTab = ref<TrendTab>("top");
-const groupTrendColumns = [
-  { key: "name", label: t("serp.rankings.trend.columns.name") },
-  {
-    key: "change",
-    label: t("serp.rankings.trend.columns.change"),
-    align: "right" as const,
-  },
-  {
-    key: "position",
-    label: t("serp.rankings.trend.columns.position"),
-    align: "right" as const,
-  },
-  {
-    key: "keywordCount",
-    label: t("serp.rankings.trend.columns.keywordCount"),
-    align: "right" as const,
-  },
-];
-const groupTrendRows = computed(() =>
-  pickTrendRows(
-    groupsData.value.groups.map((g) => ({
-      id: g.id,
-      name: g.name,
-      change: g.change,
-      position: g.avgPosition,
-      keywordCount: g.keywordCount,
-    })),
-    activeGroupTrendTab.value,
-    8,
-  ).map((row) => ({
-    name: row.name,
-    change: row.change,
-    position: row.position ?? "—",
-    keywordCount: formatInt(row.keywordCount),
-    to: localePath(
-      `/project/${projectId}/serp-tracking/keywords/groups/${row.id}`,
-    ),
-  })),
+const summaryCards = useSerpKpiCards(
+  () => rankingsRequest.data.value.summary,
+  () => trendRequest.data.value,
 );
 
-/* ── SERP features ───────────────────────────────────────────────────────── */
+/* Figures from both requests; the zeros of a default are never printed. */
+const extrasState = computed(() =>
+  combineStates(rankingsState.value, trendState.value),
+);
 
-const featureTiles = computed(() => {
-  const counts = trendData.value.latestDay.featureCounts;
-  const tracked = rankingsData.value.summary.trackedCount;
+const extras = computed(() =>
+  extrasState.value === "ready"
+    ? serpExtraRows(
+        translate,
+        summaryCards.value,
+        trendRequest.data.value.deltas,
+      )
+    : [],
+);
 
-  return (Object.entries(counts) as [SerpFeatureFlag, number][])
-    .filter(([, count]) => count > 0)
-    .sort(([, a], [, b]) => b - a)
-    .map(([feature, count]) => ({
-      key: feature,
-      label: SERP_FEATURE_LABELS[feature],
-      value: formatInt(count),
-      caption:
-        tracked > 0
-          ? t("serp.overview.featuresShare", {
-              share: Math.round((count / tracked) * 100),
-            })
-          : undefined,
-    }));
+const features = computed(() =>
+  latestDay.value
+    ? serpFeatureRows(translate, latestDay.value, trend.value)
+    : [],
+);
+
+const featuresNotice = computed(() => {
+  if (trendState.value !== "ready") return stateText(trendState.value);
+  return features.value.length === 0 ? t("serp.overview.featuresEmpty") : null;
 });
 
-const hasTrackedKeywords = computed(
-  () => rankingsData.value.summary.trackedCount > 0,
+/* ── Links ─────────────────────────────────────────────────────────────── */
+
+const withFilters = (path: string) =>
+  localePath(`${projectBase}${path}?${filterQueryString.value}`);
+
+const keywordsPath = computed(() => withFilters("/serp-tracking/keywords"));
+const competitorsPath = computed(() =>
+  withFilters("/serp-tracking/competitors"),
 );
+
+/* A movement opens on the 90 days that contain it; the page's own period may
+   cut off the earlier measurement. */
+const moverQuery = windowQuery(
+  moverDetailWindow("serp", overviewWindows(toIsoDay(new Date()), null)),
+);
+const moverPath = (id: string) =>
+  localePath(
+    `${projectBase}/serp-tracking/rankings/${encodeURIComponent(id)}?${moverQuery}`,
+  );
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader :title="t('serp.overview.title')" :crumbs="crumbs">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader :title="t('serp.overview.title')" :description="description">
       <template #actions>
         <AppPrototypeDateRangeFilter
           :label="t('serp.rankings.dateRangeLabel')"
@@ -532,272 +314,323 @@ const hasTrackedKeywords = computed(
           @tracked="onKeywordsTracked"
         />
       </template>
-    </AppPrototypePageHeader>
+    </RhPageHeader>
 
-    <section class="prototype-content space-y-4">
-      <AppEmptyState
-        v-if="!hasTrackedKeywords"
-        icon="lucide:search"
-        :title="t('serp.rankings.emptyStateTitle')"
-        :description="t('serp.rankings.empty')"
-      />
+    <AppEmptyState
+      v-if="nothingTracked"
+      class="mt-[30px]"
+      icon="lucide:search"
+      :title="t('serp.rankings.emptyStateTitle')"
+      :description="t('serp.rankings.empty')"
+    />
 
-      <template v-else>
-        <AppSerpCostForecast :project-id="projectId" />
+    <template v-else>
+      <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
+      <p v-if="basisLine" class="mt-2.5 text-[13px] text-fg-2">
+        {{ basisLine }}
+      </p>
 
-        <div
-          class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 lg:grid-cols-5"
+      <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
+        {{ t("serp.overview.breakdown") }}
+      </h2>
+      <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-2">
+        <RhChartCard
+          :title="t('serp.overview.distribution.title')"
+          :subtitle="t('serp.overview.distribution.subtitle')"
+          :link-to="keywordsPath"
+          :link-label="t('serp.overview.distribution.link')"
+          :state="trendState"
+          :empty-text="
+            weeks.length === 0 ? t('serp.overview.noMeasurement') : null
+          "
+          :chart-label="t('serp.overview.chartView')"
+          :table-label="t('serp.overview.tableView')"
+          :table-region-label="
+            t('serp.overview.tableRegion', {
+              title: t('serp.overview.distribution.title'),
+            })
+          "
+          :loading-text="t('serp.overview.loading')"
+          :failed-text="t('serp.overview.failed')"
         >
-          <AppMetricCard
-            v-for="card in summaryCards"
-            :key="card.key"
-            :label="card.label"
-            :value="card.value"
-            :change="card.change"
-            :tone="card.tone"
-            :caption="card.caption"
-            :info="card.info"
-            :selectable="card.metric !== null"
-            :selected="
-              card.metric !== null && selectedChartMetrics.includes(card.metric)
-            "
-            :accent-color="card.metric ? metricColor(card.metric) : undefined"
-            :aria-busy="metricsPending"
-            @toggle="toggleChartMetric(card.metric)"
-          />
-        </div>
-
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">
-              {{ t("serp.overview.chartTitle") }}
-            </h2>
-            <span class="text-xs text-muted-foreground">{{
-              chartDateRangeLabel
-            }}</span>
-          </div>
-          <AppChartSeriesLegend
-            :metrics="selectedChartMetrics"
-            :trend="chartTrend"
-            :note="t('serp.overview.chartAxisNote')"
-          />
-          <AppPrototypeTrendChart
-            :trend="chartTrend"
-            :date-range="chartDateRange"
-            :date-range-label="chartDateRangeLabel"
-            :selected-metrics="selectedChartMetrics"
-            :model-value="chartScale"
-            :show-trend-line="trendLine"
-            :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
-            @update:model-value="setChartScale"
-            @update:show-trend-line="setTrendLine"
-          />
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <div class="prototype-card overflow-hidden">
-            <div
-              class="flex items-center justify-between border-b border-border px-4 py-3"
-            >
-              <h2 class="text-sm font-semibold">
-                {{ t("serp.rankings.trend.keywordsTitle") }}
-              </h2>
-              <NuxtLink
-                :to="localePath(`/project/${projectId}/serp-tracking/keywords`)"
-                class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-              >
-                {{ t("serp.rankings.trend.moreLink") }}
-              </NuxtLink>
-            </div>
-            <div class="flex border-b border-border px-2">
-              <button
-                v-for="tab in trendTabs"
-                :key="`keyword-${tab.key}`"
-                type="button"
-                :class="trendTabClass(activeKeywordTrendTab === tab.key)"
-                @click="activeKeywordTrendTab = tab.key"
-              >
-                {{ tab.label }}
-              </button>
-            </div>
-            <AppPrototypeDataTable
-              :columns="keywordTrendColumns"
-              :rows="keywordTrendRows"
-              :row-to="rowDestination"
-              :empty-text="
-                trendEmptyText(
-                  'keywords',
-                  activeKeywordTrendTab,
-                  rankingsData.keywords.length > 0,
-                )
-              "
-            >
-              <template #cell-change="{ row }">
-                <AppRankDeltaCell :change="Number(row.change)" />
-              </template>
-            </AppPrototypeDataTable>
-          </div>
-
-          <div class="prototype-card overflow-hidden">
-            <div
-              class="flex items-center justify-between border-b border-border px-4 py-3"
-            >
-              <h2 class="text-sm font-semibold">
-                {{ t("serp.rankings.trend.pagesTitle") }}
-              </h2>
-            </div>
-            <div class="flex border-b border-border px-2">
-              <button
-                v-for="tab in trendTabs"
-                :key="`page-${tab.key}`"
-                type="button"
-                :class="trendTabClass(activePageTrendTab === tab.key)"
-                @click="activePageTrendTab = tab.key"
-              >
-                {{ tab.label }}
-              </button>
-            </div>
-            <AppPrototypeDataTable
-              :columns="pageTrendColumns"
-              :rows="pageTrendRows"
-              :row-to="rowDestination"
-              :empty-text="
-                trendEmptyText(
-                  'pages',
-                  activePageTrendTab,
-                  pageTrendAggregates.length > 0,
-                )
-              "
-            >
-              <template #cell-change="{ row }">
-                <AppRankDeltaCell :change="row.change as number" />
-              </template>
-            </AppPrototypeDataTable>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <div class="prototype-card overflow-hidden">
-            <div
-              class="flex items-center justify-between border-b border-border px-4 py-3"
-            >
-              <h2 class="text-sm font-semibold">
-                {{ t("serp.overview.rankBucketsTitle") }}
-              </h2>
-              <span class="text-xs text-muted-foreground">{{
-                latestDayLabel
-              }}</span>
-            </div>
-            <AppDistributionBars
-              :rows="rankBucketRows"
-              :empty-text="t('serp.overview.rankBucketsEmpty')"
+          <template #chart>
+            <RhStackedBarChart
+              :categories="bars"
+              :series="DISTRIBUTION_SERIES"
+              :summary="t('serp.overview.distribution.summary')"
             />
-          </div>
-
-          <div class="prototype-card overflow-hidden">
-            <div
-              class="flex items-center justify-between border-b border-border px-4 py-3"
-            >
-              <h2 class="text-sm font-semibold">
-                {{ t("serp.overview.competitorsTitle") }}
-              </h2>
-              <NuxtLink
-                :to="
-                  localePath(`/project/${projectId}/serp-tracking/competitors`)
-                "
-                class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
+          </template>
+          <template #table>
+            <table class="rh-table">
+              <thead>
+                <tr>
+                  <th>{{ t("serp.overview.distribution.columns.week") }}</th>
+                  <th>{{ t("serp.overview.distribution.columns.day") }}</th>
+                  <th class="text-right">
+                    {{ t("serp.overview.distribution.columns.measured") }}
+                  </th>
+                  <th
+                    v-for="series in DISTRIBUTION_SERIES"
+                    :key="series.key"
+                    class="text-right"
+                  >
+                    {{ t(`serp.overview.distribution.steps.${series.key}`) }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="week in weekRows" :key="week.start">
+                  <td>
+                    {{
+                      t("serp.overview.distribution.week", { week: week.week })
+                    }}
+                  </td>
+                  <td>{{ week.day ? formatShortDay(week.day) : "—" }}</td>
+                  <td class="text-right">{{ week.measured ?? "—" }}</td>
+                  <td
+                    v-for="(series, index) in DISTRIBUTION_SERIES"
+                    :key="series.key"
+                    class="text-right"
+                  >
+                    {{ week.values?.[index] ?? "—" }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <table v-if="latestDay?.measuredOn" class="rh-table mt-2">
+              <caption
+                class="px-3.5 pt-3 pb-1 text-left text-[13px] font-medium text-fg"
               >
-                {{ t("serp.overview.competitorsLink") }}
-              </NuxtLink>
-            </div>
-            <AppDistributionBars
-              :rows="competitorRows"
-              :empty-text="t('serp.overview.competitorsEmpty')"
-            />
-          </div>
-        </div>
-
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">
-              {{ t("serp.rankings.trend.groupsTitle") }}
-            </h2>
-            <NuxtLink
-              :to="
-                localePath(
-                  `/project/${projectId}/serp-tracking/keywords/groups`,
-                )
-              "
-              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-            >
-              {{ t("serp.rankings.trend.moreLink") }}
-            </NuxtLink>
-          </div>
-          <div class="flex border-b border-border px-2">
-            <button
-              v-for="tab in trendTabs"
-              :key="`group-${tab.key}`"
-              type="button"
-              :class="trendTabClass(activeGroupTrendTab === tab.key)"
-              @click="activeGroupTrendTab = tab.key"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-          <AppPrototypeDataTable
-            :columns="groupTrendColumns"
-            :rows="groupTrendRows"
-            :row-to="rowDestination"
-            :empty-text="
-              trendEmptyText(
-                'groups',
-                activeGroupTrendTab,
-                groupsData.groups.length > 0,
-              )
-            "
-          >
-            <template #cell-change="{ row }">
-              <AppRankDeltaCell :change="row.change as number" />
+                {{
+                  rankBucketsTitle
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th>
+                    {{ t("serp.overview.distribution.columns.position") }}
+                  </th>
+                  <th class="text-right">
+                    {{ t("serp.overview.distribution.columns.keywords") }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="bucket in BUCKET_KEYS" :key="bucket">
+                  <td class="!whitespace-normal">
+                    {{ t(`serp.overview.buckets.${bucket}`) }}
+                  </td>
+                  <td class="text-right">
+                    {{ latestDay.rankBuckets[bucket] }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+          <template #footer>
+            <template v-if="trendState === 'ready' && weeks.length > 0">
+              <div
+                v-if="newestBar"
+                class="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-fg-2"
+                data-legend
+              >
+                <span
+                  v-for="(series, index) in DISTRIBUTION_SERIES"
+                  :key="series.key"
+                  class="inline-flex items-center gap-[7px]"
+                >
+                  <span
+                    class="size-2.5 rounded-[3px]"
+                    :style="{ background: RH_SERIES_COLOR[series.color] }"
+                    aria-hidden="true"
+                  />
+                  {{
+                    t("serp.overview.distribution.legend", {
+                      step: t(`serp.overview.distribution.steps.${series.key}`),
+                      count: newestBar.values![index]!,
+                    })
+                  }}
+                </span>
+                <span>
+                  {{
+                    t("serp.overview.distribution.asOf", {
+                      date: formatShortDay(newestBar.day!),
+                    })
+                  }}
+                </span>
+              </div>
+              <p v-else class="mt-3 text-[13px] text-fg-2">
+                {{ t("serp.overview.distribution.noComparable") }}
+              </p>
             </template>
-          </AppPrototypeDataTable>
-        </div>
+          </template>
+        </RhChartCard>
 
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">
-              {{ t("serp.overview.featuresTitle") }}
-            </h2>
-            <span class="text-xs text-muted-foreground">
-              {{
-                t("serp.overview.featuresNote", {
-                  date: formatDay(trendData.latestDay.measuredOn),
+        <RhChartCard
+          :title="t('serp.overview.visibility.title')"
+          :subtitle="
+            t(
+              visibility.weekly
+                ? 'serp.overview.visibility.subtitleWeekly'
+                : 'serp.overview.visibility.subtitleDaily',
+            )
+          "
+          :link-to="competitorsPath"
+          :link-label="t('serp.overview.visibility.link')"
+          :state="visibilityState"
+          :empty-text="
+            visibility.series.length === 0
+              ? t('serp.overview.visibility.empty')
+              : null
+          "
+          :chart-label="t('serp.overview.chartView')"
+          :table-label="t('serp.overview.tableView')"
+          :table-region-label="
+            t('serp.overview.tableRegion', {
+              title: t('serp.overview.visibility.title'),
+            })
+          "
+          :loading-text="t('serp.overview.loading')"
+          :failed-text="t('serp.overview.failed')"
+        >
+          <template #chart>
+            <RhLineChart
+              v-if="visibility.dates.length > 0"
+              :start-date="visibility.dates[0]!"
+              :end-date="visibility.dates.at(-1)!"
+              :series="visibility.series"
+              scale="percent"
+              unit=" %"
+              :summary="
+                t('serp.overview.visibility.summary', {
+                  names: visibilityNames,
                 })
-              }}
-            </span>
-          </div>
-          <div
-            v-if="featureTiles.length"
-            class="grid grid-cols-2 gap-px bg-border md:grid-cols-3 lg:grid-cols-6"
-          >
-            <AppMetricCard
-              v-for="tile in featureTiles"
-              :key="tile.key"
-              :label="tile.label"
-              :value="tile.value"
-              :caption="tile.caption"
+              "
             />
-          </div>
-          <p v-else class="px-4 py-4 text-sm text-muted-foreground">
-            {{ t("serp.overview.featuresEmpty") }}
+          </template>
+          <template #table>
+            <table class="rh-table">
+              <thead>
+                <tr>
+                  <th>{{ t("serp.overview.visibility.date") }}</th>
+                  <th
+                    v-for="line in visibility.series"
+                    :key="line.key"
+                    class="text-right"
+                  >
+                    {{ line.name }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in visibility.rows" :key="row.date">
+                  <td>{{ formatShortDay(row.date) }}</td>
+                  <td
+                    v-for="(value, index) in row.values"
+                    :key="index"
+                    class="text-right"
+                  >
+                    {{ formatVisibility(value) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+          <template #footer>
+            <template v-if="visibilityState === 'ready'">
+              <p
+                v-if="visibility.dropped && visibility.dates.length > 0"
+                class="mt-3 text-[13px] text-fg-2"
+              >
+                {{ t("serp.overview.visibility.dropped") }}
+              </p>
+              <p
+                v-if="board?.meta.competitorCount === 0"
+                class="mt-3 text-[13px] text-fg-2"
+              >
+                {{ t("serp.overview.visibility.noCompetitor") }}
+                <NuxtLink :to="competitorsPath" class="rh-link">
+                  {{ t("serp.overview.visibility.link") }}
+                </NuxtLink>
+              </p>
+            </template>
+          </template>
+        </RhChartCard>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
+        <RhRowList
+          v-for="list in moverLists"
+          :key="list.key"
+          :title="list.title"
+          :subtitle="t('serp.overview.movers.subtitle')"
+          :link-to="keywordsPath"
+          :link-label="t('serp.overview.movers.link')"
+        >
+          <p v-if="list.notice" class="py-3.5 text-sm text-fg-2">
+            {{ list.notice }}
           </p>
-        </div>
-      </template>
-    </section>
+          <template v-else>
+            <RhRow
+              v-for="row in list.rows"
+              :key="row.id"
+              :to="moverPath(row.id)"
+              :primary="row.keyword"
+              :secondary="row.secondary"
+              wrap
+            >
+              <template #chip>
+                <RhChip :tone="row.tone">{{ row.chip }}</RhChip>
+              </template>
+            </RhRow>
+          </template>
+        </RhRowList>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
+        <RhRowList :title="t('serp.overview.extras.title')">
+          <p v-if="extrasState !== 'ready'" class="py-3.5 text-sm text-fg-2">
+            {{ stateText(extrasState) }}
+          </p>
+          <template v-else>
+            <RhRow
+              v-for="row in extras"
+              :key="row.key"
+              :primary="row.label"
+              :secondary="row.secondary"
+              :value="row.value"
+              wrap
+            />
+          </template>
+        </RhRowList>
+
+        <RhRowList
+          :title="t('serp.overview.featuresTitle')"
+          :subtitle="
+            latestDay?.measuredOn && features.length > 0
+              ? t('serp.overview.featuresAsOf', {
+                  date: formatShortDay(latestDay.measuredOn),
+                })
+              : undefined
+          "
+        >
+          <p v-if="featuresNotice" class="py-3.5 text-sm text-fg-2">
+            {{ featuresNotice }}
+          </p>
+          <template v-else>
+            <RhRow
+              v-for="row in features"
+              :key="row.key"
+              :primary="row.label"
+              :secondary="row.secondary"
+              :value="row.value"
+              wrap
+            />
+          </template>
+        </RhRowList>
+      </div>
+
+      <AppSerpCostForecast class="mt-10" :project-id="projectId" />
+    </template>
   </div>
 </template>

@@ -3,17 +3,32 @@ import { describe, expect, it } from "vitest";
 
 const pagePath = "app/pages/project/[project]/serp-tracking/index.vue";
 const source = () => readFileSync(pagePath, "utf8");
+const template = () => source().slice(source().indexOf("<template>"));
 
 describe("SERP Übersicht", () => {
-  it("drives the chart from the KPI tiles like every other board", () => {
-    expect(source()).toContain("useSerpKpiCards(");
-    // Selection state and its persistence live in the shared composable, so
-    // every board toggles series the same way and remembers it per board.
-    expect(source()).toContain("useChartMetricPreferences(");
-    expect(source()).toContain(
-      "PROJECT_SERP_OVERVIEW_SELECTED_METRICS_PROPERTY_KEY",
+  it("reads from the top: header, strip, basis, charts, lists, the rest", () => {
+    const order = [
+      "<RhPageHeader",
+      "<RhKpiStrip",
+      "{{ basisLine }}",
+      "serp.overview.breakdown",
+      "serp.overview.distribution.title",
+      "serp.overview.visibility.title",
+      'v-for="list in moverLists"',
+      "serp.overview.extras.title",
+      "serp.overview.featuresTitle",
+      "<AppSerpCostForecast",
+    ].map((needle) => template().indexOf(needle));
+
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(template().match(/<RhChartCard/g)).toHaveLength(2);
+    expect(template()).toContain("<RhStackedBarChart");
+    expect(template()).toContain("<RhLineChart");
+    // The forecast is the last block.
+    expect(template().trimEnd()).toMatch(
+      /<AppSerpCostForecast [^>]*\/>\s*<\/template>\s*<\/div>\s*<\/template>$/,
     );
-    expect(source()).toContain(':selectable="card.metric !== null"');
   });
 
   it("reuses the shared date-range filter and no dimension the SERP pipeline lacks", () => {
@@ -24,6 +39,69 @@ describe("SERP Übersicht", () => {
     // device/country/searchType are part of the shared filter shape but the
     // SERP pipeline has no such dimension — they must not become controls.
     expect(page).not.toContain("AppPrototypeSelectFilter");
+    expect(page).toContain("startDate: query.startDate,");
+    expect(page).toContain("endDate: query.endDate,");
+    expect(page).toContain("compare: query.compare,");
+  });
+
+  it("fetches rankings, trend and the board, with the project list only", () => {
+    const page = source();
+
+    expect(page).toContain("useKeywordRankings(projectId)");
+    expect(page).toContain("useSerpTrend(projectId, serpDateFilters)");
+    expect(page).toContain('"competitors/board",');
+    expect(page).toContain("useSectionResource<CompetitorBoard>(");
+    expect(page).toContain("await useProjectData();");
+    expect(page).not.toContain("useProjectData(projectId");
+    expect(page).not.toContain("useAsyncData");
+    expect(page).not.toContain("$fetch");
+    expect(page).not.toContain("tracked-keyword-groups");
+  });
+
+  it("binds every block to a request state", () => {
+    const page = source();
+
+    for (const state of ["rankingsState", "trendState", "boardState"]) {
+      expect(page).toContain(
+        `const ${state} = computed(() =>\n  sectionState(`,
+      );
+    }
+    expect(page).toContain("combineStates(boardState.value, trendState.value)");
+    expect(page).toContain(
+      "combineStates(rankingsState.value, trendState.value)",
+    );
+    expect(template()).toContain(':state="trendState"');
+    expect(template()).toContain(':state="visibilityState"');
+    expect(template()).toContain('v-if="list.notice"');
+    expect(template()).toContain("v-if=\"extrasState !== 'ready'\"");
+    expect(template()).toContain('v-if="featuresNotice"');
+    // serpCardState speaks of three weeks, which is only true elsewhere.
+    expect(page).not.toContain("serpCardState");
+  });
+
+  it("shows the empty state only after an answer without keywords", () => {
+    const page = source();
+
+    expect(template()).toMatch(/<AppEmptyState\s+v-if="nothingTracked"/);
+    expect(page).toContain("() => rankings.value?.summary.trackedCount === 0,");
+    expect(page).toContain(
+      'rankingsState.value === "ready" ? rankingsRequest.data.value : null',
+    );
+  });
+
+  it("refreshes everything after keywords were tracked", () => {
+    const page = source();
+
+    expect(page).toContain("AppTrackKeywordDialog");
+    expect(page).toContain('@tracked="onKeywordsTracked"');
+    for (const call of [
+      "rankingsRequest.refresh()",
+      "trendRequest.refresh()",
+      "boardRequest.refresh()",
+      "refreshNuxtData(serpCostForecastKey(projectId))",
+    ]) {
+      expect(page).toContain(call);
+    }
   });
 
   it("labels the rank distribution and features with the day they were measured", () => {
@@ -31,35 +109,43 @@ describe("SERP Übersicht", () => {
 
     expect(page).toContain("latestDay.rankBuckets");
     expect(page).toContain("rankBucketsAsOf");
-    expect(page).toContain("latestDay.measuredOn");
+    expect(page).toContain("latestDay.value.measuredOn");
+    expect(page).toContain("serp.overview.featuresAsOf");
+    expect(readFileSync("app/utils/serp-section.ts", "utf8")).toContain(
+      "SERP_FEATURE_LABELS[feature]",
+    );
   });
 
-  it("renders movers with RankDeltaCell so the delta polarity stays shared", () => {
-    // TrackedKeywordDto.change is positive-is-better; RankDeltaCell already
-    // renders that convention. Re-inverting it here has shipped as a bug once.
-    const page = source();
-
-    expect(page).toContain("AppRankDeltaCell");
-    expect(page).not.toContain("lowerIsBetter");
+  it("opens a mover on the 90 days that contain its movement", () => {
+    expect(source()).toContain('moverDetailWindow("serp", overviewWindows(');
+    expect(source()).toContain("/serp-tracking/rankings/");
+    expect(template()).toContain(':to="moverPath(row.id)"');
+    // The keyword list, not rankings/, which redirects back here.
+    expect(source()).toContain('withFilters("/serp-tracking/keywords")');
   });
 
-  it("shows an empty state instead of empty cards without tracked keywords", () => {
-    expect(source()).toContain("AppEmptyState");
-    expect(source()).toContain("hasTrackedKeywords");
-  });
+  it("takes every visible text from the locale files, in tokens", () => {
+    const view = template();
 
-  it("carries the former rankings dashboard: track dialog and the three trend cards", () => {
-    const page = source();
-
-    expect(page).toContain("AppTrackKeywordDialog");
-    expect(page).toContain("trend.keywordsTitle");
-    expect(page).toContain("trend.pagesTitle");
-    expect(page).toContain("trend.groupsTitle");
-    expect(page).toContain("/serp-tracking/rankings/");
-    expect(page).toContain(":row-to=");
-  });
-
-  it("marks which series own the two labelled axes", () => {
-    expect(source()).toContain("AppChartSeriesLegend");
+    expect(view).not.toMatch(
+      />\s*(Aufschlüsselung|Woche|Datum|Größte|Weitere)\b/,
+    );
+    expect(source()).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(source()).not.toMatch(/\buppercase\b/);
+    for (const gone of [
+      "AppMetricCard",
+      "AppPrototypeTrendChart",
+      "AppPrototypeDataTable",
+      "AppPrototypePageHeader",
+      "AppDistributionBars",
+      "AppRankDeltaCell",
+      "useChartMetricPreferences",
+      "serp.rankings.trend",
+      "prototype-screen",
+      "prototype-card",
+      "prototype-content",
+    ]) {
+      expect(source()).not.toContain(gone);
+    }
   });
 });
