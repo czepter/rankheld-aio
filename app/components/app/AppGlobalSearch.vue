@@ -320,7 +320,9 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1 justify-end md:justify-center">
+  <!-- Below `md` it never gets narrower than its button; the date pill gives
+       way first. -->
+  <div class="flex min-w-8 flex-1 justify-end md:min-w-0 md:justify-center">
     <button
       ref="trigger"
       type="button"

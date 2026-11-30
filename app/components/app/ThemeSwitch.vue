@@ -11,7 +11,7 @@ const toggle = () => {
 <template>
   <button
     type="button"
-    class="grid size-8 place-items-center rounded-md text-fg-2 transition-colors hover:bg-hover hover:text-fg"
+    class="grid size-8 shrink-0 place-items-center rounded-md text-fg-2 transition-colors hover:bg-hover hover:text-fg"
     :aria-label="$t('colorMode.toggle')"
     :title="$t('colorMode.toggle')"
     @click="toggle"

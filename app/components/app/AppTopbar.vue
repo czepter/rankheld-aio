@@ -30,7 +30,7 @@ const pill = computed(() =>
 
 <template>
   <header
-    class="sticky top-0 z-50 flex h-[58px] items-center gap-1.5 bg-shell px-3 sm:gap-2 md:gap-4 md:pr-[18px] md:pl-5"
+    class="sticky top-0 z-50 flex h-[58px] items-center gap-1 bg-shell px-2 sm:gap-2 sm:px-3 md:gap-4 md:pr-[18px] md:pl-5"
   >
     <AppNavDrawer />
 
@@ -78,7 +78,7 @@ const pill = computed(() =>
 
     <NuxtLink
       :to="localePath('/account')"
-      class="flex size-8 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-fg-2 transition-colors hover:bg-btn-hover hover:text-fg"
+      class="flex size-8 shrink-0 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-fg-2 transition-colors hover:bg-btn-hover hover:text-fg"
       :aria-label="$t('auth.userMenu.account')"
     >
       {{ initials }}
@@ -87,6 +87,7 @@ const pill = computed(() =>
     <span
       v-if="pill"
       class="inline-flex h-8 min-w-0 items-center gap-2 rounded-md bg-raised px-2 text-[13.5px] whitespace-nowrap text-fg sm:px-3"
+      :title="$t('shell.dataThrough', { date: pill.date })"
     >
       <span
         class="size-[7px] shrink-0 rounded-full"
