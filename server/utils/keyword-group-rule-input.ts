@@ -64,6 +64,7 @@ type NormalizedSerializedRuleNode =
       rules: NormalizedSerializedRuleNode[];
     };
 
+/** `seen` holds the siblings only: a repeat in another branch means something. */
 function normalizeRuleForStorage(
   input: KeywordGroupRuleInput,
   seen: Set<string>,
@@ -73,9 +74,7 @@ function normalizeRuleForStorage(
 
   if ((input as { kind?: string }).kind === "group") {
     const group = input as Extract<KeywordGroupRuleInput, { kind: "group" }>;
-    const rules = group.rules
-      .map((rule) => normalizeRuleForStorage(rule, seen, depth + 1))
-      .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);
+    const rules = normalizeSiblings(group.rules, depth + 1);
 
     if (rules.length === 0) return null;
 
@@ -111,6 +110,16 @@ function normalizeRuleForStorage(
   };
 }
 
+function normalizeSiblings(
+  rules: ReadonlyArray<KeywordGroupRuleInput>,
+  depth: number,
+): NormalizedSerializedRuleNode[] {
+  const seen = new Set<string>();
+  return rules
+    .map((rule) => normalizeRuleForStorage(rule, seen, depth))
+    .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);
+}
+
 export type NormalizedKeywordGroupRule = {
   mode: KeywordGroupRuleMode | typeof KEYWORD_GROUP_EXPRESSION_MODE;
   term: string;
@@ -120,17 +129,14 @@ export type NormalizedKeywordGroupRule = {
 /**
  * Normalize each rule and collapse it into one serialized tree row for storage.
  *
- * - deduplicates identical leaves/groups
+ * - deduplicates identical sibling leaves/groups
  * - drops empty terms/invalid branches
  * - rejects expressions exceeding depth/child bounds (validated by Zod first)
  */
 export function normalizeKeywordGroupRules(
   rules: ReadonlyArray<KeywordGroupRuleInput>,
 ): NormalizedKeywordGroupRule[] {
-  const seen = new Set<string>();
-  const normalizedRules = rules
-    .map((rule) => normalizeRuleForStorage(rule, seen, 0))
-    .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);
+  const normalizedRules = normalizeSiblings(rules, 0);
 
   if (normalizedRules.length === 0) return [];
 

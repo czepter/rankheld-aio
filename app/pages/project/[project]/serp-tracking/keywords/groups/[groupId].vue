@@ -9,9 +9,8 @@ import {
 } from "~/utils/detail-format";
 import { groupSaveErrorKey } from "~/utils/group-detail-model";
 import { countRuleRows, ruleRows } from "~/utils/rule-rows";
+import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";
 import { summarizeSerpGroup } from "~/utils/serp-group-summary";
-import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
-import { toKeywordGroupRuleNodes } from "~~/shared/utils/keyword-group-match";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppe" });
 
@@ -89,14 +88,7 @@ const ruleTree = computed(() => {
   const listed = groupsRequest.data.value?.groups.find(
     (group) => group.id === groupId,
   );
-  return listed
-    ? toKeywordGroupRuleNodes(
-        listed.rules.map((rule) => ({
-          ...rule,
-          normalizedTerm: normalizeProjectKeywordQuery(rule.term),
-        })),
-      )
-    : null;
+  return listed ? serpGroupRuleTree(listed.rules) : null;
 });
 const rules = computed(() => ruleRows(ruleTree.value ?? []));
 

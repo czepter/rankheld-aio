@@ -15,8 +15,8 @@ import {
 import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
+  candidateMatchesRuleNodes,
   isKeywordGroupRuleMode,
-  queryMatchesRuleNodes,
   type KeywordGroupRuleTreeNode,
 } from "~~/shared/utils/keyword-group-match";
 import type {
@@ -283,8 +283,11 @@ const groupedRows = computed(() => {
       ? queries.value
       : queries.value.filter(
           (query) =>
-            !queryMatchesRuleNodes(
-              normalizeProjectKeywordQuery(query.query),
+            !candidateMatchesRuleNodes(
+              {
+                query: query.query,
+                normalizedQuery: normalizeProjectKeywordQuery(query.query),
+              },
               rules,
             ),
         );
