@@ -27,6 +27,8 @@ const props = defineProps<{
 }>();
 
 const VISIBLE = 6;
+/* The longest click bar, in px. */
+const BAR_MAX = 40;
 const filter = ref("");
 const showAll = ref(false);
 
@@ -49,7 +51,7 @@ const maxClicks = computed(() =>
   Math.max(0, ...props.rows.map((row) => row.clicks)),
 );
 const barWidth = (clicks: number) =>
-  maxClicks.value > 0 ? Math.max(2, (clicks / maxClicks.value) * 70) : 0;
+  maxClicks.value > 0 ? Math.max(2, (clicks / maxClicks.value) * BAR_MAX) : 0;
 </script>
 
 <template>
@@ -82,8 +84,11 @@ const barWidth = (clicks: number) =>
     <p v-else-if="matching.length === 0" class="py-3.5 text-sm text-fg-2">
       {{ $t("detail.group.noFilterHit") }}
     </p>
-    <div v-else :class="DETAIL_TABLE_SCROLL_CLASS">
-      <table :class="DETAIL_TABLE_CLASS">
+    <!-- Six columns have to fit the 744px beside the rail at 1440px and 584px
+         at 1280px: tight cells, and a name that takes what the five number
+         columns (about 440px) leave, between 150px and 280px. -->
+    <div v-else class="@container" :class="DETAIL_TABLE_SCROLL_CLASS">
+      <table :class="[DETAIL_TABLE_CLASS, '[&_td]:px-2 [&_th]:px-2']">
         <thead>
           <tr>
             <th>{{ nameLabel }}</th>
@@ -99,7 +104,9 @@ const barWidth = (clicks: number) =>
         <tbody>
           <tr v-for="row in visible" :key="`${row.name}:${row.detail ?? ''}`">
             <td>
-              <div class="max-w-[280px] min-w-[150px]">
+              <div
+                class="max-w-[clamp(150px,calc(100cqw_-_440px),280px)] min-w-[150px]"
+              >
                 <NuxtLink
                   v-if="row.to"
                   :to="row.to"
