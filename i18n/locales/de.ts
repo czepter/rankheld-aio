@@ -599,6 +599,9 @@ export default {
       "Kein Projekt verfolgt diese Einheit aktiv, sie wird nicht gemessen.",
   },
   serp: {
+    features: {
+      compareSites: "Weitere Websites",
+    },
     overview: {
       title: "SERP Tracking",
       chartTitle: "Verlauf",

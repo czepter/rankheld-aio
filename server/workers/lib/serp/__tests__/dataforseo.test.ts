@@ -1,19 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  applyGotoResolutions,
   buildSerpTaskPostBody,
   buildVolumeTaskPostBody,
+  compareSitesDomain,
   isVolumePostback,
   ownRankForDomain,
   parseSerpPayload,
   parseVolumePayload,
 } from "../dataforseo";
+import { buildFeatureOwnership } from "#server/services/serp/ranking-shapes";
 import {
   dedupeSerpKeywordUnits,
   normalizeSerpKeyword,
   serpKeywordUnitKey,
   type SerpKeywordUnit,
 } from "~~/shared/utils/serp-keyword-normalize";
+
+// buildFeatureOwnership is pure, but its module reaches the DB client through
+// its imports. Stubbed so these parser tests keep running without a database.
+vi.mock("#server/db", () => ({ db: {} }));
 
 const serpPostback = {
   tasks: [
@@ -74,6 +81,16 @@ describe("parseSerpPayload", () => {
     expect(result.features).toEqual(["featured_snippet", "people_also_ask"]);
     expect(result.tag).toBe("run-abc:42");
     expect(result.providerTaskId).toBe("task-123");
+  });
+
+  it("reads the tag from the echoed request when the task has none", () => {
+    const echoed = { tasks: [{ id: "t", data: { tag: "run-abc:7" } }] };
+    expect(parseSerpPayload(echoed).tag).toBe("run-abc:7");
+
+    const both = {
+      tasks: [{ id: "t", tag: "run-abc:8", data: { tag: "run-abc:7" } }],
+    };
+    expect(parseSerpPayload(both).tag).toBe("run-abc:8");
   });
 
   it("parses the real cost from the task response", () => {
@@ -1083,5 +1100,319 @@ describe("serp keyword normalization + dedup", () => {
       device: "desktop",
     };
     expect(serpKeywordUnitKey(unit)).toBe(serpKeywordUnitKey({ ...unit }));
+  });
+});
+
+describe("parseSerpPayload: compare_sites", () => {
+  const OWN_DOMAIN = "own-domain.de";
+  const GOTO = "https://google.com/goto?url=CAESabc";
+
+  function element(extra: Record<string, unknown> = {}) {
+    return {
+      type: "compare_sites_element",
+      title: "Example Studio",
+      url: "http://www.example-studio.de/",
+      domain: "www.example-studio.de",
+      source: "www.example-studio.de",
+      image_url: "https://img.example/1.jpg",
+      ...extra,
+    };
+  }
+
+  const organicResults = [
+    {
+      type: "organic",
+      rank_group: 1,
+      rank_absolute: 1,
+      url: "https://rival.de/",
+      domain: "rival.de",
+      title: "Rival",
+    },
+    {
+      type: "organic",
+      rank_group: 2,
+      rank_absolute: 5,
+      url: "https://own-domain.de/",
+      domain: "own-domain.de",
+      title: "Own",
+    },
+  ];
+
+  function block(entries: unknown) {
+    return {
+      type: "compare_sites",
+      rank_group: 1,
+      rank_absolute: 4,
+      page: 1,
+      position: "left",
+      title: "Weitere Websites",
+      items: entries,
+    };
+  }
+
+  function serp(rows: unknown[]) {
+    return { tasks: [{ id: "t", tag: "run:1", result: [{ items: rows }] }] };
+  }
+
+  function parseEntries(entries: unknown) {
+    return parseSerpPayload(serp([block(entries)]));
+  }
+
+  it("takes a direct link's domain from the url, not from the API field", () => {
+    const url = "https://WWW.Own-Domain.de/?pk_campaign=GoogleBusiness";
+    const parsed = parseEntries([
+      element({ title: "Own Site", url, domain: "something-else.de" }),
+    ]);
+
+    expect(parsed.features).toEqual(["compare_sites"]);
+    expect(parsed.featureItems).toEqual([
+      {
+        type: "compare_sites",
+        rank: 1,
+        domain: OWN_DOMAIN,
+        url,
+        title: "Own Site",
+        blockRankAbsolute: 4,
+        rating: null,
+        phone: null,
+        cid: null,
+        source: "www.example-studio.de",
+      },
+    ]);
+  });
+
+  it("recognises the own entry behind an unresolved goto through its source", () => {
+    const parsed = parseEntries([
+      element({ url: GOTO, domain: "google.com", source: "own-domain.de" }),
+    ]);
+
+    expect(parsed.featureItems[0]!.domain).toBe(OWN_DOMAIN);
+    expect(buildFeatureOwnership(parsed.featureItems, OWN_DOMAIN)).toEqual({
+      compare_sites: "owned",
+    });
+  });
+
+  it.each([
+    ["truncated", "www.a-very-long-studio-na…"],
+    ["missing", undefined],
+  ])(
+    "gives no domain for an unresolved goto with a %s source",
+    (_label, source) => {
+      const parsed = parseEntries([
+        element({ url: GOTO, domain: "google.com", source }),
+      ]);
+
+      expect(parsed.featureItems[0]!.domain).toBeNull();
+      expect(parsed.featureItems[0]!.source).toBe(source ?? null);
+    },
+  );
+
+  it("takes the domain of the resolved link once the goto is resolved", () => {
+    const direct = "https://www.resolved-studio.de/start?x=1";
+    const { payload } = applyGotoResolutions(
+      serp([
+        block([
+          element({
+            url: GOTO,
+            domain: "google.com",
+            source: "other-label.de",
+          }),
+        ]),
+      ]),
+      new Map([[GOTO, direct]]),
+    );
+
+    const [item] = parseSerpPayload(payload).featureItems;
+
+    expect(item!.domain).toBe("resolved-studio.de");
+    expect(item!.url).toBe(direct);
+  });
+
+  it("keeps a Google search entry without a domain", () => {
+    const url = "https://www.google.com/search?q=studio+b";
+    const parsed = parseEntries([
+      element({
+        title: "Studio B",
+        url,
+        domain: "www.google.com",
+        source: "Keine Website gefunden",
+      }),
+    ]);
+
+    expect(parsed.featureItems).toHaveLength(1);
+    expect(parsed.featureItems[0]).toMatchObject({
+      title: "Studio B",
+      url,
+      domain: null,
+      source: "Keine Website gefunden",
+    });
+    expect(buildFeatureOwnership(parsed.featureItems, OWN_DOMAIN)).toEqual({
+      compare_sites: "present",
+    });
+  });
+
+  it("numbers seven entries 1 to 7 and stamps the block's page position", () => {
+    const parsed = parseEntries(
+      Array.from({ length: 7 }, (_, i) =>
+        element({ title: `Studio ${i}`, url: `https://studio-${i}.de/` }),
+      ),
+    );
+
+    expect(parsed.featureItems.map((item) => item.rank)).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ]);
+    expect(parsed.featureItems.map((item) => item.blockRankAbsolute)).toEqual(
+      Array(7).fill(4),
+    );
+  });
+
+  it("keeps later spots stable when elements are dropped", () => {
+    const parsed = parseEntries([
+      element({ title: "One" }),
+      "not a record",
+      element({ title: undefined }),
+      element({ title: "Four" }),
+      null,
+      element({ title: "Six", url: undefined, source: undefined }),
+    ]);
+
+    expect(parsed.featureItems.map((item) => [item.title, item.rank])).toEqual([
+      ["One", 1],
+      ["Four", 4],
+      ["Six", 6],
+    ]);
+    expect(parsed.featureItems[2]).toMatchObject({
+      url: null,
+      domain: null,
+      source: null,
+    });
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["not an array", { title: "x" }],
+  ])("sets the flag but no entries when items is %s", (_label, entries) => {
+    const parsed = parseEntries(entries);
+
+    expect(parsed.features).toEqual(["compare_sites"]);
+    expect(parsed.featureItems).toEqual([]);
+  });
+
+  it("stores a null block position when the block has none", () => {
+    const parsed = parseSerpPayload(
+      serp([{ type: "compare_sites", items: [element()] }]),
+    );
+
+    expect(parsed.featureItems[0]!.blockRankAbsolute).toBeNull();
+  });
+
+  it("reports neither flag nor entries without the block", () => {
+    const parsed = parseSerpPayload(serp(organicResults));
+
+    expect(parsed.features).not.toContain("compare_sites");
+    expect(parsed.featureItems).toEqual([]);
+  });
+
+  it("leaves the organic results byte-identical", () => {
+    const without = parseSerpPayload(serp(organicResults));
+    const withBlock = parseSerpPayload(
+      serp([organicResults[0], block([element()]), organicResults[1]]),
+    );
+
+    expect(withBlock.featureItems).toHaveLength(1);
+    expect(withBlock.items).toEqual(without.items);
+    expect(JSON.stringify(withBlock.items)).toBe(JSON.stringify(without.items));
+    expect(withBlock.resultCount).toBe(without.resultCount);
+  });
+});
+
+describe("compareSitesDomain", () => {
+  const goto = "https://google.com/goto?url=CAESabc";
+
+  it.each<[string, Record<string, unknown>, string | null]>([
+    [
+      "direct link",
+      { url: "http://WWW.Studio-A.de/x?y=1", domain: "wrong.de" },
+      "studio-a.de",
+    ],
+    [
+      "direct link keeps other subdomains",
+      { url: "https://shop.studio-a.de/" },
+      "shop.studio-a.de",
+    ],
+    [
+      "/url with q",
+      { url: "https://www.google.com/url?q=https://WWW.Studio-A.de/x" },
+      "studio-a.de",
+    ],
+    [
+      "/url with url",
+      { url: "https://google.de/url?url=https%3A%2F%2Fstudio-b.de%2F" },
+      "studio-b.de",
+    ],
+    [
+      "/url with an unparsable q and a usable url",
+      { url: "https://google.de/url?q=studio&url=https://studio-b.de/" },
+      "studio-b.de",
+    ],
+    [
+      "/url with neither",
+      { url: "https://google.com/url?sa=t", source: "studio-a.de" },
+      null,
+    ],
+    [
+      "/url pointing at Google",
+      { url: "https://google.com/url?q=https://sites.google.com/view/x" },
+      null,
+    ],
+    [
+      "other Google path",
+      { url: "https://www.google.com/maps/place/x", source: "studio-a.de" },
+      null,
+    ],
+    [
+      "search, whatever the source says",
+      { url: "https://google.com/search?q=x", source: "studio-a.de" },
+      null,
+    ],
+    ["Google country domain", { url: "https://www.google.co.uk/" }, null],
+    ["two-part Google ending", { url: "https://google.com.au/maps" }, null],
+    [
+      "Google-owned subdomain",
+      { url: "https://sites.google.com/view/studio" },
+      null,
+    ],
+    [
+      "google as a subdomain label",
+      { url: "https://google.example.com/" },
+      "google.example.com",
+    ],
+    [
+      "a host that only ends in google",
+      { url: "https://notgoogle.de/" },
+      "notgoogle.de",
+    ],
+    ["missing url", { source: "studio-a.de" }, null],
+    ["invalid url", { url: "not a url", source: "studio-a.de" }, null],
+    ["empty hostname", { url: "mailto:hi@studio-a.de" }, null],
+    [
+      "relative goto",
+      { url: "/goto?url=CAESabc", source: "studio-a.de" },
+      "studio-a.de",
+    ],
+    [
+      "upper case and www in source",
+      { url: goto, source: "  WWW.Studio-A.DE " },
+      "studio-a.de",
+    ],
+    ["Google host as source", { url: goto, source: "www.google.com" }, null],
+    [
+      "free text as source",
+      { url: goto, source: "Keine Website gefunden" },
+      null,
+    ],
+    ["truncated source", { url: goto, source: "www.studio-a.d…" }, null],
+  ])("%s", (_label, entry, expected) => {
+    expect(compareSitesDomain(entry)).toBe(expected);
   });
 });

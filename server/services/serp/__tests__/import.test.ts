@@ -119,6 +119,9 @@ function selectChain(result: unknown[]) {
   return chain;
 }
 
+/** The answer of the `serp_task_log` existence check for a logged task. */
+const loggedTask = () => selectChain([{ providerTaskId: "task-x" }]);
+
 function buildSerpPayload(overrides: { tag?: string } = {}) {
   return {
     tasks: [
@@ -177,8 +180,10 @@ describe("importSerpResult", () => {
   });
 
   it("resolves by unit key when the tag is unparseable but the keyword unit exists", async () => {
-    // First select = unit lookup (found id 77); second = project fan-out (none).
+    // First select = task-log check (logged); second = unit lookup (found id
+    // 77); third = project fan-out (none).
     mocks.db.select
+      .mockReturnValueOnce(loggedTask())
       .mockReturnValueOnce(selectChain([{ id: 77 }]))
       .mockReturnValue(selectChain([]));
 
@@ -219,7 +224,10 @@ describe("importSerpResult", () => {
   });
 
   it("returns unresolved-tag when the tag is bad AND no matching unit exists", async () => {
-    mocks.db.select.mockReturnValue(selectChain([])); // unit lookup finds nothing
+    // logged task, but the unit lookup finds nothing
+    mocks.db.select
+      .mockReturnValueOnce(loggedTask())
+      .mockReturnValue(selectChain([]));
 
     const { importSerpResult } = await import("../import");
 
@@ -310,6 +318,9 @@ describe("importSerpResult", () => {
   });
 
   it("returns unresolved-tag and does not write anything for an unparseable tag", async () => {
+    mocks.db.select
+      .mockReturnValueOnce(loggedTask())
+      .mockReturnValue(selectChain([]));
     const { importSerpResult } = await import("../import");
 
     const result = await importSerpResult(
@@ -745,7 +756,23 @@ describe("recoverSerpTasksByProviderId", () => {
     ]);
   });
 
+  it("reports foreign-task for an id Rankheld never posted", async () => {
+    mocks_fetchSerpTaskResult.mockResolvedValueOnce(
+      buildSerpPayload({ tag: "babybauchshooting jena|DE|2026-11-29" }),
+    );
+
+    const { recoverSerpTasksByProviderId } = await import("../import");
+    const results = await recoverSerpTasksByProviderId(["task-1"]);
+
+    expect(results).toEqual([
+      { taskId: "task-1", ok: false, error: "foreign-task" },
+    ]);
+    expect(mocks.recordMeasuredResult).not.toHaveBeenCalled();
+    expect(mocks.storageSetItem).not.toHaveBeenCalled();
+  });
+
   it("reports unresolved-tag as a non-throwing failure", async () => {
+    mocks.db.select.mockReturnValueOnce(loggedTask());
     mocks_fetchSerpTaskResult.mockResolvedValueOnce(
       buildSerpPayload({ tag: "run-abc:not-a-number" }),
     );

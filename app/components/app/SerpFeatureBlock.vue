@@ -8,6 +8,8 @@ const props = defineProps<{
   type: SerpFeatureFlag;
   items: SerpFeatureItem[];
   ownership: "owned" | "present" | undefined;
+  /** The list's own-domain matcher; only compare_sites marks single entries. */
+  isOwnDomain: (domain: string | null | undefined) => boolean;
 }>();
 
 const { t } = useI18n();
@@ -54,6 +56,45 @@ const ownershipLabel = computed(() => {
         >{{ item.domain || item.title }}</span
       >
     </div>
+    <template v-else-if="type === 'compare_sites'">
+      <p class="text-xs font-semibold text-foreground">
+        {{ t("serp.features.compareSites") }}
+      </p>
+      <ul class="space-y-0.5">
+        <li
+          v-for="(item, index) in props.items"
+          :key="index"
+          class="flex min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 text-xs"
+          :class="props.isOwnDomain(item.domain) ? 'bg-primary/5' : ''"
+        >
+          <span class="w-5 shrink-0 tabular-nums text-muted-foreground">{{
+            item.rank
+          }}</span>
+          <!-- Stacked on narrow screens so title and domain each get the full
+               width and neither can squeeze the other out. -->
+          <div
+            class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-1.5"
+          >
+            <span
+              class="min-w-0 truncate font-medium text-foreground"
+              :title="item.title ?? undefined"
+              >{{ item.title }}</span
+            >
+            <span
+              v-if="item.domain"
+              class="min-w-0 truncate text-muted-foreground"
+              :title="item.domain"
+              >{{ item.domain }}</span
+            >
+          </div>
+          <span
+            v-if="props.isOwnDomain(item.domain)"
+            class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+            >{{ t("serp.detail.ownDomainTag") }}</span
+          >
+        </li>
+      </ul>
+    </template>
     <ul v-else class="space-y-0.5">
       <li
         v-for="(item, index) in props.items"

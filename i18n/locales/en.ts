@@ -586,6 +586,9 @@ export default {
     idleHint: "No project actively tracks this unit, so it is not measured.",
   },
   serp: {
+    features: {
+      compareSites: "Similar sites",
+    },
     overview: {
       title: "SERP Tracking",
       chartTitle: "History",

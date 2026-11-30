@@ -80,6 +80,10 @@ vi.mock("#server/infra/serp-raw-storage", () => ({
   getSerpRawStorage: () => ({ setItem: storageSetItemMock }),
 }));
 
+/** `.where(...).limit(1)`, the shape of the `serp_task_log` existence check. */
+const taskLogAnswer = (rows: unknown[]) =>
+  ({ limit: async () => rows }) as unknown as Promise<never[]>;
+
 function buildPayload(overrides: { cost?: number; tag?: string } = {}) {
   return {
     tasks: [
@@ -173,7 +177,29 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
     expect(callOrder).toEqual(["measurement-tx", "audit"]);
   });
 
+  it("acknowledges a foreign task without an audit event or a raw copy", async () => {
+    selectWhereMock.mockReturnValueOnce(taskLogAnswer([]));
+    const handler = (await import("../[secret].post")).default;
+
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: Buffer.from(
+        JSON.stringify(buildPayload({ tag: "seo tool|DE|2026-11-29" })),
+      ),
+    } as never);
+
+    // a returned body, not a throw: the provider gets a 200
+    expect(result).toEqual({ ok: false, reason: "foreign-task" });
+    expect(recordWorkerTaskEventMock).not.toHaveBeenCalled();
+    expect(recordMeasuredResultMock).not.toHaveBeenCalled();
+    expect(storageSetItemMock).not.toHaveBeenCalled();
+  });
+
   it("does not record an audit event for an unresolved tag", async () => {
+    // a logged task, so the tag alone decides the unit
+    selectWhereMock.mockReturnValueOnce(
+      taskLogAnswer([{ providerTaskId: "task-123" }]),
+    );
     const handler = (await import("../[secret].post")).default;
 
     const result = await handler({

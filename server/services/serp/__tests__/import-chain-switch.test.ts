@@ -23,6 +23,10 @@ vi.mock("#server/infra/serp-raw-storage", () => ({
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: vi.fn(async () => true),
 }));
+// Untagged payloads here are Rankheld's own tasks, so they are logged.
+vi.mock("#server/repositories/serp-task-log.repo", () => ({
+  existsByProviderTaskId: vi.fn(async () => true),
+}));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByUnit: vi.fn(async () => ({ id: 42 })),
 }));
