@@ -406,7 +406,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           >
             <button
               type="button"
-              class="grid w-full cursor-pointer grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2 px-[18px] py-3.5 text-left transition-colors hover:bg-card-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[84px_24px_minmax(0,1fr)_200px]"
+              class="grid w-full cursor-pointer grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2 px-[18px] py-3.5 text-left transition-colors hover:bg-card-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[84px_24px_minmax(0,1fr)_auto_200px]"
               @click="openDrawer(row.note, $event)"
             >
               <span class="text-[13px] leading-6 text-fg-2">
@@ -431,19 +431,17 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 >
                   {{ row.body }}
                 </span>
-                <span
-                  class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-fg-2"
-                >
-                  <RhChip class="max-w-full overflow-hidden">
-                    <span class="sr-only">Typ: </span>
-                    <span class="truncate">{{
-                      noteKindLabel(row.note.kind)
-                    }}</span>
-                  </RhChip>
-                  <span>{{ linkedLabel(row.note) }}</span>
+                <span class="mt-1 block text-[13px] text-fg-2">
+                  {{ linkedLabel(row.note) }}
                 </span>
               </span>
-              <span class="col-start-3 md:col-start-4 md:text-right">
+              <RhChip
+                class="col-start-3 max-w-full justify-self-start overflow-hidden md:col-start-4 md:max-w-[160px] md:self-center"
+              >
+                <span class="sr-only">Typ: </span>
+                <span class="truncate">{{ noteKindLabel(row.note.kind) }}</span>
+              </RhChip>
+              <span class="col-start-3 md:col-start-5 md:text-right">
                 <span class="sr-only">{{ CLICKS_HEADING }}: </span>
                 <span
                   class="block text-[15px] font-medium"
@@ -472,18 +470,20 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
         @close-auto-focus="onDrawerClosed"
       >
         <template v-if="drawerNote">
-          <SheetTitle class="pr-8 font-serif text-[22px] font-normal text-fg">
-            {{ noteTitle(drawerNote.note) }}
-          </SheetTitle>
-          <SheetDescription class="mt-1 text-[13px] text-fg-2">
-            {{ formatNoteDay(drawerNote.date) }}
-          </SheetDescription>
-          <p class="mt-3">
+          <p class="pr-8">
             <RhChip class="max-w-full overflow-hidden">
               <span class="sr-only">Typ: </span>
               <span class="truncate">{{ noteKindLabel(drawerNote.kind) }}</span>
             </RhChip>
           </p>
+          <SheetTitle
+            class="mt-3 pr-8 font-serif text-[22px] font-normal text-fg"
+          >
+            {{ noteTitle(drawerNote.note) }}
+          </SheetTitle>
+          <SheetDescription class="mt-1 text-[13px] text-fg-2">
+            {{ formatNoteDay(drawerNote.date) }}
+          </SheetDescription>
 
           <p class="mt-4 text-sm break-words whitespace-pre-line text-fg">
             {{ drawerNote.note }}
