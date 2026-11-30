@@ -1709,7 +1709,8 @@ export default {
       previewLoading: "Vorschau wird geladen …",
       previewFailedQueries:
         "Keine Vorschau: Die Suchanfragen konnten nicht geladen werden.",
-      previewFailedPages: "Keine Vorschau: Die Seiten konnten nicht geladen werden.",
+      previewFailedPages:
+        "Keine Vorschau: Die Seiten konnten nicht geladen werden.",
       name: "Name",
       rules: "Regeln",
       field: "Feld",

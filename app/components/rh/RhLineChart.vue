@@ -2,7 +2,6 @@
 import { useElementSize } from "@vueuse/core";
 import type { NoteMark } from "~/utils/overview-notes";
 import {
-  countTicks,
   formatAxisDay,
   axisTicks,
   lineSegments,
@@ -55,7 +54,7 @@ const props = withDefaults(
 );
 
 /** A value as the chart prints it. */
-const label = (value: number) => `${props.format(value)}${props.unit}`;
+const withUnit = (value: number) => `${props.format(value)}${props.unit}`;
 
 const frame = ref<HTMLElement | null>(null);
 /* The initial width is what the server renders with. */
@@ -104,7 +103,7 @@ const chart = computed(() => {
       ? 34
       : Math.max(
           34,
-          14 + 7 * Math.max(...ticks.map((tick) => label(tick).length)),
+          14 + 7 * Math.max(...ticks.map((tick) => withUnit(tick).length)),
         );
   const plotWidth = Math.max(width.value - left - right.value, 1);
   const domain = { min: ticks[0]!, max: ticks.at(-1)! };
@@ -123,7 +122,7 @@ const chart = computed(() => {
       run.map((point) => ({
         x: point.x,
         y: y(point.value),
-        text: `${line.name}, ${formatAxisDay(point.date)}: ${label(point.value)}`,
+        text: `${line.name}, ${formatAxisDay(point.date)}: ${withUnit(point.value)}`,
       })),
     );
     const last = lineSegments(placed).at(-1)?.at(-1);
@@ -134,7 +133,7 @@ const chart = computed(() => {
       color: RH_SERIES_COLOR[line.color],
       segments,
       end: last
-        ? { x: last.x, y: y(last.value), value: label(last.value) }
+        ? { x: last.x, y: y(last.value), value: withUnit(last.value) }
         : null,
     };
   });
@@ -194,7 +193,7 @@ const chart = computed(() => {
           text-anchor="end"
           fill="var(--rh-muted)"
         >
-          {{ label(line.tick) }}
+          {{ withUnit(line.tick) }}
         </text>
       </g>
       <text

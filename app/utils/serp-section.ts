@@ -223,8 +223,7 @@ function visibilityKpi(
     unit: "%",
     meter: own.visibility,
     /* The note below names the unit, so the number stands alone. */
-    change:
-      delta === null ? null : formatPointNumber(delta),
+    change: delta === null ? null : formatPointNumber(delta),
     tone: deltaTone(delta, { digits: 1 }),
     note: delta === null ? undefined : t(t_("visibilityNote")),
   };

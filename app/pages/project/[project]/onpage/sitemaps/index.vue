@@ -12,7 +12,6 @@ type ChipTone = "ok" | "warn" | "bad";
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
 
 const route = useRoute();
-const localePath = useLocalePath();
 const { t } = useI18n();
 const projectId = route.params.project as string;
 const { sitemaps, sitemapsStatus } = await useProjectData(projectId);
