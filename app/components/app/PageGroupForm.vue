@@ -34,8 +34,6 @@ const props = defineProps<{
   errorMessage?: string | null;
   /** How the list behind the match preview stands; ready without it. */
   previewState?: SectionState;
-  /** What the preview was matched against, if that is not the whole list. */
-  previewNote?: string;
 }>();
 
 const emit = defineEmits<{
@@ -154,8 +152,7 @@ const previewLabel = computed(() => {
   if (matcherNodes.value.length === 0)
     return "Noch keine gültige Regel definiert";
   const prefix = preview.value.capped ? "≥ " : "≈ ";
-  const basis = props.previewNote ? ` ${props.previewNote}` : "";
-  return `${prefix}${formatInt(preview.value.matched.length)} passende Seiten${basis}`;
+  return `${prefix}${formatInt(preview.value.matched.length)} passende Seiten`;
 });
 
 const canSubmit = computed(

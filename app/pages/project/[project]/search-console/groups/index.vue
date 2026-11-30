@@ -325,8 +325,10 @@ function resolveGroupErrorMessage(error: unknown): string {
         Die Vorschläge konnten nicht geladen werden.
       </p>
     </RhCard>
+    <!-- Also while refreshing after a click: removing the card would drop the
+         keyboard focus. A new period starts with an empty list. -->
     <RhCard
-      v-else-if="suggestionsState === 'ready' && suggestions.length > 0"
+      v-else-if="suggestions.length > 0"
       class="mt-3.5"
       title="Vorschläge"
       subtitle="Häufige Begriffe aus deinen Suchanfragen, die noch keiner Gruppe zugeordnet sind. Ein Klick erstellt eine Gruppe mit der Regel „enthält“."

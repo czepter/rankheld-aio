@@ -167,14 +167,7 @@ const toggleLifecycleFilter = (value: LifecycleState) => {
     activeLifecycleFilter.value === value ? null : value;
 };
 
-const LIFECYCLE_CELLS: Array<{
-  key: LifecycleState;
-  summary: "existing" | "pending" | "virtual";
-}> = [
-  { key: "existing", summary: "existing" },
-  { key: "pending", summary: "pending" },
-  { key: "virtual", summary: "virtual" },
-];
+const LIFECYCLE_STATES: LifecycleState[] = ["existing", "pending", "virtual"];
 
 const HTTP_BUCKETS: Array<{ key: HttpStatusBucket; label: string }> = [
   { key: "2xx", label: "HTTP 2xx" },
@@ -186,10 +179,10 @@ const HTTP_BUCKETS: Array<{ key: HttpStatusBucket; label: string }> = [
 
 /* One strip, two independent toggle sets that can be combined. */
 const stripItems = computed(() => [
-  ...LIFECYCLE_CELLS.map(({ key, summary }) => ({
+  ...LIFECYCLE_STATES.map((key) => ({
     key,
     label: lifecycleLabel(key),
-    value: readyCount(overviewState.value, overview.value.summary[summary]),
+    value: readyCount(overviewState.value, overview.value.summary[key]),
     pressed: activeLifecycleFilter.value === key,
   })),
   ...HTTP_BUCKETS.map(({ key, label }) => ({
@@ -204,7 +197,7 @@ const stripItems = computed(() => [
 ]);
 
 const toggleStripFilter = (key: string) => {
-  if (LIFECYCLE_CELLS.some((cell) => cell.key === key)) {
+  if (LIFECYCLE_STATES.includes(key as LifecycleState)) {
     toggleLifecycleFilter(key as LifecycleState);
   } else {
     toggleHttpStatusFilter(key as HttpStatusBucket);

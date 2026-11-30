@@ -26,7 +26,7 @@ import {
   type OverviewNote,
 } from "~/utils/overview-notes";
 import { formatShortDay } from "~/utils/rh-chart";
-import { DELTA_TONE_CLASS } from "~/utils/rh-delta";
+import { DELTA_TONE_CLASS, type DeltaTone } from "~/utils/rh-delta";
 import { NO_MATCH_TEXT, readyCount } from "~/utils/rh-list";
 import { clicksPerDay, rangeLabel } from "~/utils/search-console-section";
 import { sectionState, stateText } from "~/utils/section-state";
@@ -89,6 +89,11 @@ const updateFilters = async (next: Partial<ProjectPerformanceFilters>) => {
     },
   });
 };
+
+/* The shared neutral tone is the faintest text colour; these lines have to
+   be read. */
+const toneClass = (tone: DeltaTone) =>
+  tone === "neutral" ? "text-fg-2" : DELTA_TONE_CLASS[tone];
 
 /* ── Chart ─────────────────────────────────────────────────────────────── */
 
@@ -381,7 +386,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 >
                   {{ row.body }}
                 </span>
-                <span class="mt-1 block text-[13px] text-fg-3">
+                <span class="mt-1 block text-[13px] text-fg-2">
                   {{ linkedLabel(row.note) }}
                 </span>
               </span>
@@ -389,11 +394,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 <span class="sr-only">Position, 14 Tage danach: </span>
                 <span
                   class="block text-[15px] font-medium"
-                  :class="
-                    row.after.value === '—'
-                      ? 'text-fg-2'
-                      : DELTA_TONE_CLASS[row.after.tone]
-                  "
+                  :class="toneClass(row.after.tone)"
                 >
                   {{ row.after.value }}
                 </span>
@@ -459,7 +460,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 }}</span>
                 <span
                   class="block text-[13px]"
-                  :class="DELTA_TONE_CLASS[keywordTargetText(target).tone]"
+                  :class="toneClass(keywordTargetText(target).tone)"
                 >
                   {{ keywordTargetText(target).text }}
                 </span>
@@ -479,9 +480,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 <span
                   class="block text-[13px]"
                   :class="
-                    DELTA_TONE_CLASS[
-                      pageTargetText(target, drawerNote.summary.isPartial).tone
-                    ]
+                    toneClass(
+                      pageTargetText(target, drawerNote.summary.isPartial).tone,
+                    )
                   "
                 >
                   {{

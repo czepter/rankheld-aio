@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayDomain } from "~/utils/prototype-format";
 import { propertyCard } from "~/utils/property-card";
 import { sectionState, stateText } from "~/utils/section-state";
 
@@ -38,7 +39,7 @@ const filteredProjects = computed(() => {
 const cards = computed(() =>
   filteredProjects.value.map((project) => ({
     id: project.id,
-    domain: project.domain,
+    domain: displayDomain(project.domain),
     ...propertyCard(project),
   })),
 );

@@ -26,7 +26,7 @@ const variantClass = computed(() =>
     :to="to"
     :href="href"
     :type="to || href ? undefined : 'button'"
-    class="inline-flex h-[34px] cursor-pointer items-center gap-[7px] rounded-md px-3.5 text-sm font-medium whitespace-nowrap no-underline transition-colors"
+    class="inline-flex h-[34px] cursor-pointer items-center gap-[7px] rounded-md px-3.5 text-sm font-medium whitespace-nowrap no-underline transition-colors disabled:cursor-default disabled:opacity-50"
     :class="variantClass"
   >
     <slot />
