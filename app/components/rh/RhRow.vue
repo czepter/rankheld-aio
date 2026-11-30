@@ -11,6 +11,8 @@ const props = withDefaults(
     secondary?: string;
     value?: string;
     tone?: DeltaTone;
+    /** Below `sm` both lines wrap instead of being cut off. */
+    wrap?: boolean;
   }>(),
   {
     to: undefined,
@@ -18,6 +20,7 @@ const props = withDefaults(
     secondary: undefined,
     value: undefined,
     tone: undefined,
+    wrap: false,
   },
 );
 
@@ -36,8 +39,9 @@ const valueClass = computed(() =>
   >
     <span class="min-w-0 flex-1">
       <span
-        class="block truncate text-fg decoration-dash underline-offset-[3px]"
+        class="block text-fg decoration-dash underline-offset-[3px]"
         :class="[
+          wrap ? 'break-words sm:truncate' : 'truncate',
           mono ? 'font-mono text-sm' : 'text-[15px]',
           to ? 'group-hover:underline' : '',
         ]"
@@ -47,10 +51,15 @@ const valueClass = computed(() =>
       </span>
       <span
         v-if="secondary"
-        class="mt-0.5 block truncate text-[13.5px] text-fg-2"
+        class="mt-0.5 block text-[13.5px] text-fg-2"
+        :class="wrap ? 'break-words sm:truncate' : 'truncate'"
       >
         {{ secondary }}
       </span>
+    </span>
+    <!-- Decoration next to a printed number, so narrow screens drop it. -->
+    <span v-if="$slots.meter" class="hidden w-[104px] shrink-0 sm:block">
+      <slot name="meter" />
     </span>
     <slot name="chip" />
     <span

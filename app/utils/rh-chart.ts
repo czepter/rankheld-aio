@@ -47,6 +47,52 @@ export function positionTicks(values: readonly number[], count = 4) {
   return ticks[0]! < 1 ? [1, ...ticks.filter((tick) => tick > 1)] : ticks;
 }
 
+/**
+ * A sparkline in a box of `width` x `height`: one point per day of the axis, a
+ * gap splits line and area, a lone day is a dot and a flat series runs through
+ * the middle. Null when no day has a value, so that nothing is drawn.
+ */
+export function sparklineGeometry(
+  values: ReadonlyArray<number | null>,
+  box: { width: number; height: number; pad?: number },
+  inverted = false,
+) {
+  const known = values.filter((value): value is number => value !== null);
+  if (known.length === 0) return null;
+
+  const pad = box.pad ?? 2;
+  const domain = { min: Math.min(...known), max: Math.max(...known) };
+  const plot = { top: pad, height: box.height - pad * 2 };
+  const x = (index: number) =>
+    values.length === 1
+      ? box.width / 2
+      : (index * box.width) / (values.length - 1);
+  const y = (value: number) =>
+    domain.min === domain.max
+      ? box.height / 2
+      : scaleY(value, domain, plot, inverted);
+  const round = (value: number) => Math.round(value * 100) / 100;
+
+  const runs = lineSegments(
+    values.map((value, index) => ({ value, x: round(x(index)) })),
+  ).map((run) =>
+    run.map((point) => ({ x: point.x, y: round(y(point.value)) })),
+  );
+  const path = (run: Array<{ x: number; y: number }>) =>
+    run.map((point) => `${point.x},${point.y}`).join(" ");
+
+  return {
+    lines: runs.filter((run) => run.length > 1).map(path),
+    areas: runs
+      .filter((run) => run.length > 1)
+      .map(
+        (run) =>
+          `${run[0]!.x},${box.height} ${path(run)} ${run.at(-1)!.x},${box.height}`,
+      ),
+    dots: runs.filter((run) => run.length === 1).map((run) => run[0]!),
+  };
+}
+
 /** Pixel position of a value; inverted puts the smallest value on top. */
 export function scaleY(
   value: number,

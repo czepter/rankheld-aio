@@ -15,7 +15,7 @@ function fetchOptionsForSsr() {
 
 export function useKeywordRankings(projectId: string) {
   const key = `project-rankings:${projectId}`;
-  const { data, refresh } = useAsyncData(
+  const { data, refresh, error, status } = useAsyncData(
     key,
     () =>
       $fetch<RankingsListResponse>(
@@ -43,7 +43,9 @@ export function useKeywordRankings(projectId: string) {
     },
   );
 
-  return { data, refresh };
+  /* The default is a project without tracked keywords, so only `status` says
+     whether the numbers are an answer at all. */
+  return { data, refresh, error, status };
 }
 
 /** The subset of GSC's performance filters SERP's date-range/compare needs — no searchType/device/country. */

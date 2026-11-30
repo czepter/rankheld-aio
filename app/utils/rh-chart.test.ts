@@ -12,6 +12,7 @@ import {
   positionTicks,
   rovingIndex,
   scaleY,
+  sparklineGeometry,
   tickIndexes,
 } from "./rh-chart";
 
@@ -200,5 +201,51 @@ describe("placeBarLabel", () => {
 
     expect(place(60, 90, label, narrow).left).toBe(46);
     expect(place(130, 90, label, narrow).left).toBe(46);
+  });
+});
+
+describe("sparklineGeometry", () => {
+  const box = { width: 100, height: 36 };
+
+  it("spreads the days over the width, high values on top", () => {
+    expect(sparklineGeometry([0, 5, 10], box)).toEqual({
+      lines: ["0,34 50,18 100,2"],
+      areas: ["0,36 0,34 50,18 100,2 100,36"],
+      dots: [],
+    });
+  });
+
+  it("puts the smallest value on top when inverted", () => {
+    expect(sparklineGeometry([1, 11], box, true)!.lines).toEqual([
+      "0,2 100,34",
+    ]);
+  });
+
+  it("splits line and area at a gap instead of bridging it", () => {
+    const geometry = sparklineGeometry([1, 2, null, 3, 4], box)!;
+    expect(geometry.lines).toHaveLength(2);
+    expect(geometry.areas).toHaveLength(2);
+    expect(geometry.lines[0]!.startsWith("0,")).toBe(true);
+    expect(geometry.lines[1]!.startsWith("75,")).toBe(true);
+  });
+
+  it("draws a lone day as a dot", () => {
+    expect(sparklineGeometry([null, 4, null], box)).toEqual({
+      lines: [],
+      areas: [],
+      dots: [{ x: 50, y: 18 }],
+    });
+    expect(sparklineGeometry([7], box)!.dots).toEqual([{ x: 50, y: 18 }]);
+  });
+
+  it("runs a flat series through the middle", () => {
+    expect(sparklineGeometry([3, 3, 3], box)!.lines).toEqual([
+      "0,18 50,18 100,18",
+    ]);
+  });
+
+  it("draws nothing without a value", () => {
+    expect(sparklineGeometry([], box)).toBeNull();
+    expect(sparklineGeometry([null, null], box)).toBeNull();
   });
 });

@@ -9,14 +9,46 @@ withDefaults(
     /** The formatted change; no line is drawn without it. */
     change?: string | null;
     tone?: DeltaTone;
+    /** A neutral line, with or instead of the change. It may wrap. */
+    note?: string;
+    /** Explains the number, behind a button next to the label. */
+    info?: string;
+    /** Accessible name of that button. */
+    infoLabel?: string;
   }>(),
-  { unit: undefined, change: undefined, tone: "neutral" },
+  {
+    unit: undefined,
+    change: undefined,
+    tone: "neutral",
+    note: undefined,
+    info: undefined,
+    infoLabel: undefined,
+  },
 );
 </script>
 
 <template>
   <div class="min-w-0">
-    <dt class="text-[13.5px] text-fg-2">{{ label }}</dt>
+    <dt
+      class="text-[13.5px] text-fg-2"
+      :class="info ? 'flex items-start gap-1' : ''"
+    >
+      <span class="min-w-0">{{ label }}</span>
+      <Popover v-if="info">
+        <PopoverTrigger as-child>
+          <button
+            type="button"
+            class="-my-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+            :aria-label="infoLabel ?? `Erklärung zu ${label}`"
+          >
+            <Icon name="lucide:info" class="size-3.5" aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent class="text-[13px] leading-relaxed text-fg-2">
+          {{ info }}
+        </PopoverContent>
+      </Popover>
+    </dt>
     <dd
       class="mt-1.5 text-[23px] leading-[1.15] font-medium tracking-[-0.01em] text-fg"
     >
@@ -29,8 +61,13 @@ withDefaults(
       v-if="change"
       class="mt-[3px] truncate text-[13px]"
       :class="DELTA_TONE_CLASS[tone]"
+      data-kpi-change
     >
       {{ change }}
+    </dd>
+    <dd v-if="note" class="mt-[3px] text-[13px] text-fg-2">{{ note }}</dd>
+    <dd v-if="$slots.default">
+      <slot />
     </dd>
   </div>
 </template>
