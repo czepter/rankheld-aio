@@ -109,3 +109,31 @@ describe("PrototypeDataTable pinned-first rows", () => {
     );
   });
 });
+
+describe("PrototypeDataTable list look", () => {
+  const component = () =>
+    readFileSync("app/components/app/PrototypeDataTable.vue", "utf8");
+
+  it("keeps cells on one line in the rh look only", () => {
+    expect(component()).toContain("'px-3.5 py-2.5 text-sm whitespace-nowrap'");
+    expect(component()).toContain(": 'px-4 py-2 text-[13px]',");
+  });
+
+  it("cuts off long cells with a title, only in the rh look", () => {
+    expect(component()).toContain("isRh.value && column.clip ?");
+    expect(component()).toContain('class="rh-clip rh-clip-min"');
+    /* The cell text and, in anchor mode, the link covering it. */
+    expect(component().split(':title="clipTitle(row, column)"')).toHaveLength(
+      3,
+    );
+  });
+
+  it("shows a cut-off text in full on keyboard focus of its row", () => {
+    const css = readFileSync("app/assets/css/tailwind.css", "utf8");
+
+    expect(css).toContain("tr:focus-visible .rh-clip,");
+    expect(css).toContain("tr:has(:focus-visible) .rh-clip,");
+    expect(css).toContain("max-width: 22rem;");
+    expect(css).toContain("min-width: 12rem;");
+  });
+});

@@ -129,8 +129,8 @@ const pageRows = computed(() =>
 );
 
 const pageColumns = [
-  { key: "page", label: "Seite" },
-  { key: "url", label: "URL" },
+  { key: "page", label: "Seite", clip: true },
+  { key: "url", label: "URL", clip: true },
   { key: "statusCode", label: "HTTP", align: "right" as const },
   { key: "lifecycleState", label: "Status", align: "center" as const },
   { key: "cwvStatus", label: "Core Web Vitals", align: "center" as const },

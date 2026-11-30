@@ -71,7 +71,7 @@ async function onSubmit(payload: {
 }
 
 const groupColumns = computed(() => [
-  { key: "name", label: t("serp.groups.columns.name") },
+  { key: "name", label: t("serp.groups.columns.name"), clip: true },
   {
     key: "keywordCount",
     label: t("serp.groups.columns.keywordCount"),
@@ -92,7 +92,7 @@ const groupColumns = computed(() => [
     label: t("serp.groups.columns.coverage"),
     align: "right" as const,
   },
-  { key: "rules", label: t("serp.groups.columns.rules") },
+  { key: "rules", label: t("serp.groups.columns.rules"), clip: true },
   {
     key: "actions",
     label: t("serp.groups.columns.actions"),

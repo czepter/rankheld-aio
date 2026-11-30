@@ -338,3 +338,33 @@
     @apply border-b-0;
   }
 }
+
+/* Long text in a list table (queries, titles, URLs, rules): one line, cut off
+   after a set width. Keyboard focus on the row shows all of it. Outside the
+   layers on purpose: the rules below have to beat the `truncate` utility inside
+   a `.rh-clip-box`. */
+.rh-clip {
+  display: block;
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keeps the column from collapsing while its text wraps. */
+.rh-clip-min {
+  min-width: 12rem;
+}
+
+/* For a cell component that cuts off its own lines. */
+.rh-clip-box {
+  max-width: 22rem;
+}
+
+tr:focus-visible .rh-clip,
+tr:has(:focus-visible) .rh-clip,
+tr:focus-visible .rh-clip-box .truncate,
+tr:has(:focus-visible) .rh-clip-box .truncate {
+  overflow-wrap: break-word;
+  white-space: normal;
+}

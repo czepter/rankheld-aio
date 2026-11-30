@@ -13,6 +13,9 @@ type Column = {
   // empty (e.g. a checkbox-select column) — an empty label leaves the
   // button with no accessible name at all.
   ariaLabel?: string;
+  /** A long text (query, title, URL, rules). In the "rh" look it is cut off
+   * after a set width; `title` and keyboard focus on the row show all of it. */
+  clip?: boolean;
 };
 
 type DataRow = Record<string, TableCellValue>;
@@ -140,6 +143,11 @@ const visibleRows = computed(() => {
 });
 
 const isRh = computed(() => props.appearance === "rh");
+
+/* Defined only for a cut-off cell. In anchor mode the link covers its cell, so
+   it needs the title as well. */
+const clipTitle = (row: DataRow, column: Column) =>
+  isRh.value && column.clip ? String(row[column.key] ?? "") : undefined;
 
 const handleSort = (columnKey: string) => {
   emit("sortChange");
@@ -307,7 +315,9 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           v-for="column in columns"
           :key="column.key"
           :class="[
-            isRh ? 'px-3.5 py-2.5 text-sm' : 'px-4 py-2 text-[13px]',
+            isRh
+              ? 'px-3.5 py-2.5 text-sm whitespace-nowrap'
+              : 'px-4 py-2 text-[13px]',
             alignmentClass(column.align),
             valueColumnClass(column.align),
             typeof row[column.key] === 'number' ? 'tabular-nums' : '',
@@ -322,11 +332,21 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             :to="hrefForRow(row)"
             class="absolute inset-0"
             :aria-label="String(row[column.key] ?? '')"
+            :title="clipTitle(row, column)"
           />
           <slot :name="`cell-${column.key}`" :row="row" :column="column">
-            <span :class="props.cellContentClass?.(row, column)">
+            <span
+              v-if="clipTitle(row, column) !== undefined"
+              class="rh-clip rh-clip-min"
+              :title="clipTitle(row, column)"
+            >
               {{ row[column.key] }}
             </span>
+            <template v-else>
+              <span :class="props.cellContentClass?.(row, column)">
+                {{ row[column.key] }}
+              </span>
+            </template>
           </slot>
         </td>
       </tr>

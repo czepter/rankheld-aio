@@ -120,7 +120,7 @@ const pageRows = computed(() =>
 );
 
 const pageColumns = [
-  { key: "page", label: "Seite" },
+  { key: "page", label: "Seite", clip: true },
   { key: "clicks", label: "Klicks", align: "right" as const },
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },

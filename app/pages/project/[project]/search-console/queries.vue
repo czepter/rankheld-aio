@@ -164,13 +164,13 @@ const queryRows = computed(() =>
 );
 
 const queryColumns = [
-  { key: "query", label: "Suchanfrage" },
+  { key: "query", label: "Suchanfrage", clip: true },
   { key: "clicks", label: "Klicks", align: "right" as const },
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },
   { key: "position", label: "Ø Position", align: "right" as const },
   { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
-  { key: "targetPage", label: "Ziel-Seite" },
+  { key: "targetPage", label: "Ziel-Seite", clip: true },
   { key: "targetStatus", label: "Zielstatus" },
   { key: "firstSeen", label: "Erste Daten", align: "right" as const },
   { key: "lastSeen", label: "Letzte Daten", align: "right" as const },
@@ -418,7 +418,7 @@ const groupedRows = computed(() => {
 });
 
 const groupedColumns = [
-  { key: "name", label: "Gruppe" },
+  { key: "name", label: "Gruppe", clip: true },
   { key: "keywords", label: "Keywords", align: "right" as const },
   { key: "clicks", label: "Klicks", align: "right" as const },
   { key: "impressions", label: "Impressionen", align: "right" as const },

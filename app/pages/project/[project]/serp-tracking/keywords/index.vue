@@ -194,7 +194,11 @@ const keywordColumns = computed(() => [
     label: "",
     ariaLabel: t("serp.keywordsPage.columns.select"),
   },
-  { key: "keyword", label: t("serp.keywordsPage.columns.keyword") },
+  {
+    key: "keyword",
+    label: t("serp.keywordsPage.columns.keyword"),
+    clip: true,
+  },
   {
     key: "position",
     label: t("serp.keywordsPage.columns.position"),
@@ -522,8 +526,12 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
           />
         </template>
         <template #cell-keyword="{ row }">
-          <span class="flex items-center gap-1.5">
-            <span class="font-medium text-foreground">{{ row.keyword }}</span>
+          <span class="rh-clip-min flex items-center gap-1.5">
+            <span
+              class="rh-clip font-medium text-foreground"
+              :title="row.keyword as string"
+              >{{ row.keyword }}</span
+            >
             <Icon
               v-if="row.device === 'mobile'"
               name="lucide:smartphone"
@@ -550,12 +558,15 @@ async function onBulkMeasureMode(measureMode: SerpMeasureMode) {
           <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
         </template>
         <template #cell-rankingPage="{ row }">
-          <AppRankingPageCell
-            :url="row.rankingUrl as NullableString"
-            :title="row.rankingTitle as NullableString"
-            :to="row.rankingPageTo as NullableString"
-            :cannibalization-urls="row.cannibalizationUrls as string[]"
-          />
+          <div class="rh-clip-box rh-clip-min">
+            <AppRankingPageCell
+              :url="row.rankingUrl as NullableString"
+              :title="row.rankingTitle as NullableString"
+              :to="row.rankingPageTo as NullableString"
+              :cannibalization-urls="row.cannibalizationUrls as string[]"
+              title-in-tooltip
+            />
+          </div>
         </template>
         <template #cell-competitor="{ row }">
           <AppKeywordCompetitorCell

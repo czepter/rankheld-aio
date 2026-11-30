@@ -202,7 +202,7 @@ const groupRows = computed(() =>
 );
 
 const groupColumns = [
-  { key: "name", label: "Gruppe" },
+  { key: "name", label: "Gruppe", clip: true },
   { key: "rules", label: "Regeln", align: "right" as const },
   { key: "keywords", label: "Keywords", align: "right" as const },
   { key: "clicks", label: "Klicks", align: "right" as const },

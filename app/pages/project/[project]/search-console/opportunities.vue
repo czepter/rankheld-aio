@@ -222,7 +222,7 @@ const emptyText = computed(() => {
 /* ── Table ───────────────────────────────────────────────────────────────── */
 
 const columns = computed(() => [
-  { key: "query", label: t("opportunities.columns.query") },
+  { key: "query", label: t("opportunities.columns.query"), clip: true },
   {
     key: "impressions",
     label: t("opportunities.columns.impressions"),
@@ -243,7 +243,11 @@ const columns = computed(() => [
     label: t("opportunities.columns.position"),
     align: "right" as const,
   },
-  { key: "bestPage", label: t("opportunities.columns.bestPage") },
+  {
+    key: "bestPage",
+    label: t("opportunities.columns.bestPage"),
+    clip: true,
+  },
   {
     key: "trend",
     label: t("opportunities.columns.trend"),

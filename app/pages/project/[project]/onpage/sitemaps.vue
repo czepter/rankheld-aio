@@ -58,7 +58,7 @@ const sitemapRowTo = (row: Record<string, unknown>) =>
   typeof row.detailPath === "string" ? row.detailPath : undefined;
 
 const sitemapColumns = [
-  { key: "sitemap", label: "Sitemap" },
+  { key: "sitemap", label: "Sitemap", clip: true },
   { key: "source", label: "Quelle" },
   { key: "type", label: "Typ" },
   { key: "submitted", label: "Eingereicht", align: "left" as const },

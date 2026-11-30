@@ -27,6 +27,7 @@ const props = withDefaults(
       label: string;
       align?: "left" | "right" | "center";
       ariaLabel?: string;
+      clip?: boolean;
     }>;
     rows: Array<Record<string, TableCellValue>>;
     state: SectionState;
