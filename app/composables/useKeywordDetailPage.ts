@@ -71,15 +71,18 @@ export function useKeywordDetailPage(
       ),
   );
 
-  const trackedRows = computed(() => trackedList.data.value?.keywords ?? []);
+  /* A failed refresh empties a list. The rows and the text last seen on this
+     route stay, so it cannot drop the tracking the page shows. */
+  const trackedRows = computed<TrackedKeywordDto[]>(
+    (previous) => trackedList.data.value?.keywords ?? previous ?? [],
+  );
   const queries = computed(() => queryList.data.value?.queries ?? []);
 
   /* Filled by the stages below. */
   const gscDetailData = shallowRef<{ value: QueryDetailData | null }>();
   const rankingKeyword = shallowRef<{ value: string | undefined }>();
 
-  /** The keyword's text, from whichever source knows it already. */
-  const keywordText = computed(() => {
+  const currentText = () => {
     if (source === "gsc") {
       return (
         queries.value.find((row) => row.id === routeId)?.query ??
@@ -92,7 +95,12 @@ export function useKeywordDetailPage(
       trackedRows.value.find((row) => row.id === routeId)?.keyword ??
       ""
     );
-  });
+  };
+
+  /** The keyword's text, from whichever source knows it already. */
+  const keywordText = computed<string>(
+    (previous) => currentText() || previous || "",
+  );
 
   const gscRow = computed(() =>
     source === "gsc"

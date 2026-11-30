@@ -1212,6 +1212,8 @@ export default {
       errors: {
         gsc: "The Search Console data could not be loaded.",
         tracking: "The tracking data could not be loaded.",
+        trackingStale:
+          "The tracking data could not be reloaded. You are seeing the last loaded state.",
         chart: "The chart data could not be loaded.",
         snapshot: "The SERP could not be loaded.",
       },

@@ -367,7 +367,14 @@ const failures = computed(() => {
       },
     });
   }
-  if (
+  /* The tracking on screen is the last one that loaded. */
+  const stale =
+    Boolean(detail.value) &&
+    Boolean(detailError.value) &&
+    statusOf(detailError.value) !== 404;
+  if (stale) {
+    list.push({ key: "trackingStale", retry: retryAll });
+  } else if (
     trackedList.error.value ||
     (trackingExpected.value && detailError.value && !detail.value)
   ) {
