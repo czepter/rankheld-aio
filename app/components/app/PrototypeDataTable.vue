@@ -13,6 +13,9 @@ type Column = {
   // empty (e.g. a checkbox-select column) — an empty label leaves the
   // button with no accessible name at all.
   ariaLabel?: string;
+  /** A long text (query, title, URL, rules). In the "rh" look it is cut off
+   * after a set width; `title` and keyboard focus on the row show all of it. */
+  clip?: boolean;
 };
 
 type DataRow = Record<string, TableCellValue>;
@@ -41,11 +44,21 @@ const props = withDefaults(
     rowSortsFirst?: (row: DataRow) => boolean;
     /** Sort applied on first render. */
     initialSort?: { columnKey: string; direction: SortDirection };
+    /** The look of the list pages. Without it the table renders as before. */
+    appearance?: "rh";
+    /** Rows per page, sliced after sorting. Without it every row is drawn. */
+    pageSize?: number;
+    /** The page to draw, from 1. Only read together with `pageSize`. */
+    page?: number;
+    /** ARIA role of the empty text, e.g. "alert" for a failed request. */
+    emptyRole?: "alert" | "status";
   }>(),
   {
     emptyText: "Keine Daten verfügbar.",
   },
 );
+
+const emit = defineEmits<{ sortChange: [] }>();
 
 type SortState = {
   columnKey: string | null;
@@ -123,7 +136,21 @@ const sortedRows = computed(() => {
   return rowsWithIndex.map((entry) => entry.row);
 });
 
+const visibleRows = computed(() => {
+  if (!props.pageSize) return sortedRows.value;
+  const start = (Math.max(props.page ?? 1, 1) - 1) * props.pageSize;
+  return sortedRows.value.slice(start, start + props.pageSize);
+});
+
+const isRh = computed(() => props.appearance === "rh");
+
+/* Defined only for a cut-off cell. In anchor mode the link covers its cell, so
+   it needs the title as well. */
+const clipTitle = (row: DataRow, column: Column) =>
+  isRh.value && column.clip ? String(row[column.key] ?? "") : undefined;
+
 const handleSort = (columnKey: string) => {
+  emit("sortChange");
   if (sortState.value.columnKey === columnKey) {
     sortState.value = {
       ...sortState.value,
@@ -209,12 +236,21 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
   <table class="w-full text-sm">
     <thead>
       <tr
-        class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+        :class="
+          isRh
+            ? 'border-b border-line text-[13px] text-fg-2'
+            : 'border-b border-border bg-secondary/30 text-[11px] text-muted-foreground'
+        "
       >
         <th
           v-for="column in columns"
           :key="column.key"
-          :class="['px-4 py-2 font-medium', alignmentClass(column.align)]"
+          :class="[
+            isRh
+              ? 'px-3.5 py-2.5 font-medium whitespace-nowrap'
+              : 'px-4 py-2 font-medium',
+            alignmentClass(column.align),
+          ]"
           :aria-sort="
             sortState.columnKey === column.key
               ? sortState.direction === 'asc'
@@ -260,7 +296,7 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
     </thead>
     <tbody>
       <tr
-        v-for="(row, rowIndex) in sortedRows"
+        v-for="(row, rowIndex) in visibleRows"
         :key="rowIndex"
         :class="[
           'border-b border-border last:border-0 hover:bg-secondary/40',
@@ -279,7 +315,9 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           v-for="column in columns"
           :key="column.key"
           :class="[
-            'px-4 py-2 text-[13px]',
+            isRh
+              ? 'px-3.5 py-2.5 text-sm whitespace-nowrap'
+              : 'px-4 py-2 text-[13px]',
             alignmentClass(column.align),
             valueColumnClass(column.align),
             typeof row[column.key] === 'number' ? 'tabular-nums' : '',
@@ -294,11 +332,21 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
             :to="hrefForRow(row)"
             class="absolute inset-0"
             :aria-label="String(row[column.key] ?? '')"
+            :title="clipTitle(row, column)"
           />
           <slot :name="`cell-${column.key}`" :row="row" :column="column">
-            <span :class="props.cellContentClass?.(row, column)">
+            <span
+              v-if="clipTitle(row, column) !== undefined"
+              class="rh-clip rh-clip-min"
+              :title="clipTitle(row, column)"
+            >
               {{ row[column.key] }}
             </span>
+            <template v-else>
+              <span :class="props.cellContentClass?.(row, column)">
+                {{ row[column.key] }}
+              </span>
+            </template>
           </slot>
         </td>
       </tr>
@@ -307,7 +355,8 @@ const handleRowKeydown = async (event: KeyboardEvent, row: DataRow) => {
           :colspan="columns.length || 1"
           class="px-4 py-4 text-center text-[13px] text-muted-foreground"
         >
-          {{ emptyText }}
+          <span v-if="emptyRole" :role="emptyRole">{{ emptyText }}</span>
+          <template v-else>{{ emptyText }}</template>
         </td>
       </tr>
     </tbody>

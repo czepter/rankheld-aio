@@ -6,6 +6,7 @@ import {
   type ProjectPerformanceFilterQuery,
   type ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
+import { sectionState } from "~/utils/section-state";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Competitors" });
 
@@ -61,7 +62,6 @@ type Suggestion = {
 
 const route = useRoute();
 const router = useRouter();
-const localePath = useLocalePath();
 const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 
@@ -96,7 +96,11 @@ const boardKey = computed(() => {
   return `competitor-board:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
 });
 
-const { data: board, refresh: refreshBoard } = await useAsyncData(
+const {
+  data: board,
+  status: boardStatus,
+  refresh: refreshBoard,
+} = await useAsyncData(
   boardKey,
   () =>
     $fetch<BoardResponse>(
@@ -106,16 +110,23 @@ const { data: board, refresh: refreshBoard } = await useAsyncData(
   { default: () => emptyBoard, watch: [performanceFilters] },
 );
 
-const { data: suggestionsData, refresh: refreshSuggestions } =
-  await useAsyncData(
-    `competitor-suggestions:${projectId}`,
-    () =>
-      $fetch<{ suggestions: Suggestion[] }>(
-        `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
-        fetchOptions,
-      ),
-    { default: () => ({ suggestions: [] as Suggestion[] }) },
-  );
+const {
+  data: suggestionsData,
+  status: suggestionsStatus,
+  refresh: refreshSuggestions,
+} = await useAsyncData(
+  `competitor-suggestions:${projectId}`,
+  () =>
+    $fetch<{ suggestions: Suggestion[] }>(
+      `/api/projects/${encodeURIComponent(projectId)}/competitors/suggestions`,
+      fetchOptions,
+    ),
+  { default: () => ({ suggestions: [] as Suggestion[] }) },
+);
+
+/* The default is an empty board: while the request runs or after it failed it
+   must not read as "no competitors". */
+const boardState = computed(() => sectionState(boardStatus.value, board.value));
 
 const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
 const panelOpen = ref(false);
@@ -213,11 +224,6 @@ const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
 const formatVolume = (value: number | null) =>
   value === null ? "\u2014" : numberFormat.value.format(value);
 
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: t("serp.competitors.title") },
-]);
-
 async function addCompetitor(domain: string, label?: string) {
   submitting.value = true;
   errorMessage.value = null;
@@ -255,10 +261,10 @@ async function declineSuggestion(domain: string) {
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader
       :title="$t('serp.competitors.title')"
-      :crumbs="crumbs"
+      :description="$t('listPages.competitors.description')"
     >
       <template #actions>
         <AppPrototypeDateRangeFilter
@@ -346,10 +352,27 @@ async function declineSuggestion(domain: string) {
           </DialogContent>
         </Dialog>
       </template>
-    </AppPrototypePageHeader>
+    </RhPageHeader>
 
-    <section class="prototype-content space-y-8">
-      <p class="text-xs text-muted-foreground">
+    <section class="mt-[26px] space-y-8">
+      <p
+        v-if="suggestionsStatus === 'error'"
+        class="text-xs text-destructive"
+        role="alert"
+      >
+        {{ $t("listPages.competitors.suggestionsFailed") }}
+      </p>
+
+      <RhCard v-if="boardState !== 'ready'" :data-section-state="boardState">
+        <p
+          class="text-sm text-fg-2"
+          :role="boardState === 'failed' ? 'alert' : undefined"
+        >
+          {{ boardState === "failed" ? $t("list.failed") : $t("list.loading") }}
+        </p>
+      </RhCard>
+
+      <p v-if="boardState === 'ready'" class="text-xs text-muted-foreground">
         {{
           $t("serp.competitors.meta", {
             competitors: board.meta.competitorCount,
@@ -359,7 +382,7 @@ async function declineSuggestion(domain: string) {
         }}
       </p>
 
-      <div v-if="!hasCompetitors" class="space-y-4">
+      <div v-if="boardState === 'ready' && !hasCompetitors" class="space-y-4">
         <AppEmptyState
           icon="lucide:swords"
           :title="$t('serp.competitors.emptyStateTitle')"
@@ -393,7 +416,7 @@ async function declineSuggestion(domain: string) {
         </ul>
       </div>
 
-      <template v-else>
+      <template v-else-if="boardState === 'ready'">
         <div
           v-if="missingCount > 0"
           class="flex items-center gap-3 rounded-md border border-primary/35 bg-primary/[0.05] px-4 py-3"
@@ -426,9 +449,7 @@ async function declineSuggestion(domain: string) {
 
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.place") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold">
@@ -440,9 +461,7 @@ async function declineSuggestion(domain: string) {
           </div>
 
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.share") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold text-primary">
@@ -471,9 +490,7 @@ async function declineSuggestion(domain: string) {
           </div>
 
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.coverage") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold">
@@ -493,9 +510,7 @@ async function declineSuggestion(domain: string) {
           </div>
 
           <div class="prototype-card p-4">
-            <p
-              class="text-[11px] uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] text-muted-foreground">
               {{ $t("serp.competitors.kpi.biggestGap") }}
             </p>
             <template v-if="biggestGap">

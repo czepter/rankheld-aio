@@ -37,6 +37,10 @@ export const formatOptionalPosition = (value: number | null | undefined) =>
 
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, "");
 
+/** A property as its bare domain: no scheme or trailing slash. */
+export const displayDomain = (rootUrl: string) =>
+  rootUrl.replace(/^(sc-domain:|https?:\/\/)/i, "").replace(/\/+$/, "");
+
 function parseUrlLike(value: string) {
   try {
     return new URL(value);

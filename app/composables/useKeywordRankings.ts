@@ -15,7 +15,7 @@ function fetchOptionsForSsr() {
 
 export function useKeywordRankings(projectId: string) {
   const key = `project-rankings:${projectId}`;
-  const { data, refresh } = useAsyncData(
+  const { data, refresh, error, status } = useAsyncData(
     key,
     () =>
       $fetch<RankingsListResponse>(
@@ -43,7 +43,9 @@ export function useKeywordRankings(projectId: string) {
     },
   );
 
-  return { data, refresh };
+  /* The default is a project without tracked keywords, so only `status` says
+     whether the numbers are an answer at all. */
+  return { data, refresh, error, status };
 }
 
 /** The subset of GSC's performance filters SERP's date-range/compare needs — no searchType/device/country. */
@@ -109,7 +111,7 @@ export function useSerpTrend(
     const f = toValue(filters);
     return `project-serp-trend:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
   });
-  const { data, refresh } = useAsyncData(
+  const { data, refresh, error, status } = useAsyncData(
     key,
     () => {
       const f = toValue(filters);
@@ -121,7 +123,9 @@ export function useSerpTrend(
     { default: () => EMPTY_SERP_TREND, watch: [() => toValue(filters)] },
   );
 
-  return { data, refresh };
+  /* The default is an empty trend, so a caller that shows an empty state has
+     to look at `status` and `error` before it may claim there is nothing. */
+  return { data, refresh, error, status };
 }
 
 export function useKeywordRankingDetail(

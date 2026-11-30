@@ -14,9 +14,9 @@ const visible = computed(
 <template>
   <p
     v-if="visible && forecast"
-    class="rounded-md border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground"
+    class="rounded-md border border-line bg-raised px-3 py-2 text-xs text-fg-2"
   >
-    <span class="font-medium text-foreground">
+    <span class="font-medium text-fg">
       {{
         $t("costEstimate.forecast", {
           worst: formatUsdEstimate(forecast.total.worstCaseUsd, locale),

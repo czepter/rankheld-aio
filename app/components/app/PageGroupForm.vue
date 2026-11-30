@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { formatInt } from "~/utils/prototype-format";
+import type { SectionState } from "~/utils/section-state";
 import {
   PAGE_GROUP_MATCH_CAP,
   filterPagesByRuleNodes,
@@ -31,6 +32,8 @@ const props = defineProps<{
   initial?: PageGroupDetail | null;
   submitting?: boolean;
   errorMessage?: string | null;
+  /** How the list behind the match preview stands; ready without it. */
+  previewState?: SectionState;
 }>();
 
 const emit = defineEmits<{
@@ -133,7 +136,19 @@ const preview = computed(() =>
       ),
 );
 
+/* Matching against a list that failed or is still loading would read as
+   "nothing matches". */
+const previewUnavailable = computed(() => {
+  if (props.previewState === "loading") {
+    return "Vorschau wird geladen …";
+  }
+  return props.previewState === "failed"
+    ? "Keine Vorschau: Die Seiten konnten nicht geladen werden."
+    : null;
+});
+
 const previewLabel = computed(() => {
+  if (previewUnavailable.value) return previewUnavailable.value;
   if (matcherNodes.value.length === 0)
     return "Noch keine gültige Regel definiert";
   const prefix = preview.value.capped ? "≥ " : "≈ ";
@@ -246,7 +261,7 @@ const submit = () => {
 
       <p class="text-xs text-muted-foreground">
         {{ previewLabel }}
-        <span v-if="preview.capped" class="text-warning">
+        <span v-if="!previewUnavailable && preview.capped" class="text-warning">
           (auf {{ formatInt(PAGE_GROUP_MATCH_CAP) }} begrenzt)
         </span>
       </p>

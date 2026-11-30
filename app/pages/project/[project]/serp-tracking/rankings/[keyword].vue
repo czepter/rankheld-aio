@@ -127,7 +127,7 @@ async function onTrackCompetitor(domain: string) {
 }
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   {
     label: t("serp.overview.title"),
     to: localePath(`/project/${projectId}/serp-tracking`),

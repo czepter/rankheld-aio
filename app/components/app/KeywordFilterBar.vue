@@ -17,6 +17,8 @@ const props = defineProps<{
   visibleCount: number;
   totalCount: number;
   lastMeasuredAt: string | null;
+  /** While the list is not loaded there is nothing to count. */
+  countsUnavailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -83,7 +85,7 @@ const activeFilterCount = computed(
 );
 
 // Hardcoded "de-DE" matches the rest of the codebase's Intl formatters
-// (see app/utils/project-last-updated.ts, app/utils/prototype-format.ts) —
+// (see app/utils/prototype-format.ts) —
 // not locale-aware yet, but consistent with existing convention rather than
 // a one-off fix here.
 const relativeTime = new Intl.RelativeTimeFormat("de-DE", { numeric: "auto" });
@@ -197,7 +199,8 @@ const lastMeasuredLabel = computed(() => {
         </PopoverContent>
       </Popover>
 
-      <div class="ml-auto text-xs text-muted-foreground">
+      <div v-if="countsUnavailable" class="ml-auto text-xs text-fg-2">—</div>
+      <div v-else class="ml-auto text-xs text-muted-foreground">
         {{
           t("serp.keywordsPage.filterBar.countOfTotal", {
             visible: visibleCount,

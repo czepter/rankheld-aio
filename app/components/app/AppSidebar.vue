@@ -1,17 +1,26 @@
 <script setup lang="ts">
-import { formatProjectLastUpdatedText } from "~/utils/project-last-updated";
+import { isNavGroupOpen } from "~/composables/useAppNav";
+import { displayDomain } from "~/utils/prototype-format";
 
+/* A link was chosen. The drawer closes on it. */
+const emit = defineEmits<{ navigate: [] }>();
+
+/* The shell and the drawer can both hold a sidebar, so ids are per instance. */
+const uid = useId();
+const groupId = (key: string) => `${uid}-nav-group-${key}`;
+
+const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const { projects } = await useProjectData();
 const {
   projectId,
   inProject,
-  projectNavGroups,
+  projectNav,
   globalNav,
-  globalGroupLabel,
-  bottomNav,
+  adminNav,
   isActive,
+  currentGroupKey,
 } = useAppNav();
 
 const currentProject = computed(() =>
@@ -24,79 +33,161 @@ const otherProjects = computed(() =>
   projects.value.filter((project) => project.id !== projectId.value),
 );
 
-const lastUpdatedNow = ref(new Date());
-let lastUpdatedTimer: ReturnType<typeof setInterval> | null = null;
+/* Folding by hand lasts until the next navigation, which reopens the group of
+   the new page and closes the others. */
+const manualGroups = ref<Record<string, boolean>>({});
 
-onMounted(() => {
-  lastUpdatedTimer = setInterval(() => {
-    lastUpdatedNow.value = new Date();
-  }, 60_000);
-});
-
-onBeforeUnmount(() => {
-  if (lastUpdatedTimer) clearInterval(lastUpdatedTimer);
-});
-
-const lastUpdatedText = computed(() =>
-  formatProjectLastUpdatedText(
-    currentProject.value?.lastSyncAt,
-    lastUpdatedNow.value,
-  ),
+watch(
+  () => route.path,
+  () => {
+    manualGroups.value = {};
+  },
 );
 
-const itemClass = (active: boolean) => [
-  "flex h-8 items-center gap-2 rounded-sm px-2 text-[13px] transition-colors",
-  active
-    ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-    : "text-sidebar-foreground hover:bg-sidebar-accent/40",
+const isOpen = (key: string) =>
+  isNavGroupOpen(manualGroups.value, key, currentGroupKey.value);
+
+const toggleGroup = (key: string) => {
+  manualGroups.value = { ...manualGroups.value, [key]: !isOpen(key) };
+};
+
+const rowClass =
+  "flex shrink-0 items-center gap-2.5 rounded-md px-2.5 transition-colors";
+
+const itemClass = (active: boolean, nested = false) => [
+  rowClass,
+  nested ? "h-[34px] text-[14px]" : "h-[38px] text-[14.5px]",
+  active ? "bg-active text-fg" : "text-fg-2 hover:bg-hover hover:text-fg",
 ];
 </script>
 
 <template>
   <aside
-    class="flex h-full flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+    class="flex h-full flex-col overflow-y-auto bg-shell px-3 pt-1.5 pb-3.5"
   >
-    <!-- Brand -->
-    <NuxtLink
-      :to="localePath('/dashboard')"
-      class="flex h-14 shrink-0 items-center gap-2 px-3 no-underline"
-    >
-      <span
-        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
-      >
-        <Icon name="lucide:bar-chart-2" class="size-4" />
-      </span>
-      <span class="min-w-0">
-        <span class="block truncate text-sm font-semibold">rankheld</span>
-        <span class="block truncate text-[11px] text-muted-foreground">
-          SEO Dashboard
-        </span>
-      </span>
-    </NuxtLink>
+    <nav class="flex flex-col gap-0.5">
+      <template v-if="inProject">
+        <template
+          v-for="entry in projectNav"
+          :key="entry.kind === 'group' ? entry.key : entry.to"
+        >
+          <NuxtLink
+            v-if="entry.kind === 'link'"
+            :to="entry.to"
+            :class="
+              itemClass(isActive(entry.to, entry.exact, entry.excludePrefixes))
+            "
+            @click="emit('navigate')"
+          >
+            {{ entry.label }}
+          </NuxtLink>
 
-    <!-- Project switcher. Leaving a project belongs here, not in the footer. -->
-    <div v-if="inProject" class="shrink-0 px-2 pb-2">
-      <DropdownMenu>
+          <div v-else class="flex flex-col">
+            <button
+              type="button"
+              class="h-[38px] w-full cursor-pointer text-left text-[14.5px] select-none hover:bg-hover hover:text-fg"
+              :class="[
+                rowClass,
+                entry.key === currentGroupKey ? 'text-fg' : 'text-fg-2',
+              ]"
+              :aria-expanded="isOpen(entry.key)"
+              :aria-controls="groupId(entry.key)"
+              @click="toggleGroup(entry.key)"
+            >
+              {{ entry.title }}
+              <Icon
+                :name="
+                  isOpen(entry.key)
+                    ? 'lucide:chevron-down'
+                    : 'lucide:chevron-right'
+                "
+                class="ml-auto size-3.5 shrink-0 text-fg-3"
+                aria-hidden="true"
+              />
+            </button>
+            <div
+              v-show="isOpen(entry.key)"
+              :id="groupId(entry.key)"
+              class="mt-0.5 mb-2 ml-[19px] flex flex-col gap-0.5 border-l border-line pl-[9px]"
+            >
+              <NuxtLink
+                v-for="item in entry.items"
+                :key="item.to"
+                :to="item.to"
+                :class="
+                  itemClass(
+                    isActive(item.to, item.exact, item.excludePrefixes),
+                    true,
+                  )
+                "
+                @click="emit('navigate')"
+              >
+                {{ item.label }}
+              </NuxtLink>
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <template v-else>
+        <NuxtLink
+          v-for="item in globalNav"
+          :key="item.to"
+          :to="item.to"
+          :class="itemClass(isActive(item.to, item.exact))"
+          @click="emit('navigate')"
+        >
+          {{ item.label }}
+        </NuxtLink>
+      </template>
+    </nav>
+
+    <div
+      v-if="inProject || adminNav"
+      class="mt-auto shrink-0 border-t border-line-soft pt-3"
+    >
+      <NuxtLink
+        v-if="adminNav"
+        :to="adminNav.to"
+        :class="itemClass(isActive(adminNav.to), true)"
+        @click="emit('navigate')"
+      >
+        <Icon name="lucide:shield" class="size-4 shrink-0" aria-hidden="true" />
+        {{ adminNav.label }}
+      </NuxtLink>
+
+      <!-- Property switcher. Leaving a project belongs here. -->
+      <DropdownMenu v-if="inProject">
         <DropdownMenuTrigger as-child>
           <button
             type="button"
-            class="flex h-9 w-full items-center gap-2 rounded-sm border border-sidebar-border bg-card px-2 text-left shadow-xs transition-colors hover:border-input"
+            class="flex w-full cursor-pointer items-center gap-3 rounded-md p-2 text-left transition-colors hover:bg-hover"
           >
             <span
-              class="flex size-[22px] shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground"
+              class="grid size-[34px] shrink-0 place-items-center rounded-md border border-line bg-icon-bg text-fg-2"
             >
-              <Icon name="lucide:globe" class="size-3.5" />
+              <Icon name="lucide:globe" class="size-4" aria-hidden="true" />
             </span>
-            <span class="min-w-0 flex-1 truncate text-[13px] font-medium">
-              {{ currentProject?.domain ?? t("nav.sidebar.selectProperty") }}
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[14.5px] text-fg">
+                {{
+                  currentProject
+                    ? displayDomain(currentProject.domain)
+                    : t("nav.sidebar.selectProperty")
+                }}
+              </span>
+              <span class="block truncate text-[12.5px] text-fg-3">
+                {{ t("nav.sidebar.propertyCount", projects.length) }}
+              </span>
             </span>
             <Icon
               name="lucide:chevrons-up-down"
-              class="size-3.5 shrink-0 text-muted-foreground"
+              class="size-4 shrink-0 text-fg-3"
+              aria-hidden="true"
             />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" class="w-[15rem]">
+        <DropdownMenuContent align="start" side="top" class="w-[15rem]">
           <DropdownMenuLabel
             class="text-[11px] font-normal text-muted-foreground"
           >
@@ -104,7 +195,9 @@ const itemClass = (active: boolean) => [
           </DropdownMenuLabel>
           <DropdownMenuItem v-if="currentProject" disabled class="opacity-100">
             <Icon name="lucide:globe" class="size-3.5" />
-            <span class="truncate">{{ currentProject.domain }}</span>
+            <span class="truncate">{{
+              displayDomain(currentProject.domain)
+            }}</span>
             <Icon
               name="lucide:check"
               class="ml-auto size-3.5 text-accent-ink"
@@ -115,94 +208,32 @@ const itemClass = (active: boolean) => [
             :key="project.id"
             as-child
           >
-            <NuxtLink :to="localePath(`/project/${project.id}`)">
+            <NuxtLink
+              :to="localePath(`/project/${project.id}`)"
+              @click="emit('navigate')"
+            >
               <Icon name="lucide:globe" class="size-3.5" />
-              <span class="truncate">{{ project.domain }}</span>
+              <span class="truncate">{{ displayDomain(project.domain) }}</span>
             </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem as-child>
-            <NuxtLink :to="localePath('/dashboard')">
+            <NuxtLink :to="localePath('/dashboard')" @click="emit('navigate')">
               <Icon name="lucide:panel-left" class="size-3.5" />
               {{ t("nav.sidebar.allProperties") }}
             </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuItem as-child>
-            <NuxtLink :to="localePath('/dashboard?add=1')">
+            <NuxtLink
+              :to="localePath('/dashboard?add=1')"
+              @click="emit('navigate')"
+            >
               <Icon name="lucide:plus" class="size-3.5" />
               {{ t("nav.sidebar.addProperty") }}
             </NuxtLink>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
-
-    <!-- Project nav or global nav -->
-    <nav class="flex-1 px-2 pb-2">
-      <template v-if="inProject">
-        <div v-for="group in projectNavGroups" :key="group.label" class="pb-1">
-          <p class="px-2 pt-2.5 pb-1 text-[11px] text-muted-foreground">
-            {{ group.label }}
-          </p>
-          <NuxtLink
-            v-for="item in group.items"
-            :key="item.to"
-            :to="item.to"
-            :class="
-              itemClass(isActive(item.to, item.exact, item.excludePrefixes))
-            "
-          >
-            <Icon
-              :name="item.icon"
-              class="size-4 shrink-0"
-              :class="
-                isActive(item.to, item.exact, item.excludePrefixes)
-                  ? 'opacity-100'
-                  : 'opacity-70'
-              "
-            />
-            <span>{{ item.label }}</span>
-          </NuxtLink>
-        </div>
-      </template>
-      <template v-else>
-        <p class="px-2 pt-2.5 pb-1 text-[11px] text-muted-foreground">
-          {{ globalGroupLabel }}
-        </p>
-        <NuxtLink
-          v-for="item in globalNav"
-          :key="item.to"
-          :to="item.to"
-          :class="itemClass(isActive(item.to, item.exact))"
-        >
-          <Icon
-            :name="item.icon"
-            class="size-4 shrink-0"
-            :class="
-              isActive(item.to, item.exact) ? 'opacity-100' : 'opacity-70'
-            "
-          />
-          <span>{{ item.label }}</span>
-        </NuxtLink>
-      </template>
-    </nav>
-
-    <div class="mt-auto shrink-0 border-t border-sidebar-border p-2">
-      <NuxtLink
-        v-for="item in bottomNav"
-        :key="item.to"
-        :to="item.to"
-        :class="itemClass(isActive(item.to, item.exact))"
-      >
-        <Icon :name="item.icon" class="size-4 shrink-0 opacity-70" />
-        <span>{{ item.label }}</span>
-      </NuxtLink>
-      <p
-        v-if="inProject && lastUpdatedText"
-        class="px-2 pt-2 text-[11px] text-muted-foreground"
-      >
-        {{ lastUpdatedText }}
-      </p>
     </div>
   </aside>
 </template>

@@ -11,4 +11,19 @@ describe("TrackKeywordDialog", () => {
     expect(source).toContain('method: "POST"');
     expect(source).toContain('emit("tracked")');
   });
+
+  it("can be opened by its page, before its await and without tracking", () => {
+    const source = readFileSync(componentPath, "utf8");
+    expect(source).toContain("defaultOpen?: boolean;");
+    expect(source).toContain("onMounted(openByDefault);");
+    expect(source).toContain("watch(() => props.defaultOpen, openByDefault);");
+    expect(source.indexOf("onMounted(openByDefault);")).toBeLessThan(
+      source.indexOf("await useAsyncData"),
+    );
+    const opener = source.slice(
+      source.indexOf("function openByDefault"),
+      source.indexOf("onMounted(openByDefault);"),
+    );
+    expect(opener).not.toContain("submit");
+  });
 });

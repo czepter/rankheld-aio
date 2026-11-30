@@ -7,11 +7,11 @@ describe("RateLimiter", () => {
   let rateLimiter: RateLimiter;
 
   beforeEach(async () => {
-    redis = new Redis({
-      host: "localhost",
-      port: 6379,
-      db: 15, // Use test database
-    });
+    const url = new URL(process.env.REDIS_URL ?? "redis://localhost:6379");
+    // A db in the URL would beat an options object. The flushdb calls below
+    // must never leave database 15.
+    url.pathname = "/15";
+    redis = new Redis(url.toString());
 
     // Flush the test database
     await redis.flushdb();

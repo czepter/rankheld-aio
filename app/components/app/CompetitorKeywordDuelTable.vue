@@ -103,7 +103,7 @@ function gapClass(row: Row) {
       <table class="w-full text-sm">
         <thead>
           <tr
-            class="border-b border-border bg-secondary/30 text-[11px] uppercase text-muted-foreground"
+            class="border-b border-border bg-secondary/30 text-[11px] text-muted-foreground"
           >
             <th class="px-3 py-2 text-left font-medium">
               {{ $t("serp.competitors.matrix.keyword") }}

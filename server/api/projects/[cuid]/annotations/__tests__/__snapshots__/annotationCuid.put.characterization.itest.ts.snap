@@ -8,6 +8,7 @@ exports[`PUT /api/projects/[cuid]/annotations/[annotationCuid] characterization 
   "keywords": [
     "new-keyword",
   ],
+  "kind": "note",
   "note": "Updated note",
   "pages": [
     "/new-page",

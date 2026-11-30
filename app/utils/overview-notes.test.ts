@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  latestNotes,
+  marksInRange,
+  noteMarks,
+  noteTitle,
+  type OverviewNote,
+} from "./overview-notes";
+
+const note = (
+  id: string,
+  date: string,
+  overrides: Partial<OverviewNote> = {},
+): OverviewNote => ({
+  id,
+  date,
+  note: id,
+  keywords: [],
+  pages: [],
+  kind: "note",
+  createdAt: `${date}T10:00:00.000Z`,
+  ...overrides,
+});
+
+const clicks = { startDate: "2026-10-31", endDate: "2026-11-27" };
+const positions = { startDate: "2026-11-01", endDate: "2026-11-30" };
+
+const notes = [
+  note("newest", "2026-11-29"),
+  note("price", "2026-11-24"),
+  note("price-follow-up", "2026-11-24", {
+    createdAt: "2026-11-24T12:00:00.000Z",
+  }),
+  note("relaunch", "2026-11-12", {
+    keywords: ["a"],
+    pages: ["https://example.com/x", "https://example.com/y"],
+  }),
+  note("update", "2026-11-03"),
+  note("old", "2026-09-01"),
+];
+
+describe("noteTitle", () => {
+  it("is the first line, cut at 80 characters", () => {
+    expect(noteTitle("  Neue Preisseite live \nDetails")).toBe(
+      "Neue Preisseite live",
+    );
+    const long = noteTitle("x".repeat(200));
+    expect(long).toHaveLength(80);
+    expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("noteMarks", () => {
+  const marks = noteMarks(notes, [clicks, positions]);
+
+  it("numbers the note days oldest first, one number per day", () => {
+    expect(marks.map((mark) => [mark.date, mark.number])).toEqual([
+      ["2026-11-03", 1],
+      ["2026-11-12", 2],
+      ["2026-11-24", 3],
+      ["2026-11-29", 4],
+    ]);
+    expect(marks[2]!.label).toBe("price · price-follow-up");
+  });
+
+  it("keeps the numbers when a chart shows only part of them", () => {
+    expect(marksInRange(marks, clicks).map((mark) => mark.number)).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("is empty without notes in range", () => {
+    expect(noteMarks([note("old", "2026-09-01")], [clicks])).toEqual([]);
+  });
+});
+
+describe("latestNotes", () => {
+  const rows = latestNotes(
+    notes,
+    noteMarks(notes, [clicks, positions]),
+    clicks,
+  );
+
+  it("lists the five newest, by date then creation time", () => {
+    expect(rows.map((row) => row.id)).toEqual([
+      "newest",
+      "price-follow-up",
+      "price",
+      "relaunch",
+      "update",
+    ]);
+    expect(rows[1]!.primary).toBe("24.11.2026 · price-follow-up");
+  });
+
+  it("passes the stored type on", () => {
+    expect(
+      latestNotes(
+        [note("a", "2026-11-24", { kind: "incident" })],
+        [],
+        clicks,
+      )[0]!.kind,
+    ).toBe("incident");
+  });
+
+  it("names a mark only for days the clicks chart shows", () => {
+    expect(rows[0]!.secondary).toBeUndefined();
+    expect(rows[1]!.secondary).toBe("Marke 3");
+    expect(rows[3]!.secondary).toBe("Marke 2 · 1 Keyword · 2 Seiten");
+  });
+});

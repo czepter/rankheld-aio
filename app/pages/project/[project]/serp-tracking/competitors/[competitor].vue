@@ -139,7 +139,10 @@ const { data: pageOptionsData } = await useAsyncData(
 const metric = ref<"visibility" | "avgPosition" | "coverage">("visibility");
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  {
+    label: t("nav.dashboard.performance"),
+    to: localePath(`/project/${projectId}`),
+  },
   {
     label: t("serp.competitors.title"),
     to: localePath(`/project/${projectId}/serp-tracking/competitors`),

@@ -99,15 +99,15 @@ const sparklineFor = (domain: string) => {
 };
 
 /**
- * Competitor greys, kept in step with CompetitorTrendChart so a row and its
+ * Competitor strokes, kept in step with CompetitorTrendChart so a row and its
  * line read as the same domain.
  */
 const COMPETITOR_STROKES = [
-  "#e8e8e3",
-  "#b9b9b2",
-  "#8f8f88",
-  "#6d6d67",
-  "#52524d",
+  "var(--orange)",
+  "var(--fg-2)",
+  "var(--rh-muted)",
+  "var(--grey-series)",
+  "var(--chart-guide)",
 ] as const;
 
 const strokeByDomain = computed(() => {
@@ -115,7 +115,7 @@ const strokeByDomain = computed(() => {
   let index = -1;
   for (const entry of props.series) {
     if (entry.own) {
-      map.set(entry.domain, "var(--primary)");
+      map.set(entry.domain, "var(--blue)");
       continue;
     }
     index += 1;
@@ -244,10 +244,7 @@ const duelWidth = (part: number, total: number) =>
           :class="['text-foreground', row.own ? 'font-semibold' : '']"
           >{{ row.domain }}</span
         >
-        <span
-          v-if="row.own"
-          class="ml-2 text-[10px] uppercase tracking-wider text-primary"
-        >
+        <span v-if="row.own" class="ml-2 text-[10px] text-primary">
           {{ $t("serp.competitors.ranking.yourDomain") }}
         </span>
       </template>

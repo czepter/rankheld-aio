@@ -5,11 +5,20 @@ import { projectPagePath } from "~/utils/project-page-paths";
 import {
   displayUrl,
   formatInt,
-  metricChangeTone,
   formatOptionalPosition,
   formatPct,
-  formatPosition,
 } from "~/utils/prototype-format";
+import {
+  barPercent,
+  emptyRowsText,
+  knownChange,
+  largest,
+  positionSortValue,
+  readyCount,
+  sumOf,
+} from "~/utils/rh-list";
+import { rangeLabel } from "~/utils/search-console-section";
+import { sectionState } from "~/utils/section-state";
 import {
   normalizeHttpStatusFilter,
   pageMatchesHttpStatus,
@@ -26,6 +35,9 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
+
+// Vue's ESLint template parser reads a bare `|` in a template as a filter.
+type NullableNumber = number | null;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
 
@@ -67,10 +79,11 @@ const projectDataFilters = computed(() => ({
 const dimension = computed(() =>
   route.query.dimension === "country" ? route.query.dimension : "page",
 );
-const { pages, pagesSummary, performanceSummary } = await useProjectData(
+const { pages, pagesSummary, pagesStatus } = await useProjectData(
   projectId,
   projectDataFilters,
 );
+const pagesState = computed(() => sectionState(pagesStatus.value, pages.value));
 
 const search = ref("");
 const filtered = computed(() => {
@@ -87,36 +100,67 @@ const filtered = computed(() => {
   });
 });
 
+const maxClicks = computed(() => largest(pages.value.map((p) => p.clicks)));
+
 const pageRows = computed(() =>
   filtered.value.map((p) => ({
     page: pageTitle(p.url, p.title),
+    clicksSort: p.clicks,
+    clicksShare: barPercent(p.clicks, maxClicks.value),
+    impressionsSort: p.impressions,
+    ctrSort: p.ctr,
+    positionSort: positionSortValue(p.position),
     clicks: formatInt(p.clicks),
     impressions: formatInt(p.impressions),
     ctr: formatPct(p.ctr),
     position: formatOptionalPosition(p.position),
-    trend: formatTrend(p.change ?? 0),
+    trend: knownChange(p.change),
     to: pagePath(p),
   })),
 );
 
 const pageColumns = [
-  { key: "page", label: "Seite" },
+  { key: "page", label: "Seite", clip: true },
   { key: "clicks", label: "Klicks", align: "right" as const },
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },
   { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Trend", align: "right" as const },
+  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
 ];
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
 
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  {
-    label: dimension.value === "country" ? "Länder" : "Seiten",
-  },
-]);
+const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
+  row[`${columnKey}Sort`];
+
+const description = computed(() => {
+  const count = readyCount(pagesState.value, pages.value.length);
+  const status = activeHttpStatusFilter.value;
+  const subject = status
+    ? `${count} Seiten mit ${status === "unknown" ? "unbekanntem HTTP-Status" : `HTTP ${status}`}`
+    : `${count} Seiten`;
+  return `${subject}: ihre Klicks und Positionen ${rangeLabel(performanceFilters.value)}.`;
+});
+
+const emptyText = computed(() =>
+  emptyRowsText({
+    loaded: pages.value.length,
+    /* The server applies the HTTP filter, so an empty feed may be its doing. */
+    serverFiltered: activeHttpStatusFilter.value !== null,
+    noData:
+      "Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.",
+  }),
+);
+
+const sumText = computed(
+  () => `Summe ${formatInt(sumOf(filtered.value.map((p) => p.clicks)))} Klicks`,
+);
+
+const resetKey = computed(
+  () =>
+    `${filterQueryString.value}|${activeHttpStatusFilter.value ?? ""}|${dimension.value}|${search.value}`,
+);
 
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
@@ -155,9 +199,6 @@ const updateHttpStatusFilter = async (value: HttpStatusFilter) => {
 const pagePath = (page: ProjectPageListItem) =>
   localePath(`${projectPagePath(projectId, page)}?${filterQueryString.value}`);
 
-const formatTrend = (change: number) =>
-  change > 0 ? `↑ +${change}` : change < 0 ? `↓ ${change}` : "0";
-
 const pageTitle = (url: string, title?: string) => title ?? displayUrl(url);
 
 const pagesExportPath = computed(
@@ -187,19 +228,37 @@ const unattributedPageText = computed(
     `${formatInt(unattributedPageRows.value.clicks)} Klicks aus ${formatInt(unattributedPageRows.value.rows)} Search-Console-Zeilen sind keiner erfassten Seite zugeordnet und fehlen in dieser Tabelle.`,
 );
 
-const httpStatusCardClass = (value: HttpStatusFilter) => [
-  "block text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-  activeHttpStatusFilter.value === value
-    ? "[&>div]:bg-primary/10"
-    : "hover:[&>div]:bg-secondary/40",
+const HTTP_BUCKETS: Array<{ key: HttpStatusFilter; label: string }> = [
+  { key: "2xx", label: "HTTP 2xx" },
+  { key: "3xx", label: "HTTP 3xx" },
+  { key: "4xx", label: "HTTP 4xx" },
+  { key: "5xx", label: "HTTP 5xx" },
+  { key: "unknown", label: "Unbekannt" },
 ];
+
+const stripItems = computed(() => [
+  {
+    key: "discovered",
+    label: "Entdeckte Seiten",
+    value: readyCount(
+      pagesState.value,
+      pagesSummary.value.totalDiscoveredPages,
+    ),
+  },
+  ...HTTP_BUCKETS.map(({ key, label }) => ({
+    key,
+    label,
+    value: readyCount(pagesState.value, statusDistribution.value[key]),
+    pressed: activeHttpStatusFilter.value === key,
+  })),
+]);
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader
       :title="dimension === 'country' ? 'Länder' : 'Seiten'"
-      :crumbs="crumbs"
+      :description="description"
     >
       <template #actions>
         <AppPrototypeDateRangeFilter
@@ -212,181 +271,76 @@ const httpStatusCardClass = (value: HttpStatusFilter) => [
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <AppPrototypeSelectFilter
-          label="Land"
-          :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-          @update:model-value="updatePerformanceFilter('country', $event)"
+        <RhButton variant="secondary" :href="pagesExportPath" download>
+          Export
+        </RhButton>
+      </template>
+    </RhPageHeader>
+
+    <RhFilterStrip
+      class="mt-[26px]"
+      label="Seiten nach HTTP-Status filtern"
+      :items="stripItems"
+      @toggle="updateHttpStatusFilter($event as HttpStatusFilter)"
+    />
+
+    <RhFilterBar class="mt-[22px]">
+      <RhSearchField v-model="search" label="Seite filtern" />
+      <AppPrototypeSelectFilter
+        label="Land"
+        :model-value="performanceFilters.country"
+        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        @update:model-value="updatePerformanceFilter('country', $event)"
+      />
+      <template #actions>
+        <RhButton
+          variant="secondary"
+          :to="
+            localePath(
+              `/project/${projectId}/onpage/pages/groups?${filterQueryString}`,
+            )
+          "
+        >
+          Seitengruppen
+        </RhButton>
+      </template>
+    </RhFilterBar>
+
+    <RhCard v-if="dimension === 'country'" class="mt-3.5 text-sm text-fg-2">
+      Länder-Daten werden über die Filter auf Suchanfragen und Seiten
+      angewendet.
+    </RhCard>
+
+    <RhListTable
+      v-else
+      class="mt-3.5"
+      :columns="pageColumns"
+      :rows="pageRows"
+      :state="pagesState"
+      :reset-key="resetKey"
+      :sum-text="sumText"
+      :row-to="rowDestination"
+      :sort-value-for="sortValueFor"
+      :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
+      :empty-text="emptyText"
+    >
+      <template #cell-clicks="{ row }">
+        <RhBarCell
+          :value="String(row.clicks)"
+          :percent="Number(row.clicksShare)"
         />
       </template>
-    </AppPrototypePageHeader>
-    <section class="prototype-content space-y-4">
-      <div
-        class="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border"
+      <template #cell-trend="{ row }">
+        <AppRankDeltaCell :change="row.trend as NullableNumber" />
+      </template>
+      <template
+        v-if="pagesState === 'ready' && unattributedPageRows.rows > 0"
+        #note
       >
-        <AppMetricCard
-          label="Klicks"
-          :value="formatInt(performanceSummary.clicks)"
-          :change="performanceSummary.clicksDelta"
-          :tone="metricChangeTone(performanceSummary.clicksDelta)"
-        />
-        <AppMetricCard
-          label="Impressionen"
-          :value="formatInt(performanceSummary.impressions)"
-          :change="performanceSummary.impressionsDelta"
-          :tone="metricChangeTone(performanceSummary.impressionsDelta)"
-        />
-        <AppMetricCard
-          label="CTR"
-          :value="formatPct(performanceSummary.ctr)"
-          :change="performanceSummary.ctrDelta"
-          :tone="metricChangeTone(performanceSummary.ctrDelta)"
-        />
-        <AppMetricCard
-          label="Ø Position"
-          :value="formatPosition(performanceSummary.position)"
-          :change="performanceSummary.positionDelta"
-          :tone="
-            metricChangeTone(performanceSummary.positionDelta, {
-              lowerIsBetter: true,
-            })
-          "
-        />
-      </div>
-
-      <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-4 xl:grid-cols-7"
-      >
-        <AppMetricCard
-          label="Seiten Top 10"
-          :value="formatInt(pagesSummary.top10Pages)"
-          tone="success"
-        />
-        <AppMetricCard
-          label="Entdeckte Seiten"
-          :value="formatInt(pagesSummary.totalDiscoveredPages)"
-        />
-        <button
-          type="button"
-          :class="httpStatusCardClass('2xx')"
-          :aria-pressed="activeHttpStatusFilter === '2xx'"
-          @click="updateHttpStatusFilter('2xx')"
-        >
-          <AppMetricCard
-            label="HTTP 2xx"
-            :value="formatInt(statusDistribution['2xx'])"
-            tone="success"
-          />
-        </button>
-        <button
-          type="button"
-          :class="httpStatusCardClass('3xx')"
-          :aria-pressed="activeHttpStatusFilter === '3xx'"
-          @click="updateHttpStatusFilter('3xx')"
-        >
-          <AppMetricCard
-            label="HTTP 3xx"
-            :value="formatInt(statusDistribution['3xx'])"
-            tone="warning"
-          />
-        </button>
-        <button
-          type="button"
-          :class="httpStatusCardClass('4xx')"
-          :aria-pressed="activeHttpStatusFilter === '4xx'"
-          @click="updateHttpStatusFilter('4xx')"
-        >
-          <AppMetricCard
-            label="HTTP 4xx"
-            :value="formatInt(statusDistribution['4xx'])"
-            tone="danger"
-          />
-        </button>
-        <button
-          type="button"
-          :class="httpStatusCardClass('5xx')"
-          :aria-pressed="activeHttpStatusFilter === '5xx'"
-          @click="updateHttpStatusFilter('5xx')"
-        >
-          <AppMetricCard
-            label="HTTP 5xx"
-            :value="formatInt(statusDistribution['5xx'])"
-            tone="danger"
-          />
-        </button>
-        <button
-          type="button"
-          :class="httpStatusCardClass('unknown')"
-          :aria-pressed="activeHttpStatusFilter === 'unknown'"
-          @click="updateHttpStatusFilter('unknown')"
-        >
-          <AppMetricCard
-            label="Unbekannt"
-            :value="formatInt(statusDistribution.unknown)"
-            tone="warning"
-          />
-        </button>
-      </div>
-
-      <AppPrototypeToolbar>
-        <template #filters>
-          <div class="relative">
-            <label for="page-search" class="sr-only"> Seite filtern </label>
-            <Icon
-              name="lucide:search"
-              class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              id="page-search"
-              v-model="search"
-              type="search"
-              placeholder="Seite filtern"
-              class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-        </template>
-
-        <template #actions>
-          <Button
-            as="a"
-            variant="outline"
-            :href="
-              localePath(
-                `/project/${projectId}/onpage/pages/groups?${filterQueryString}`,
-              )
-            "
-          >
-            Seitengruppen
-          </Button>
-          <Button as="a" variant="outline" :href="pagesExportPath" download>
-            Export
-          </Button>
-          <Button variant="outline" disabled>Spalten</Button>
-        </template>
-      </AppPrototypeToolbar>
-
-      <div v-if="dimension === 'country'" class="prototype-card p-6 text-sm">
-        <p class="text-muted-foreground">
-          Länder-Daten werden über die Filter auf Suchanfragen und Seiten
-          angewendet.
-        </p>
-      </div>
-
-      <div v-else class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="pageColumns"
-          :rows="pageRows"
-          :row-to="rowDestination"
-          :empty-text="'Keine Seiten gefunden. Verbinde die Google Search Console oder starte einen Sync.'"
-        />
-        <div
-          v-if="unattributedPageRows.rows > 0"
-          class="border-t border-border px-4 py-3 text-xs text-muted-foreground"
-        >
+        <p class="border-t border-line px-3.5 py-2.5 text-[13px] text-fg-2">
           {{ unattributedPageText }}
-        </div>
-      </div>
-    </section>
+        </p>
+      </template>
+    </RhListTable>
   </div>
 </template>

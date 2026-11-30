@@ -87,7 +87,7 @@ const { events: projectEvents, error: eventsError } =
   useProjectEvents(projectId);
 
 const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
+  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
   {
     label: "Project Settings",
     to: localePath(`/project/${projectId}/settings`),
@@ -114,11 +114,22 @@ const emptyOverview = (): SyncOverview => ({
   events: { items: [], nextCursor: null },
 });
 
-const { data, pending, refresh } = await useAsyncData(
+/* Without the cookie the server render gets a 401 for a connected property. */
+const overviewHeaders = import.meta.server
+  ? useRequestHeaders(["cookie"])
+  : undefined;
+
+const {
+  data,
+  pending,
+  refresh,
+  error: overviewError,
+} = await useAsyncData(
   `project-syncs:${projectId}`,
   () =>
     $fetch<SyncOverview>(
       `/api/projects/${encodeURIComponent(projectId)}/syncs`,
+      { headers: overviewHeaders },
     ),
   {
     default: emptyOverview,
@@ -169,8 +180,13 @@ const formatReauthDate = (iso: string) =>
     day: "numeric",
   });
 const hasConnectedProperty = computed(() => connectedProperty.value !== null);
+const overviewFailed = computed(() => Boolean(overviewError.value));
 const showConnectAction = computed(() =>
-  shouldShowConnectAction(pending.value, connectedProperty.value),
+  shouldShowConnectAction(
+    pending.value,
+    connectedProperty.value,
+    overviewFailed.value,
+  ),
 );
 const showReconnectAction = computed(() =>
   shouldShowReconnectAction(pending.value, connectedProperty.value),
@@ -179,7 +195,11 @@ const canRunSync = computed(() =>
   canStartSync(pending.value, connectedProperty.value),
 );
 const showDisconnectedPropertyState = computed(() =>
-  shouldShowDisconnectedPropertyState(pending.value, connectedProperty.value),
+  shouldShowDisconnectedPropertyState(
+    pending.value,
+    connectedProperty.value,
+    overviewFailed.value,
+  ),
 );
 const connectedAccount = computed(
   () =>
@@ -226,11 +246,12 @@ const levelRows = computed(() =>
         : "-",
   })),
 );
-const backfillEmptyText = computed(() =>
-  pending.value
-    ? "Backfill-Daten werden geladen."
-    : "Noch keine Backfill-Daten vorhanden.",
-);
+const backfillEmptyText = computed(() => {
+  if (pending.value) return "Backfill-Daten werden geladen.";
+  return overviewFailed.value
+    ? "Backfill-Daten konnten nicht geladen werden."
+    : "Noch keine Backfill-Daten vorhanden.";
+});
 const logRows = computed(() =>
   logItems.value.map((event) => ({
     time: new Date(event.createdAt).toLocaleString("de-DE"),
@@ -239,11 +260,12 @@ const logRows = computed(() =>
     detail: event.detail ?? "-",
   })),
 );
-const logEmptyText = computed(() =>
-  pending.value
-    ? "Sync-Ereignisse werden geladen."
-    : "Noch keine Sync-Ereignisse protokolliert.",
-);
+const logEmptyText = computed(() => {
+  if (pending.value) return "Sync-Ereignisse werden geladen.";
+  return overviewFailed.value
+    ? "Sync-Ereignisse konnten nicht geladen werden."
+    : "Noch keine Sync-Ereignisse protokolliert.";
+});
 
 function statusLabel(
   status: SyncStatus | Exclude<SyncStatus, "not-connected">,
@@ -411,7 +433,7 @@ const disconnectGsc = async () => {
         </div>
         <div v-if="connectedProperty" class="grid gap-4 p-4 md:grid-cols-3">
           <div class="min-w-0 md:col-span-2">
-            <p class="text-xs uppercase text-muted-foreground">Property</p>
+            <p class="text-xs text-muted-foreground">Property</p>
             <p class="mt-1 truncate text-sm font-medium">
               {{ connectedProperty.propertyUrl }}
             </p>
@@ -423,13 +445,13 @@ const disconnectGsc = async () => {
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Status</p>
+            <p class="text-xs text-muted-foreground">Status</p>
             <p class="mt-1 text-sm font-medium">
               {{ statusLabel(data.backfill.status) }}
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Backfill</p>
+            <p class="text-xs text-muted-foreground">Backfill</p>
             <p class="mt-1 text-sm font-medium">
               letzte {{ formatInt(connectedProperty.backfillMonths) }} Monate
             </p>
@@ -438,34 +460,37 @@ const disconnectGsc = async () => {
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Datenbestand</p>
+            <p class="text-xs text-muted-foreground">Datenbestand</p>
             <p class="mt-1 text-sm font-medium">
               {{ formatInt(data.backfill.rowsSynced) }} Zeilen
             </p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">
-              Letzte Aktivität
-            </p>
+            <p class="text-xs text-muted-foreground">Letzte Aktivität</p>
             <p class="mt-1 text-sm font-medium">{{ lastActivityText }}</p>
           </div>
           <div>
-            <p class="text-xs uppercase text-muted-foreground">Quota</p>
+            <p class="text-xs text-muted-foreground">Quota</p>
             <p class="mt-1 text-sm font-medium">{{ quotaText }}</p>
             <p class="mt-1 text-xs text-muted-foreground">
               Reset {{ quotaResetText }}
             </p>
           </div>
           <div class="md:col-span-2">
-            <p class="text-xs uppercase text-muted-foreground">
-              Aktuelle Aufgabe
-            </p>
+            <p class="text-xs text-muted-foreground">Aktuelle Aufgabe</p>
             <p class="mt-1 text-sm font-medium">{{ currentTaskText }}</p>
           </div>
         </div>
         <div v-else-if="pending" class="p-4 text-sm text-muted-foreground">
           Search-Console-Property wird geladen.
         </div>
+        <p
+          v-else-if="overviewFailed"
+          class="p-4 text-sm text-destructive"
+          role="alert"
+        >
+          Der Sync-Status konnte nicht geladen werden.
+        </p>
         <div
           v-else-if="showDisconnectedPropertyState"
           class="p-4 text-sm text-muted-foreground"

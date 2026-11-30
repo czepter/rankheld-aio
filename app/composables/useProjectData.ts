@@ -3,6 +3,7 @@ import { projects as prototypeProjects } from "~/data/projects";
 import { queries as prototypeQueries } from "~/data/queries";
 import { sitemaps as prototypeSitemaps } from "~/data/sitemaps";
 import type { MaybeRefOrGetter } from "vue";
+import type { SectionStatus } from "~/utils/section-state";
 import { toValue } from "vue";
 import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import { projectKeywordQueryId } from "~~/shared/utils/project-keyword-query-paths";
@@ -89,6 +90,9 @@ export type PagesSummary = {
   unattributed: UnattributedPageRows;
 };
 
+/** The project list, shared by the sidebar and every page. */
+export const PROJECTS_DATA_KEY = "project-data:projects";
+
 const emptyUnattributedPageRows = (): UnattributedPageRows => ({
   rows: 0,
   clicks: 0,
@@ -124,7 +128,7 @@ type ProjectDataFilters = Partial<
   >
 >;
 
-type ProjectOverviewData = {
+export type ProjectOverviewData = {
   totalClicks: number;
   queryClicks: number;
   anonymizedQueryClicks: number;
@@ -205,6 +209,17 @@ const formatSignedPointDelta = (value: number | null | undefined) => {
   const formatted = formatSignedDelta(value);
 
   return formatted === "—" ? formatted : `${formatted} pp`;
+};
+
+/**
+ * Without an answered overview there is no comparison. The views print these
+ * strings as the change of a number, so anything else would be invented data.
+ */
+const NO_COMPARISON = {
+  clicksDelta: "—",
+  impressionsDelta: "—",
+  ctrDelta: "—",
+  positionDelta: "—",
 };
 
 const projectDataQuery = (filters?: ProjectDataFilters) => {
@@ -340,6 +355,10 @@ export async function useProjectData(
         })),
       ),
       overview: computed(() => null as ProjectOverviewData | null),
+      projectsStatus: computed((): SectionStatus => "success"),
+      queriesStatus: computed((): SectionStatus => "success"),
+      pagesStatus: computed((): SectionStatus => "success"),
+      sitemapsStatus: computed((): SectionStatus => "success"),
     };
   }
 
@@ -347,15 +366,20 @@ export async function useProjectData(
     ? { headers: useRequestHeaders(["cookie"]) }
     : undefined;
 
-  const { data: projectsData } = await useAsyncData(
-    "project-data:projects",
+  const projectsResult = await useAsyncData(
+    PROJECTS_DATA_KEY,
     () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
     {
       default: () => ({ projects: [] }),
     },
   );
 
-  const projects = computed(() => projectsData.value.projects);
+  const projects = computed(() => projectsResult.data.value.projects);
+  /* The feeds default to empty lists; only the status tells a failed or
+     running request from an empty answer. */
+  const projectsStatus = computed(
+    (): SectionStatus => projectsResult.status.value,
+  );
 
   if (!projectId) {
     const performanceSummary = computed(() => ({
@@ -363,10 +387,7 @@ export async function useProjectData(
       impressions: 0,
       ctr: 0,
       position: 0,
-      clicksDelta: "+8,4 %",
-      impressionsDelta: "+12,1 %",
-      ctrDelta: "+0,8 pp",
-      positionDelta: "-1,2",
+      ...NO_COMPARISON,
     }));
 
     return {
@@ -378,6 +399,11 @@ export async function useProjectData(
       pagesSummary: computed(emptyPagesSummary),
       sitemaps: computed(() => [] as SitemapRow[]),
       overview: computed(() => null as ProjectOverviewData | null),
+      projectsStatus,
+      /* Nothing is requested without a project. */
+      queriesStatus: computed((): SectionStatus => "idle"),
+      pagesStatus: computed((): SectionStatus => "idle"),
+      sitemapsStatus: computed((): SectionStatus => "idle"),
     };
   }
 
@@ -399,52 +425,48 @@ export async function useProjectData(
     () => `project-data:${projectId}:pages${filterQuery.value}`,
   );
 
-  const [
-    overviewResult,
-    queriesResult,
-    pagesResult,
-    sitemapsResult,
-  ] = await Promise.all([
-    useAsyncData(
-      overviewKey,
-      () =>
-        $fetch<ProjectOverviewData>(
-          `/api/projects/${projectId}/overview${filterQuery.value}`,
-          fetchOptions,
-        ),
-      { default: () => null, watch: [filterQuery] },
-    ),
-    useAsyncData(
-      queriesKey,
-      () =>
-        $fetch<{ queries: QueryRow[] }>(
-          `/api/projects/${projectId}/queries${filterQuery.value}`,
-          fetchOptions,
-        ),
-      { default: () => ({ queries: [] }), watch: [filterQuery] },
-    ),
-    useAsyncData(
-      pagesKey,
-      () =>
-        $fetch<{ pages: ProjectPageListItem[]; summary: PagesSummary }>(
-          `/api/projects/${projectId}/pages${filterQuery.value}`,
-          fetchOptions,
-        ),
-      {
-        default: () => ({ pages: [], summary: emptyPagesSummary() }),
-        watch: [filterQuery],
-      },
-    ),
-    useAsyncData(
-      `project-data:${projectId}:sitemaps`,
-      () =>
-        $fetch<{ sitemaps: SitemapRow[] }>(
-          `/api/projects/${projectId}/sitemaps`,
-          fetchOptions,
-        ),
-      { default: () => ({ sitemaps: [] }) },
-    ),
-  ]);
+  const [overviewResult, queriesResult, pagesResult, sitemapsResult] =
+    await Promise.all([
+      useAsyncData(
+        overviewKey,
+        () =>
+          $fetch<ProjectOverviewData>(
+            `/api/projects/${projectId}/overview${filterQuery.value}`,
+            fetchOptions,
+          ),
+        { default: () => null, watch: [filterQuery] },
+      ),
+      useAsyncData(
+        queriesKey,
+        () =>
+          $fetch<{ queries: QueryRow[] }>(
+            `/api/projects/${projectId}/queries${filterQuery.value}`,
+            fetchOptions,
+          ),
+        { default: () => ({ queries: [] }), watch: [filterQuery] },
+      ),
+      useAsyncData(
+        pagesKey,
+        () =>
+          $fetch<{ pages: ProjectPageListItem[]; summary: PagesSummary }>(
+            `/api/projects/${projectId}/pages${filterQuery.value}`,
+            fetchOptions,
+          ),
+        {
+          default: () => ({ pages: [], summary: emptyPagesSummary() }),
+          watch: [filterQuery],
+        },
+      ),
+      useAsyncData(
+        `project-data:${projectId}:sitemaps`,
+        () =>
+          $fetch<{ sitemaps: SitemapRow[] }>(
+            `/api/projects/${projectId}/sitemaps`,
+            fetchOptions,
+          ),
+        { default: () => ({ sitemaps: [] }) },
+      ),
+    ]);
 
   const project = computed(
     () => projects.value.find((item) => item.id === projectId) ?? null,
@@ -473,10 +495,7 @@ export async function useProjectData(
       impressions: current?.impressions ?? 0,
       ctr: current?.avgCtr ?? 0,
       position: current?.avgPosition ?? 0,
-      clicksDelta: "+8,4 %",
-      impressionsDelta: "+12,1 %",
-      ctrDelta: "+0,8 pp",
-      positionDelta: "-1,2",
+      ...NO_COMPARISON,
     };
   });
   const loadedPages = computed(() =>
@@ -494,5 +513,9 @@ export async function useProjectData(
     ),
     sitemaps: computed(() => sitemapsResult.data.value.sitemaps),
     overview: computed(() => overviewResult.data.value),
+    projectsStatus,
+    queriesStatus: computed((): SectionStatus => queriesResult.status.value),
+    pagesStatus: computed((): SectionStatus => pagesResult.status.value),
+    sitemapsStatus: computed((): SectionStatus => sitemapsResult.status.value),
   };
 }

@@ -16,6 +16,8 @@ const props = defineProps<{
   dateRange: ProjectPerformanceDateRange;
   label: string;
   options: readonly ProjectPerformanceFilterOption<ProjectPerformancePeriod>[];
+  /** For a page that compares nothing: the choice would do nothing. */
+  hideCompare?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -245,7 +247,10 @@ function formatDisplayDate(value: string) {
             </div>
           </section>
 
-          <section class="rounded-sm border border-border bg-background/30 p-3">
+          <section
+            v-if="!hideCompare"
+            class="rounded-sm border border-border bg-background/30 p-3"
+          >
             <h2 class="mb-2 text-xs font-semibold text-muted-foreground">
               Vergleichen mit
             </h2>
@@ -314,8 +319,10 @@ function formatDisplayDate(value: string) {
         class="border-t border-border px-3 py-2.5 text-xs text-muted-foreground"
       >
         Aktiv: {{ formatDisplayDate(dateRange.start) }} bis
-        {{ formatDisplayDate(dateRange.end) }} · Vergleich mit
-        {{ comparisonLabel }}
+        {{ formatDisplayDate(dateRange.end) }}
+        <template v-if="!hideCompare">
+          · Vergleich mit {{ comparisonLabel }}
+        </template>
       </div>
     </PopoverContent>
   </Popover>

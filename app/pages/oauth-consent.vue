@@ -101,7 +101,7 @@ async function submitConsent(decision: "approve" | "deny") {
           Returns to: {{ clientInfo.redirectHosts.join(", ") }}
         </p>
         <div>
-          <p class="mb-2 text-xs font-semibold uppercase text-muted-foreground">
+          <p class="mb-2 text-xs font-semibold text-muted-foreground">
             This will allow it to:
           </p>
           <ul class="space-y-1 text-sm text-foreground">

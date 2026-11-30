@@ -1,181 +1,169 @@
 /**
- * The navigation is defined once here so the sidebar and the header's
- * breadcrumb cannot drift apart: the breadcrumb is derived from the same
- * groups the sidebar renders, never typed a second time.
+ * The sidebar is one level: plain links and foldable groups, in the order they
+ * are listed here. It is defined once, apart from the component that draws it.
  */
 export type NavItem = {
   to: string;
   label: string;
-  icon: string;
   exact?: boolean;
   excludePrefixes?: string[];
 };
 
+export type NavGroup = {
+  key: string;
+  title: string;
+  /** Every route at or below this path belongs to the group. */
+  base: string;
+  items: NavItem[];
+};
+
+export type NavEntry =
+  ({ kind: "link" } & NavItem) | ({ kind: "group" } & NavGroup);
+
 /**
- * `label` is the sidebar form (upper case), `title` the breadcrumb form. The
- * locale stores the title; the label is derived from it, so a translation
- * never has to be typed twice.
+ * A group is open when it holds the current route, unless the reader folded it
+ * by hand. The manual choices are dropped on every navigation.
  */
-export type NavGroup = { label: string; title: string; items: NavItem[] };
+export const isNavGroupOpen = (
+  manual: Record<string, boolean>,
+  key: string,
+  currentKey: string | null,
+) => manual[key] ?? key === currentKey;
 
 export const useAppNav = () => {
   const route = useRoute();
   const localePath = useLocalePath();
   const { isAdmin } = useAuth();
-  const { t, locale } = useI18n();
-
-  /* Called only from inside computed() so the result follows the locale. */
-  const navGroup = (key: string, items: NavItem[]): NavGroup => {
-    const title = t(key);
-    return { label: title.toLocaleUpperCase(locale.value), title, items };
-  };
+  const { t } = useI18n();
 
   const projectId = computed(() => route.params.project as string | undefined);
   const inProject = computed(() => !!projectId.value);
   const projectBase = computed(() => `/project/${projectId.value}`);
 
-  const projectNavGroups = computed<NavGroup[]>(() => [
-    navGroup("nav.groups.dashboard", [
-      {
-        to: localePath(projectBase.value),
-        label: t("nav.dashboard.performance"),
-        icon: "lucide:chart-line",
-        exact: true,
-      },
-    ]),
-    navGroup("nav.groups.searchConsole", [
-      {
-        to: localePath(`${projectBase.value}/search-console`),
-        label: t("nav.searchConsole.overview"),
-        icon: "lucide:layout-dashboard",
-        exact: true,
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/queries`),
-        label: t("nav.searchConsole.queries"),
-        icon: "lucide:search",
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/pages`),
-        label: t("nav.searchConsole.pages"),
-        icon: "lucide:file-text",
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/groups`),
-        label: t("nav.searchConsole.groups"),
-        icon: "lucide:tags",
-      },
-      {
-        to: localePath(`${projectBase.value}/search-console/opportunities`),
-        label: t("nav.searchConsole.opportunities"),
-        icon: "lucide:target",
-      },
-    ]),
-    navGroup("nav.groups.serpTracking", [
-      {
-        to: localePath(`${projectBase.value}/serp-tracking`),
-        label: t("nav.serpTracking.overview"),
-        icon: "lucide:layout-dashboard",
-        exact: true,
-      },
-      {
-        to: localePath(`${projectBase.value}/serp-tracking/keywords`),
-        label: t("nav.serpTracking.keywords"),
-        icon: "lucide:key-round",
-        excludePrefixes: [
-          localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
-        ],
-      },
-      {
-        to: localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
-        label: t("nav.serpTracking.groups"),
-        icon: "lucide:folder-tree",
-      },
-      {
-        to: localePath(`${projectBase.value}/serp-tracking/competitors`),
-        label: t("nav.serpTracking.competitors"),
-        icon: "lucide:swords",
-      },
-      {
-        to: localePath(`${projectBase.value}/serp-tracking/settings`),
-        label: t("nav.serpTracking.settings"),
-        icon: "lucide:settings-2",
-      },
-    ]),
-    navGroup("nav.groups.onpage", [
-      {
-        to: localePath(`${projectBase.value}/onpage`),
-        label: t("nav.onpage.overview"),
-        icon: "lucide:layout-dashboard",
-        exact: true,
-      },
-      {
-        to: localePath(`${projectBase.value}/onpage/pages`),
-        label: t("nav.onpage.pages"),
-        icon: "lucide:file-text",
-        excludePrefixes: [
-          localePath(`${projectBase.value}/onpage/pages/groups`),
-        ],
-      },
-      {
-        to: localePath(`${projectBase.value}/onpage/pages/groups`),
-        label: t("nav.onpage.pageGroups"),
-        icon: "lucide:folder-tree",
-      },
-      {
-        to: localePath(`${projectBase.value}/onpage/sitemaps`),
-        label: t("nav.onpage.sitemaps"),
-        icon: "lucide:map",
-      },
-    ]),
-    navGroup("nav.groups.annotations", [
-      {
-        to: localePath(`${projectBase.value}/annotations`),
-        label: t("nav.groups.annotations"),
-        icon: "lucide:message-square-text",
-      },
-    ]),
+  const projectNav = computed<NavEntry[]>(() => [
+    {
+      kind: "link",
+      to: localePath(projectBase.value),
+      label: t("nav.dashboard.performance"),
+      exact: true,
+    },
+    {
+      kind: "group",
+      key: "searchConsole",
+      title: t("nav.groups.searchConsole"),
+      base: localePath(`${projectBase.value}/search-console`),
+      items: [
+        {
+          to: localePath(`${projectBase.value}/search-console`),
+          label: t("nav.searchConsole.overview"),
+          exact: true,
+        },
+        {
+          to: localePath(`${projectBase.value}/search-console/queries`),
+          label: t("nav.searchConsole.queries"),
+        },
+        {
+          to: localePath(`${projectBase.value}/search-console/pages`),
+          label: t("nav.searchConsole.pages"),
+        },
+        {
+          to: localePath(`${projectBase.value}/search-console/groups`),
+          label: t("nav.searchConsole.groups"),
+        },
+        {
+          to: localePath(`${projectBase.value}/search-console/opportunities`),
+          label: t("nav.searchConsole.opportunities"),
+        },
+      ],
+    },
+    {
+      kind: "group",
+      key: "serpTracking",
+      title: t("nav.groups.serpTracking"),
+      base: localePath(`${projectBase.value}/serp-tracking`),
+      items: [
+        {
+          to: localePath(`${projectBase.value}/serp-tracking`),
+          label: t("nav.serpTracking.overview"),
+          exact: true,
+        },
+        {
+          to: localePath(`${projectBase.value}/serp-tracking/keywords`),
+          label: t("nav.serpTracking.keywords"),
+          excludePrefixes: [
+            localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
+          ],
+        },
+        {
+          to: localePath(`${projectBase.value}/serp-tracking/keywords/groups`),
+          label: t("nav.serpTracking.groups"),
+        },
+        {
+          to: localePath(`${projectBase.value}/serp-tracking/competitors`),
+          label: t("nav.serpTracking.competitors"),
+        },
+        {
+          to: localePath(`${projectBase.value}/serp-tracking/settings`),
+          label: t("nav.serpTracking.settings"),
+        },
+      ],
+    },
+    {
+      kind: "group",
+      key: "onpage",
+      title: t("nav.groups.onpage"),
+      base: localePath(`${projectBase.value}/onpage`),
+      items: [
+        {
+          to: localePath(`${projectBase.value}/onpage`),
+          label: t("nav.onpage.overview"),
+          exact: true,
+        },
+        {
+          to: localePath(`${projectBase.value}/onpage/pages`),
+          label: t("nav.onpage.pages"),
+          excludePrefixes: [
+            localePath(`${projectBase.value}/onpage/pages/groups`),
+          ],
+        },
+        {
+          to: localePath(`${projectBase.value}/onpage/pages/groups`),
+          label: t("nav.onpage.pageGroups"),
+        },
+        {
+          to: localePath(`${projectBase.value}/onpage/sitemaps`),
+          label: t("nav.onpage.sitemaps"),
+        },
+      ],
+    },
+    {
+      kind: "link",
+      to: localePath(`${projectBase.value}/annotations`),
+      label: t("nav.groups.annotations"),
+    },
+    {
+      /* Not exact: the sync sub-page belongs to the project settings. */
+      kind: "link",
+      to: localePath(`${projectBase.value}/settings`),
+      label: t("nav.bottom.projectSettings"),
+    },
   ]);
 
-  const globalNav = computed(() => [
+  /** What the sidebar shows outside a project. */
+  const globalNav = computed<NavItem[]>(() => [
     {
       to: localePath("/dashboard"),
       label: t("nav.groups.properties"),
-      icon: "lucide:panel-left",
       exact: true,
     },
   ]);
 
-  /** The group the global nav sits in; the sidebar prints its upper-case label. */
-  const globalGroup = computed(() =>
-    navGroup("nav.groups.properties", globalNav.value),
+  const adminNav = computed<NavItem | null>(() =>
+    isAdmin.value
+      ? { to: localePath("/admin"), label: t("nav.bottom.admin") }
+      : null,
   );
-  const globalGroupLabel = computed(() => globalGroup.value.label);
 
-  const bottomNav = computed(() => {
-    const items: NavItem[] = [];
-    if (inProject.value) {
-      items.push({
-        to: localePath(`${projectBase.value}/settings`),
-        label: t("nav.bottom.projectSettings"),
-        icon: "lucide:sliders-horizontal",
-        exact: true,
-      });
-    }
-    items.push({
-      to: localePath("/account"),
-      label: t("nav.bottom.account"),
-      icon: "lucide:settings",
-    });
-    if (isAdmin.value) {
-      items.push({
-        to: localePath("/admin"),
-        label: t("nav.bottom.admin"),
-        icon: "lucide:shield",
-      });
-    }
-    return items;
-  });
   const isActive = (
     to: string,
     exact?: boolean,
@@ -188,42 +176,25 @@ export const useAppNav = () => {
     return exact ? route.path === to : route.path.startsWith(to);
   };
 
-  /** The group holding the active item, plus that item. */
-  const breadcrumb = computed(() => {
-    const groups: NavGroup[] = inProject.value
-      ? projectNavGroups.value
-      : [globalGroup.value];
-
-    for (const group of [
-      ...groups,
-      navGroup("nav.groups.settings", bottomNav.value),
-    ]) {
-      const item = group.items.find((entry) =>
-        isActive(entry.to, entry.exact, entry.excludePrefixes),
-      );
-
-      if (item) {
-        const parent = group.title;
-
-        /* A one-item group repeats itself in the trail; show the leaf alone. */
-        return parent === item.label
-          ? { parent: null, leaf: item.label }
-          : { parent, leaf: item.label };
-      }
-    }
-
-    return { parent: null, leaf: "" };
+  /** The group holding the current route, detail pages included. */
+  const currentGroupKey = computed<string | null>(() => {
+    if (!inProject.value) return null;
+    const group = projectNav.value.find(
+      (entry) =>
+        entry.kind === "group" &&
+        (route.path === entry.base || route.path.startsWith(`${entry.base}/`)),
+    );
+    return group?.kind === "group" ? group.key : null;
   });
 
   return {
     projectId,
     inProject,
     projectBase,
-    projectNavGroups,
+    projectNav,
     globalNav,
-    globalGroupLabel,
-    bottomNav,
+    adminNav,
     isActive,
-    breadcrumb,
+    currentGroupKey,
   };
 };

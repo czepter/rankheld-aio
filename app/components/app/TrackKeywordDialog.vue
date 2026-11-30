@@ -10,8 +10,12 @@ import {
   type AddCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
 
-const props = defineProps<{ projectId: string }>();
-const emit = defineEmits<{ tracked: [] }>();
+const props = defineProps<{
+  projectId: string;
+  /** Opens the dialog when it appears or turns true. Tracks nothing. */
+  defaultOpen?: boolean;
+}>();
+const emit = defineEmits<{ tracked: []; defaultOpened: [] }>();
 
 const { t, locale } = useI18n();
 
@@ -21,16 +25,30 @@ const device = ref<SerpKeywordDevice>("desktop");
 const fetchFrequency = ref<SerpFetchFrequency>("medium");
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
+
+/* Registered before the await below. */
+function openByDefault() {
+  if (!props.defaultOpen) return;
+  open.value = true;
+  emit("defaultOpened");
+}
+onMounted(openByDefault);
+watch(() => props.defaultOpen, openByDefault);
 const locationCode = ref<number | null>(null);
 const languageCode = ref<string | null>(null);
 
+const serpDefaultsHeaders = import.meta.server
+  ? useRequestHeaders(["cookie"])
+  : undefined;
 const { data: serpDefaults } = await useAsyncData(
   `serp-defaults:${props.projectId}`,
   () =>
     $fetch<{
       defaultSerpLocationCode: number | null;
       defaultSerpLanguageCode: string | null;
-    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`),
+    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`, {
+      headers: serpDefaultsHeaders,
+    }),
 );
 watch(
   serpDefaults,

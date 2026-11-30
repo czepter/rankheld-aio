@@ -1,38 +1,40 @@
 <script setup lang="ts">
 import type { SitemapStatus } from "~/composables/useProjectData";
 import { formatInt } from "~/utils/prototype-format";
+import { readyCount, sumOf } from "~/utils/rh-list";
+import { sectionState } from "~/utils/section-state";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
+
+// Vue's ESLint template parser reads a bare `|` in a template as a filter.
+type ChipTone = "ok" | "warn" | "bad";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
 
 const route = useRoute();
-const localePath = useLocalePath();
 const projectId = route.params.project as string;
-const { sitemaps } = await useProjectData(projectId);
+const { sitemaps, sitemapsStatus } = await useProjectData(projectId);
+const sitemapsState = computed(() =>
+  sectionState(sitemapsStatus.value, sitemaps.value),
+);
 
-const crumbs = computed(() => [
-  { label: "Performance", to: localePath(`/project/${projectId}`) },
-  { label: "Sitemaps" },
-]);
+const description = computed(
+  () =>
+    `${readyCount(sitemapsState.value, sitemaps.value.length)} Sitemaps sagen, welche Seiten Google bei dir finden soll.`,
+);
 
-const statusConfig: Record<SitemapStatus, { label: string; classes: string }> =
-  {
-    ok: {
-      label: "Erfolg",
-      classes:
-        "text-success bg-[rgba(74,222,128,0.1)] border-[rgba(74,222,128,0.25)]",
-    },
-    warn: {
-      label: "Warnung",
-      classes:
-        "text-warning bg-[rgba(251,191,36,0.1)] border-[rgba(251,191,36,0.25)]",
-    },
-    error: {
-      label: "Fehler",
-      classes:
-        "text-destructive bg-[rgba(248,113,113,0.1)] border-[rgba(248,113,113,0.25)]",
-    },
-  };
+const statusConfig: Record<
+  SitemapStatus,
+  { label: string; tone: "ok" | "warn" | "bad" }
+> = {
+  ok: { label: "Erfolg", tone: "ok" },
+  warn: { label: "Warnung", tone: "warn" },
+  error: { label: "Fehler", tone: "bad" },
+};
+
+const sumText = computed(
+  () =>
+    `${formatInt(sumOf(sitemaps.value.map((sitemap) => sitemap.discovered)))} URLs insgesamt entdeckt`,
+);
 
 const lastReadAt = (lastRead?: string) => lastRead ?? "Nicht verfügbar";
 
@@ -47,6 +49,7 @@ const sitemapRows = computed(() =>
     lastRead: lastReadAt(sitemap.lastRead),
     discovered: formatInt(sitemap.discovered),
     status: statusConfig[sitemap.status].label,
+    statusTone: statusConfig[sitemap.status].tone,
     action: "Details anzeigen",
   })),
 );
@@ -55,7 +58,7 @@ const sitemapRowTo = (row: Record<string, unknown>) =>
   typeof row.detailPath === "string" ? row.detailPath : undefined;
 
 const sitemapColumns = [
-  { key: "sitemap", label: "Sitemap" },
+  { key: "sitemap", label: "Sitemap", clip: true },
   { key: "source", label: "Quelle" },
   { key: "type", label: "Typ" },
   { key: "submitted", label: "Eingereicht", align: "left" as const },
@@ -67,61 +70,21 @@ const sitemapColumns = [
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="Sitemaps" :crumbs="crumbs" />
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader title="Sitemaps" :description="description" />
 
-    <section class="prototype-content space-y-4">
-      <div class="prototype-card p-4">
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="text-sm font-semibold">Sitemap einreichen</h2>
-          <Button size="sm" variant="outline" disabled>Schließen</Button>
-        </div>
-        <label
-          for="sitemap-url"
-          class="mb-1 block text-[11px] uppercase tracking-wider text-muted-foreground"
-        >
-          Sitemap-URL
-        </label>
-        <div class="flex gap-2">
-          <input
-            id="sitemap-url"
-            class="flex-1 rounded-sm border border-border bg-secondary px-3 py-2 font-mono text-sm"
-            value="https://www.50mm-freunde.de/"
-            readonly
-          />
-          <Button class="bg-primary text-primary-foreground" disabled>
-            Einreichen
-          </Button>
-        </div>
-      </div>
-
-      <div class="prototype-card overflow-hidden">
-        <div class="border-b border-border px-4 py-3">
-          <h2 class="text-sm font-semibold">Sitemaps</h2>
-        </div>
-        <div class="overflow-x-auto">
-          <AppPrototypeDataTable
-            :columns="sitemapColumns"
-            :rows="sitemapRows"
-            :row-to="sitemapRowTo"
-            empty-text="Keine Sitemaps gefunden."
-          />
-        </div>
-        <div
-          class="border-t border-border px-4 py-2 text-xs text-muted-foreground"
-        >
-          {{ formatInt(sitemaps.length) }} Sitemaps angezeigt ·
-          {{
-            formatInt(
-              sitemaps.reduce(
-                (total, sitemap) => total + sitemap.discovered,
-                0,
-              ),
-            )
-          }}
-          URLs insgesamt entdeckt
-        </div>
-      </div>
-    </section>
+    <RhListTable
+      class="mt-[26px]"
+      :columns="sitemapColumns"
+      :rows="sitemapRows"
+      :state="sitemapsState"
+      :sum-text="sumText"
+      :row-to="sitemapRowTo"
+      empty-text="Keine Sitemaps gefunden."
+    >
+      <template #cell-status="{ row }">
+        <RhChip :tone="row.statusTone as ChipTone">{{ row.status }}</RhChip>
+      </template>
+    </RhListTable>
   </div>
 </template>

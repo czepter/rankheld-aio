@@ -30,7 +30,7 @@ const onSignOut = async () => {
       </CardHeader>
       <CardContent class="space-y-4">
         <div class="rounded-md border border-border bg-secondary p-4">
-          <p class="text-xs font-semibold uppercase text-muted-foreground">
+          <p class="text-xs font-semibold text-muted-foreground">
             Signed in as
           </p>
           <p class="mt-1 text-sm font-medium text-foreground">

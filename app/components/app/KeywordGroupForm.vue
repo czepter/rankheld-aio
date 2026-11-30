@@ -20,6 +20,11 @@ import type {
 } from "~/components/app/KeywordGroupRuleBuilderNode.types";
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import { formatInt } from "~/utils/prototype-format";
+import type { SectionState } from "~/utils/section-state";
+import {
+  GROUP_NAME_MAX,
+  type KeywordGroupPrefill,
+} from "~/utils/save-as-group";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
@@ -37,8 +42,14 @@ const OPERATOR_LABELS: Record<
 const props = defineProps<{
   queries: QueryRow[];
   initial?: KeywordGroupDetail | null;
+  /** Starts a new group with this name and one "contains" rule. */
+  prefill?: KeywordGroupPrefill;
   submitting?: boolean;
   errorMessage?: string | null;
+  /** How the list behind the match preview stands; ready without it. */
+  previewState?: SectionState;
+  /** What the preview was matched against, if that is not the whole list. */
+  previewNote?: string;
 }>();
 
 const emit = defineEmits<{
@@ -202,13 +213,29 @@ const normalizeSimpleDraft = (
   };
 };
 
+const buildPrefillDraft = (term: string): DraftKeywordGroupRuleGroup => {
+  idSeed.value = 0;
+  return {
+    kind: "group",
+    id: nextNodeId("group"),
+    operator: "and",
+    not: false,
+    rules: [{ ...createLeaf(), term }],
+  };
+};
+
 const setInitialDraft = (initial?: KeywordGroupDetail | null) => {
   idSeed.value = 0;
+  const prefill = initial ? null : props.prefill;
   const baseDraft = initial
     ? cloneLegacyRules(initial)
-    : buildNewDraft(simpleMode.value);
+    : prefill
+      ? buildPrefillDraft(prefill.term)
+      : buildNewDraft(simpleMode.value);
   draft.value = simpleMode.value ? normalizeSimpleDraft(baseDraft) : baseDraft;
-  name.value = initial?.name ?? "";
+  name.value = prefill
+    ? prefill.name.trim().slice(0, GROUP_NAME_MAX).trim()
+    : (initial?.name ?? "");
 };
 
 const setSimpleMode = (isSimple: boolean) => {
@@ -427,12 +454,25 @@ const preview = computed(() =>
     : filterQueriesByRuleNodes(normalizedQueries.value, matcherNodes.value),
 );
 
+/* Matching against a list that failed or is still loading would read as
+   "nothing matches". */
+const previewUnavailable = computed(() => {
+  if (props.previewState === "loading") {
+    return "Vorschau wird geladen …";
+  }
+  return props.previewState === "failed"
+    ? "Keine Vorschau: Die Suchanfragen konnten nicht geladen werden."
+    : null;
+});
+
 const previewLabel = computed(() => {
+  if (previewUnavailable.value) return previewUnavailable.value;
   if (matcherNodes.value.length === 0)
     return "Noch keine gültige Regel definiert";
   const count = preview.value.matched.length;
   const prefix = preview.value.capped ? "≥ " : "≈ ";
-  return `${prefix}${formatInt(count)} passende Keywords`;
+  const basis = props.previewNote ? ` ${props.previewNote}` : "";
+  return `${prefix}${formatInt(count)} passende Keywords${basis}`;
 });
 
 const canSubmit = computed(
@@ -528,7 +568,7 @@ const submit = () => {
 
       <p class="text-xs text-muted-foreground">
         {{ previewLabel }}
-        <span v-if="preview.capped" class="text-warning">
+        <span v-if="!previewUnavailable && preview.capped" class="text-warning">
           (auf {{ formatInt(KEYWORD_GROUP_MATCH_CAP) }} begrenzt)
         </span>
       </p>

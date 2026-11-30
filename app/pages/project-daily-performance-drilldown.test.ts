@@ -10,13 +10,16 @@ function read(path: string) {
 
 describe("project daily performance drilldown UI", () => {
   it("lets the overview chart select a daily point and navigates to drilldown page", () => {
-    const chart = read("app/components/app/PrototypeTrendChart.vue");
+    const bars = read("app/components/rh/RhBarChart.vue");
+    const card = read("app/components/app/OverviewClicksCard.vue");
     const overview = read("app/pages/project/[project]/index.vue");
 
-    expect(chart).toContain('"select-point": [point: PerformanceTrendPoint]');
-    expect(chart).toContain('emit("select-point"');
-    expect(overview).toContain('@select-point="openDailyPerformanceDetails"');
+    expect(bars).toContain("@click=\"emit('select', bar.date)\"");
+    expect(bars).toContain("@keydown.enter=\"emit('select', bar.date)\"");
+    expect(card).toContain("@select=\"emit('select-day', $event)\"");
+    expect(overview).toContain('@select-day="openDay"');
     expect(overview).toContain("/daily-performance/");
+    expect(overview).toContain('query.set("drilldownDate", date);');
     expect(overview).not.toContain("AppDailyPerformanceDrilldown");
   });
 
@@ -25,7 +28,7 @@ describe("project daily performance drilldown UI", () => {
 
     expect(panel).toContain("Klicks Δ 7T");
     expect(panel).toContain("Impr. Δ 7T");
-    expect(panel).toContain("Als Annotation merken");
+    expect(panel).toContain("Als Notiz merken");
     expect(panel).not.toContain("Treiber öffnen");
     expect(panel).not.toContain("Anteil am Tag");
   });

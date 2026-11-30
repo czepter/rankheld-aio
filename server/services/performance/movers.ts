@@ -7,26 +7,9 @@ import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 import { withDbRetry } from "#server/utils/db-retry";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import type { MoverRow, MoverSource } from "#shared/types/movers";
 
-export type MoverSource = "gsc" | "serp" | "onpage";
-
-export type MoverRow = {
-  key: string;
-  source: MoverSource;
-  /** Query text, keyword or URL — whatever the row is about. */
-  label: string;
-  /**
-   * Signed movement. gsc/serp follow the app-wide positive-is-better position
-   * convention; onpage is the raw LCP seconds delta, so the client flips its
-   * colour with `lowerIsBetter`.
-   */
-  delta: number;
-  /** Unit label rendered after the delta, e.g. "Plätze" or "s LCP". */
-  unit: string;
-  /** Where the object stands now, e.g. "Pos. 4". */
-  current: string;
-  path: string | null;
-};
+export type { MoverRow, MoverSource };
 
 const TOP_PER_SOURCE = 4;
 
@@ -42,7 +25,13 @@ type OverviewQuery = {
   query: string;
   position: number | null;
   change: number | null;
+  /** Weighted positions of the last 7 days and of the 7 before. */
+  recentPosition: number | null;
+  previousPosition: number | null;
 };
+
+const numberOrNull = (value: unknown) =>
+  typeof value === "number" ? value : null;
 
 function readTopQueries(overview: unknown): OverviewQuery[] {
   const rows = (overview as { topQueries?: unknown })?.topQueries;
@@ -63,9 +52,10 @@ function readTopQueries(overview: unknown): OverviewQuery[] {
       {
         id: candidate.id,
         query: candidate.query,
-        position:
-          typeof candidate.position === "number" ? candidate.position : null,
-        change: typeof candidate.change === "number" ? candidate.change : null,
+        position: numberOrNull(candidate.position),
+        change: numberOrNull(candidate.change),
+        recentPosition: numberOrNull(candidate.recentPosition),
+        previousPosition: numberOrNull(candidate.previousPosition),
       },
     ];
   });
@@ -113,7 +103,14 @@ export async function getProjectMovers(
       unit: "Positionen",
       current:
         query.position === null ? "—" : `Pos. ${query.position.toFixed(1)}`,
-      path: null,
+      before: query.previousPosition,
+      after: query.recentPosition,
+      // `buildTopQueries` uses the raw query text as the id when there is no
+      // keyword_queries row, and then there is no detail page to link to.
+      path:
+        query.id === query.query
+          ? null
+          : `/search-console/keywords/${encodeURIComponent(query.id)}`,
     });
   }
 
@@ -134,6 +131,8 @@ export async function getProjectMovers(
       delta: change,
       unit: "Plätze",
       current: keyword.position === null ? "—" : `Pos. ${keyword.position}`,
+      before: keyword.previousPosition,
+      after: keyword.position,
       path: `/serp-tracking/rankings/${encodeURIComponent(keyword.id)}`,
     });
   }
@@ -144,6 +143,7 @@ export async function getProjectMovers(
     cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(project.id),
   ]);
   const urlByPageId = new Map(pageRows.map((page) => [page.id, page.url]));
+  const cuidByPageId = new Map(pageRows.map((page) => [page.id, page.cuid]));
 
   const runsByPageId = new Map<number, (typeof cwvRuns)[number][]>();
   for (const run of cwvRuns) {
@@ -175,7 +175,11 @@ export async function getProjectMovers(
             ? "Verbesserung nötig"
             : "Schlecht"
       }`,
-      path: null,
+      before: previous.lcp,
+      after: latest.lcp,
+      path: cuidByPageId.has(pageId)
+        ? `/onpage/pages/${cuidByPageId.get(pageId)}`
+        : null,
     });
   }
 

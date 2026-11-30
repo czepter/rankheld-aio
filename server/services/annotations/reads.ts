@@ -1,6 +1,7 @@
 import * as annotationRepo from "#server/repositories/annotation.repo";
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import { buildClicksWindow } from "#server/services/annotations/clicks-window";
 import {
   buildAnnotationResponse,
   buildAnnotationTimelineItemsFromDailyRows,
@@ -16,8 +17,11 @@ import type {
   LoadTimelineOptions,
 } from "#server/services/annotations/types";
 import {
+  isoDay,
+  minIsoDate,
   resolveAnnotationTimelineLimit,
   resolveTimelineDailyRange,
+  shiftIsoDate,
 } from "#server/services/annotations/window";
 import { requireOwnedProject } from "#server/services/projects/ownership";
 
@@ -180,6 +184,40 @@ async function loadTimelineDailyRows({
   }));
 }
 
+/**
+ * The property's stored clicks per day, from the earliest window up to today,
+ * in one query. The last 14 days are always part of it, so that the newest
+ * stored day is found even when every note is younger than the data. Null
+ * without a GSC property.
+ */
+async function loadPropertyClicksByDay({
+  propertyIds,
+  startDate,
+  today,
+}: {
+  propertyIds: number[];
+  startDate: string;
+  today: string;
+}) {
+  if (propertyIds.length === 0) return null;
+
+  /* The chunked read: the range can span years of notes. */
+  const rows = await gscDailyRepo.dailyAggregateByDateRangeChunked(
+    propertyIds,
+    minIsoDate(startDate, shiftIsoDate(today, -14)),
+    today,
+    "all",
+  );
+
+  return new Map(
+    rows.map((row) => [
+      row.date instanceof Date ? isoDay(row.date) : row.date,
+      /* SUM arrives as a string. */
+      Number(row.clicks),
+    ]),
+  );
+}
+
 /** GET /api/projects/[cuid]/annotations/timeline. */
 export async function getProjectAnnotationTimeline(
   userId: string,
@@ -222,12 +260,23 @@ export async function getProjectAnnotationTimeline(
       ])
     : [[], []];
 
+  const clicksByDay = dailyRange
+    ? await loadPropertyClicksByDay({
+        propertyIds,
+        startDate: dailyRange.startDate,
+        today: isoDay(now),
+      })
+    : null;
+
   const items = buildAnnotationTimelineItemsFromDailyRows({
     annotations,
     keywordRows,
     pageRows,
     now,
-  });
+  }).map((item) => ({
+    ...item,
+    clicksWindow: buildClicksWindow(item.date, clicksByDay),
+  }));
 
   return {
     summary: buildAnnotationTimelineSummary({

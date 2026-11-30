@@ -2,6 +2,29 @@ import { describe, expect, it } from "vitest";
 import de from "../locales/de";
 import en from "../locales/en";
 
+/** Every message below a node, keyed by its path. */
+const messages = (node: object, prefix = ""): [string, string][] =>
+  Object.entries(node).flatMap(([key, child]) =>
+    typeof child === "string"
+      ? [[`${prefix}${key}`, child] as [string, string]]
+      : messages(child as object, `${prefix}${key}.`),
+  );
+
+const placeholders = (text: string) =>
+  [...new Set(text.match(/\{\w+\}/g) ?? [])].sort();
+
+describe("serp overview texts", () => {
+  it("has the same keys and placeholders in de and en", () => {
+    const german = new Map(messages(de.serp.overview));
+    const english = new Map(messages(en.serp.overview));
+
+    expect([...german.keys()].sort()).toEqual([...english.keys()].sort());
+    for (const [key, text] of german) {
+      expect(placeholders(english.get(key)!), key).toEqual(placeholders(text));
+    }
+  });
+});
+
 describe("serp i18n namespace", () => {
   it("has parallel keys in de and en", () => {
     expect(de.serp).toBeDefined();
