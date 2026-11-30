@@ -214,10 +214,14 @@ export type KeywordRankingDetail = {
   avgPosition: number | null;
   /** current window's avgPosition minus the comparison window's — same current-minus-previous convention as GSC's positionDelta; negative = improved. */
   avgPositionDelta: number | null;
+  /** days with a measurement within the selected date range. */
+  measuredDays: number;
+  /** days within the selected date range on which a rank was found; the basis of avgPosition/best/worst. */
+  foundDays: number;
   change: number | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
-  /** GSC average position for the matching normalized query, null if no GSC match. */
+  /** GSC average position for the matching normalized query. Always covers the last 28 days up to today, independent of the selected date range; null if no GSC match. */
   gscAvgPosition: number | null;
   /** GSC clicks over the last 28 days, null if no GSC match. */
   gscClicks: number | null;

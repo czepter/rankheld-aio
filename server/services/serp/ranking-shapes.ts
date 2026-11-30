@@ -274,6 +274,8 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
       avgPosition: null,
       current: null,
       change: null,
+      measuredDays: rows.length,
+      foundDays: 0,
     };
   }
 
@@ -298,6 +300,9 @@ export function aggregateRankHistory(rows: readonly RankHistoryRow[]) {
     avgPosition: avgPosition(ranked.map((r) => r.rank)).value,
     current,
     change: previous !== null ? previous - current : null,
+    // One row is one measured day: serp_rankings is unique per keyword and date.
+    measuredDays: rows.length,
+    foundDays: ranked.length,
   };
 }
 

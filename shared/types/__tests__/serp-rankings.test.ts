@@ -28,6 +28,8 @@ describe("serp-rankings detail DTOs", () => {
       worstPositionDate: "2026-07-05",
       avgPosition: 5.2,
       avgPositionDelta: -1.1,
+      measuredDays: 14,
+      foundDays: 13,
       change: 2,
       features: ["featured_snippet"],
       searchVolume: 1200,

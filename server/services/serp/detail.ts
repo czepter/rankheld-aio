@@ -199,6 +199,8 @@ export async function getTrackedKeywordDetail(
     worstPositionDate: agg.worstPositionDate,
     avgPosition: agg.avgPosition,
     avgPositionDelta,
+    measuredDays: agg.measuredDays,
+    foundDays: agg.foundDays,
     change: agg.change,
     features: latest ? toFeatures(latest.features) : [],
     searchVolume: volume?.searchVolume ?? null,

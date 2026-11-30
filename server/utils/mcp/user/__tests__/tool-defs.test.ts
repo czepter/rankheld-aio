@@ -52,6 +52,15 @@ describe("RANKHELD_USER_TOOL_DEFS", () => {
     expect(byName.rankheld_create_annotation.destructive).toBe(true);
   });
 
+  it("tells callers which time window the SERP history values cover", () => {
+    const def = RANKHELD_USER_TOOL_DEFS.find(
+      (d) => d.name === "rankheld_get_serp_keyword_history",
+    )!;
+    expect(def.description).toContain(
+      "gscAvgPosition and gscClicks always cover the last 28 days up to today, independent of date_range; features reflect the latest measurement only.",
+    );
+  });
+
   it("requireUserScope throws when the scope is absent", () => {
     expect(() =>
       requireUserScope(

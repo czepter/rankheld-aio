@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  aggregateRankHistory,
   meanVisibilityWeight,
   unweightedVisibilityScore,
   visibilityScore,
@@ -36,5 +37,72 @@ describe("window visibility", () => {
       ]).score,
     ).toBe(11);
     expect(unweightedVisibilityScore(days)).toBe(11);
+  });
+});
+
+describe("aggregateRankHistory found rate", () => {
+  it("counts measured and found days without changing the position values", () => {
+    // Unsorted, with misses in between: the counts see every row, the
+    // position values only the ranked ones.
+    expect(
+      aggregateRankHistory([
+        { date: "2026-07-04", rank: 3 },
+        { date: "2026-07-01", rank: 8 },
+        { date: "2026-07-03", rank: null },
+        { date: "2026-07-05", rank: 6 },
+        { date: "2026-07-02", rank: null },
+      ]),
+    ).toEqual({
+      bestPosition: 3,
+      bestPositionDate: "2026-07-04",
+      worstPosition: 8,
+      worstPositionDate: "2026-07-01",
+      avgPosition: 5.7,
+      current: 6,
+      change: -3,
+      measuredDays: 5,
+      foundDays: 3,
+    });
+  });
+
+  it("keeps current on the latest ranked day when the newest day is a miss", () => {
+    const result = aggregateRankHistory([
+      { date: "2026-07-01", rank: 12 },
+      { date: "2026-07-02", rank: 9 },
+      { date: "2026-07-03", rank: null },
+    ]);
+
+    expect(result.current).toBe(9);
+    expect(result.change).toBe(3);
+    expect(result.measuredDays).toBe(3);
+    expect(result.foundDays).toBe(2);
+  });
+
+  it("reports measured days with zero finds for an all-miss window", () => {
+    expect(
+      aggregateRankHistory([
+        { date: "2026-07-01", rank: null },
+        { date: "2026-07-02", rank: null },
+        { date: "2026-07-03", rank: null },
+      ]),
+    ).toEqual({
+      bestPosition: null,
+      bestPositionDate: null,
+      worstPosition: null,
+      worstPositionDate: null,
+      avgPosition: null,
+      current: null,
+      change: null,
+      measuredDays: 3,
+      foundDays: 0,
+    });
+  });
+
+  it("reports zero of zero for an empty window", () => {
+    const result = aggregateRankHistory([]);
+
+    expect(result.measuredDays).toBe(0);
+    expect(result.foundDays).toBe(0);
+    expect(result.avgPosition).toBeNull();
   });
 });

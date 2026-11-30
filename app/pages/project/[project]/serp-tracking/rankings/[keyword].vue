@@ -12,6 +12,7 @@ import {
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
 import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
+import { serpFoundRateCaption } from "~/utils/serp-found-rate";
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
 import type {
   ProjectPerformanceFilterQuery,
@@ -211,7 +212,7 @@ const kpiCards = computed(() => {
       tone: metricChangeTone(d.avgPositionDelta ?? undefined, {
         lowerIsBetter: true,
       }),
-      caption: undefined,
+      caption: serpFoundRateCaption(d, t),
       metric: "avgRankRolling" as PerformanceChartMetric,
     },
     {
