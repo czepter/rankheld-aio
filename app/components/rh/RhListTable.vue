@@ -16,7 +16,7 @@ import type { SectionState } from "~/utils/section-state";
  * with it the chosen sort), says why, and has no rows and no footer.
  *
  * Everything not named here (rowTo, rowHref, sortValueFor, ...) is passed on
- * to the table, as are its cell slots.
+ * to the table, as are its cell slots. Only `class` stays on the card.
  */
 defineOptions({ inheritAttrs: false });
 
@@ -50,6 +50,14 @@ const props = withDefaults(
     labels: () => RH_LIST_LABELS,
   },
 );
+
+/* `class` belongs to the card, everything else to the table. A function, not
+   a computed: the attributes object is not reactive. */
+const attrs = useAttrs();
+const tableAttrs = () => {
+  const { class: _class, ...rest } = attrs;
+  return rest;
+};
 
 const ready = computed(() => props.state === "ready");
 const shownRows = computed(() => (ready.value ? props.rows : []));
@@ -89,11 +97,12 @@ const rangeText = computed(() => {
 <template>
   <div
     class="min-w-0 overflow-hidden rounded-xl bg-card shadow-card"
+    :class="$attrs.class"
     :data-section-state="state"
   >
     <div class="overflow-x-auto">
       <AppPrototypeDataTable
-        v-bind="$attrs"
+        v-bind="tableAttrs()"
         appearance="rh"
         :columns="columns"
         :rows="shownRows"
