@@ -59,6 +59,8 @@ const props = defineProps<{
   showOperator?: boolean;
   canDelete: boolean;
   actions: DraftKeywordGroupRuleActions;
+  /** Narrower controls and a separator that names how rules join. */
+  drawer?: boolean;
 }>();
 
 const ruleModeValueForNode = (node: DraftKeywordGroupRuleLeaf) =>
@@ -109,7 +111,10 @@ const showGroupOperator = computed(() => props.showOperator ?? true);
               actions.setGroupOperator(path, ($event as 'and' | 'or') ?? 'and')
             "
           >
-            <SelectTrigger class="w-32 bg-transparent text-xs">
+            <SelectTrigger
+              class="w-32 bg-transparent text-xs"
+              aria-label="Gruppenlogik"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="start" class="min-w-[8rem]">
@@ -153,17 +158,22 @@ const showGroupOperator = computed(() => props.showOperator ?? true);
       </div>
 
       <div class="mt-2 space-y-2">
-        <KeywordGroupRuleBuilderNode
-          v-for="(child, index) in node.rules"
-          :key="child.id"
-          :node="child"
-          :path="[...path, index]"
-          :depth="depth + 1"
-          :actions="actions"
-          :simple-mode="simpleMode"
-          :show-operator="showGroupOperator"
-          :can-delete="node.rules.length > 1"
-        />
+        <template v-for="(child, index) in node.rules" :key="child.id">
+          <AppRuleJoinSeparator
+            v-if="drawer && index > 0"
+            :operator="node.operator"
+          />
+          <KeywordGroupRuleBuilderNode
+            :node="child"
+            :path="[...path, index]"
+            :depth="depth + 1"
+            :actions="actions"
+            :simple-mode="simpleMode"
+            :show-operator="showGroupOperator"
+            :can-delete="node.rules.length > 1"
+            :drawer="drawer"
+          />
+        </template>
         <p v-if="node.rules.length === 0" class="text-xs text-muted-foreground">
           Füge eine Regel oder Untergruppe hinzu.
         </p>
@@ -198,7 +208,9 @@ const showGroupOperator = computed(() => props.showOperator ?? true);
           "
         >
           <SelectTrigger
-            class="h-8 w-48 border-0 border-r border-border bg-transparent px-2 text-xs"
+            class="h-8 border-0 border-r border-border bg-transparent px-2 text-xs"
+            :class="drawer ? 'w-32 sm:w-44' : 'w-48'"
+            aria-label="Regelmodus"
           >
             <SelectValue />
           </SelectTrigger>
@@ -218,6 +230,7 @@ const showGroupOperator = computed(() => props.showOperator ?? true);
           class="h-8 min-w-0 flex-1 rounded-none border-0 pl-3 text-sm text-foreground focus-visible:ring-0"
           :value="node.term"
           :placeholder="`Begriff, z. B. hochzeitsfotograf`"
+          aria-label="Suchbegriff"
           @update:model-value="actions.setRuleTerm(path, String($event ?? ''))"
         />
       </div>

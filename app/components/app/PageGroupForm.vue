@@ -31,6 +31,10 @@ const props = defineProps<{
   initial?: PageGroupDetail | null;
   submitting?: boolean;
   errorMessage?: string | null;
+  /** In a drawer the form brings no card or heading of its own. */
+  variant?: "card" | "drawer";
+  /** The pages could not be loaded, so no match count is shown. */
+  previewUnavailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -49,6 +53,8 @@ const MODE_LABELS: Record<PageGroupRuleMode, string> = {
   ends_with: "endet mit",
   exact: "exakt",
 };
+
+const isDrawer = computed(() => props.variant === "drawer");
 
 const name = ref("");
 const idSeed = ref(0);
@@ -140,6 +146,10 @@ const previewLabel = computed(() => {
   return `${prefix}${formatInt(preview.value.matched.length)} passende Seiten`;
 });
 
+const previewNames = computed(() =>
+  preview.value.matched.map((match) => match.title || match.url),
+);
+
 const canSubmit = computed(
   () =>
     name.value.trim().length > 0 &&
@@ -154,8 +164,12 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="prototype-card overflow-hidden">
-    <div class="border-b border-border px-4 py-3">
+  <div
+    :class="
+      isDrawer ? 'flex flex-1 flex-col' : 'prototype-card overflow-hidden'
+    "
+  >
+    <div v-if="!isDrawer" class="border-b border-border px-4 py-3">
       <h2 class="text-sm font-semibold">
         {{ initial ? "Seitengruppe bearbeiten" : "Neue Seitengruppe" }}
       </h2>
@@ -165,7 +179,10 @@ const submit = () => {
       </p>
     </div>
 
-    <form class="space-y-4 px-4 py-4" @submit.prevent="submit">
+    <form
+      :class="isDrawer ? 'flex flex-1 flex-col gap-4' : 'space-y-4 px-4 py-4'"
+      @submit.prevent="submit"
+    >
       <div class="space-y-1.5">
         <Label for="page-group-name">Name</Label>
         <Input
@@ -174,13 +191,15 @@ const submit = () => {
           type="text"
           maxlength="120"
           placeholder="z. B. Blog"
-          class="h-8 max-w-sm"
+          :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
         />
       </div>
 
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-3">
-          <span class="text-xs font-medium text-muted-foreground">Regeln</span>
+          <span class="text-xs font-medium text-muted-foreground">{{
+            isDrawer ? $t("detail.rules.conditions") : "Regeln"
+          }}</span>
           <Button type="button" variant="outline" size="sm" @click="addRule">
             <Icon name="lucide:plus" class="mr-1 size-3.5" aria-hidden="true" />
             Regel
@@ -188,74 +207,93 @@ const submit = () => {
         </div>
 
         <div class="space-y-2">
-          <div
-            v-for="rule in rules"
-            :key="rule.id"
-            class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-secondary/30 p-2"
-          >
-            <Select v-model="rule.field">
-              <SelectTrigger class="h-8 w-28 bg-background text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                <SelectItem
-                  v-for="(label, value) in FIELD_LABELS"
-                  :key="value"
-                  :value="value"
-                >
-                  {{ label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select v-model="rule.mode">
-              <SelectTrigger class="h-8 w-36 bg-background text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                <SelectItem
-                  v-for="(label, value) in MODE_LABELS"
-                  :key="value"
-                  :value="value"
-                >
-                  {{ label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Input
-              v-model="rule.term"
-              class="h-8 min-w-48 flex-1 bg-background text-sm"
-              :placeholder="rule.field === 'url' ? '/blog/' : 'Ratgeber'"
-            />
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              class="size-8"
-              :disabled="rules.length <= 1"
-              @click="removeRule(rule.id)"
+          <template v-for="(rule, index) in rules" :key="rule.id">
+            <AppRuleJoinSeparator v-if="isDrawer && index > 0" operator="or" />
+            <div
+              class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-secondary/30 p-2"
             >
-              <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
-              <span class="sr-only">Regel entfernen</span>
-            </Button>
-          </div>
+              <Select v-model="rule.field">
+                <SelectTrigger
+                  class="h-8 w-28 bg-background text-xs"
+                  aria-label="Feld"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem
+                    v-for="(label, value) in FIELD_LABELS"
+                    :key="value"
+                    :value="value"
+                  >
+                    {{ label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select v-model="rule.mode">
+                <SelectTrigger
+                  class="h-8 w-36 bg-background text-xs"
+                  aria-label="Regelmodus"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  <SelectItem
+                    v-for="(label, value) in MODE_LABELS"
+                    :key="value"
+                    :value="value"
+                  >
+                    {{ label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Input
+                v-model="rule.term"
+                class="h-8 min-w-48 flex-1 bg-background text-sm"
+                :placeholder="rule.field === 'url' ? '/blog/' : 'Ratgeber'"
+                aria-label="Suchbegriff"
+              />
+
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                class="size-8"
+                :disabled="rules.length <= 1"
+                @click="removeRule(rule.id)"
+              >
+                <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
+                <span class="sr-only">Regel entfernen</span>
+              </Button>
+            </div>
+          </template>
         </div>
       </div>
 
-      <p class="text-xs text-muted-foreground">
+      <AppRuleMatchPreview
+        v-if="isDrawer"
+        :valid="matcherNodes.length > 0"
+        :names="previewNames"
+        :capped="preview.capped"
+        :unavailable="previewUnavailable"
+        noun="pages"
+      />
+      <p v-else class="text-xs text-muted-foreground">
         {{ previewLabel }}
         <span v-if="preview.capped" class="text-warning">
           (auf {{ formatInt(PAGE_GROUP_MATCH_CAP) }} begrenzt)
         </span>
       </p>
 
-      <p v-if="errorMessage" class="text-xs text-destructive">
+      <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
 
-      <div class="flex items-center gap-2">
+      <div
+        class="flex items-center gap-2"
+        :class="isDrawer ? 'mt-auto pt-2' : ''"
+      >
         <Button type="submit" :disabled="!canSubmit">
           {{ initial ? "Speichern" : "Seitengruppe erstellen" }}
         </Button>

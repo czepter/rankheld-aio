@@ -6,6 +6,7 @@ import { Label } from "~/components/ui/label";
 import {
   type KeywordGroupRuleMode,
   KEYWORD_GROUP_RULE_TREE_OPERATORS,
+  type KeywordGroupRuleTreeNode,
 } from "~~/shared/utils/keyword-group-match";
 import type {
   DraftKeywordGroupRuleActions,
@@ -15,6 +16,7 @@ import type {
 } from "~/components/app/KeywordGroupRuleBuilderNode.types";
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
+import { hasNestedRules } from "~/utils/rule-rows";
 
 const OPERATOR_LABELS: Record<
   (typeof KEYWORD_GROUP_RULE_TREE_OPERATORS)[number],
@@ -27,6 +29,10 @@ const OPERATOR_LABELS: Record<
 const props = defineProps<{
   submitting?: boolean;
   errorMessage?: string | null;
+  /** The group being edited; without it the form creates a new one. */
+  initial?: { name: string; ruleTree: KeywordGroupRuleTreeNode[] };
+  /** In a drawer the submit button stays at the bottom. */
+  variant?: "card" | "drawer";
 }>();
 
 const emit = defineEmits<{
@@ -34,9 +40,12 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const name = ref("");
+const isDrawer = computed(() => props.variant === "drawer");
+
+const name = ref(props.initial?.name ?? "");
 const idSeed = ref(0);
-const simpleMode = ref(true);
+/* Nested rules open in the nested editor: the simple one would flatten them. */
+const simpleMode = ref(!hasNestedRules(props.initial?.ruleTree ?? []));
 
 const nextNodeId = (prefix: "group" | "rule") => `${prefix}-${++idSeed.value}`;
 
@@ -79,7 +88,41 @@ const buildNewDraft = (
   };
 };
 
-const draft = ref<DraftKeywordGroupRuleGroup>(buildNewDraft());
+const draftNode = (
+  node: KeywordGroupRuleTreeNode,
+): DraftKeywordGroupRuleNode =>
+  node.kind === "group"
+    ? {
+        kind: "group",
+        id: nextNodeId("group"),
+        operator: node.operator,
+        not: node.not ?? false,
+        rules: node.rules.map(draftNode),
+      }
+    : {
+        kind: "rule",
+        id: nextNodeId("rule"),
+        mode: node.mode,
+        term: node.term,
+        not: node.not ?? false,
+      };
+
+/* Several stored entries are alternatives, as the matcher reads them. */
+const buildInitialDraft = (): DraftKeywordGroupRuleGroup => {
+  const tree = props.initial?.ruleTree ?? [];
+  if (tree.length === 0) return buildNewDraft();
+  const nodes = tree.map(draftNode);
+  if (nodes.length === 1 && nodes[0]!.kind === "group") return nodes[0]!;
+  return {
+    kind: "group",
+    id: nextNodeId("group"),
+    operator: "or",
+    not: false,
+    rules: nodes,
+  };
+};
+
+const draft = ref<DraftKeywordGroupRuleGroup>(buildInitialDraft());
 
 const collectSimpleLeaves = (
   node: DraftKeywordGroupRuleNode,
@@ -291,7 +334,10 @@ const submit = () => {
 </script>
 
 <template>
-  <form class="space-y-4" @submit.prevent="submit">
+  <form
+    :class="isDrawer ? 'flex flex-1 flex-col gap-4' : 'space-y-4'"
+    @submit.prevent="submit"
+  >
     <div class="space-y-1.5">
       <Label for="tracked-group-name">Name</Label>
       <Input
@@ -300,12 +346,13 @@ const submit = () => {
         type="text"
         maxlength="120"
         placeholder="z. B. Hochzeitsfotograf"
-        class="h-8 max-w-sm"
+        :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
       />
     </div>
 
     <div class="space-y-2">
-      <div class="flex items-center justify-between">
+      <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
+      <div v-else class="flex items-center justify-between">
         <span class="text-xs font-medium text-muted-foreground">Regeln</span>
         <label class="inline-flex items-center gap-2 text-xs">
           <input v-model="simpleMode" type="checkbox" class="size-4" />
@@ -342,18 +389,27 @@ const submit = () => {
         :simple-mode="simpleMode"
         :show-operator="showSimpleOperator"
         :can-delete="false"
+        :drawer="isDrawer"
       />
     </div>
 
-    <p v-if="errorMessage" class="text-xs text-destructive">
+    <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
       {{ errorMessage }}
     </p>
 
-    <div class="flex items-center justify-end gap-2">
+    <div v-if="isDrawer" class="mt-auto flex items-center gap-2 pt-2">
+      <Button type="submit" :disabled="!canSubmit">Speichern</Button>
+      <Button type="button" variant="outline" @click="emit('cancel')">
+        Abbrechen
+      </Button>
+    </div>
+    <div v-else class="flex items-center justify-end gap-2">
       <Button type="button" variant="outline" @click="emit('cancel')"
         >Abbrechen</Button
       >
-      <Button type="submit" :disabled="!canSubmit">Gruppe erstellen</Button>
+      <Button type="submit" :disabled="!canSubmit">{{
+        initial ? "Speichern" : "Gruppe erstellen"
+      }}</Button>
     </div>
   </form>
 </template>

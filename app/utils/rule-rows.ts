@@ -1,0 +1,101 @@
+/* A group's rule tree as the flat, indented rows of the rail. */
+
+export type RuleRowField = "query" | "title" | "url";
+export type RuleMode = "contains" | "starts_with" | "ends_with" | "exact";
+export type RuleOperator = "and" | "or";
+
+export type RuleTreeInput =
+  | {
+      kind: "group";
+      operator: RuleOperator;
+      not?: boolean;
+      rules: RuleTreeInput[];
+    }
+  | {
+      kind?: "rule";
+      field?: "url" | "title";
+      mode: RuleMode;
+      term: string;
+      not?: boolean;
+    };
+
+export type RuleRow = {
+  /** How this row joins the one before it on the same level. */
+  joiner: RuleOperator | null;
+  depth: number;
+} & (
+  | {
+      kind: "rule";
+      field: RuleRowField;
+      mode: RuleMode;
+      term: string;
+      negated: boolean;
+    }
+  /** Opens a bracket; the rows indented below it belong to it. */
+  | { kind: "group"; negated: boolean }
+);
+
+function nodeRows(
+  node: RuleTreeInput,
+  joiner: RuleOperator | null,
+  depth: number,
+): RuleRow[] {
+  if (node.kind !== "group") {
+    return [
+      {
+        kind: "rule",
+        joiner,
+        depth,
+        field: node.field ?? "query",
+        mode: node.mode,
+        term: node.term,
+        negated: node.not === true,
+      },
+    ];
+  }
+  if (node.rules.length === 0) return [];
+  /* A bracket around one rule says nothing, unless it negates it. */
+  if (node.rules.length === 1 && !node.not) {
+    return nodeRows(node.rules[0]!, joiner, depth);
+  }
+  return [
+    { kind: "group", joiner, depth, negated: node.not === true },
+    ...listRows(node.rules, node.operator, depth + 1),
+  ];
+}
+
+const listRows = (
+  nodes: readonly RuleTreeInput[],
+  operator: RuleOperator,
+  depth: number,
+): RuleRow[] =>
+  nodes.flatMap((node, index) =>
+    nodeRows(node, index === 0 ? null : operator, depth),
+  );
+
+/**
+ * `tree` is the stored rule tree, `legacy` the flat rules of older payloads.
+ * Several top-level entries are alternatives, as the matcher reads them.
+ */
+export function ruleRows(
+  tree: readonly RuleTreeInput[],
+  legacy: readonly RuleTreeInput[] = [],
+): RuleRow[] {
+  const nodes = tree.length > 0 ? tree : legacy;
+  const root = nodes.length === 1 ? nodes[0]! : null;
+  /* The one outer group needs no bracket of its own. */
+  if (root?.kind === "group" && !root.not) {
+    return listRows(root.rules, root.operator, 0);
+  }
+  return listRows(nodes, "or", 0);
+}
+
+export const countRuleRows = (rows: readonly RuleRow[]) =>
+  rows.filter((row) => row.kind === "rule").length;
+
+/** True when a tree needs more than one flat list of rules. */
+export function hasNestedRules(nodes: readonly RuleTreeInput[]) {
+  const root = nodes.length === 1 ? nodes[0]! : null;
+  const list = root?.kind === "group" ? root.rules : nodes;
+  return list.some((node) => node.kind === "group");
+}

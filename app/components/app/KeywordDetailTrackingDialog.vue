@@ -13,6 +13,7 @@ const props = defineProps<{
 
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ changed: []; "retry-options": [] }>();
+useReturnFocus(open);
 
 const { t } = useI18n();
 const failure = ref<string | null>(null);

@@ -11,6 +11,7 @@ defineProps<{
 defineEmits<{ created: [] }>();
 
 const open = ref(false);
+useReturnFocus(open);
 </script>
 
 <template>

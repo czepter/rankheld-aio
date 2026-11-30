@@ -20,6 +20,7 @@ import type {
 } from "~/components/app/KeywordGroupRuleBuilderNode.types";
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import { formatInt } from "~/utils/prototype-format";
+import { hasNestedRules } from "~/utils/rule-rows";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
@@ -39,6 +40,10 @@ const props = defineProps<{
   initial?: KeywordGroupDetail | null;
   submitting?: boolean;
   errorMessage?: string | null;
+  /** In a drawer the form brings no card or heading of its own. */
+  variant?: "card" | "drawer";
+  /** The queries could not be loaded, so no match count is shown. */
+  previewUnavailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -46,9 +51,17 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const isDrawer = computed(() => props.variant === "drawer");
+
 const name = ref("");
 const idSeed = ref(0);
-const simpleMode = ref(true);
+/* The drawer opens nested rules in the nested editor: the simple one would
+   flatten them. */
+const simpleMode = ref(
+  !(
+    props.variant === "drawer" && hasNestedRules(props.initial?.ruleTree ?? [])
+  ),
+);
 const draft = ref<DraftKeywordGroupRuleGroup | null>(null);
 
 const nextNodeId = (prefix: "group" | "rule") => `${prefix}-${++idSeed.value}`;
@@ -417,6 +430,7 @@ const simpleRuleCount = computed(() =>
 // SAME matcher the server uses, so the preview count matches the detail page.
 const normalizedQueries = computed(() =>
   props.queries.map((query) => ({
+    query: query.query,
     normalizedQuery: normalizeProjectKeywordQuery(query.query),
   })),
 );
@@ -434,6 +448,10 @@ const previewLabel = computed(() => {
   const prefix = preview.value.capped ? "≥ " : "≈ ";
   return `${prefix}${formatInt(count)} passende Keywords`;
 });
+
+const previewNames = computed(() =>
+  preview.value.matched.map((match) => match.query),
+);
 
 const canSubmit = computed(
   () =>
@@ -458,8 +476,12 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="prototype-card overflow-hidden">
-    <div class="border-b border-border px-4 py-3">
+  <div
+    :class="
+      isDrawer ? 'flex flex-1 flex-col' : 'prototype-card overflow-hidden'
+    "
+  >
+    <div v-if="!isDrawer" class="border-b border-border px-4 py-3">
       <h2 class="text-sm font-semibold">
         {{ isEditing ? "Gruppe bearbeiten" : "Neue Gruppe" }}
       </h2>
@@ -469,7 +491,10 @@ const submit = () => {
       </p>
     </div>
 
-    <form class="space-y-4 px-4 py-4" @submit.prevent="submit">
+    <form
+      :class="isDrawer ? 'flex flex-1 flex-col gap-4' : 'space-y-4 px-4 py-4'"
+      @submit.prevent="submit"
+    >
       <div class="space-y-1.5">
         <Label for="group-name">Name</Label>
         <Input
@@ -478,16 +503,21 @@ const submit = () => {
           type="text"
           maxlength="120"
           placeholder="z. B. Hochzeitsfotograf"
-          class="h-8 max-w-sm"
+          :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
         />
       </div>
 
       <div class="space-y-2">
-        <span class="text-xs font-medium text-muted-foreground"> Regeln </span>
-        <label class="inline-flex items-center gap-2 text-xs">
-          <input v-model="simpleMode" type="checkbox" class="size-4" />
-          <span>Einfacher Modus</span>
-        </label>
+        <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
+        <template v-else>
+          <span class="text-xs font-medium text-muted-foreground">
+            Regeln
+          </span>
+          <label class="inline-flex items-center gap-2 text-xs">
+            <input v-model="simpleMode" type="checkbox" class="size-4" />
+            <span>Einfacher Modus</span>
+          </label>
+        </template>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">
             Kombination aus Suchbegriffen ohne Untergruppen.
@@ -523,21 +553,33 @@ const submit = () => {
           :simple-mode="simpleMode"
           :show-operator="showSimpleOperator"
           :can-delete="false"
+          :drawer="isDrawer"
         />
       </div>
 
-      <p class="text-xs text-muted-foreground">
+      <AppRuleMatchPreview
+        v-if="isDrawer"
+        :valid="matcherNodes.length > 0"
+        :names="previewNames"
+        :capped="preview.capped"
+        :unavailable="previewUnavailable"
+        noun="queries"
+      />
+      <p v-else class="text-xs text-muted-foreground">
         {{ previewLabel }}
         <span v-if="preview.capped" class="text-warning">
           (auf {{ formatInt(KEYWORD_GROUP_MATCH_CAP) }} begrenzt)
         </span>
       </p>
 
-      <p v-if="errorMessage" class="text-xs text-destructive">
+      <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
 
-      <div class="flex items-center gap-2">
+      <div
+        class="flex items-center gap-2"
+        :class="isDrawer ? 'mt-auto pt-2' : ''"
+      >
         <Button type="submit" :disabled="!canSubmit">
           {{ isEditing ? "Speichern" : "Gruppe erstellen" }}
         </Button>

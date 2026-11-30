@@ -18,6 +18,8 @@ const props = defineProps<{
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ select: [pageId: string] }>();
 
+useReturnFocus(open);
+
 const { t } = useI18n();
 const search = ref("");
 
