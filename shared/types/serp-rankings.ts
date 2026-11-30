@@ -241,6 +241,9 @@ export type RankHistoryPoint = {
   bestRankRolling: number | null;
   worstRankRolling: number | null;
   rankRangeRolling: number | null;
+  /** The tracked competitors that stood on this SERP that day, with their
+   * best rank. Absent when the project tracks no competitors. */
+  competitorRanks?: { domain: string; label: string | null; rank: number }[];
 };
 
 export type RankHistoryResponse = {
