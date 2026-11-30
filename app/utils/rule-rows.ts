@@ -35,6 +35,32 @@ export type RuleRow = {
   | { kind: "group"; negated: boolean }
 );
 
+type WrapperCandidate = {
+  kind?: string;
+  not?: boolean;
+  rules?: readonly unknown[];
+};
+
+const isGroup = (node: unknown) => (node as WrapperCandidate).kind === "group";
+
+/**
+ * Drops every group that holds nothing but another group, unless it negates it.
+ * Storing a group wraps its rules in one more "or" group, so each save used to
+ * add a level. A wrapper around one group matches what that group matches
+ * whatever its operator is, but its operator must not outlive it: flattening
+ * `or[and[a, b]]` by the outer operator would turn AND into OR.
+ */
+export function collapseRuleWrappers<T extends object>(node: T): T {
+  const { kind, not, rules } = node as WrapperCandidate;
+  if (kind !== "group" || !rules) return node;
+  const children = (rules as readonly T[]).map((child) =>
+    collapseRuleWrappers(child),
+  );
+  const only = children.length === 1 ? children[0]! : null;
+  if (!not && only && isGroup(only)) return only;
+  return { ...node, rules: children };
+}
+
 function nodeRows(
   node: RuleTreeInput,
   joiner: RuleOperator | null,
@@ -81,7 +107,7 @@ export function ruleRows(
   tree: readonly RuleTreeInput[],
   legacy: readonly RuleTreeInput[] = [],
 ): RuleRow[] {
-  const nodes = tree.length > 0 ? tree : legacy;
+  const nodes = (tree.length > 0 ? tree : legacy).map(collapseRuleWrappers);
   const root = nodes.length === 1 ? nodes[0]! : null;
   /* The one outer group needs no bracket of its own. */
   if (root?.kind === "group" && !root.not) {
@@ -94,7 +120,8 @@ export const countRuleRows = (rows: readonly RuleRow[]) =>
   rows.filter((row) => row.kind === "rule").length;
 
 /** True when a tree needs more than one flat list of rules. */
-export function hasNestedRules(nodes: readonly RuleTreeInput[]) {
+export function hasNestedRules(tree: readonly RuleTreeInput[]) {
+  const nodes = tree.map(collapseRuleWrappers);
   const root = nodes.length === 1 ? nodes[0]! : null;
   const list = root?.kind === "group" ? root.rules : nodes;
   return list.some((node) => node.kind === "group");

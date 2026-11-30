@@ -20,7 +20,7 @@ import type {
 } from "~/components/app/KeywordGroupRuleBuilderNode.types";
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import { formatInt } from "~/utils/prototype-format";
-import { hasNestedRules } from "~/utils/rule-rows";
+import { collapseRuleWrappers, hasNestedRules } from "~/utils/rule-rows";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
@@ -122,7 +122,9 @@ const cloneLegacyRules = (
   initial: KeywordGroupDetail,
 ): DraftKeywordGroupRuleGroup => {
   if (initial.ruleTree.length > 0) {
-    const rootNodes = initial.ruleTree.map((node) => cloneNodeFromDto(node));
+    const rootNodes = initial.ruleTree.map((node) =>
+      cloneNodeFromDto(collapseRuleWrappers(node)),
+    );
     if (rootNodes.length === 1 && rootNodes[0]!.kind === "group") {
       return rootNodes[0]!;
     }
@@ -193,8 +195,10 @@ const collectSimpleLeaves = (
 };
 
 const normalizeSimpleDraft = (
-  source: DraftKeywordGroupRuleNode,
+  draftRoot: DraftKeywordGroupRuleNode,
 ): DraftKeywordGroupRuleGroup => {
+  /* The operator to keep is the one that joins the rules, not a wrapper's. */
+  const source = collapseRuleWrappers(draftRoot);
   const rules = collectSimpleLeaves(source).map((leaf) => ({
     kind: "rule" as const,
     id: nextNodeId("rule"),
@@ -412,9 +416,9 @@ const matcherNodes = computed(() =>
 
 const payloadRules = computed(() =>
   draft.value
-    ? [toPayloadNode(draft.value)].filter(
-        (rule): rule is KeywordGroupRuleInput => rule !== null,
-      )
+    ? [toPayloadNode(draft.value)]
+        .filter((rule): rule is KeywordGroupRuleInput => rule !== null)
+        .map(collapseRuleWrappers)
     : [],
 );
 
