@@ -32,7 +32,7 @@ const toneClass: Record<string, string> = {
   default: "text-muted-foreground",
   success: "text-success",
   danger: "text-destructive",
-  warning: "text-amber-500",
+  warning: "text-warning",
 };
 </script>
 

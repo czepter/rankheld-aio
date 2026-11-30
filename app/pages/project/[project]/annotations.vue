@@ -169,8 +169,8 @@ function formatClickDelta(value: number | null) {
 }
 
 function statusTone(status: AnnotationStatus) {
-  if (status === "rankt") return "text-emerald-500";
-  if (status === "teilweise") return "text-amber-500";
+  if (status === "rankt") return "text-success";
+  if (status === "teilweise") return "text-warning";
   return "text-muted-foreground";
 }
 
@@ -295,7 +295,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               Positive Wirkung
               <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
             </p>
-            <p class="text-2xl font-semibold text-emerald-500">
+            <p class="text-2xl font-semibold text-success">
               {{ formatInt(timeline?.summary.positive ?? 0) }}
             </p>
           </div>

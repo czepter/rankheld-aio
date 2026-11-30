@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { seriesInk } from "~/utils/series-ink";
 import {
   getPerformanceMetricDefinition,
   getPerformanceTrendMetricValue,
@@ -84,7 +85,7 @@ const entries = computed(() => {
         :style="{
           border: `1px solid ${entry.color}66`,
           backgroundColor: `${entry.color}1f`,
-          color: entry.color,
+          color: seriesInk(entry.color),
         }"
         :title="`Achse ${entry.axis}`"
         >{{ entry.axis }}</span

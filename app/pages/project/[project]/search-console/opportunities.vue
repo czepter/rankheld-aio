@@ -317,7 +317,7 @@ const sortValueFor = (row: DataRow, columnKey: string) => {
       <p class="text-xs text-muted-foreground">
         {{ freshnessParts.join(" · ") }}
       </p>
-      <p v-if="data.windowClamped" class="text-xs text-amber-500">
+      <p v-if="data.windowClamped" class="text-xs text-warning">
         {{
           t("opportunities.windowClamped", {
             days: STRIKING_DISTANCE_MAX_WINDOW_DAYS,

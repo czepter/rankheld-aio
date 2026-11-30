@@ -36,6 +36,7 @@ import {
   type PerformanceChartScale,
   type PerformanceTrendPoint,
 } from "~/utils/project-performance-chart";
+import { seriesInk } from "~/utils/series-ink";
 
 type AnnotationContext = {
   keywords?: readonly string[];
@@ -416,8 +417,10 @@ const hasVisibleSeries = computed(
 
 const strokeOpacity = computed(() => (hasSeveralSeries.value ? 0.95 : 1));
 
-const axisColor = (index: number) =>
-  series.value[index]?.color ?? "currentColor";
+const axisColor = (index: number) => {
+  const color = series.value[index]?.color;
+  return color ? seriesInk(color) : "currentColor";
+};
 
 const axisStyle = (index: number) => ({ fill: axisColor(index) });
 
