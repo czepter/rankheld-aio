@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  axisTicks,
   countTicks,
   formatAxisDay,
   formatShortDay,
@@ -10,6 +11,7 @@ import {
   nudgeLabels,
   placeBarLabel,
   positionTicks,
+  ratioTicks,
   rovingIndex,
   scaleY,
   tickIndexes,
@@ -200,5 +202,27 @@ describe("placeBarLabel", () => {
 
     expect(place(60, 90, label, narrow).left).toBe(46);
     expect(place(130, 90, label, narrow).left).toBe(46);
+  });
+});
+
+describe("axis kinds of the line chart", () => {
+  it("keeps a click rate below 1 % on its own scale", () => {
+    expect(ratioTicks(0.7)).toEqual([0, 0.2, 0.4, 0.6, 0.8]);
+    expect(axisTicks([0.4, 0.7], "ratio").at(-1)).toBeCloseTo(0.8);
+  });
+
+  it("starts percentages and counts at zero", () => {
+    expect(ratioTicks(23.8)).toEqual([0, 10, 20, 30]);
+    expect(axisTicks([0, 0, 3], "count")).toEqual([0, 1, 2, 3]);
+    expect(axisTicks([0], "count")[0]).toBe(0);
+  });
+
+  it("has a usable axis when every value is zero", () => {
+    expect(ratioTicks(0)).toEqual([0, 1]);
+  });
+
+  it("leaves the position axis as it was", () => {
+    expect(axisTicks([4, 9], "position")).toEqual(positionTicks([4, 9]));
+    expect(axisTicks([1, 2], "position")[0]).toBe(1);
   });
 });

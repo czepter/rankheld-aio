@@ -5,7 +5,14 @@ import { toIsoDay } from "~/utils/iso-day";
  * A new note: a day and a text. Keywords and pages can be linked afterwards in
  * the note's detail dialog.
  */
-const props = defineProps<{ projectId: string }>();
+const props = defineProps<{
+  projectId: string;
+  /** Linked to the new note, for a note made from a keyword or page. */
+  defaultKeywords?: string[];
+  defaultPages?: string[];
+  /** Preselected day; today without it. */
+  defaultDate?: string;
+}>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ created: [] }>();
 
@@ -21,7 +28,7 @@ watch(
   open,
   (isOpen) => {
     if (!isOpen) return;
-    date.value = toIsoDay(new Date());
+    date.value = props.defaultDate ?? toIsoDay(new Date());
     note.value = "";
     error.value = "";
   },
@@ -44,8 +51,8 @@ async function save() {
         body: {
           date: date.value,
           note: note.value.trim(),
-          keywords: [],
-          pages: [],
+          keywords: props.defaultKeywords ?? [],
+          pages: props.defaultPages ?? [],
         },
       },
     );

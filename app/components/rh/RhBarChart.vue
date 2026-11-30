@@ -22,8 +22,10 @@ const props = withDefaults(
     /** What the chart shows, read out in place of the drawing. */
     summary: string;
     height?: number;
+    /** False where a day leads nowhere, so a bar is not announced as a link. */
+    selectable?: boolean;
   }>(),
-  { marks: () => [], height: 236 },
+  { marks: () => [], height: 236, selectable: true },
 );
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -191,8 +193,9 @@ const readout = computed(() => {
       <g
         v-for="(bar, index) in chart.bars"
         :key="bar.date"
-        class="group cursor-pointer outline-none"
-        role="link"
+        class="group outline-none"
+        :class="selectable ? 'cursor-pointer' : ''"
+        :role="selectable ? 'link' : 'img'"
         :tabindex="index === tabStop ? 0 : -1"
         :data-bar="index"
         :aria-label="bar.text"

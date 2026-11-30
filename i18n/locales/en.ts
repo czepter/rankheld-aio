@@ -1047,4 +1047,33 @@ export default {
       mobile: "Mobile",
     },
   },
+  detail: {
+    common: {
+      loading: "Loading …",
+      loadError: "The data could not be loaded.",
+      retry: "Try again",
+      crumbs: "Breadcrumb",
+      showAll: "Show all {count}",
+      showLess: "Show less",
+      cancel: "Cancel",
+    },
+    chart: {
+      metric: "Metric",
+      chartView: "Chart",
+      tableView: "Table",
+      tableLabel: "{title} as a table",
+      summary: "{title} from {start} to {end}. Latest: {values}",
+      empty: "No data in this period.",
+      day: "Day",
+      note: "Note",
+    },
+    notes: {
+      add: "Note",
+      title: "Notes",
+      mark: "Mark {number}",
+      dialogLabel: "View and edit note",
+      loadError: "The notes could not be loaded.",
+      saveError: "The note could not be saved.",
+    },
+  },
 };

@@ -1066,4 +1066,33 @@ export default {
       mobile: "Mobil",
     },
   },
+  detail: {
+    common: {
+      loading: "Wird geladen …",
+      loadError: "Die Daten konnten nicht geladen werden.",
+      retry: "Erneut versuchen",
+      crumbs: "Brotkrümelpfad",
+      showAll: "Alle {count} anzeigen",
+      showLess: "Weniger anzeigen",
+      cancel: "Abbrechen",
+    },
+    chart: {
+      metric: "Kennzahl",
+      chartView: "Diagramm",
+      tableView: "Tabelle",
+      tableLabel: "{title} als Tabelle",
+      summary: "{title} vom {start} bis {end}. Zuletzt: {values}",
+      empty: "Keine Daten in diesem Zeitraum.",
+      day: "Tag",
+      note: "Notiz",
+    },
+    notes: {
+      add: "Notiz",
+      title: "Notizen",
+      mark: "Marke {number}",
+      dialogLabel: "Notiz ansehen und bearbeiten",
+      loadError: "Die Notizen konnten nicht geladen werden.",
+      saveError: "Notiz konnte nicht gespeichert werden.",
+    },
+  },
 };

@@ -17,6 +17,7 @@ defineProps<{
       <NuxtLink v-if="linkTo" :to="linkTo" class="rh-link text-[14.5px]">
         {{ linkLabel }}
       </NuxtLink>
+      <slot name="actions" />
     </div>
     <div class="divide-y divide-line-soft">
       <slot />

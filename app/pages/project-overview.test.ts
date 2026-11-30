@@ -175,7 +175,9 @@ describe("property overview layout", () => {
 
     expect(bars).toContain('role="group"');
     expect(bars).not.toContain('role="img"');
-    expect(bars).toContain('role="link"');
+    /* A link unless a page says its bars lead nowhere; links by default. */
+    expect(bars).toContain(`:role="selectable ? 'link' : 'img'"`);
+    expect(bars).toContain("selectable: true");
     expect(bars).toContain(':tabindex="index === tabStop ? 0 : -1"');
     expect(bars).not.toContain('tabindex="0"');
     expect(bars).toContain(

@@ -1,0 +1,29 @@
+<script setup lang="ts">
+/* The "Notiz" button of a detail page header and its create dialog. */
+defineProps<{
+  projectId: string;
+  keywords?: string[];
+  pages?: string[];
+  /** Preselects the note's day; today without it. */
+  date?: string;
+}>();
+
+defineEmits<{ created: [] }>();
+
+const open = ref(false);
+</script>
+
+<template>
+  <RhButton variant="secondary" @click="open = true">
+    <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
+    {{ $t("detail.notes.add") }}
+  </RhButton>
+  <AppNoteCreateDialog
+    v-model:open="open"
+    :project-id="projectId"
+    :default-keywords="keywords"
+    :default-pages="pages"
+    :default-date="date"
+    @created="$emit('created')"
+  />
+</template>
