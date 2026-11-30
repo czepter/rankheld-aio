@@ -7,6 +7,16 @@ import {
   formatOptionalPosition,
   formatPct,
 } from "~/utils/prototype-format";
+import {
+  barPercent,
+  emptyRowsText,
+  knownChange,
+  largest,
+  positionSortValue,
+  readyCount,
+} from "~/utils/rh-list";
+import { rangeLabel } from "~/utils/search-console-section";
+import { sectionState } from "~/utils/section-state";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -21,6 +31,9 @@ import type {
   PageGroupListResponse,
   PageGroupRuleInput,
 } from "~~/shared/types/page-groups";
+
+// Vue's ESLint template parser reads a bare `|` in a template as a filter.
+type NullableNumber = number | null;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Seitengruppen" });
 
@@ -39,10 +52,11 @@ const normalizedFilterQuery = computed(() =>
 const filterQueryString = computed(() =>
   new URLSearchParams(normalizedFilterQuery.value).toString(),
 );
-const performancePath = (path: string) =>
-  localePath(`${path}?${filterQueryString.value}`);
-
-const { pages } = await useProjectData(projectId, normalizedFilterQuery);
+const { pages, pagesStatus } = await useProjectData(
+  projectId,
+  normalizedFilterQuery,
+);
+const pagesState = computed(() => sectionState(pagesStatus.value, pages.value));
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
@@ -50,7 +64,11 @@ const fetchOptions = import.meta.server
 const groupsKey = computed(
   () => `project-page-groups:${projectId}:${filterQueryString.value}`,
 );
-const { data: groupsData, refresh: refreshGroups } = await useAsyncData(
+const {
+  data: groupsData,
+  status: groupsStatus,
+  refresh: refreshGroups,
+} = await useAsyncData(
   groupsKey,
   () =>
     $fetch<PageGroupListResponse>(
@@ -61,6 +79,9 @@ const { data: groupsData, refresh: refreshGroups } = await useAsyncData(
 );
 
 const groups = computed(() => groupsData.value.groups);
+const groupsState = computed(() =>
+  sectionState(groupsStatus.value, groupsData.value),
+);
 const search = ref("");
 const filteredGroups = computed(() =>
   search.value
@@ -70,14 +91,17 @@ const filteredGroups = computed(() =>
     : groups.value,
 );
 
-const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-  {
-    label: "Seiten",
-    to: performancePath(`/project/${projectId}/onpage/pages`),
-  },
-  { label: "Seitengruppen" },
-]);
+const description = computed(
+  () =>
+    `${readyCount(groupsState.value, groups.value.length)} Seitengruppen bündeln verwandte Seiten und zeigen ihre Leistung ${rangeLabel(performanceFilters.value)}.`,
+);
+
+const emptyText = computed(() =>
+  emptyRowsText({
+    loaded: groups.value.length,
+    noData: "Keine Seitengruppen gefunden.",
+  }),
+);
 
 const updatePerformanceFilters = async (
   nextFilters: Partial<ProjectPerformanceFilters>,
@@ -100,9 +124,20 @@ const groupPath = (group: { id: string }) =>
     `/project/${projectId}/onpage/pages/groups/${encodeURIComponent(group.id)}?${filterQueryString.value}`,
   );
 
+const maxClicks = computed(() =>
+  largest(groups.value.map((group) => group.clicks)),
+);
+
 const groupRows = computed(() =>
   filteredGroups.value.map((group) => ({
     name: group.name,
+    rulesSort: group.ruleCount,
+    pagesSort: group.matchedPageCount,
+    clicksSort: group.clicks,
+    clicksShare: barPercent(group.clicks, maxClicks.value),
+    impressionsSort: group.impressions,
+    ctrSort: group.ctr,
+    positionSort: positionSortValue(group.position),
     rules: formatInt(group.ruleCount),
     pages: group.capped
       ? `≥ ${formatInt(group.matchedPageCount)}`
@@ -111,7 +146,7 @@ const groupRows = computed(() =>
     impressions: formatInt(group.impressions),
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
-    trend: group.change,
+    trend: knownChange(group.change),
     to: groupPath(group),
   })),
 );
@@ -124,11 +159,14 @@ const groupColumns = [
   { key: "impressions", label: "Impressionen", align: "right" as const },
   { key: "ctr", label: "CTR", align: "right" as const },
   { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Trend", align: "right" as const },
+  { key: "trend", label: "Veränderung (7 T)", align: "right" as const },
 ];
 
 const rowDestination = (row: Record<string, TableCellValue>) =>
   typeof row.to === "string" ? row.to : undefined;
+
+const sortValueFor = (row: Record<string, TableCellValue>, columnKey: string) =>
+  row[`${columnKey}Sort`];
 
 const formOpen = ref(false);
 const submitting = ref(false);
@@ -175,8 +213,8 @@ function resolveGroupErrorMessage(error: unknown): string {
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="Seitengruppen" :crumbs="crumbs">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader title="Seitengruppen" :description="description">
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
@@ -188,64 +226,55 @@ function resolveGroupErrorMessage(error: unknown): string {
           :options="PROJECT_PERFORMANCE_PERIOD_OPTIONS"
           @update:filters="updatePerformanceFilters"
         />
-        <AppPrototypeSelectFilter
-          label="Land"
-          :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
-          @update:model-value="updatePerformanceFilters({ country: $event })"
+        <RhButton :aria-expanded="formOpen" @click="formOpen = !formOpen">
+          <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />
+          Seitengruppe
+        </RhButton>
+      </template>
+    </RhPageHeader>
+
+    <RhFilterBar class="mt-[26px]">
+      <RhSearchField v-model="search" label="Seitengruppe filtern" />
+      <AppPrototypeSelectFilter
+        label="Land"
+        :model-value="performanceFilters.country"
+        :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+        @update:model-value="updatePerformanceFilters({ country: $event })"
+      />
+    </RhFilterBar>
+
+    <AppPageGroupForm
+      v-if="formOpen"
+      class="mt-3.5"
+      :pages="pages"
+      :preview-state="pagesState"
+      :submitting="submitting"
+      :error-message="formError"
+      @submit="createGroup"
+      @cancel="closeForm"
+    />
+
+    <!-- No sum: a page can belong to several groups. -->
+    <RhListTable
+      class="mt-3.5"
+      :columns="groupColumns"
+      :rows="groupRows"
+      :state="groupsState"
+      :reset-key="`${filterQueryString}|${search}`"
+      :row-to="rowDestination"
+      :sort-value-for="sortValueFor"
+      :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
+      :empty-text="emptyText"
+    >
+      <template #cell-clicks="{ row }">
+        <RhBarCell
+          :value="String(row.clicks)"
+          :percent="Number(row.clicksShare)"
         />
       </template>
-    </AppPrototypePageHeader>
-    <section class="prototype-content space-y-4">
-      <AppPrototypeToolbar>
-        <template #filters>
-          <div class="relative">
-            <label for="page-group-search" class="sr-only">
-              Seitengruppe filtern
-            </label>
-            <Icon
-              name="lucide:search"
-              class="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              id="page-group-search"
-              v-model="search"
-              type="search"
-              placeholder="Seitengruppe filtern"
-              class="h-8 w-64 rounded-sm border border-border bg-secondary py-1.5 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-        </template>
-        <template #actions>
-          <Button @click="formOpen = !formOpen">
-            <Icon name="lucide:plus" class="mr-1 size-3.5" aria-hidden="true" />
-            Seitengruppe
-          </Button>
-        </template>
-      </AppPrototypeToolbar>
-
-      <AppPageGroupForm
-        v-if="formOpen"
-        :pages="pages"
-        :submitting="submitting"
-        :error-message="formError"
-        @submit="createGroup"
-        @cancel="closeForm"
-      />
-
-      <div class="prototype-card overflow-hidden">
-        <AppPrototypeDataTable
-          :columns="groupColumns"
-          :rows="groupRows"
-          :row-to="rowDestination"
-          empty-text="Keine Seitengruppen gefunden."
-        >
-          <template #cell-trend="{ row }">
-            <AppRankDeltaCell :change="row.trend as number" />
-          </template>
-        </AppPrototypeDataTable>
-      </div>
-    </section>
+      <template #cell-trend="{ row }">
+        <AppRankDeltaCell :change="row.trend as NullableNumber" />
+      </template>
+    </RhListTable>
   </div>
 </template>

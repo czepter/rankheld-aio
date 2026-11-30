@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 // The Overall board is absent on purpose: its numbers are a plain grid inside a
 // card (RhKpiGrid), without separators.
 const pagePaths = [
-  "project/[project]/onpage/pages/index.vue",
   "project/[project]/onpage/pages/[slug].vue",
   "project/[project]/search-console/keywords/[query].vue",
   "project/[project]/search-console/groups/[groupId].vue",
@@ -54,13 +53,19 @@ describe("project performance KPI borders", () => {
     }
   });
 
-  it("does not target removed metric card borders for active status filters", () => {
-    const source = readFileSync(
-      resolve(import.meta.dirname, "project/[project]/onpage/pages/index.vue"),
-      "utf8",
-    );
+  it("marks active status filters on the toggle itself", () => {
+    const read = (path: string) =>
+      readFileSync(resolve(import.meta.dirname, path), "utf8");
+    const page = read("project/[project]/onpage/pages/index.vue");
+    const strip = read("../components/rh/RhFilterStrip.vue");
 
-    expect(source).not.toContain("[&>div]:border-primary");
-    expect(source).toContain("[&>div]:bg-primary/10");
+    expect(page).toContain("<RhFilterStrip");
+    expect(page).toContain("pressed: activeLifecycleFilter.value === key");
+    expect(page).toContain("pressed: activeHttpStatusFilter.value === key");
+    expect(page).not.toContain("[&>div]:border-primary");
+    expect(strip).toContain("bg-raised");
+    expect(strip).toContain(':aria-pressed="item.pressed"');
+    // A `dl` may not hold buttons.
+    expect(strip).not.toContain("<dl");
   });
 });
