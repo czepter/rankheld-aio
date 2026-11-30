@@ -56,7 +56,12 @@ export const formatPercentDelta = (delta: number | null) =>
 
 /** "+0,11 Punkte", for a difference between two percentages. */
 export const formatPointDelta = (delta: number | null) =>
-  signed(delta, 0, 2, Math.abs(delta ?? 0) === 1 ? " Punkt" : " Punkte");
+  signed(
+    delta,
+    0,
+    2,
+    Math.abs(round(delta ?? 0, 2)) === 1 ? " Punkt" : " Punkte",
+  );
 
 /** "+3" */
 export const formatCountDelta = (delta: number | null) => signed(delta, 0, 0);

@@ -14,12 +14,31 @@ const props = defineProps<{
   window: { startDate: string; endDate: string };
   marks: NoteMark[];
   failed?: boolean;
+  /** False while no Search Console property is attached. */
+  connected: boolean;
+  /** Newest data day; null when there is none to name. */
+  dataThrough: string | null;
   queriesPath: string;
 }>();
 
 const emit = defineEmits<{ "select-day": [date: string] }>();
 
 const view = ref<RhView>("chart");
+
+/* Without a data day the window merely ends today, which is no "Stand". */
+const subtitle = computed(() =>
+  props.dataThrough
+    ? `Letzte 28 Tage, Stand ${formatShortDay(props.dataThrough)}`
+    : "Letzte 28 Tage",
+);
+
+/* Why there are no bars. */
+const notice = computed(() => {
+  if (!props.connected) return "Search Console nicht verbunden.";
+  return props.failed
+    ? "Die Klicks konnten nicht geladen werden."
+    : "Keine Klickdaten in diesem Zeitraum.";
+});
 
 /* The axis holds every day of the window; a day without data has no bar. */
 const points = computed(() => {
@@ -45,11 +64,7 @@ const percent = (ratio: number) =>
 </script>
 
 <template>
-  <RhCard
-    title="Klicks pro Tag"
-    :subtitle="`Letzte 28 Tage, Stand ${formatShortDay(window.endDate)}`"
-    class="min-w-0"
-  >
+  <RhCard title="Klicks pro Tag" :subtitle="subtitle" class="min-w-0">
     <template #actions>
       <NuxtLink :to="queriesPath" class="rh-link text-[14.5px]">
         Suchanfragen öffnen
@@ -58,11 +73,7 @@ const percent = (ratio: number) =>
     </template>
 
     <p v-if="trend.length === 0" class="mt-[22px] text-sm text-fg-2">
-      {{
-        failed
-          ? "Die Klicks konnten nicht geladen werden."
-          : "Keine Klickdaten in diesem Zeitraum."
-      }}
+      {{ notice }}
     </p>
     <RhBarChart
       v-else-if="view === 'chart'"

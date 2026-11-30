@@ -24,13 +24,18 @@ const errorMessage = ref<string | null>(null);
 const locationCode = ref<number | null>(null);
 const languageCode = ref<string | null>(null);
 
+const serpDefaultsHeaders = import.meta.server
+  ? useRequestHeaders(["cookie"])
+  : undefined;
 const { data: serpDefaults } = await useAsyncData(
   `serp-defaults:${props.projectId}`,
   () =>
     $fetch<{
       defaultSerpLocationCode: number | null;
       defaultSerpLanguageCode: string | null;
-    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`),
+    }>(`/api/projects/${encodeURIComponent(props.projectId)}/serp-defaults`, {
+      headers: serpDefaultsHeaders,
+    }),
 );
 watch(
   serpDefaults,

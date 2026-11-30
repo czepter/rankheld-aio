@@ -5,11 +5,10 @@ import type { ProjectOverviewData } from "~/composables/useProjectData";
 import { toIsoDay } from "~/utils/iso-day";
 import { displayDomain } from "~/utils/prototype-format";
 import {
-  onpageBaselineDate,
-  onpageKpis,
+  onpageCardState,
+  OVERVIEW_LOAD_ERROR,
   searchConsoleKpis,
-  serpBasis,
-  serpTrackingKpis,
+  serpCardState,
   type OnpageOverview,
 } from "~/utils/overview-kpis";
 import { presentMover, splitMovers } from "~/utils/overview-movers";
@@ -19,7 +18,6 @@ import {
   type OverviewNote,
 } from "~/utils/overview-notes";
 import { overviewWindows, windowQuery } from "~/utils/overview-windows";
-import { formatShortDay } from "~/utils/rh-chart";
 
 definePageMeta({
   middleware: "auth",
@@ -100,7 +98,11 @@ const [searchConsole, onpage, movers, board, notes] = await Promise.all([
     annotations: [],
   }),
 ]);
-const { data: serpTrend } = useSerpTrend(projectId, () => windows.serp);
+/* Not awaited, so it can still be running when the page shows. */
+const { data: serpTrend, status: serpStatus } = useSerpTrend(
+  projectId,
+  () => windows.serp,
+);
 
 /* ── Links ─────────────────────────────────────────────────────────────── */
 
@@ -121,14 +123,12 @@ const openDay = (date: string) => {
 
 /* ── Source cards ──────────────────────────────────────────────────────── */
 
-const LOAD_ERROR = "Die Zahlen konnten nicht geladen werden.";
-
 const searchConsoleCard = computed(() => {
   if (!freshness.value.gscConnected) {
     return { kpis: [], empty: "Search Console nicht verbunden." };
   }
   const data = searchConsole.data.value;
-  if (!data) return { kpis: [], empty: LOAD_ERROR };
+  if (!data) return { kpis: [], empty: OVERVIEW_LOAD_ERROR };
   if (data.trend.length === 0) {
     return {
       kpis: [],
@@ -138,36 +138,13 @@ const searchConsoleCard = computed(() => {
   return { kpis: searchConsoleKpis(data), empty: null };
 });
 
-const serpCard = computed(() => {
-  const basis = serpBasis(serpTrend.value.trend);
-  return basis
-    ? {
-        subtitle: `${basis.keywords.toLocaleString("de-DE")} Keywords am ${formatShortDay(basis.asOf)}, gegenüber letzter Woche`,
-        kpis: serpTrackingKpis(serpTrend.value.trend),
-      }
-    : { subtitle: "Gegenüber letzter Woche", kpis: [] };
-});
+const serpCard = computed(() =>
+  serpCardState(serpStatus.value, serpTrend.value.trend),
+);
 
-const onpageCard = computed(() => {
-  const data = onpage.data.value;
-  const kpis = onpageKpis(data);
-  const baseline = onpageBaselineDate(data);
-  const measured =
-    kpis.length > 0 && data.measuredOn
-      ? `Stand ${formatShortDay(data.measuredOn)}`
-      : "Noch kein Stand";
-
-  return {
-    subtitle:
-      kpis.length > 0 && baseline
-        ? `${measured} gegenüber ${formatShortDay(baseline)}`
-        : measured,
-    kpis,
-    empty: onpage.error.value
-      ? LOAD_ERROR
-      : "Noch keine Seiten für diese Property erfasst.",
-  };
-});
+const onpageCard = computed(() =>
+  onpageCardState(onpage.data.value, Boolean(onpage.error.value)),
+);
 
 /* ── Charts and notes ──────────────────────────────────────────────────── */
 
@@ -293,8 +270,9 @@ const MOVERS_BASIS =
             />
           </RhKpiGrid>
           <p v-else class="mt-5 text-sm text-fg-2">
-            Noch keine vergleichbaren Messungen in den letzten drei Wochen.
+            {{ serpCard.notice }}
             <NuxtLink
+              v-if="serpCard.offerKeywords"
               :to="localePath(`${projectBase}/serp-tracking/keywords`)"
               class="rh-link"
             >
@@ -323,7 +301,7 @@ const MOVERS_BASIS =
               :tone="kpi.tone"
             />
           </RhKpiGrid>
-          <p v-else class="mt-5 text-sm text-fg-2">{{ onpageCard.empty }}</p>
+          <p v-else class="mt-5 text-sm text-fg-2">{{ onpageCard.notice }}</p>
         </RhCard>
       </div>
     </div>
@@ -337,6 +315,8 @@ const MOVERS_BASIS =
         :window="windows.gsc"
         :marks="marks"
         :failed="Boolean(searchConsole.error.value)"
+        :connected="freshness.gscConnected"
+        :data-through="freshness.gscDataThrough"
         :queries-path="performancePath('/search-console/queries')"
         @select-day="openDay"
       />

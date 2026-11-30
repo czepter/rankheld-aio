@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { SerpTrendPoint } from "~~/shared/types/serp-rankings";
 import {
   onpageBaselineDate,
+  onpageCardState,
   onpageKpis,
+  OVERVIEW_LOAD_ERROR,
+  serpCardState,
   searchConsoleKpis,
   serpBasis,
   serpTrackingKpis,
@@ -181,5 +184,76 @@ describe("onpageKpis", () => {
       change: null,
     });
     expect(onpageKpis({ ...onpage, summary: null })).toEqual([]);
+  });
+});
+
+describe("serpCardState", () => {
+  const trend = [
+    serpDay("2026-11-22", 11, 300),
+    serpDay("2026-11-29", 14, 312),
+  ];
+
+  it("shows the numbers with their basis once they are there", () => {
+    expect(serpCardState("success", trend)).toMatchObject({
+      subtitle: "312 Keywords am 29.11., gegenüber letzter Woche",
+      notice: null,
+      offerKeywords: false,
+    });
+    expect(serpCardState("success", trend).kpis).toHaveLength(4);
+  });
+
+  it("writes one keyword in the singular", () => {
+    expect(
+      serpCardState("success", [serpDay("2026-11-29", 1, 1)]).subtitle,
+    ).toBe("1 Keyword am 29.11., gegenüber letzter Woche");
+  });
+
+  it("reports a failed request as a failure, not as no measurements", () => {
+    expect(serpCardState("error", [])).toMatchObject({
+      kpis: [],
+      notice: OVERVIEW_LOAD_ERROR,
+      offerKeywords: false,
+    });
+  });
+
+  it.each(["idle", "pending"] as const)(
+    "claims nothing while the request is %s",
+    (status) => {
+      expect(serpCardState(status, [])).toMatchObject({
+        kpis: [],
+        notice: "Die Zahlen werden geladen.",
+        offerKeywords: false,
+      });
+    },
+  );
+
+  it("says there is nothing only after an empty answer", () => {
+    expect(serpCardState("success", [])).toMatchObject({
+      notice: "Noch keine vergleichbaren Messungen in den letzten drei Wochen.",
+      offerKeywords: true,
+    });
+  });
+});
+
+describe("onpageCardState", () => {
+  const nothing = { trend: [], summary: null, deltas: {}, measuredOn: null };
+
+  it("claims no day and no missing pages after a failed request", () => {
+    expect(onpageCardState(nothing, true)).toEqual({
+      subtitle: undefined,
+      kpis: [],
+      notice: OVERVIEW_LOAD_ERROR,
+    });
+  });
+
+  it("names the empty and the compared state", () => {
+    expect(onpageCardState(nothing, false)).toMatchObject({
+      subtitle: "Noch kein Stand",
+      notice: "Noch keine Seiten für diese Property erfasst.",
+    });
+    expect(onpageCardState(onpage, false)).toMatchObject({
+      subtitle: "Stand 29.11. gegenüber 22.11.",
+      notice: null,
+    });
   });
 });

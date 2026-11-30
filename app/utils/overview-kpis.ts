@@ -9,6 +9,7 @@ import {
   type DeltaTone,
 } from "./rh-delta";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
+import { formatShortDay } from "./rh-chart";
 
 /** The numbers of the three source cards, ready for `RhKpi`. */
 export type OverviewKpi = {
@@ -140,6 +141,55 @@ export function serpBasis(trend: readonly SerpTrendPoint[]) {
   return point ? { asOf: point.date, keywords: point.trackedCount } : null;
 }
 
+export const OVERVIEW_LOAD_ERROR = "Die Zahlen konnten nicht geladen werden.";
+
+export type RequestStatus = "idle" | "pending" | "success" | "error";
+
+export type SerpCardState = {
+  subtitle: string;
+  kpis: OverviewKpi[];
+  /** Shown instead of the numbers. */
+  notice: string | null;
+  /** Only an answered, empty request is a reason to point at the keywords. */
+  offerKeywords: boolean;
+};
+
+/**
+ * The SERP card. The trend defaults to empty, so "no measurements" may only be
+ * said once the request has answered: a failed or running one says so.
+ */
+export function serpCardState(
+  status: RequestStatus,
+  trend: readonly SerpTrendPoint[],
+): SerpCardState {
+  const without = (notice: string, offerKeywords = false) => ({
+    subtitle: "Gegenüber letzter Woche",
+    kpis: [],
+    notice,
+    offerKeywords,
+  });
+
+  if (status === "error") return without(OVERVIEW_LOAD_ERROR);
+
+  const basis = serpBasis(trend);
+  if (basis) {
+    const noun = basis.keywords === 1 ? "Keyword" : "Keywords";
+    return {
+      subtitle: `${basis.keywords.toLocaleString("de-DE")} ${noun} am ${formatShortDay(basis.asOf)}, gegenüber letzter Woche`,
+      kpis: serpTrackingKpis(trend),
+      notice: null,
+      offerKeywords: false,
+    };
+  }
+
+  return status === "success"
+    ? without(
+        "Noch keine vergleichbaren Messungen in den letzten drei Wochen.",
+        true,
+      )
+    : without("Die Zahlen werden geladen.");
+}
+
 export type OnpageOverview = {
   trend: Array<{ date: string; pagesLive?: number | null }>;
   summary: {
@@ -222,4 +272,33 @@ export function onpageKpis(onpage: OnpageOverview): OverviewKpi[] {
       ...percent("sitemapCoveragePct"),
     },
   ];
+}
+
+/** The OnPage card; a failed request claims neither a day nor "no pages". */
+export function onpageCardState(onpage: OnpageOverview, failed: boolean) {
+  if (failed) {
+    return { subtitle: undefined, kpis: [], notice: OVERVIEW_LOAD_ERROR };
+  }
+
+  const kpis = onpageKpis(onpage);
+  if (kpis.length === 0) {
+    return {
+      subtitle: "Noch kein Stand",
+      kpis,
+      notice: "Noch keine Seiten für diese Property erfasst.",
+    };
+  }
+
+  const baseline = onpageBaselineDate(onpage);
+  const measured = onpage.measuredOn
+    ? `Stand ${formatShortDay(onpage.measuredOn)}`
+    : "Noch kein Stand";
+
+  return {
+    subtitle: baseline
+      ? `${measured} gegenüber ${formatShortDay(baseline)}`
+      : measured,
+    kpis,
+    notice: null,
+  };
 }

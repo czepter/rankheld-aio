@@ -45,6 +45,8 @@ describe("delta formatters", () => {
     expect(formatPointDelta(0.11)).toBe("+0,11 Punkte");
     expect(formatPointDelta(3)).toBe("+3 Punkte");
     expect(formatPointDelta(-1)).toBe("−1 Punkt");
+    // The noun follows the printed number, not the unrounded one.
+    expect(formatPointDelta(0.9999)).toBe("+1 Punkt");
     expect(formatPointDelta(0)).toBe("±0");
     expect(formatPointDelta(null)).toBe("—");
   });

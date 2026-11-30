@@ -97,6 +97,7 @@ const timelineHeaders = import.meta.server
 const {
   data: timeline,
   pending,
+  error: timelineError,
   refresh: refreshTimeline,
 } = await useAsyncData<TimelineResponse>(
   `project:${projectId}:annotations-timeline`,
@@ -157,6 +158,10 @@ const filteredAnnotations = computed(() => {
       .includes(needle);
   });
 });
+
+/* A failed request leaves zeros in the default; show no count instead. */
+const summaryCount = (count: number | undefined) =>
+  timelineError?.value ? "—" : formatInt(count ?? 0);
 
 function formatDelta(value: number | null) {
   if (value === null) return "—";
@@ -281,7 +286,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           <div class="rounded-md border border-border p-3">
             <p class="text-xs text-muted-foreground">Notizen</p>
             <p class="text-2xl font-semibold">
-              {{ formatInt(timeline?.summary.total ?? 0) }}
+              {{ summaryCount(timeline?.summary.total) }}
             </p>
             <p
               v-if="timeline?.summary.hasMore"
@@ -296,7 +301,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
             </p>
             <p class="text-2xl font-semibold text-success">
-              {{ formatInt(timeline?.summary.positive ?? 0) }}
+              {{ summaryCount(timeline?.summary.positive) }}
             </p>
           </div>
           <div class="rounded-md border border-border p-3">
@@ -305,7 +310,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               <span v-if="timeline?.summary.hasMore">(angezeigt)</span>
             </p>
             <p class="text-2xl font-semibold">
-              {{ formatInt(timeline?.summary.withoutRanking ?? 0) }}
+              {{ summaryCount(timeline?.summary.withoutRanking) }}
             </p>
           </div>
         </div>
@@ -317,6 +322,13 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           class="py-10 text-center text-sm text-muted-foreground"
         >
           Notizen werden geladen
+        </p>
+        <p
+          v-else-if="timelineError"
+          class="rounded-md border border-border py-10 text-center text-sm text-destructive"
+          role="alert"
+        >
+          Die Notizen konnten nicht geladen werden.
         </p>
         <div
           v-else-if="filteredAnnotations.length === 0"

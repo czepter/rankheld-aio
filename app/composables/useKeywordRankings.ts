@@ -109,7 +109,7 @@ export function useSerpTrend(
     const f = toValue(filters);
     return `project-serp-trend:${projectId}:${f.startDate}:${f.endDate}:${f.compare}`;
   });
-  const { data, refresh } = useAsyncData(
+  const { data, refresh, error, status } = useAsyncData(
     key,
     () => {
       const f = toValue(filters);
@@ -121,7 +121,9 @@ export function useSerpTrend(
     { default: () => EMPTY_SERP_TREND, watch: [() => toValue(filters)] },
   );
 
-  return { data, refresh };
+  /* The default is an empty trend, so a caller that shows an empty state has
+     to look at `status` and `error` before it may claim there is nothing. */
+  return { data, refresh, error, status };
 }
 
 export function useKeywordRankingDetail(

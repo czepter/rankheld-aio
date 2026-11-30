@@ -69,6 +69,30 @@ describe("property overview layout", () => {
     expect(page().match(/:change="kpi\.change"/g)).toHaveLength(3);
   });
 
+  it("asks how the SERP request went before it calls the card empty", () => {
+    expect(page()).toContain("status: serpStatus");
+    expect(page()).toContain(
+      "serpCardState(serpStatus.value, serpTrend.value.trend)",
+    );
+    expect(page()).toContain("{{ serpCard.notice }}");
+    // The sentence lives in the helper, behind the status check.
+    expect(page()).not.toContain("Noch keine vergleichbaren Messungen");
+    expect(read("app/composables/useKeywordRankings.ts")).toContain(
+      "return { data, refresh, error, status };",
+    );
+  });
+
+  it("names no data day and no missing data without Search Console", () => {
+    const card = read("app/components/app/OverviewClicksCard.vue");
+
+    expect(page()).toContain(':data-through="freshness.gscDataThrough"');
+    expect(page()).toContain(':connected="freshness.gscConnected"');
+    expect(card).toContain(': "Letzte 28 Tage",');
+    expect(card).toContain(
+      'if (!props.connected) return "Search Console nicht verbunden.";',
+    );
+  });
+
   it("takes the fixed windows from one helper", () => {
     expect(page()).toContain("overviewWindows(");
     for (const resource of [
@@ -80,7 +104,9 @@ describe("property overview layout", () => {
     ]) {
       expect(page()).toContain(resource);
     }
-    expect(page()).toContain("useSerpTrend(projectId, () => windows.serp)");
+    expect(page()).toMatch(
+      /useSerpTrend\(\s*projectId,\s*\(\) => windows\.serp,?\s*\)/,
+    );
   });
 
   it("offers to connect Search Console instead of printing zeros", () => {
@@ -138,6 +164,15 @@ describe("new note dialog", () => {
     expect(notesPage()).toContain('if (route.query.new !== "1") return;');
     expect(notesPage()).toContain("<AppNoteCreateDialog");
     expect(notesPage()).toContain('@created="refreshTimeline()"');
+  });
+
+  it("reports a failed timeline instead of an empty one", () => {
+    expect(notesPage()).toContain("error: timelineError,");
+    const template = notesPage().slice(notesPage().indexOf("<template>"));
+    expect(
+      template.indexOf("Die Notizen konnten nicht geladen werden."),
+    ).toBeLessThan(template.indexOf("Keine Notizen gefunden."));
+    expect(template.match(/summaryCount\(/g)).toHaveLength(3);
   });
 
   it("lists the notes on a direct load too, with the session cookie", () => {
