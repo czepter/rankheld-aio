@@ -4,7 +4,18 @@
 
 - Do not start temporary dev servers, Docker containers, or other app/runtime instances.
 - Exception: Codex may start and stop the Superpowers Visual Companion server when the user asks to use the visual companion.
-- The user starts dev servers and Docker containers.
+- Exception: a `/factory` job may start and stop the app and the containers it
+  needs, under these conditions:
+  - Only from the job's own build worktree, through the job's SERVE and STOP
+    commands.
+  - Only on the job's own port block, `15000 + 100·n` to `+99`, where `n` is the
+    job number.
+  - The job runs STOP when it ends, including when it stops early.
+  - It never stops or reconfigures the user's own dev stack.
+  - The app it serves uses a database of its own: a container in the job's port
+    block, or a database whose name ends in `_test`. It never uses
+    `DATABASE_URL`. The Database Rules below still apply in full.
+- Otherwise the user starts dev servers and Docker containers.
 - Verify only against services that are already running, or ask the user explicitly before starting anything.
 
 # Database Rules
