@@ -84,7 +84,13 @@ const percent = (ratio: number) =>
       :summary="`Klicks pro Tag vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}, zusammen ${count(total)}`"
       @select="emit('select-day', $event)"
     />
-    <div v-else class="mt-3.5 max-h-[236px] overflow-y-auto">
+    <div
+      v-else
+      class="mt-3.5 max-h-[236px] overflow-y-auto"
+      role="region"
+      aria-label="Klicks pro Tag als Tabelle"
+      tabindex="0"
+    >
       <table class="rh-table">
         <thead>
           <tr>

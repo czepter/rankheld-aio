@@ -9,6 +9,7 @@ import {
   markIndex,
   nudgeLabels,
   positionTicks,
+  rovingIndex,
   scaleY,
   tickIndexes,
 } from "./rh-chart";
@@ -122,5 +123,26 @@ describe("nudgeLabels", () => {
 
   it("stays inside the bounds at the bottom", () => {
     expect(nudgeLabels([199, 200], 18, bounds)).toEqual([182, 200]);
+  });
+});
+
+describe("rovingIndex", () => {
+  it("moves by one with the arrows and stops at both ends", () => {
+    expect(rovingIndex(5, "ArrowLeft", 28)).toBe(4);
+    expect(rovingIndex(5, "ArrowRight", 28)).toBe(6);
+    expect(rovingIndex(0, "ArrowLeft", 28)).toBe(0);
+    expect(rovingIndex(27, "ArrowRight", 28)).toBe(27);
+  });
+
+  it("jumps with Home and End", () => {
+    expect(rovingIndex(5, "Home", 28)).toBe(0);
+    expect(rovingIndex(5, "End", 28)).toBe(27);
+  });
+
+  it("leaves every other key, Tab included, to the browser", () => {
+    for (const key of ["Tab", "Enter", " ", "ArrowUp", "a"]) {
+      expect(rovingIndex(5, key, 28)).toBeNull();
+    }
+    expect(rovingIndex(0, "End", 0)).toBeNull();
   });
 });

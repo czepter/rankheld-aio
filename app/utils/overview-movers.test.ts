@@ -67,6 +67,7 @@ describe("presentMover", () => {
     expect(
       presentMover(row("gsc", 4.4, { before: 14.2, after: 9.8 })),
     ).toMatchObject({
+      source: "gsc",
       secondary: "Search Console · Position 14,2 → 9,8",
       value: "+4,4 Positionen",
       tone: "better",

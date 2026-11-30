@@ -69,7 +69,13 @@ const position = (value: number | null) =>
       inverted
       :summary="`Durchschnittliche Position vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}: ${data.series.map((line) => line.name).join(' und ')}`"
     />
-    <div v-else class="mt-3.5 max-h-[236px] overflow-y-auto">
+    <div
+      v-else
+      class="mt-3.5 max-h-[236px] overflow-y-auto"
+      role="region"
+      aria-label="Ø Position als Tabelle"
+      tabindex="0"
+    >
       <table class="rh-table">
         <thead>
           <tr>

@@ -76,6 +76,21 @@ export function tickIndexes(length: number, wanted = 5) {
   );
 }
 
+/**
+ * Where an arrow key, Home or End moves from `current` in a row of `length`
+ * items that is one tab stop. Null for any other key.
+ */
+export function rovingIndex(current: number, key: string, length: number) {
+  const targets: Record<string, number> = {
+    ArrowLeft: current - 1,
+    ArrowRight: current + 1,
+    Home: 0,
+    End: length - 1,
+  };
+  if (length <= 0 || !(key in targets)) return null;
+  return Math.min(length - 1, Math.max(0, targets[key]!));
+}
+
 /** Index of a note day on a day axis, null when the chart does not show it. */
 export function markIndex(date: string, days: readonly string[]) {
   const index = days.indexOf(date);

@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { overviewWindows, windowQuery } from "./overview-windows";
+import { shiftIsoDay } from "./iso-day";
+import {
+  moverDetailWindow,
+  overviewWindows,
+  windowQuery,
+} from "./overview-windows";
 
 describe("overviewWindows", () => {
   const windows = overviewWindows("2026-11-29", "2026-11-27");
@@ -53,5 +59,34 @@ describe("overviewWindows", () => {
     expect(windowQuery(windows.gsc)).toBe(
       "startDate=2026-10-31&endDate=2026-11-27&compare=previous",
     );
+  });
+});
+
+describe("moverDetailWindow", () => {
+  const today = "2026-11-29";
+  const windows = overviewWindows(today, "2026-11-27");
+
+  it.each(["serp", "onpage"] as const)(
+    "opens a %s movement on a period that ends today",
+    (source) => {
+      expect(moverDetailWindow(source, windows).endDate).toBe(today);
+    },
+  );
+
+  it("reaches back as far as the server looks for the two measurements", () => {
+    const lookback = Number(
+      /RECENT_RANKINGS_LOOKBACK_DAYS = (\d+)/.exec(
+        readFileSync("server/repositories/serp-ranking.repo.ts", "utf8"),
+      )?.[1],
+    );
+
+    expect(lookback).toBeGreaterThan(0);
+    expect(moverDetailWindow("serp", windows).startDate).toBe(
+      shiftIsoDay(today, -lookback),
+    );
+  });
+
+  it("keeps the Search Console period for a Search Console movement", () => {
+    expect(moverDetailWindow("gsc", windows)).toEqual(windows.gsc);
   });
 });

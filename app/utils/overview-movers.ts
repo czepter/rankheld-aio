@@ -82,6 +82,7 @@ function deltaText(row: MoverRow) {
 
 export type OverviewMover = {
   key: string;
+  source: MoverSource;
   label: string;
   mono: boolean;
   secondary: string;
@@ -98,6 +99,7 @@ export function presentMover(
 
   return {
     key: row.key,
+    source: row.source,
     label: isUrl
       ? displayProjectRelativeUrl(row.label, projectDomain)
       : row.label,

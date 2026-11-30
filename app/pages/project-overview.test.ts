@@ -64,6 +64,13 @@ describe("property overview layout", () => {
     expect(page()).toContain("Keine nennenswerten Bewegungen.");
   });
 
+  it("opens each mover on a period that contains its movement", () => {
+    expect(page()).toMatch(
+      /performancePath\(\s*row\.path,\s*moverDetailWindow\(row\.source, windows\),?\s*\)/,
+    );
+    expect(page()).not.toContain("performancePath(row.path)");
+  });
+
   it("binds each KPI's change and tone, so a rising error count reads red", () => {
     expect(page().match(/:tone="kpi\.tone"/g)).toHaveLength(3);
     expect(page().match(/:change="kpi\.change"/g)).toHaveLength(3);
@@ -148,10 +155,34 @@ describe("property overview layout", () => {
     }
     for (const name of ["RhBarChart", "RhLineChart"]) {
       const chart = read(`app/components/rh/${name}.vue`);
-      expect(chart).toContain('role="img"');
       expect(chart).toContain(':aria-label="summary"');
       expect(chart).toContain("<title>");
     }
+  });
+
+  // Children of role="img" are presentational, so nothing inside the line
+  // chart is focusable and the bar chart, whose bars act, is a group.
+  it("keeps focusable elements out of an image", () => {
+    const line = read("app/components/rh/RhLineChart.vue");
+
+    expect(line).toContain('role="img"');
+    expect(line).not.toContain("tabindex");
+    expect(read("app/components/rh/RhNoteMarks.vue")).not.toContain("tabindex");
+  });
+
+  it("makes the bars one tab stop of links that show the focused day", () => {
+    const bars = read("app/components/rh/RhBarChart.vue");
+
+    expect(bars).toContain('role="group"');
+    expect(bars).not.toContain('role="img"');
+    expect(bars).toContain('role="link"');
+    expect(bars).toContain(':tabindex="index === tabStop ? 0 : -1"');
+    expect(bars).not.toContain('tabindex="0"');
+    expect(bars).toContain(
+      "rovingIndex(index, event.key, props.points.length)",
+    );
+    expect(bars).toContain('v-if="readout"');
+    expect(bars).toContain("{{ readout.text }}");
   });
 });
 

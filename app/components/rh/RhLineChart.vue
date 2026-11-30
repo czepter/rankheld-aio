@@ -188,15 +188,16 @@ const chart = computed(() => {
             r="2.5"
             :fill="line.color"
           />
+          <!-- Hover targets only. Sixty tab stops with nothing to activate
+               would bury the page; by keyboard the table view has the same
+               values. -->
           <circle
             v-for="point in run"
             :key="point.x"
             :cx="point.x"
             :cy="point.y"
             r="5"
-            tabindex="0"
-            class="fill-transparent outline-none focus-visible:stroke-ring"
-            :aria-label="point.text"
+            class="fill-transparent"
           >
             <title>{{ point.text }}</title>
           </circle>

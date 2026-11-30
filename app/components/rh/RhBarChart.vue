@@ -6,6 +6,7 @@ import {
   formatAxisDay,
   markIndex,
   RH_SERIES_COLOR,
+  rovingIndex,
   scaleY,
   tickIndexes,
 } from "~/utils/rh-chart";
@@ -31,6 +32,27 @@ const frame = ref<HTMLElement | null>(null);
 const { width } = useElementSize(frame, { width: 520, height: 0 });
 
 const format = (value: number) => value.toLocaleString("de-DE");
+
+/* The bars are one tab stop: Tab enters on the bar used last (at first the
+   newest day), arrows, Home and End move along the days. */
+const lastUsed = ref<number | null>(null);
+const focused = ref<number | null>(null);
+const tabStop = computed(() => {
+  const newest = props.points.length - 1;
+  return Math.min(lastUsed.value ?? newest, newest);
+});
+
+const onFocus = (index: number) => {
+  focused.value = index;
+  lastUsed.value = index;
+};
+
+const onKey = (event: KeyboardEvent, index: number) => {
+  const next = rovingIndex(index, event.key, props.points.length);
+  if (next === null) return;
+  event.preventDefault();
+  frame.value?.querySelector<SVGGElement>(`[data-bar="${next}"]`)?.focus();
+};
 
 const left = 46;
 const right = 8;
@@ -83,16 +105,33 @@ const chart = computed(() => {
     }),
   };
 });
+/* The native tooltip only appears on hover, so a focused bar shows its day and
+   value in a label of its own, kept inside the chart. */
+const READOUT_HALF_WIDTH = 80;
+
+const readout = computed(() => {
+  const bar =
+    focused.value === null ? undefined : chart.value.bars[focused.value];
+  if (!bar) return null;
+  return {
+    text: bar.text,
+    x: Math.min(
+      Math.max(bar.x + chart.value.barWidth / 2, READOUT_HALF_WIDTH),
+      width.value - READOUT_HALF_WIDTH,
+    ),
+    y: Math.max(bar.y - 6, 28),
+  };
+});
 </script>
 
 <template>
-  <div ref="frame" class="w-full min-w-0">
+  <div ref="frame" class="relative w-full min-w-0">
     <svg
       width="100%"
       :height="height"
       :viewBox="`0 0 ${width} ${height}`"
       class="block overflow-visible text-[12px]"
-      role="img"
+      role="group"
       :aria-label="summary"
     >
       <g v-for="line in chart.grid" :key="line.tick">
@@ -132,14 +171,18 @@ const chart = computed(() => {
       <!-- The whole day slot is the target, so a small or empty day can still
            be hovered and opened. -->
       <g
-        v-for="bar in chart.bars"
+        v-for="(bar, index) in chart.bars"
         :key="bar.date"
         class="group cursor-pointer outline-none"
-        tabindex="0"
+        role="link"
+        :tabindex="index === tabStop ? 0 : -1"
+        :data-bar="index"
         :aria-label="bar.text"
         @click="emit('select', bar.date)"
+        @focus="onFocus(index)"
+        @blur="focused = null"
+        @keydown="onKey($event, index)"
         @keydown.enter="emit('select', bar.date)"
-        @keydown.space.prevent="emit('select', bar.date)"
       >
         <title>{{ bar.text }}</title>
         <rect
@@ -147,7 +190,7 @@ const chart = computed(() => {
           :y="chart.plot.top"
           :width="chart.step"
           :height="chart.plot.height"
-          class="fill-transparent group-hover:fill-fg/5 group-focus-visible:fill-fg/10"
+          class="fill-transparent group-hover:fill-fg/5 group-focus-visible:fill-fg/10 group-focus-visible:stroke-ring"
         />
         <rect
           v-if="bar.height > 0"
@@ -160,5 +203,16 @@ const chart = computed(() => {
         />
       </g>
     </svg>
+
+    <!-- The bar's own label already says this to a screen reader. -->
+    <p
+      v-if="readout"
+      class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-overlay-line bg-overlay px-2 py-1 text-[12.5px] whitespace-nowrap text-fg shadow-md"
+      :style="{ left: `${readout.x}px`, top: `${readout.y}px` }"
+      aria-hidden="true"
+      data-chart-readout
+    >
+      {{ readout.text }}
+    </p>
   </div>
 </template>

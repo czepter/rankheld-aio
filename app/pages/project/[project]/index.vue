@@ -17,7 +17,11 @@ import {
   noteMarks,
   type OverviewNote,
 } from "~/utils/overview-notes";
-import { overviewWindows, windowQuery } from "~/utils/overview-windows";
+import {
+  moverDetailWindow,
+  overviewWindows,
+  windowQuery,
+} from "~/utils/overview-windows";
 
 definePageMeta({
   middleware: "auth",
@@ -337,7 +341,14 @@ const MOVERS_BASIS =
           <RhRow
             v-for="row in list.rows"
             :key="row.key"
-            :to="row.path ? performancePath(row.path) : undefined"
+            :to="
+              row.path
+                ? performancePath(
+                    row.path,
+                    moverDetailWindow(row.source, windows),
+                  )
+                : undefined
+            "
             :primary="row.label"
             :mono="row.mono"
             :secondary="row.secondary"
