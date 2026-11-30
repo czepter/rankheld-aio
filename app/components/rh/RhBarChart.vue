@@ -5,6 +5,7 @@ import {
   countTicks,
   formatAxisDay,
   markIndex,
+  placeBarLabel,
   RH_SERIES_COLOR,
   rovingIndex,
   scaleY,
@@ -106,20 +107,37 @@ const chart = computed(() => {
   };
 });
 /* The native tooltip only appears on hover, so a focused bar shows its day and
-   value in a label of its own, kept inside the chart. */
-const READOUT_HALF_WIDTH = 80;
+   value in a label of its own. It is placed by its measured size, clear of both
+   axes. */
+const focusedBar = computed(() =>
+  focused.value === null ? undefined : chart.value.bars[focused.value],
+);
+
+const readoutLabel = ref<HTMLElement | null>(null);
+const readoutSize = ref({ width: 0, height: 0 });
+
+/* Measured right after the text is in the DOM, so the label is never left at a
+   position computed for another size (a ResizeObserver reports later). */
+watch(
+  () => focusedBar.value?.text,
+  () => {
+    const box = readoutLabel.value?.getBoundingClientRect();
+    if (box) readoutSize.value = { width: box.width, height: box.height };
+  },
+  { flush: "post" },
+);
 
 const readout = computed(() => {
-  const bar =
-    focused.value === null ? undefined : chart.value.bars[focused.value];
+  const bar = focusedBar.value;
   if (!bar) return null;
+  const { plot, plotWidth, barWidth } = chart.value;
   return {
     text: bar.text,
-    x: Math.min(
-      Math.max(bar.x + chart.value.barWidth / 2, READOUT_HALF_WIDTH),
-      width.value - READOUT_HALF_WIDTH,
+    ...placeBarLabel(
+      { centre: bar.x + barWidth / 2, top: bar.y },
+      readoutSize.value,
+      { left, right: left + plotWidth, bottom: plot.top + plot.height },
     ),
-    y: Math.max(bar.y - 6, 28),
   };
 });
 </script>
@@ -207,8 +225,9 @@ const readout = computed(() => {
     <!-- The bar's own label already says this to a screen reader. -->
     <p
       v-if="readout"
-      class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-overlay-line bg-overlay px-2 py-1 text-[12.5px] whitespace-nowrap text-fg shadow-md"
-      :style="{ left: `${readout.x}px`, top: `${readout.y}px` }"
+      ref="readoutLabel"
+      class="pointer-events-none absolute z-10 rounded-md border border-overlay-line bg-overlay px-2 py-1 text-[12.5px] whitespace-nowrap text-fg shadow-md"
+      :style="{ left: `${readout.left}px`, top: `${readout.top}px` }"
       aria-hidden="true"
       data-chart-readout
     >

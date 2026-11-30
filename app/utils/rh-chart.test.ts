@@ -8,6 +8,7 @@ import {
   listDays,
   markIndex,
   nudgeLabels,
+  placeBarLabel,
   positionTicks,
   rovingIndex,
   scaleY,
@@ -144,5 +145,60 @@ describe("rovingIndex", () => {
       expect(rovingIndex(5, key, 28)).toBeNull();
     }
     expect(rovingIndex(0, "End", 0)).toBeNull();
+  });
+});
+
+describe("placeBarLabel", () => {
+  /* A 509 px chart: the plot starts after the y labels at 46 px, ends 8 px
+     before the frame and has its zero line at 208 px. */
+  const plot = { left: 46, right: 501, bottom: 208 };
+  const label = { width: 128, height: 28 };
+  const place = (centre: number, top: number, box = label, area = plot) =>
+    placeBarLabel({ centre, top }, box, area);
+
+  it("centres the label 6 px above the bar", () => {
+    expect(place(250, 120)).toEqual({ left: 186, top: 86 });
+  });
+
+  it("stays right of the y labels on the first bar", () => {
+    expect(place(54, 90)).toEqual({ left: 46, top: 56 });
+  });
+
+  it("stays inside the plot on the last bar", () => {
+    expect(place(493, 62)).toEqual({ left: 373, top: 28 });
+  });
+
+  it("moves only as far as needed", () => {
+    // Half a label is 64 px, so 110 px is the first centre that fits.
+    expect(place(110, 90).left).toBe(46);
+    expect(place(111, 90).left).toBe(47);
+  });
+
+  it("uses the width of the label it is given", () => {
+    expect(place(493, 62, { width: 90, height: 28 }).left).toBe(411);
+    expect(place(493, 62, { width: 180, height: 28 }).left).toBe(321);
+  });
+
+  it("stays below the top of the frame on a tall bar", () => {
+    expect(place(250, 22).top).toBe(0);
+  });
+
+  it("ends above the zero line on a low bar and on an empty day", () => {
+    for (const barTop of [206.5, 208]) {
+      const { top } = place(250, barTop);
+      expect(top + label.height).toBe(Math.min(barTop, 208) - 6);
+      expect(top + label.height).toBeLessThan(plot.bottom);
+    }
+  });
+
+  it("ends above the zero line even for a point below it", () => {
+    expect(place(250, 240).top + label.height).toBe(202);
+  });
+
+  it("keeps the y labels free when the plot is narrower than the label", () => {
+    const narrow = { left: 46, right: 140, bottom: 208 };
+
+    expect(place(60, 90, label, narrow).left).toBe(46);
+    expect(place(130, 90, label, narrow).left).toBe(46);
   });
 });

@@ -184,6 +184,21 @@ describe("property overview layout", () => {
     expect(bars).toContain('v-if="readout"');
     expect(bars).toContain("{{ readout.text }}");
   });
+
+  it("places the bar label by its measured size inside the plot", () => {
+    const bars = read("app/components/rh/RhBarChart.vue");
+
+    expect(bars).toContain('ref="readoutLabel"');
+    expect(bars).toContain("readoutLabel.value?.getBoundingClientRect()");
+    expect(bars).toContain('{ flush: "post" }');
+    expect(bars).toContain("placeBarLabel(");
+    expect(bars).toContain(
+      "{ left, right: left + plotWidth, bottom: plot.top + plot.height }",
+    );
+    // No guessed half width and no transform that would shift the clamped box.
+    expect(bars).not.toContain("READOUT_HALF_WIDTH");
+    expect(bars).not.toMatch(/-translate-[xy]-/);
+  });
 });
 
 describe("new note dialog", () => {

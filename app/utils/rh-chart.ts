@@ -91,6 +91,30 @@ export function rovingIndex(current: number, key: string, length: number) {
   return Math.min(length - 1, Math.max(0, targets[key]!));
 }
 
+/**
+ * Top-left corner of the label of a focused bar: centred just above it, and
+ * moved only as far as needed to stay inside the plot sideways (right of the y
+ * labels) and between the top of the chart and its zero line. In a plot
+ * narrower than the label the left edge wins.
+ */
+export function placeBarLabel(
+  bar: { centre: number; top: number },
+  label: { width: number; height: number },
+  plot: { left: number; right: number; bottom: number },
+  gap = 6,
+) {
+  const rightmost = plot.right - label.width;
+  const end = Math.min(bar.top, plot.bottom) - gap;
+
+  return {
+    left: Math.max(
+      plot.left,
+      Math.min(bar.centre - label.width / 2, rightmost),
+    ),
+    top: Math.max(0, end - label.height),
+  };
+}
+
 /** Index of a note day on a day axis, null when the chart does not show it. */
 export function markIndex(date: string, days: readonly string[]) {
   const index = days.indexOf(date);
