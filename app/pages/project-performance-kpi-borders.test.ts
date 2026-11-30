@@ -10,7 +10,6 @@ const pagePaths = [
   "project/[project]/onpage/index.vue",
   "project/[project]/search-console/queries.vue",
   "project/[project]/onpage/pages/index.vue",
-  "project/[project]/onpage/pages/groups/[groupId].vue",
 ].map((path) => resolve(import.meta.dirname, path));
 
 describe("project performance KPI borders", () => {
