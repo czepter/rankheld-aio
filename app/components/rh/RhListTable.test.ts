@@ -14,6 +14,14 @@ describe("list card", () => {
     expect(card).not.toContain('v-bind="$attrs"');
   });
 
+  it("keeps absolute elements of the table inside its scroll box", () => {
+    const boxes = card.match(/class="[^"]*overflow-x-auto[^"]*"/g) ?? [];
+
+    expect(boxes).toEqual(['class="relative overflow-x-auto"']);
+    /* The reason: the header holds an absolutely positioned element. */
+    expect(read("../app/PrototypeDataTable.vue")).toContain('class="sr-only"');
+  });
+
   it("draws no rows and no footer while not ready", () => {
     expect(card).toContain("(ready.value ? props.rows : [])");
     expect(card).toContain('v-if="pageSize > 0 && shownRows.length > 0"');

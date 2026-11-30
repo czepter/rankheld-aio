@@ -101,7 +101,10 @@ const rangeText = computed(() => {
     :class="$attrs.class"
     :data-section-state="state"
   >
-    <div class="overflow-x-auto">
+    <!-- Positioned: the sort button's `sr-only` text is absolute, and a scroll
+         box only holds such an element if it is its containing block. Without
+         this the whole page scrolls sideways. -->
+    <div class="relative overflow-x-auto">
       <AppPrototypeDataTable
         v-bind="tableAttrs()"
         appearance="rh"
