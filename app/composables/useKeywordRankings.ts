@@ -126,6 +126,7 @@ export function useSerpTrend(
   return { data, refresh, error, status };
 }
 
+/** An empty id means there is no tracked keyword: nothing is requested. */
 export function useKeywordRankingDetail(
   projectId: string,
   keywordId: MaybeRefOrGetter<string>,
@@ -137,15 +138,17 @@ export function useKeywordRankingDetail(
     const f = toValue(filters);
     return `keyword-detail:${projectId}:${toValue(keywordId)}:${f.startDate}:${f.endDate}:${f.compare}`;
   });
-  const { data: detail, refresh: refreshDetail } = useAsyncData(
+  const detailRequest = useAsyncData(
     detailKey,
     () =>
-      $fetch<KeywordRankingDetail>(
-        `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
-          toValue(keywordId),
-        )}`,
-        { ...fetchOptionsForSsr(), query: toValue(filters) },
-      ),
+      toValue(keywordId)
+        ? $fetch<KeywordRankingDetail | null>(
+            `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
+              toValue(keywordId),
+            )}`,
+            { ...fetchOptionsForSsr(), query: toValue(filters) },
+          )
+        : Promise.resolve(null),
     {
       default: () => null,
       watch: [() => toValue(keywordId), () => toValue(filters)],
@@ -159,22 +162,24 @@ export function useKeywordRankingDetail(
     const f = toValue(filters);
     return `history:${projectId}:${toValue(keywordId)}:${f.startDate}:${f.endDate}`;
   });
-  const { data: history, refresh: refreshHistory } = useAsyncData(
+  const historyRequest = useAsyncData(
     historyKey,
     () => {
       const f = toValue(filters);
-      return $fetch<RankHistoryResponse>(
-        `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
-          toValue(keywordId),
-        )}/history`,
-        {
-          ...fetchOptionsForSsr(),
-          query: { startDate: f.startDate, endDate: f.endDate },
-        },
-      );
+      return toValue(keywordId)
+        ? $fetch<RankHistoryResponse>(
+            `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
+              toValue(keywordId),
+            )}/history`,
+            {
+              ...fetchOptionsForSsr(),
+              query: { startDate: f.startDate, endDate: f.endDate },
+            },
+          )
+        : Promise.resolve({ history: [] } as RankHistoryResponse);
     },
     {
-      default: () => ({ history: [] }),
+      default: (): RankHistoryResponse => ({ history: [] }),
       watch: [() => toValue(keywordId), () => toValue(filters)],
     },
   );
@@ -182,21 +187,38 @@ export function useKeywordRankingDetail(
   const snapshotKey = computed(
     () => `snapshot:${projectId}:${toValue(keywordId)}`,
   );
-  const { data: snapshot, refresh: refreshSnapshot } = useAsyncData(
+  const snapshotRequest = useAsyncData(
     snapshotKey,
     () =>
-      $fetch<SerpSnapshot>(
-        `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
-          toValue(keywordId),
-        )}/snapshot`,
-        fetchOptionsForSsr(),
-      ),
+      toValue(keywordId)
+        ? $fetch<SerpSnapshot | null>(
+            `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
+              toValue(keywordId),
+            )}/snapshot`,
+            fetchOptionsForSsr(),
+          )
+        : Promise.resolve(null),
     { default: () => null, watch: [() => toValue(keywordId)] },
   );
 
   const refresh = async () => {
-    await Promise.all([refreshDetail(), refreshHistory(), refreshSnapshot()]);
+    await Promise.all([
+      detailRequest.refresh(),
+      historyRequest.refresh(),
+      snapshotRequest.refresh(),
+    ]);
   };
 
-  return { detail, history, snapshot, refresh };
+  /* The defaults are empty, so a caller has to look at the errors before it
+     may say there is nothing. */
+  return {
+    detail: detailRequest.data,
+    history: historyRequest.data,
+    snapshot: snapshotRequest.data,
+    detailRequest,
+    historyRequest,
+    snapshotRequest,
+    ready: Promise.all([detailRequest, historyRequest, snapshotRequest]),
+    refresh,
+  };
 }

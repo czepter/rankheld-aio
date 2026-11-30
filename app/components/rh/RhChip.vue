@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export type RhChipTone = "neutral" | "ok" | "warn" | "bad" | "blue";
+import type { RhChipTone } from "~/utils/rh-types";
 
 withDefaults(defineProps<{ tone?: RhChipTone }>(), { tone: "neutral" });
 

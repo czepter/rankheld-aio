@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 const chartPagePaths = [
   "project/[project]/onpage/pages/[slug].vue",
-  "project/[project]/search-console/keywords/[query].vue",
   "project/[project]/search-console/groups/[groupId].vue",
   "project/[project]/onpage/pages/groups/[groupId].vue",
 ].map((path) => resolve(import.meta.dirname, path));

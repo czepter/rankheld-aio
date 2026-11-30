@@ -1,16 +1,5 @@
 <script setup lang="ts">
-export type RhFact = {
-  key: string;
-  label: string;
-  value: string;
-  /** Links the value. */
-  to?: string;
-  /** Links the label. */
-  labelTo?: string;
-  /** Hover text, for a shortened value or an addition. */
-  title?: string;
-  muted?: boolean;
-};
+import type { RhFact } from "~/utils/rh-types";
 
 /* Label on the left, value on the right, one hairline per row. */
 defineProps<{ items: RhFact[] }>();

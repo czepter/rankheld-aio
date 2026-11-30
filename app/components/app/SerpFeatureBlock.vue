@@ -3,6 +3,7 @@ import type {
   SerpFeatureFlag,
   SerpFeatureItem,
 } from "~~/shared/types/serp-rankings";
+import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
 
 const props = defineProps<{
   type: SerpFeatureFlag;
@@ -32,48 +33,45 @@ const ownershipLabel = computed(() => {
 </script>
 
 <template>
-  <div class="min-w-0 flex-1 space-y-1">
-    <div class="flex flex-wrap items-center gap-2">
-      <AppSerpFeatureBadge
-        :feature="type"
-        :ownership="ownership ?? 'present'"
-      />
-      <span v-if="ownershipLabel" class="text-[11px] text-muted-foreground">{{
-        ownershipLabel
-      }}</span>
-      <span v-if="itemCount > 1" class="text-[11px] text-muted-foreground">{{
-        t("serp.detail.snapshot.featureBlock.itemCount", { count: itemCount })
-      }}</span>
-    </div>
-    <div v-if="type === 'ai_overview'" class="flex flex-wrap gap-1.5">
-      <span
+  <details
+    class="min-w-0 rounded-md border border-dashed border-dash px-3 py-2 text-[13.5px] text-fg-2"
+  >
+    <summary class="cursor-pointer">
+      <b class="font-medium text-fg">{{ SERP_FEATURE_LABELS[type] }}</b>
+      <template v-if="itemCount > 1">
+        ·
+        {{
+          t("serp.detail.snapshot.featureBlock.itemCount", { count: itemCount })
+        }}
+      </template>
+      <template v-if="ownershipLabel"> · {{ ownershipLabel }} </template>
+    </summary>
+    <div v-if="type === 'ai_overview'" class="mt-2 flex flex-wrap gap-1.5">
+      <RhChip
         v-for="(item, index) in props.items"
         :key="index"
-        class="max-w-[12rem] truncate rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
+        class="max-w-[12rem]"
         :title="item.title ?? undefined"
-        >{{ item.domain || item.title }}</span
       >
+        <span class="truncate">{{ item.domain || item.title }}</span>
+      </RhChip>
     </div>
-    <ul v-else class="space-y-0.5">
+    <ul v-else class="mt-2 space-y-1">
       <li
         v-for="(item, index) in props.items"
         :key="index"
-        class="truncate text-xs"
+        class="[overflow-wrap:anywhere]"
       >
-        <span class="font-medium text-foreground">{{
-          item.title || item.domain || item.cid
+        <span class="text-fg">{{ item.title || item.domain || item.cid }}</span>
+        <span v-if="item.title && item.domain" class="ml-1 text-fg-3">{{
+          item.domain
         }}</span>
-        <span
-          v-if="item.title && item.domain"
-          class="ml-1 text-muted-foreground"
-          >{{ item.domain }}</span
-        >
-        <span v-if="item.rating" class="ml-1 text-muted-foreground"
+        <span v-if="item.rating" class="ml-1 text-fg-3"
           >★ {{ item.rating.value.toFixed(1) }} ({{
             item.rating.votesCount
           }})</span
         >
       </li>
     </ul>
-  </div>
+  </details>
 </template>

@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import type { DeltaTone } from "~/utils/rh-delta";
-
-export type RhKpiItem = {
-  key: string;
-  label: string;
-  value: string;
-  unit?: string;
-  change?: string | null;
-  tone?: DeltaTone;
-};
+import type { RhKpiItem } from "~/utils/rh-types";
 
 /* One card with the page's headline numbers, separated by hairlines. The
    numbers are static: the chart has its own metric switch. */

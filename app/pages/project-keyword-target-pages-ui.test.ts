@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import de from "../../i18n/locales/de";
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 
@@ -18,26 +19,31 @@ describe("keyword target page UI contract", () => {
     expect(source).toContain('{ key: "targetStatus", label: "Zielstatus"');
   });
 
-  it("provides target-page editing in keyword detail", () => {
-    const source = readAppFile(
-      "app/pages/project/[project]/search-console/keywords/[query].vue",
-    );
+  const rankingPages = () =>
+    readAppFile("app/components/app/KeywordDetailRankingPages.vue");
+  const targetDialog = () =>
+    readAppFile("app/components/app/KeywordDetailTargetDialog.vue");
 
-    expect(source).toContain("Zielseite festlegen");
+  it("provides target-page editing in keyword detail", () => {
+    const source = rankingPages();
+
     expect(source).toContain("canEditTargetPage");
-    expect(source).toContain("targetPageSearch");
     expect(source).toContain("saveTargetPage");
     expect(source).toContain("removeTargetPage");
     expect(source).toContain("targetStatusSummary");
-    expect(source).toContain("mode=all");
-    expect(source).toContain("Als Zielseite setzen");
-    expect(source).toContain("Zielseite entfernen");
+    expect(source).toContain("detail.keyword.target.set");
+    expect(source).toContain("detail.keyword.target.setFromRow");
+    expect(source).toContain("detail.keyword.target.remove");
+    expect(source).toContain('role="alert"');
+    expect(targetDialog()).toContain("search");
+    expect(targetDialog()).toContain("mode=all");
+    expect(de.detail.keyword.target.set).toBe("Zielseite festlegen");
+    expect(de.detail.keyword.target.setFromRow).toBe("Als Zielseite setzen");
+    expect(de.detail.keyword.target.remove).toBe("Zielseite entfernen");
   });
 
   it("shows target page picker titles above shortened URLs", () => {
-    const source = readAppFile(
-      "app/pages/project/[project]/search-console/keywords/[query].vue",
-    );
+    const source = targetDialog();
 
     expect(source).toContain("targetPageDisplayRows");
     expect(source).toContain("displayProjectRelativeUrl");
@@ -50,49 +56,36 @@ describe("keyword target page UI contract", () => {
   });
 
   it("renders ranking page target actions instead of row status text", () => {
-    const source = readAppFile(
-      "app/pages/project/[project]/search-console/keywords/[query].vue",
-    );
+    const source = rankingPages();
 
     expect(source).toContain("lucide:ellipsis");
-    expect(source).toContain("isTargetRankingRow(pageRow)");
-    expect(source).toContain("Zielseite</span");
+    expect(source).toContain("isTargetRankingRow(row)");
+    expect(source).toContain('t("detail.keyword.pages.target")');
     expect(source).toContain("removeTargetPage");
     expect(source).not.toContain('{ key: "status", label: "Status"');
     expect(source).not.toContain('"Aktiv · Zielseite"');
-    expect(source).not.toContain(':columns="pageColumns"');
-  });
-
-  it("makes keyword detail metric cards drive the trend chart selection", () => {
-    const source = readAppFile(
-      "app/pages/project/[project]/search-console/keywords/[query].vue",
-    );
-
-    expect(source).toContain("selectedQueryDetailMetrics");
-    expect(source).toContain(':selected-metrics="selectedQueryDetailMetrics"');
-    expect(source).toContain(
-      ':selected="isQueryDetailMetricSelected(card.key)"',
-    );
-    expect(source).toContain(
-      '@toggle="toggleSelectedQueryDetailMetric(card.key)"',
-    );
-    expect(source).toContain("selectable");
   });
 
   it("invalidates query-list data after saving a target page", () => {
+    const view = readAppFile("app/components/app/KeywordDetailView.vue");
+
+    expect(view).toContain("project-data:${projectId}:queries");
+    expect(view).toContain("queryListFilterQuery");
+    expect(view).toContain("country: filters.value.country");
+    expect(view).toContain("startDate: filters.value.startDate");
+    expect(view).toContain("endDate: filters.value.endDate");
+    expect(view).toContain("compare: filters.value.compare");
+    expect(view).toContain(':query-list-data-key="queryListDataKey"');
+    expect(rankingPages()).toContain("refreshNuxtData(props.queryListDataKey)");
+  });
+
+  it("opens the query route in the shared keyword view", () => {
     const source = readAppFile(
       "app/pages/project/[project]/search-console/keywords/[query].vue",
     );
 
-    expect(source).toContain("refreshNuxtData");
-    expect(source).toContain("project-data:${projectId}:queries");
-    expect(source).toContain("queryListFilterQuery");
-    expect(source).toContain("country: performanceFilters.value.country");
-    expect(source).toContain("startDate: performanceFilters.value.startDate");
-    expect(source).toContain("endDate: performanceFilters.value.endDate");
-    expect(source).toContain("compare: performanceFilters.value.compare");
-    expect(source).toContain("queryListDataKey");
-    expect(source).toContain("refreshNuxtData(queryListDataKey.value)");
+    expect(source).toContain("<AppKeywordDetailView");
+    expect(source).toContain('source="gsc"');
   });
 
   it("keeps target-page status summary copy in the shared helper", () => {
