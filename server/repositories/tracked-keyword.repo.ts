@@ -412,3 +412,20 @@ export async function searchByProject(
     .orderBy(asc(trackedKeywords.keyword), asc(trackedKeywords.id))
     .limit(limit);
 }
+
+/** Active trackings over the given projects. */
+export async function countActiveByProjectIds(
+  projectIds: number[],
+): Promise<number> {
+  if (projectIds.length === 0) return 0;
+  const [row] = await db
+    .select({ total: count() })
+    .from(trackedKeywords)
+    .where(
+      and(
+        inArray(trackedKeywords.projectId, projectIds),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+  return Number(row?.total ?? 0);
+}

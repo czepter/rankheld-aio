@@ -24,3 +24,23 @@ describe("properties page", () => {
     );
   });
 });
+
+describe("usage on the properties page", () => {
+  const page = read("dashboard.vue");
+
+  it("shows two plain counts and a link to the account", () => {
+    expect(page).toContain('title="Verbrauch"');
+    expect(page).toContain('"Aktive getrackte Keywords"');
+    expect(page).toContain('"Erfasste Seiten"');
+    expect(page).toContain(`:link-to="localePath('/account')"`);
+    /* No limit exists, so nothing is measured against one. */
+    expect(page).not.toMatch(/RhMeter|Kontingent| von \{\{|%/);
+  });
+
+  it("prints no number before the answer and does not block the list", () => {
+    expect(page).toContain("sectionState(usageStatus.value, usage.value)");
+    expect(page).toContain("{{ stateText(usageState) }}");
+    expect(page).toContain("server: false,");
+    expect(page).not.toMatch(/await useAsyncData\(\s*"user-usage"/);
+  });
+});

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { UserUsageResponse } from "~~/shared/types/user-usage";
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
 import { openCreatedProject } from "~/utils/open-created-project";
 import { displayDomain } from "~/utils/prototype-format";
@@ -14,6 +15,29 @@ definePageMeta({
 const { projects, projectsStatus } = await useProjectData();
 const projectsState = computed(() =>
   sectionState(projectsStatus.value, projects.value),
+);
+
+/* "Verbrauch". Fetched in the browser alone and not awaited, so it never holds
+   up or breaks the list above it. */
+const { data: usage, status: usageStatus } = useAsyncData(
+  "user-usage",
+  () => $fetch<UserUsageResponse>("/api/user/usage"),
+  { server: false, default: () => null as UserUsageResponse | null },
+);
+const usageState = computed(() => sectionState(usageStatus.value, usage.value));
+const usageRows = computed(() =>
+  usageState.value === "ready"
+    ? [
+        {
+          label: "Aktive getrackte Keywords",
+          value: usage.value!.trackedKeywords.toLocaleString("de-DE"),
+        },
+        {
+          label: "Erfasste Seiten",
+          value: usage.value!.pages.toLocaleString("de-DE"),
+        },
+      ]
+    : [],
 );
 
 const search = ref("");
@@ -188,6 +212,30 @@ const createProject = async () => {
         </NuxtLink>
       </li>
     </ul>
+
+    <RhRowList
+      class="mt-12 max-w-[640px]"
+      title="Verbrauch"
+      subtitle="über alle Properties"
+      stacked="narrow"
+      :link-to="localePath('/account')"
+      link-label="Konto öffnen"
+    >
+      <RhRow
+        v-for="row in usageRows"
+        :key="row.label"
+        :primary="row.label"
+        :value="row.value"
+        wrap
+      />
+      <p
+        v-if="usageState !== 'ready'"
+        class="py-3.5 text-sm text-fg-2"
+        :role="usageState === 'failed' ? 'alert' : undefined"
+      >
+        {{ stateText(usageState) }}
+      </p>
+    </RhRowList>
 
     <!-- One way in. The inline form was a second. -->
     <Dialog v-model:open="showCreateDialog">

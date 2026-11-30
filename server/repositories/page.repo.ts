@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   gte,
@@ -515,4 +516,14 @@ export async function searchByProject(
     .where(and(eq(pages.projectId, projectId), ilike(pages.url, pattern)))
     .orderBy(sql`length(${pages.url})`, asc(pages.url))
     .limit(limit);
+}
+
+/** All `pages` rows of the given projects. */
+export async function countByProjectIds(projectIds: number[]): Promise<number> {
+  if (projectIds.length === 0) return 0;
+  const [row] = await db
+    .select({ total: count() })
+    .from(pages)
+    .where(inArray(pages.projectId, projectIds));
+  return Number(row?.total ?? 0);
 }
