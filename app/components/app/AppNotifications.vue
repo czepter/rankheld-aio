@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatInboxTime, inboxPath, inboxTimeKey } from "~/utils/inbox";
+import { focusPopoverPanel } from "~/utils/popover-focus";
 import { sectionState, type SectionStatus } from "~/utils/section-state";
 import type { UserNotificationsResponse } from "~~/shared/types/user-notifications";
 
@@ -61,6 +62,7 @@ const state = computed(() => sectionState(status.value, data.value));
       :collision-padding="12"
       class="max-h-[min(70dvh,480px)] w-[min(360px,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border-overlay-line bg-overlay p-0 text-fg"
       :aria-label="$t('inbox.title')"
+      @open-auto-focus="focusPopoverPanel"
     >
       <h2 class="border-b border-line px-4 py-3 text-[15px] font-medium">
         {{ $t("inbox.title") }}
