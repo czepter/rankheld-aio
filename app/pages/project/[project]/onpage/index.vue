@@ -399,7 +399,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
                 <dd class="text-[13px] text-fg-2">p75 {{ vital.p75 }}</dd>
                 <!-- Without a line there is no table view for the counts. -->
                 <dd
-                  v-if="trendState === 'ready' && !cwvLine && cwvRows"
+                  v-if="trendState === 'ready' && !cwvLine && vital.measured"
                   class="text-[12.5px] text-fg-2"
                 >
                   {{ vital.good }} gut,
@@ -422,6 +422,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
       <RhRowList
         title="Probleme nach Art"
+        stacked="always"
         :subtitle="
           technicalPages && problems.length > 0
             ? problemSubtitle(technicalPages)
@@ -453,6 +454,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
       <div class="min-w-0">
         <RhRowList
           title="Sitemaps"
+          stacked="narrow"
           :subtitle="
             sitemapsState === 'ready'
               ? sitemapSubtitle(sitemapsRequest.data.value!.sitemaps.length)

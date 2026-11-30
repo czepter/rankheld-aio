@@ -474,6 +474,16 @@ describe("further figures", () => {
     ]);
   });
 
+  it("writes the tiles' decimals with a comma and leaves the rest", () => {
+    const values = ["12", "18.8", "—", "7"];
+    const rows = serpExtraRows(
+      t,
+      cards.slice(1).map((card, n) => ({ ...card, value: values[n]! })),
+      deltas,
+    );
+    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7"]);
+  });
+
   it("invents no change and prints no dash for a missing one", () => {
     const rows = serpExtraRows(t, cards, {
       ...deltas,

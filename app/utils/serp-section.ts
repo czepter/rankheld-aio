@@ -452,7 +452,9 @@ export function serpExtraRows(
       {
         key,
         label: card.label,
-        value: card.value,
+        /* The tiles' averages carry a decimal point; this page writes a
+           comma, like every other number on it. */
+        value: card.value.replace(/^(\d+)\.(\d)$/, "$1,$2"),
         secondary:
           [change && t(t_("extras.versus"), { change }), card.caption]
             .filter(Boolean)

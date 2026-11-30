@@ -177,6 +177,9 @@ const bars = computed(() => distributionBars(translate, weeks.value));
 const newestBar = computed(() => weeks.value.findLast((week) => week.values));
 const weekRows = computed(() => [...weeks.value].reverse());
 
+const countText = (value: number | null | undefined) =>
+  value?.toLocaleString("de-DE") ?? "—";
+
 const BUCKET_KEYS: Array<keyof SerpRankBuckets> = [
   "top1",
   "top2to3",
@@ -386,13 +389,13 @@ const moverPath = (id: string) =>
                     }}
                   </td>
                   <td>{{ week.day ? formatShortDay(week.day) : "—" }}</td>
-                  <td class="text-right">{{ week.measured ?? "—" }}</td>
+                  <td class="text-right">{{ countText(week.measured) }}</td>
                   <td
                     v-for="(series, index) in DISTRIBUTION_SERIES"
                     :key="series.key"
                     class="text-right"
                   >
-                    {{ week.values?.[index] ?? "—" }}
+                    {{ countText(week.values?.[index]) }}
                   </td>
                 </tr>
               </tbody>
@@ -421,7 +424,7 @@ const moverPath = (id: string) =>
                     {{ t(`serp.overview.buckets.${bucket}`) }}
                   </td>
                   <td class="text-right">
-                    {{ latestDay.rankBuckets[bucket] }}
+                    {{ countText(latestDay.rankBuckets[bucket]) }}
                   </td>
                 </tr>
               </tbody>
@@ -447,7 +450,7 @@ const moverPath = (id: string) =>
                   {{
                     t("serp.overview.distribution.legend", {
                       step: t(`serp.overview.distribution.steps.${series.key}`),
-                      count: newestBar.values![index]!,
+                      count: countText(newestBar.values![index]),
                     })
                   }}
                 </span>
@@ -564,6 +567,7 @@ const moverPath = (id: string) =>
           :key="list.key"
           :title="list.title"
           :subtitle="t('serp.overview.movers.subtitle')"
+          stacked="narrow"
           :link-to="keywordsPath"
           :link-label="t('serp.overview.movers.link')"
         >
@@ -606,6 +610,7 @@ const moverPath = (id: string) =>
 
         <RhRowList
           :title="t('serp.overview.featuresTitle')"
+          stacked="narrow"
           :subtitle="
             latestDay?.measuredOn && features.length > 0
               ? t('serp.overview.featuresAsOf', {

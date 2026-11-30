@@ -354,8 +354,14 @@ describe("vitals as they stand", () => {
       expect(vital.share).toBe("—");
       expect(vital.p75).toBe("—");
     }
-    for (const vital of cwvVitals(null, null)) {
-      expect(vital.good).toBe("—");
+    for (const rows of [null, [], [{ ...row, inp: null, inpStatus: null }]]) {
+      const inp = cwvVitals(rows, null)[1]!;
+      expect(inp).toMatchObject({
+        measured: false,
+        good: "—",
+        needsImprovement: "—",
+        poor: "—",
+      });
     }
   });
 

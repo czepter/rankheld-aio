@@ -142,7 +142,14 @@ const chart = computed(() => {
     lines,
     labels: ended.map((line, index) => ({ ...line, labelY: labelY[index]! })),
     grid: ticks.map((tick) => ({ tick, y: y(tick) })),
-    xTicks: tickIndexes(days.length).map((index) => ({
+    /* A narrow count or percent chart shows fewer days, so that the dates do
+       not run into each other. */
+    xTicks: tickIndexes(
+      days.length,
+      props.scale === "position"
+        ? undefined
+        : Math.max(2, Math.min(5, Math.floor(plotWidth / 60))),
+    ).map((index) => ({
       x: x(index),
       label: formatAxisDay(days[index]!),
     })),

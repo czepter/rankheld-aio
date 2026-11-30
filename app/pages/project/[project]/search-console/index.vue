@@ -483,6 +483,7 @@ const strikingDistancePath = computed(() =>
         <RhRowList
           title="Wo Klicks verloren gehen"
           subtitle="Größte Positionsverluste bei Suchanfragen mit Klicks · letzte 7 Tage gegenüber den 7 davor"
+          stacked="always"
           :link-to="queriesPath"
           link-label="Alle Suchanfragen"
         >
@@ -506,6 +507,7 @@ const strikingDistancePath = computed(() =>
         <RhRowList
           title="Top-Seiten"
           subtitle="nach Klicks"
+          stacked="narrow"
           :link-to="pagesPath"
           link-label="Seiten öffnen"
         >
@@ -532,6 +534,7 @@ const strikingDistancePath = computed(() =>
         class="mt-10"
         title="Weitere Kennzahlen"
         subtitle="aus der Search Console"
+        stacked="narrow"
       >
         <p v-if="extrasNotice" class="py-3.5 text-sm text-fg-2">
           {{ extrasNotice }}

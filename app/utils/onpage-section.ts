@@ -388,8 +388,11 @@ export function cwvVitals(
 ) {
   return VITALS.map((vital) => {
     const statuses = (rows ?? []).flatMap((row) => row[vital.status] ?? []);
+    /* Without a single reading the three counts are unknown, not zero. */
     const of = (wanted: CwvStatus) =>
-      statuses.filter((entry) => entry === wanted).length;
+      statuses.length === 0
+        ? "—"
+        : count(statuses.filter((entry) => entry === wanted).length);
     const key = `${vital.name.toLowerCase()}P75` as
       "lcpP75" | "inpP75" | "clsP75";
     const p75 = summary?.[key] ?? null;
@@ -397,10 +400,14 @@ export function cwvVitals(
     return {
       name: vital.name,
       target: vital.target,
-      share: goodShare(of("good"), statuses.length),
-      good: rows ? count(of("good")) : "—",
-      needsImprovement: rows ? count(of("needs-improvement")) : "—",
-      poor: rows ? count(of("poor")) : "—",
+      measured: statuses.length > 0,
+      share: goodShare(
+        statuses.filter((entry) => entry === "good").length,
+        statuses.length,
+      ),
+      good: of("good"),
+      needsImprovement: of("needs-improvement"),
+      poor: of("poor"),
       p75: p75 === null ? "—" : `${decimal(p75, vital.digits)}${vital.unit}`,
     };
   });

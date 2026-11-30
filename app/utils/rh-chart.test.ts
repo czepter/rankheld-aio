@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   countTicks,
+  fittingTicks,
   formatAxisDay,
   formatShortDay,
   lineSegments,
@@ -284,5 +285,28 @@ describe("series colours", () => {
       grey: "var(--grey-series)",
       red: "var(--red)",
     });
+  });
+});
+
+describe("fittingTicks", () => {
+  const closest = (indexes: number[]) =>
+    Math.min(...indexes.slice(1).map((index, k) => index - indexes[k]!));
+
+  it("labels every bar while each has room", () => {
+    expect(fittingTicks(5, 43, 41)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("keeps the closest two labels apart, not just the average", () => {
+    /* Thirteen weeks, 17 px apart: six labels would put two 34 px apart. */
+    const ticks = fittingTicks(13, 17, 41);
+    expect(closest(ticks) * 17).toBeGreaterThanOrEqual(41);
+    expect(ticks).toEqual([0, 3, 6, 9, 12]);
+  });
+
+  it("always keeps the first and the last", () => {
+    expect(fittingTicks(90, 2, 48)).toEqual([0, 30, 59, 89]);
+    expect(fittingTicks(40, 1, 200)).toEqual([0, 39]);
+    expect(fittingTicks(1, 100, 40)).toEqual([0]);
+    expect(fittingTicks(0, 100, 40)).toEqual([]);
   });
 });

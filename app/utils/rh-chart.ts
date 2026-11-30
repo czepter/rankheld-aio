@@ -150,6 +150,24 @@ export function tickIndexes(length: number, wanted = 5) {
 }
 
 /**
+ * `tickIndexes` for bars `step` pixels apart: as many labels as can keep `gap`
+ * pixels between the closest two, at most `most`, never fewer than two. The
+ * even spread rounds, so the closest two are not the average distance apart.
+ */
+export function fittingTicks(
+  length: number,
+  step: number,
+  gap: number,
+  most = 7,
+) {
+  let wanted = Math.min(most, length);
+  while (wanted > 2 && Math.floor((length - 1) / (wanted - 1)) * step < gap) {
+    wanted -= 1;
+  }
+  return tickIndexes(length, wanted);
+}
+
+/**
  * Where an arrow key, Home or End moves from `current` in a row of `length`
  * items that is one tab stop. Null for any other key.
  */

@@ -2,11 +2,11 @@
 import { useElementSize } from "@vueuse/core";
 import {
   countTicks,
+  fittingTicks,
   placeBarLabel,
   RH_SERIES_COLOR,
   rovingIndex,
   scaleY,
-  tickIndexes,
   type RhSeriesColor,
 } from "~/utils/rh-chart";
 
@@ -116,10 +116,6 @@ const chart = computed(() => {
      drawing is aligned to its edge. */
   const labelWidth =
     Math.max(1, ...props.categories.map((entry) => entry.label.length)) * 7;
-  const wanted = Math.max(
-    2,
-    Math.min(7, Math.floor(plotWidth / (labelWidth + 8))),
-  );
 
   return {
     plot,
@@ -130,16 +126,18 @@ const chart = computed(() => {
     baseline,
     bars,
     grid: ticks.map((tick) => ({ tick, y: scaleY(tick, domain, plot) })),
-    xTicks: tickIndexes(props.categories.length, wanted).map((index) => {
-      const x = centre(index);
-      const overRight = x + labelWidth / 2 > width.value;
-      return {
-        key: props.categories[index]!.key,
-        label: props.categories[index]!.label,
-        x: overRight ? width.value : x,
-        anchor: overRight ? "end" : "middle",
-      };
-    }),
+    xTicks: fittingTicks(props.categories.length, step, labelWidth + 6).map(
+      (index) => {
+        const x = centre(index);
+        const overRight = x + labelWidth / 2 > width.value;
+        return {
+          key: props.categories[index]!.key,
+          label: props.categories[index]!.label,
+          x: overRight ? width.value : x,
+          anchor: overRight ? "end" : "middle",
+        };
+      },
+    ),
   };
 });
 
