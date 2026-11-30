@@ -228,7 +228,7 @@ const showGroupOperator = computed(() => props.showOperator ?? true);
 
         <Input
           class="h-8 min-w-0 flex-1 rounded-none border-0 pl-3 text-sm text-foreground focus-visible:ring-0"
-          :value="node.term"
+          :model-value="node.term"
           :placeholder="`Begriff, z. B. hochzeitsfotograf`"
           aria-label="Suchbegriff"
           @update:model-value="actions.setRuleTerm(path, String($event ?? ''))"
