@@ -58,3 +58,97 @@ describe("text stays readable in both themes", () => {
     );
   });
 });
+
+/**
+ * Red and green are small text in tables: plain, on their own tints, in chips
+ * and in tinted or hovered rows. Both themes must keep WCAG AA (4.5:1) on all
+ * of these. The values are read from the tokens, so a lighter token fails here.
+ */
+describe("red and green text reaches 4.5:1", () => {
+  type Rgb = number[];
+
+  const css = readFileSync("app/assets/css/tailwind.css", "utf8");
+
+  /** The hex tokens of one theme block, `:root {` or `.dark {`. */
+  const tokens = (selector: string) => {
+    const block = css.match(
+      new RegExp(`^${selector.replace(".", "\\.")} \\{$([\\s\\S]*?)^\\}`, "m"),
+    )![1]!;
+    return (name: string): Rgb => {
+      const hex = block.match(new RegExp(`--${name}: #([0-9a-f]{6});`))?.[1];
+      if (!hex) throw new Error(`${selector} has no hex token --${name}`);
+      return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    };
+  };
+
+  const mix = (top: Rgb, share: number, bottom: Rgb) =>
+    top.map((value, i) => value * share + bottom[i]! * (1 - share));
+
+  const luminance = (colour: Rgb) => {
+    const [r, g, b] = colour.map((value) => {
+      const share = value / 255;
+      return share <= 0.04045
+        ? share / 12.92
+        : ((share + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+
+  const contrast = (a: Rgb, b: Rgb) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+
+  const backgrounds = (token: (name: string) => Rgb, ink: string) => {
+    const colour = token(ink);
+    const result: Record<string, Rgb> = {
+      [`--${ink}-bg`]: token(`${ink}-bg`),
+    };
+    for (const name of ["card", "surface", "card-2", "raised", "hover"]) {
+      result[`--${name}`] = token(name);
+    }
+    for (const name of ["card", "surface"]) {
+      for (const share of [0.1, 0.15]) {
+        result[`${share * 100}% tint on --${name}`] = mix(
+          colour,
+          share,
+          token(name),
+        );
+      }
+    }
+    /* bg-secondary/40 to /70 rows; --secondary is --raised. */
+    for (const share of [0.4, 0.5, 0.6, 0.7]) {
+      result[`secondary/${share * 100} on --card`] = mix(
+        token("raised"),
+        share,
+        token("card"),
+      );
+    }
+    return result;
+  };
+
+  it("computes the WCAG ratio", () => {
+    expect(contrast([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
+    expect(contrast([118, 118, 118], [255, 255, 255])).toBeCloseTo(4.54, 2);
+  });
+
+  it("covers text-destructive and text-success, which are the same tokens", () => {
+    expect(css).toContain("--destructive: var(--red);");
+    expect(css).toContain("--success: var(--green);");
+    expect(css).toContain("--secondary: var(--raised);");
+  });
+
+  for (const selector of [":root", ".dark"]) {
+    for (const ink of ["red", "green"]) {
+      it(`keeps --${ink} readable under ${selector}`, () => {
+        const token = tokens(selector);
+        const failing = Object.entries(backgrounds(token, ink))
+          .map(([name, bg]) => [name, contrast(token(ink), bg)] as const)
+          .filter(([, ratio]) => ratio < 4.5)
+          .map(([name, ratio]) => `${name}: ${ratio.toFixed(2)}`);
+
+        expect(failing).toEqual([]);
+      });
+    }
+  }
+});

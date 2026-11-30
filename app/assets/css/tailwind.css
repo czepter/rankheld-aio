@@ -47,9 +47,11 @@
   --blue-3: #9fbdee;
   --blue-4: #cfdcf5;
   --orange: #c95f2a; /* comparison, second series */
-  --green: #2e7d32;
+  /* Darker than the design source: both are small text on their own tints
+     and on grey rows, where they have to keep 4.5:1. */
+  --green: #266b2a;
   --green-bg: #e3f1e0;
-  --red: #c2412f;
+  --red: #ad3626;
   --red-bg: #fbe5e1;
   --amber: #8f6408;
   --amber-bg: #f7eed6;
