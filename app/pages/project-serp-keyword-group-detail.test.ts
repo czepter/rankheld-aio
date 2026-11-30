@@ -2,15 +2,14 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const source = readFileSync(
-  fileURLToPath(
-    new URL(
-      "./project/[project]/serp-tracking/keywords/groups/[groupId].vue",
-      import.meta.url,
-    ),
-  ),
-  "utf8",
+const read = (path: string) =>
+  readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+
+const source = read(
+  "./project/[project]/serp-tracking/keywords/groups/[groupId].vue",
 );
+const table = read("../components/app/SerpGroupKeywordTable.vue");
+const frequency = read("../components/app/SerpGroupFrequency.vue");
 
 describe("tracked keyword group detail page", () => {
   it("is an auth-guarded app-layout page", () => {
@@ -23,9 +22,11 @@ describe("tracked keyword group detail page", () => {
     expect(source).toContain("/tracked-keyword-groups/");
   });
 
-  it("forwards SSR cookies and defaults data so a direct/refresh load doesn't crash or show stale-empty", () => {
+  it("forwards SSR cookies and keeps a failed load apart from an empty group", () => {
     expect(source).toContain('useRequestHeaders(["cookie"])');
-    expect(source).toContain("default: () =>");
+    expect(source).not.toContain("default: () =>");
+    expect(source).toContain('kind="error"');
+    expect(source).toContain('kind="notfound"');
   });
 
   it("offers un-pinning a manually assigned keyword", () => {
@@ -33,27 +34,33 @@ describe("tracked keyword group detail page", () => {
   });
 
   it("only shows the remove action for manually-pinned keywords, not rule-matched ones", () => {
-    expect(source).toContain("row.groupIsManual");
-    expect(source).toContain("v-if=\"row.groupIsManual === 'manual'\"");
+    expect(table).toContain('v-if="row.groupIsManual"');
+    expect(table).toContain("serp.groups.detail.ruleBasedLabel");
+    expect(source).toContain('@remove="removeFromGroup"');
   });
 
   it("offers a bulk fetch-frequency action for the group's keywords", () => {
-    expect(source).toContain("/tracked-keywords/bulk-frequency");
-    expect(source).toContain("SERP_FETCH_FREQUENCIES");
+    expect(frequency).toContain("/tracked-keywords/bulk-frequency");
+    expect(frequency).toContain("SERP_FETCH_FREQUENCIES");
+    expect(source).toContain("<AppSerpGroupFrequency");
   });
 
-  it("renders the shared data table instead of a plain list", () => {
-    expect(source).toContain("AppPrototypeDataTable");
+  it("says when a removal or a bulk change failed", () => {
+    expect(source).toContain("detail.serpGroup.removeError");
+    expect(frequency).toContain("detail.serpGroup.frequencyError");
+    expect(frequency).toContain('role="alert"');
   });
 
   it("surfaces the ranking URL and a cannibalization signal per keyword", () => {
-    expect(source).toContain("cell-rankingUrl");
-    expect(source).toContain("cannibalizationUrls");
+    expect(table).toContain("<AppRankingPageCell");
+    expect(table).toContain("cannibalizationUrls");
   });
 
   it("uses i18n for all page copy, not hardcoded German", () => {
     expect(source).toMatch(/\$t\(|t\(/);
-    expect(source).not.toContain("Aus Gruppe entfernen");
-    expect(source).not.toContain("Regelbasiert");
+    for (const file of [source, table, frequency]) {
+      expect(file).not.toContain("Aus Gruppe entfernen");
+      expect(file).not.toContain("Regelbasiert");
+    }
   });
 });

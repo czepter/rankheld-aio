@@ -5,9 +5,18 @@ import { toIsoDay } from "~/utils/iso-day";
  * A new note: a day and a text. Keywords and pages can be linked afterwards in
  * the note's detail dialog.
  */
-const props = defineProps<{ projectId: string }>();
+const props = defineProps<{
+  projectId: string;
+  /** Linked to the new note, for a note made from a keyword or page. */
+  defaultKeywords?: string[];
+  defaultPages?: string[];
+  /** Preselected day; today without it. */
+  defaultDate?: string;
+}>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ created: [] }>();
+
+const { t } = useI18n();
 
 /* Same limit as the POST endpoint. */
 const NOTE_MAX_LENGTH = 1000;
@@ -21,7 +30,7 @@ watch(
   open,
   (isOpen) => {
     if (!isOpen) return;
-    date.value = toIsoDay(new Date());
+    date.value = props.defaultDate ?? toIsoDay(new Date());
     note.value = "";
     error.value = "";
   },
@@ -44,8 +53,8 @@ async function save() {
         body: {
           date: date.value,
           note: note.value.trim(),
-          keywords: [],
-          pages: [],
+          keywords: props.defaultKeywords ?? [],
+          pages: props.defaultPages ?? [],
         },
       },
     );
@@ -53,7 +62,7 @@ async function save() {
     emit("created");
   } catch (saveError) {
     console.error("Failed to create note", saveError);
-    error.value = "Notiz konnte nicht gespeichert werden.";
+    error.value = t("detail.notes.saveError");
   } finally {
     pending.value = false;
   }
@@ -64,27 +73,30 @@ async function save() {
   <Dialog v-model:open="open">
     <DialogContent class="max-w-md">
       <DialogHeader>
-        <DialogTitle>Neue Notiz</DialogTitle>
+        <DialogTitle>{{ $t("detail.noteDialog.title") }}</DialogTitle>
         <DialogDescription>
-          Halte fest, was sich geändert hat. Die Notiz erscheint an diesem Tag
-          in den Diagrammen.
+          {{ $t("detail.noteDialog.description") }}
         </DialogDescription>
       </DialogHeader>
 
       <form class="grid gap-4" @submit.prevent="save">
         <label class="grid gap-1.5 text-sm">
-          <span class="text-muted-foreground">Datum</span>
+          <span class="text-muted-foreground">
+            {{ $t("detail.noteDialog.date") }}
+          </span>
           <Input v-model="date" type="date" required />
         </label>
         <label class="grid gap-1.5 text-sm">
-          <span class="text-muted-foreground">Notiz</span>
+          <span class="text-muted-foreground">
+            {{ $t("detail.noteDialog.note") }}
+          </span>
           <textarea
             v-model="note"
             :maxlength="NOTE_MAX_LENGTH"
             rows="4"
             required
             class="min-h-24 w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            placeholder="Was wurde geändert? Die erste Zeile ist der Titel."
+            :placeholder="$t('detail.noteDialog.placeholder')"
           />
         </label>
         <p v-if="error" class="text-sm text-destructive" role="alert">
@@ -92,9 +104,11 @@ async function save() {
         </p>
         <DialogFooter>
           <Button type="button" variant="outline" @click="open = false">
-            Abbrechen
+            {{ $t("detail.common.cancel") }}
           </Button>
-          <Button type="submit" :disabled="!canSave">Notiz speichern</Button>
+          <Button type="submit" :disabled="!canSave">
+            {{ $t("detail.noteDialog.save") }}
+          </Button>
         </DialogFooter>
       </form>
     </DialogContent>

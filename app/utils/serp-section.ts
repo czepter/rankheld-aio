@@ -18,7 +18,7 @@ import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import { deltaTone, formatCountDelta, formatPointDelta } from "./rh-delta";
 import { formatShortDay, type RhSeriesColor } from "./rh-chart";
-import { SERP_FEATURE_LABELS } from "./serp-feature-labels";
+import { serpFeatureLabel } from "./serp-feature-labels";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
 
 /** The page's translator; every visible text goes through it. */
@@ -489,7 +489,7 @@ export function serpFeatureRows(
           : null;
       return {
         key: feature,
-        label: SERP_FEATURE_LABELS[feature],
+        label: serpFeatureLabel(t, feature),
         value: count(features),
         secondary:
           share === null

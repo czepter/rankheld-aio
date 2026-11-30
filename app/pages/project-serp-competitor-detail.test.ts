@@ -47,10 +47,20 @@ describe("competitor detail page", () => {
 
   it("carries no primary button, since nothing on this page is a creating action", () => {
     expect(source).not.toContain("<Button>\n");
+    /* An RhButton without a variant is the primary one. */
+    expect(source).not.toMatch(/<RhButton>|<RhButton\s+@click/);
   });
 
   it("offers untracking as a quiet action, not a primary one", () => {
-    expect(source).toContain('variant="ghost"');
+    expect(source).toContain('variant="secondary"');
+    expect(source).not.toContain('variant="primary"');
+  });
+
+  it("asks before untracking and says when it failed", () => {
+    expect(source).toContain('@click="askUntrack"');
+    expect(source).toContain("ask: askUntrack,");
+    expect(source).toContain("detail.competitor.untrackError");
+    expect(source).toContain('role="alert"');
   });
 
   it("passes the page options join down to the keyword duel table", () => {

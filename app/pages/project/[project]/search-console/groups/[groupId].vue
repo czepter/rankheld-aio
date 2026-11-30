@@ -1,127 +1,124 @@
 <script setup lang="ts">
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import { computed, ref } from "vue";
-
-import {
-  formatInt,
-  formatOptionalPosition,
-  formatPct,
-  metricChangeTone,
-} from "~/utils/prototype-format";
-import {
-  projectKeywordQueryPath,
-  type ProjectKeywordQueryPathRow,
-} from "~~/shared/utils/project-keyword-query-paths";
-import { formatKeywordGroupRuleText } from "~/utils/keyword-group-rule-display";
-import type {
-  ProjectPerformanceFilterQuery,
-  ProjectPerformanceFilters,
-} from "~/utils/project-performance-filters";
-import {
-  normalizeProjectPerformanceFilters,
-  PROJECT_PERFORMANCE_COUNTRY_OPTIONS,
-  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
-  projectPerformanceFiltersToQuery,
-} from "~/utils/project-performance-filters";
+import type { QueryRow } from "~/composables/useProjectData";
 import type {
   KeywordGroupDetailResponse,
   KeywordGroupRuleInput,
 } from "~~/shared/types/keyword-groups";
+import type { RhFact, RhKpiItem } from "~/utils/rh-types";
 import {
-  getPerformanceMetricDefinition,
-  togglePerformanceMetric,
-  type PerformanceChartMetric,
-} from "~/utils/project-performance-chart";
+  DETAIL_SPLIT_CLASS,
+  formatAveragePosition,
+  formatCount,
+  formatPercentNumber,
+  urlPath,
+} from "~/utils/detail-format";
+import {
+  groupCoverageFacts,
+  groupSaveErrorKey,
+} from "~/utils/group-detail-model";
+import { searchTrendMetrics } from "~/utils/detail-trend";
+import {
+  percentChange,
+  pointChange,
+  positionChange,
+} from "~/utils/keyword-detail-model";
+import {
+  normalizeProjectPerformanceFilters,
+  translatedCountryOptions,
+  PROJECT_PERFORMANCE_PERIOD_OPTIONS,
+  projectPerformanceFiltersToQuery,
+  type ProjectPerformanceFilterQuery,
+  type ProjectPerformanceFilters,
+} from "~/utils/project-performance-filters";
+import { projectPagePath } from "~/utils/project-page-paths";
+import { queryLabel } from "~/utils/query-label";
+import { countRuleRows, ruleRows } from "~/utils/rule-rows";
+import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const groupId = route.params.groupId as string;
+const base = `/api/projects/${encodeURIComponent(projectId)}`;
+const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 
 const performanceFilters = computed(() =>
   normalizeProjectPerformanceFilters(
     route.query as ProjectPerformanceFilterQuery,
   ),
 );
-const normalizedFilterQuery = computed(() =>
-  projectPerformanceFiltersToQuery(performanceFilters.value),
-);
 const filterQueryString = computed(() =>
-  new URLSearchParams(normalizedFilterQuery.value).toString(),
+  new URLSearchParams(
+    projectPerformanceFiltersToQuery(performanceFilters.value),
+  ).toString(),
 );
 
-// Loaded for the edit form's live match preview.
-const { queries } = await useProjectData(projectId, normalizedFilterQuery);
-
-const emptyDetail = (): KeywordGroupDetailResponse => ({
-  group: null,
-  members: [],
-  capped: false,
-  trend: [],
-  deltas: { clicks: null, impressions: null, ctr: 0, position: 0 },
-  coverage: {
-    pageCount: 0,
-    pageCountDelta: 0,
-    bestPosition: null,
-    bestPositionDelta: 0,
-    top3Count: 0,
-    top3CountDelta: 0,
-    top10Count: 0,
-    top10CountDelta: 0,
-  },
-  pages: [],
-  bestPage: null,
-  lastDate: null,
-});
-
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
-
-const detailKey = computed(
-  () =>
-    `project-group-detail:${projectId}:${groupId}:${filterQueryString.value}`,
-);
-
-const { data: detail, refresh: refreshDetail } = await useAsyncData(
-  detailKey,
+const detailRequest = useAsyncData(
+  computed(
+    () =>
+      `project-group-detail:${projectId}:${groupId}:${filterQueryString.value}`,
+  ),
   () =>
     $fetch<KeywordGroupDetailResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/groups/${encodeURIComponent(groupId)}?${filterQueryString.value}`,
-      fetchOptions,
+      `${base}/groups/${encodeURIComponent(groupId)}?${filterQueryString.value}`,
+      { headers },
     ),
-  { default: emptyDetail, watch: [filterQueryString] },
+);
+/* For the editor's match preview; without them it counts nothing. */
+const queryList = useAsyncData(
+  computed(() => `detail-gsc-queries:${projectId}:${filterQueryString.value}`),
+  () =>
+    $fetch<{ queries: QueryRow[] }>(
+      `${base}/queries?${filterQueryString.value}`,
+      { headers },
+    ),
+);
+await Promise.all([detailRequest, queryList]);
+
+const detail = computed(() => detailRequest.data.value ?? null);
+const group = computed(() => detail.value?.group ?? null);
+
+const state = computed(() => {
+  if (group.value) return "ready";
+  const error = detailRequest.error.value as { statusCode?: number } | null;
+  if (error) return error.statusCode === 404 ? "notfound" : "error";
+  return detail.value ? "notfound" : "loading";
+});
+const busy = computed(
+  () => state.value === "ready" && detailRequest.status.value === "pending",
 );
 
-const group = computed(() => detail.value.group);
-const title = computed(() => group.value?.name ?? "Gruppe");
-
+const title = computed(
+  () =>
+    group.value?.name ??
+    t(
+      state.value === "notfound"
+        ? "detail.group.notFoundTitle"
+        : "detail.group.title",
+    ),
+);
 useHead({ title: () => title.value });
 
-const crumbs = computed(() => [
-  {
-    label: "Übersicht",
-    to: localePath(`/project/${projectId}?${filterQueryString.value}`),
-  },
-  {
-    label: "Gruppen",
-    to: localePath(
-      `/project/${projectId}/search-console/groups?${filterQueryString.value}`,
-    ),
-  },
-  { label: title.value },
-]);
-
-const backPath = computed(() =>
+const listPath = computed(() =>
   localePath(
     `/project/${projectId}/search-console/groups?${filterQueryString.value}`,
   ),
 );
+const crumbs = computed(() => [
+  {
+    label: "Search Console",
+    to: localePath(
+      `/project/${projectId}/search-console?${filterQueryString.value}`,
+    ),
+  },
+  { label: t("detail.group.crumbKeywordGroups"), to: listPath.value },
+]);
 
 const updatePerformanceFilters = async (
-  nextFilters: Partial<ProjectPerformanceFilters>,
+  next: Partial<ProjectPerformanceFilters>,
 ) => {
   await navigateTo({
     path: route.path,
@@ -130,210 +127,136 @@ const updatePerformanceFilters = async (
       period: undefined,
       ...projectPerformanceFiltersToQuery({
         ...performanceFilters.value,
-        ...nextFilters,
+        ...next,
       }),
     },
   });
 };
 
-const signedDeltaFormatter = new Intl.NumberFormat("de-DE", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
+const rules = computed(() =>
+  group.value ? ruleRows(group.value.ruleTree, group.value.rules) : [],
+);
+
+const memberCount = computed(() => {
+  if (!group.value) return "";
+  const count = formatCount(group.value.matchedQueryCount);
+  return detail.value?.capped ? `≥ ${count}` : count;
 });
-const formatSignedDelta = (value: number | null | undefined) =>
-  typeof value === "number" && Number.isFinite(value)
-    ? `${value >= 0 ? "+" : ""}${signedDeltaFormatter.format(value)}`
+
+const hasMembers = computed(() => (detail.value?.members.length ?? 0) > 0);
+
+const pageLink = (page: { id: string; url: string }) =>
+  page.id
+    ? localePath(
+        `${projectPagePath(projectId, page)}?${filterQueryString.value}`,
+      )
     : undefined;
-const formatSignedPercentDelta = (value: number | null | undefined) => {
-  const formatted = formatSignedDelta(value);
-  return formatted ? `${formatted} %` : undefined;
-};
-const formatSignedPointDelta = (value: number | null | undefined) => {
-  const formatted = formatSignedDelta(value);
-  return formatted ? `${formatted} pp` : undefined;
-};
-const nullableDelta = (value: number | null | undefined) =>
-  value === null ? undefined : value;
 
-const groupMetricCards = computed(() => [
-  {
-    key: "clicks",
-    label: "Klicks",
-    value: formatInt(group.value?.clicks ?? 0),
-    change: formatSignedPercentDelta(detail.value.deltas.clicks),
-    tone: metricChangeTone(nullableDelta(detail.value.deltas.clicks)),
-  },
-  {
-    key: "impressions",
-    label: "Impressionen",
-    value: formatInt(group.value?.impressions ?? 0),
-    change: formatSignedPercentDelta(detail.value.deltas.impressions),
-    tone: metricChangeTone(nullableDelta(detail.value.deltas.impressions)),
-  },
-  {
-    key: "ctr",
-    label: "CTR",
-    value: formatPct(group.value?.ctr ?? 0),
-    change: formatSignedPointDelta(detail.value.deltas.ctr),
-    tone: metricChangeTone(detail.value.deltas.ctr),
-  },
-  {
-    key: "position",
-    label: "Ø Position",
-    value: formatOptionalPosition(group.value?.position),
-    change: formatSignedDelta(detail.value.deltas.position),
-    tone: metricChangeTone(detail.value.deltas.position, {
-      lowerIsBetter: true,
-    }),
-  },
-]);
-
-const coverageMetricCards = computed(() => [
-  {
-    key: "pages",
-    label: "Seiten",
-    value: formatInt(detail.value.coverage.pageCount),
-    change: detail.value.coverage.pageCountDelta,
-    tone: metricChangeTone(detail.value.coverage.pageCountDelta),
-  },
-  {
-    key: "bestPosition",
-    label: "Beste Pos.",
-    value:
-      detail.value.coverage.bestPosition === null
-        ? "—"
-        : formatOptionalPosition(detail.value.coverage.bestPosition),
-    change: formatSignedDelta(detail.value.coverage.bestPositionDelta),
-    tone: metricChangeTone(detail.value.coverage.bestPositionDelta, {
-      lowerIsBetter: true,
-    }),
-  },
-  {
-    key: "top3",
-    label: "Top 3 Seiten",
-    value: formatInt(detail.value.coverage.top3Count),
-    change: detail.value.coverage.top3CountDelta,
-    tone: metricChangeTone(detail.value.coverage.top3CountDelta),
-  },
-  {
-    key: "top10",
-    label: "Top 10 Seiten",
-    value: formatInt(detail.value.coverage.top10Count),
-    change: detail.value.coverage.top10CountDelta,
-    tone: metricChangeTone(detail.value.coverage.top10CountDelta),
-  },
-]);
-
-// KPI selection for the trend chart: the top metric cards are clickable and
-// drive which series the chart plots (local to this view).
-const selectedMetrics = ref<PerformanceChartMetric[]>([
-  "clicks",
-  "impressions",
-]);
-const isMetricSelected = (metric: string) =>
-  selectedMetrics.value.includes(metric as PerformanceChartMetric);
-const toggleMetric = (metric: string) => {
-  selectedMetrics.value = togglePerformanceMetric(
-    selectedMetrics.value,
-    metric as PerformanceChartMetric,
-  );
-};
-const metricColor = (metric: string) =>
-  getPerformanceMetricDefinition(metric as PerformanceChartMetric).color;
-
-// The group trend carries clicks/impressions/position; derive ctr (ratio) so
-// the CTR series can be plotted too. The chart multiplies ctr by 100.
-const chartTrend = computed(() =>
-  detail.value.trend.map((point) => ({
-    ...point,
-    ctr:
-      point.impressions && point.impressions > 0
-        ? point.clicks / point.impressions
-        : undefined,
-  })),
-);
-
-const keywordPath = (query: ProjectKeywordQueryPathRow) =>
-  localePath(
-    `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
-  );
-
-const memberRows = computed(() =>
-  detail.value.members.map((member) => ({
-    query: member.query,
-    clicks: formatInt(member.clicks),
-    impressions: formatInt(member.impressions),
-    ctr: formatPct(member.ctr),
-    position: formatOptionalPosition(member.position),
-    trend: member.change,
-    to: keywordPath({ id: member.id, query: member.query }),
-  })),
-);
-
-const memberColumns = [
-  { key: "query", label: "Suchanfrage" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "trend", label: "Trend", align: "right" as const },
-];
-
-const ruleText = computed(() => {
-  if (!group.value) return null;
-  return formatKeywordGroupRuleText(group.value.ruleTree, group.value.rules);
-});
-
-const rowDestination = (row: Record<string, TableCellValue>) =>
-  typeof row.to === "string" ? row.to : undefined;
-
-const memberQueries = computed(() =>
-  detail.value.members.map((member) => member.query),
-);
-
-const dateLabelFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-function formatDateRangeLabel(start: string, end: string) {
-  const startDate = new Date(`${start}T00:00:00.000Z`);
-  const endDate = new Date(`${end}T00:00:00.000Z`);
-  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-    return "";
+const kpis = computed<RhKpiItem[]>(() => {
+  const value = detail.value;
+  const current = group.value;
+  /* A group without members has no numbers, only zeros. */
+  if (!value || !current || !hasMembers.value) return [];
+  const { coverage, deltas } = value;
+  const items: RhKpiItem[] = [
+    {
+      key: "clicks",
+      label: t("detail.metrics.clicks"),
+      value: formatCount(current.clicks),
+      ...percentChange(deltas.clicks),
+    },
+    {
+      key: "impressions",
+      label: t("detail.metrics.impressions"),
+      value: formatCount(current.impressions),
+      ...percentChange(deltas.impressions),
+    },
+    {
+      key: "ctr",
+      label: t("detail.metrics.ctr"),
+      value: formatPercentNumber(current.ctr),
+      unit: "%",
+      ...pointChange(t, deltas.ctr),
+    },
+    {
+      key: "position",
+      label: t("detail.metrics.avgPosition"),
+      value: formatAveragePosition(current.position),
+      ...(current.position === null ? {} : positionChange(t, deltas.position)),
+    },
+    {
+      key: "pages",
+      label: t("detail.group.kpi.pages"),
+      value: formatCount(coverage.pageCount),
+      change: t("detail.group.kpi.inTop10", {
+        count: formatCount(coverage.top10Count),
+      }),
+      tone: "neutral",
+    },
+  ];
+  if (coverage.bestPosition !== null) {
+    items.push({
+      key: "bestPosition",
+      label: t("detail.group.kpi.bestPosition"),
+      value: formatAveragePosition(coverage.bestPosition),
+      change: value.bestPage ? urlPath(value.bestPage.url) : null,
+      tone: "neutral",
+    });
   }
-  return `${dateLabelFormatter.format(startDate)} - ${dateLabelFormatter.format(endDate)}`;
-}
-const trendDateRangeLabel = computed(() => {
-  const trend = detail.value.trend;
-  if (trend.length > 0) {
-    return formatDateRangeLabel(trend[0]!.date, trend[trend.length - 1]!.date);
-  }
-  return formatDateRangeLabel(
-    performanceFilters.value.startDate,
-    performanceFilters.value.endDate,
-  );
+  return items;
 });
 
-const performanceDateRange = computed(() => ({
-  start: performanceFilters.value.startDate,
-  end: performanceFilters.value.endDate,
+const chartMetric = ref("clicks");
+const chartMetrics = computed(() =>
+  searchTrendMetrics(
+    t,
+    detail.value?.trend ?? [],
+    t(
+      "detail.group.chartQueries",
+      { count: memberCount.value },
+      group.value?.matchedQueryCount ?? 0,
+    ),
+  ),
+);
+
+const notes = useDetailNotes(projectId, () => ({
+  startDate: performanceFilters.value.startDate,
+  endDate: performanceFilters.value.endDate,
 }));
 
-// Edit / delete state.
-const formOpen = ref(false);
+const members = computed(() =>
+  (detail.value?.members ?? []).map((member) => ({
+    ...member,
+    name: queryLabel(t, member.query),
+    to: member.id
+      ? localePath(
+          `${projectKeywordQueryPath(projectId, member)}?${filterQueryString.value}`,
+        )
+      : undefined,
+  })),
+);
+
+const topPages = computed(() =>
+  [...(detail.value?.pages ?? [])]
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, 3),
+);
+
+const coverageFacts = computed<RhFact[]>(() =>
+  detail.value && hasMembers.value
+    ? groupCoverageFacts(t, detail.value.coverage)
+    : [],
+);
+
+/* ── Editing ─────────────────────────────────────────────────────────── */
+
+const drawerOpen = ref(false);
 const submitting = ref(false);
 const formError = ref<string | null>(null);
-const confirmingDelete = ref(false);
-const deleting = ref(false);
 
 const openForm = () => {
   formError.value = null;
-  formOpen.value = true;
-};
-const closeForm = () => {
-  formOpen.value = false;
-  formError.value = null;
+  drawerOpen.value = true;
 };
 
 const saveGroup = async (payload: {
@@ -342,51 +265,42 @@ const saveGroup = async (payload: {
 }) => {
   submitting.value = true;
   formError.value = null;
-  const groupApiPath: string = `/api/projects/${encodeURIComponent(projectId)}/groups/${encodeURIComponent(groupId)}`;
+  const groupApiPath: string = `${base}/groups/${encodeURIComponent(groupId)}`;
   try {
     await $fetch(groupApiPath, { method: "PUT", body: payload });
-    closeForm();
-    await refreshDetail();
+    drawerOpen.value = false;
+    await detailRequest.refresh();
   } catch (error) {
-    formError.value = resolveGroupErrorMessage(error);
+    formError.value = t(groupSaveErrorKey(error));
   } finally {
     submitting.value = false;
   }
 };
-
-const deleteGroup = async () => {
-  deleting.value = true;
-  const groupApiPath: string = `/api/projects/${encodeURIComponent(projectId)}/groups/${encodeURIComponent(groupId)}`;
-  try {
-    await $fetch(groupApiPath, { method: "DELETE" });
-    await navigateTo(backPath.value);
-  } catch {
-    deleting.value = false;
-    confirmingDelete.value = false;
-  }
-};
-
-function resolveGroupErrorMessage(error: unknown): string {
-  const data = (
-    error as { data?: { statusMessage?: string; message?: string } }
-  )?.data;
-  const statusMessage =
-    data?.statusMessage ??
-    data?.message ??
-    (error as { statusMessage?: string })?.statusMessage;
-  if (statusMessage === "Gruppenname bereits vergeben") {
-    return "Eine Gruppe mit diesem Namen existiert bereits.";
-  }
-  return "Die Gruppe konnte nicht gespeichert werden.";
-}
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader :title="title" :crumbs="crumbs">
+  <AppDetailPage :busy="busy">
+    <RhDetailHeader :crumbs="crumbs" :title="title">
+      <template v-if="group" #chips>
+        <RhChip>
+          <b class="font-medium text-fg">{{ memberCount }}</b>
+          {{ $t("detail.group.chips.queries", group.matchedQueryCount) }}
+        </RhChip>
+        <RhChip>
+          {{
+            rules.length > 0
+              ? $t(
+                  "detail.group.chips.ruleBased",
+                  { count: countRuleRows(rules) },
+                  countRuleRows(rules),
+                )
+              : $t("detail.group.chips.manual")
+          }}
+        </RhChip>
+      </template>
       <template #actions>
         <AppPrototypeDateRangeFilter
-          label="Zeitraum"
+          :label="$t('detail.common.period')"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -396,223 +310,135 @@ function resolveGroupErrorMessage(error: unknown): string {
           @update:filters="updatePerformanceFilters"
         />
         <AppPrototypeSelectFilter
-          label="Land"
+          :label="$t('detail.common.country')"
           :model-value="performanceFilters.country"
-          :options="PROJECT_PERFORMANCE_COUNTRY_OPTIONS"
+          :options="translatedCountryOptions($t)"
           @update:model-value="updatePerformanceFilters({ country: $event })"
         />
+        <template v-if="group">
+          <AppDetailNoteAction
+            :project-id="projectId"
+            @created="notes.refresh()"
+          />
+          <RhButton variant="secondary" @click="openForm">
+            <Icon name="lucide:filter" class="size-4" aria-hidden="true" />
+            {{ $t("detail.rules.editTitle") }}
+          </RhButton>
+        </template>
       </template>
-    </AppPrototypePageHeader>
+    </RhDetailHeader>
 
-    <section class="prototype-content space-y-4">
-      <div class="flex items-center justify-between gap-3">
-        <NuxtLink
-          :to="backPath"
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
-        >
-          <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />
-          Zurück
-        </NuxtLink>
-        <span class="text-xs text-muted-foreground">
-          Zeitraum: {{ trendDateRangeLabel }}
-        </span>
-      </div>
+    <AppDetailState v-if="state === 'loading'" kind="loading" />
+    <AppDetailState
+      v-else-if="state === 'error'"
+      kind="error"
+      @retry="detailRequest.refresh()"
+    />
+    <AppDetailState
+      v-else-if="state === 'notfound'"
+      kind="notfound"
+      :message="$t('detail.group.notFound')"
+      :link-to="listPath"
+      :link-label="$t('detail.group.backToList')"
+    />
+    <template v-else-if="detail && group">
+      <AppDetailRuleDrawer v-model:open="drawerOpen">
+        <AppKeywordGroupForm
+          variant="drawer"
+          :queries="queryList.data.value?.queries ?? []"
+          :preview-unavailable="!queryList.data.value"
+          :initial="group"
+          :submitting="submitting"
+          :error-message="formError"
+          @submit="saveGroup"
+          @cancel="drawerOpen = false"
+        />
+      </AppDetailRuleDrawer>
 
-      <template v-if="group">
-        <div
-          v-if="formOpen"
-          class="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
-          @click.self="closeForm"
-        >
-          <AppKeywordGroupForm
-            :queries="queries"
-            :initial="group"
-            :submitting="submitting"
-            :error-message="formError"
-            class="w-full max-w-3xl"
-            @submit="saveGroup"
-            @cancel="closeForm"
+      <p
+        v-if="detail.capped"
+        class="mb-[22px] rounded-md bg-amber-bg px-4 py-2.5 text-[13.5px] text-amber"
+      >
+        {{
+          $t("detail.group.cappedQueries", {
+            count: formatCount(detail.members.length),
+          })
+        }}
+      </p>
+
+      <RhDetailKpiStrip :items="kpis" />
+      <AppDetailState
+        v-if="!hasMembers"
+        kind="empty"
+        :message="$t('detail.group.noQueries')"
+      >
+        <RhButton variant="secondary" class="mt-3" @click="openForm">
+          {{ $t("detail.rules.editTitle") }}
+        </RhButton>
+      </AppDetailState>
+
+      <AppDetailChartCard
+        v-model:metric="chartMetric"
+        class="mt-[22px]"
+        :metrics="chartMetrics"
+        :start-date="performanceFilters.startDate"
+        :end-date="performanceFilters.endDate"
+        :marks="notes.marks.value"
+        :loading="busy"
+      />
+
+      <div :class="DETAIL_SPLIT_CLASS">
+        <AppGroupMemberTable
+          :title="$t('detail.group.queriesTitle')"
+          :name-label="$t('detail.group.query')"
+          :empty-text="$t('detail.group.noQueries')"
+          :rows="members"
+        />
+        <div class="min-w-0 space-y-[34px]">
+          <AppDetailRules
+            :rows="rules"
+            :hint="$t('detail.group.queriesHint')"
+            @edit="openForm"
           />
-        </div>
-
-        <div
-          v-if="detail.capped"
-          class="rounded-md border border-[rgba(251,191,36,0.25)] bg-[rgba(251,191,36,0.1)] px-4 py-2.5 text-xs text-warning"
-        >
-          Diese Gruppe trifft auf sehr viele Keywords zu. Es werden die ersten
-          {{ formatInt(detail.members.length) }} Keywords ausgewertet.
-        </div>
-
-        <div
-          class="grid gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-2 xl:grid-cols-4"
-        >
-          <AppMetricCard
-            v-for="card in groupMetricCards"
-            :key="card.key"
-            :label="card.label"
-            :value="card.value"
-            :change="card.change"
-            :tone="card.tone"
-            selectable
-            :selected="isMetricSelected(card.key)"
-            :accent-color="metricColor(card.key)"
-            @toggle="toggleMetric(card.key)"
-          />
-          <AppMetricCard
-            v-for="card in coverageMetricCards"
-            :key="card.key"
-            :label="card.label"
-            :value="card.value"
-            :change="card.change"
-            :tone="card.tone"
-          />
-        </div>
-
-        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div class="space-y-4">
-            <AppPrototypeTrendChart
-              v-if="detail.trend.length > 0"
-              :trend="chartTrend"
-              :selected-metrics="selectedMetrics"
-              :date-range="performanceDateRange"
-              :date-range-label="trendDateRangeLabel"
-              :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
-              :annotation-context="{
-                keywords: memberQueries,
-                pages: [],
-              }"
-            />
-
-            <div v-else class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">
-                  Klicks — {{ trendDateRangeLabel }}
-                </h2>
-                <span class="text-xs text-muted-foreground">Websuche</span>
-              </div>
-              <div class="p-6 text-sm text-muted-foreground">
-                Keine Verlaufsdaten für diese Gruppe verfügbar.
-              </div>
-            </div>
-
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Keywords in dieser Gruppe</h2>
-                <span class="text-xs text-muted-foreground">
-                  {{ formatInt(detail.members.length) }} Keywords
-                </span>
-              </div>
-              <div class="overflow-x-auto">
-                <AppPrototypeDataTable
-                  :columns="memberColumns"
-                  :rows="memberRows"
-                  :row-to="rowDestination"
-                  empty-text="Keine Suchanfragen passen aktuell auf die Regeln dieser Gruppe."
-                >
-                  <template #cell-trend="{ row }">
-                    <AppRankDeltaCell :change="row.trend as number" />
-                  </template>
-                </AppPrototypeDataTable>
-              </div>
-            </div>
-          </div>
-
-          <aside class="space-y-4">
-            <div class="prototype-card overflow-hidden">
-              <div
-                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
-              >
-                <h2 class="text-sm font-semibold">Gruppen-Info</h2>
-                <button
-                  type="button"
-                  class="text-xs font-medium text-primary transition-colors hover:underline"
-                  @click="formOpen ? closeForm() : openForm()"
-                >
-                  {{ formOpen ? "Schließen" : "Bearbeiten" }}
-                </button>
-              </div>
-              <dl class="divide-y divide-border px-4 text-xs">
-                <div class="flex justify-between gap-4 py-3">
-                  <dt class="text-muted-foreground">Keywords</dt>
-                  <dd class="tabular-nums">
-                    {{
-                      detail.capped
-                        ? `≥ ${formatInt(group.matchedQueryCount)}`
-                        : formatInt(group.matchedQueryCount)
-                    }}
-                  </dd>
-                </div>
-                <div class="py-3">
-                  <dt class="mb-2 text-muted-foreground">Regeln</dt>
-                  <dd>
-                    <div v-if="!ruleText">
-                      <span class="text-muted-foreground"
-                        >Keine Regeln definiert.</span
-                      >
-                    </div>
-                    <p
-                      v-else
-                      class="break-words text-sm leading-6 text-foreground"
-                    >
-                      {{ ruleText }}
-                    </p>
-                  </dd>
-                </div>
-              </dl>
-              <div class="border-t border-border px-4 py-3">
-                <div v-if="confirmingDelete" class="space-y-2">
-                  <p class="text-xs text-muted-foreground">
-                    Gruppe „{{ group.name }}“ wirklich löschen?
-                  </p>
-                  <div class="flex items-center gap-2">
-                    <Button
-                      variant="destructive"
-                      :disabled="deleting"
-                      @click="deleteGroup"
-                    >
-                      Löschen
-                    </Button>
-                    <Button
-                      variant="outline"
-                      :disabled="deleting"
-                      @click="confirmingDelete = false"
-                    >
-                      Abbrechen
-                    </Button>
-                  </div>
-                </div>
-                <button
-                  v-else
-                  type="button"
-                  class="text-xs font-medium text-destructive transition-colors hover:underline"
-                  @click="confirmingDelete = true"
-                >
-                  Gruppe löschen
-                </button>
-              </div>
-            </div>
-          </aside>
-        </div>
-      </template>
-
-      <div v-else class="prototype-card p-6">
-        <div class="max-w-xl">
-          <h2 class="text-base font-semibold">Gruppe nicht gefunden</h2>
-          <p class="mt-2 text-sm text-muted-foreground">
-            Diese Gruppe existiert nicht oder wurde gelöscht.
-          </p>
-          <NuxtLink
-            :to="backPath"
-            class="mt-4 inline-flex text-sm font-medium text-primary"
+          <RhRowList
+            v-if="topPages.length > 0"
+            :title="$t('detail.group.topPages')"
           >
-            Zurück zu Gruppen
-          </NuxtLink>
+            <RhRow
+              v-for="page in topPages"
+              :key="page.url"
+              :to="pageLink(page)"
+              :primary="urlPath(page.url)"
+              :secondary="
+                $t(
+                  'detail.group.clicks',
+                  { clicks: formatCount(page.clicks) },
+                  page.clicks,
+                )
+              "
+              mono
+            />
+          </RhRowList>
+          <RhRowList
+            v-if="coverageFacts.length > 0"
+            :title="$t('detail.group.coverage')"
+          >
+            <RhFacts :items="coverageFacts" />
+          </RhRowList>
+          <AppDetailNotes
+            :project-id="projectId"
+            :notes="notes.notes.value"
+            :marks="notes.marks.value"
+            :failed="notes.failed.value"
+            @changed="notes.refresh()"
+          />
+          <AppDetailDeleteGroup
+            :name="group.name"
+            :endpoint="`${base}/groups/${encodeURIComponent(groupId)}`"
+            :back-to="listPath"
+          />
         </div>
       </div>
-    </section>
-  </div>
+    </template>
+  </AppDetailPage>
 </template>

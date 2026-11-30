@@ -2,15 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The Overall board is absent on purpose: its numbers are a plain grid inside a
-// card (RhKpiGrid), without separators.
-const pagePaths = [
-  "project/[project]/onpage/pages/[slug].vue",
-  "project/[project]/search-console/keywords/[query].vue",
-  "project/[project]/search-console/groups/[groupId].vue",
-  "project/[project]/onpage/pages/groups/[groupId].vue",
-].map((path) => resolve(import.meta.dirname, path));
-
 describe("project performance KPI borders", () => {
   /* The three section overviews share one strip: every cell has a left
      hairline, and the list is pulled out of its clipping box so the first
@@ -32,25 +23,6 @@ describe("project performance KPI borders", () => {
     // No gap colour that would paint an empty cell in a half-filled row.
     expect(strip).not.toContain("bg-border");
     expect(strip).not.toContain("gap-px");
-  });
-
-  it("uses parent grid gaps for KPI separators", () => {
-    for (const path of pagePaths) {
-      const source = readFileSync(path, "utf8");
-      const metricCardIndex = source.indexOf("<AppMetricCard");
-      // ' class="' (space-prefixed) so a `:class="..."` binding on an
-      // intervening element (e.g. a clickable filter button wrapping the
-      // card) isn't mistaken for the parent grid's own static class.
-      const gridStartIndex = source.lastIndexOf(' class="', metricCardIndex);
-      const gridClass = source
-        .slice(gridStartIndex)
-        .match(/class="([^"]+)"/s)?.[1];
-      const gridClassTokens = gridClass?.split(/\s+/) ?? [];
-
-      expect(gridClass, path).toBeDefined();
-      expect(gridClassTokens, path).toContain("gap-px");
-      expect(gridClassTokens, path).toContain("bg-border");
-    }
   });
 
   it("marks active status filters on the toggle itself", () => {

@@ -7,6 +7,7 @@ import {
   formatPointDelta,
   formatPositionDelta,
 } from "./rh-delta";
+import { englishT, germanT } from "../test/locale-t";
 
 describe("deltaTone", () => {
   it("paints a rise as better by default and a fall as worse", () => {
@@ -42,13 +43,13 @@ describe("delta formatters", () => {
   });
 
   it("writes point changes with up to two decimals", () => {
-    expect(formatPointDelta(0.11)).toBe("+0,11 Punkte");
-    expect(formatPointDelta(3)).toBe("+3 Punkte");
-    expect(formatPointDelta(-1)).toBe("−1 Punkt");
+    expect(formatPointDelta(germanT, 0.11)).toBe("+0,11 Punkte");
+    expect(formatPointDelta(germanT, 3)).toBe("+3 Punkte");
+    expect(formatPointDelta(germanT, -1)).toBe("−1 Punkt");
     // The noun follows the printed number, not the unrounded one.
-    expect(formatPointDelta(0.9999)).toBe("+1 Punkt");
-    expect(formatPointDelta(0)).toBe("±0");
-    expect(formatPointDelta(null)).toBe("—");
+    expect(formatPointDelta(germanT, 0.9999)).toBe("+1 Punkt");
+    expect(formatPointDelta(germanT, 0)).toBe("±0");
+    expect(formatPointDelta(germanT, null)).toBe("—");
   });
 
   it("writes counts as whole numbers with thousands separators", () => {
@@ -59,10 +60,20 @@ describe("delta formatters", () => {
   });
 
   it("writes positions in words, where a negative change is better", () => {
-    expect(formatPositionDelta(-0.8)).toBe("0,8 besser");
-    expect(formatPositionDelta(0.8)).toBe("0,8 schlechter");
-    expect(formatPositionDelta(-2)).toBe("2,0 besser");
-    expect(formatPositionDelta(0.02)).toBe("±0");
-    expect(formatPositionDelta(null)).toBe("—");
+    expect(formatPositionDelta(germanT, -0.8)).toBe("0,8 besser");
+    expect(formatPositionDelta(germanT, 0.8)).toBe("0,8 schlechter");
+    expect(formatPositionDelta(germanT, -2)).toBe("2,0 besser");
+    expect(formatPositionDelta(germanT, 0.02)).toBe("±0");
+    expect(formatPositionDelta(germanT, null)).toBe("—");
+  });
+});
+
+describe("delta words in English", () => {
+  it("writes better and worse, and points in the right number", () => {
+    expect(formatPositionDelta(englishT, -0.8)).toBe("0,8 better");
+    expect(formatPositionDelta(englishT, 2)).toBe("2,0 worse");
+    expect(formatPointDelta(englishT, -1)).toBe("−1 point");
+    expect(formatPointDelta(englishT, 2)).toBe("+2 points");
+    expect(formatPointDelta(englishT, 1.5)).toBe("+1,5 points");
   });
 });

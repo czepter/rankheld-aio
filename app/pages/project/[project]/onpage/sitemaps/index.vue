@@ -3,6 +3,7 @@ import type { SitemapStatus } from "~/composables/useProjectData";
 import { formatInt } from "~/utils/prototype-format";
 import { readyCount, sumOf } from "~/utils/rh-list";
 import { sectionState } from "~/utils/section-state";
+import { sitemapSourceLabel } from "~/utils/sitemap-source";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
@@ -11,6 +12,8 @@ type ChipTone = "ok" | "warn" | "bad";
 definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
 
 const route = useRoute();
+const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const { sitemaps, sitemapsStatus } = await useProjectData(projectId);
 const sitemapsState = computed(() =>
@@ -43,9 +46,8 @@ const sitemapRows = computed(() =>
     cuid: sitemap.cuid,
     detailPath: projectSitemapPath(projectId, sitemap),
     sitemap: sitemap.url,
-    source: sitemap.source ?? "Eingetragen",
+    source: sitemapSourceLabel(t, sitemap.source),
     type: sitemap.isIndex ? "Sitemap-Index" : "Sitemap",
-    submitted: sitemap.submitted,
     lastRead: lastReadAt(sitemap.lastRead),
     discovered: formatInt(sitemap.discovered),
     status: statusConfig[sitemap.status].label,
@@ -61,7 +63,6 @@ const sitemapColumns = [
   { key: "sitemap", label: "Sitemap", clip: true },
   { key: "source", label: "Quelle" },
   { key: "type", label: "Typ" },
-  { key: "submitted", label: "Eingereicht", align: "left" as const },
   { key: "lastRead", label: "Zuletzt gelesen", align: "left" as const },
   { key: "discovered", label: "Entdeckte URLs", align: "right" as const },
   { key: "status", label: "Status" },

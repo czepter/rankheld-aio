@@ -1,13 +1,9 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { transform } from "esbuild";
-import { parse, compileScript } from "vue/compiler-sfc";
 import { describe, expect, it, vi } from "vitest";
-import { nextTick, reactive } from "vue";
+import * as format from "../../utils/detail-format";
+import { germanT } from "../../test/locale-t";
+import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
-const require = createRequire(import.meta.url);
+const { nextTick, reactive } = vue;
 
 type AnnotationDetailModalSetup = {
   cancelEditing: () => void;
@@ -28,25 +24,12 @@ type EmittedEvent = {
 };
 
 async function loadAnnotationDetailModal() {
-  const filename = resolve(import.meta.dirname, "AnnotationDetailModal.vue");
-  const source = readFileSync(filename, "utf8");
-  const { descriptor } = parse(source, { filename });
-  const compiled = compileScript(descriptor, { id: "annotation-detail-modal" });
-  const vueModuleUrl = pathToFileURL(require.resolve("vue")).href;
-  const transformed = await transform(
-    `import { computed, defineComponent as _defineComponent, ref, watch } from ${JSON.stringify(vueModuleUrl)};\n${compiled.content.replace(
-      /import \{ defineComponent as _defineComponent \} from 'vue'\n/,
-      "",
-    )}`,
-    { format: "esm", loader: "ts" },
-  );
-
-  return import(
-    `data:text/javascript;charset=utf-8,${encodeURIComponent(transformed.code)}`
-    // The component is compiled at runtime from a data: URL, so there is no
-    // static module to derive `setup`'s real signature/return shape from.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-  ) as Promise<{ default: { setup: Function } }>;
+  return (await loadSfc("app/components/app/AnnotationDetailModal.vue", {
+    modules: { "~/utils/detail-format": format },
+    globals: { computed: vue.computed, ref: vue.ref, watch: vue.watch },
+  })) as unknown as {
+    setup: (props: object, context: object) => unknown;
+  };
 }
 
 async function setupModal(
@@ -63,7 +46,7 @@ async function setupModal(
   },
   emitted: EmittedEvent[] = [],
 ) {
-  const component = (await loadAnnotationDetailModal()).default;
+  const component = await loadAnnotationDetailModal();
   const reactiveProps = reactive({
     errorText: "",
     pending: false,
@@ -167,5 +150,68 @@ describe("AnnotationDetailModal", () => {
         pages: ["/new-page"],
       },
     });
+  });
+});
+
+describe("AnnotationDetailModal save errors", () => {
+  async function render(props: { errorText: string; pending: boolean }) {
+    const component = await loadSfc(
+      "app/components/app/AnnotationDetailModal.vue",
+      {
+        modules: { "~/utils/detail-format": format },
+        globals: { computed: vue.computed, ref: vue.ref, watch: vue.watch },
+        render: true,
+      },
+    );
+    const app = vue.createSSRApp(component, {
+      annotations: [
+        {
+          date: "2026-03-01",
+          id: "one",
+          keywords: [],
+          note: "Note",
+          pages: [],
+        },
+      ],
+      open: true,
+      ...props,
+    });
+    app.config.globalProperties.$t = germanT as never;
+    for (const name of [
+      "Button",
+      "Input",
+      "Icon",
+      "AppRankDeltaCell",
+      "AppAnnotationLinkEditor",
+    ]) {
+      app.component(name, { render: () => null });
+    }
+    return renderToString(app);
+  }
+
+  /* An error in a region that appears together with it is not announced. */
+  const region = (html: string) =>
+    /<div aria-live="assertive">([\s\S]*?)<\/div>/.exec(html)?.[1];
+
+  it("keeps the live region mounted without an error", async () => {
+    const html = await render({ errorText: "", pending: false });
+
+    expect(region(html)).toBeDefined();
+    expect(region(html)).not.toContain("<p");
+    expect(html).toContain("01.03.2026");
+  });
+
+  it("puts the error inside and empties it while a save runs", async () => {
+    const failed = await render({
+      errorText: "Fehlgeschlagen",
+      pending: false,
+    });
+    const retrying = await render({
+      errorText: "Fehlgeschlagen",
+      pending: true,
+    });
+
+    expect(region(failed)).toContain("Fehlgeschlagen");
+    expect(region(retrying)).not.toContain("Fehlgeschlagen");
   });
 });

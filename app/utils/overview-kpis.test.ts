@@ -12,6 +12,7 @@ import {
   serpTrackingKpis,
   type OnpageOverview,
 } from "./overview-kpis";
+import { englishT, germanT } from "../test/locale-t";
 
 const gsc = {
   totalClicks: 34686,
@@ -27,7 +28,7 @@ const gsc = {
 describe("searchConsoleKpis", () => {
   it("shows four numbers with coloured changes", () => {
     expect(
-      searchConsoleKpis(gsc).map((kpi) => [
+      searchConsoleKpis(germanT, gsc).map((kpi) => [
         kpi.label,
         kpi.value,
         kpi.unit,
@@ -42,8 +43,14 @@ describe("searchConsoleKpis", () => {
     ]);
   });
 
+  it("writes the change words in the app's language", () => {
+    const changes = searchConsoleKpis(englishT, gsc).map((kpi) => kpi.change);
+
+    expect(changes.slice(2)).toEqual(["+0,1 points", "0,8 better"]);
+  });
+
   it("leaves the change out without a comparison and the position without data", () => {
-    const kpis = searchConsoleKpis({
+    const kpis = searchConsoleKpis(germanT, {
       ...gsc,
       totalImpressions: 999_999,
       avgPosition: 0,
@@ -117,7 +124,7 @@ describe("onpageKpis", () => {
   it("compares with the oldest rollup day of the window", () => {
     expect(onpageBaselineDate(onpage)).toBe("2026-11-22");
     expect(
-      onpageKpis(onpage).map((kpi) => [
+      onpageKpis(germanT, onpage).map((kpi) => [
         kpi.label,
         kpi.value,
         kpi.change,
@@ -140,7 +147,7 @@ describe("onpageKpis", () => {
 
     for (const value of [live, single]) {
       expect(onpageBaselineDate(value)).toBeNull();
-      expect(onpageKpis(value).map((kpi) => kpi.change)).toEqual([
+      expect(onpageKpis(germanT, value).map((kpi) => kpi.change)).toEqual([
         null,
         null,
         null,
@@ -163,9 +170,9 @@ describe("onpageKpis", () => {
       },
     };
 
-    expect(onpageKpis(empty)).toEqual([]);
+    expect(onpageKpis(germanT, empty)).toEqual([]);
     expect(
-      onpageKpis({
+      onpageKpis(germanT, {
         ...empty,
         summary: { ...empty.summary, pagesUnreachable: 3 },
       }),
@@ -178,12 +185,12 @@ describe("onpageKpis", () => {
       summary: { ...onpage.summary!, cwvGoodPct: null },
     };
 
-    expect(onpageKpis(unmeasured)[2]).toMatchObject({
+    expect(onpageKpis(germanT, unmeasured)[2]).toMatchObject({
       value: "—",
       unit: undefined,
       change: null,
     });
-    expect(onpageKpis({ ...onpage, summary: null })).toEqual([]);
+    expect(onpageKpis(germanT, { ...onpage, summary: null })).toEqual([]);
   });
 });
 
@@ -239,7 +246,7 @@ describe("onpageCardState", () => {
   const nothing = { trend: [], summary: null, deltas: {}, measuredOn: null };
 
   it("claims no day and no missing pages after a failed request", () => {
-    expect(onpageCardState(nothing, true)).toEqual({
+    expect(onpageCardState(germanT, nothing, true)).toEqual({
       subtitle: undefined,
       kpis: [],
       notice: OVERVIEW_LOAD_ERROR,
@@ -247,11 +254,11 @@ describe("onpageCardState", () => {
   });
 
   it("names the empty and the compared state", () => {
-    expect(onpageCardState(nothing, false)).toMatchObject({
+    expect(onpageCardState(germanT, nothing, false)).toMatchObject({
       subtitle: "Noch kein Stand",
       notice: "Noch keine Seiten für diese Property erfasst.",
     });
-    expect(onpageCardState(onpage, false)).toMatchObject({
+    expect(onpageCardState(germanT, onpage, false)).toMatchObject({
       subtitle: "Stand 29.11. gegenüber 22.11.",
       notice: null,
     });

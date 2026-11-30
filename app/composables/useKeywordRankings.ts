@@ -5,6 +5,7 @@ import type {
   SerpSnapshot,
   SerpTrendResponse,
 } from "~~/shared/types/serp-rankings";
+import type { Ref } from "vue";
 import type { ProjectPerformanceFilters } from "~/utils/project-performance-filters";
 
 function fetchOptionsForSsr() {
@@ -128,6 +129,55 @@ export function useSerpTrend(
   return { data, refresh, error, status };
 }
 
+const isGone = (error: unknown) =>
+  (error as { statusCode?: number } | null | undefined)?.statusCode === 404;
+
+/**
+ * The detail to show for an id. Nuxt empties `data` when a request fails, and
+ * a new date range is a new key, so the last answer for the same id stands in
+ * while a later request for it runs or has failed. It never stands in for
+ * another id, and a 404 says the tracking is gone, which drops it.
+ */
+export function useLastDetail<T extends { id: string }>(
+  id: () => string,
+  request: {
+    data: Ref<T | null | undefined>;
+    error: Ref<unknown>;
+    status: Ref<string>;
+  },
+) {
+  const answers = new Map<string, T>();
+
+  /* Both in sync: Nuxt sets the error and empties the data one after the
+     other, and every answer has to be seen. */
+  watch(
+    request.data,
+    (value) => {
+      if (value) answers.set(value.id, value);
+    },
+    { immediate: true, flush: "sync" },
+  );
+  watch(
+    request.error,
+    (error) => {
+      if (isGone(error)) answers.delete(id());
+    },
+    { immediate: true, flush: "sync" },
+  );
+
+  return computed<T | null>(() => {
+    const wanted = id();
+    const current = request.data.value;
+    const error = request.error.value;
+    const unsettled = request.status.value === "pending";
+    if (isGone(error)) return null;
+    /* While loading, Nuxt may still hold the answer for the previous id. */
+    if (!error && current?.id === wanted) return current;
+    return error || unsettled ? (answers.get(wanted) ?? null) : null;
+  });
+}
+
+/** An empty id means there is no tracked keyword: nothing is requested. */
 export function useKeywordRankingDetail(
   projectId: string,
   keywordId: MaybeRefOrGetter<string>,
@@ -139,15 +189,17 @@ export function useKeywordRankingDetail(
     const f = toValue(filters);
     return `keyword-detail:${projectId}:${toValue(keywordId)}:${f.startDate}:${f.endDate}:${f.compare}`;
   });
-  const { data: detail, refresh: refreshDetail } = useAsyncData(
+  const detailRequest = useAsyncData(
     detailKey,
     () =>
-      $fetch<KeywordRankingDetail>(
-        `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
-          toValue(keywordId),
-        )}`,
-        { ...fetchOptionsForSsr(), query: toValue(filters) },
-      ),
+      toValue(keywordId)
+        ? $fetch<KeywordRankingDetail | null>(
+            `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
+              toValue(keywordId),
+            )}`,
+            { ...fetchOptionsForSsr(), query: toValue(filters) },
+          )
+        : Promise.resolve(null),
     {
       default: () => null,
       watch: [() => toValue(keywordId), () => toValue(filters)],
@@ -161,22 +213,24 @@ export function useKeywordRankingDetail(
     const f = toValue(filters);
     return `history:${projectId}:${toValue(keywordId)}:${f.startDate}:${f.endDate}`;
   });
-  const { data: history, refresh: refreshHistory } = useAsyncData(
+  const historyRequest = useAsyncData(
     historyKey,
     () => {
       const f = toValue(filters);
-      return $fetch<RankHistoryResponse>(
-        `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
-          toValue(keywordId),
-        )}/history`,
-        {
-          ...fetchOptionsForSsr(),
-          query: { startDate: f.startDate, endDate: f.endDate },
-        },
-      );
+      return toValue(keywordId)
+        ? $fetch<RankHistoryResponse>(
+            `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
+              toValue(keywordId),
+            )}/history`,
+            {
+              ...fetchOptionsForSsr(),
+              query: { startDate: f.startDate, endDate: f.endDate },
+            },
+          )
+        : Promise.resolve({ history: [] } as RankHistoryResponse);
     },
     {
-      default: () => ({ history: [] }),
+      default: (): RankHistoryResponse => ({ history: [] }),
       watch: [() => toValue(keywordId), () => toValue(filters)],
     },
   );
@@ -184,21 +238,39 @@ export function useKeywordRankingDetail(
   const snapshotKey = computed(
     () => `snapshot:${projectId}:${toValue(keywordId)}`,
   );
-  const { data: snapshot, refresh: refreshSnapshot } = useAsyncData(
+  const snapshotRequest = useAsyncData(
     snapshotKey,
     () =>
-      $fetch<SerpSnapshot>(
-        `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
-          toValue(keywordId),
-        )}/snapshot`,
-        fetchOptionsForSsr(),
-      ),
+      toValue(keywordId)
+        ? $fetch<SerpSnapshot | null>(
+            `/api/projects/${encodedProjectId}/tracked-keywords/${encodeURIComponent(
+              toValue(keywordId),
+            )}/snapshot`,
+            fetchOptionsForSsr(),
+          )
+        : Promise.resolve(null),
     { default: () => null, watch: [() => toValue(keywordId)] },
   );
 
   const refresh = async () => {
-    await Promise.all([refreshDetail(), refreshHistory(), refreshSnapshot()]);
+    await Promise.all([
+      detailRequest.refresh(),
+      historyRequest.refresh(),
+      snapshotRequest.refresh(),
+    ]);
   };
 
-  return { detail, history, snapshot, refresh };
+  /* The defaults are empty, so a caller has to look at the errors before it
+     may say there is nothing. */
+  return {
+    /** Keeps the last answer through a failed reload; see `detailRequest`. */
+    detail: useLastDetail(() => toValue(keywordId), detailRequest),
+    history: historyRequest.data,
+    snapshot: snapshotRequest.data,
+    detailRequest,
+    historyRequest,
+    snapshotRequest,
+    ready: Promise.all([detailRequest, historyRequest, snapshotRequest]),
+    refresh,
+  };
 }

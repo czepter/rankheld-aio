@@ -120,6 +120,28 @@ export function percentTicks(values: readonly number[], count = 4) {
   );
 }
 
+/**
+ * Ticks of a percentage or ratio axis: from zero to a round value at or above
+ * the maximum. The step may be a fraction, so values below 1 stay readable.
+ */
+export function ratioTicks(max: number, count = 4) {
+  if (!(max > 0)) return [0, 1];
+  const step = niceStep(max, count);
+  const top = Math.ceil(max / step - 1e-9) * step;
+  /* Rounded, so 3 × 0.2 is not printed as 0.6000000000000001. */
+  return range(0, top, step).map((tick) => Number(tick.toPrecision(12)));
+}
+
+/** What a line chart's y axis measures. */
+export type RhAxisKind = "position" | "count" | "ratio" | "percent";
+
+export function axisTicks(values: readonly number[], axis: RhAxisKind) {
+  if (axis === "position") return positionTicks(values);
+  if (axis === "percent") return percentTicks(values);
+  const max = Math.max(0, ...values);
+  return axis === "count" ? countTicks(max, 4) : ratioTicks(max);
+}
+
 /** Pixel position of a value; inverted puts the smallest value on top. */
 export function scaleY(
   value: number,
@@ -148,6 +170,10 @@ export function tickIndexes(length: number, wanted = 5) {
     Math.round((index * (length - 1)) / (wanted - 1)),
   );
 }
+
+/** How many dates fit under a plot, at about 60px each. Both ends stay. */
+export const xTickCount = (plotWidth: number) =>
+  Math.min(5, Math.max(2, Math.floor(plotWidth / 60) + 1));
 
 /**
  * `tickIndexes` for bars `step` pixels apart: as many labels as can keep `gap`

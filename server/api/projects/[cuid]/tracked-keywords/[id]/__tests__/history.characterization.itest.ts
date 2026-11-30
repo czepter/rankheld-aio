@@ -19,6 +19,7 @@ import {
   makeProject,
   makeSerpKeyword,
   makeSerpRanking,
+  makeTrackedCompetitor,
   makeTrackedKeyword,
   makeUser,
 } from "#server/test/factories";
@@ -286,6 +287,60 @@ describeIntegration(
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it("adds each tracked competitor's rank per measured day", async () => {
+      await withCleanDb(async () => {
+        const owner = await makeUser({ id: "history-owner-rivals" });
+        const project = await makeProject({
+          userId: owner.id,
+          cuid: "char-project-history-rivals",
+          rootUrl: "https://history-rivals.example.com",
+        });
+        const unit = await makeSerpKeyword({
+          keyword: "rival keyword",
+          normalizedKeyword: "rival keyword",
+        });
+        const tracked = await makeTrackedKeyword({
+          projectId: project.id,
+          serpKeywordId: unit.id,
+          keyword: "rival keyword",
+          normalizedKeyword: "rival keyword",
+        });
+        await makeTrackedCompetitor({
+          projectId: project.id,
+          domain: "rival.example.org",
+          label: "Rival",
+        });
+        await makeTrackedCompetitor({
+          projectId: project.id,
+          domain: "absent.example.org",
+        });
+        await makeSerpRanking({
+          serpKeywordId: unit.id,
+          date: "2026-07-08",
+          items: [
+            {
+              rank: 3,
+              url: "https://rival.example.org/page",
+              domain: "rival.example.org",
+              title: "Rival",
+            },
+          ],
+        });
+
+        await mockSession(owner.id);
+        const result = await callEndpoint<{
+          history: Array<Record<string, unknown>>;
+        }>(handler, {
+          params: { cuid: project.cuid, id: tracked.cuid },
+          query: { startDate: "2026-07-08", endDate: "2026-07-15" },
+        });
+
+        expect(result.history[0]?.competitorRanks).toEqual([
+          { domain: "rival.example.org", label: "Rival", rank: 3 },
+        ]);
+      });
     });
 
     it("returns 404 for a tracked keyword owned by a different user's project", async () => {

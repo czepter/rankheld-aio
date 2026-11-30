@@ -39,6 +39,45 @@ describe("buildRankHistoryPoints", () => {
     expect(points[1]?.competitorsPresent).toBe(1);
   });
 
+  it("names each tracked competitor's best rank of the day, ranked ones only", () => {
+    const points = buildRankHistoryPoints({
+      days: [
+        day("2026-08-03", 4, [
+          "https://a.de/x",
+          "https://www.b.de/y",
+          "https://a.de/z",
+        ]),
+        day("2026-08-04", 4, ["https://other.de/x"]),
+      ],
+      clicksByDate: new Map(),
+      trackedCompetitors: [
+        { domain: "a.de", label: "A" },
+        { domain: "b.de", label: null },
+        { domain: "c.de", label: null },
+      ],
+      volumeByMonth: new Map(),
+      windowSize: 7,
+    });
+
+    expect(points[0]?.competitorRanks).toEqual([
+      { domain: "a.de", label: "A", rank: 1 },
+      { domain: "b.de", label: null, rank: 2 },
+    ]);
+    expect(points[1]?.competitorRanks).toEqual([]);
+  });
+
+  it("omits competitor ranks entirely when no competitor is tracked", () => {
+    const points = buildRankHistoryPoints({
+      days: [day("2026-08-03", 4, ["https://a.de/x"])],
+      clicksByDate: new Map(),
+      trackedCompetitors: [],
+      volumeByMonth: new Map(),
+      windowSize: 7,
+    });
+
+    expect(points[0]).not.toHaveProperty("competitorRanks");
+  });
+
   it("leaves SERP movement null on the first day, with no predecessor to compare against", () => {
     const points = buildRankHistoryPoints({
       days: [

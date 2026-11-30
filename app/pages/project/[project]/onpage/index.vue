@@ -336,7 +336,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
               },
             ]"
             :marks="cwvMarks"
-            scale="percent"
+            axis="percent"
             unit=" %"
             :summary="`Anteil der Seiten mit guten Core Web Vitals vom ${formatShortDay(cwvLine.startDate)} bis ${formatShortDay(cwvLine.endDate)}`"
           />

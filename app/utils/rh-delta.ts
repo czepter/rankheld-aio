@@ -5,6 +5,13 @@
  */
 export type DeltaTone = "better" | "worse" | "neutral";
 
+/** The app's translator, for the changes that are written with words. */
+export type DeltaTranslate = (
+  key: string,
+  named: Record<string, unknown>,
+  plural?: number,
+) => string;
+
 export const DELTA_TONE_CLASS: Record<DeltaTone, string> = {
   better: "text-green",
   worse: "text-red",
@@ -55,13 +62,13 @@ export const formatPercentDelta = (delta: number | null) =>
   signed(delta, 1, 1, " %");
 
 /** "+0,11 Punkte", for a difference between two percentages. */
-export const formatPointDelta = (delta: number | null) =>
-  signed(
-    delta,
-    0,
-    2,
-    Math.abs(round(delta ?? 0, 2)) === 1 ? " Punkt" : " Punkte",
-  );
+export function formatPointDelta(t: DeltaTranslate, delta: number | null) {
+  const text = signed(delta, 0, 2);
+  if (text === "—" || text === "±0") return text;
+  /* The noun follows the printed number, not the unrounded one. */
+  const printed = Math.abs(round(delta!, 2));
+  return t("detail.delta.points", { value: text }, printed);
+}
 
 /** "+3" */
 export const formatCountDelta = (delta: number | null) => signed(delta, 0, 0);
@@ -70,9 +77,11 @@ export const formatCountDelta = (delta: number | null) => signed(delta, 0, 0);
  * "0,8 besser". The input is current minus previous average position, so a
  * negative value is an improvement and a sign would read backwards.
  */
-export function formatPositionDelta(delta: number | null) {
+export function formatPositionDelta(t: DeltaTranslate, delta: number | null) {
   if (!usable(delta)) return "—";
   const value = round(delta, 1);
   if (value === 0) return "±0";
-  return `${formatAbsolute(value, 1, 1)} ${value < 0 ? "besser" : "schlechter"}`;
+  return t(value < 0 ? "detail.delta.better" : "detail.delta.worse", {
+    value: formatAbsolute(value, 1, 1),
+  });
 }

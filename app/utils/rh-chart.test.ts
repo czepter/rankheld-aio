@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  axisTicks,
   countTicks,
   fittingTicks,
   formatAxisDay,
@@ -13,10 +14,12 @@ import {
   placeBarLabel,
   positionTicks,
   RH_SERIES_COLOR,
+  ratioTicks,
   rovingIndex,
   scaleY,
   sparklineGeometry,
   tickIndexes,
+  xTickCount,
 } from "./rh-chart";
 
 describe("countTicks", () => {
@@ -308,5 +311,40 @@ describe("fittingTicks", () => {
     expect(fittingTicks(40, 1, 200)).toEqual([0, 39]);
     expect(fittingTicks(1, 100, 40)).toEqual([0]);
     expect(fittingTicks(0, 100, 40)).toEqual([]);
+  });
+});
+
+describe("axis kinds of the line chart", () => {
+  it("keeps a click rate below 1 % on its own scale", () => {
+    expect(ratioTicks(0.7)).toEqual([0, 0.2, 0.4, 0.6, 0.8]);
+    expect(axisTicks([0.4, 0.7], "ratio").at(-1)).toBeCloseTo(0.8);
+  });
+
+  it("starts percentages and counts at zero", () => {
+    expect(ratioTicks(23.8)).toEqual([0, 10, 20, 30]);
+    expect(axisTicks([0, 0, 3], "count")).toEqual([0, 1, 2, 3]);
+    expect(axisTicks([0], "count")[0]).toBe(0);
+  });
+
+  it("has a usable axis when every value is zero", () => {
+    expect(ratioTicks(0)).toEqual([0, 1]);
+  });
+
+  it("leaves the position axis as it was", () => {
+    expect(axisTicks([4, 9], "position")).toEqual(positionTicks([4, 9]));
+    expect(axisTicks([1, 2], "position")[0]).toBe(1);
+  });
+});
+
+describe("xTickCount", () => {
+  it("allows one date per 60px of plot, five at most", () => {
+    expect(xTickCount(172)).toBe(3);
+    expect(xTickCount(239)).toBe(4);
+    expect(xTickCount(240)).toBe(5);
+    expect(xTickCount(900)).toBe(5);
+  });
+
+  it("always labels both ends", () => {
+    expect(xTickCount(1)).toBe(2);
   });
 });

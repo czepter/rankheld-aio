@@ -502,7 +502,7 @@ const moverPath = (id: string) =>
               :start-date="visibility.dates[0]!"
               :end-date="visibility.dates.at(-1)!"
               :series="visibility.series"
-              scale="percent"
+              axis="percent"
               unit=" %"
               :summary="
                 t('serp.overview.visibility.summary', {

@@ -340,7 +340,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
             },
           ]"
           :marks="marks"
-          scale="count"
+          axis="count"
           :summary="`Klicks pro Tag ${rangeLabel(range)}`"
         />
       </template>
@@ -537,7 +537,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 },
               ]"
               :marks="drawerMarks"
-              scale="count"
+              axis="count"
               :height="150"
               :summary="`Klicks der Property pro Tag, 14 Tage vor bis 14 Tage nach dem ${formatNoteDay(drawerNote.date)}`"
             />

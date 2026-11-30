@@ -7,6 +7,7 @@ import {
   formatPointDelta,
   formatPositionDelta,
   type DeltaTone,
+  type DeltaTranslate,
 } from "./rh-delta";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { formatShortDay } from "./rh-chart";
@@ -55,7 +56,10 @@ type GscTotals = Pick<
   | "positionDelta"
 >;
 
-export function searchConsoleKpis(overview: GscTotals): OverviewKpi[] {
+export function searchConsoleKpis(
+  t: DeltaTranslate,
+  overview: GscTotals,
+): OverviewKpi[] {
   const millions = overview.totalImpressions >= 1_000_000;
 
   return [
@@ -89,7 +93,7 @@ export function searchConsoleKpis(overview: GscTotals): OverviewKpi[] {
       unit: "%",
       ...change(
         overview.ctrDeltaPoints,
-        formatPointDelta,
+        (value) => formatPointDelta(t, value),
         deltaTone(overview.ctrDeltaPoints),
       ),
     },
@@ -99,7 +103,7 @@ export function searchConsoleKpis(overview: GscTotals): OverviewKpi[] {
       value: overview.avgPosition > 0 ? decimal(overview.avgPosition, 1) : "—",
       ...change(
         overview.positionDelta,
-        formatPositionDelta,
+        (value) => formatPositionDelta(t, value),
         deltaTone(overview.positionDelta, { lowerIsBetter: true, digits: 1 }),
       ),
     },
@@ -228,7 +232,10 @@ const knowsPages = (summary: NonNullable<OnpageOverview["summary"]>) =>
   summary.cwvGoodPct !== null ||
   summary.sitemapCoveragePct !== null;
 
-export function onpageKpis(onpage: OnpageOverview): OverviewKpi[] {
+export function onpageKpis(
+  t: DeltaTranslate,
+  onpage: OnpageOverview,
+): OverviewKpi[] {
   const { summary } = onpage;
   if (!summary || !knowsPages(summary)) return [];
 
@@ -242,7 +249,11 @@ export function onpageKpis(onpage: OnpageOverview): OverviewKpi[] {
     return {
       value: value === null ? "—" : share(value),
       unit: value === null ? undefined : "%",
-      ...change(points, formatPointDelta, deltaTone(points)),
+      ...change(
+        points,
+        (delta) => formatPointDelta(t, delta),
+        deltaTone(points),
+      ),
     };
   };
 
@@ -275,12 +286,16 @@ export function onpageKpis(onpage: OnpageOverview): OverviewKpi[] {
 }
 
 /** The OnPage card; a failed request claims neither a day nor "no pages". */
-export function onpageCardState(onpage: OnpageOverview, failed: boolean) {
+export function onpageCardState(
+  t: DeltaTranslate,
+  onpage: OnpageOverview,
+  failed: boolean,
+) {
   if (failed) {
     return { subtitle: undefined, kpis: [], notice: OVERVIEW_LOAD_ERROR };
   }
 
-  const kpis = onpageKpis(onpage);
+  const kpis = onpageKpis(t, onpage);
   if (kpis.length === 0) {
     return {
       subtitle: "Noch kein Stand",

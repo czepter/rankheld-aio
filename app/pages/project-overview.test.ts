@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import de from "../../i18n/locales/de";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const page = () => read("app/pages/project/[project]/index.vue");
@@ -179,7 +180,9 @@ describe("property overview layout", () => {
 
     expect(bars).toContain('role="group"');
     expect(bars).not.toContain('role="img"');
-    expect(bars).toContain('role="link"');
+    /* A link unless a page says its bars lead nowhere; links by default. */
+    expect(bars).toContain(`:role="selectable ? 'link' : 'img'"`);
+    expect(bars).toContain("selectable: true");
     expect(bars).toContain(':tabindex="index === tabStop ? 0 : -1"');
     expect(bars).not.toContain('tabindex="0"');
     expect(bars).toContain(
@@ -267,7 +270,7 @@ describe("section overview building blocks", () => {
   it("leaves the line chart an image on a position axis by default", () => {
     const line = block("RhLineChart");
 
-    expect(line).toContain('scale: "position",');
+    expect(line).toContain('axis: "position",');
     expect(line).toContain('role="img"');
     expect(line).not.toContain("tabindex");
   });
@@ -304,7 +307,10 @@ describe("new note dialog", () => {
   it("posts to the existing endpoint and reports a failure", () => {
     expect(dialog()).toContain('method: "POST"');
     expect(dialog()).toContain("/annotations`");
-    expect(dialog()).toContain("Notiz konnte nicht gespeichert werden.");
+    expect(dialog()).toContain('error.value = t("detail.notes.saveError")');
+    expect(de.detail.notes.saveError).toBe(
+      "Notiz konnte nicht gespeichert werden.",
+    );
     expect(dialog().indexOf('emit("created")')).toBeGreaterThan(
       dialog().indexOf('method: "POST"'),
     );

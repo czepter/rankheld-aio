@@ -64,6 +64,12 @@ type ClassifiedPageStatusEvent = Omit<
   signature: string;
 };
 
+type Translate = (
+  key: string,
+  named?: Record<string, unknown>,
+  plural?: number,
+) => string;
+
 const renderingErrorPattern = /browserless|render|crawler|fetch|timeout/i;
 
 function normalizeTechnicalErrorSignature(message: string | null | undefined) {
@@ -71,23 +77,24 @@ function normalizeTechnicalErrorSignature(message: string | null | undefined) {
 }
 
 function classifyPageStatusEvent(
+  t: Translate,
   event: PageStatusHistoryEvent,
 ): ClassifiedPageStatusEvent {
   if (
     event.statusCode === 0 ||
     (event.statusCode === null && event.errorMessage)
   ) {
-    const label = renderingErrorPattern.test(event.errorMessage ?? "")
-      ? "Rendering-Fehler"
-      : "Check-Fehler";
+    const source = renderingErrorPattern.test(event.errorMessage ?? "")
+      ? "renderingError"
+      : "checkError";
 
     return {
       checkedAt: event.checkedAt,
       kind: "technical-error",
-      label,
+      label: t(`detail.page.history.${source}`),
       detail: event.errorMessage,
       statusCode: null,
-      signature: `technical-error:${label}:${normalizeTechnicalErrorSignature(event.errorMessage)}`,
+      signature: `technical-error:${source}:${normalizeTechnicalErrorSignature(event.errorMessage)}`,
     };
   }
 
@@ -105,7 +112,7 @@ function classifyPageStatusEvent(
   return {
     checkedAt: event.checkedAt,
     kind: "website-status",
-    label: "Nicht verfügbar",
+    label: t("detail.page.history.notAvailable"),
     detail: null,
     statusCode: null,
     signature: "website-status:unknown",
@@ -113,13 +120,14 @@ function classifyPageStatusEvent(
 }
 
 export function buildPageStatusTimeline(
+  t: Translate,
   events: PageStatusHistoryEvent[],
 ): PageStatusTimelineEntry[] {
   const totalChecks = events.length;
   const timeline: Array<PageStatusTimelineEntry & { signature: string }> = [];
 
   for (const event of events) {
-    const classified = classifyPageStatusEvent(event);
+    const classified = classifyPageStatusEvent(t, event);
     const current = timeline[timeline.length - 1];
 
     if (current?.signature === classified.signature) {
@@ -146,16 +154,18 @@ export function buildPageStatusTimeline(
   const visibleChanges = timeline.length;
 
   return timeline.map(({ signature: _signature, ...entry }) => {
-    const hiddenSuffix =
-      entry.kind === "technical-error"
-        ? "gleiche Fehler"
-        : "gleiche Website-Checks";
+    const hiddenKey =
+      entry.kind === "technical-error" ? "hiddenErrors" : "hiddenChecks";
 
     return {
       ...entry,
       hiddenLabel:
         entry.hiddenCount > 0
-          ? `${entry.hiddenCount} ${hiddenSuffix} ausgeblendet`
+          ? t(
+              `detail.page.history.${hiddenKey}`,
+              { count: entry.hiddenCount },
+              entry.hiddenCount,
+            )
           : null,
       visibleChanges,
     };

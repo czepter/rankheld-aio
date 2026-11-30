@@ -394,7 +394,7 @@ const strikingDistancePath = computed(() =>
                 },
               ]"
               :marks="marks"
-              scale="count"
+              axis="count"
               :summary="`Klicks pro Tag ${rangeLabel(performanceFilters)}`"
             />
           </template>

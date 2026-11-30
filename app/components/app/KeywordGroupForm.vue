@@ -4,12 +4,12 @@ import { computed, ref, watch } from "vue";
 import type { QueryRow } from "~/composables/useProjectData";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { queryLabel } from "~/utils/query-label";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
 import {
   KEYWORD_GROUP_MATCH_CAP,
   type KeywordGroupRuleMode,
   type KeywordGroupRuleTreeNode,
-  KEYWORD_GROUP_RULE_TREE_OPERATORS,
   filterQueriesByRuleNodes,
 } from "~~/shared/utils/keyword-group-match";
 import type {
@@ -25,19 +25,12 @@ import {
   GROUP_NAME_MAX,
   type KeywordGroupPrefill,
 } from "~/utils/save-as-group";
+import { collapseRuleWrappers, hasNestedRules } from "~/utils/rule-rows";
 import type {
   KeywordGroupDetail,
   KeywordGroupRuleInput,
   KeywordGroupRuleNodeDto,
 } from "~~/shared/types/keyword-groups";
-
-const OPERATOR_LABELS: Record<
-  (typeof KEYWORD_GROUP_RULE_TREE_OPERATORS)[number],
-  string
-> = {
-  and: "UND",
-  or: "ODER",
-};
 
 const props = defineProps<{
   queries: QueryRow[];
@@ -50,6 +43,8 @@ const props = defineProps<{
   previewState?: SectionState;
   /** What the preview was matched against, if that is not the whole list. */
   previewNote?: string;
+  /** In a drawer the form brings no card or heading of its own. */
+  variant?: "card" | "drawer";
 }>();
 
 const emit = defineEmits<{
@@ -57,9 +52,25 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const { t } = useI18n();
+
+const isDrawer = computed(() => props.variant === "drawer");
+
+/** The two words that join rules, as the help text names them. */
+const operatorWords = computed(() => ({
+  and: t("detail.ruleEditor.and"),
+  or: t("detail.ruleEditor.or"),
+}));
+
 const name = ref("");
 const idSeed = ref(0);
-const simpleMode = ref(true);
+/* The drawer opens nested rules in the nested editor: the simple one would
+   flatten them. */
+const simpleMode = ref(
+  !(
+    props.variant === "drawer" && hasNestedRules(props.initial?.ruleTree ?? [])
+  ),
+);
 const draft = ref<DraftKeywordGroupRuleGroup | null>(null);
 
 const nextNodeId = (prefix: "group" | "rule") => `${prefix}-${++idSeed.value}`;
@@ -120,7 +131,9 @@ const cloneLegacyRules = (
   initial: KeywordGroupDetail,
 ): DraftKeywordGroupRuleGroup => {
   if (initial.ruleTree.length > 0) {
-    const rootNodes = initial.ruleTree.map((node) => cloneNodeFromDto(node));
+    const rootNodes = initial.ruleTree.map((node) =>
+      cloneNodeFromDto(collapseRuleWrappers(node)),
+    );
     if (rootNodes.length === 1 && rootNodes[0]!.kind === "group") {
       return rootNodes[0]!;
     }
@@ -191,8 +204,10 @@ const collectSimpleLeaves = (
 };
 
 const normalizeSimpleDraft = (
-  source: DraftKeywordGroupRuleNode,
+  draftRoot: DraftKeywordGroupRuleNode,
 ): DraftKeywordGroupRuleGroup => {
+  /* The operator to keep is the one that joins the rules, not a wrapper's. */
+  const source = collapseRuleWrappers(draftRoot);
   const rules = collectSimpleLeaves(source).map((leaf) => ({
     kind: "rule" as const,
     id: nextNodeId("rule"),
@@ -426,9 +441,9 @@ const matcherNodes = computed(() =>
 
 const payloadRules = computed(() =>
   draft.value
-    ? [toPayloadNode(draft.value)].filter(
-        (rule): rule is KeywordGroupRuleInput => rule !== null,
-      )
+    ? [toPayloadNode(draft.value)]
+        .filter((rule): rule is KeywordGroupRuleInput => rule !== null)
+        .map(collapseRuleWrappers)
     : [],
 );
 
@@ -444,6 +459,7 @@ const simpleRuleCount = computed(() =>
 // SAME matcher the server uses, so the preview count matches the detail page.
 const normalizedQueries = computed(() =>
   props.queries.map((query) => ({
+    query: query.query,
     normalizedQuery: normalizeProjectKeywordQuery(query.query),
   })),
 );
@@ -456,24 +472,31 @@ const preview = computed(() =>
 
 /* Matching against a list that failed or is still loading would read as
    "nothing matches". */
-const previewUnavailable = computed(() => {
+const previewBlocker = computed(() => {
   if (props.previewState === "loading") {
-    return "Vorschau wird geladen …";
+    return t("detail.ruleEditor.previewLoading");
   }
   return props.previewState === "failed"
-    ? "Keine Vorschau: Die Suchanfragen konnten nicht geladen werden."
+    ? t("detail.ruleEditor.previewFailedQueries")
     : null;
 });
 
 const previewLabel = computed(() => {
-  if (previewUnavailable.value) return previewUnavailable.value;
-  if (matcherNodes.value.length === 0)
-    return "Noch keine gültige Regel definiert";
+  if (previewBlocker.value) return previewBlocker.value;
+  if (matcherNodes.value.length === 0) return t("detail.rules.noValidRule");
   const count = preview.value.matched.length;
   const prefix = preview.value.capped ? "≥ " : "≈ ";
-  const basis = props.previewNote ? ` ${props.previewNote}` : "";
-  return `${prefix}${formatInt(count)} passende Keywords${basis}`;
+  const label = t(
+    "detail.ruleEditor.previewKeywords",
+    { count: `${prefix}${formatInt(count)}` },
+    count,
+  );
+  return props.previewNote ? `${label} ${props.previewNote}` : label;
 });
+
+const previewNames = computed(() =>
+  preview.value.matched.map((match) => queryLabel(t, match.query)),
+);
 
 const canSubmit = computed(
   () =>
@@ -498,61 +521,69 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="prototype-card overflow-hidden">
-    <div class="border-b border-border px-4 py-3">
+  <div
+    :class="
+      isDrawer ? 'flex flex-1 flex-col' : 'prototype-card overflow-hidden'
+    "
+  >
+    <div v-if="!isDrawer" class="border-b border-border px-4 py-3">
       <h2 class="text-sm font-semibold">
-        {{ isEditing ? "Gruppe bearbeiten" : "Neue Gruppe" }}
+        {{
+          isEditing
+            ? $t("detail.ruleEditor.editGroup")
+            : $t("detail.ruleEditor.newGroup")
+        }}
       </h2>
       <p class="mt-1 text-xs text-muted-foreground">
-        Eine Suchanfrage gehört zur Gruppe, wenn sie auf mindestens eine Regel
-        passt. „exakt“ verknüpft ein einzelnes Keyword fest mit der Gruppe.
+        {{ $t("detail.ruleEditor.keywordGroupHelp") }}
       </p>
     </div>
 
-    <form class="space-y-4 px-4 py-4" @submit.prevent="submit">
+    <form
+      :class="isDrawer ? 'flex flex-1 flex-col gap-4' : 'space-y-4 px-4 py-4'"
+      @submit.prevent="submit"
+    >
       <div class="space-y-1.5">
-        <Label for="group-name">Name</Label>
+        <Label for="group-name">{{ $t("detail.ruleEditor.name") }}</Label>
         <Input
           id="group-name"
           v-model="name"
           type="text"
           maxlength="120"
-          placeholder="z. B. Hochzeitsfotograf"
-          class="h-8 max-w-sm"
+          :placeholder="$t('detail.ruleEditor.keywordGroupPlaceholder')"
+          :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
         />
       </div>
 
       <div class="space-y-2">
-        <span class="text-xs font-medium text-muted-foreground"> Regeln </span>
-        <label class="inline-flex items-center gap-2 text-xs">
-          <input v-model="simpleMode" type="checkbox" class="size-4" />
-          <span>Einfacher Modus</span>
-        </label>
+        <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
+        <template v-else>
+          <span class="text-xs font-medium text-muted-foreground">
+            {{ $t("detail.ruleEditor.rules") }}
+          </span>
+          <label class="inline-flex items-center gap-2 text-xs">
+            <input v-model="simpleMode" type="checkbox" class="size-4" />
+            <span>{{ $t("detail.ruleEditor.simpleModeLabel") }}</span>
+          </label>
+        </template>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">
-            Kombination aus Suchbegriffen ohne Untergruppen.
-            <template v-if="simpleRuleCount >= 2">
-              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-              verknüpfen die Treffer.
-            </template>
-            <template v-else>
-              Ein einzelner Suchbegriff ist ebenfalls erlaubt.
-            </template>
+            {{ $t("detail.ruleEditor.simpleHelp") }}
+            {{
+              simpleRuleCount >= 2
+                ? $t("detail.ruleEditor.simpleHelpJoin", operatorWords)
+                : $t("detail.ruleEditor.simpleHelpSingle")
+            }}
           </template>
           <template v-else>
-            Knoten können mit
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-            verknüpft werden. "nicht" negiert das Ergebnis der Teilregel oder
-            -gruppe.
+            {{ $t("detail.ruleEditor.nestedHelp", operatorWords) }}
           </template>
         </p>
         <p
           v-if="simpleMode && simpleRuleCount < 1"
           class="text-xs text-warning"
         >
-          Mindestens ein gefüllter Suchbegriff erforderlich.
+          {{ $t("detail.ruleEditor.termRequired") }}
         </p>
         <AppKeywordGroupRuleBuilderNode
           v-if="draft"
@@ -563,26 +594,46 @@ const submit = () => {
           :simple-mode="simpleMode"
           :show-operator="showSimpleOperator"
           :can-delete="false"
+          :drawer="isDrawer"
         />
       </div>
 
-      <p class="text-xs text-muted-foreground">
+      <AppRuleMatchPreview
+        v-if="isDrawer"
+        :valid="matcherNodes.length > 0"
+        :names="previewNames"
+        :capped="preview.capped"
+        :unavailable="previewBlocker !== null"
+        noun="queries"
+      />
+      <p v-else class="text-xs text-muted-foreground">
         {{ previewLabel }}
-        <span v-if="!previewUnavailable && preview.capped" class="text-warning">
-          (auf {{ formatInt(KEYWORD_GROUP_MATCH_CAP) }} begrenzt)
+        <span v-if="!previewBlocker && preview.capped" class="text-warning">
+          {{
+            $t("detail.ruleEditor.capped", {
+              count: formatInt(KEYWORD_GROUP_MATCH_CAP),
+            })
+          }}
         </span>
       </p>
 
-      <p v-if="errorMessage" class="text-xs text-destructive">
+      <p v-if="errorMessage" role="alert" class="text-xs text-destructive">
         {{ errorMessage }}
       </p>
 
-      <div class="flex items-center gap-2">
+      <div
+        class="flex items-center gap-2"
+        :class="isDrawer ? 'mt-auto pt-2' : ''"
+      >
         <Button type="submit" :disabled="!canSubmit">
-          {{ isEditing ? "Speichern" : "Gruppe erstellen" }}
+          {{
+            isEditing
+              ? $t("detail.ruleEditor.save")
+              : $t("detail.ruleEditor.createGroup")
+          }}
         </Button>
         <Button type="button" variant="outline" @click="emit('cancel')">
-          Abbrechen
+          {{ $t("detail.common.cancel") }}
         </Button>
       </div>
     </form>

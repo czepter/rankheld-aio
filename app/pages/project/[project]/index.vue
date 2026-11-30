@@ -31,6 +31,7 @@ definePageMeta({
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const projectBase = `/project/${projectId}`;
 const gscStatus = computed(() =>
@@ -140,7 +141,7 @@ const searchConsoleCard = computed(() => {
       empty: "Noch keine Search-Console-Daten in diesem Zeitraum.",
     };
   }
-  return { kpis: searchConsoleKpis(data), empty: null };
+  return { kpis: searchConsoleKpis(t, data), empty: null };
 });
 
 const serpCard = computed(() =>
@@ -148,7 +149,7 @@ const serpCard = computed(() =>
 );
 
 const onpageCard = computed(() =>
-  onpageCardState(onpage.data.value, Boolean(onpage.error.value)),
+  onpageCardState(t, onpage.data.value, Boolean(onpage.error.value)),
 );
 
 /* ── Charts and notes ──────────────────────────────────────────────────── */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SerpFeatureFlag } from "~~/shared/types/serp-rankings";
-import { SERP_FEATURE_LABELS } from "~/utils/serp-feature-labels";
+import { serpFeatureLabel } from "~/utils/serp-feature-labels";
 
 const props = withDefaults(
   defineProps<{
@@ -12,12 +12,14 @@ const props = withDefaults(
   { present: true, ownership: undefined },
 );
 
+const { t } = useI18n();
+
 const state = computed<"owned" | "present" | "absent">(() => {
   if (props.ownership) return props.ownership;
   return props.present ? "present" : "absent";
 });
 
-const label = computed(() => SERP_FEATURE_LABELS[props.feature]);
+const label = computed(() => serpFeatureLabel(t, props.feature));
 </script>
 
 <template>

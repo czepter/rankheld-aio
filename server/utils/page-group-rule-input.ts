@@ -67,6 +67,7 @@ type NormalizedSerializedRuleNode =
       rules: NormalizedSerializedRuleNode[];
     };
 
+/** `seen` holds the siblings only: a repeat in another branch means something. */
 function normalizeRuleForStorage(
   input: PageGroupRuleInput,
   seen: Set<string>,
@@ -76,9 +77,7 @@ function normalizeRuleForStorage(
 
   if ((input as { kind?: string }).kind === "group") {
     const group = input as Extract<PageGroupRuleInput, { kind: "group" }>;
-    const rules = group.rules
-      .map((rule) => normalizeRuleForStorage(rule, seen, depth + 1))
-      .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);
+    const rules = normalizeSiblings(group.rules, depth + 1);
 
     if (rules.length === 0) return null;
 
@@ -114,6 +113,16 @@ function normalizeRuleForStorage(
   };
 }
 
+function normalizeSiblings(
+  rules: ReadonlyArray<PageGroupRuleInput>,
+  depth: number,
+): NormalizedSerializedRuleNode[] {
+  const seen = new Set<string>();
+  return rules
+    .map((rule) => normalizeRuleForStorage(rule, seen, depth))
+    .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);
+}
+
 export type NormalizedPageGroupRule = {
   field: PageGroupRuleField;
   mode: PageGroupRuleMode | typeof PAGE_GROUP_EXPRESSION_MODE;
@@ -124,10 +133,7 @@ export type NormalizedPageGroupRule = {
 export function normalizePageGroupRules(
   rules: ReadonlyArray<PageGroupRuleInput>,
 ): NormalizedPageGroupRule[] {
-  const seen = new Set<string>();
-  const normalizedRules = rules
-    .map((rule) => normalizeRuleForStorage(rule, seen, 0))
-    .filter((rule): rule is NormalizedSerializedRuleNode => rule !== null);
+  const normalizedRules = normalizeSiblings(rules, 0);
 
   if (normalizedRules.length === 0) return [];
 

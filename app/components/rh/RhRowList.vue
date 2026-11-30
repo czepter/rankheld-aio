@@ -46,6 +46,7 @@ const linkClass = computed(
       >
         {{ linkLabel }}
       </NuxtLink>
+      <slot name="actions" />
     </div>
     <div class="divide-y divide-line-soft">
       <slot />
