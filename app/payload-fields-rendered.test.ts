@@ -47,7 +47,7 @@ const TARGETS: AuditTarget[] = [
     label: "GET /api/projects/:cuid/onpage-trend",
   },
   {
-    file: "app/pages/project/[project]/search-console/index.vue",
+    file: "app/utils/search-console-section.ts",
     type: "QueryInsights",
     label: "GET /api/projects/:cuid/query-insights",
   },

@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import type { TableCellValue } from "~/utils/prototype-data-table-sort";
-import {
-  displayUrl,
-  formatInt,
-  formatPct,
-  formatOptionalPosition,
-  formatPosition,
-  metricChangeTone,
-} from "~/utils/prototype-format";
-import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
-import { projectKeywordGroupPath } from "~~/shared/utils/keyword-group-paths";
+import type {
+  ProjectOverviewData,
+  ProjectPageListItem,
+  QueryRow,
+} from "~/composables/useProjectData";
+import { toIsoDay } from "~/utils/iso-day";
+import { noteMarks, type OverviewNote } from "~/utils/overview-notes";
+import { displayDomain } from "~/utils/prototype-format";
 import { projectPagePath } from "~/utils/project-page-paths";
-import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
+import { formatShortDay } from "~/utils/rh-chart";
+import {
+  basisLine,
+  clicksPerDay,
+  EMPTY_PERIOD,
+  extraRows,
+  lossRows,
+  positionBars,
+  positionComparisonAvailable,
+  rangeLabel,
+  searchConsoleStrip,
+  topPageRows,
+  type QueryInsights,
+} from "~/utils/search-console-section";
+import { combineStates, sectionState, stateText } from "~/utils/section-state";
+import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -23,15 +35,6 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
-import {
-  getPerformanceMetricDefinition,
-  PROJECT_SEARCH_CONSOLE_CHART_SCALE_PROPERTY_KEY,
-  PROJECT_SEARCH_CONSOLE_SELECTED_METRICS_PROPERTY_KEY,
-  PROJECT_SEARCH_CONSOLE_TREND_LINE_PROPERTY_KEY,
-  type PerformanceChartMetric,
-} from "~/utils/project-performance-chart";
-
-type DataRow = Record<string, TableCellValue>;
 
 definePageMeta({
   middleware: "auth",
@@ -43,6 +46,7 @@ const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
+const projectBase = `/project/${projectId}`;
 
 // Zeitraum and Land only. searchType and device exist in the shared filter
 // shape but nothing downstream reads them — the GSC tables are dimensioned by
@@ -88,8 +92,11 @@ const strikingDistanceQueryString = computed(() =>
 const updateFilters = (filters: Partial<ProjectPerformanceFilters>) =>
   router.replace({ query: visibleFilterQuery(filters) });
 
-const { project, queries, pages, performanceSummary, overview } =
-  await useProjectData(projectId, normalizedFilterQuery);
+/* Without an id this loads the project list only, which the sidebar shares. */
+const { projects } = await useProjectData();
+const project = computed(
+  () => projects.value.find((item) => item.id === projectId) ?? null,
+);
 
 if (!project.value) {
   throw createError({ statusCode: 404, message: "Project not found" });
@@ -97,407 +104,235 @@ if (!project.value) {
 
 useHead({ title: () => `Search Console – ${project.value?.name ?? ""}` });
 
-const fetchOptions = import.meta.server
-  ? { headers: useRequestHeaders(["cookie"]) }
-  : undefined;
+const domainName = computed(() => displayDomain(project.value?.domain ?? ""));
 
-/* ── The two diagnosis cards, aggregated server-side ─────────────────────── */
+/* ── Data ──────────────────────────────────────────────────────────────── */
 
-type QueryInsights = {
-  positionBuckets: {
-    bucket: string;
-    queries: number;
-    clicks: number;
-    impressions: number;
-  }[];
-  totalQueries: number;
-  opportunities: {
-    id: string | null;
-    query: string;
-    clicks: number;
-    impressions: number;
-    ctr: number;
-    position: number;
-    bucketCtr: number;
-  }[];
-  scannedFrom: string;
-};
-
-const emptyInsights = (): QueryInsights => ({
-  positionBuckets: [],
-  totalQueries: 0,
-  opportunities: [],
-  scannedFrom: "",
-});
-
-const { data: insights } = await useAsyncData(
-  computed(() => `query-insights:${projectId}:${filterQueryString.value}`),
-  () =>
-    $fetch<QueryInsights>(
-      `/api/projects/${encodeURIComponent(projectId)}/query-insights?${filterQueryString.value}`,
-      fetchOptions,
-    ),
-  { default: emptyInsights, watch: [filterQueryString] },
-);
-
-const BUCKET_LABELS: Record<string, string> = {
-  top3: "Top 3",
-  top4to10: "4 – 10",
-  top11to20: "11 – 20",
-  top21to50: "21 – 50",
-  top51plus: "51 +",
-};
-
-const BUCKET_COLORS: Record<string, string> = {
-  top3: "#34a853",
-  top4to10: "#7cb342",
-  top11to20: "#c0ca33",
-  top21to50: "#f29900",
-  top51plus: "#78909c",
-};
-
-const positionBucketRows = computed(() => {
-  const total = insights.value.totalQueries;
-  if (total === 0) return [];
-
-  return insights.value.positionBuckets.map((bucket) => ({
-    label: BUCKET_LABELS[bucket.bucket] ?? bucket.bucket,
-    value: formatInt(bucket.queries),
-    pct: (bucket.queries / total) * 100,
-    color: BUCKET_COLORS[bucket.bucket] ?? "#78909c",
-  }));
-});
-
-const opportunityColumns = [
-  { key: "query", label: "Suchanfrage" },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "bucketCtr", label: "Ø CTR im Rang", align: "right" as const },
-  { key: "position", label: "Position", align: "right" as const },
-];
-
-const opportunityRows = computed<DataRow[]>(() =>
-  insights.value.opportunities.map((row) => ({
-    query: row.query,
-    impressions: formatInt(row.impressions),
-    ctr: formatPct(row.ctr * 100),
-    bucketCtr: formatPct(row.bucketCtr * 100),
-    position: formatPosition(row.position),
-    to: row.id
-      ? localePath(
-          `${projectKeywordQueryPath(projectId, { id: row.id, query: row.query })}?${filterQueryString.value}`,
-        )
-      : "",
-  })),
-);
-
-/* ── KPI tiles drive the chart ───────────────────────────────────────────── */
-
-const {
-  selectedMetrics,
-  pending: metricsPending,
-  toggleMetric,
-  chartScale,
-  setChartScale,
-  trendLine,
-  setTrendLine,
-} = useChartMetricPreferences(
-  {
-    selectedMetrics: PROJECT_SEARCH_CONSOLE_SELECTED_METRICS_PROPERTY_KEY,
-    chartScale: PROJECT_SEARCH_CONSOLE_CHART_SCALE_PROPERTY_KEY,
-    trendLine: PROJECT_SEARCH_CONSOLE_TREND_LINE_PROPERTY_KEY,
-  },
-  { metrics: ["clicks", "impressions"] },
-);
-
-const metricColor = (metric: PerformanceChartMetric) =>
-  getPerformanceMetricDefinition(metric).color;
-
-const rankingCards = computed(() => {
-  const data = overview.value;
-
-  const card = (
-    key: string,
-    label: string,
-    total?: number,
-    delta?: number,
-  ) => ({
-    selectable: true as const,
-    key,
-    label,
-    value: formatInt(total ?? 0),
-    change: delta,
-    tone: metricChangeTone(delta ?? 0),
-  });
-
-  return [
-    {
-      ...card(
-        "keywordsTop1",
-        "Keywords Top 1",
-        data?.keywordsTop1Total,
-        data?.keywordsTop1Delta,
-      ),
-      info: "Aus Search Console, nicht aus dem SERP-Tracking: gezählt werden Suchanfragen, deren impressionsgewichtete Ø Position im Zeitraum in dieser Spanne liegt.",
-    },
-    card(
-      "keywordsTop3",
-      "Keywords Top 3",
-      data?.keywordsTop3Total,
-      data?.keywordsTop3Delta,
-    ),
-    card(
-      "keywordsTop10",
-      "Keywords Top 10",
-      data?.keywordsTop10Total,
-      data?.keywordsTop10Delta,
-    ),
-    card(
-      "pagesTop10",
-      "Seiten Top 10",
-      data?.pagesTop10Total,
-      data?.pagesTop10Delta,
-    ),
-    card(
-      "newKeywords",
-      "Neue Keywords",
-      data?.newKeywordsTotal,
-      data?.newKeywordsDelta,
-    ),
-    card("newPages", "Neue Seiten", data?.newPagesTotal, data?.newPagesDelta),
-  ];
-});
-
-/**
- * The four chart-linked metrics, then the ranking counts.
- *
- * The counts are GSC-derived: Search Console's own impression-weighted
- * positions, not SERP measurements. They used to sit in the SERP Tracking
- * band on the project overview, which is why 800b0dcc took them out of it —
- * a band labelled SERP must show SERP data. They belong here instead, where
- * the whole board is Search Console and the label cannot mislead. Until now
- * the API computed them and nothing rendered them.
- *
- * Every card toggles a chart series: the trend already carries a per-day
- * value for each of these, so the chart can draw them like any other metric.
- */
-const metricCards = computed(() => [
-  {
-    selectable: true,
-    key: "clicks" as const,
-    label: "Klicks",
-    value: formatInt(performanceSummary.value.clicks),
-    change: performanceSummary.value.clicksDelta,
-    tone: metricChangeTone(performanceSummary.value.clicksDelta),
-  },
-  {
-    selectable: true,
-    key: "impressions" as const,
-    label: "Impressionen",
-    value: formatInt(performanceSummary.value.impressions),
-    change: performanceSummary.value.impressionsDelta,
-    tone: metricChangeTone(performanceSummary.value.impressionsDelta),
-  },
-  {
-    selectable: true,
-    key: "ctr" as const,
-    label: "CTR",
-    value: formatPct(performanceSummary.value.ctr),
-    change: performanceSummary.value.ctrDelta,
-    tone: metricChangeTone(performanceSummary.value.ctrDelta),
-  },
-  {
-    selectable: true,
-    key: "position" as const,
-    label: "Ø Position",
-    value: formatPosition(performanceSummary.value.position),
-    change: performanceSummary.value.positionDelta,
-    tone: metricChangeTone(performanceSummary.value.positionDelta, {
-      lowerIsBetter: true,
-    }),
-  },
-  ...rankingCards.value,
+const [
+  freshnessRequest,
+  overviewRequest,
+  queriesRequest,
+  pagesRequest,
+  insightsRequest,
+  notesRequest,
+] = await Promise.all([
+  useProjectDataFreshness(projectId),
+  useSectionResource<ProjectOverviewData>(
+    projectId,
+    "overview",
+    filterQueryString,
+  ),
+  useSectionResource<{ queries: QueryRow[] }>(
+    projectId,
+    "queries",
+    filterQueryString,
+  ),
+  useSectionResource<{ pages: ProjectPageListItem[] }>(
+    projectId,
+    "pages",
+    filterQueryString,
+  ),
+  useSectionResource<QueryInsights>(
+    projectId,
+    "query-insights",
+    filterQueryString,
+  ),
+  useSectionResource<{ annotations: OverviewNote[] }>(projectId, "annotations"),
 ]);
 
-const chartTrend = computed(() => overview.value?.trend ?? []);
+/* False only once the request has said so: its default claims no gap. */
+const connected = computed(() => freshnessRequest.data.value.gscConnected);
 
-const chartDateRange = computed(() => ({
-  start: performanceFilters.value.startDate,
-  end: performanceFilters.value.endDate,
-}));
+const overviewState = computed(() =>
+  sectionState(overviewRequest.status.value, overviewRequest.data.value),
+);
+const queriesState = computed(() =>
+  sectionState(queriesRequest.status.value, queriesRequest.data.value),
+);
+const pagesState = computed(() =>
+  sectionState(pagesRequest.status.value, pagesRequest.data.value),
+);
+const insightsState = computed(() =>
+  sectionState(insightsRequest.status.value, insightsRequest.data.value),
+);
+/* The losses also depend on the newest data day. */
+const lossState = computed(() =>
+  combineStates(
+    queriesState.value,
+    sectionState(freshnessRequest.status.value, freshnessRequest.data.value),
+  ),
+);
 
-const dateFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "numeric",
-  month: "short",
+/* Each is the answer, or null while its block says loading or failed. */
+const overview = computed(() =>
+  overviewState.value === "ready" ? overviewRequest.data.value : null,
+);
+const insights = computed(() =>
+  insightsState.value === "ready" ? insightsRequest.data.value : null,
+);
+
+/* ── KPI strip ─────────────────────────────────────────────────────────── */
+
+const kpis = computed(() =>
+  searchConsoleStrip(
+    overviewState.value,
+    overview.value,
+    performanceFilters.value,
+  ),
+);
+
+const basis = computed(() =>
+  basisLine(kpis.value, performanceFilters.value.compare),
+);
+
+/* ── Charts ────────────────────────────────────────────────────────────── */
+
+const trend = computed(() => overview.value?.trend ?? []);
+
+const clickPoints = computed(() =>
+  clicksPerDay(trend.value, performanceFilters.value),
+);
+
+const marks = computed(() =>
+  noteMarks(notesRequest.data.value?.annotations ?? [], [
+    performanceFilters.value,
+  ]),
+);
+
+const clickRows = computed(() =>
+  [...trend.value].sort((a, b) => b.date.localeCompare(a.date)),
+);
+
+const bars = computed(() =>
+  positionBars(insights.value?.positionBuckets ?? []),
+);
+
+const longDay = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
   year: "numeric",
+  timeZone: "UTC",
 });
 
-const chartDateRangeLabel = computed(() => {
-  const start = new Date(`${chartDateRange.value.start}T00:00:00.000Z`);
-  const end = new Date(`${chartDateRange.value.end}T00:00:00.000Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
-  return `${dateFormatter.format(start)} - ${dateFormatter.format(end)}`;
-});
-
-/* ── Detail tables ───────────────────────────────────────────────────────── */
-
-type QueryTab = "top" | "up" | "down";
-/** The endpoint says how far back the opportunity scan reached. The card
- *  claimed a finding without ever saying which window it looked at. */
+/** "Daten ab 01.09.2026": how far back the server's scan reached. */
 const scannedFromLabel = computed(() => {
   const from = insights.value?.scannedFrom;
-  if (!from) return "";
-
-  const parsed = new Date(`${from}T00:00:00.000Z`);
-  return Number.isNaN(parsed.getTime()) ? "" : dateFormatter.format(parsed);
+  return from
+    ? `Daten ab ${longDay.format(new Date(`${from}T00:00:00Z`))}`
+    : "";
 });
 
-const queryTab = ref<QueryTab>("top");
-const tabs: { key: QueryTab; label: string }[] = [
-  { key: "top", label: "Top" },
-  { key: "up", label: "Gewinner" },
-  { key: "down", label: "Verlierer" },
-];
+/* The chart names the day only when the 90-day cap cut the window. */
+const bucketsSubtitle = computed(() => {
+  const base = "Wie viel jede Positionsstufe beiträgt";
+  const capped =
+    insights.value &&
+    insights.value.scannedFrom > performanceFilters.value.startDate;
+  return capped ? `${base} · ${scannedFromLabel.value}` : base;
+});
 
-const tabClass = (active: boolean) => [
-  "border-b-2 px-4 py-3 text-sm font-medium transition-colors",
-  active
-    ? "border-primary text-foreground"
-    : "border-transparent text-muted-foreground hover:text-foreground",
-];
+const bucketLabel = (key: string) =>
+  bars.value.find((bar) => bar.key === key)?.label ?? key;
 
-const queryColumns = [
-  { key: "query", label: "Suchanfrage" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-  { key: "change", label: "Trend", align: "right" as const },
-];
+const count = (value: number) => value.toLocaleString("de-DE");
 
-const queryToRow = (query: (typeof queries.value)[number]): DataRow => ({
-  query: query.query,
-  clicks: formatInt(query.clicks),
-  impressions: formatInt(query.impressions),
-  ctr: formatPct(query.ctr),
-  position: formatOptionalPosition(query.position),
-  change: query.change ?? null,
-  to: localePath(
-    `${projectKeywordQueryPath(projectId, query)}?${filterQueryString.value}`,
+/** For the ratios (0 to 1) of the overview and query-insights answers. */
+const percent = (ratio: number) =>
+  `${(ratio * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;
+
+const decimal = (value: number) =>
+  value.toLocaleString("de-DE", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+
+/* ── Lists ─────────────────────────────────────────────────────────────── */
+
+const comparisonPossible = computed(() =>
+  positionComparisonAvailable(
+    performanceFilters.value,
+    freshnessRequest.data.value.gscDataThrough,
+    toIsoDay(new Date()),
   ),
-});
-
-const queryRows = computed<DataRow[]>(() => {
-  const all = [...queries.value];
-
-  if (queryTab.value === "up") {
-    return all
-      .filter((query) => (query.change ?? 0) > 0)
-      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
-      .slice(0, 10)
-      .map(queryToRow);
-  }
-
-  if (queryTab.value === "down") {
-    return all
-      .filter((query) => (query.change ?? 0) < 0)
-      .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-      .slice(0, 10)
-      .map(queryToRow);
-  }
-
-  return all
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 10)
-    .map(queryToRow);
-});
-
-const pageColumns = [
-  { key: "page", label: "Seite" },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "impressions", label: "Impressionen", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-];
-
-const pageRows = computed<DataRow[]>(() =>
-  [...pages.value]
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 8)
-    .map((page) => ({
-      page: displayUrl(page.url),
-      clicks: formatInt(page.clicks),
-      impressions: formatInt(page.impressions),
-      ctr: formatPct(page.ctr),
-      to: localePath(
-        `${projectPagePath(projectId, page)}?${filterQueryString.value}`,
-      ),
-    })),
 );
 
-/* Moved here from the Overall board: keyword groups are a Search Console
- * entity, and the Overall board had three near-identical trend tables. */
-const { data: groupsData } = await useAsyncData(
-  computed(
-    () => `search-console-groups:${projectId}:${filterQueryString.value}`,
+const losses = computed(() =>
+  lossState.value === "ready" && comparisonPossible.value
+    ? lossRows(queriesRequest.data.value!.queries)
+    : [],
+);
+
+const lossNotice = computed(() => {
+  if (lossState.value !== "ready") return stateText(lossState.value);
+  if (!comparisonPossible.value) {
+    return "Für diesen Zeitraum ist kein 7-Tage-Vergleich möglich.";
+  }
+  return losses.value.length === 0
+    ? "Keine Positionsverluste bei Suchanfragen mit Klicks."
+    : null;
+});
+
+const topPages = computed(() =>
+  pagesState.value === "ready"
+    ? topPageRows(pagesRequest.data.value!.pages, domainName.value)
+    : [],
+);
+
+const pagesNotice = computed(() => {
+  if (pagesState.value !== "ready") return stateText(pagesState.value);
+  return topPages.value.length === 0
+    ? "Keine Seiten mit Klicks in diesem Zeitraum."
+    : null;
+});
+
+const extras = computed(() =>
+  overview.value
+    ? extraRows(overview.value, performanceFilters.value.compare)
+    : [],
+);
+
+const extrasNotice = computed(() => {
+  if (overviewState.value !== "ready") return stateText(overviewState.value);
+  return extras.value.length === 0 ? EMPTY_PERIOD : null;
+});
+
+const opportunities = computed(() => insights.value?.opportunities ?? []);
+
+const opportunitiesNotice = computed(() => {
+  if (insightsState.value !== "ready") return stateText(insightsState.value);
+  return opportunities.value.length === 0
+    ? "Keine Suchanfrage bleibt hinter ihrem Rang zurück."
+    : null;
+});
+
+/* ── Links: each carries the page's current filter ─────────────────────── */
+
+const withFilters = (path: string) =>
+  localePath(`${path}?${filterQueryString.value}`);
+
+const pagesPath = computed(() =>
+  withFilters(`${projectBase}/search-console/pages`),
+);
+const queriesPath = computed(() =>
+  withFilters(`${projectBase}/search-console/queries`),
+);
+const queryPath = (row: { id: string; query: string }) =>
+  withFilters(projectKeywordQueryPath(projectId, row));
+const pagePath = (page: { id: string; url: string }) =>
+  withFilters(projectPagePath(projectId, page));
+const strikingDistancePath = computed(() =>
+  localePath(
+    `${projectBase}/search-console/opportunities?${strikingDistanceQueryString.value}`,
   ),
-  () =>
-    $fetch<KeywordGroupListResponse>(
-      `/api/projects/${encodeURIComponent(projectId)}/groups?${filterQueryString.value}`,
-      fetchOptions,
-    ),
-  { default: () => ({ groups: [] }), watch: [filterQueryString] },
 );
-
-const groupColumns = [
-  { key: "name", label: "Gruppe" },
-  { key: "keywords", label: "Keywords", align: "right" as const },
-  { key: "clicks", label: "Klicks", align: "right" as const },
-  { key: "ctr", label: "CTR", align: "right" as const },
-  { key: "position", label: "Ø Position", align: "right" as const },
-];
-
-const groupRows = computed<DataRow[]>(() =>
-  [...groupsData.value.groups]
-    .sort((a, b) => b.clicks - a.clicks)
-    .slice(0, 8)
-    .map((group) => ({
-      name: group.name,
-      keywords: group.capped
-        ? `≥ ${formatInt(group.matchedQueryCount)}`
-        : formatInt(group.matchedQueryCount),
-      clicks: formatInt(group.clicks),
-      ctr: formatPct(group.ctr),
-      position: formatOptionalPosition(group.position),
-      to: localePath(
-        `${projectKeywordGroupPath(projectId, group)}?${filterQueryString.value}`,
-      ),
-    })),
-);
-
-const hasGscConnection = computed(
-  () =>
-    project.value?.status === "verified" || Boolean(project.value?.verifiedAt),
-);
-
-const emptyQueryText = computed(() =>
-  hasGscConnection.value
-    ? "Keine Suchanfragen im ausgewählten Zeitraum."
-    : "Keine Suchanfragen gefunden. Verbinde die Google Search Console oder starte einen Sync.",
-);
-
-const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-  { label: "Search Console" },
-]);
-
-// An empty `to` means the row has no detail page to reach — the data table
-// renders it as plain text instead of a dead link.
-const rowDestination = (row: DataRow) => (row.to as string) || undefined;
 </script>
 
 <template>
-  <div class="prototype-screen">
-    <AppPrototypePageHeader title="Search Console" :crumbs="crumbs">
+  <div class="px-[34px] pt-[30px] pb-14">
+    <RhPageHeader
+      title="Search Console"
+      description="Wie Google deine Seiten in der Suche zeigt und wo Klicks verloren gehen."
+    >
       <template #actions>
         <AppPrototypeDateRangeFilter
           label="Zeitraum"
@@ -516,199 +351,266 @@ const rowDestination = (row: DataRow) => (row.to as string) || undefined;
           @update:model-value="updateFilters({ country: $event })"
         />
       </template>
-    </AppPrototypePageHeader>
+    </RhPageHeader>
 
-    <section class="prototype-content space-y-4">
-      <div
-        class="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border md:grid-cols-3 lg:grid-cols-5"
+    <RhCard v-if="!connected" class="mt-[30px] text-sm text-fg-2">
+      Search Console nicht verbunden.
+      <NuxtLink
+        :to="localePath(`${projectBase}/settings/syncs`)"
+        class="rh-link"
       >
-        <AppMetricCard
-          v-for="card in metricCards"
-          :key="card.key"
-          :label="card.label"
-          :value="card.value"
-          :change="card.change"
-          :tone="card.tone"
-          :info="'info' in card ? card.info : undefined"
-          :selectable="card.selectable"
-          :selected="
-            card.selectable &&
-            selectedMetrics.includes(card.key as PerformanceChartMetric)
-          "
-          :accent-color="
-            card.selectable
-              ? metricColor(card.key as PerformanceChartMetric)
-              : undefined
-          "
-          :aria-busy="metricsPending"
-          @toggle="toggleMetric(card.key as PerformanceChartMetric)"
-        />
-      </div>
+        Verbinden
+      </NuxtLink>
+    </RhCard>
 
-      <div class="prototype-card overflow-hidden">
-        <div
-          class="flex items-center justify-between border-b border-border px-4 py-3"
+    <template v-else>
+      <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
+      <p v-if="basis" class="mt-2.5 text-[13px] text-fg-2">{{ basis }}</p>
+
+      <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
+        Aufschlüsselung
+      </h2>
+      <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-2">
+        <RhChartCard
+          title="Klicks pro Tag"
+          subtitle="Pro Tag im gewählten Zeitraum"
+          :link-to="pagesPath"
+          link-label="Seiten öffnen"
+          :state="overviewState"
+          :empty-text="
+            trend.length === 0 ? 'Keine Klickdaten in diesem Zeitraum.' : null
+          "
         >
-          <h2 class="text-sm font-semibold">Verlauf</h2>
-          <span class="text-xs text-muted-foreground">{{
-            chartDateRangeLabel
-          }}</span>
-        </div>
-        <AppChartSeriesLegend :metrics="selectedMetrics" :trend="chartTrend" />
-        <AppPrototypeTrendChart
-          :trend="chartTrend"
-          :date-range="chartDateRange"
-          :date-range-label="chartDateRangeLabel"
-          :selected-metrics="selectedMetrics"
-          :model-value="chartScale"
-          :show-trend-line="trendLine"
-          :annotation-endpoint="`/api/projects/${encodeURIComponent(projectId)}/annotations`"
-          @update:model-value="setChartScale"
-          @update:show-trend-line="setTrendLine"
-        />
+          <template #chart>
+            <RhLineChart
+              :start-date="performanceFilters.startDate"
+              :end-date="performanceFilters.endDate"
+              :series="[
+                {
+                  key: 'clicks',
+                  name: 'Klicks',
+                  color: 'blue',
+                  points: clickPoints,
+                },
+              ]"
+              :marks="marks"
+              scale="count"
+              :summary="`Klicks pro Tag ${rangeLabel(performanceFilters)}`"
+            />
+          </template>
+          <template #table>
+            <table class="rh-table">
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th class="text-right">Klicks</th>
+                  <th class="text-right">Impressionen</th>
+                  <th class="text-right">CTR</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in clickRows" :key="row.date">
+                  <td>{{ formatShortDay(row.date) }}</td>
+                  <td class="text-right">{{ count(row.clicks) }}</td>
+                  <td class="text-right">{{ count(row.impressions) }}</td>
+                  <td class="text-right">
+                    {{ row.impressions > 0 ? percent(row.ctr) : "—" }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+          <template #footer>
+            <p
+              v-if="
+                notesRequest.error.value &&
+                overviewState === 'ready' &&
+                trend.length > 0
+              "
+              class="mt-3 text-[13px] text-fg-2"
+            >
+              Die Notizen konnten nicht geladen werden.
+            </p>
+          </template>
+        </RhChartCard>
+
+        <RhChartCard
+          title="Klicks nach Position"
+          :subtitle="bucketsSubtitle"
+          :link-to="queriesPath"
+          link-label="Suchanfragen öffnen"
+          :state="insightsState"
+          :empty-text="
+            insights && insights.totalQueries === 0
+              ? 'Keine Suchanfragen im ausgewählten Zeitraum.'
+              : null
+          "
+        >
+          <template #chart>
+            <RhStackedBarChart
+              :categories="bars"
+              :series="[{ key: 'clicks', color: 'blue' }]"
+              summary="Klicks je Positionsstufe"
+            />
+          </template>
+          <template #table>
+            <table class="rh-table">
+              <thead>
+                <tr>
+                  <th>Positionsstufe</th>
+                  <th class="text-right">Suchanfragen</th>
+                  <th class="text-right">Klicks</th>
+                  <th class="text-right">Impressionen</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="bucket in insights?.positionBuckets ?? []"
+                  :key="bucket.bucket"
+                >
+                  <td>{{ bucketLabel(bucket.bucket) }}</td>
+                  <td class="text-right">{{ count(bucket.queries) }}</td>
+                  <td class="text-right">{{ count(bucket.clicks) }}</td>
+                  <td class="text-right">{{ count(bucket.impressions) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+        </RhChartCard>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">Positionsverteilung</h2>
-            <span class="text-xs text-muted-foreground">
-              {{ formatInt(insights.totalQueries) }} Suchanfragen mit
-              Impressionen
-            </span>
-          </div>
-          <AppDistributionBars
-            :rows="positionBucketRows"
-            empty-text="Keine Suchanfragen im ausgewählten Zeitraum."
-          />
-        </div>
+      <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
+        <RhRowList
+          title="Wo Klicks verloren gehen"
+          subtitle="Größte Positionsverluste bei Suchanfragen mit Klicks · letzte 7 Tage gegenüber den 7 davor"
+          :link-to="queriesPath"
+          link-label="Alle Suchanfragen"
+        >
+          <p v-if="lossNotice" class="py-3.5 text-sm text-fg-2">
+            {{ lossNotice }}
+          </p>
+          <template v-else>
+            <RhRow
+              v-for="row in losses"
+              :key="row.id"
+              :to="queryPath(row)"
+              :primary="row.query"
+              :secondary="row.secondary"
+              :value="row.value"
+              :tone="row.tone"
+              wrap
+            />
+          </template>
+        </RhRowList>
 
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">
+        <RhRowList
+          title="Top-Seiten"
+          subtitle="nach Klicks"
+          :link-to="pagesPath"
+          link-label="Seiten öffnen"
+        >
+          <p v-if="pagesNotice" class="py-3.5 text-sm text-fg-2">
+            {{ pagesNotice }}
+          </p>
+          <template v-else>
+            <RhRow
+              v-for="page in topPages"
+              :key="page.id"
+              :to="pagePath(page)"
+              :primary="page.path"
+              :secondary="page.secondary"
+              mono
+              wrap
+            >
+              <template #meter><RhMeter :pct="page.pct" /></template>
+            </RhRow>
+          </template>
+        </RhRowList>
+      </div>
+
+      <RhRowList
+        class="mt-10"
+        title="Weitere Kennzahlen"
+        subtitle="aus der Search Console"
+      >
+        <p v-if="extrasNotice" class="py-3.5 text-sm text-fg-2">
+          {{ extrasNotice }}
+        </p>
+        <template v-else>
+          <RhRow
+            v-for="row in extras"
+            :key="row.key"
+            :primary="row.label"
+            :secondary="row.secondary"
+            :value="row.value"
+            wrap
+          />
+        </template>
+      </RhRowList>
+
+      <RhCard class="mt-10 min-w-0">
+        <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
+          <div class="min-w-0 grow basis-52">
+            <h3 class="text-[15px] font-medium text-fg">
               Chancen: viele Impressionen, schwache CTR
-            </h2>
-            <span class="text-xs text-muted-foreground">
+            </h3>
+            <p class="mt-1.5 text-sm text-fg-2">
               gemessen gegen den Rang-Durchschnitt<template
                 v-if="scannedFromLabel"
               >
-                · Daten ab {{ scannedFromLabel }}</template
+                · {{ scannedFromLabel }}</template
               >
-            </span>
+            </p>
           </div>
-          <AppPrototypeDataTable
-            :columns="opportunityColumns"
-            :rows="opportunityRows"
-            empty-text="Keine Suchanfrage bleibt hinter ihrem Rang zurück."
-            :row-to="rowDestination"
-          />
+          <NuxtLink
+            :to="strikingDistancePath"
+            class="rh-link text-[14.5px] !whitespace-normal"
+          >
+            {{ $t("opportunities.linkFromOverview") }}
+          </NuxtLink>
         </div>
-      </div>
-
-      <div class="prototype-card overflow-hidden">
+        <p v-if="opportunitiesNotice" class="mt-[22px] text-sm text-fg-2">
+          {{ opportunitiesNotice }}
+        </p>
         <div
-          class="flex items-center justify-between border-b border-border px-4 py-3"
+          v-else
+          class="mt-3.5 overflow-x-auto"
+          role="region"
+          aria-label="Chancen als Tabelle"
+          tabindex="0"
         >
-          <h2 class="text-sm font-semibold">Suchanfragen</h2>
-          <div class="flex items-center gap-4">
-            <NuxtLink
-              :to="
-                localePath(
-                  `/project/${projectId}/search-console/opportunities?${strikingDistanceQueryString}`,
-                )
-              "
-              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-            >
-              {{ $t("opportunities.linkFromOverview") }}
-            </NuxtLink>
-            <NuxtLink
-              :to="
-                localePath(
-                  `/project/${projectId}/search-console/queries?${filterQueryString}`,
-                )
-              "
-              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-            >
-              Alle Suchanfragen
-            </NuxtLink>
-          </div>
+          <table class="rh-table">
+            <thead>
+              <tr>
+                <th>Suchanfrage</th>
+                <th class="text-right">Impressionen</th>
+                <th class="text-right">CTR</th>
+                <th class="text-right">Ø CTR im Rang</th>
+                <th class="text-right">Position</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in opportunities" :key="row.query">
+                <td>
+                  <!-- Without a keyword_queries row there is no detail page. -->
+                  <NuxtLink
+                    v-if="row.id"
+                    :to="queryPath({ id: row.id, query: row.query })"
+                    class="rh-link"
+                  >
+                    {{ row.query }}
+                  </NuxtLink>
+                  <template v-else>{{ row.query }}</template>
+                </td>
+                <td class="text-right">{{ count(row.impressions) }}</td>
+                <td class="text-right">{{ percent(row.ctr) }}</td>
+                <td class="text-right">{{ percent(row.bucketCtr) }}</td>
+                <td class="text-right">{{ decimal(row.position) }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="flex border-b border-border px-2">
-          <button
-            v-for="tab in tabs"
-            :key="tab.key"
-            type="button"
-            :class="tabClass(queryTab === tab.key)"
-            @click="queryTab = tab.key"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
-        <AppPrototypeDataTable
-          :columns="queryColumns"
-          :rows="queryRows"
-          :empty-text="emptyQueryText"
-          :row-to="rowDestination"
-        >
-          <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="row.change as number" />
-          </template>
-        </AppPrototypeDataTable>
-      </div>
-
-      <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">Seiten</h2>
-            <NuxtLink
-              :to="
-                localePath(
-                  `/project/${projectId}/search-console/pages?${filterQueryString}`,
-                )
-              "
-              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-            >
-              Alle Seiten
-            </NuxtLink>
-          </div>
-          <AppPrototypeDataTable
-            :columns="pageColumns"
-            :rows="pageRows"
-            empty-text="Keine Seiten im ausgewählten Zeitraum."
-            :row-to="rowDestination"
-          />
-        </div>
-
-        <div class="prototype-card overflow-hidden">
-          <div
-            class="flex items-center justify-between border-b border-border px-4 py-3"
-          >
-            <h2 class="text-sm font-semibold">Keyword-Gruppen</h2>
-            <NuxtLink
-              :to="
-                localePath(
-                  `/project/${projectId}/search-console/groups?${filterQueryString}`,
-                )
-              "
-              class="text-xs font-medium text-primary transition-colors hover:text-primary/80"
-            >
-              Alle Gruppen
-            </NuxtLink>
-          </div>
-          <AppPrototypeDataTable
-            :columns="groupColumns"
-            :rows="groupRows"
-            empty-text="Noch keine Keyword-Gruppen."
-            :row-to="rowDestination"
-          />
-        </div>
-      </div>
-    </section>
+      </RhCard>
+    </template>
   </div>
 </template>
