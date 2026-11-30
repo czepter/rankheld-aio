@@ -201,7 +201,14 @@ const listedPage = computed(() =>
   ),
 );
 const title = computed(() => {
-  if (!page.value) return t("detail.page.notFoundTitle");
+  /* A failed or running request must not read as a missing page. */
+  if (!page.value) {
+    return t(
+      state.value === "notfound"
+        ? "detail.page.notFoundTitle"
+        : "detail.page.title",
+    );
+  }
   return (
     listedPage.value?.title?.trim() ||
     displayProjectRelativeUrl(page.value.url, projectDomain.value)

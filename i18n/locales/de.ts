@@ -1253,6 +1253,7 @@ export default {
       searchVolume: "Suchvolumen",
     },
     page: {
+      title: "Seite",
       crumbPages: "Seiten",
       notFoundTitle: "Seite nicht gefunden",
       notFound: "Diese Seite gibt es in diesem Projekt nicht.",

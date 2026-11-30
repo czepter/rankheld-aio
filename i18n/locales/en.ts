@@ -1233,6 +1233,7 @@ export default {
       searchVolume: "Search volume",
     },
     page: {
+      title: "Page",
       crumbPages: "Pages",
       notFoundTitle: "Page not found",
       notFound: "This page does not exist in this project.",

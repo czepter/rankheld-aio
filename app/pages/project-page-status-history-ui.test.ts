@@ -22,3 +22,15 @@ describe("project page status history UI", () => {
     );
   });
 });
+
+describe("project page detail heading", () => {
+  const source = read("pages/project/[project]/onpage/pages/[slug].vue");
+
+  it("says not found only when the page is missing", () => {
+    expect(source).toMatch(
+      /state\.value === "notfound"\s*\? "detail\.page\.notFoundTitle"\s*: "detail\.page\.title"/,
+    );
+    expect(source.match(/detail\.page\.notFoundTitle/g)).toHaveLength(1);
+    expect(de.detail.page.title).toBe("Seite");
+  });
+});
