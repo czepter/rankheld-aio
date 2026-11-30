@@ -277,21 +277,24 @@ describe("new note dialog", () => {
     expect(notesPage()).toContain('@click="createOpen = true"');
     expect(notesPage()).toContain('if (route.query.new !== "1") return;');
     expect(notesPage()).toContain("<AppNoteCreateDialog");
-    expect(notesPage()).toContain('@created="refreshTimeline()"');
+    expect(notesPage()).toContain('@created="refreshNotes()"');
   });
 
   it("reports a failed timeline instead of an empty one", () => {
-    expect(notesPage()).toContain("error: timelineError,");
-    const template = notesPage().slice(notesPage().indexOf("<template>"));
-    expect(
-      template.indexOf("Die Notizen konnten nicht geladen werden."),
-    ).toBeLessThan(template.indexOf("Keine Notizen gefunden."));
-    expect(template.match(/summaryCount\(/g)).toHaveLength(3);
+    const source = notesPage();
+    expect(source).toContain("sectionState(timelineRequest.status.value");
+    /* The state is asked before any empty text, and gives no count. */
+    expect(source.indexOf("stateText(timelineState.value)")).toBeLessThan(
+      source.indexOf('"Noch keine Notizen."'),
+    );
+    expect(source).toContain("readyCount(timelineState.value");
   });
 
   it("lists the notes on a direct load too, with the session cookie", () => {
-    expect(notesPage()).toContain('useRequestHeaders(["cookie"])');
-    expect(notesPage()).toContain("{ headers: timelineHeaders }");
+    expect(notesPage()).toContain("useSectionResource<NoteTimeline>(");
+    expect(read("app/composables/useSectionResource.ts")).toContain(
+      'useRequestHeaders(["cookie"])',
+    );
   });
 
   it("posts to the existing endpoint and reports a failure", () => {
