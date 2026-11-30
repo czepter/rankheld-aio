@@ -33,7 +33,9 @@ async function renderBuilder(terms: string[]) {
     actions: {},
   });
   /* Auto-imports a template uses are looked up on the instance. */
-  app.config.globalProperties.cn = (...classes: unknown[]) => String(classes);
+  Object.assign(app.config.globalProperties, {
+    cn: (...classes: unknown[]) => String(classes),
+  });
   for (const name of [
     "Select",
     "SelectTrigger",
