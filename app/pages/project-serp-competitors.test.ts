@@ -68,6 +68,15 @@ describe("competitors page layout", () => {
     expect(source).toContain("topSuggestions");
   });
 
+  it("shows neither board nor empty state while the board is not ready", () => {
+    expect(source).toContain("sectionState(boardStatus.value, board.value)");
+    expect(source).toContain(
+      "v-if=\"boardState === 'ready' && !hasCompetitors\"",
+    );
+    expect(source).toContain("v-else-if=\"boardState === 'ready'\"");
+    expect(source).toContain("<p v-if=\"boardState === 'ready'\"");
+  });
+
   it("hides the suggestions badge rather than rendering a zero", () => {
     expect(source).toContain("suggestionCount > 0");
   });
