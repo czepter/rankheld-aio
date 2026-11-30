@@ -3,11 +3,7 @@ import {
   groupDriversByPage,
   type DayDriverRow,
 } from "~/utils/day-detail-model";
-import {
-  DETAIL_TABLE_CLASS,
-  DETAIL_TABLE_SCROLL_CLASS,
-  formatCount,
-} from "~/utils/detail-format";
+import { DETAIL_TABLE_CLASS, formatCount } from "~/utils/detail-format";
 import { DELTA_TONE_CLASS, deltaTone } from "~/utils/rh-delta";
 import { displayUrl, formatSignedNumber } from "~/utils/prototype-format";
 
@@ -62,7 +58,7 @@ const linkOf = (row: DayDriverRow) =>
     <p v-if="rows.length === 0" class="py-3.5 text-sm text-fg-2">
       {{ $t("detail.day.noDrivers") }}
     </p>
-    <div v-else :class="DETAIL_TABLE_SCROLL_CLASS">
+    <AppTableScroll v-else :label="$t('detail.day.drivers')">
       <table :class="DETAIL_TABLE_CLASS">
         <thead>
           <tr>
@@ -86,7 +82,9 @@ const linkOf = (row: DayDriverRow) =>
         <tbody v-if="viewMode === 'split'">
           <tr v-for="row in rows" :key="`${row.query}-${row.pageUrl ?? ''}`">
             <td>
-              <div class="max-w-[320px] min-w-[160px]">
+              <div
+                class="max-w-[160px] min-w-[140px] sm:max-w-[320px] sm:min-w-[160px]"
+              >
                 <component
                   :is="linkOf(row) ? NuxtLink : 'span'"
                   :to="linkOf(row) ?? undefined"
@@ -134,7 +132,7 @@ const linkOf = (row: DayDriverRow) =>
             <tr class="font-medium">
               <td>
                 <div
-                  class="flex max-w-[320px] min-w-[160px] items-center gap-2"
+                  class="flex max-w-[160px] min-w-[140px] items-center gap-2 sm:max-w-[320px] sm:min-w-[160px]"
                 >
                   <button
                     type="button"
@@ -202,7 +200,7 @@ const linkOf = (row: DayDriverRow) =>
                 <component
                   :is="linkOf(row) ? NuxtLink : 'span'"
                   :to="linkOf(row) ?? undefined"
-                  class="block max-w-[320px] truncate pl-8"
+                  class="block max-w-[160px] truncate pl-8 sm:max-w-[320px]"
                   :class="linkOf(row) ? 'hover:underline' : ''"
                   :title="row.query"
                 >
@@ -224,6 +222,6 @@ const linkOf = (row: DayDriverRow) =>
           </tbody>
         </template>
       </table>
-    </div>
+    </AppTableScroll>
   </section>
 </template>

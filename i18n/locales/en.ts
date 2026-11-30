@@ -1085,6 +1085,9 @@ export default {
       saveError: "The note could not be saved.",
       chartMark: "Note {number}: {label}",
     },
+    table: {
+      scrollHint: "Scroll sideways for more columns",
+    },
     noteDialog: {
       title: "New note",
       description:

@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
-import {
-  DETAIL_TABLE_CLASS,
-  DETAIL_TABLE_SCROLL_CLASS,
-} from "~/utils/detail-format";
+import { DETAIL_TABLE_CLASS } from "~/utils/detail-format";
 import { projectPagePath } from "~/utils/project-page-paths";
 
 /* Every member of a SERP group with its latest measurement. */
@@ -15,6 +12,15 @@ const props = defineProps<{
 }>();
 
 defineEmits<{ remove: [keywordId: string] }>();
+
+/* The action stays at the right edge however far the table is scrolled. It is
+   opaque, over the cells that pass under it, with a hairline of its own: a
+   border would stay behind in a table with collapsed borders. */
+const PINNED_CLASS =
+  "right-0 z-10 !pl-2 before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-line sm:!pl-3.5";
+/* The table's own header styles are stronger than plain utilities. */
+const PINNED_HEAD_CLASS = `!sticky !bg-surface ${PINNED_CLASS}`;
+const PINNED_CELL_CLASS = `sticky bg-surface ${PINNED_CLASS}`;
 
 const localePath = useLocalePath();
 
@@ -36,7 +42,7 @@ const rows = computed(() =>
 </script>
 
 <template>
-  <div :class="DETAIL_TABLE_SCROLL_CLASS">
+  <AppTableScroll :label="$t('detail.serpGroup.tableTitle')">
     <table :class="DETAIL_TABLE_CLASS">
       <thead>
         <tr>
@@ -51,7 +57,9 @@ const rows = computed(() =>
           <th>{{ $t("serp.keywordsPage.columns.rankingUrl") }}</th>
           <th>{{ $t("serp.keywordsPage.columns.features") }}</th>
           <th>{{ $t("serp.keywordsPage.columns.device") }}</th>
-          <th>{{ $t("detail.serpGroup.membership") }}</th>
+          <th :class="PINNED_HEAD_CLASS">
+            {{ $t("detail.serpGroup.membership") }}
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -59,7 +67,7 @@ const rows = computed(() =>
           <td>
             <NuxtLink
               :to="row.to"
-              class="block max-w-[240px] truncate hover:underline"
+              class="block max-w-[140px] truncate hover:underline sm:max-w-[240px]"
               :title="row.keyword"
             >
               {{ row.keyword }}
@@ -99,13 +107,13 @@ const rows = computed(() =>
                 : $t("serp.device.desktop")
             }}
           </td>
-          <td>
+          <td :class="PINNED_CELL_CLASS">
             <!-- Only a manual pin can be removed; a rule match would come
                  straight back. -->
             <RhButton
               v-if="row.groupIsManual"
               variant="secondary"
-              class="disabled:cursor-default disabled:opacity-50"
+              class="disabled:cursor-default disabled:opacity-50 max-sm:!h-auto max-sm:min-h-[34px] max-sm:w-[112px] max-sm:justify-center max-sm:!px-2 max-sm:py-1 max-sm:text-center max-sm:leading-tight max-sm:!whitespace-normal"
               :disabled="removing === row.id"
               :aria-label="`${$t('serp.groups.detail.removeFromGroup')}: ${row.keyword}`"
               @click="$emit('remove', row.id)"
@@ -119,5 +127,5 @@ const rows = computed(() =>
         </tr>
       </tbody>
     </table>
-  </div>
+  </AppTableScroll>
 </template>

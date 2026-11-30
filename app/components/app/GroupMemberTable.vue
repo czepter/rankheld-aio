@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   DETAIL_TABLE_CLASS,
-  DETAIL_TABLE_SCROLL_CLASS,
   formatAveragePosition,
   formatCount,
   formatPercentValue,
@@ -87,7 +86,7 @@ const barWidth = (clicks: number) =>
     <!-- Six columns have to fit the 744px beside the rail at 1440px and 584px
          at 1280px: tight cells, and a name that takes what the five number
          columns (about 440px) leave, between 150px and 280px. -->
-    <div v-else class="@container" :class="DETAIL_TABLE_SCROLL_CLASS">
+    <AppTableScroll v-else class="@container" :label="title">
       <table :class="[DETAIL_TABLE_CLASS, '[&_td]:px-2 [&_th]:px-2']">
         <thead>
           <tr>
@@ -145,7 +144,7 @@ const barWidth = (clicks: number) =>
           </tr>
         </tbody>
       </table>
-    </div>
+    </AppTableScroll>
     <button
       v-if="matching.length > VISIBLE"
       type="button"

@@ -1106,6 +1106,9 @@ export default {
       saveError: "Notiz konnte nicht gespeichert werden.",
       chartMark: "Notiz {number}: {label}",
     },
+    table: {
+      scrollHint: "Seitlich scrollen für weitere Spalten",
+    },
     noteDialog: {
       title: "Neue Notiz",
       description:
