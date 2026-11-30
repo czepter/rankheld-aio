@@ -44,4 +44,11 @@ describe("CompetitorKeywordDuelTable", () => {
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
+
+  it("never squeezes the subtitle beside the sort control", () => {
+    const classes = /<span\s+class="(basis-full[^"]*)"/.exec(source)?.[1] ?? "";
+
+    expect(classes).toContain("sm:min-w-[180px]");
+    expect(classes).not.toMatch(/(^| )(min-w-0|flex-1)( |$)/);
+  });
 });

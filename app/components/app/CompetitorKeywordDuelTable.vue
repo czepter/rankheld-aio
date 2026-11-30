@@ -115,7 +115,11 @@ function barText(row: (typeof tableRows.value)[number]) {
       <h2 class="text-[17px] font-medium text-fg">
         {{ $t("serp.competitors.detail.keywordsTitle") }}
       </h2>
-      <span class="min-w-0 flex-1 text-[14.5px] text-fg-2">
+      <!-- A line of its own on narrow screens; with a basis of 0 it shrank to
+           a few pixels beside the sort control instead of wrapping. -->
+      <span
+        class="basis-full text-[14.5px] text-fg-2 sm:min-w-[180px] sm:flex-1 sm:basis-0"
+      >
         {{
           $t("detail.competitor.rowCount", {
             count: formatCount(sortedRows.length),
