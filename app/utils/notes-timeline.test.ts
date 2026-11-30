@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clicksAfter,
   clicksCards,
+  clicksChart,
   formatPlaces,
   groupByMonth,
   keywordTargetText,
@@ -33,6 +34,7 @@ const clicks = (extra: Partial<ClicksWindow> = {}): ClicksWindow => ({
   beforeDaysWithData: 14,
   afterDaysWithData: 14,
   afterFinalDays: 14,
+  daily: [],
   ...extra,
 });
 
@@ -216,6 +218,35 @@ describe("the drawer's click cards", () => {
     expect(
       clicksCards(clicks({ before: 0, deltaPercent: null }))[1],
     ).toMatchObject({ value: "5.778", note: "kein Vergleich" });
+  });
+});
+
+describe("the drawer's click chart", () => {
+  it("keeps a day without data as a gap", () => {
+    expect(
+      clicksChart(
+        clicks({
+          daily: [
+            { date: "2026-11-01", clicks: 0 },
+            { date: "2026-11-02", clicks: null },
+          ],
+        }),
+      ),
+    ).toEqual({
+      startDate: "2026-11-01",
+      endDate: "2026-11-02",
+      points: [
+        { date: "2026-11-01", value: 0 },
+        { date: "2026-11-02", value: null },
+      ],
+    });
+  });
+
+  it("is not drawn without any day of data", () => {
+    expect(clicksChart(clicks({ daily: [] }))).toBeNull();
+    expect(
+      clicksChart(clicks({ daily: [{ date: "2026-11-01", clicks: null }] })),
+    ).toBeNull();
   });
 });
 

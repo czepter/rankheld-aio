@@ -1,7 +1,13 @@
 <script setup lang="ts">
 /* One dashed line and a numbered circle per note day, drawn inside a chart. */
 defineProps<{
-  marks: Array<{ number: number; label: string; x: number }>;
+  marks: Array<{
+    number: number;
+    label: string;
+    x: number;
+    /** No number in the circle or the hover text. */
+    unnumbered?: boolean;
+  }>;
   top: number;
   bottom: number;
 }>();
@@ -9,7 +15,8 @@ defineProps<{
 
 <template>
   <g v-for="mark in marks" :key="mark.number">
-    <title>Notiz {{ mark.number }}: {{ mark.label }}</title>
+    <title v-if="mark.unnumbered">Notiz: {{ mark.label }}</title>
+    <title v-else>Notiz {{ mark.number }}: {{ mark.label }}</title>
     <line
       :x1="mark.x"
       :x2="mark.x"
@@ -26,6 +33,7 @@ defineProps<{
       stroke="var(--chart-mark)"
     />
     <text
+      v-if="!mark.unnumbered"
       :x="mark.x"
       :y="top - 6.5"
       text-anchor="middle"

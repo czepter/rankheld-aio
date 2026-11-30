@@ -19,6 +19,8 @@ export type NoteMark = {
   number: number;
   /** The notes of that day, for the hover text. */
   label: string;
+  /** Draws the mark without its number, where no numbering applies. */
+  unnumbered?: boolean;
 };
 
 export const NOTE_TITLE_LENGTH = 80;

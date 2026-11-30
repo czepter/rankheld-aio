@@ -91,6 +91,11 @@ export type AnnotationClicksWindow = {
   afterDaysWithData: number;
   /** Stored days after the note that will not change any more. */
   afterFinalDays: number;
+  /**
+   * D−14..D+14, one entry per day; null is a day without a stored row. Empty
+   * for "no-property" and "no-data".
+   */
+  daily: Array<{ date: string; clicks: number | null }>;
 };
 
 export type AnnotationTimelineEntry = AnnotationTimelineItem & {

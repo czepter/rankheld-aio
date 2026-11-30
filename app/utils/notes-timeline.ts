@@ -22,6 +22,8 @@ export type ClicksWindow = {
   afterDaysWithData: number;
   /** Stored days after the note that will not change any more. */
   afterFinalDays: number;
+  /** D−14..D+14; null is a day without data. Empty if there is none. */
+  daily: Array<{ date: string; clicks: number | null }>;
 };
 
 /** One entry of GET annotations/timeline. */
@@ -246,6 +248,23 @@ export function clicksAfter(window: ClicksWindow): ClicksAfter {
         lines: [sums],
       };
 }
+
+/**
+ * The drawer's small chart, or null if no day has data. A day without data
+ * stays null, which the chart draws as a gap.
+ */
+export function clicksChart(window: ClicksWindow) {
+  if (!window.daily.some((day) => day.clicks !== null)) return null;
+
+  return {
+    startDate: window.daily[0]!.date,
+    endDate: window.daily.at(-1)!.date,
+    points: window.daily.map((day) => ({ date: day.date, value: day.clicks })),
+  };
+}
+
+export const CLICKS_CHART_CAPTION =
+  "Klicks der Property pro Tag. Tage ohne Daten sind Lücken, die 3 neuesten Tage mit Daten sind noch vorläufig.";
 
 export type ClicksCard = {
   key: "before" | "after";

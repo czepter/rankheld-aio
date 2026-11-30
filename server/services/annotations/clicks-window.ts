@@ -29,6 +29,7 @@ const blank = (
   beforeDaysWithData: 0,
   afterDaysWithData: 0,
   afterFinalDays: 0,
+  daily: [],
 });
 
 /**
@@ -89,5 +90,11 @@ export function buildClicksWindow(
     beforeDaysWithData,
     afterDaysWithData,
     afterFinalDays: stored(afterDays.filter((day) => day <= lastFinal)),
+    daily:
+      status === "no-data"
+        ? []
+        : daysFrom(noteDate, -CLICKS_WINDOW_DAYS, CLICKS_WINDOW_DAYS).map(
+            (date) => ({ date, clicks: clicksByDay.get(date) ?? null }),
+          ),
   };
 }

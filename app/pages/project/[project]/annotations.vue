@@ -9,10 +9,12 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
 } from "~/utils/project-performance-filters";
 import {
+  CLICKS_CHART_CAPTION,
   CLICKS_EXPLANATION,
   CLICKS_HEADING,
   clicksAfter,
   clicksCards,
+  clicksChart,
   formatNoteDay,
   groupByMonth,
   keywordTargetText,
@@ -205,6 +207,23 @@ onMounted(() => {
 
 const drawerOpen = ref(false);
 const drawerNote = ref<TimelineNote | null>(null);
+const drawerChart = computed(() =>
+  drawerNote.value ? clicksChart(drawerNote.value.clicksWindow) : null,
+);
+/* The note's number in the big chart, if it has one there. */
+const drawerMarks = computed(() => {
+  const note = drawerNote.value;
+  if (!note) return [];
+  const number = markNumbers.value.get(note.date);
+  return [
+    {
+      date: note.date,
+      number: number ?? 0,
+      unnumbered: number === undefined,
+      label: noteTitle(note.note),
+    },
+  ];
+});
 const editRequested = ref(false);
 let opener: HTMLElement | null = null;
 
@@ -505,6 +524,27 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               </dd>
             </div>
           </dl>
+          <figure v-if="drawerChart" class="mt-4">
+            <RhLineChart
+              :start-date="drawerChart.startDate"
+              :end-date="drawerChart.endDate"
+              :series="[
+                {
+                  key: 'clicks',
+                  name: 'Klicks',
+                  color: 'blue',
+                  points: drawerChart.points,
+                },
+              ]"
+              :marks="drawerMarks"
+              scale="count"
+              :height="150"
+              :summary="`Klicks der Property pro Tag, 14 Tage vor bis 14 Tage nach dem ${formatNoteDay(drawerNote.date)}`"
+            />
+            <figcaption class="mt-1 text-[13px] text-fg-2">
+              {{ CLICKS_CHART_CAPTION }}
+            </figcaption>
+          </figure>
 
           <h3 class="mt-6 text-[15px] font-medium text-fg">
             Position, 14 Tage danach

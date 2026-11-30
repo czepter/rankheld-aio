@@ -44,8 +44,32 @@ describe("the clicks window of a note", () => {
         beforeDaysWithData: 14,
         afterDaysWithData: 14,
         afterFinalDays: 14,
+        daily: expect.any(Array),
       },
     );
+  });
+
+  it("lists all 29 days, a missing one as null and a stored 0 as 0", () => {
+    const { daily } = buildClicksWindow(
+      NOTE,
+      stored(-15, 17, {
+        clicks: (offset) => (offset === 2 ? 0 : 5),
+        without: [3],
+      }),
+    );
+
+    expect(daily).toHaveLength(29);
+    expect(daily[0]).toEqual({ date: day(-14), clicks: 5 });
+    /* The note's own day is drawn, though it is in neither sum. */
+    expect(daily[14]).toEqual({ date: NOTE, clicks: 5 });
+    expect(daily[16]).toEqual({ date: day(2), clicks: 0 });
+    expect(daily[17]).toEqual({ date: day(3), clicks: null });
+    expect(daily[28]).toEqual({ date: day(14), clicks: 5 });
+  });
+
+  it("has no days to draw without data", () => {
+    expect(buildClicksWindow(NOTE, stored(30, 40)).daily).toEqual([]);
+    expect(buildClicksWindow(NOTE, new Map()).daily).toEqual([]);
   });
 
   it("needs three newer days behind the last day of the window", () => {
@@ -61,6 +85,7 @@ describe("the clicks window of a note", () => {
       beforeDaysWithData: 14,
       afterDaysWithData: 14,
       afterFinalDays: 13,
+      daily: expect.any(Array),
     });
   });
 
@@ -192,6 +217,7 @@ describe("the clicks window of a note", () => {
       beforeDaysWithData: 0,
       afterDaysWithData: 0,
       afterFinalDays: 0,
+      daily: [],
     });
   });
 });

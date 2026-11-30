@@ -88,6 +88,13 @@ describe("project notes page", () => {
     expect(page).toContain("noteMarks(notesRequest.data.value!.annotations");
   });
 
+  it("draws the days around the note in the drawer, with its mark", () => {
+    expect(page).toContain('<figure v-if="drawerChart"');
+    expect(page).toContain(':marks="drawerMarks"');
+    expect(page).toContain("unnumbered: number === undefined,");
+    expect(page).toContain("{{ CLICKS_CHART_CAPTION }}");
+  });
+
   it("adds annotation navigation to the project sidebar", () => {
     const sidebar = read("../composables/useAppNav.ts");
 
