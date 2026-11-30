@@ -12,7 +12,7 @@ defineProps<{ items: RhFact[] }>();
       :key="item.key"
       class="flex items-baseline justify-between gap-4 py-2.5 text-sm"
     >
-      <dt class="max-w-[60%] shrink-0 break-words text-fg-2">
+      <dt class="max-w-[60%] shrink-0 text-fg-2 [overflow-wrap:anywhere]">
         <NuxtLink
           v-if="item.labelTo"
           :to="item.labelTo"

@@ -1373,6 +1373,7 @@ export default {
       },
     },
     competitor: {
+      crumb: "Competitors",
       chips: {
         place: "Place {rank} of {total}",
         overlap: "Overlap on {overlap} of {total} keywords",

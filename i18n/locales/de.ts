@@ -1013,7 +1013,7 @@ export default {
         open: "Ansehen",
       },
       detail: {
-        untrack: "Nicht mehr tracken",
+        untrack: "Nicht mehr verfolgen",
         meta: "Überschneidung bei {overlap} von {total} Keywords · zuletzt gemessen {measuredAt}",
         duelTitle: "Direktvergleich",
         chartTitle: "Verlauf gegeneinander",
@@ -1393,6 +1393,7 @@ export default {
       },
     },
     competitor: {
+      crumb: "Wettbewerber",
       chips: {
         place: "Platz {rank} von {total}",
         overlap: "Überschneidung bei {overlap} von {total} Keywords",

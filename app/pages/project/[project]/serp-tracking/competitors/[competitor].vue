@@ -147,15 +147,25 @@ const title = computed(
 );
 useHead({ title: () => title.value });
 
-const listPath = computed(() =>
-  localePath(`/project/${projectId}/serp-tracking/competitors`),
+/* The crumbs lead back on the same period. */
+const periodQuery = computed(() =>
+  new URLSearchParams({
+    startDate: performanceFilters.value.startDate,
+    endDate: performanceFilters.value.endDate,
+    compare: performanceFilters.value.compare,
+  }).toString(),
 );
 const crumbs = computed(() => [
   {
     label: t("serp.overview.title"),
-    to: localePath(`/project/${projectId}/serp-tracking`),
+    to: localePath(`/project/${projectId}/serp-tracking?${periodQuery.value}`),
   },
-  { label: t("serp.competitors.title"), to: listPath.value },
+  {
+    label: t("detail.competitor.crumb"),
+    to: localePath(
+      `/project/${projectId}/serp-tracking/competitors?${periodQuery.value}`,
+    ),
+  },
 ]);
 
 const ownName = computed(() => displayDomain(detail.value?.ownDomain ?? ""));

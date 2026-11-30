@@ -58,7 +58,8 @@ const groupOptions = useAsyncData(
       { headers },
     ),
 );
-const countries = useAsyncData("dataforseo-countries", () =>
+/* A key of its own: the location picker's request has other options. */
+const countries = useAsyncData("detail-countries", () =>
   $fetch<{ countries: DataForSeoLocationDto[] }>(
     "/api/dataforseo/locations/countries",
     { headers },
