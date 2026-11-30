@@ -43,6 +43,7 @@ definePageMeta({
 });
 
 const route = useRoute();
+const { t } = useI18n();
 const router = useRouter();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
@@ -175,6 +176,7 @@ const insights = computed(() =>
 
 const kpis = computed(() =>
   searchConsoleStrip(
+    t,
     overviewState.value,
     overview.value,
     performanceFilters.value,
@@ -258,7 +260,7 @@ const comparisonPossible = computed(() =>
 
 const losses = computed(() =>
   lossState.value === "ready" && comparisonPossible.value
-    ? lossRows(queriesRequest.data.value!.queries)
+    ? lossRows(t, queriesRequest.data.value!.queries)
     : [],
 );
 

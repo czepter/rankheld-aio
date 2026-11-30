@@ -17,6 +17,7 @@ import {
   type OnpageTrendResponse,
   type TechnicalPage,
 } from "./onpage-section";
+import { germanT } from "../test/locale-t";
 
 const page = (extra: Partial<TechnicalPage> = {}): TechnicalPage => ({
   statusCode: 200,
@@ -119,6 +120,7 @@ describe("problem pages", () => {
 describe("OnPage KPI strip", () => {
   const strip = (input: Partial<Parameters<typeof onpageStrip>[0]> = {}) =>
     onpageStrip({
+      t: germanT,
       trendState: "ready",
       trend: trend(),
       pagesState: "ready",
@@ -199,9 +201,9 @@ describe("OnPage KPI strip", () => {
       value: "—",
       note: "Noch keine Seiten für diese Property erfasst.",
     });
-    expect(knowsOnpagePages(empty)).toBe(false);
-    expect(knowsOnpagePages(trend())).toBe(true);
-    expect(knowsOnpagePages(null)).toBe(false);
+    expect(knowsOnpagePages(germanT, empty)).toBe(false);
+    expect(knowsOnpagePages(germanT, trend())).toBe(true);
+    expect(knowsOnpagePages(germanT, null)).toBe(false);
   });
 
   it("shows an unmeasured share as a dash without a meter or zero", () => {
@@ -225,14 +227,16 @@ describe("OnPage KPI strip", () => {
 
 describe("OnPage basis line", () => {
   it("names the two days that are compared", () => {
-    expect(onpageBasisLine("ready", trend())).toBe(
+    expect(onpageBasisLine(germanT, "ready", trend())).toBe(
       "Stand 30.11. gegenüber 23.11.",
     );
   });
 
   it("says a live snapshot is one, even without any change", () => {
     const snapshot = trend({ trend: [{ date: "2026-11-30" }], deltas: {} });
-    expect(onpageBasisLine("ready", snapshot)).toBe(LIVE_SNAPSHOT_BASIS);
+    expect(onpageBasisLine(germanT, "ready", snapshot)).toBe(
+      LIVE_SNAPSHOT_BASIS,
+    );
   });
 
   it("is hidden without a change, and while not ready", () => {
@@ -240,9 +244,9 @@ describe("OnPage basis line", () => {
       trend: [{ date: "2026-11-30", pagesLive: 120 }],
       deltas: { pagesLive: 0 },
     });
-    expect(onpageBasisLine("ready", oneDay)).toBeNull();
-    expect(onpageBasisLine("loading", null)).toBeNull();
-    expect(onpageBasisLine("failed", trend())).toBeNull();
+    expect(onpageBasisLine(germanT, "ready", oneDay)).toBeNull();
+    expect(onpageBasisLine(germanT, "loading", null)).toBeNull();
+    expect(onpageBasisLine(germanT, "failed", trend())).toBeNull();
   });
 
   it("knows when the window reaches past the 90 days of the rollup", () => {

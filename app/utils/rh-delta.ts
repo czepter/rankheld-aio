@@ -61,6 +61,9 @@ const signed = (
 export const formatPercentDelta = (delta: number | null) =>
   signed(delta, 1, 1, " %");
 
+/** "+0,11", a point change where the unit is printed elsewhere. */
+export const formatPointNumber = (delta: number | null) => signed(delta, 0, 2);
+
 /** "+0,11 Punkte", for a difference between two percentages. */
 export function formatPointDelta(t: DeltaTranslate, delta: number | null) {
   const text = signed(delta, 0, 2);

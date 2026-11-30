@@ -17,6 +17,7 @@ import {
   TOP10_INFO,
   topPageRows,
 } from "./search-console-section";
+import { germanT } from "../test/locale-t";
 
 const point = (date: string, extra = {}) => ({
   date,
@@ -78,7 +79,7 @@ const window = { startDate: "2026-11-25", endDate: "2026-11-29" };
 
 describe("Search Console KPI strip", () => {
   it("shows four numbers and the queries in the top 10", () => {
-    const kpis = searchConsoleStrip("ready", overview(), window);
+    const kpis = searchConsoleStrip(germanT, "ready", overview(), window);
 
     expect(kpis.map((kpi) => [kpi.label, kpi.value, kpi.change])).toEqual([
       ["Klicks", "34.686", "+12,4 %"],
@@ -92,7 +93,7 @@ describe("Search Console KPI strip", () => {
   });
 
   it("shows no change when the comparison window is empty", () => {
-    const kpis = searchConsoleStrip("ready", uncompared(), window);
+    const kpis = searchConsoleStrip(germanT, "ready", uncompared(), window);
 
     expect(kpis.map((kpi) => kpi.change)).toEqual(Array(5).fill(null));
     expect(kpis.map((kpi) => kpi.tone)).toEqual(Array(5).fill("neutral"));
@@ -101,6 +102,7 @@ describe("Search Console KPI strip", () => {
 
   it("claims no position change without a position now", () => {
     const kpis = searchConsoleStrip(
+      germanT,
       "ready",
       overview({ avgPosition: 0, positionDelta: -12 }),
       window,
@@ -114,6 +116,7 @@ describe("Search Console KPI strip", () => {
 
   it("maps every day of the window, with gaps for unknown values", () => {
     const kpis = searchConsoleStrip(
+      germanT,
       "ready",
       overview({
         trend: [
@@ -142,7 +145,7 @@ describe("Search Console KPI strip", () => {
       ["failed", overview(), "Konnte nicht geladen werden."],
       ["ready", overview({ trend: [] }), EMPTY_PERIOD],
     ] as const) {
-      const kpis = searchConsoleStrip(state, data, window);
+      const kpis = searchConsoleStrip(germanT, state, data, window);
       expect(kpis).toHaveLength(5);
       for (const kpi of kpis) {
         expect(kpi).toMatchObject({ value: "—", change: null, note });
@@ -153,7 +156,7 @@ describe("Search Console KPI strip", () => {
   });
 
   it("names what the changes compare with", () => {
-    const kpis = searchConsoleStrip("ready", overview(), window);
+    const kpis = searchConsoleStrip(germanT, "ready", overview(), window);
     expect(basisLine(kpis, "previous")).toBe(
       "Veränderung gegenüber der Vorperiode",
     );
@@ -263,7 +266,7 @@ describe("position losses", () => {
   });
 
   it("takes real declines with clicks, the largest first, four of them", () => {
-    const rows = lossRows([
+    const rows = lossRows(germanT, [
       query("synthetic", { change: -9, isSynthetic: true }),
       query("unchanged", { change: 0 }),
       query("better", { change: 4 }),

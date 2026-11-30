@@ -3,6 +3,7 @@ import type { CwvStatus } from "~/composables/useProjectData";
 import type { PerformanceTrendPoint } from "~/utils/project-performance-chart";
 import { shiftIsoDay } from "./iso-day";
 import { onpageCardState, onpageKpis } from "./overview-kpis";
+import type { DeltaTranslate } from "./rh-delta";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import { formatAxisDay, formatShortDay, listDays } from "./rh-chart";
 import {
@@ -164,6 +165,7 @@ const ROLLUP_KPIS = [
 
 /** The four numbers of the rollup, or four dashes that say why. */
 function rollupKpis(
+  t: DeltaTranslate,
   state: SectionState,
   data: OnpageTrendResponse | null,
 ): SectionKpi[] {
@@ -174,7 +176,7 @@ function rollupKpis(
   if (state !== "ready" || !data) {
     return without(stateText(state === "failed" ? "failed" : "loading"));
   }
-  const card = onpageCardState(data, false);
+  const card = onpageCardState(t, data, false);
   if (card.kpis.length === 0) return without(card.notice!);
 
   const summary = data.summary!;
@@ -228,12 +230,13 @@ function problemKpi(
 }
 
 export function onpageStrip(input: {
+  t: DeltaTranslate;
   trendState: SectionState;
   trend: OnpageTrendResponse | null;
   pagesState: SectionState;
   pages: readonly TechnicalPage[] | null;
 }): SectionKpi[] {
-  const [live, ...rest] = rollupKpis(input.trendState, input.trend);
+  const [live, ...rest] = rollupKpis(input.t, input.trendState, input.trend);
   return [live!, problemKpi(input.pagesState, input.pages), ...rest];
 }
 
@@ -245,11 +248,12 @@ export const LIVE_SNAPSHOT_BASIS =
  * numbers are a live snapshot, which is said even though nothing changed.
  */
 export function onpageBasisLine(
+  t: DeltaTranslate,
   state: SectionState,
   data: OnpageTrendResponse | null,
 ) {
   if (state !== "ready" || !data) return null;
-  const card = onpageCardState(data, false);
+  const card = onpageCardState(t, data, false);
   if (card.kpis.length === 0) return null;
   if (!data.trend.some((point) => typeof point.pagesLive === "number")) {
     return LIVE_SNAPSHOT_BASIS;
@@ -258,8 +262,10 @@ export function onpageBasisLine(
 }
 
 /** Whether the rollup's numbers describe any page at all. */
-export const knowsOnpagePages = (data: OnpageTrendResponse | null) =>
-  data !== null && onpageKpis(data).length > 0;
+export const knowsOnpagePages = (
+  t: DeltaTranslate,
+  data: OnpageTrendResponse | null,
+) => data !== null && onpageKpis(t, data).length > 0;
 
 /** The server looks back 90 days at most, whatever the window asks for. */
 export const exceedsRollupLookback = (window: {

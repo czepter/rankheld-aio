@@ -37,6 +37,7 @@ import {
 definePageMeta({ middleware: "auth", layout: "app", title: "OnPage" });
 
 const route = useRoute();
+const { t } = useI18n();
 const router = useRouter();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
@@ -133,6 +134,7 @@ const cwvRows = computed(() =>
 
 const kpis = computed(() =>
   onpageStrip({
+    t,
     trendState: trendState.value,
     trend: onpage.value,
     pagesState: pagesState.value,
@@ -141,7 +143,7 @@ const kpis = computed(() =>
 );
 
 const basisLine = computed(() =>
-  onpageBasisLine(trendState.value, onpage.value),
+  onpageBasisLine(t, trendState.value, onpage.value),
 );
 
 /* ── Pages without status 200 ──────────────────────────────────────────── */
@@ -196,7 +198,7 @@ const sitemapsNotice = computed(() => {
 });
 
 const orphaned = computed(() =>
-  knowsOnpagePages(onpage.value)
+  knowsOnpagePages(t, onpage.value)
     ? onpage.value!.summary!.sitemapOrphaned
     : null,
 );

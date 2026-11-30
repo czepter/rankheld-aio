@@ -7,7 +7,12 @@ import type {
 import { shiftIsoDay } from "./iso-day";
 import { searchConsoleKpis } from "./overview-kpis";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, formatCountDelta, formatPositionDelta } from "./rh-delta";
+import {
+  deltaTone,
+  formatCountDelta,
+  formatPositionDelta,
+  type DeltaTranslate,
+} from "./rh-delta";
 import { formatAxisDay, listDays } from "./rh-chart";
 import {
   blankKpi,
@@ -108,6 +113,7 @@ const SPARKS: Record<string, (point: TrendPoint) => number | null> = {
 };
 
 export function searchConsoleStrip(
+  t: DeltaTranslate,
   state: SectionState,
   overview: ProjectOverviewData | null,
   window: Window,
@@ -131,7 +137,7 @@ export function searchConsoleStrip(
     info: TOP10_INFO,
   };
 
-  return [...searchConsoleKpis(overview), top10].map((kpi) => ({
+  return [...searchConsoleKpis(t, overview), top10].map((kpi) => ({
     ...kpi,
     /* Without a position now there is nothing a change could describe. */
     ...(kpi.key === "position" && !(overview.avgPosition > 0)
@@ -264,7 +270,7 @@ export function positionComparisonAvailable(
 export const LOSS_ROWS = 4;
 
 /** The largest position declines among queries that still bring clicks. */
-export function lossRows(queries: readonly QueryRow[]) {
+export function lossRows(t: DeltaTranslate, queries: readonly QueryRow[]) {
   return queries
     .filter(
       (row): row is QueryRow & { change: number } =>
@@ -280,7 +286,7 @@ export function lossRows(queries: readonly QueryRow[]) {
       query: row.query,
       secondary: `Ø Position ${position(row.position)} · ${clicksText(row.clicks)} im Zeitraum`,
       /* `change` is positive for better; the formatter takes the reverse. */
-      value: formatPositionDelta(-row.change),
+      value: formatPositionDelta(t, -row.change),
       tone: "worse" as const,
     }));
 }

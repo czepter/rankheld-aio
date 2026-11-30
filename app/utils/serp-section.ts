@@ -16,7 +16,7 @@ import { shiftIsoDay } from "./iso-day";
 import { serpBasis, serpTrackingKpis } from "./overview-kpis";
 import { serpWeekOverWeek, type SerpWeekKey } from "./overview-serp";
 import { displayProjectRelativeUrl } from "./prototype-format";
-import { deltaTone, formatCountDelta, formatPointDelta } from "./rh-delta";
+import { deltaTone, formatCountDelta, formatPointNumber } from "./rh-delta";
 import { formatShortDay, type RhSeriesColor } from "./rh-chart";
 import { serpFeatureLabel } from "./serp-feature-labels";
 import { blankKpi, type SectionKpi, type SectionState } from "./section-state";
@@ -224,7 +224,7 @@ function visibilityKpi(
     meter: own.visibility,
     /* The note below names the unit, so the number stands alone. */
     change:
-      delta === null ? null : formatPointDelta(delta).replace(/ Punkte?$/, ""),
+      delta === null ? null : formatPointNumber(delta),
     tone: deltaTone(delta, { digits: 1 }),
     note: delta === null ? undefined : t(t_("visibilityNote")),
   };
