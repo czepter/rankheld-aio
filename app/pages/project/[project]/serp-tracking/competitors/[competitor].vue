@@ -179,9 +179,20 @@ const weekly = computed(() =>
   ),
 );
 
-const confirmingUntrack = ref(false);
 const untracking = ref(false);
 const untrackError = ref<string | null>(null);
+const {
+  confirming: confirmingUntrack,
+  trigger: untrackTrigger,
+  cancelButton: untrackCancel,
+  ask: askUntrack,
+  cancel: cancelUntrack,
+  keepFocus,
+} = useConfirmStep(() => untracking.value);
+
+async function dismissUntrack() {
+  if (await cancelUntrack()) untrackError.value = null;
+}
 
 async function untrack() {
   untracking.value = true;
@@ -197,6 +208,7 @@ async function untrack() {
   } catch {
     untrackError.value = t("detail.competitor.untrackError");
     untracking.value = false;
+    await keepFocus();
   }
 }
 </script>
@@ -250,6 +262,7 @@ async function untrack() {
             class="flex flex-wrap items-center gap-2"
             role="group"
             :aria-label="$t('detail.competitor.untrackConfirm')"
+            @keydown.esc.stop.prevent="dismissUntrack"
           >
             <span class="text-sm text-fg-2">
               {{ $t("detail.competitor.untrackConfirm") }}
@@ -263,20 +276,19 @@ async function untrack() {
               {{ $t("serp.competitors.detail.untrack") }}
             </RhButton>
             <RhButton
+              ref="untrackCancel"
               variant="secondary"
               :disabled="untracking"
-              @click="
-                confirmingUntrack = false;
-                untrackError = null;
-              "
+              @click="dismissUntrack"
             >
               {{ $t("detail.common.cancel") }}
             </RhButton>
           </div>
           <RhButton
             v-else
+            ref="untrackTrigger"
             variant="secondary"
-            @click="confirmingUntrack = true"
+            @click="askUntrack"
           >
             {{ $t("serp.competitors.detail.untrack") }}
           </RhButton>

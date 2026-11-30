@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as format from "../../utils/detail-format";
-import { loadSfc, vue } from "../../test/load-sfc";
+import { germanT } from "../../test/locale-t";
+import { loadSfc, renderToString, vue } from "../../test/load-sfc";
 
 const { nextTick, reactive } = vue;
 
@@ -149,5 +150,68 @@ describe("AnnotationDetailModal", () => {
         pages: ["/new-page"],
       },
     });
+  });
+});
+
+describe("AnnotationDetailModal save errors", () => {
+  async function render(props: { errorText: string; pending: boolean }) {
+    const component = await loadSfc(
+      "app/components/app/AnnotationDetailModal.vue",
+      {
+        modules: { "~/utils/detail-format": format },
+        globals: { computed: vue.computed, ref: vue.ref, watch: vue.watch },
+        render: true,
+      },
+    );
+    const app = vue.createSSRApp(component, {
+      annotations: [
+        {
+          date: "2026-03-01",
+          id: "one",
+          keywords: [],
+          note: "Note",
+          pages: [],
+        },
+      ],
+      open: true,
+      ...props,
+    });
+    app.config.globalProperties.$t = germanT as never;
+    for (const name of [
+      "Button",
+      "Input",
+      "Icon",
+      "AppRankDeltaCell",
+      "AppAnnotationLinkEditor",
+    ]) {
+      app.component(name, { render: () => null });
+    }
+    return renderToString(app);
+  }
+
+  /* An error in a region that appears together with it is not announced. */
+  const region = (html: string) =>
+    /<div aria-live="assertive">([\s\S]*?)<\/div>/.exec(html)?.[1];
+
+  it("keeps the live region mounted without an error", async () => {
+    const html = await render({ errorText: "", pending: false });
+
+    expect(region(html)).toBeDefined();
+    expect(region(html)).not.toContain("<p");
+    expect(html).toContain("01.03.2026");
+  });
+
+  it("puts the error inside and empties it while a save runs", async () => {
+    const failed = await render({
+      errorText: "Fehlgeschlagen",
+      pending: false,
+    });
+    const retrying = await render({
+      errorText: "Fehlgeschlagen",
+      pending: true,
+    });
+
+    expect(region(failed)).toContain("Fehlgeschlagen");
+    expect(region(retrying)).not.toContain("Fehlgeschlagen");
   });
 });

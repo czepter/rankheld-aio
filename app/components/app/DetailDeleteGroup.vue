@@ -9,9 +9,11 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
-const confirming = ref(false);
 const deleting = ref(false);
 const failed = ref(false);
+/* The template binds both buttons by these names. */
+const { confirming, trigger, cancelButton, ask, cancel, keepFocus } =
+  useConfirmStep(() => deleting.value);
 
 async function deleteGroup() {
   deleting.value = true;
@@ -22,18 +24,22 @@ async function deleteGroup() {
   } catch {
     deleting.value = false;
     failed.value = true;
+    await keepFocus();
   }
 }
 
-const cancel = () => {
-  confirming.value = false;
-  failed.value = false;
+const dismiss = async () => {
+  if (await cancel()) failed.value = false;
 };
 </script>
 
 <template>
   <div class="min-w-0">
-    <div v-if="confirming" class="space-y-2.5">
+    <div
+      v-if="confirming"
+      class="space-y-2.5"
+      @keydown.esc.stop.prevent="dismiss"
+    >
       <p class="text-sm break-words text-fg-2">
         {{ t("detail.group.deleteConfirm", { name }) }}
       </p>
@@ -49,16 +55,22 @@ const cancel = () => {
         >
           {{ t("detail.group.deleteConfirmButton") }}
         </RhButton>
-        <RhButton variant="secondary" :disabled="deleting" @click="cancel">
+        <RhButton
+          ref="cancelButton"
+          variant="secondary"
+          :disabled="deleting"
+          @click="dismiss"
+        >
           {{ t("detail.common.cancel") }}
         </RhButton>
       </div>
     </div>
     <button
       v-else
+      ref="trigger"
       type="button"
       class="cursor-pointer text-[13.5px] text-red underline underline-offset-[3px]"
-      @click="confirming = true"
+      @click="ask"
     >
       {{ t("detail.group.delete") }}
     </button>

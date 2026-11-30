@@ -50,7 +50,8 @@ describe("competitor detail page", () => {
   });
 
   it("asks before untracking and says when it failed", () => {
-    expect(source).toContain('@click="confirmingUntrack = true"');
+    expect(source).toContain('@click="askUntrack"');
+    expect(source).toContain("ask: askUntrack,");
     expect(source).toContain("detail.competitor.untrackError");
     expect(source).toContain('role="alert"');
   });
