@@ -3,10 +3,9 @@ import { computed, ref, watch } from "vue";
 
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import {
-  type KeywordGroupRuleMode,
-  KEYWORD_GROUP_RULE_TREE_OPERATORS,
-  type KeywordGroupRuleTreeNode,
+import type {
+  KeywordGroupRuleMode,
+  KeywordGroupRuleTreeNode,
 } from "~~/shared/utils/keyword-group-match";
 import type {
   DraftKeywordGroupRuleActions,
@@ -17,14 +16,6 @@ import type {
 import AppKeywordGroupRuleBuilderNode from "./KeywordGroupRuleBuilderNode.vue";
 import type { KeywordGroupRuleInput } from "~~/shared/types/keyword-groups";
 import { collapseRuleWrappers, hasNestedRules } from "~/utils/rule-rows";
-
-const OPERATOR_LABELS: Record<
-  (typeof KEYWORD_GROUP_RULE_TREE_OPERATORS)[number],
-  string
-> = {
-  and: "UND",
-  or: "ODER",
-};
 
 const props = defineProps<{
   submitting?: boolean;
@@ -40,7 +31,15 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const { t } = useI18n();
+
 const isDrawer = computed(() => props.variant === "drawer");
+
+/** The two words that join rules, as the help text names them. */
+const operatorWords = computed(() => ({
+  and: t("detail.ruleEditor.and"),
+  or: t("detail.ruleEditor.or"),
+}));
 
 const name = ref(props.initial?.name ?? "");
 const idSeed = ref(0);
@@ -341,13 +340,15 @@ const submit = () => {
     @submit.prevent="submit"
   >
     <div class="space-y-1.5">
-      <Label for="tracked-group-name">Name</Label>
+      <Label for="tracked-group-name">
+        {{ $t("detail.ruleEditor.name") }}
+      </Label>
       <Input
         id="tracked-group-name"
         v-model="name"
         type="text"
         maxlength="120"
-        placeholder="z. B. Hochzeitsfotograf"
+        :placeholder="$t('detail.ruleEditor.keywordGroupPlaceholder')"
         :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
       />
     </div>
@@ -355,33 +356,29 @@ const submit = () => {
     <div class="space-y-2">
       <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
       <div v-else class="flex items-center justify-between">
-        <span class="text-xs font-medium text-muted-foreground">Regeln</span>
+        <span class="text-xs font-medium text-muted-foreground">
+          {{ $t("detail.ruleEditor.rules") }}
+        </span>
         <label class="inline-flex items-center gap-2 text-xs">
           <input v-model="simpleMode" type="checkbox" class="size-4" />
-          <span>Einfacher Modus</span>
+          <span>{{ $t("detail.ruleEditor.simpleModeLabel") }}</span>
         </label>
       </div>
       <p class="text-xs text-muted-foreground">
         <template v-if="simpleMode">
-          Kombination aus Suchbegriffen ohne Untergruppen.
-          <template v-if="simpleRuleCount >= 2">
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-            verknüpfen die Treffer.
-          </template>
-          <template v-else>
-            Ein einzelner Suchbegriff ist ebenfalls erlaubt.
-          </template>
+          {{ $t("detail.ruleEditor.simpleHelp") }}
+          {{
+            simpleRuleCount >= 2
+              ? $t("detail.ruleEditor.simpleHelpJoin", operatorWords)
+              : $t("detail.ruleEditor.simpleHelpSingle")
+          }}
         </template>
         <template v-else>
-          Knoten können mit
-          {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-          {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }} verknüpft
-          werden. "nicht" negiert das Ergebnis der Teilregel oder -gruppe.
+          {{ $t("detail.ruleEditor.nestedHelp", operatorWords) }}
         </template>
       </p>
       <p v-if="simpleMode && simpleRuleCount < 1" class="text-xs text-warning">
-        Mindestens ein gefüllter Suchbegriff erforderlich.
+        {{ $t("detail.ruleEditor.termRequired") }}
       </p>
       <AppKeywordGroupRuleBuilderNode
         :node="draft"
@@ -400,18 +397,24 @@ const submit = () => {
     </p>
 
     <div v-if="isDrawer" class="mt-auto flex items-center gap-2 pt-2">
-      <Button type="submit" :disabled="!canSubmit">Speichern</Button>
+      <Button type="submit" :disabled="!canSubmit">
+        {{ $t("detail.ruleEditor.save") }}
+      </Button>
       <Button type="button" variant="outline" @click="emit('cancel')">
-        Abbrechen
+        {{ $t("detail.common.cancel") }}
       </Button>
     </div>
     <div v-else class="flex items-center justify-end gap-2">
-      <Button type="button" variant="outline" @click="emit('cancel')"
-        >Abbrechen</Button
-      >
-      <Button type="submit" :disabled="!canSubmit">{{
-        initial ? "Speichern" : "Gruppe erstellen"
-      }}</Button>
+      <Button type="button" variant="outline" @click="emit('cancel')">
+        {{ $t("detail.common.cancel") }}
+      </Button>
+      <Button type="submit" :disabled="!canSubmit">
+        {{
+          initial
+            ? $t("detail.ruleEditor.save")
+            : $t("detail.ruleEditor.createGroup")
+        }}
+      </Button>
     </div>
   </form>
 </template>

@@ -9,7 +9,6 @@ import {
   KEYWORD_GROUP_MATCH_CAP,
   type KeywordGroupRuleMode,
   type KeywordGroupRuleTreeNode,
-  KEYWORD_GROUP_RULE_TREE_OPERATORS,
   filterQueriesByRuleNodes,
 } from "~~/shared/utils/keyword-group-match";
 import type {
@@ -27,14 +26,6 @@ import type {
   KeywordGroupRuleNodeDto,
 } from "~~/shared/types/keyword-groups";
 
-const OPERATOR_LABELS: Record<
-  (typeof KEYWORD_GROUP_RULE_TREE_OPERATORS)[number],
-  string
-> = {
-  and: "UND",
-  or: "ODER",
-};
-
 const props = defineProps<{
   queries: QueryRow[];
   initial?: KeywordGroupDetail | null;
@@ -51,7 +42,15 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const { t } = useI18n();
+
 const isDrawer = computed(() => props.variant === "drawer");
+
+/** The two words that join rules, as the help text names them. */
+const operatorWords = computed(() => ({
+  and: t("detail.ruleEditor.and"),
+  or: t("detail.ruleEditor.or"),
+}));
 
 const name = ref("");
 const idSeed = ref(0);
@@ -446,11 +445,14 @@ const preview = computed(() =>
 );
 
 const previewLabel = computed(() => {
-  if (matcherNodes.value.length === 0)
-    return "Noch keine gültige Regel definiert";
+  if (matcherNodes.value.length === 0) return t("detail.rules.noValidRule");
   const count = preview.value.matched.length;
   const prefix = preview.value.capped ? "≥ " : "≈ ";
-  return `${prefix}${formatInt(count)} passende Keywords`;
+  return t(
+    "detail.ruleEditor.previewKeywords",
+    { count: `${prefix}${formatInt(count)}` },
+    count,
+  );
 });
 
 const previewNames = computed(() =>
@@ -487,11 +489,14 @@ const submit = () => {
   >
     <div v-if="!isDrawer" class="border-b border-border px-4 py-3">
       <h2 class="text-sm font-semibold">
-        {{ isEditing ? "Gruppe bearbeiten" : "Neue Gruppe" }}
+        {{
+          isEditing
+            ? $t("detail.ruleEditor.editGroup")
+            : $t("detail.ruleEditor.newGroup")
+        }}
       </h2>
       <p class="mt-1 text-xs text-muted-foreground">
-        Eine Suchanfrage gehört zur Gruppe, wenn sie auf mindestens eine Regel
-        passt. „exakt“ verknüpft ein einzelnes Keyword fest mit der Gruppe.
+        {{ $t("detail.ruleEditor.keywordGroupHelp") }}
       </p>
     </div>
 
@@ -500,13 +505,13 @@ const submit = () => {
       @submit.prevent="submit"
     >
       <div class="space-y-1.5">
-        <Label for="group-name">Name</Label>
+        <Label for="group-name">{{ $t("detail.ruleEditor.name") }}</Label>
         <Input
           id="group-name"
           v-model="name"
           type="text"
           maxlength="120"
-          placeholder="z. B. Hochzeitsfotograf"
+          :placeholder="$t('detail.ruleEditor.keywordGroupPlaceholder')"
           :class="isDrawer ? 'h-[34px]' : 'h-8 max-w-sm'"
         />
       </div>
@@ -515,38 +520,31 @@ const submit = () => {
         <AppRuleModeSwitch v-if="isDrawer" v-model:simple="simpleMode" />
         <template v-else>
           <span class="text-xs font-medium text-muted-foreground">
-            Regeln
+            {{ $t("detail.ruleEditor.rules") }}
           </span>
           <label class="inline-flex items-center gap-2 text-xs">
             <input v-model="simpleMode" type="checkbox" class="size-4" />
-            <span>Einfacher Modus</span>
+            <span>{{ $t("detail.ruleEditor.simpleModeLabel") }}</span>
           </label>
         </template>
         <p class="text-xs text-muted-foreground">
           <template v-if="simpleMode">
-            Kombination aus Suchbegriffen ohne Untergruppen.
-            <template v-if="simpleRuleCount >= 2">
-              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-              {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-              verknüpfen die Treffer.
-            </template>
-            <template v-else>
-              Ein einzelner Suchbegriff ist ebenfalls erlaubt.
-            </template>
+            {{ $t("detail.ruleEditor.simpleHelp") }}
+            {{
+              simpleRuleCount >= 2
+                ? $t("detail.ruleEditor.simpleHelpJoin", operatorWords)
+                : $t("detail.ruleEditor.simpleHelpSingle")
+            }}
           </template>
           <template v-else>
-            Knoten können mit
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[0]] }} /
-            {{ OPERATOR_LABELS[KEYWORD_GROUP_RULE_TREE_OPERATORS[1]] }}
-            verknüpft werden. "nicht" negiert das Ergebnis der Teilregel oder
-            -gruppe.
+            {{ $t("detail.ruleEditor.nestedHelp", operatorWords) }}
           </template>
         </p>
         <p
           v-if="simpleMode && simpleRuleCount < 1"
           class="text-xs text-warning"
         >
-          Mindestens ein gefüllter Suchbegriff erforderlich.
+          {{ $t("detail.ruleEditor.termRequired") }}
         </p>
         <AppKeywordGroupRuleBuilderNode
           v-if="draft"
@@ -572,7 +570,11 @@ const submit = () => {
       <p v-else class="text-xs text-muted-foreground">
         {{ previewLabel }}
         <span v-if="preview.capped" class="text-warning">
-          (auf {{ formatInt(KEYWORD_GROUP_MATCH_CAP) }} begrenzt)
+          {{
+            $t("detail.ruleEditor.capped", {
+              count: formatInt(KEYWORD_GROUP_MATCH_CAP),
+            })
+          }}
         </span>
       </p>
 
@@ -585,10 +587,14 @@ const submit = () => {
         :class="isDrawer ? 'mt-auto pt-2' : ''"
       >
         <Button type="submit" :disabled="!canSubmit">
-          {{ isEditing ? "Speichern" : "Gruppe erstellen" }}
+          {{
+            isEditing
+              ? $t("detail.ruleEditor.save")
+              : $t("detail.ruleEditor.createGroup")
+          }}
         </Button>
         <Button type="button" variant="outline" @click="emit('cancel')">
-          Abbrechen
+          {{ $t("detail.common.cancel") }}
         </Button>
       </div>
     </form>

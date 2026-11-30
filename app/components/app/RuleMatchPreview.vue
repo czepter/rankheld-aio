@@ -27,9 +27,11 @@ const rest = computed(() => props.names.length - shown.value.length);
     <template v-else>
       <p class="mb-1.5 text-sm text-fg">
         {{
-          $t(`detail.rules.matches.${noun}`, {
-            count: `${capped ? "≥ " : ""}${formatCount(names.length)}`,
-          })
+          $t(
+            `detail.rules.matches.${noun}`,
+            { count: `${capped ? "≥ " : ""}${formatCount(names.length)}` },
+            names.length,
+          )
         }}
       </p>
       <ul>

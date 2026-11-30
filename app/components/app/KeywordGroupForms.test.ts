@@ -69,6 +69,7 @@ async function openForm(
 ) {
   const component = (await loadSfc(`app/components/app/${form.name}.vue`, {
     modules,
+    globals: { useI18n: () => ({ t: (key: string) => key }) },
   })) as unknown as {
     setup: (props: object, context: object) => FormState;
   };

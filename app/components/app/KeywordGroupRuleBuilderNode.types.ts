@@ -1,4 +1,5 @@
 import type { KeywordGroupRuleMode } from "~~/shared/utils/keyword-group-match";
+import type { PageGroupRuleField } from "~~/shared/utils/page-group-match";
 
 export const KEYWORD_GROUP_RULE_TREE_OPERATORS = ["and", "or"] as const;
 
@@ -36,4 +37,6 @@ export type DraftKeywordGroupRuleActions = {
   setRuleMode: (path: number[], mode: KeywordGroupRuleMode) => void;
   setRuleTerm: (path: number[], term: string) => void;
   toggleRuleNot: (path: number[]) => void;
+  /** Only editors whose rules name a field have it. */
+  setRuleField?: (path: number[], field: PageGroupRuleField) => void;
 };
