@@ -15,6 +15,7 @@ import {
   rovingIndex,
   scaleY,
   tickIndexes,
+  xTickCount,
 } from "./rh-chart";
 
 describe("countTicks", () => {
@@ -224,5 +225,18 @@ describe("axis kinds of the line chart", () => {
   it("leaves the position axis as it was", () => {
     expect(axisTicks([4, 9], "position")).toEqual(positionTicks([4, 9]));
     expect(axisTicks([1, 2], "position")[0]).toBe(1);
+  });
+});
+
+describe("xTickCount", () => {
+  it("allows one date per 60px of plot, five at most", () => {
+    expect(xTickCount(172)).toBe(3);
+    expect(xTickCount(239)).toBe(4);
+    expect(xTickCount(240)).toBe(5);
+    expect(xTickCount(900)).toBe(5);
+  });
+
+  it("always labels both ends", () => {
+    expect(xTickCount(1)).toBe(2);
   });
 });

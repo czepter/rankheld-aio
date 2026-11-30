@@ -11,6 +11,7 @@ import {
   RH_SERIES_COLOR,
   scaleY,
   tickIndexes,
+  xTickCount,
   type RhAxisKind,
   type RhSeriesColor,
 } from "~/utils/rh-chart";
@@ -52,8 +53,15 @@ const { width } = useElementSize(frame, { width: 520, height: 0 });
 const bottom = 28;
 const LABEL_GAP = 18;
 
+/* On a phone the names would take half the card, so they go under the plot.
+   The limit stays below the overview's half-width card on a desktop (~420px). */
+const legendBelow = computed(
+  () => props.series.length > 1 && width.value < 400,
+);
 /* A single line needs no name where the names would squeeze the plot. */
-const endLabels = computed(() => props.series.length > 1 || width.value >= 440);
+const endLabels = computed(
+  () => !legendBelow.value && (props.series.length > 1 || width.value >= 440),
+);
 /* Lines are named at their right end; this is the room for the names. */
 const right = computed(() => {
   if (!endLabels.value) return 8;
@@ -136,8 +144,9 @@ const chart = computed(() => {
     labels: endLabels.value
       ? ended.map((line, index) => ({ ...line, labelY: labelY[index]! }))
       : [],
+    legend: legendBelow.value ? ended : [],
     grid: ticks.map((tick) => ({ tick, y: y(tick) })),
-    xTicks: tickIndexes(days.length).map((index) => ({
+    xTicks: tickIndexes(days.length, xTickCount(plotWidth)).map((index) => ({
       x: x(index),
       label: formatAxisDay(days[index]!),
     })),
@@ -249,5 +258,25 @@ const chart = computed(() => {
         </text>
       </g>
     </svg>
+    <ul
+      v-if="chart.legend.length > 0"
+      class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px]"
+    >
+      <li
+        v-for="line in chart.legend"
+        :key="line.key"
+        class="flex max-w-full min-w-0 items-center gap-1.5"
+      >
+        <span
+          class="size-2 shrink-0 rounded-full"
+          :style="{ backgroundColor: line.color }"
+          aria-hidden="true"
+        />
+        <span class="min-w-0 truncate font-medium text-fg" :title="line.name">
+          {{ line.name }}
+        </span>
+        <span class="shrink-0 text-fg-2">{{ line.end.value }}</span>
+      </li>
+    </ul>
   </div>
 </template>

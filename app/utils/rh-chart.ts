@@ -97,6 +97,10 @@ export function tickIndexes(length: number, wanted = 5) {
   );
 }
 
+/** How many dates fit under a plot, at about 60px each. Both ends stay. */
+export const xTickCount = (plotWidth: number) =>
+  Math.min(5, Math.max(2, Math.floor(plotWidth / 60) + 1));
+
 /**
  * Where an arrow key, Home or End moves from `current` in a row of `length`
  * items that is one tab stop. Null for any other key.
