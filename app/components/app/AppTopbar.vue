@@ -30,8 +30,10 @@ const pill = computed(() =>
 
 <template>
   <header
-    class="sticky top-0 z-50 flex h-[58px] items-center gap-4 bg-shell pr-[18px] pl-5"
+    class="sticky top-0 z-50 flex h-[58px] items-center gap-2 bg-shell px-3 md:gap-4 md:pr-[18px] md:pl-5"
   >
+    <AppNavDrawer />
+
     <NuxtLink
       :to="localePath('/dashboard')"
       class="flex items-center gap-2.5 font-serif text-[21px] leading-none tracking-tight text-fg no-underline"
@@ -64,7 +66,8 @@ const pill = computed(() =>
           fill="var(--orange)"
         />
       </svg>
-      Rankheld
+      <!-- On a phone only the mark is drawn; the text still names the link. -->
+      <span class="max-sm:sr-only">Rankheld</span>
     </NuxtLink>
 
     <span class="flex-1" />

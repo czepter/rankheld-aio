@@ -2,6 +2,13 @@
 import { isNavGroupOpen } from "~/composables/useAppNav";
 import { displayDomain } from "~/utils/prototype-format";
 
+/* A link was chosen. The drawer closes on it. */
+const emit = defineEmits<{ navigate: [] }>();
+
+/* The shell and the drawer can both hold a sidebar, so ids are per instance. */
+const uid = useId();
+const groupId = (key: string) => `${uid}-nav-group-${key}`;
+
 const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
@@ -70,6 +77,7 @@ const itemClass = (active: boolean, nested = false) => [
             :class="
               itemClass(isActive(entry.to, entry.exact, entry.excludePrefixes))
             "
+            @click="emit('navigate')"
           >
             {{ entry.label }}
           </NuxtLink>
@@ -83,7 +91,7 @@ const itemClass = (active: boolean, nested = false) => [
                 entry.key === currentGroupKey ? 'text-fg' : 'text-fg-2',
               ]"
               :aria-expanded="isOpen(entry.key)"
-              :aria-controls="`nav-group-${entry.key}`"
+              :aria-controls="groupId(entry.key)"
               @click="toggleGroup(entry.key)"
             >
               {{ entry.title }}
@@ -99,7 +107,7 @@ const itemClass = (active: boolean, nested = false) => [
             </button>
             <div
               v-show="isOpen(entry.key)"
-              :id="`nav-group-${entry.key}`"
+              :id="groupId(entry.key)"
               class="mt-0.5 mb-2 ml-[19px] flex flex-col gap-0.5 border-l border-line pl-[9px]"
             >
               <NuxtLink
@@ -112,6 +120,7 @@ const itemClass = (active: boolean, nested = false) => [
                     true,
                   )
                 "
+                @click="emit('navigate')"
               >
                 {{ item.label }}
               </NuxtLink>
@@ -126,6 +135,7 @@ const itemClass = (active: boolean, nested = false) => [
           :key="item.to"
           :to="item.to"
           :class="itemClass(isActive(item.to, item.exact))"
+          @click="emit('navigate')"
         >
           {{ item.label }}
         </NuxtLink>
@@ -140,6 +150,7 @@ const itemClass = (active: boolean, nested = false) => [
         v-if="adminNav"
         :to="adminNav.to"
         :class="itemClass(isActive(adminNav.to), true)"
+        @click="emit('navigate')"
       >
         <Icon name="lucide:shield" class="size-4 shrink-0" aria-hidden="true" />
         {{ adminNav.label }}
@@ -197,20 +208,26 @@ const itemClass = (active: boolean, nested = false) => [
             :key="project.id"
             as-child
           >
-            <NuxtLink :to="localePath(`/project/${project.id}`)">
+            <NuxtLink
+              :to="localePath(`/project/${project.id}`)"
+              @click="emit('navigate')"
+            >
               <Icon name="lucide:globe" class="size-3.5" />
               <span class="truncate">{{ displayDomain(project.domain) }}</span>
             </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem as-child>
-            <NuxtLink :to="localePath('/dashboard')">
+            <NuxtLink :to="localePath('/dashboard')" @click="emit('navigate')">
               <Icon name="lucide:panel-left" class="size-3.5" />
               {{ t("nav.sidebar.allProperties") }}
             </NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuItem as-child>
-            <NuxtLink :to="localePath('/dashboard?add=1')">
+            <NuxtLink
+              :to="localePath('/dashboard?add=1')"
+              @click="emit('navigate')"
+            >
               <Icon name="lucide:plus" class="size-3.5" />
               {{ t("nav.sidebar.addProperty") }}
             </NuxtLink>

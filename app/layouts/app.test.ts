@@ -10,10 +10,19 @@ describe("app layout shell", () => {
   });
 
   it("is a 58px header over a 244px sidebar and a rounded content panel", () => {
-    expect(layout()).toContain("grid-template-columns: 244px minmax(0, 1fr)");
-    expect(layout()).toContain("grid-template-rows: 58px minmax(0, 1fr)");
-    expect(layout()).toContain("&quot;topbar topbar&quot;");
-    expect(layout()).toMatch(/<main[\s\S]*rounded-tl-xl bg-surface/);
+    expect(layout()).toContain("grid-rows-[58px_minmax(0,1fr)]");
+    expect(layout()).toContain("md:grid-cols-[244px_minmax(0,1fr)]");
+    expect(layout()).toContain('<AppTopbar class="col-span-full" />');
+    expect(layout()).toMatch(/<main[\s\S]*bg-surface md:rounded-tl-xl/);
+  });
+
+  it("drops the sidebar column below md with CSS alone", () => {
+    // One column and no sidebar until md, so a direct load on a phone is right
+    // before hydration: no inline style and nothing decided by script.
+    expect(layout()).toContain("grid-cols-[minmax(0,1fr)]");
+    expect(layout()).toContain('<AppSidebar class="max-md:hidden" />');
+    expect(layout()).not.toContain("style=");
+    expect(layout()).not.toContain("<script");
   });
 
   it("is the shell of the Search Console property picker too", () => {
@@ -39,6 +48,62 @@ describe("app layout shell", () => {
     expect(topbar).not.toContain("lastSyncAt");
     // No global search, help or notification centre exists, so none is drawn.
     expect(topbar).not.toMatch(/lucide:(search|bell|help)/);
+  });
+
+  it("opens the one sidebar as a drawer from the header below md", () => {
+    const topbar = readFileSync("app/components/app/AppTopbar.vue", "utf8");
+    const drawer = readFileSync("app/components/app/AppNavDrawer.vue", "utf8");
+
+    // Left of the wordmark.
+    expect(topbar.indexOf("<AppNavDrawer />")).toBeGreaterThan(-1);
+    expect(topbar.indexOf("<AppNavDrawer />")).toBeLessThan(
+      topbar.indexOf("<NuxtLink"),
+    );
+    // SheetTrigger carries aria-expanded and gets the focus back.
+    expect(drawer).toMatch(
+      /<SheetTrigger as-child>\s*<button[\s\S]*md:hidden[\s\S]*:aria-label="\$t\('shell\.openNav'\)"/,
+    );
+    expect(drawer).toContain('side="left"');
+    expect(drawer).toContain("<SheetTitle");
+    expect(drawer).toContain("shell.navTitle");
+    // The same component as in the shell, never a second nav definition.
+    expect(drawer).toContain("<AppSidebar");
+    expect(drawer).not.toContain("useAppNav");
+  });
+
+  it("closes the drawer on a chosen link, a route change and from md up", () => {
+    const drawer = readFileSync("app/components/app/AppNavDrawer.vue", "utf8");
+    const sidebar = readFileSync("app/components/app/AppSidebar.vue", "utf8");
+
+    expect(drawer).toContain('@navigate="close"');
+    expect(drawer).toContain("watch(() => route.fullPath, close);");
+    expect(drawer).toContain('useMediaQuery("(min-width: 48rem)")');
+    // Every link reports itself, also those in the property dropdown, whose
+    // menu is rendered outside the drawer.
+    const links = sidebar.match(/<NuxtLink\b[^>]*>/g) ?? [];
+    expect(links.length).toBeGreaterThanOrEqual(7);
+    for (const link of links) {
+      expect(link).toContain("@click=\"emit('navigate')\"");
+    }
+  });
+
+  it("keeps ids unique with a second sidebar in the drawer", () => {
+    const sidebar = readFileSync("app/components/app/AppSidebar.vue", "utf8");
+
+    expect(sidebar).toContain("const uid = useId();");
+    expect(sidebar).toContain(':id="groupId(entry.key)"');
+    expect(sidebar).toContain(':aria-controls="groupId(entry.key)"');
+    expect(sidebar).not.toContain("`nav-group-");
+  });
+
+  it("names the menu button and the drawer in both languages", () => {
+    for (const locale of ["de", "en"]) {
+      const messages = readFileSync(`i18n/locales/${locale}.ts`, "utf8");
+
+      expect(messages).toMatch(
+        /shell: \{\s*dataThrough: "[^"]+",\s*openNav: "[^"]+",\s*navTitle: "[^"]+",/,
+      );
+    }
   });
 
   it("switches the theme in both directions and persists the choice", () => {

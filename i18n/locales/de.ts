@@ -435,6 +435,8 @@ export default {
   },
   shell: {
     dataThrough: "Daten bis {date}",
+    openNav: "Navigation öffnen",
+    navTitle: "Navigation",
   },
   nav: {
     groups: {
